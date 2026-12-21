@@ -21,6 +21,10 @@ const release = vi.hoisted(() => ({
   readPinned: vi.fn(),
   pin: vi.fn(),
   exit: vi.fn(),
+  real: {} as {
+    readPinned?: typeof import('../../../../src/lib/orders/release-prereqs.js').readPinnedReceipt;
+    pin?: typeof import('../../../../src/lib/orders/release-prereqs.js').pinReleaseReceipt;
+  },
 }));
 
 vi.mock('../../../../src/lib/projects.js', () => ({
@@ -34,21 +38,22 @@ vi.mock('../../../../src/lib/projects.js', () => ({
     return entry ? { projectKey: entry[0], projectName: entry[1].name, projectPath: entry[1].path } : null;
   },
 }));
-vi.mock('../../../../src/lib/xbrief/io.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../src/lib/xbrief/io.js')>()),
-  readWorkspacePlanSync: () => plan.doc,
-}));
+vi.mock('../../../../src/lib/xbrief/io.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/xbrief/io.js')>();
+  // The real merged view: continue-file statuses applied over the stored plan.
+  return { ...actual, readWorkspacePlanSync: (ws: string) => actual.mergeContinueItemStatuses(plan.doc as XBriefDocument, ws) };
+});
 vi.mock('../../../../src/lib/overdeck/plan-artifact-commit.js', () => ({
   commitPlanArtifacts: async () => ({ committed: true, sha: 'abc' }),
   commitPendingIssueArtifacts: async () => undefined,
   planArtifactCommitMessage: (id: string) => `chore(workspace): plan artifacts for ${id}`,
 }));
-vi.mock('../../../../src/lib/orders/release-prereqs.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../src/lib/orders/release-prereqs.js')>()),
-  readReleaseEvidence: release.read,
-  readPinnedReceipt: release.readPinned,
-  pinReleaseReceipt: release.pin,
-}));
+vi.mock('../../../../src/lib/orders/release-prereqs.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/orders/release-prereqs.js')>();
+  release.real.readPinned = actual.readPinnedReceipt;
+  release.real.pin = actual.pinReleaseReceipt;
+  return { ...actual, readReleaseEvidence: release.read, readPinnedReceipt: release.readPinned, pinReleaseReceipt: release.pin };
+});
 vi.mock('../../../../src/lib/lifecycle/archive-planning.js', () => ({
   findWorkspacePath: () => plan.workspace,
 }));
@@ -58,6 +63,7 @@ const { runTaskClaim, runTaskDone, runTaskRead } = await import('../../../../src
 const { doneCommand } = await import('../../../../src/cli/commands/done.js');
 const { readContinueState } = await import('../../../../src/lib/xbrief/continue-state.js');
 const { taskReceiptKey, taskReleaseRevision } = await import('../../../../src/lib/orders/release-task-evidence.js');
+const { tryReadPipelineJournal } = await import('../../../../src/lib/cloister/pipeline-journal.js');
 
 const ISSUE = 'SVC-42';
 const LIBRARY: ReleasePrereq = { project: 'library', issue: 'LIB-7', tag: 'v2.4.0' };
@@ -154,14 +160,34 @@ describe('release task gates', () => {
     expect(claimed.state.status).toBe('in_progress');
     expect(statuses()).toEqual({ bump: 'in_progress' });
     const doc = releaseDoc();
+    const inHome = expect.objectContaining({ workspacePath: expect.any(Function) });
     expect(release.pin).toHaveBeenCalledWith(ISSUE, {
       version: 1,
       issue: ISSUE,
       itemId: 'bump',
       revision: taskReleaseRevision(doc),
       evidence: [EVIDENCE],
-    });
-    expect(release.readPinned).toHaveBeenCalledWith(ISSUE, taskReceiptKey(doc, doc.plan.items[0]!));
+    }, {}, inHome);
+    expect(release.readPinned).toHaveBeenCalledWith(ISSUE, taskReceiptKey(doc, doc.plan.items[0]!), inHome);
+    expect(release.readPinned.mock.calls[0]![2].workspacePath(ISSUE)).toBe(homeWs);
+  });
+
+  it('pins once in the home journal and checks later reads against that pin', { timeout: 60_000 }, async () => {
+    release.readPinned.mockImplementation(release.real.readPinned!);
+    release.pin.mockImplementation(release.real.pin!);
+    release.read.mockResolvedValue(SATISFIED);
+    const accepted = () => (tryReadPipelineJournal(homeWs) ?? []).filter((entry) => entry.type === 'release.accepted');
+
+    await runTaskClaim(ISSUE, 'bump', {}, { probe: async () => 'dead' });
+    expect(accepted()).toHaveLength(1);
+    expect(release.read).toHaveBeenLastCalledWith(LIBRARY, { pinned: undefined });
+
+    // After the claim the merged plan shows bump in progress; the revision, and so the receipt key, is unchanged.
+    await runTaskRead('next', ISSUE, undefined, {});
+    expect(release.read).toHaveBeenLastCalledWith(LIBRARY, { pinned: EVIDENCE });
+    await runTaskClaim(ISSUE, 'bump', {}, { probe: async () => 'dead' });
+    expect(release.read).toHaveBeenLastCalledWith(LIBRARY, { pinned: EVIDENCE });
+    expect(accepted()).toHaveLength(1);
   });
 
   it('checks a pinned receipt live and refuses a tag that moved after it', { timeout: 60_000 }, async () => {

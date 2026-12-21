@@ -66,12 +66,15 @@ export function taskReceiptKey(doc: XBriefDocument, item: XBriefItem): ReleaseRe
 
 /**
  * Verified release evidence for the open items of `doc` that have release prerequisites
- * (only `itemIds` when given). With `pin`, an item whose triples all hold gets its receipt pinned.
+ * (only `itemIds` when given). With `pin`, an item whose triples all hold and that has no
+ * receipt yet gets one pinned; an existing receipt is never rewritten (it may carry the
+ * delivery marker the release reconciliation reads). `workspacePath` is the consumer home
+ * the caller already resolved, so receipts are read and pinned in that worktree's journal.
  */
 export async function resolveTaskReleaseEvidence(
   issueId: string,
   doc: XBriefDocument,
-  options: { itemIds?: readonly string[]; pin?: boolean } = {},
+  options: { itemIds?: readonly string[]; pin?: boolean; workspacePath?: string } = {},
   deps: TaskReleaseDeps = defaultDeps,
 ): Promise<TaskReleaseEvidence> {
   const only = options.itemIds ? new Set(options.itemIds) : null;
@@ -80,11 +83,13 @@ export async function resolveTaskReleaseEvidence(
   if (items.length === 0) return NO_RELEASE_EVIDENCE;
 
   const consumer = issueId.toUpperCase();
+  const home = options.workspacePath;
+  const receiptDeps = home ? { workspacePath: () => home } : undefined;
   const satisfied = new Map<string, ReleasePrereq>();
   const unmet: UnmetRelease[] = [];
   for (const item of items) {
     const key = taskReceiptKey(doc, item);
-    const receipt = deps.readPinned(consumer, key);
+    const receipt = deps.readPinned(consumer, key, receiptDeps);
     const results = await Promise.all(key.prereqs.map(async (prereq) => ({
       prereq,
       result: await deps.read(prereq, { pinned: pinnedEvidenceFor(receipt, prereq) }),
@@ -95,8 +100,8 @@ export async function resolveTaskReleaseEvidence(
       else unmet.push({ itemId: item.id, prereq, reason: result.reason });
     }
     for (const evidence of verified) satisfied.set(releasePrereqKey(evidence), evidence);
-    if (options.pin && verified.length === key.prereqs.length) {
-      deps.pin(consumer, { version: 1, issue: consumer, itemId: item.id, revision: key.revision, evidence: verified });
+    if (options.pin && !receipt && verified.length === key.prereqs.length) {
+      deps.pin(consumer, { version: 1, issue: consumer, itemId: item.id, revision: key.revision, evidence: verified }, {}, receiptDeps);
     }
   }
   // A triple that one item could not verify (for example a tag that moved after its pin) never
@@ -127,7 +132,7 @@ export async function doneReleaseRefusal(
   if (!doc) return null;
   let releases: TaskReleaseEvidence;
   try {
-    releases = await resolveTaskReleaseEvidence(issueId, doc, {}, deps);
+    releases = await resolveTaskReleaseEvidence(issueId, doc, { workspacePath }, deps);
   } catch (error) {
     return `${issueId} cannot be submitted: its release waits could not be checked (${(error as Error).message}). Nothing was written.`;
   }

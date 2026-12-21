@@ -121,7 +121,7 @@ export async function runTaskRead(
   itemId: string | undefined,
   options: TaskOptions,
 ): Promise<void> {
-  const { issueId, planHome, doc } = resolveTaskContext(issue);
+  const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
   if (command === 'show') {
     const item = doc.plan.items.find(({ id }) => id === itemId);
     if (!item) throw new Error(`Task ${itemId} does not exist in the immutable xBRIEF for ${issueId}. Return the issue to planning to change scope.`);
@@ -129,7 +129,7 @@ export async function runTaskRead(
     print({ ...item, claimedBy: state?.claimedBy, claimedAt: state?.claimedAt, doneAt: state?.doneAt }, options.json);
     return;
   }
-  const releases = await resolveTaskReleaseEvidence(issueId, doc);
+  const releases = await resolveTaskReleaseEvidence(issueId, doc, { workspacePath });
   print(getDispatchableItems(doc, new Set(), releases.evidence), options.json);
 }
 
@@ -161,7 +161,7 @@ export async function runTaskClaim(
   const claimant = resolveClaimantId();
   // PAN-6944: the release read fetches from a remote, so it runs before the lock; claimItemChecked refuses on it.
   const releaseItem = releaseItemForTaskId(doc.plan, itemId);
-  const releases = await resolveTaskReleaseEvidence(issueId, doc, { itemIds: releaseItem ? [releaseItem.id] : [], pin: true });
+  const releases = await resolveTaskReleaseEvidence(issueId, doc, { itemIds: releaseItem ? [releaseItem.id] : [], pin: true, workspacePath });
   const lockPath = await taskStateLockPath(planHome);
   const { state, overridden } = await withTaskStateLock(lockPath, async () => {
     const result = await claimItemChecked(planHome, issueId, itemId, claimant, {
@@ -264,7 +264,7 @@ export async function runTaskDone(issue: string, itemIds: readonly string[], opt
   const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
   const ids = [...new Set(itemIds)];
   const releaseItems = ids.flatMap((id) => releaseItemForTaskId(doc.plan, id)?.id ?? []);
-  const releases = await resolveTaskReleaseEvidence(issueId, doc, { itemIds: releaseItems });
+  const releases = await resolveTaskReleaseEvidence(issueId, doc, { itemIds: releaseItems, workspacePath });
   for (const id of ids) {
     const wait = releaseWaitForTask(doc.plan.items, id, releases, 'done');
     if (wait) throw wait;
