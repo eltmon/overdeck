@@ -27,6 +27,11 @@ export function registerWorkspaceCommands(program: Command): void {
     .option('--docker', 'Start Docker containers after workspace creation')
     .option('--remote', 'Create workspace on remote VM (Fly.io)')
     .option('--local', 'Create workspace locally (explicit override)')
+    .option(
+      '--member-project <key>',
+      'Attach a registered project as a member worktree of this issue (repeatable; needs OVERDECK_REGISTERED_MEMBERS=1 on the dashboard host)',
+      (key: string, keys: string[] = []) => [...keys, key],
+    )
     .action(createCommand);
 
   workspace
@@ -218,6 +223,6 @@ export function registerWorkspaceCommands(program: Command): void {
     .option('--dry-run', 'Show what would be added')
     .option('--group <groupName>', 'Add all repos from a named group (from groups_file)')
     .option('--new <gitUrl>', 'Register a repository that was created during this issue')
-    .option('--project <key>', 'Explicit project key from projects.yaml (overrides registry)')
+    .option('--project <key>', 'Project key: with repo names, --group or --new, overrides the home project; alone, attaches that registered project as a member worktree')
     .action(addRepoCommand);
 }

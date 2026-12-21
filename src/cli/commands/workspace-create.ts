@@ -26,6 +26,7 @@ import { mergeSkillsIntoWorkspace } from '../../lib/skills-merge.js';
 import { createWorkspace as createWorkspaceFromConfig } from '../../lib/workspace-manager.js';
 import { hasPackageJson, installCommandFor } from '../../lib/workspace-manager/dependency-install.js';
 import { createWorktree } from '../../lib/worktree.js';
+import { MemberRequestError, printAttachReply, requestIssueMembers, type AttachReply } from './workspace-members-call.js';
 
 const execAsync = promisify(exec);
 
@@ -37,6 +38,12 @@ export interface CreateOptions {
   docker?: boolean;
   remote?: boolean;
   local?: boolean;
+  /** PAN-6944: registered projects to attach as member worktrees (`--member-project`, repeatable). */
+  memberProject?: string[];
+}
+
+function memberRequestFailure(error: unknown): string {
+  return error instanceof MemberRequestError ? error.message : `Member request failed: ${(error as Error).message}`;
 }
 
 export async function createCommand(issueId: string, options: CreateOptions): Promise<void> {
@@ -64,6 +71,16 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
       useRemote = false;
     } else if (remoteConfig?.enabled && remoteConfig.default_location === 'remote') {
       useRemote = true;
+    }
+
+    const memberProjects = options.memberProject ?? [];
+    if (memberProjects.length > 0 && useRemote) {
+      spinner.fail('--member-project supports local workspaces only; pass --local');
+      return exitCli(1);
+    }
+    if (memberProjects.length > 0 && options.docker) {
+      spinner.fail('--member-project supports no Docker workspaces; drop --docker');
+      return exitCli(1);
     }
 
     // Handle remote workspace creation
@@ -106,6 +123,19 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
 
     // Priority 1: Use workspace-manager if project has workspace config
     if (projectConfig?.workspace) {
+      // PAN-6944: a dry-run member request preflights every key, permission and
+      // destination on the dashboard before the home is created.
+      let plannedMembers: AttachReply | null = null;
+      if (memberProjects.length > 0) {
+        spinner.text = 'Checking member projects...';
+        try {
+          plannedMembers = await requestIssueMembers(issueId, memberProjects, 'create', true);
+        } catch (error) {
+          spinner.fail(memberRequestFailure(error));
+          return exitCli(1);
+        }
+      }
+
       spinner.text = 'Creating workspace from config...';
 
       const result = await createWorkspaceFromConfig({
@@ -120,6 +150,11 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
         console.log('');
         for (const step of result.steps) {
           console.log(chalk.dim(`  ${step}`));
+        }
+        if (plannedMembers) {
+          console.log('');
+          console.log(chalk.bold('Planned worktrees:'));
+          printAttachReply(plannedMembers);
         }
         return;
       }
@@ -170,6 +205,20 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
             console.log(`  ${chalk.yellow('⚠')} ${error}`);
           }
         }
+
+        if (memberProjects.length > 0) {
+          // The home stays intact when an attach fails; `pan workspace add-repo <id> --project <key>` retries it.
+          console.log('');
+          try {
+            const attached = await requestIssueMembers(issueId, memberProjects, 'create', false);
+            console.log(chalk.bold('Member projects:'));
+            printAttachReply(attached);
+          } catch (error) {
+            console.error(chalk.red(`  ${memberRequestFailure(error)}`));
+            console.error(chalk.dim(`  The home workspace was kept. Retry with: pan workspace add-repo ${issueId} --project <key>`));
+            return exitCli(1);
+          }
+        }
       } else {
         spinner.fail('Workspace creation failed');
         for (const error of result.errors) {
@@ -178,6 +227,11 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
         return exitCli(1);
       }
       return;
+    }
+
+    if (memberProjects.length > 0) {
+      spinner.fail('--member-project needs a home project with a workspace config in projects.yaml');
+      return exitCli(1);
     }
 
     // Priority 2: Use custom workspace_command (legacy)
