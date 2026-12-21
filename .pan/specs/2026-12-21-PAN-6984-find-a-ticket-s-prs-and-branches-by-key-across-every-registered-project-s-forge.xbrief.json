@@ -4,17 +4,17 @@
     "created": "2026-12-21T18:37:03Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6984: Find a ticket's PRs and branches by key across every registered project's forge",
-    "updated": "2026-12-21T18:44:17.213Z"
+    "updated": "2026-12-21T18:53:43.777Z"
   },
   "plan": {
     "id": "pan-6984",
     "title": "Find a ticket's PRs and branches by key across every registered project's forge",
-    "status": "proposed",
+    "status": "running",
     "uid": "edfd9698-bc52-4a10-add6-e9120f24edbc",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-21T18:37:03Z",
-    "updated": "2026-12-21T18:44:17.213Z",
+    "updated": "2026-12-21T18:53:43.777Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6984",
@@ -721,5 +721,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
