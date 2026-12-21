@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6397",
   "created": "2026-12-21T04:36:00.404Z",
-  "updated": "2026-12-21T05:15:35.583Z",
+  "updated": "2026-12-21T05:15:39.411Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,9 +94,10 @@
       "doneAt": "2026-12-21T05:15:35.582Z"
     },
     "backlog-panel": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6397",
-      "claimedAt": "2026-12-21T05:14:33.376Z"
+      "claimedAt": "2026-12-21T05:14:33.376Z",
+      "doneAt": "2026-12-21T05:15:39.411Z"
     },
     "lane-agents-pending.ac1": {
       "status": "completed",
@@ -177,6 +178,26 @@
     "issue-row.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T05:15:35.582Z"
+    },
+    "backlog-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:39.411Z"
+    },
+    "backlog-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:39.411Z"
+    },
+    "backlog-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:39.411Z"
+    },
+    "backlog-panel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:39.411Z"
+    },
+    "backlog-panel.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:39.411Z"
     }
   }
 }
