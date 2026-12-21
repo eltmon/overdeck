@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6984",
   "created": "2026-12-21T18:54:54.050Z",
-  "updated": "2026-12-21T19:23:01.946Z",
+  "updated": "2026-12-21T19:28:45.004Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-21T19:20:45.931Z"
     },
     "ticket-remote-branches": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6984",
-      "claimedAt": "2026-12-21T19:23:01.945Z"
+      "claimedAt": "2026-12-21T19:23:01.945Z",
+      "doneAt": "2026-12-21T19:28:45.004Z"
+    },
+    "ticket-remote-branches.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:28:45.004Z"
+    },
+    "ticket-remote-branches.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:28:45.004Z"
+    },
+    "ticket-remote-branches.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:28:45.004Z"
     }
   }
 }
