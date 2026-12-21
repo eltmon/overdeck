@@ -244,6 +244,16 @@ describe('pan skills set', () => {
     expect(mocks.setSkillOverride).toHaveBeenCalledWith({ level: 'project', skill: 'grilling', enabled: true, projectKey: 'tst' });
   });
 
+  it('PAN-6945: prints a kept-local reason to stderr in addition to the usual stdout line', async () => {
+    mocks.setSkillOverride.mockResolvedValue({
+      committed: false,
+      reason: 'Skill overrides saved in /x; not committed: main has no upstream.',
+    });
+    await run('set', 'grilling', 'off', '--issue', 'tst-1');
+    expect(logs).toContain('grilling: off at issue TST-1');
+    expect(errors).toContain('Skill overrides saved in /x; not committed: main has no upstream.');
+  });
+
   it('rejects an invalid state with exit 1', async () => {
     await expect(run('set', 'grilling', 'maybe')).rejects.toThrow('exit 1');
     expect(errors.join('\n')).toContain('state must be on, off, or inherit');

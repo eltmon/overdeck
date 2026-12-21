@@ -24,6 +24,7 @@ import { promisify } from 'node:util';
 import { isMap, parseDocument, stringify as stringifyYaml, type Document } from 'yaml';
 import { getGlobalConfigPath } from '../config-yaml/load.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../overdeck/plan-artifact-commit.js';
+import { decideProjectArtifactCommit, keptLocalMessage } from '../overdeck/project-artifact-policy.js';
 import {
   booleanEntries,
   findProject,
@@ -529,6 +530,9 @@ async function persistIssueFile(
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, renderIssueFile(issue, overrides.skills, overrides.packs, overrides.pipeline), 'utf8');
   }
+
+  const decision = await decideProjectArtifactCommit(planHome);
+  if (!decision.commit) return { committed: false, reason: keptLocalMessage('Skill overrides', path, decision) };
 
   const commit = await commitPlanArtifacts({ cwd: planHome, paths: [path], message });
   if (!commit.committed) {
