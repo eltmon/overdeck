@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T08:12:45.108Z",
+  "updated": "2026-12-21T08:13:19.052Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -960,6 +960,11 @@
     "merge-queue-slots.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T08:12:45.107Z"
+    },
+    "book-start-members": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:13:19.051Z"
     }
   }
 }
