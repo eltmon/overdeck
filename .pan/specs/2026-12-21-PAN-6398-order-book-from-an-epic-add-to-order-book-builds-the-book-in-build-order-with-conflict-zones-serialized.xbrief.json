@@ -4,17 +4,17 @@
     "created": "2026-12-21T12:34:17Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6398: Order book from an epic: Add to order book builds the book in build order with conflict zones serialized",
-    "updated": "2026-12-21T12:41:19.117Z"
+    "updated": "2026-12-21T13:45:52.122Z"
   },
   "plan": {
     "id": "pan-6398",
     "title": "Order book from an epic: Add to order book builds the book in build order with conflict zones serialized",
-    "status": "proposed",
+    "status": "running",
     "uid": "20414d9b-c93d-4057-95da-23418f766057",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-21T12:34:17Z",
-    "updated": "2026-12-21T12:41:19.117Z",
+    "updated": "2026-12-21T13:45:52.122Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6398",
@@ -748,5 +748,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
