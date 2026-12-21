@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T06:08:13.311Z",
+  "updated": "2026-12-21T06:11:19.537Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -610,6 +610,11 @@
     "docs-orders-release.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T06:08:13.310Z"
+    },
+    "release-eligibility": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T06:11:19.536Z"
     }
   }
 }
