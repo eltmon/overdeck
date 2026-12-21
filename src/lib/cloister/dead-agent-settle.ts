@@ -28,9 +28,9 @@
  *    `markAgentRunning` the pane stays up, the row stays `starting`, and the
  *    sequencer's kickoff sat unsent in its input box for 33 hours. The pane is
  *    live, so shape 1 never saw it. This routine settles it by evidence: a
- *    transcript written since the launch means the harness took its turn and
- *    only the state write was lost, so the row is marked `running`; no
- *    transcript means it never started, so the pane is closed (a live pane
+ *    transcript written, or work activity seen, since the launch means the
+ *    harness took its turn and only the state write was lost, so the row is
+ *    marked `running`; neither means it never started, so the pane is closed (a live pane
  *    holds every later start off as "already running") and the row is
  *    recorded as a failed launch. Work agents are left to
  *    `recoverNeverStartedWorkAgents`, which resubmits their kickoff.
@@ -80,7 +80,7 @@
 import { getAgentState, type AgentState } from '../agents/agent-state-read.js';
 import { listAgentStates } from '../agents.js';
 import type { Role } from '../agents/role.js';
-import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
+import { idleAgeMs, isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
 
 /**
@@ -115,6 +115,8 @@ export interface DeadAgentSettleDeps {
   isStartInFlight: (agentId: string) => Promise<boolean>;
   /** Newest write of a transcript the agent's session index names, or null. */
   lastTranscriptWriteMs: (agentId: string) => Promise<number | null>;
+  /** PAN-6982: age of the agent's last work activity (liveness.ts `idleAgeMs`), or null when it has none. */
+  workIdleAgeMs: (agentId: string) => number | null;
   /**
    * The spawn failure door (`stopped` plus `lastFailureAt`/`lastFailureReason`),
    * written only when `sameLaunch` holds for the row it reads. True when written.
@@ -143,6 +145,7 @@ const defaultDeps: DeadAgentSettleDeps = {
   isAlive: (agentId) => isAlive(agentId),
   isStartInFlight: async (agentId) => (await import('../agents/start-claim.js')).isAgentStartInFlight(agentId),
   lastTranscriptWriteMs: async (agentId) => (await import('../overdeck/conversation-row-timing.js')).lastTranscriptWriteMs(agentId),
+  workIdleAgeMs: (agentId) => idleAgeMs(agentId),
   markLaunchFailed: async (agentId, reason, sameLaunch) =>
     (await import('../agents/agent-state.js')).markSpawnFailed(agentId, reason, { onlyIf: sameLaunch }),
   markStopped: async (agentId, sameLaunch) => {
@@ -391,16 +394,25 @@ async function settleAbandonedLaunch(
   deps: DeadAgentSettleDeps,
   actions: string[],
 ): Promise<void> {
-  const transcriptMs = await deps.lastTranscriptWriteMs(agent.id).catch(() => null);
+  // A transcript index that cannot be read proves nothing either way: decide on a later tick.
+  const transcriptMs = await deps.lastTranscriptWriteMs(agent.id).catch(() => undefined);
+  if (transcriptMs === undefined) return;
   const launchedAt = new Date(anchor).toISOString();
   const minutes = Math.floor((now - anchor) / 60_000);
+  // Some harnesses index no transcript path for a role run, so work activity since the launch counts too.
+  const idleMs = deps.workIdleAgeMs(agent.id);
+  const evidence = transcriptMs !== null && transcriptMs >= anchor
+    ? `its harness wrote a transcript at ${new Date(transcriptMs).toISOString()}`
+    : idleMs !== null && idleMs < now - anchor
+      ? `its harness showed work activity at ${new Date(now - idleMs).toISOString()}`
+      : null;
 
-  if (transcriptMs !== null && transcriptMs >= anchor) {
+  if (evidence !== null) {
     if (!(await deps.markRunning(agent.id, sameLaunch))) {
       actions.push(`${ROUTINE}: did not settle ${agent.id}: its row changed (a relaunch) since the probe`);
       return;
     }
-    const cause = `its launcher ended before marking it running, but its harness wrote a transcript at ${new Date(transcriptMs).toISOString()} after the launch at ${launchedAt}`;
+    const cause = `its launcher ended before marking it running, but ${evidence} after the launch at ${launchedAt}`;
     deps.logLifecycle(agent.id, `${ROUTINE}: settled starting → running: ${cause}`);
     const settled = deps.readAgentState(agent.id);
     if (settled) deps.notifyStatusChanged(settled, 'starting');
@@ -418,7 +430,7 @@ async function settleAbandonedLaunch(
     actions.push(`${ROUTINE}: did not settle ${agent.id}: its pane could not be closed; it is checked again on a later tick`);
     return;
   }
-  const reason = `launch abandoned: the process running its start ended before the agent reached running, and its harness never took a turn (no transcript since the launch at ${launchedAt}; its pane sat idle for ${minutes} min and was closed)`;
+  const reason = `launch abandoned: the process running its start ended before the agent reached running, and its harness never took a turn (no transcript or work activity since the launch at ${launchedAt}; its pane sat idle for ${minutes} min and was closed)`;
   if (!(await deps.markLaunchFailed(agent.id, reason, sameLaunch))) {
     actions.push(`${ROUTINE}: closed the abandoned pane of ${agent.id} but did not record the failed launch: its row changed or could not be written`);
     return;

@@ -4438,8 +4438,9 @@ running is skipped and logged, never stacked.
     launch or a dead `running` row needs the agent absent from the selected
     backend's inventory and confirmed dead by `liveness.ts` on two ticks at
     least 45 s apart, at the same launch generation; a null inventory or a
-    `runtime-indeterminate` verdict is not a death. The write is conditional: the door re-reads the row and writes
-    only if it still holds the probed launch generation, with no await
+    `runtime-indeterminate` verdict is not a death. The write is
+    conditional: the door re-reads the row and writes only if it still
+    holds the probed launch generation, with no await
     between that check and the write. A relaunch that lands while the
     routine waits on anything wins, and nothing is announced.
     - **Launch time.** The save doors stamp `launchStartedAt` every time a
@@ -4471,15 +4472,21 @@ running is skipped and logged, never stacked.
       sat unsent in its input box for 33 hours. A `starting` row whose pane
       the inventory lists, past the same 15-minute threshold, with no start
       claim in flight and a probeable `liveness.ts` verdict on two ticks
-      45 s apart, is settled by evidence. A transcript written since the
-      launch means the harness took its turn and only the state write was
-      lost, so the row is marked `running`. No transcript means the kickoff
-      never ran: the routine closes the pane first (a live pane refuses
+      45 s apart, is settled by evidence. A transcript written, or work
+      activity seen (`idleAgeMs`), since the launch means the harness took
+      its turn and only the state write was lost, so the row is marked
+      `running`; some harnesses index no transcript path for a role run, so
+      activity counts too. A transcript index that cannot be read defers the
+      decision to a later tick. Neither means the kickoff never ran: the routine closes the pane first (a live pane refuses
       every later start as "already running"), then records the failed
       launch with a `launch abandoned: …` reason in `lastFailureReason` and
       the lifecycle log. A close that fails writes nothing and is tried on a
       later tick. An issue role run also raises the Needs-you entry; the
-      sequencer has no issue and its next pass is the retry. A work agent's
+      sequencer has no issue and its next pass is the retry. Until a pass
+      runs or submits, `GET /api/backlog/sequencer-status` returns the
+      recorded reason as `failure: { reason, at }`
+      (`getSequencerStartFailure`), and the Backlog page shows "Sequencer
+      failed to start: <reason>". A work agent's
       live pane is `recoverNeverStartedWorkAgents`' (routine 15), which
       resubmits the kickoff instead. `spawnRun` now holds the start claim
       for the whole role-run launch, as `spawnAgent` does, and writes a

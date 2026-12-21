@@ -1,5 +1,5 @@
 import { existsSync, statSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { AgentState } from '../agents.js';
 import { Effect } from 'effect';
@@ -205,6 +205,30 @@ export async function getSequencerRunStatus(projectRoot: string, agentIdArg?: st
     startedAt,
     doneReason,
   };
+}
+
+export type SequencerStartFailure = { reason: string; at: string };
+
+/**
+ * PAN-6982: why the project's last sequencer start failed, while that failure
+ * is still the latest word: the row is `stopped` with a recorded failure
+ * (`markSpawnFailed`, which `settleDeadAgentStates` writes for a launch a
+ * reload cut off), and no pass has submitted a ranking since. A pass that
+ * submits rewrites the examined manifest, so its mtime past the failure
+ * clears it; a new start rewrites the row, so a pass in flight clears it too.
+ */
+export async function getSequencerStartFailure(
+  projectRoot: string,
+  agentIdArg?: string,
+): Promise<SequencerStartFailure | null> {
+  const agentId = await sequencerAgentIdForRoot(projectRoot, agentIdArg);
+  const run = getAgentState(agentId);
+  if (run?.status !== 'stopped' || !run.lastFailureAt || !run.lastFailureReason) return null;
+  const failedAtMs = Date.parse(run.lastFailureAt);
+  if (!Number.isFinite(failedAtMs)) return null;
+  const submittedAtMs = await stat(examinedManifestPathFor(projectRoot)).then((info) => info.mtimeMs, () => null);
+  if (submittedAtMs !== null && submittedAtMs >= failedAtMs) return null;
+  return { reason: run.lastFailureReason, at: run.lastFailureAt };
 }
 
 /**

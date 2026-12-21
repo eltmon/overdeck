@@ -52,6 +52,7 @@ function host(agents: AgentState[], overrides: Partial<DeadAgentSettleDeps> = {}
     isAlive: vi.fn(async (_agentId: string) => DEAD),
     isStartInFlight: vi.fn(async (_agentId: string) => false),
     lastTranscriptWriteMs: vi.fn(async (_agentId: string): Promise<number | null> => null),
+    workIdleAgeMs: vi.fn((_agentId: string): number | null => null),
     // Conditional doors, as the real ones: the check and the write see the same row.
     markLaunchFailed: vi.fn(async (agentId: string, reason: string, sameLaunch: SameLaunch) => {
       const state = states.get(agentId);
@@ -382,7 +383,7 @@ describe('settleDeadAgentStates (PAN-6068)', () => {
       expect(deps.closePane.mock.invocationCallOrder[0]).toBeLessThan(deps.markLaunchFailed.mock.invocationCallOrder[0]!);
       const reason = deps.markLaunchFailed.mock.calls[0]![1];
       expect(reason).toContain('launch abandoned: the process running its start ended before the agent reached running');
-      expect(reason).toContain(`no transcript since the launch at ${OLD_LAUNCH}`);
+      expect(reason).toContain(`no transcript or work activity since the launch at ${OLD_LAUNCH}`);
       expect(states.get('sequencer-pan')?.status).toBe('stopped');
       expect(second).toEqual([expect.stringContaining('sequencer-pan launch abandoned')]);
       expect(deps.logLifecycle).toHaveBeenCalledWith('sequencer-pan', expect.stringContaining('settled starting → stopped: launch abandoned'));
@@ -409,6 +410,35 @@ describe('settleDeadAgentStates (PAN-6068)', () => {
       expect(deps.logLifecycle).toHaveBeenCalledWith('sequencer-pan', expect.stringContaining('settled starting → running'));
       expect(deps.closePane).not.toHaveBeenCalled();
       expect(deps.markLaunchFailed).not.toHaveBeenCalled();
+    });
+
+    it('marks it running when its harness showed work activity after the launch but indexed no transcript', async () => {
+      const { deps, states } = host([sequencer()], {
+        liveAgentInventory: listed('sequencer-pan'),
+        isAlive: vi.fn(async () => ALIVE),
+        // Last activity two minutes ago, long after the launch.
+        workIdleAgeMs: vi.fn(() => 2 * 60_000),
+      });
+
+      const [, second] = await runTicks(deps, 2);
+
+      expect(states.get('sequencer-pan')?.status).toBe('running');
+      expect(second).toEqual([expect.stringContaining('showed work activity')]);
+      expect(deps.closePane).not.toHaveBeenCalled();
+    });
+
+    it('decides nothing while the transcript index cannot be read', async () => {
+      const { deps, states } = host([sequencer()], {
+        liveAgentInventory: listed('sequencer-pan'),
+        isAlive: vi.fn(async () => ALIVE),
+        lastTranscriptWriteMs: vi.fn(async () => { throw new Error('EIO'); }),
+      });
+
+      await runTicks(deps, 4);
+
+      expect(states.get('sequencer-pan')?.status).toBe('starting');
+      expect(deps.closePane).not.toHaveBeenCalled();
+      expect(deps.markRunning).not.toHaveBeenCalled();
     });
 
     it('raises a Needs-you item for an issue role run', async () => {

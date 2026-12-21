@@ -54,18 +54,20 @@ vi.mock('../../agents/warm-idle-reap.js', async (importOriginal) => ({
 }));
 
 import { existsSync, statSync } from 'node:fs';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   clearFinishedSequencerRun,
   getSequencerRunStatus,
+  getSequencerStartFailure,
   spawnSequencerAgent,
   EmptyBacklogError,
   LEGACY_SEQUENCER_AGENT_ID,
   SEQUENCER_START_STALL_MS,
 } from '../sequencer-agent.js';
 import { getProjectSync, resolveProjectKeyForCwdAsync } from '../../projects.js';
+import { examinedManifestPathFor } from '../sequence-io.js';
 import {
   spawnRun,
   determineModel,
@@ -552,6 +554,40 @@ describe('a start that never reaches running (PAN-6982)', () => {
     expect(order).toEqual(['stop', 'spawn']);
     expect(warn.mock.calls.flat().join(' ')).toContain("never left 'starting'");
     warn.mockRestore();
+  });
+});
+
+describe('getSequencerStartFailure (PAN-6982)', () => {
+  const FAILED_AT = '2026-12-20T04:52:00.000Z';
+  const failed = { role: 'sequencer', status: 'stopped', lastFailureAt: FAILED_AT, lastFailureReason: 'launch abandoned: its harness never took a turn' };
+  let root: string;
+  beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'pan-6982-seq-')); });
+  afterEach(async () => { await rm(root, { recursive: true, force: true }); });
+
+  const submitAt = async (iso: string) => {
+    const path = examinedManifestPathFor(root);
+    await mkdir(join(path, '..'), { recursive: true });
+    await writeFile(path, '[]');
+    await utimes(path, new Date(iso), new Date(iso));
+  };
+
+  it('reports the recorded reason of a stopped run when no pass has submitted since', async () => {
+    vi.mocked(getAgentState).mockReturnValue(failed as never);
+    await submitAt('2026-12-20T04:05:00.000Z');
+
+    expect(await getSequencerStartFailure(root, AGENT)).toEqual({ reason: failed.lastFailureReason, at: FAILED_AT });
+  });
+
+  it('reports nothing once a later pass submitted, while a pass runs, or with no recorded failure', async () => {
+    vi.mocked(getAgentState).mockReturnValue(failed as never);
+    await submitAt('2026-12-20T05:30:00.000Z');
+    expect(await getSequencerStartFailure(root, AGENT)).toBeNull();
+
+    vi.mocked(getAgentState).mockReturnValue({ ...failed, status: 'starting' } as never);
+    expect(await getSequencerStartFailure(root, AGENT)).toBeNull();
+
+    vi.mocked(getAgentState).mockReturnValue({ role: 'sequencer', status: 'stopped' } as never);
+    expect(await getSequencerStartFailure(root, AGENT)).toBeNull();
   });
 });
 

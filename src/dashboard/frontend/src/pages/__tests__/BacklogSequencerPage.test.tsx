@@ -506,3 +506,37 @@ describe('BacklogSequencerPage project picker (PAN-1999)', () => {
     await waitFor(() => expect(picker).toHaveValue('overdeck'));
   });
 });
+
+describe('BacklogSequencerPage failed sequencer start (PAN-6982)', () => {
+  function stubStatus(status: Record<string, unknown>) {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence') return Response.json({ nodes: [node], edges: [] });
+      if (url === '/api/backlog/sequencer-status') return Response.json(status);
+      return Response.json({});
+    }));
+  }
+
+  it('says the sequencer failed to start, with its reason, instead of showing a pass running', async () => {
+    stubStatus({
+      running: false, total: 784, processed: 0, startedAt: null,
+      failure: { reason: 'launch abandoned: its harness never took a turn', at: '2026-12-20T04:52:00.000Z' },
+    });
+    renderPage();
+
+    expect(await screen.findByText('Sequencer failed to start:')).toBeInTheDocument();
+    expect(screen.getByText('launch abandoned: its harness never took a turn')).toBeInTheDocument();
+    expect(screen.queryByText('Sequencing pass running')).not.toBeInTheDocument();
+  });
+
+  it('shows no failure while a pass is running', async () => {
+    stubStatus({
+      running: true, total: 784, processed: 3, startedAt: new Date().toISOString(),
+      failure: { reason: 'launch abandoned', at: '2026-12-20T04:52:00.000Z' },
+    });
+    renderPage();
+
+    expect(await screen.findByText('Sequencing pass running')).toBeInTheDocument();
+    expect(screen.queryByText('Sequencer failed to start:')).not.toBeInTheDocument();
+  });
+});
