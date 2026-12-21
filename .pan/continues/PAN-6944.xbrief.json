@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T08:37:19.086Z",
+  "updated": "2026-12-21T08:37:49.751Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -996,6 +996,11 @@
     "derived-state-members.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T08:37:19.085Z"
+    },
+    "docs-merge-gates": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:37:49.751Z"
     }
   }
 }
