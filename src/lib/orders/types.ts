@@ -55,7 +55,16 @@ export interface OrderBookItemProgress {
   closed: boolean;
   parked: boolean;
   terminal: boolean;
+  /**
+   * PAN-6944: set only on a spanning issue the tracker reports closed while its
+   * merge proof is missing or unmerged. Such an item is not closed, not landed
+   * and not terminal. Absent on every ordinary issue.
+   */
+  incomplete?: true;
 }
+
+/** PAN-6944: upper-case spanning issue → whether `verifyEveryMemberPr` proved every member PR merged. */
+export type SpanningLandings = ReadonlyMap<string, boolean>;
 
 export interface OrderBookProgress {
   bookId: string;
