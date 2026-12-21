@@ -147,6 +147,16 @@ export async function verifyBranchMergedImpl(
   ctx: LifecycleContext,
   options: VerifyBranchMergedOptions = {},
 ): Promise<StepResult> {
+  const membership = { spanning: false };
+  const result = await verifyBranchMergedChecks(ctx, options, membership);
+  return membership.spanning && result.success && !result.skipped ? { ...result, spanning: true } : result;
+}
+
+async function verifyBranchMergedChecks(
+  ctx: LifecycleContext,
+  options: VerifyBranchMergedOptions,
+  membership: { spanning: boolean },
+): Promise<StepResult> {
   const step = 'close-out:verify-merged';
   const issueLower = ctx.issueId.toLowerCase();
   const defaultRoot: MergeVerificationRoot = { repoKey: issueLower, dir: ctx.projectPath, sourceBranch: `feature/${issueLower}`, targetBranch: 'main', forge: 'github' };
@@ -158,6 +168,7 @@ export async function verifyBranchMergedImpl(
     // Neither the home PR nor git ancestry can stand in; the reaper's
     // branch-coverage checks still run per member root below.
     const spanning = hasRegisteredMembers(ctx.issueId);
+    membership.spanning = spanning;
     if (spanning) {
       const proof = await verifyEveryMemberPr(ctx.issueId);
       if (!proof.merged) return stepFailed(step, proof.reason);

@@ -18,6 +18,8 @@ export interface StepResult {
   skipped: boolean;     // true if operation was a no-op (idempotent)
   error?: string;
   details?: string[];   // human-readable log of what was done
+  /** PAN-6944: set by close-out:verify-merged on a success for an issue that spans registered projects. */
+  spanning?: true;
 }
 
 export interface WorkflowResult {
