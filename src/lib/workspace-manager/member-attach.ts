@@ -15,14 +15,21 @@
  * commit. One attach lock per issue serializes the whole operation, so two
  * racing attaches create one worktree.
  *
+ * Preflight. Before the first worktree, every new key is checked: remote or
+ * container workspaces, compose templates, a merge-train or UAT batch-promotion
+ * policy, a denied permission, a frozen set (a claimed task or a member PR)
+ * and the disk floor for every worktree all refuse, naming the key and the
+ * reason, and create nothing. Adding to a finished plan marks it `draft` so
+ * `pan plan finalize` must run again.
+ *
  * Failure behavior. A failure stops at the failing key and names it. Existing
  * checkouts are preserved and the entry stays `preparing`, so the same
  * command resumes only the unfinished entries. A dry run reads only local and
  * configured data and writes nothing.
  */
 import { execFile } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { ProjectConfig } from '../projects.js';
@@ -42,6 +49,13 @@ import {
   type IssueMemberEntry,
 } from './issue-members.js';
 import { createWorktree } from './worktree-ops.js';
+import { reserveDiskFloor, type DiskReservation } from '../disk-floor.js';
+import { estimateWorkspaceDiskCost } from '../workspace/disk-cost.js';
+import { isMergeTrainEnabledForProject } from '../overdeck/merge-sync.js';
+import { getMergeSet } from '../merge-set.js';
+import { readContinueState } from '../xbrief/continue-state.js';
+import { findPlanSync } from '../xbrief/io.js';
+import { getLegacyWorkspacePanPaths, getWorkspacePanPaths } from '../pan-dir/continue.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -73,6 +87,12 @@ export interface AttachOptions {
   dryRun?: boolean;
   /** An explicit home from the caller; refused when it differs from the pinned or resolved home. */
   homeOverride?: string;
+  /** The request asks for a remote workspace; members support local workspaces only. */
+  remote?: boolean;
+  /** The request starts Docker containers; members support no container workspaces. */
+  startDocker?: boolean;
+  /** Whether the caller may use `projectKey`. Checked for the home and every requested key. Absent: allowed. */
+  authorize?: (projectKey: string) => boolean | Promise<boolean>;
 }
 
 /** A refusal or failure that names the member key it concerns. */
@@ -158,17 +178,84 @@ export async function attachIssueMembers(issueId: string, keys: readonly string[
   }
   const homeWs = homeWorkspacePath(home.config, issueId);
   const branch = `feature/${issueId.toLowerCase()}`;
+  const known = new Set(readIssueMembersSync(issueId)?.members.map((member) => member.key) ?? []);
+  const added = requested.filter((key) => !known.has(key));
+  await preflightConfigs(issueId, home, added, options);
   if (dryRun) return planAttach(issueId, home, homeWs, branch, requested);
   if (!existsSync(homeWs)) throw new MemberAttachError(home.key, `the home workspace ${homeWs} does not exist yet; create it first`);
 
   await mkdir(issueMembersDir(), { recursive: true });
-  return withFileLock(attachLockPath(issueId), () => runAttach(issueId, home, homeWs, branch, requested), {
+  return withFileLock(attachLockPath(issueId), () => runAttach(issueId, home, homeWs, branch, requested, options), {
     label: 'issue member attach',
     // A strict fetch and worktree add can take minutes; never reclaim a live attach as stale.
     staleMs: 30 * 60_000,
     timeoutMs: 30 * 60_000,
     retryMs: 200,
   });
+}
+
+/** Policy, container and permission refusals for the home and the keys being added. Reads config only. */
+async function preflightConfigs(
+  issueId: string,
+  home: { key: string; config: ProjectConfig },
+  added: readonly string[],
+  options: AttachOptions,
+): Promise<void> {
+  if (added.length === 0) return;
+  const first = added[0]!;
+  if (options.remote) throw new MemberAttachError(first, 'member projects support local workspaces only, not remote workspaces');
+  if (options.startDocker) throw new MemberAttachError(first, 'member projects support no Docker workspaces (startDocker)');
+  for (const [key, config] of [[home.key, home.config] as const, ...added.map((key) => [key, requireMemberConfig(key, issueId)] as const)]) {
+    if (options.authorize && !(await options.authorize(key))) throw new MemberAttachError(key, `the caller has no permission for project ${key}`);
+    if (config.workspace?.docker?.compose_template) throw new MemberAttachError(key, `project ${key} sets workspace.docker.compose_template; member projects support no container workspaces`);
+    if (config.workspace?.docker?.traefik) throw new MemberAttachError(key, `project ${key} needs a container runtime (workspace.docker.traefik)`);
+    if (config.workspace_command) throw new MemberAttachError(key, `project ${key} creates workspaces with workspace_command, which member projects do not support`);
+    if (config.workspace?.type === 'polyrepo' || (config.workspace?.repos?.length ?? 0) > 1) {
+      throw new MemberAttachError(key, `project ${key} is a polyrepo project; nested polyrepo members are not supported`);
+    }
+    if (isMergeTrainEnabledForProject(config)) throw new MemberAttachError(key, `project ${key} merges through the merge train, which issues with member projects cannot use`);
+    if (config.auto_merge_default === 'hold') throw new MemberAttachError(key, `project ${key} holds merges for UAT batch promotion, which issues with member projects cannot use`);
+  }
+}
+
+/** Refuse adding to a set that work has already used: a claimed task or a member PR freezes it. */
+function assertSetNotFrozen(issueId: string, homeWs: string, key: string): void {
+  const items = readContinueState(homeWs, issueId)?.items ?? {};
+  const claimed = Object.entries(items).find(([, item]) => item.claimedBy || item.status === 'in_progress' || item.status === 'completed');
+  if (claimed) throw new MemberAttachError(key, `the member set of ${issueId} is frozen: task ${claimed[0]} was already claimed`);
+  const pr = getMergeSet(issueId)?.repos.find((repo) => repo.artifactUrl);
+  if (pr) throw new MemberAttachError(key, `the member set of ${issueId} is frozen: ${pr.repoKey} already has PR ${pr.artifactUrl}`);
+}
+
+/** Reserve disk for every new worktree before the first one is added. */
+async function reserveMemberDisk(issueId: string, keys: readonly string[]): Promise<DiskReservation[]> {
+  const held: DiskReservation[] = [];
+  for (const key of keys) {
+    const config = requireMemberConfig(key, issueId);
+    const cost = await estimateWorkspaceDiskCost(config);
+    const admission = await reserveDiskFloor({ path: config.path, bytes: cost.hostBytes, label: `member:${issueId.toLowerCase()}:${key}` });
+    if (!admission.ok) {
+      await Promise.all(held.map((reservation) => reservation.release()));
+      throw new MemberAttachError(key, admission.error);
+    }
+    held.push(admission.reservation);
+  }
+  return held;
+}
+
+const FINISHED_PLAN_STATUSES = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
+
+/** Mark every finished plan copy inside the home workspace `draft`, so finalize must run again. */
+async function invalidateFinishedPlan(homeWs: string, steps: string[]): Promise<void> {
+  const candidates = new Set([findPlanSync(homeWs), getWorkspacePanPaths(homeWs).specPath, getLegacyWorkspacePanPaths(homeWs).specPath]);
+  for (const path of candidates) {
+    if (!path || !path.startsWith(`${homeWs}/`) || !existsSync(path)) continue;
+    const doc = JSON.parse(readFileSync(path, 'utf-8')) as { plan?: { status?: string } };
+    if (!doc.plan?.status || !FINISHED_PLAN_STATUSES.has(doc.plan.status)) continue;
+    doc.plan.status = 'draft';
+    await writeFile(path, `${JSON.stringify(doc, null, 2)}\n`);
+    steps.push(`Marked ${path} draft: run pan plan finalize again for the new member set`);
+  }
 }
 
 async function planAttach(
@@ -229,12 +316,34 @@ async function runAttach(
   homeWs: string,
   branch: string,
   requested: readonly string[],
+  options: AttachOptions,
 ): Promise<AttachResult> {
   const steps: string[] = [];
   const existing = readIssueMembersSync(issueId);
+  const added = requested.filter((key) => !existing?.members.some((member) => member.key === key));
+  if (added.length > 0) {
+    assertSetNotFrozen(issueId, homeWs, added[0]!);
+    await preflightConfigs(issueId, home, added, options);
+  }
+  const disk = await reserveMemberDisk(issueId, added);
+  try {
+    return await attachReserved(issueId, home, homeWs, branch, existing, added, steps);
+  } finally {
+    await Promise.all(disk.map((reservation) => reservation.release()));
+  }
+}
+
+async function attachReserved(
+  issueId: string,
+  home: { key: string; config: ProjectConfig },
+  homeWs: string,
+  branch: string,
+  existing: ReturnType<typeof readIssueMembersSync>,
+  added: readonly string[],
+  steps: string[],
+): Promise<AttachResult> {
   const pending: IssueMemberEntry[] = [];
-  for (const key of requested) {
-    if (existing?.members.some((member) => member.key === key)) continue;
+  for (const key of added) {
     const config = requireMemberConfig(key, issueId);
     const defaultBranch = (await resolveDefaultBranch(key, config, false))!;
     pending.push({
@@ -246,7 +355,10 @@ async function runAttach(
     });
   }
   const record = await reserveIssueMembers(issueId, existing?.members[0] ?? await homeEntry(issueId, home, homeWs), pending);
-  if (pending.length > 0) steps.push(`Reserved ${pending.map((entry) => entry.key).join(', ')} as preparing`);
+  if (pending.length > 0) {
+    steps.push(`Reserved ${pending.map((entry) => entry.key).join(', ')} as preparing`);
+    await invalidateFinishedPlan(homeWs, steps);
+  }
 
   const members: AttachedMember[] = [];
   for (const [index, entry] of record.members.entries()) {

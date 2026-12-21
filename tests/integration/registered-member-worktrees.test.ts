@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../helpers/overdeck-test-db.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -39,6 +40,7 @@ const { createWorktree } = await import('../../src/lib/workspace-manager/worktre
 const { issueMembersPath, readIssueMembersSync, REGISTERED_MEMBERS_FLAG } = await import('../../src/lib/workspace-manager/issue-members.js');
 
 let root: string;
+let odb: OverdeckTestDb;
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
   return (await execFileAsync('git', args, { cwd, encoding: 'utf8' })).stdout.trim();
@@ -77,7 +79,7 @@ const memberWs = (key: string) => join(root, 'projects', 'service', 'workspaces'
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'member-worktrees-'));
   mkdirSync(join(root, 'projects'), { recursive: true });
-  vi.stubEnv('OVERDECK_HOME', join(root, 'home'));
+  odb = setupOverdeckTestDb();
   vi.stubEnv(REGISTERED_MEMBERS_FLAG, '1');
   for (const [name, value] of Object.entries({ GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' })) vi.stubEnv(name, value);
   await makeProject('service', 'development');
@@ -94,6 +96,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  teardownOverdeckTestDb(odb);
   rmSync(root, { recursive: true, force: true });
 });
 
