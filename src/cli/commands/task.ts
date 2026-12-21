@@ -21,6 +21,7 @@ import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { computeWorkspaceRepoRoots, resolveProjectReposForIssue, type WorkspaceRepoRoot } from '../../lib/project-repos.js';
 import { homeWorkspacePath } from '../../lib/workspace-manager/member-attach.js';
+import { hasRegisteredMembers } from '../../lib/workspace-manager/issue-members.js';
 import { repoForTaskId, type XBriefDocument } from '../../lib/xbrief/types.js';
 import { getDispatchableItems } from '../../lib/xbrief/dag.js';
 import { readWorkspacePlanSync } from '../../lib/xbrief/io.js';
@@ -69,8 +70,11 @@ function resolveTaskContext(issue: string): TaskContext & { doc: NonNullable<Tas
   const resolved = resolveProjectFromIssueSync(issueId);
   const configured = resolved && getProjectSync(resolved.projectKey);
   if (!resolved || !configured) throw new Error(`Could not resolve a registered project for ${issueId}.`);
-  // PAN-6944: the registered home workspace, where createWorkspace put it (honours workspace.workspaces_dir).
-  const workspacePath = homeWorkspacePath(configured, issueId);
+  // PAN-6944: a spanning issue uses its registered home workspace (honours workspace.workspaces_dir);
+  // an ordinary issue keeps the routed project path it always used.
+  const workspacePath = hasRegisteredMembers(issueId)
+    ? homeWorkspacePath(configured, issueId)
+    : join(resolved.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
   const doc = readWorkspacePlanSync(workspacePath);
   if (!doc) throw new Error(`The xBRIEF for ${issueId} is missing or unreadable. Return the issue to planning before reading task state.`);
   return { issueId, workspacePath, planHome: resolvePlanHome(workspacePath), doc };
