@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6980",
   "created": "2026-12-21T14:33:00.216Z",
-  "updated": "2026-12-21T14:46:24.217Z",
+  "updated": "2026-12-21T14:47:08.557Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "plan-lint-no-flag.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "order-lists-no-flag": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6980",
+      "claimedAt": "2026-12-21T14:47:08.556Z"
     }
   }
 }
