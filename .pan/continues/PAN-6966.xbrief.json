@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6966",
   "created": "2026-12-21T06:18:40.293Z",
-  "updated": "2026-12-21T06:56:29.986Z",
+  "updated": "2026-12-21T07:11:57.940Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,9 +110,26 @@
       "doneAt": "2026-12-21T06:56:29.055Z"
     },
     "catch-up-skill": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6966",
-      "claimedAt": "2026-12-21T06:56:29.986Z"
+      "claimedAt": "2026-12-21T06:56:29.986Z",
+      "doneAt": "2026-12-21T07:11:57.940Z"
+    },
+    "catch-up-skill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:11:57.940Z"
+    },
+    "catch-up-skill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:11:57.940Z"
+    },
+    "catch-up-skill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:11:57.940Z"
+    },
+    "catch-up-skill.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:11:57.940Z"
     }
   }
 }
