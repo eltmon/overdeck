@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AddMemberRepository } from './AddMemberRepository';
+import { AddMemberRepository, membersStatusPollInterval } from './AddMemberRepository';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -113,5 +113,16 @@ describe('AddMemberRepository', () => {
     expect(await screen.findByTestId('issue-member-overdeck')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add repository' })).toBeNull();
     expect(screen.queryByTestId('add-member-picker')).toBeNull();
+  });
+});
+
+describe('membersStatusPollInterval', () => {
+  it('polls every 60 s while a blocker or an open member PR remains, and stops once nothing can change', () => {
+    const member = (key: string, extra: Record<string, unknown> = {}) => ({ key, isHome: key === 'service', branch: 'feature/svc-42', defaultBranch: 'main', targetBranch: 'main', state: 'ready', ...extra });
+    const base = { issueId: 'SVC-42', home: 'service' };
+    expect(membersStatusPollInterval({ ...base, members: [member('service')] })).toBe(false);
+    expect(membersStatusPollInterval({ ...base, members: [member('service', { pr: { state: 'merged' } }), member('deploy', { pr: { state: 'open' } })] } as never)).toBe(60_000);
+    expect(membersStatusPollInterval({ ...base, blockers: [{ kind: 'release-wait', message: 'Waiting for library tag v2.4.0' }], members: [member('service'), member('deploy')] } as never)).toBe(60_000);
+    expect(membersStatusPollInterval({ ...base, members: [member('service', { pr: { state: 'merged' } }), member('deploy', { pr: { state: 'merged' } })] } as never)).toBe(false);
   });
 });

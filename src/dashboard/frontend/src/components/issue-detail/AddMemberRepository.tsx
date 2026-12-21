@@ -55,6 +55,20 @@ async function postMembers(issueId: string, projects: string[], dryRun: boolean)
   return data;
 }
 
+/** The server's release-evidence cache TTL (`MEMBERS_STATUS_POLL_MS`): release waits and PR states refresh on this cadence. */
+const MEMBERS_STATUS_POLL_MS = 60_000;
+
+type MemberStatusFields = { blockers?: unknown[]; members?: Array<{ blockers?: unknown[]; pr?: { state?: string } | null }> };
+
+/** Poll while anything can still change without a push: a blocker, or a member PR that is open or unread. */
+export function membersStatusPollInterval(data: IssueMembersResponse | null | undefined): number | false {
+  const status = data as (IssueMembersResponse & MemberStatusFields) | null | undefined;
+  if (!status?.members || status.members.length < 2) return false;
+  const waiting = (status.blockers?.length ?? 0) > 0
+    || status.members.some((member) => (member.blockers?.length ?? 0) > 0 || member.pr?.state === 'open' || member.pr?.state === 'unknown');
+  return waiting ? MEMBERS_STATUS_POLL_MS : false;
+}
+
 export function useIssueMembers(issueId: string) {
   return useQuery<IssueMembersResponse | null>({
     queryKey: issueMembersQueryKey(issueId),
@@ -64,6 +78,7 @@ export function useIssueMembers(issueId: string) {
       return res.json() as Promise<IssueMembersResponse>;
     },
     retry: false,
+    refetchInterval: (query) => membersStatusPollInterval(query.state.data),
   });
 }
 
