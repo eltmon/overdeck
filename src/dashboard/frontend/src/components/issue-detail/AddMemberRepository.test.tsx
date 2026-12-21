@@ -15,14 +15,15 @@ function json(body: unknown, status = 200) {
 
 interface PostBody { projects: string[]; intent: string; dryRun: boolean }
 
-function server(options: { flag?: boolean; attachFails?: boolean } = {}) {
+function server(options: { home?: string | null; attachFails?: boolean } = {}) {
   let members = [HOME];
   const posts: PostBody[] = [];
   let memberGets = 0;
+  const home = options.home === undefined ? 'overdeck' : options.home;
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/issues/PAN-1/members' && !init?.method) {
       memberGets += 1;
-      return json({ issueId: 'PAN-1', home: 'overdeck', capability: { registeredMembers: options.flag ?? true }, members });
+      return json({ issueId: 'PAN-1', home, members: home === null ? [] : members });
     }
     if (url === '/api/issues/PAN-1/members' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as PostBody;
@@ -106,13 +107,12 @@ describe('AddMemberRepository', () => {
     expect(screen.getByTestId('add-member-picker')).toBeTruthy();
   });
 
-  it('renders no Add repository control when the host flag is off', async () => {
-    const api = server({ flag: false });
+  it('renders nothing for an issue with no home project', async () => {
+    const api = server({ home: null });
     renderIt();
     await waitFor(() => expect(api.memberGets()).toBe(1));
-    expect(await screen.findByTestId('issue-member-overdeck')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add repository' })).toBeNull();
-    expect(screen.queryByTestId('add-member-picker')).toBeNull();
+    expect(screen.queryByTestId('issue-members')).toBeNull();
   });
 });
 

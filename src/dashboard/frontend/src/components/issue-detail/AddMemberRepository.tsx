@@ -1,9 +1,8 @@
 /**
  * PAN-6944 · the issue's member repositories and the **Add repository** picker.
  *
- * `GET /api/issues/:id/members` lists the registered projects an issue spans
- * and reports `capability.registeredMembers` (the host flag). With the flag
- * off the Add repository control is not rendered at all.
+ * `GET /api/issues/:id/members` lists the registered projects an issue spans.
+ * The Add repository control shows for every issue with a home project.
  *
  * The picker lists the registered projects the caller can see, minus the home
  * and the existing members. Each selected key gets its own dry-run POST, so
@@ -30,7 +29,6 @@ export interface IssueMemberRow {
 export interface IssueMembersResponse {
   issueId: string;
   home: string | null;
-  capability?: { registeredMembers?: boolean };
   members?: IssueMemberRow[];
 }
 
@@ -193,7 +191,7 @@ function Picker({ issueId, candidates, onDone }: { issueId: string; candidates: 
 export function AddMemberRepository({ issueId }: { issueId: string }) {
   const { data } = useIssueMembers(issueId);
   const [open, setOpen] = useState(false);
-  const enabled = data?.capability?.registeredMembers === true;
+  const enabled = data !== undefined && data.home !== null;
   const { data: projects = [], isPending: projectsPending } = useQuery({
     queryKey: ['registered-projects'],
     queryFn: fetchRegisteredProjects,
