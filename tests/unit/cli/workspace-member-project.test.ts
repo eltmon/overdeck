@@ -38,7 +38,8 @@ vi.mock('../../../src/cli/exit.js', () => ({ exitCli: mocks.exitCli }));
 
 vi.mock('../../../src/cli/commands/dashboard-call.js', () => ({
   callDashboard: mocks.callDashboard,
-  isDashboardUnreachable: () => false,
+  isDashboardUnreachable: (error: unknown) => error instanceof Error && error.name === 'Unreachable',
+  isConnectionRefused: (error: unknown) => (error as { code?: string }).code === 'ECONNREFUSED',
   errorText: async (response: Response) => ((await response.json()) as { error: string }).error,
 }));
 
@@ -158,6 +159,19 @@ describe('workspace member-project CLI (PAN-6944)', () => {
 
     expect(mocks.spinnerFail).toHaveBeenCalledWith(expect.stringContaining('OVERDECK_REGISTERED_MEMBERS=1'));
     expect(mocks.exitCli).toHaveBeenCalledWith(1);
+  });
+
+  it('add-repo tells a dashboard that never answered from one that may still be attaching', async () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED'), { name: 'Unreachable', code: 'ECONNREFUSED' });
+    const timedOut = Object.assign(new Error('headers timeout'), { name: 'Unreachable' });
+    mocks.callDashboard.mockRejectedValueOnce(refused).mockRejectedValueOnce(timedOut);
+
+    await addRepoCommand('SVC-42', [], { project: 'deploy' });
+    await addRepoCommand('SVC-42', [], { project: 'deploy' });
+
+    expect(mocks.spinnerFail.mock.calls[0]![0]).toContain('The dashboard is not reachable');
+    expect(mocks.spinnerFail.mock.calls[1]![0]).toContain('the attach may still be running');
+    expect(mocks.exitCli).toHaveBeenCalledTimes(2);
   });
 
   it('attach-cli.ac2: add-repo on a polyrepo home with --project equal to the home key keeps the polyrepo path and sends no attach request', async () => {

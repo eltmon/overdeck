@@ -9,7 +9,7 @@
  */
 import chalk from 'chalk';
 
-import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js';
+import { callDashboard, errorText, isConnectionRefused, isDashboardUnreachable } from './dashboard-call.js';
 
 /** One member as the attach route reports it. */
 export interface AttachedMemberReply {
@@ -51,7 +51,12 @@ export async function requestIssueMembers(
     });
   } catch (error) {
     if (!isDashboardUnreachable(error)) throw error;
-    throw new MemberRequestError(`The dashboard is not reachable (${(error as Error).message}); member projects attach through the running dashboard (pan up)`);
+    const reason = (error as Error).message;
+    // A failure after connecting means the dashboard may still be attaching; the attach is safe to repeat.
+    if (!isConnectionRefused(error)) {
+      throw new MemberRequestError(`The member request for ${id} got no answer (${reason}); the attach may still be running. Re-run pan workspace add-repo ${id} --project <key> to retry it`);
+    }
+    throw new MemberRequestError(`The dashboard is not reachable (${reason}); member projects attach through the running dashboard (pan up)`);
   }
   if (!response.ok) throw new MemberRequestError(`The dashboard refused the member request (HTTP ${response.status}): ${await errorText(response)}`);
   return await response.json() as AttachReply;
