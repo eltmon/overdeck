@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6398",
   "created": "2026-12-21T13:45:56.851Z",
-  "updated": "2026-12-21T14:52:48.067Z",
+  "updated": "2026-12-21T14:52:53.949Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "from-epic-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T14:52:48.066Z"
+    },
+    "add-epic-cli": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T14:52:53.949Z"
     }
   }
 }
