@@ -883,6 +883,63 @@ reviews, merge trains and UAT batch promotion refuse a spanning issue with
 [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md) for the merge path and
 [PIPELINE-GATES.md](PIPELINE-GATES.md) for per-member verification.
 
+## Finding a ticket's work (PAN-6984)
+
+`GET /api/tickets/:key/work` (scope `read:state`) answers, from a ticket key
+alone, every PR and branch across every registered project's forge that
+names it — without a tracker connection. #6979's ticket page and gather
+dialog build on this result.
+
+**The key grammar.** A ticket key is `<PREFIX>-<digits>`: Jira `ABC-123`,
+Linear `MIN-7`, GitHub `PAN-12`. The matcher finds it inside free text with
+word-like boundaries: no ASCII letter or digit immediately before it, and no
+digit immediately after. So `ABC-123` matches `feature/abc-123-login`,
+`ABC-123: fix` and `[ABC-123]`, but not `ABC-12` (a shorter number) or
+`XABC-123` (a letter right before it).
+
+**What is searched.** Every registered project that sets `github_repo` or
+`gitlab_repo`, one source per listing repo: a single-repo project reads its
+one checkout; a polyrepo project reads each of its writable member repos
+(never its wrapper root), through the same `projectListingRepos` reader the
+ready set uses. Two sources naming the same forge repository are read once,
+as the first project in registry order. Read-only polyrepo members are never
+searched.
+
+**What each forge reads.** GitHub: one `gh api graphql` search for the
+quoted key (at most 50 PRs, each with up to 100 commit messages), then one
+aliased GraphQL query per 20 remote branches that match the key with no PR
+already found. GitLab: one merge-request search (`search=<key>`, at most 50
+rows), one merge-request read per matching branch with no PR already found,
+and a commits read for search rows that name the key nowhere else (at most
+10 per search, to stay inside GitLab.com's per-user burst limit). Remote
+branches come from `git ls-remote --heads origin` in the registered
+checkout; nothing is ever fetched or cloned.
+
+**Pacing.** At most 4 sources are read at once, each with a 20-second
+budget. A source that throws or runs out of time answers with an empty
+result and a one-line `error`; every other source still answers.
+
+**The result.** One row per source: `projectKey`, `repoKey`, `forge`,
+`repository`, `prs` (each PR's number, URL, title, state, branches,
+`isCrossRepository` and `matchedBy` — the fields, among `branch`, `title`,
+`body` and `commit`, that matched), `branchesWithoutPr` (matching branches
+with no PR), `truncated` (the forge had more matches than it returned) and,
+on failure, `error`. `home` is the one registered project whose prefix
+matches the key, or an error naming no owner or several. `commitMessageScope:
+'candidate-prs'` means commit messages are matched only on PRs the forge
+search or a matching branch already returned — on GitLab, only on search
+rows that name the key nowhere else (D-15) — never by reading a repository's
+full commit history.
+
+**Known limit.** A merged PR whose branch was deleted, and whose title, body
+and comments do not name the key, is not found: neither the forge search nor
+`ls-remote` can see it. Reading every repository's full PR history to catch
+this case is out of scope.
+
+**It writes nothing.** No fetch, no file, no database row, no tracker or
+membership change, and nothing is attached. #6979 builds the ticket page and
+gather dialog on top of this read.
+
 ## Disk floor and in-flight reservations (PAN-4961)
 
 Below 10 GiB free (`DISK_SAFETY_FLOOR_BYTES` in `src/lib/disk-floor.ts`, equal

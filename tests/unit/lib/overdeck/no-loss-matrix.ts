@@ -513,6 +513,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/issues/:id/workspace',                       kind: 'http', disposition: 'READ',        door: 'getWorkspaceForIssue (PAN-6709)' },
   { surface: 'GET /api/issues/:id/members',                         kind: 'http', disposition: 'READ',        door: 'resolveIssueMembers + getMergeSet (PAN-6944)' },
   { surface: 'POST /api/issues/:id/members',                        kind: 'http', disposition: 'WRITE',       door: 'attachIssueMembers (PAN-6944)' },
+  { surface: 'GET /api/tickets/:key/work',                          kind: 'http', disposition: 'READ',        door: 'findTicketWork (PAN-6984)' },
   { surface: 'GET /api/issues/resource-allocated',                  kind: 'http', disposition: 'READ',        door: 'IssuesResolver.list({resourceAllocated:true})' },
   { surface: 'GET /api/pipeline/membership',                        kind: 'http', disposition: 'READ',        door: 'PipelineMembershipService.getCached()' },
   { surface: 'POST /api/pipeline/membership/refresh',               kind: 'http', disposition: 'READ',        door: 'refreshMembershipSnapshotsForProjects() — operator retry re-gathers the snapshot cache (PAN-2972); no canonical state written' },

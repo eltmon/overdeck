@@ -43,6 +43,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6944: the issue's registered member projects (public data), and the attach door; the route refuses agent tokens on POST.
   { method: 'GET', path: '/api/issues/:id/members', scope: 'read:state' },
   { method: 'POST', path: '/api/issues/:id/members', scope: 'operate' },
+  // PAN-6984: a ticket key's PRs and branches across registered projects (read-only forge search).
+  { method: 'GET', path: '/api/tickets/:key/work', scope: 'read:state' },
   // PAN-6515 D-7: the Work UI's acceptance results (structured, already-redacted receipts).
   { method: 'GET', path: '/api/projects/:projectKey/acceptance', scope: 'read:state' },
   // PAN-6515 D-7: a replay writes a newer receipt, so agent tokens (never `approve`) cannot replay their own result.
