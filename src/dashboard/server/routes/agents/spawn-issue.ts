@@ -734,8 +734,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.workspace_git_refused', { issueId, workspacePath, reason: workspaceGit.reason }));
     }
 
-    // PAN-5199: heal a polyrepo wrapper created before its .gitignore carried
-    // Overdeck's sync output, so the gate below reads the healed tree.
+    // PAN-5199: heal a polyrepo wrapper created before its .gitignore carried Overdeck's sync output, so the gate below reads the
+    // healed tree. PAN-6944: only a wrapper is a polyrepo project; a members home never is (member-attach refuses it), so it is single.
     const polyrepoWorkspace = projectConfig?.workspace?.type === 'polyrepo' ? projectConfig.workspace.repos : undefined;
     if (polyrepoWorkspace && workspaceGit?.trusted) {
       const heal = yield* Effect.promise(() => healPolyrepoWorkspaceGitignoreAsync(workspacePath, polyrepoWorkspace));
