@@ -396,6 +396,21 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
       });
     });
 
+    it('drops a startable item a dependency or a busy zone holds back (PAN-6395)', async () => {
+      const pickupConstraint = vi.fn(async (id: string) => (id === 'PAN-2' ? { kind: 'blocked-by' } : null));
+      const status = await deriveFlywheelStatus({
+        projectRoot: '/repos/overdeck',
+        deps: baseDeps({
+          runningBook: undefined,
+          readOrderBookView: async () => view(),
+          loadStates: async (_root, ids) => new Map(ids.map((id) => [id, { issueId: id, state: 'backlog' } as DerivedIssueState])),
+          pickupConstraint,
+        }),
+      });
+      expect(status.orderBook?.startable).toEqual(['PAN-3', 'PAN-4']);
+      expect(pickupConstraint).toHaveBeenCalledWith('PAN-2', expect.any(String));
+    });
+
     it('leaves startable out when the book items\' states cannot be loaded', async () => {
       const status = await deriveFlywheelStatus({
         projectRoot: '/repos/overdeck',
