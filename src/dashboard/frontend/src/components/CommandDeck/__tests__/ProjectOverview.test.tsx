@@ -8,6 +8,27 @@ import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 import type { DerivedIssueState } from '../../../types';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
 
+// PAN-6397: like the real menu (useIssueActions), the mock keeps its dialog
+// flag in local state set from an item's onSelect, and renders the dialog
+// outside the menu, so a test can check the dialog outlives the menu.
+vi.mock('../../backlog/BacklogRowContextMenu', async () => {
+  const { useState } = await import('react');
+  const { ContextMenuContent, ContextMenuItem } = await import('../../shared/ContextMenu');
+  return {
+    BacklogRowContextMenu: ({ issueId }: { issueId: string }) => {
+      const [dialogOpen, setDialogOpen] = useState(false);
+      return (
+        <>
+          <ContextMenuContent>
+            <ContextMenuItem onSelect={() => setDialogOpen(true)}>Message agent</ContextMenuItem>
+          </ContextMenuContent>
+          {dialogOpen && <div data-testid="mock-issue-dialog">dialog for {issueId}</div>}
+        </>
+      );
+    },
+  };
+});
+
 let fetchControl: ReturnType<typeof installStrictFetchMock>;
 
 // ProjectOverview now fetches recent spend via react-query (PAN-1597), so every
@@ -114,11 +135,13 @@ function seqNode(issueId: string, rank: number, title: string, state: Partial<ty
   };
 }
 let sequenceAnswer: () => Response | Promise<Response> = () => Response.json({ nodes: [], edges: [] });
+let ordersAnswer: () => Response = () => Response.json({ books: [] });
 
 describe('ProjectOverview', () => {
   beforeEach(() => {
     acceptanceEnabled = false;
     feedbackProjects = [];
+    ordersAnswer = () => Response.json({ books: [] });
     sequenceAnswer = () => Response.json({
       nodes: [seqNode('PAN-50', 1, 'Zone reader backlog'), seqNode('PAN-51', 2, 'Phone reconnect', { released: false })],
       edges: [],
@@ -155,7 +178,7 @@ describe('ProjectOverview', () => {
       }
       // PAN-6397: the backlog area reads the shared sequence and order-book queries.
       if (method === 'GET' && url === '/api/backlog/sequence') return sequenceAnswer();
-      if (method === 'GET' && url === '/api/orders') return Response.json({ books: [] });
+      if (method === 'GET' && url === '/api/orders') return ordersAnswer();
       return undefined;
     });
     useDashboardStore.setState({ derivedIssueStateByIssueId: {} });
@@ -735,6 +758,34 @@ describe('ProjectOverview', () => {
       await screen.findAllByTestId('backlog-row');
       expect(screen.getByTestId('pipeline-section').querySelector('#merge-train')).toBeNull();
       expect(screen.getByTestId('pipeline-summary')).toHaveTextContent('2 building');
+    });
+
+    it('a lane row menu item opens its dialog after the menu closes', async () => {
+      render(<ProjectOverview projectName="overdeck" features={lanes()} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />);
+      await screen.findAllByTestId('backlog-row');
+      fireEvent.contextMenu(rowFor('PAN-2'));
+      expect(rowFor('PAN-2')).toHaveAttribute('data-menu-open', 'true');
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Message agent' }));
+      expect(screen.queryByRole('menuitem', { name: 'Message agent' })).toBeNull();
+      expect(screen.getByTestId('mock-issue-dialog')).toHaveTextContent('dialog for PAN-2');
+      expect(rowFor('PAN-2')).toHaveAttribute('data-menu-open', 'false');
+    });
+
+    it('with an empty pipeline and a typed filter the empty line keeps Start an issue', async () => {
+      const onStartIssue = vi.fn();
+      render(<ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} onStartIssue={onStartIssue} />);
+      await screen.findAllByTestId('backlog-row');
+      fireEvent.change(screen.getByLabelText('Filter issues by id or title'), { target: { value: 'zone' } });
+      expect(screen.getByTestId('pipeline-empty')).toHaveTextContent('No issues in flight.');
+      fireEvent.click(screen.getByTestId('pipeline-start-issue'));
+      expect(onStartIssue).toHaveBeenCalled();
+    });
+
+    it('an order-book read failure shows the backlog error, not wrong statuses', async () => {
+      ordersAnswer = () => new Response('{}', { status: 500 });
+      render(<ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />);
+      expect(await screen.findByText('The backlog could not be read.')).toBeInTheDocument();
+      expect(screen.queryByTestId('backlog-row')).toBeNull();
     });
 
     it('with agentsPending no row text contains stalled or no agent', async () => {

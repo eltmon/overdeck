@@ -419,7 +419,8 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
         onToggleHideToolCalls={toggleHideToolCalls}
         hideComposer={hideComposer}
         onChangeView={onChangeView}
-        notice={!working && (showPrNotice || onlyVisited) ? (
+        // PAN-6397 FR-16: before a live snapshot, the agent list is a guess, so no "no agent" notice or Start CTA.
+        notice={liveSnapshot && !working && (showPrNotice || onlyVisited) ? (
           <>
             {showPrNotice && <NoAgentPrNotice notice={prNotice} density="card" />}
             {onlyVisited && issueId && <StartAgentCta issueId={issueId} density="console" />}

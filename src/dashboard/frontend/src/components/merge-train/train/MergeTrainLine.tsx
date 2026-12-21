@@ -4,7 +4,8 @@
  * A branch icon, "Merge train on/off", the number of cars waiting, a
  * Details toggle that shows the project's `ProjectTrainCard` below, and the
  * project's Train switch. It renders nothing while the project has nothing
- * to merge, so an idle train takes no space. The wrapper keeps
+ * to merge, so an idle train takes no space; a failed board read shows one
+ * "Could not load" line instead. The wrapper keeps
  * `id="merge-train"` for the Home anchor links.
  */
 import { useState } from 'react';
@@ -13,6 +14,7 @@ import { ToggleSwitch } from '../../flywheel/primitives';
 import type { BoardProject } from './boardTypes';
 import { ProjectTrainCard } from './ProjectTrainCard';
 import {
+  LOAD_FAILED_LINE,
   MERGE_BACKEND_UNAVAILABLE,
   TRAIN_LINE_DETAILS,
   TRAIN_LINE_HIDE,
@@ -46,9 +48,20 @@ export interface MergeTrainLineProps {
 }
 
 export function MergeTrainLine({ projectKey, active, onNavigateIssue }: MergeTrainLineProps) {
-  const { data: board } = useMergeTrainBoard({ projectKey, active });
+  const { data: board, isError } = useMergeTrainBoard({ projectKey, active });
   const backendUnavailable = useMergeBackendUnavailable(active);
   const runs = useMergeRuns(active && boardHasMerging(board));
+  // A failed read is not an idle train: say so in one line rather than hide it.
+  if (isError && !board) {
+    return (
+      <div id="merge-train" data-testid="merge-train-line" className="scroll-mt-4 border-b border-border">
+        <div className="flex min-h-[37px] items-center gap-[8px] px-[14px] py-[6px] text-[12px] text-muted-foreground">
+          <GitBranch aria-hidden className="h-[13px] w-[13px] shrink-0" />
+          <span data-testid="merge-train-line-error">{LOAD_FAILED_LINE}</span>
+        </div>
+      </div>
+    );
+  }
   const project = board?.projects.find((p) => p.projectKey === projectKey);
   if (!project || !hasSomethingToMerge(project)) return null;
   return (

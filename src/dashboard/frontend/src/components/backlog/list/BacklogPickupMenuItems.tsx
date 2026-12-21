@@ -22,13 +22,20 @@ function successText(issueId: string, body: PickupLabelBody): string {
 
 /** Write the pickup labels of one issue, toast the outcome, and refresh the sequence. */
 export async function writePickupLabels(queryClient: QueryClient, issueId: string, body: PickupLabelBody): Promise<boolean> {
-  const res = await fetch('/api/backlog/sequence/labels', {
-    method: 'POST',
-    headers: await dashboardMutationJsonHeaders(),
-    body: JSON.stringify({ issueId, ...body }),
-  }).catch(() => null);
-  if (!res || !res.ok) {
-    toast.error(`Could not change ${issueId}: ${res ? `HTTP ${res.status}` : 'the request failed'}`);
+  // The CSRF header lookup can throw before fetch runs; both failures toast.
+  let res: Response;
+  try {
+    res = await fetch('/api/backlog/sequence/labels', {
+      method: 'POST',
+      headers: await dashboardMutationJsonHeaders(),
+      body: JSON.stringify({ issueId, ...body }),
+    });
+  } catch (error) {
+    toast.error(`Could not change ${issueId}: ${error instanceof Error ? error.message : 'the request failed'}`);
+    return false;
+  }
+  if (!res.ok) {
+    toast.error(`Could not change ${issueId}: HTTP ${res.status}`);
     return false;
   }
   toast.success(successText(issueId, body));

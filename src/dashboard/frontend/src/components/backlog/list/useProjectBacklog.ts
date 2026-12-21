@@ -10,7 +10,8 @@
  * it.
  *
  * State: `loading` while the prefixes or either query are pending (never
- * `none` then), `error` when the sequence cannot be read, `none` when the
+ * `none` then), `error` when the sequence cannot be read (or the order books
+ * cannot be read and none are cached), `none` when the
  * sequence holds no node of this project, else `ready`.
  */
 import { useQuery } from '@tanstack/react-query';
@@ -69,12 +70,17 @@ export function useProjectBacklog(input: { prefixes: readonly string[] | null; l
   const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const issuesRaw = useDashboardStore((s) => s.issuesRaw) as Issue[];
   const now = useNow(60_000);
-  const refetch = () => { void sequence.refetch(); };
+  const refetch = () => {
+    void sequence.refetch();
+    void books.refetch();
+  };
 
   if (input.prefixes === null || sequence.isPending || books.isPending) {
     return { state: 'loading', rows: NO_ROWS, nodeById: NO_NODES, refetch };
   }
-  if (sequence.isError) {
+  // A failed order-book read with nothing cached would make every active-book
+  // member read "Not released", so it is an error, not an empty book list.
+  if (sequence.isError || (books.isError && books.data === undefined)) {
     return { state: 'error', rows: NO_ROWS, nodeById: NO_NODES, refetch };
   }
 

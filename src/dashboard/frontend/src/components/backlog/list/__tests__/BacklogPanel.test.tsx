@@ -16,15 +16,25 @@ vi.mock('../../../../lib/useVirtualList', () => ({
 vi.mock('../../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
+// Like the real menu (useIssueActions), the mock keeps its dialog flag in local
+// state set from an item's onSelect, and renders the dialog outside the menu.
 vi.mock('../../BacklogRowContextMenu', async () => {
-  const { ContextMenuContent } = await import('../../../shared/ContextMenu');
+  const { useState } = await import('react');
+  const { ContextMenuContent, ContextMenuItem } = await import('../../../shared/ContextMenu');
   return {
-    BacklogRowContextMenu: ({ issueId, leading }: { issueId: string; leading?: ReactNode }) => (
-      <ContextMenuContent>
-        {leading}
-        <div data-testid="shared-issue-menu">{issueId}</div>
-      </ContextMenuContent>
-    ),
+    BacklogRowContextMenu: ({ issueId, leading }: { issueId: string; leading?: ReactNode }) => {
+      const [dialogOpen, setDialogOpen] = useState(false);
+      return (
+        <>
+          <ContextMenuContent>
+            {leading}
+            <div data-testid="shared-issue-menu">{issueId}</div>
+            <ContextMenuItem onSelect={() => setDialogOpen(true)}>Plan…</ContextMenuItem>
+          </ContextMenuContent>
+          {dialogOpen && <div data-testid="mock-issue-dialog">dialog for {issueId}</div>}
+        </>
+      );
+    },
   };
 });
 
@@ -180,4 +190,38 @@ describe('BacklogPanel', () => {
     expect(screen.getByTestId('pickup-release')).toBeInTheDocument();
     expect(screen.getByTestId('shared-issue-menu')).toHaveTextContent('PAN-2');
   });
+
+  it('a dialog-backed menu item opens its dialog after the menu closes', () => {
+    renderPanel();
+    const row = screen.getAllByTestId('backlog-row').find((r) => r.getAttribute('data-issue-id') === 'PAN-2')!;
+    fireEvent.contextMenu(row);
+    expect(row).toHaveAttribute('data-menu-open', 'true');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Plan…' }));
+    expect(screen.queryByTestId('shared-issue-menu')).toBeNull();
+    expect(screen.getByTestId('mock-issue-dialog')).toHaveTextContent('dialog for PAN-2');
+    expect(screen.getAllByTestId('backlog-row').find((r) => r.getAttribute('data-issue-id') === 'PAN-2')).toHaveAttribute('data-menu-open', 'false');
+  });
+
+  it('the dialog survives the row leaving the list', () => {
+    const { props, rerender } = renderPanelWithRerender();
+    const row = screen.getAllByTestId('backlog-row').find((r) => r.getAttribute('data-issue-id') === 'PAN-2')!;
+    fireEvent.contextMenu(row);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Plan…' }));
+    rerender({ ...props, filter: 'nothing like this' });
+    expect(screen.getByTestId('backlog-no-match')).toBeInTheDocument();
+    expect(screen.getByTestId('mock-issue-dialog')).toHaveTextContent('dialog for PAN-2');
+  });
 });
+
+function renderPanelWithRerender() {
+  const props: BacklogPanelProps = {
+    rows: ROWS, filter: '', onClearFilter: vi.fn(), sort: PICKUP_ORDER,
+    onOpenIssue: vi.fn(), onRowAction: vi.fn(), onOpenBacklogPage: vi.fn(),
+  };
+  const client = new QueryClient();
+  const view = render(<QueryClientProvider client={client}><BacklogPanel {...props} /></QueryClientProvider>);
+  return {
+    props,
+    rerender: (next: BacklogPanelProps) => view.rerender(<QueryClientProvider client={client}><BacklogPanel {...next} /></QueryClientProvider>),
+  };
+}

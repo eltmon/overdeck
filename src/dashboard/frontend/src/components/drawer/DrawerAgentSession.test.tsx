@@ -220,6 +220,27 @@ describe('DrawerAgentSession with a linked conversation (PAN-6824)', () => {
     useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
   });
 
+  it('shows no no-agent PR notice or Start CTA for a visited conversation before a live snapshot (PAN-6397 FR-16)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: {
+        'PAN-1': {
+          issueId: 'PAN-1', state: 'in-review',
+          pr: { url: 'https://github.com/o/r/pull/7', number: 7, reviewState: 'review-requested', checks: 'green', mergeable: true },
+          prOutsidePipeline: { prNumber: 7, fix: 'Run `git -C /hoff switch --detach`.', worktreePath: '/hoff' },
+        },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    useConnectionState.setState({ liveSnapshot: false });
+    const chat = linkedConversation({ name: '20261219-9035', issueId: null, isWorking: false });
+    render(
+      <DrawerAgentSession view="conversation" agents={[]} conversations={[chat]} agentId={chat.name}
+        onSelectAgent={vi.fn()} issueId="PAN-1" layout="conversation-header" />,
+    );
+    expect(screen.queryByTestId('drawer-no-agent-pr-notice')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start agent' })).not.toBeInTheDocument();
+    useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
   it('opens the terminal of a live conversation and disables it for an ended one', () => {
     const props = { agents: [], onSelectAgent: vi.fn(), onChangeView: vi.fn(), layout: 'conversation-header' as const };
     const { rerender } = render(<DrawerAgentSession {...props} view="terminal" conversations={[working]} agentId={working.name} />);

@@ -82,7 +82,11 @@ export function PipelineSection({
 }: PipelineSectionProps) {
   const { formatCost } = useMoneyFormat();
   const now = useNow(60_000).getTime();
+  // The last right-clicked issue stays the menu's owner after the menu
+  // closes, so a dialog-backed item's dialog (held in that owner) survives;
+  // `menuOpen` only drives the row highlight.
   const [menuIssueId, setMenuIssueId] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const text = filter.trim();
   const options = { agentsPending };
 
@@ -119,11 +123,16 @@ export function PipelineSection({
     })
     .filter((group) => group.rows.length > 0);
   const hasReview = groups.some((group) => group.key === 'review');
+  // groupPipelineEntries always returns the Building, In review and Ready groups, so ask for entries.
+  const anyInFlight = allGroups.some((group) => group.entries.length > 0);
+
+  const menu = menuIssueId ? <BacklogRowContextMenu key={menuIssueId} issueId={menuIssueId} /> : null;
 
   if (groups.length === 0) {
     return (
+      <ContextMenuRoot onOpenChange={setMenuOpen}>
       <div ref={inReviewRef} className={styles.empty} data-testid="pipeline-empty">
-        {text && allGroups.length > 0 ? (
+        {text && anyInFlight ? (
           `No issue in flight matches “${text}”.`
         ) : (
           <>
@@ -137,11 +146,13 @@ export function PipelineSection({
           </>
         )}
       </div>
+      {menu}
+      </ContextMenuRoot>
     );
   }
 
   return (
-    <ContextMenuRoot onOpenChange={(open) => { if (!open) setMenuIssueId(null); }}>
+    <ContextMenuRoot onOpenChange={setMenuOpen}>
       <ContextMenuTrigger asChild>
         <div ref={hasReview ? undefined : inReviewRef} data-testid="pipeline-lanes">
           {groups.map((group) => (
@@ -177,7 +188,7 @@ export function PipelineSection({
                       'data-lane': group.key,
                       'data-phase': entry.phase,
                       'data-needs-you': String(needsYou),
-                      'data-menu-open': String(menuIssueId === feature.issueId),
+                      'data-menu-open': String(menuOpen && menuIssueId === feature.issueId),
                     }}
                     onOpen={onOpenIssue}
                     onContextMenuOpen={setMenuIssueId}
@@ -188,7 +199,7 @@ export function PipelineSection({
           ))}
         </div>
       </ContextMenuTrigger>
-      {menuIssueId ? <BacklogRowContextMenu key={menuIssueId} issueId={menuIssueId} /> : null}
+      {menu}
     </ContextMenuRoot>
   );
 }

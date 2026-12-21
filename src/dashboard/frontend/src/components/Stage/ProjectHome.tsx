@@ -6,6 +6,7 @@ import type { Conversation } from '../CommandDeck/ConversationList'
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState'
 import { newConversationProjectKey } from '../../lib/lastProject'
 import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/ProjectOverview'
+import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
 import { useDashboardStore } from '../../lib/store'
@@ -95,7 +96,8 @@ function derivedForFeature(byId: Record<string, DerivedIssueState>, issueId: str
 }
 
 function singlePrefix(features: readonly ProjectFeature[] | undefined): string | null {
-  const prefixes = new Set((features ?? []).map((f) => f.issueId.split('-')[0]?.toUpperCase()).filter(Boolean))
+  // The prefix is the text before the last '-' (PAN-6397 FR-12), as issuePrefixOf reads it.
+  const prefixes = new Set((features ?? []).map((f) => issuePrefixOf(f.issueId)).filter(Boolean))
   return prefixes.size === 1 ? [...prefixes][0]! : null
 }
 

@@ -48,7 +48,13 @@ function itemKey(item: RegionItem): string {
 export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, onRowAction, onOpenBacklogPage }: BacklogPanelProps) {
   const [chip, setChip] = useState<BacklogGroupKey | 'all'>('all');
   const [tall, setTall] = useState(false);
-  const [menuIssueId, setMenuIssueId] = useState<string | null>(null);
+  // The last right-clicked row stays the menu's owner after the menu closes:
+  // a dialog-backed item (Plan…, Message agent, …) keeps its dialog state in
+  // that owner, so clearing it on close would unmount the dialog. A new
+  // right-click replaces it (keyed by issue id). `menuOpen` only drives the
+  // row highlight.
+  const [menuRow, setMenuRow] = useState<BacklogRow | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const regionRef = useRef<HTMLDivElement>(null);
 
   const text = filter.trim();
@@ -57,7 +63,10 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
   const items = regionItems(passing, { sort, chip });
   const notReleased = willNotStartCount(rows);
   const showNote = notReleased > 0 && !text && chip !== 'notReleased';
-  const menuRow = menuIssueId ? rows.find((row) => row.issueId === menuIssueId) ?? null : null;
+  const openMenuFor = (issueId: string) => {
+    const row = rows.find((candidate) => candidate.issueId === issueId);
+    if (row) setMenuRow(row);
+  };
 
   // PAN-6446: useVirtualList is the one way to virtualize a dashboard list;
   // it measures each row, so two-line rows (58 px) size themselves.
@@ -112,6 +121,7 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
         </div>
       )}
 
+      <ContextMenuRoot onOpenChange={setMenuOpen}>
       {items.length === 0 ? (
         <div className={styles.state} data-testid="backlog-no-match">
           <span>
@@ -126,7 +136,6 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
           </button>
         </div>
       ) : (
-        <ContextMenuRoot onOpenChange={(open) => { if (!open) setMenuIssueId(null); }}>
           <ContextMenuTrigger asChild>
             <div
               ref={regionRef}
@@ -161,10 +170,10 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
                           filter={text}
                           testId="backlog-row"
                           tooltip={item.row.why || undefined}
-                          dataAttrs={{ 'data-issue-id': item.row.issueId, 'data-group': item.row.group, 'data-menu-open': String(menuIssueId === item.row.issueId) }}
+                          dataAttrs={{ 'data-issue-id': item.row.issueId, 'data-group': item.row.group, 'data-menu-open': String(menuOpen && menuRow?.issueId === item.row.issueId) }}
                           onOpen={onOpenIssue}
                           onAction={(action) => onRowAction(item.row, action)}
-                          onContextMenuOpen={setMenuIssueId}
+                          onContextMenuOpen={openMenuFor}
                         />
                       )}
                     </div>
@@ -173,15 +182,15 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
               </div>
             </div>
           </ContextMenuTrigger>
-          {menuRow ? (
-            <BacklogRowContextMenu
-              key={menuRow.issueId}
-              issueId={menuRow.issueId}
-              leading={<BacklogPickupMenuItems issueId={menuRow.issueId} group={menuRow.group} facts={menuRow.facts} />}
-            />
-          ) : null}
-        </ContextMenuRoot>
       )}
+        {menuRow ? (
+          <BacklogRowContextMenu
+            key={menuRow.issueId}
+            issueId={menuRow.issueId}
+            leading={<BacklogPickupMenuItems issueId={menuRow.issueId} group={menuRow.group} facts={menuRow.facts} />}
+          />
+        ) : null}
+      </ContextMenuRoot>
     </section>
   );
 }

@@ -6,7 +6,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MergeTrainLine, hasSomethingToMerge } from '../MergeTrainLine';
-import { board, callsTo, car, gen, mockFetch, project, renderWithClient, strike } from './fixtures';
+import { board, callsTo, car, errorResponse, gen, mockFetch, project, renderWithClient, strike } from './fixtures';
 
 vi.mock('../../../DialogProvider', () => ({ useConfirm: () => vi.fn(async () => true) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
@@ -61,6 +61,14 @@ describe('MergeTrainLine', () => {
     expect(screen.getAllByTestId('merge-train-switch-overdeck')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
     expect(screen.queryByTestId('merge-train-project-overdeck')).toBeNull();
+  });
+
+  it('says the merge train could not be loaded when the board read fails', async () => {
+    mockFetch({ [BOARD_URL]: errorResponse(500, { error: 'boom' }) });
+    renderWithClient(<MergeTrainLine projectKey="overdeck" active />);
+    const line = await screen.findByTestId('merge-train-line');
+    expect(line.id).toBe('merge-train');
+    expect(line).toHaveTextContent('Could not load the merge train.');
   });
 
   it('the switch posts to /api/projects/<key>/merge-train', async () => {
