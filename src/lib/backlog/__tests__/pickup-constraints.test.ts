@@ -5,7 +5,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  describeWaitReason,
   effectiveZones,
+  explainPickup,
+  pickupConstraint,
+  selectStartable,
   pickupOrder,
   suggestedZones,
   unsatisfiedBlockers,
@@ -176,5 +180,127 @@ describe('pickupOrder (M-6)', () => {
     const order = pickupOrder(d, lookups());
     expect([...order].sort()).toEqual(['C', 'E', 'X']);
     expect(order).toHaveLength(3);
+  });
+});
+
+describe('selectStartable, explainPickup and pickupConstraint (M-7, D-4, D-14)', () => {
+  const zones = [zone('z', ['src/z/**'])];
+  const inZ = { zones: [{ zone: 'z', source: 'operator' as const, confidence: 1 }] };
+
+  it('starts a blocker and holds its dependent waiting', () => {
+    const d = doc([node('B', 1), node('A', 2)], [edge('A', 'B')]);
+    const selection = selectStartable({ doc: d, lk: lookups(), slots: 5 });
+    expect(selection.start.map((entry) => entry.issue)).toEqual(['A']);
+    expect(selection.waiting).toEqual([{ issue: 'B', reason: { kind: 'blocked-by', blockers: ['A'] } }]);
+  });
+
+  it('starts one of two zone-mates and names it as the holder of the other', () => {
+    const d = doc([node('X', 1, inZ), node('Y', 2, inZ)], [], zones);
+    const selection = selectStartable({ doc: d, lk: lookups(), slots: 5 });
+    expect(selection.start.map((entry) => entry.issue)).toEqual(['X']);
+    expect(selection.waiting).toEqual([{ issue: 'Y', reason: { kind: 'zone-busy', zone: 'z', zoneTitle: 'Zone z', holder: 'X' } }]);
+  });
+
+  it('holds a zone while its work-started holder has not landed', () => {
+    const d = doc([node('H', 1, inZ), node('Y', 2, inZ)], [], zones);
+    const busy = selectStartable({ doc: d, lk: lookups({ started: ['H'] }), slots: 5 });
+    expect(busy.waiting).toEqual([{ issue: 'Y', reason: { kind: 'zone-busy', zone: 'z', zoneTitle: 'Zone z', holder: 'H' } }]);
+    const landed = selectStartable({ doc: d, lk: lookups({ started: ['H'], landed: ['H'] }), slots: 5 });
+    expect(landed.start.map((entry) => entry.issue)).toEqual(['Y']);
+  });
+
+  it('makes the second free issue wait for a slot', () => {
+    const d = doc([node('A', 1), node('B', 2)]);
+    const selection = selectStartable({ doc: d, lk: lookups(), slots: 1 });
+    expect(selection.start.map((entry) => entry.issue)).toEqual(['A']);
+    expect(selection.waiting).toEqual([{ issue: 'B', reason: { kind: 'no-slot' } }]);
+  });
+
+  it('leaves a refused book item out of both lists and starts an allowed one that is not ready', () => {
+    const d = doc([node('A', 1)]);
+    const lk = lookups({ labels: { A: ['ready', 'released'], BK1: [], BK2: [] } });
+    const input = {
+      doc: d, lk, slots: 5,
+      book: { items: ['BK1', 'BK2'], allows: (issue: string) => issue === 'BK2' },
+    };
+    const selection = selectStartable(input);
+    expect(selection.start).toEqual([
+      expect.objectContaining({ issue: 'BK2', source: 'book', rank: null, size: null }),
+      expect.objectContaining({ issue: 'A', source: 'backlog', rank: 1, size: 'M' }),
+    ]);
+    expect(selection.waiting).toEqual([]);
+    expect(explainPickup('BK1', input, selection)).toEqual({ kind: 'book-held' });
+  });
+
+  it('passes issues already started this round to allows', () => {
+    const seen: string[][] = [];
+    selectStartable({
+      doc: doc([]), lk: lookups(), slots: 5,
+      book: { items: ['P', 'Q'], allows: (_issue, started) => { seen.push([...started]); return true; } },
+    });
+    expect(seen).toEqual([[], ['P']]);
+  });
+
+  it('explains each verdict kind', () => {
+    const d = doc([
+      node('F', 1), node('V', 2, { gate: 'blocked' }), node('P', 3), node('O', 4), node('E', 5, { isEpic: true }),
+      node('S', 6), node('W', 7), node('NR', 8), node('NP', 9), node('NL', 10),
+    ], [edge('S', 'W')]);
+    const lk = lookups({
+      started: ['F'],
+      planned: ['F', 'V', 'P', 'O', 'E', 'S', 'W', 'NR', 'NL'],
+      labels: { P: ['ready', 'released', 'parked'], O: ['ready', 'objection'], NR: [], NP: ['ready'], NL: ['ready'] },
+    });
+    const input = { doc: d, lk, slots: 5 };
+    const selection = selectStartable(input);
+    const kinds = Object.fromEntries(['F', 'V', 'P', 'O', 'E', 'S', 'NR', 'NP', 'NL'].map((id) => [id, explainPickup(id, input, selection).kind]));
+    expect(kinds).toEqual({
+      F: 'in-flight', V: 'vetoed', P: 'parked', O: 'objection', E: 'epic', S: 'startable',
+      NR: 'not-ready', NP: 'needs-plan', NL: 'needs-release',
+    });
+    expect(explainPickup('W', input, selection)).toEqual({ kind: 'waiting', reason: { kind: 'blocked-by', blockers: ['S'] } });
+  });
+
+  it('never lets an issue block itself through its own workspace', () => {
+    const d = doc([node('A', 1, inZ), node('B', 2, inZ)], [], zones);
+    expect(pickupConstraint('A', { doc: d, lk: lookups({ started: ['A'] }) })).toBeNull();
+    expect(pickupConstraint('B', { doc: d, lk: lookups({ started: ['A'] }) })).toEqual({ kind: 'zone-busy', zone: 'z', zoneTitle: 'Zone z', holder: 'A' });
+    expect(pickupConstraint('NOT-A-NODE', { doc: d, lk: lookups() })).toBeNull();
+  });
+
+  it('lets every book item start and gives no constraint when the document has no nodes', () => {
+    const input = { doc: doc([]), lk: lookups(), slots: 5, book: { items: ['P', 'Q'], allows: () => true } };
+    expect(selectStartable(input).start.map((entry) => entry.issue)).toEqual(['P', 'Q']);
+    expect(pickupConstraint('P', input)).toBeNull();
+  });
+
+  it('starts a planned, released issue whose workspace is planning-only', () => {
+    const d = doc([node('A', 1)]);
+    const input = { doc: d, lk: lookups({ workspace: ['A'] }), slots: 5 };
+    const selection = selectStartable(input);
+    expect(selection.start.map((entry) => entry.issue)).toEqual(['A']);
+    expect(explainPickup('A', input, selection).kind).toBe('startable');
+  });
+
+  it('does not deadlock when the dependent of a zone-mate was planned first', () => {
+    const d = doc([node('B', 1, inZ), node('A', 2, inZ)], [edge('A', 'B')], zones);
+    const input = { doc: d, lk: lookups({ workspace: ['B'] }), slots: 5 };
+    const selection = selectStartable(input);
+    expect(selection.start.map((entry) => entry.issue)).toEqual(['A']);
+    expect(selection.waiting).toEqual([{ issue: 'B', reason: { kind: 'blocked-by', blockers: ['A'] } }]);
+    expect(explainPickup('B', input, selection).kind).not.toBe('in-flight');
+  });
+});
+
+describe('describeWaitReason (D-5)', () => {
+  it('words each reason exactly', () => {
+    expect(describeWaitReason({ kind: 'blocked-by', blockers: ['PAN-A'] })).toBe('Not startable yet: PAN-A must land first.');
+    expect(describeWaitReason({ kind: 'blocked-by', blockers: ['PAN-A', 'PAN-B'] })).toBe('Not startable yet: PAN-A and PAN-B must land first.');
+    expect(describeWaitReason({ kind: 'blocked-by', blockers: ['PAN-A', 'PAN-B', 'PAN-C'] })).toBe('Not startable yet: PAN-A, PAN-B and PAN-C must land first.');
+    expect(describeWaitReason({ kind: 'blocked-by', blockers: ['PAN-A'], stalled: [{ issue: 'PAN-A', state: 'parked' }] }))
+      .toBe('Not startable yet: PAN-A must land first, and PAN-A is parked.');
+    expect(describeWaitReason({ kind: 'zone-busy', zone: 'backlog', zoneTitle: 'Backlog pickup', holder: 'PAN-H' }))
+      .toBe('Not startable yet: PAN-H is working in Backlog pickup. It starts when PAN-H lands.');
+    expect(describeWaitReason({ kind: 'no-slot' })).toBe('Not startable yet: every agent slot is in use.');
   });
 });

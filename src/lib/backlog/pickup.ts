@@ -23,7 +23,7 @@
 import { scopesOverlap } from '../xbrief/dag.js';
 import { epicMembers } from './sequence-canonical.js';
 import { ENFORCE_CONFIDENCE, compareIssueIds, isEnforcedEdge } from './types.js';
-import type { SequenceDoc, SequenceNode } from './types.js';
+import type { NodeSize, SequenceDoc, SequenceNode } from './types.js';
 
 export const READY_LABEL = 'ready';
 export const PARKED_LABEL = 'parked';
@@ -554,4 +554,175 @@ function holdersOf(ix: PickupIndex, order: readonly string[]): Map<string, strin
 export function zoneHolders(doc: PickupDoc, lk: ClassifyLookups): Map<string, string> {
   const ix = buildIndex(doc, lk);
   return holdersOf(ix, orderOf(ix));
+}
+
+/** Why a candidate is not startable (D-6). */
+export type WaitReason =
+  | { kind: 'blocked-by'; blockers: string[]; stalled?: Array<{ issue: string; state: 'parked' | 'vetoed' }> }
+  | { kind: 'zone-busy'; zone: string; zoneTitle: string; holder: string }
+  | { kind: 'no-slot' };
+
+/** D-7: a book item that is not a node has no rank or size. */
+export interface StartCandidate {
+  issue: string;
+  rank: number | null;
+  size: NodeSize | null;
+  state: PipelineState;
+  source: 'book' | 'backlog';
+}
+
+export interface StartSelection {
+  start: StartCandidate[];
+  waiting: Array<{ issue: string; reason: WaitReason }>;
+}
+
+export interface SelectStartableInput {
+  doc: PickupDoc;
+  lk: ClassifyLookups;
+  slots: number;
+  autoPickupBacklog?: boolean;
+  activeBookMembership?: ReadonlySet<string>;
+  /** The active book's startable-shaped items (D-8) and its lane/prereq rule. */
+  book?: { items: readonly string[]; allows: (issue: string, startedThisRound: readonly string[]) => boolean };
+}
+
+export type PickupVerdict =
+  | { kind: 'in-flight' | 'vetoed' | 'parked' | 'objection' | 'epic' | 'not-ready' | 'needs-plan' | 'needs-release' | 'book-held' | 'startable' }
+  | { kind: 'waiting'; reason: WaitReason };
+
+/** A stand-in node for an issue the sequence does not hold (D-7). */
+function looseNode(issue: string): SequenceNode {
+  return { issue, gate: 'auto' } as SequenceNode;
+}
+
+/** Auto-pickable nodes in pickup order, judged with the work-started meaning of in flight (M-5a). */
+function backlogQueue(
+  ix: PickupIndex,
+  order: readonly string[],
+  autoPickupBacklog: boolean,
+  activeBookMembership: ReadonlySet<string>,
+): ForecastNode[] {
+  const queue: ForecastNode[] = [];
+  for (const id of order) {
+    const node = ix.nodes.get(id)!;
+    const state = pickupState(node, ix.lk);
+    if (isAutoPickable(state, autoPickupBacklog, activeBookMembership.has(id.toUpperCase()))) {
+      queue.push({ issue: id, rank: node.rank, size: node.size, state });
+    }
+  }
+  return queue;
+}
+
+function blockedReason(report: BlockerReport): WaitReason | null {
+  if (report.blockers.length === 0) return null;
+  return { kind: 'blocked-by', blockers: report.blockers, ...(report.stalled.length > 0 ? { stalled: report.stalled } : {}) };
+}
+
+function zoneTitle(ix: PickupIndex, zone: string): string {
+  return ix.doc.zones.find((entry) => entry.id === zone)?.title ?? zone;
+}
+
+/** M-7: what may start now, and why the rest waits. */
+export function selectStartable(input: SelectStartableInput): StartSelection {
+  const ix = buildIndex(input.doc, input.lk);
+  const order = orderOf(ix);
+  const held = holdersOf(ix, order);
+  const candidates: Array<{ issue: string; source: 'book' | 'backlog' }> = [];
+  const seen = new Set<string>();
+  for (const issue of input.book?.items ?? []) {
+    if (seen.has(issue)) continue;
+    seen.add(issue);
+    candidates.push({ issue, source: 'book' });
+  }
+  for (const item of backlogQueue(ix, order, input.autoPickupBacklog ?? false, input.activeBookMembership ?? new Set())) {
+    if (seen.has(item.issue)) continue;
+    seen.add(item.issue);
+    candidates.push({ issue: item.issue, source: 'backlog' });
+  }
+
+  const selection: StartSelection = { start: [], waiting: [] };
+  for (const { issue, source } of candidates) {
+    if (source === 'book' && !input.book!.allows(issue, selection.start.map((entry) => entry.issue))) continue;
+    const node = ix.nodes.get(issue);
+    const blocked = node ? blockedReason(blockersOf(ix, issue)) : null;
+    if (blocked) {
+      selection.waiting.push({ issue, reason: blocked });
+      continue;
+    }
+    const zones = node ? zonesOf(ix, node) : [];
+    const busy = zones.find(({ zone }) => held.has(zone) && held.get(zone) !== issue);
+    if (busy) {
+      const holder = held.get(busy.zone)!;
+      selection.waiting.push({ issue, reason: { kind: 'zone-busy', zone: busy.zone, zoneTitle: zoneTitle(ix, busy.zone), holder } });
+      continue;
+    }
+    if (selection.start.length >= input.slots) {
+      selection.waiting.push({ issue, reason: { kind: 'no-slot' } });
+      continue;
+    }
+    selection.start.push({
+      issue,
+      rank: node?.rank ?? null,
+      size: node?.size ?? null,
+      state: node ? pickupState(node, input.lk) : classifyIssue(looseNode(issue), input.lk),
+      source,
+    });
+    for (const { zone } of zones) held.set(zone, issue);
+  }
+  return selection;
+}
+
+/** D-4: the one verdict for `issue`, first match wins. */
+export function explainPickup(issue: string, input: SelectStartableInput, selection: StartSelection): PickupVerdict {
+  const node = input.doc.nodes.find((entry) => entry.issue === issue) ?? looseNode(issue);
+  const state = pickupState(node, input.lk);
+  if (state.inPipeline) return { kind: 'in-flight' };
+  if (state.vetoed) return { kind: 'vetoed' };
+  if (state.parked) return { kind: 'parked' };
+  if (state.objection) return { kind: 'objection' };
+  if (state.epic) return { kind: 'epic' };
+  if (selection.start.some((entry) => entry.issue === issue)) return { kind: 'startable' };
+  const waiting = selection.waiting.find((entry) => entry.issue === issue);
+  if (waiting) return { kind: 'waiting', reason: waiting.reason };
+  if (input.book?.items.includes(issue)) return { kind: 'book-held' };
+  if (!state.ready) return { kind: 'not-ready' };
+  if (!state.planned) return { kind: 'needs-plan' };
+  const member = input.activeBookMembership?.has(issue.toUpperCase()) ?? false;
+  if (!state.released && !input.autoPickupBacklog && !member) return { kind: 'needs-release' };
+  return { kind: 'not-ready' };
+}
+
+/**
+ * D-14: the wait reason of one issue judged alone, without slot competition.
+ * The issue never blocks itself, so a manual start that left it work-started does not.
+ */
+export function pickupConstraint(issue: string, input: Pick<SelectStartableInput, 'doc' | 'lk'>): WaitReason | null {
+  const ix = buildIndex(input.doc, input.lk);
+  const node = ix.nodes.get(issue);
+  if (!node) return null;
+  const blocked = blockedReason(blockersOf(ix, issue));
+  if (blocked) return blocked;
+  const held = holdersOf(ix, orderOf(ix).filter((id) => id !== issue));
+  const busy = zonesOf(ix, node).find(({ zone }) => held.has(zone));
+  if (!busy) return null;
+  return { kind: 'zone-busy', zone: busy.zone, zoneTitle: zoneTitle(ix, busy.zone), holder: held.get(busy.zone)! };
+}
+
+function listIssues(ids: readonly string[]): string {
+  if (ids.length <= 1) return ids[0] ?? '';
+  return `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
+}
+
+/** D-5: the one sentence for a wait reason. The frontend's pickupStatus.ts repeats these words. */
+export function describeWaitReason(reason: WaitReason): string {
+  switch (reason.kind) {
+    case 'blocked-by': {
+      const stalled = (reason.stalled ?? []).map((entry) => `, and ${entry.issue} is ${entry.state}`).join('');
+      return `Not startable yet: ${listIssues(reason.blockers)} must land first${stalled}.`;
+    }
+    case 'zone-busy':
+      return `Not startable yet: ${reason.holder} is working in ${reason.zoneTitle}. It starts when ${reason.holder} lands.`;
+    case 'no-slot':
+      return 'Not startable yet: every agent slot is in use.';
+  }
 }
