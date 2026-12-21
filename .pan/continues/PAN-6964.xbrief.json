@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6964",
   "created": "2026-12-21T05:54:50.234Z",
-  "updated": "2026-12-21T05:58:45.357Z",
+  "updated": "2026-12-21T06:13:32.354Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,10 @@
   "sessionHistory": [],
   "items": {
     "tstack-entry": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6964",
-      "claimedAt": "2026-12-21T05:54:50.234Z"
+      "claimedAt": "2026-12-21T05:54:50.234Z",
+      "doneAt": "2026-12-21T06:13:32.354Z"
     },
     "docs-dev": {
       "status": "in_progress",
@@ -23,6 +24,26 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6964",
       "claimedAt": "2026-12-21T05:58:45.357Z"
+    },
+    "tstack-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:32.354Z"
+    },
+    "tstack-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:32.354Z"
+    },
+    "tstack-entry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:32.354Z"
+    },
+    "tstack-entry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:32.354Z"
+    },
+    "tstack-entry.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:13:32.354Z"
     }
   }
 }
