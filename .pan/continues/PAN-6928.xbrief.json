@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6928",
   "created": "2026-12-21T10:08:13.775Z",
-  "updated": "2026-12-21T10:14:52.028Z",
+  "updated": "2026-12-21T10:16:22.865Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "live-check-tool.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T10:14:52.028Z"
+    },
+    "preflight": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6928",
+      "claimedAt": "2026-12-21T10:16:22.865Z"
     }
   }
 }
