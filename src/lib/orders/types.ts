@@ -78,7 +78,9 @@ export type OrderBookFindingCode =
   // PAN-6923: no connected tracker can resolve one or more issues.
   | 'tracker-not-connected'
   // PAN-6923: an issue belongs to another registered project (never blocks).
-  | 'foreign-project';
+  | 'foreign-project'
+  // PAN-6944: a spanning issue's pinned home project cannot be read.
+  | 'home-unresolved';
 
 export interface OrderBookFinding {
   code: OrderBookFindingCode;
