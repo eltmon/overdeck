@@ -21,6 +21,7 @@ pan orders show <id>
 pan orders add <id> <issue...>
 pan orders add <id> <issue...> --lane B --after <issue> --reverify --prereqs <issue> --plan-at-pickup
 pan orders add <id> <issue> --member-project <key> --wait-for-release <project>:<issue>:<tag>
+pan orders add-epic <epic> [--book <id>] [--name <name>] [--dry-run]
 pan orders remove <id> <issue>
 pan orders move <id> <issue> --lane A --order 2
 pan orders rename <id> <name>
