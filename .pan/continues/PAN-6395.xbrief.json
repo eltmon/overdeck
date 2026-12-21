@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6395",
   "created": "2026-12-21T10:25:44.221Z",
-  "updated": "2026-12-21T10:40:07.813Z",
+  "updated": "2026-12-21T10:40:11.147Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -178,6 +178,11 @@
     "pickup-input.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T10:40:07.812Z"
+    },
+    "next-route": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:40:11.146Z"
     }
   }
 }
