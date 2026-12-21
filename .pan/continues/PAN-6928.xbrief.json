@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6928",
   "created": "2026-12-21T10:08:13.775Z",
-  "updated": "2026-12-21T14:05:05.540Z",
+  "updated": "2026-12-21T14:09:52.528Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,9 +110,10 @@
       "doneAt": "2026-12-21T14:04:00.050Z"
     },
     "deploy-health": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6928",
-      "claimedAt": "2026-12-21T14:04:01.213Z"
+      "claimedAt": "2026-12-21T14:04:01.213Z",
+      "doneAt": "2026-12-21T14:09:52.527Z"
     },
     "submit-review": {
       "status": "completed",
@@ -127,6 +128,18 @@
     "submit-review.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T14:05:05.539Z"
+    },
+    "deploy-health.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:09:52.527Z"
+    },
+    "deploy-health.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:09:52.527Z"
+    },
+    "deploy-health.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:09:52.527Z"
     }
   }
 }
