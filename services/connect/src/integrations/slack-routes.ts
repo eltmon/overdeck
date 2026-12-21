@@ -1,13 +1,16 @@
 /**
  * The Slack app's routes on the connect Worker (PRD PAN-6141 WI-8 to WI-10).
  *
- * Install (FR-6): `/i/slack/install` → Slack's `oauth/v2/authorize` with the ten bot scopes →
- * `/i/slack/callback` (exchange, install). One single-use 15-minute state binds the two steps:
- * `<doId>.<nonce>`, the account Durable Object's id and 32 hex of nonce; only the nonce's SHA-256
- * leaves this module, and every state call names `provider: 'slack'`, so a Linear link cannot finish
- * here. The callback consumes the state **before** it exchanges the code, so a spent link never mints
- * a token, and it never revokes a token: Slack may hand back the same bot token for a workspace that
- * approves the app again (D-11). An organization-wide grant is refused (D-16).
+ * Install (FR-6): `/i/slack/install` → account.overdeck.ai's owner check (PAN-6957, install-owner.ts)
+ * → `/i/slack/owner` → Slack's `oauth/v2/authorize` with the ten bot scopes → `/i/slack/callback`
+ * (exchange, install). One single-use 15-minute state binds the steps: `<doId>.<nonce>`, the account
+ * Durable Object's id and 32 hex of nonce. The account DO holds only the nonce's SHA-256, but the raw
+ * state also travels to account.overdeck.ai. Every state call names `provider: 'slack'`, so a Linear
+ * link cannot finish here. The callback needs the owner cookie of the browser that passed the owner
+ * check (without it the state is spent and Slack is asked nothing) and clears it on every page. It
+ * consumes the state **before** it exchanges the code, so a spent link never mints a token, and it
+ * never revokes a token: Slack may hand back the same bot token for a workspace that approves the
+ * app again (D-11). An organization-wide grant is refused (D-16).
  *
  * Webhooks (FR-5): `POST /i/slack/events` and `POST /i/slack/interactivity` read at most 256 KiB,
  * check Slack's `v0` HMAC over the **raw bytes** and the 300-second timestamp window before they parse
@@ -32,11 +35,12 @@ import { readCapped } from '../inbox-intake.ts';
 import { logFrame } from '../log.ts';
 import type { Handler, RequestContext } from '../routes.ts';
 import type { InstallState } from './install-state.ts';
-import { integrationStateOp, redirect, stateOf } from './install-state.ts';
+import { clearOwnerCookie, otherBrowser, ownerBrowserHash, refuseOtherBrowser, startOwnerCheck } from './install-owner.ts';
+import { integrationStateOp, stateOf } from './install-state.ts';
 import { cleanName } from './linear-routes.ts';
 import { htmlPage } from './pages.ts';
 import type { SlackApiContext, SlackGrant } from './slack-api.ts';
-import { exchangeSlackCode, SLACK_PATHS, SlackApiError, slackAuthorizeUrl, slackUserName } from './slack-api.ts';
+import { exchangeSlackCode, SLACK_PATHS, SlackApiError, slackUserName } from './slack-api.ts';
 
 export type { InstallState } from './install-state.ts';
 export { redirect, stateOf } from './install-state.ts';
@@ -71,32 +75,47 @@ async function begin(req: Request, rc: RequestContext): Promise<
   return { done: null, config, api: { fetch: rc.deps.fetch, config }, url, state };
 }
 
-/** GET /i/slack/install?state=…: send the person to Slack's consent screen. */
+/**
+ * GET /i/slack/install?state=…: bind the link to this browser and send it to account.overdeck.ai's owner check
+ * (PAN-6957); `/i/slack/owner` then sends a verified owner to Slack's consent screen.
+ */
 export const slackInstall: Handler = async (req, rc) => {
   const front = await begin(req, rc);
   if (front.done) return front.done;
-  const { config, state } = front;
-  if ((await integrationStateOp(state, 'slack', { op: 'peek', stage: 'new' })).status !== 200) {
+  const started = await startOwnerCheck(rc, front.state, 'slack');
+  if (started === null) {
     logFrame('slack-install', null, 'expired');
     return expiredPage();
   }
-  logFrame('slack-install', null, 'redirected');
-  return redirect(slackAuthorizeUrl(config, `${rc.config.publicBaseUrl}${SLACK_PATHS.callback}`, state.raw));
+  logFrame('slack-install', null, 'owner_check');
+  return started;
 };
 
-/** GET /i/slack/callback?code=…&state=…: spend the state, exchange the code, install. */
-export const slackCallback: Handler = async (req, rc) => {
+/** GET /i/slack/callback?code=…&state=…: spend the state, exchange the code, install. Every page clears the owner cookie (D-9). */
+export const slackCallback: Handler = async (req, rc) => clearOwnerCookie(await callback(req, rc), 'slack');
+
+async function callback(req: Request, rc: RequestContext): Promise<Response> {
   const front = await begin(req, rc);
   if (front.done) return front.done;
   const { api, url, state } = front;
+  // PAN-6957 D-9: only the browser that passed the owner check may finish; anyone else spends the link.
+  const browserHash = await ownerBrowserHash(req, 'slack');
+  if (browserHash === null) {
+    logFrame('slack-callback', null, 'other_browser');
+    return refuseOtherBrowser(state, 'slack');
+  }
   if (url.searchParams.has('error')) {
-    await integrationStateOp(state, 'slack', { op: 'consume' });
-    logFrame('slack-callback', null, 'cancelled');
-    return cancelledPage();
+    const spent = await integrationStateOp(state, 'slack', { op: 'consume', browserHash });
+    logFrame('slack-callback', null, spent.status === 403 ? 'other_browser' : 'cancelled');
+    return spent.status === 403 ? otherBrowser() : cancelledPage();
   }
   const code = url.searchParams.get('code');
   // D-11: single use, spent before the exchange, so a spent or foreign link never mints a token.
-  const consumed = code ? await integrationStateOp(state, 'slack', { op: 'consume' }) : null;
+  const consumed = code ? await integrationStateOp(state, 'slack', { op: 'consume', browserHash }) : null;
+  if (consumed?.status === 403) {
+    logFrame('slack-callback', null, 'other_browser');
+    return otherBrowser();
+  }
   const environmentId = consumed?.body['environmentId'];
   if (!code || consumed === null || consumed.status !== 200 || typeof environmentId !== 'string') {
     logFrame('slack-callback', null, 'expired');
@@ -141,7 +160,7 @@ export const slackCallback: Handler = async (req, rc) => {
   }
   logFrame('slack-callback', environmentId, 'installed');
   return htmlPage(200, 'Overdeck installed', SLACK_PAGE_TEXT.installed(workspaceName));
-};
+}
 
 /**
  * Slack's request check (FR-5): `X-Slack-Signature` is `v0=` plus the hex HMAC-SHA256 of
