@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T08:11:37.858Z",
+  "updated": "2026-12-21T08:12:12.515Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -942,6 +942,11 @@
     "orders-snapshot-release.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T08:11:37.857Z"
+    },
+    "merge-queue-slots": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:12:12.514Z"
     }
   }
 }
