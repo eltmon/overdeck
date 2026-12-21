@@ -9,8 +9,9 @@ import {
   listBooks,
   liveOrderIssueLookup,
   normalizeOrderIssueId,
+  readBookSpanningLandings,
 } from '../../lib/orders/resolver.js';
-import type { OrderIssueLookup } from '../../lib/orders/types.js';
+import type { OrderIssueLookup, SpanningLandings } from '../../lib/orders/types.js';
 import { assertNoReleaseCycle, assertOrderItemLists, proposedBook } from '../../lib/orders/validate.js';
 import {
   addItems,
@@ -142,7 +143,7 @@ export async function runOrdersCreate(name: string, deps: OrdersCommandDeps = {}
   return book;
 }
 
-export function runOrdersList(deps: OrdersCommandDeps = {}): OrdersListing {
+export function runOrdersList(deps: OrdersCommandDeps = {}, landings?: SpanningLandings): OrdersListing {
   const books = listBooks(panDirFor(deps));
   // One issue-state read for every book, not one per book.
   const issueIds = [...new Set(books.flatMap((book) => book.items.map((item) => item.issue.toUpperCase())))];
@@ -151,7 +152,7 @@ export function runOrdersList(deps: OrdersCommandDeps = {}): OrdersListing {
     const found = state.get(issueId.toUpperCase());
     return found ? [[issueId.toUpperCase(), found] as const] : [];
   }));
-  return { books, phases: deriveBookPhases(books, (book) => computeBookProgress(book, issueLookup)) };
+  return { books, phases: deriveBookPhases(books, (book) => computeBookProgress(book, issueLookup, landings)) };
 }
 
 /**
@@ -227,7 +228,9 @@ export async function runOrdersListPreferServer(deps: OrdersCommandDeps = {}): P
     return { books, phases: server.phases };
   }
   if (!deps.issueLookup) await ensureOrderIssueStore().catch(() => undefined);
-  return runOrdersList(deps);
+  // PAN-6944: a tracker-closed spanning issue lands only with its merge proof; an unreadable proof leaves it incomplete.
+  const landings = await readBookSpanningLandings(books, deps.issueLookup ?? liveOrderIssueLookup).catch(() => undefined);
+  return runOrdersList(deps, landings);
 }
 
 export async function runOrdersShow(bookId: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {

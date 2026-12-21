@@ -808,6 +808,8 @@ has no commits since it was created, no active claim, no PR and no landed
 merge. It removes only that worktree through its own clone, drops it from the
 record and the book item, and marks the plan `draft`.
 
+**An abandoned spanning issue.** The teardown doors keep every worktree until every member PR is proven merged, and `remove-repo --project` refuses once a member has a PR. To abandon such an issue, close its open member PRs on their forges, then remove each worktree by hand from its own registered clone (`git -C <member clone> worktree remove <member worktree>`, home last) after checking it holds nothing you need. The membership record stays as history.
+
 **Supported modes.** The first version supports registered single-repository
 projects on the same machine, with the `claude-code` and `codex` (with
 `codex.transport: tui`) harnesses, and agent isolation off. `kimi-code` is

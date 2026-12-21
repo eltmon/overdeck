@@ -557,6 +557,8 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
       if (canonical(homeWs) !== canonical(workspacePath)) {
         throw new Error(`${issue.identifier} spans registered projects, so it plans in its home workspace ${homeWs}, not ${workspacePath}`);
       }
+      // Interactive and route planning never reach spawnRun's admission; refuse a member still preparing here too.
+      await (await import('../agents/spawn-admission.js')).assertMembersReady(issue.identifier, 'plan');
     }
 
     // ── Step 2: Prepare planning environment ──────────────────────────────

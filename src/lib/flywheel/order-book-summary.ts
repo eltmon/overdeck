@@ -40,7 +40,7 @@ const DASHBOARD_ORDER_BOOK_TIMEOUT_MS = 20_000;
  * CLI that started the store first. Null when there is no active book.
  */
 export async function readActiveOrderBookView(panDir: string): Promise<ActiveOrderBookView | null> {
-  const { listBooks, computeBookProgress, backfillUnknownOrderIssues, liveOrderIssueLookup, readBookSpanningLandings } = await import('../orders/resolver.js');
+  const { listBooks, computeBookProgress, backfillUnknownOrderIssues, liveOrderIssueLookup, orderIssueLanding, readBookSpanningLandings } = await import('../orders/resolver.js');
   const { currentOrderBook, isBookFinished } = await import('../orders/phase.js');
   let books: OrderBook[];
   try {
@@ -73,7 +73,7 @@ export async function readActiveOrderBookView(panDir: string): Promise<ActiveOrd
     progress: progressOf(book),
     prerequisiteTerminal: new Map(prerequisiteIds.map((issue) => {
       const state = prerequisiteState.get(issue);
-      return [issue, state ? !state.open || state.parked : false] as const;
+      return [issue, state ? orderIssueLanding(issue, state, landings).terminal : false] as const;
     })),
   };
 }

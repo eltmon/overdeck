@@ -32,7 +32,7 @@ export async function assertSpawnAdmitted(issueId: string, role: Role): Promise<
  * `preparing` by an unfinished attach. An issue with no record passes after one
  * file check. An unreadable record throws `IncompleteMembershipError` (fail closed).
  */
-async function assertMembersReady(issueId: string, role: Role): Promise<void> {
+export async function assertMembersReady(issueId: string, role: Role): Promise<void> {
   const { readIssueMembersSync } = await import('../workspace-manager/issue-members.js');
   const id = issueId.trim().toUpperCase();
   const preparing = readIssueMembersSync(id)?.members.filter((member) => member.state === 'preparing').map((member) => member.key) ?? [];

@@ -7,7 +7,7 @@
  * the autonomous work decision) run for real; the mock of `release-prereqs.js` only routes their
  * calls to the real door with the stubbed reads.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -221,6 +221,43 @@ describe('bookStartRefusal', () => {
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
+  });
+
+  describe('a spanning prerequisite', () => {
+    let home: string;
+    beforeEach(() => {
+      home = mkdtempSync(join(tmpdir(), 'door-spanning-'));
+      vi.stubEnv('OVERDECK_HOME', home);
+      mkdirSync(join(home, 'issue-members'), { recursive: true });
+      const member = (key: string) => ({ key, repository: `github:acme/${key}`, defaultBranch: 'main', baseSha: 'a'.repeat(40), targetBranch: 'main', state: 'ready' });
+      writeFileSync(join(home, 'issue-members', 'svc-42.json'), JSON.stringify({ version: 1, issue: 'SVC-42', home: 'service', members: [member('service'), member('deploy')] }));
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    });
+
+    function spanningBook(items: OrderBookItem[]): OrderBook {
+      return { ...libraryBook(), id: 'b1', items };
+    }
+
+    it('dependent of a merged spanning issue starts', async () => {
+      const book = spanningBook([item('SVC-42'), item('SVC-43', { order: 1, prereqs: ['SVC-42'] })]);
+      useWorld(indexOf(held(book, { 'SVC-42': true }, 'service')), {
+        issueLookup: lookupOf(['SVC-42'], ['SVC-43']),
+        readLandings: async () => new Map([['SVC-42', true]]),
+      });
+      expect(await bookStartRefusal('SVC-43', { role: 'work' })).toBeNull();
+    });
+
+    it('early-closed external spanning prerequisite refuses', async () => {
+      const book = spanningBook([item('SVC-43', { prereqs: ['SVC-42'] })]);
+      useWorld(indexOf(held(book, {}, 'service')), {
+        issueLookup: lookupOf(['SVC-42'], ['SVC-43']),
+        readLandings: async () => new Map(),
+      });
+      expect(await bookStartRefusal('SVC-43', { role: 'work' })).toContain('prerequisite SVC-42');
+    });
   });
 
   it('refuses an unmet ordinary prerequisite, from fresh issue states', async () => {

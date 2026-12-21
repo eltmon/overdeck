@@ -168,6 +168,10 @@ The status is either what the issue is doing or the one reason it waits:
 
 **Options** on a row sets **Start only after these issues land**, **Re-check the PRD against main before starting**, and **Write the plan when it starts**.
 
+### Starting a book item by hand
+
+A book also gates the starts you make yourself. `pan start`, the dashboard's start button and every automatic start refuse an issue that an active book still holds back: an ordinary prerequisite that has not landed or been parked, a release tag that is not verified, or a paused book. This applies to every book item, whether or not it uses member projects or release waits. `--force` and `--off-book` do not override it. To start the issue anyway, finish or park the prerequisite, resume the book, or remove the item from the book.
+
 ### Pause pickup
 
 On the active book, **Pause pickup** asks for a reason. Work already running finishes; nothing new starts from the book until you click **Resume pickup**. While pickup is paused the page says who paused it, when, and why.

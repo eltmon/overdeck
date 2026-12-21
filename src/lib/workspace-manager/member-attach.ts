@@ -135,8 +135,13 @@ export class MemberDetachError extends MemberAttachError {
   }
 }
 
+/** Bounds for the attach route's subprocesses: no credential prompt, and no call holds the request forever. */
+const GIT_TIMEOUT_MS = 2 * 60_000;
+const INSTALL_TIMEOUT_MS = 20 * 60_000;
+const noPromptEnv = (): NodeJS.ProcessEnv => ({ ...process.env, GIT_TERMINAL_PROMPT: '0' });
+
 async function git(cwd: string, args: readonly string[]): Promise<string> {
-  return (await execFileAsync('git', [...args], { cwd, encoding: 'utf8' })).stdout.trim();
+  return (await execFileAsync('git', [...args], { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, env: noPromptEnv() })).stdout.trim();
 }
 
 export { homeWorkspacePath } from './issue-members.js';
@@ -449,7 +454,7 @@ async function provisionMember(issueId: string, key: string, config: ProjectConf
     : config.quality_gates?.install?.command;
   if (!install) return;
   try {
-    await execFileAsync('sh', ['-c', install], { cwd: path, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    await execFileAsync('sh', ['-c', install], { cwd: path, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: INSTALL_TIMEOUT_MS, env: noPromptEnv() });
   } catch (error) {
     throw new MemberAttachError(key, `its install step (${install}) failed in ${path}; rerun the attach to retry: ${(error as Error).message.slice(0, 300)}`);
   }

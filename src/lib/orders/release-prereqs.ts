@@ -45,8 +45,8 @@ import { getProjectSync } from '../projects.js';
 import { workspacePathForIssue } from '../workspace/stack-idle-config.js';
 import { originMatchesRepository } from '../workspace-manager/issue-members.js';
 import { evaluateOrderDispatchEligibility, releasePrereqKey, type OrderReleaseState } from './eligibility.js';
-import { computeBookProgress, liveOrderIssueLookup, lookUpOrderIssues, orderIssueStoreStatus } from './resolver.js';
-import type { OrderIssueLookup } from './types.js';
+import { computeBookProgress, liveOrderIssueLookup, lookUpOrderIssues, orderIssueLanding, orderIssueStoreStatus, readSpanningLandings } from './resolver.js';
+import type { OrderIssueLookup, SpanningLandings } from './types.js';
 
 const execFileAsync = promisify(execFile);
 const GIT_TIMEOUT_MS = 30_000;
@@ -552,6 +552,8 @@ export interface BookStartDeps {
   started?: (issueId: string) => boolean;
   /** Where book-level release receipts are read and pinned; defaults to the issue's home workspace. */
   receipts?: ReleaseReceiptDeps;
+  /** Merge proofs of tracker-closed spanning issues; defaults to `readSpanningLandings`. */
+  readLandings?: (issueIds: readonly string[], lookup: OrderIssueLookup) => Promise<SpanningLandings>;
 }
 
 function defaultStarted(issueId: string): boolean {
@@ -577,7 +579,7 @@ type HolderRead = { refusal: string } | { holder: ActiveBookEntry | null };
 function holderOf(id: string, index: ActiveOrderBookIndex): HolderRead {
   if (index.unreadable.length > 0) {
     const owners = index.unreadable.map((entry) => `${entry.owner} (${entry.reason})`).join(', ');
-    return { refusal: `Cannot start ${id}: the order books of ${owners} cannot be read, so it is unknown whether a book holds it.` };
+    return { refusal: `Cannot start ${id}: the order books of ${owners} cannot be read, so it is unknown whether a book holds it. Repair or remove the unreadable book under that project's .pan/orders/ (pan orders list --project <key> shows it), then start again.` };
   }
   const holders = index.byIssue.get(id) ?? [];
   if (holders.length > 1) {
@@ -638,7 +640,9 @@ export async function bookStartRefusal(
     if (unknown.length > 0) {
       return `Cannot start ${id}: the state of ${unknown.join(', ')} cannot be read, so order book ${book.id} of ${owner} cannot release it.`;
     }
-    const progress = computeBookProgress(book, lookup);
+    // A tracker-closed spanning issue lands only with its full merge proof, in the book and as a prerequisite.
+    const landings = await (deps.readLandings ?? readSpanningLandings)([...book.items.map((entry) => entry.issue), ...needed], lookup);
+    const progress = computeBookProgress(book, lookup, landings);
     const parked = (issue: string): boolean => state.get(issue.toUpperCase())?.parked ?? false;
     // A book wait is pinned on the consumer's first work start (below); a tag that moved since then refuses.
     const bookReceipt = bookReceiptKey(owner, book.id, item.releasePrereqs ?? []);
@@ -653,7 +657,7 @@ export async function bookStartRefusal(
       progress,
       issueId: id,
       inFlightIssues: new Set(),
-      prerequisiteTerminal: new Map([...state].map(([issue, entry]) => [issue, !entry.open || entry.parked])),
+      prerequisiteTerminal: new Map([...state].map(([issue, entry]) => [issue, orderIssueLanding(issue, entry, landings).terminal])),
       releaseStates,
     });
     if (eligibility.eligible) {
