@@ -94,6 +94,12 @@ function renderPanel() {
   );
 }
 
+function panelRoot(): HTMLElement {
+  const root = document.querySelector('[data-component="anywhere-integrations-panel"]');
+  if (!(root instanceof HTMLElement)) throw new Error('no integrations panel');
+  return root;
+}
+
 function installRow(workspaceId: string): HTMLElement {
   const row = document.querySelector(`[data-install-id="${workspaceId}"]`);
   if (!(row instanceof HTMLElement)) throw new Error(`no row for ${workspaceId}`);
@@ -114,6 +120,33 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderPanel();
     expect(screen.getByText('Loading integrations…')).toBeInTheDocument();
+  });
+
+  it('marks the panel data-state loading while the list loads', () => {
+    fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    renderPanel();
+    expect(panelRoot()).toHaveAttribute('data-state', 'loading');
+    expect(screen.getByText('Loading integrations…')).toBeInTheDocument();
+  });
+
+  it('marks the panel data-state ready once the list loads', async () => {
+    renderPanel();
+    await waitFor(() => expect(panelRoot()).toHaveAttribute('data-state', 'ready'));
+  });
+
+  it('marks the panel data-state error when the load fails', async () => {
+    answerGet(500, { error: 'boom' });
+    renderPanel();
+    await waitFor(() => expect(panelRoot()).toHaveAttribute('data-state', 'error'));
+    expect(screen.getByText('Could not load integrations: boom')).toBeInTheDocument();
+  });
+
+  it('marks the panel data-state error on a 403', async () => {
+    answerGet(403, { error: 'admin scope required' });
+    renderPanel();
+    await waitFor(() => expect(panelRoot()).toHaveAttribute('data-state', 'error'));
+    expect(screen.getByText('This device cannot manage integrations. Open Settings on the machine itself.')).toBeInTheDocument();
   });
 
   it('shows a Jira sign-in with its site, person and machine, managed under Tracker Keys (PAN-6924)', async () => {
