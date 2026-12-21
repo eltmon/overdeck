@@ -4,10 +4,12 @@
  * The evidence read, messageAgent and resumeAgent are stubbed; receipts go to a real pipeline
  * journal in a temporary workspace, so a simulated restart reads what the first process wrote.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { saveOverdeckAgentStateSync, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../helpers/overdeck-test-db.js';
 import type { ReleasePrereq } from '../../../../packages/contracts/src/orders.js';
 import type { AgentState } from '../../../../src/lib/agents/agent-state-read.js';
 import type { ReleaseEvidenceResult } from '../../../../src/lib/orders/release-prereqs.js';
@@ -21,6 +23,11 @@ const mocks = vi.hoisted(() => ({
   countUnpushedCommits: vi.fn(),
   liveAgentInventory: vi.fn(),
   deliverAgentMessage: vi.fn(async () => ({ ok: true })),
+  isAlive: vi.fn(),
+  isSessionAtTurnBoundary: vi.fn(),
+  readReleaseEvidence: vi.fn(),
+  messageAgent: vi.fn(),
+  resumeAgent: vi.fn(),
 }));
 
 // Only checkStuckWorkAgents' own reads are replaced; the reconcile pass takes injected deps.
@@ -31,12 +38,20 @@ vi.mock('../../../../src/lib/xbrief/io.js', async (importOriginal) => ({
 vi.mock('../../../../src/lib/agents.js', () => ({ listAgentStates: mocks.listAgentStates }));
 vi.mock('../../../../src/lib/agents/liveness.js', () => ({
   isIdle: mocks.isIdle,
-  isAlive: vi.fn(),
+  isAlive: mocks.isAlive,
+  isSessionAtTurnBoundary: mocks.isSessionAtTurnBoundary,
   isConfirmedDead: (verdict: { alive: boolean; reason?: string }) => !verdict.alive && verdict.reason !== 'runtime-indeterminate',
 }));
 vi.mock('../../../../src/lib/agents/delivery.js', () => ({ deliverAgentMessage: mocks.deliverAgentMessage }));
 vi.mock('../../../../src/lib/workspaces/git-state.js', () => ({ countUnpushedCommits: mocks.countUnpushedCommits }));
 vi.mock('../../../../src/lib/terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
+// The production deps (loadDefaultDeps) run for real except for the remote read and the two delivery doors.
+vi.mock('../../../../src/lib/orders/release-prereqs.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/orders/release-prereqs.js')>()),
+  readReleaseEvidence: mocks.readReleaseEvidence,
+}));
+vi.mock('../../../../src/lib/agents/messaging.js', () => ({ messageAgent: mocks.messageAgent }));
+vi.mock('../../../../src/lib/agents/resume.js', () => ({ resumeAgent: mocks.resumeAgent }));
 vi.mock('../../../../src/lib/persistent-logger.js', () => ({ logDeaconEvent: vi.fn(), logAgentLifecycle: vi.fn() }));
 
 const { reconcileReleaseWaits, releaseSessionIdentity, __resetReleaseReconcileForTests, RELEASE_READ_TIMEOUT_MS } =
@@ -182,10 +197,11 @@ describe('reconcileReleaseWaits', () => {
     const resumeAgent = vi.fn(async () => {
       agent.status = 'running';
       agent.lastResumeAt = new Date().toISOString();
-      return { success: true };
+      return { success: true, messageDelivered: true };
     });
+    const messageAgent = vi.fn(async () => ({ delivered: true, queuedToMail: false }));
     let live: 'alive' | 'dead' = 'dead';
-    const deps = () => makeDeps({ resumeAgent, liveness: async () => live });
+    const deps = () => makeDeps({ resumeAgent, messageAgent, liveness: async () => live });
     const first = cadence(deps());
     await vi.advanceTimersByTimeAsync(INTERVAL_MS);
     expect(resumeAgent).toHaveBeenCalledTimes(1);
@@ -200,6 +216,28 @@ describe('reconcileReleaseWaits', () => {
     second.stop();
     expect(resumeAgent).toHaveBeenCalledTimes(1);
     // The receipt names the resumed session, so the alive session gets no second message.
+    expect(messageAgent).not.toHaveBeenCalled();
+    expect(notifiedSessions().at(-1)).toBe(releaseSessionIdentity(agent));
+  });
+
+  it('follows a resume whose release text did not land with one message to the resumed session', async () => {
+    agent.status = 'stopped';
+    tagged.add('library');
+    tagged.add('tools');
+    const resumeAgent = vi.fn(async () => {
+      agent.status = 'running';
+      agent.lastResumeAt = new Date().toISOString();
+      return { success: true, messageDelivered: false };
+    });
+    const messageAgent = vi.fn(async () => ({ delivered: true, queuedToMail: false }));
+    let live: 'alive' | 'dead' = 'dead';
+    const deps = makeDeps({ resumeAgent, messageAgent, liveness: async () => live });
+    expect(await reconcileReleaseWaits(deps)).toEqual([expect.stringContaining('did not land, so it follows as a message')]);
+    live = 'alive';
+    await reconcileReleaseWaits(deps);
+    await reconcileReleaseWaits(deps);
+    expect(resumeAgent).toHaveBeenCalledTimes(1);
+    expect(messageAgent).toHaveBeenCalledTimes(1);
     expect(notifiedSessions().at(-1)).toBe(releaseSessionIdentity(agent));
   });
 
@@ -249,6 +287,15 @@ describe('reconcileReleaseWaits', () => {
         expect(deps.messageAgent).not.toHaveBeenCalled();
         expect(deps.resumeAgent).not.toHaveBeenCalled();
       }
+    });
+
+    it('without a remote read, and logs the hold once rather than every pass', async () => {
+      agent.status = 'stopped';
+      agent.stoppedByUser = true;
+      const deps = makeDeps({ liveness: async () => 'dead' });
+      const lines = [...await reconcileReleaseWaits(deps), ...await reconcileReleaseWaits(deps), ...await reconcileReleaseWaits(deps)];
+      expect(lines).toHaveLength(1);
+      expect(deps.readEvidence).not.toHaveBeenCalled();
     });
 
     it('when the operator paused it', async () => {
@@ -339,6 +386,46 @@ describe('reconcileReleaseWaits', () => {
     const deps = makeDeps();
     await reconcileReleaseWaits(deps);
     expect(deps.messageAgent).not.toHaveBeenCalled();
+  });
+});
+
+describe('reconcileReleaseWaits with the production deps', () => {
+  let home: ReturnType<typeof setupOverdeckTestDb>;
+
+  beforeEach(() => {
+    home = setupOverdeckTestDb();
+    execFileSync('git', ['init', '-q'], { cwd: ws });
+    saveOverdeckAgentStateSync(agent);
+    mocks.plan = doc();
+    mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
+    mocks.isSessionAtTurnBoundary.mockImplementation(() => { throw new Error('no runtime snapshot in this process'); });
+    mocks.isIdle.mockReturnValue(true);
+    mocks.readReleaseEvidence.mockReset().mockImplementation(async (prereq: ReleasePrereq) => readFor(prereq));
+    mocks.messageAgent.mockReset().mockResolvedValue({ delivered: true, queuedToMail: false });
+    mocks.resumeAgent.mockReset();
+  });
+
+  afterEach(() => {
+    teardownOverdeckTestDb(home);
+  });
+
+  it('delivers once through the real lock, receipt, gate and budget reads', async () => {
+    await reconcileReleaseWaits(undefined, [agent]);
+    expect(mocks.messageAgent).not.toHaveBeenCalled();
+    tagged.add('library');
+    tagged.add('tools');
+    const lines = await reconcileReleaseWaits(undefined, [agent]);
+    expect(lines).toEqual([`reconcileReleaseWaits: delivered the verified release for ${ISSUE} bump to ${AGENT}`]);
+    expect(mocks.messageAgent).toHaveBeenCalledWith(AGENT, expect.stringContaining('v2.4.0'), 'release-reconcile');
+    await reconcileReleaseWaits(undefined, [agent]);
+    expect(mocks.messageAgent).toHaveBeenCalledTimes(1);
+    expect(mocks.resumeAgent).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing when no work agent waits on a release', async () => {
+    mocks.plan = doc([item('docs')]);
+    expect(await reconcileReleaseWaits(undefined, [agent])).toEqual([]);
+    expect(mocks.readReleaseEvidence).not.toHaveBeenCalled();
   });
 });
 

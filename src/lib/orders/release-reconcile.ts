@@ -35,6 +35,8 @@
  * skips that issue for this pass and returns a line naming why. A waiting, refused or errored
  * read delivers nothing. A plan with no `releasePrereqs` reads nothing remote.
  */
+import { existsSync } from 'node:fs';
+
 import type { ReleasePrereq } from '@overdeck/contracts';
 
 import type { AgentState } from '../agents/agent-state-read.js';
@@ -75,7 +77,7 @@ export interface ReleaseReconcileDeps {
   budgetRefusal(agent: AgentState): string | null;
   consumeContext(issueId: string, workspace: string, plan: Pick<XBriefDocument['plan'], 'items'>): string;
   messageAgent(agentId: string, message: string, caller: string): Promise<MessageDeliveryOutcome>;
-  resumeAgent(agentId: string, message: string): Promise<{ success: boolean; error?: string }>;
+  resumeAgent(agentId: string, message: string): Promise<{ success: boolean; messageDelivered?: boolean; error?: string }>;
 }
 
 interface Wait {
@@ -93,13 +95,43 @@ interface AgentWaits {
 }
 
 let passInFlight = false;
-/** `<receipt key>|<session>` pairs this process already tried to resume: one attempt each. */
+/** `<item ids>|<session>` pairs this process already tried to resume: one attempt each. */
 const resumeAttempts = new Set<string>();
+/** The last steady-state line per subject (a hold, a skip, a failed delivery), so it is logged once per change. */
+const lastNotice = new Map<string, string>();
+const PASS_NOTICE = 'pass';
 
 /** Test seam: forget in-memory state, as a dashboard restart does. */
 export function __resetReleaseReconcileForTests(): void {
   passInFlight = false;
   resumeAttempts.clear();
+  lastNotice.clear();
+}
+
+/** The lines one pass returns: events always, steady-state notices only when they change. */
+class PassLog {
+  readonly lines: string[] = [];
+  private readonly seen = new Set<string>();
+
+  event(line: string, subject?: string): void {
+    if (subject) lastNotice.delete(subject);
+    this.lines.push(line);
+  }
+
+  notice(subject: string, line: string): void {
+    this.seen.add(subject);
+    if (lastNotice.get(subject) === line) return;
+    lastNotice.set(subject, line);
+    this.lines.push(line);
+  }
+
+  /** Forget notices whose condition this pass no longer reported, so a recurrence is logged again. */
+  finish(): string[] {
+    for (const subject of [...lastNotice.keys()]) {
+      if (subject !== PASS_NOTICE && !this.seen.has(subject)) lastNotice.delete(subject);
+    }
+    return this.lines;
+  }
 }
 
 /** The session a delivery is recorded against: the agent and its launch generation. */
@@ -115,6 +147,20 @@ function isPendingWait(item: XBriefItem): boolean {
   return item.status === 'pending' && (item.releasePrereqs?.length ?? 0) > 0;
 }
 
+/** A `running` (or `starting`) row: a deliberate stop of it is recorded only as an event. */
+function isRunningRow(agent: AgentState): boolean {
+  return agent.status === 'running' || agent.status === 'starting';
+}
+
+/** Why the agent must not receive a release now (pause, gates, a recorded stop), or null. */
+function holdReason(agent: AgentState, deps: ReleaseReconcileDeps): string | null {
+  const gate = deps.gateBlock(agent);
+  if (gate) return gate;
+  // An operator stop of a stopped row sets `stoppedByUser`, which the gate reads; a suspend or pause
+  // of a running row is recorded only as an event (system stops of stopped rows record one too).
+  return isRunningRow(agent) && deps.hasRecordedStop(agent) ? 'a deliberate stop is recorded for its session' : null;
+}
+
 function sameKey(a: ReleaseReceiptKey, b: ReleaseReceiptKey): boolean {
   return a.revision === b.revision && a.itemId === b.itemId;
 }
@@ -125,16 +171,22 @@ function isConsumerAgent(agent: AgentState): agent is AgentState & { issueId: st
     && Boolean(agent.issueId) && Boolean(agent.workspace);
 }
 
-function collectWaits(deps: ReleaseReconcileDeps, lines: string[]): AgentWaits[] {
+function collectWaits(deps: ReleaseReconcileDeps, log: PassLog): AgentWaits[] {
   const out: AgentWaits[] = [];
   for (const agent of deps.listWorkAgents()) {
-    if (!isConsumerAgent(agent)) continue;
+    // A reaped workspace is skipped before the plan read (which could fall back to the main checkout).
+    if (!isConsumerAgent(agent) || !existsSync(agent.workspace)) continue;
     const issueId = agent.issueId.toUpperCase();
     const workspace = agent.workspace;
     try {
       const doc = deps.readPlan(workspace);
       const items = doc?.plan.items.filter(isPendingWait) ?? [];
       if (!doc || items.length === 0) continue;
+      const held = holdReason(agent, deps);
+      if (held) {
+        log.notice(`held:${agent.id}`, `${NAME}: held ${issueId} for ${agent.id}: ${held}`);
+        continue;
+      }
       const session = releaseSessionIdentity(agent);
       const waits: Wait[] = [];
       for (const item of items) {
@@ -145,7 +197,7 @@ function collectWaits(deps: ReleaseReconcileDeps, lines: string[]): AgentWaits[]
       }
       if (waits.length > 0) out.push({ agent, issueId, workspace, session, waits });
     } catch (err) {
-      lines.push(`${NAME}: skipped ${issueId}: ${errorText(err)}`);
+      log.notice(`skip:${agent.id}`, `${NAME}: skipped ${issueId}: ${errorText(err)}`);
     }
   }
   return out;
@@ -227,9 +279,8 @@ async function confirmUnderLock(
   return deps.withIssueLock(group.workspace, async () => {
     const fresh = deps.getAgentState(group.agent.id);
     if (!fresh || releaseSessionIdentity(fresh) !== group.session) return 'its session changed during the pass';
-    const gate = deps.gateBlock(fresh);
-    if (gate) return gate;
-    if (deps.hasRecordedStop(fresh)) return 'a deliberate stop is recorded for its session';
+    const held = holdReason(fresh, deps);
+    if (held) return held;
     const doc = deps.readPlan(group.workspace);
     if (!doc) return 'its plan is unreadable';
     const confirmed = ready.filter(({ wait }) => {
@@ -253,63 +304,70 @@ function markNotified(group: AgentWaits, items: readonly Ready[], session: strin
   for (const { receipt } of items) deps.pin(group.issueId, { ...receipt, notifiedSession: session }, group.workspace);
 }
 
-async function deliver(group: AgentWaits, agent: AgentState, items: Ready[], deps: ReleaseReconcileDeps): Promise<string | null> {
+async function deliver(group: AgentWaits, agent: AgentState, items: Ready[], deps: ReleaseReconcileDeps, log: PassLog): Promise<void> {
   const id = agent.id;
+  const subject = `held:${id}`;
   const live = await deps.liveness(id);
-  if (live === 'unknown') return null;
-  if (live === 'alive' && !deps.isIdle(id)) return null;
+  if (live === 'unknown') return;
+  if (live === 'alive' && !deps.isIdle(id)) return;
   // A dead `running` row is `resumeCrashedWorkAgents`' to resume; a second resume here would race it.
-  if (live === 'dead' && (agent.status === 'running' || agent.status === 'starting')) return null;
+  if (live === 'dead' && isRunningRow(agent)) return;
   const context = deps.consumeContext(group.issueId, group.workspace, { items: items.map((entry) => entry.item) });
-  if (!context) return `${NAME}: ${group.issueId} receipt did not read back for ${id}; retrying next pass`;
+  if (!context) {
+    log.notice(subject, `${NAME}: the ${group.issueId} receipt did not read back for ${id}; retrying each pass`);
+    return;
+  }
   const message = deliveryText(group.issueId, items.map((entry) => entry.item), context);
   const ids = items.map((entry) => entry.item.id).join(', ');
 
   if (live === 'alive') {
     const outcome = await deps.messageAgent(id, message, CALLER);
     if (!outcome.delivered && !outcome.queuedToMail) {
-      return `${NAME}: delivery of ${group.issueId} ${ids} to ${id} failed (${outcome.reason ?? 'no reason given'}); retrying next pass`;
+      log.notice(subject, `${NAME}: delivery of ${group.issueId} ${ids} to ${id} failed (${outcome.reason ?? 'no reason given'}); retrying each pass`);
+      return;
     }
     markNotified(group, items, group.session, deps);
-    return `${NAME}: ${outcome.delivered ? 'delivered' : 'queued'} the verified release for ${group.issueId} ${ids} to ${id}`;
+    log.event(`${NAME}: ${outcome.delivered ? 'delivered' : 'queued'} the verified release for ${group.issueId} ${ids} to ${id}`, subject);
+    return;
   }
 
   const attempt = `${items.map((entry) => entry.item.id).join(',')}|${group.session}`;
-  if (resumeAttempts.has(attempt)) return null;
+  if (resumeAttempts.has(attempt)) return;
   resumeAttempts.add(attempt);
   const result = await deps.resumeAgent(id, message);
-  // The resumed session carries the message; record it so the next pass does not send it again.
-  // A failed attempt is recorded against the dead session, so it is never retried, even after a restart.
-  const after = result.success ? deps.getAgentState(id) : null;
+  // Only a resume whose message landed is recorded against the new session. Otherwise the dead
+  // session is recorded: the attempt is never repeated (even after a restart), and the resumed
+  // session, which did not get the text, receives it through messageAgent on a later pass.
+  const after = result.success && result.messageDelivered === true ? deps.getAgentState(id) : null;
   markNotified(group, items, after ? releaseSessionIdentity(after) : group.session, deps);
-  return result.success
-    ? `${NAME}: resumed ${id} with the verified release for ${group.issueId} ${ids}`
-    : `${NAME}: resuming ${id} for ${group.issueId} ${ids} failed (${result.error ?? 'no reason given'}); not retried`;
+  log.event(result.success
+    ? `${NAME}: resumed ${id} for ${group.issueId} ${ids}${after ? ' with the verified release' : '; the release text did not land, so it follows as a message'}`
+    : `${NAME}: resuming ${id} for ${group.issueId} ${ids} failed (${result.error ?? 'no reason given'}); not retried`, subject);
 }
 
 async function runPass(deps: ReleaseReconcileDeps): Promise<string[]> {
-  const lines: string[] = [];
-  const groups = collectWaits(deps, lines);
-  if (groups.length === 0) return lines;
+  const log = new PassLog();
+  const groups = collectWaits(deps, log);
+  if (groups.length === 0) return log.finish();
   const results = await readTriples(groups, deps);
   for (const group of groups) {
     const ready = group.waits
       .map((wait) => ({ wait, evidence: readyEvidence(wait, results) }))
       .filter((entry): entry is { wait: Wait; evidence: ReleaseEvidence[] } => entry.evidence !== null);
     if (ready.length === 0) continue;
+    const subject = `held:${group.agent.id}`;
     try {
       const confirmed = await confirmUnderLock(group, ready, deps);
       if (typeof confirmed === 'string') {
-        lines.push(`${NAME}: held ${group.issueId} for ${group.agent.id}: ${confirmed}`);
+        log.notice(subject, `${NAME}: held ${group.issueId} for ${group.agent.id}: ${confirmed}`);
         continue;
       }
-      const line = await deliver(group, confirmed.agent, confirmed.items, deps);
-      if (line) lines.push(line);
+      await deliver(group, confirmed.agent, confirmed.items, deps, log);
     } catch (err) {
-      lines.push(`${NAME}: ${group.issueId} delivery to ${group.agent.id} is uncertain (${errorText(err)}); re-checked next pass`);
+      log.notice(subject, `${NAME}: ${group.issueId} delivery to ${group.agent.id} is uncertain (${errorText(err)}); re-checked each pass`);
     }
   }
-  return lines;
+  return log.finish();
 }
 
 async function loadDefaultDeps(workAgents: readonly AgentState[]): Promise<ReleaseReconcileDeps> {
@@ -340,7 +398,14 @@ async function loadDefaultDeps(workAgents: readonly AgentState[]): Promise<Relea
       const verdict = await liveness.isAlive(agentId);
       return verdict.alive ? 'alive' : liveness.isConfirmedDead(verdict) ? 'dead' : 'unknown';
     },
-    isIdle: (agentId) => liveness.isSessionAtTurnBoundary(agentId) || liveness.isIdle(agentId),
+    isIdle: (agentId) => {
+      try {
+        if (liveness.isSessionAtTurnBoundary(agentId)) return true;
+      } catch {
+        // The runtime snapshot is unreadable in this process; fall back to stale work activity.
+      }
+      return liveness.isIdle(agentId);
+    },
     gateBlock: (agent) => {
       const decision = gates.decideResumeGate(gates.getAgentResumeGateBlockReason(agent), 'autonomous');
       return decision.decision === 'block' ? decision.reason : null;
@@ -366,7 +431,7 @@ async function loadDefaultDeps(workAgents: readonly AgentState[]): Promise<Relea
  */
 async function defaultDepsIfWaiting(listed?: readonly AgentState[]): Promise<ReleaseReconcileDeps | null> {
   const workAgents = listed ?? (await import('../agents.js')).listAgentStates({ role: 'work' });
-  const waiting = workAgents.filter(isConsumerAgent).some((agent) => {
+  const waiting = workAgents.filter(isConsumerAgent).filter((agent) => existsSync(agent.workspace)).some((agent) => {
     try {
       return readWorkspacePlanSync(agent.workspace)?.plan.items.some(isPendingWait) ?? false;
     } catch {
@@ -382,13 +447,20 @@ async function defaultDepsIfWaiting(listed?: readonly AgentState[]): Promise<Rel
  * without it the pass lists work agents itself. Ignored when `deps` is given.
  */
 export async function reconcileReleaseWaits(deps?: ReleaseReconcileDeps, workAgents?: readonly AgentState[]): Promise<string[]> {
-  if (passInFlight) return [`${NAME}: the previous pass is still running; skipped`];
+  const notice = (line: string): string[] => {
+    if (lastNotice.get(PASS_NOTICE) === line) return [];
+    lastNotice.set(PASS_NOTICE, line);
+    return [line];
+  };
+  if (passInFlight) return notice(`${NAME}: the previous pass is still running; passes are skipped until it ends`);
   passInFlight = true;
   try {
     const resolved = deps ?? await defaultDepsIfWaiting(workAgents);
-    return resolved ? await runPass(resolved) : [];
+    const lines = resolved ? await runPass(resolved) : [];
+    lastNotice.delete(PASS_NOTICE);
+    return lines;
   } catch (err) {
-    return [`${NAME}: pass failed: ${errorText(err)}`];
+    return notice(`${NAME}: pass failed: ${errorText(err)}`);
   } finally {
     passInFlight = false;
   }
@@ -404,7 +476,7 @@ export function remainingTasksWaitOnRelease(
   agent: Pick<AgentState, 'issueId' | 'workspace'>,
   readPlan: (workspace: string) => XBriefDocument | null = readWorkspacePlanSync,
 ): boolean {
-  if (!agent.issueId || !agent.workspace) return false;
+  if (!agent.issueId || !agent.workspace || !existsSync(agent.workspace)) return false;
   try {
     const doc = readPlan(agent.workspace);
     const open = doc?.plan.items.filter(isOpenItem) ?? [];

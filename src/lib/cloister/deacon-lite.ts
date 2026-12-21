@@ -107,7 +107,6 @@ export async function checkStuckWorkAgents(now = Date.now(), tick?: DeaconTickCo
     if (!agent.workspace) continue;
     if (!liveIds.has(agent.id)) continue;
     if (!isIdle(agent.id, STUCK_IDLE_THRESHOLD_MS, now)) continue;
-    if (remainingTasksWaitOnRelease(agent)) continue; // PAN-6944: waiting on a release is not stuck
 
     const lastNudge = lastStuckNudgeAt.get(agent.id);
     if (lastNudge !== undefined && now - lastNudge < STUCK_NUDGE_COOLDOWN_MS) continue;
@@ -119,6 +118,7 @@ export async function checkStuckWorkAgents(now = Date.now(), tick?: DeaconTickCo
       continue;
     }
     if (!ahead) continue; // null (probe failed) or 0 — nothing unpushed to nudge about
+    if (remainingTasksWaitOnRelease(agent)) continue; // PAN-6944: waiting on a release is not stuck
 
     try {
       await deliverAgentMessage(
