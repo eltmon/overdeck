@@ -4,7 +4,7 @@ import type { OrderBook } from '@overdeck/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrderIssueSources, OrderProjectRef } from '../../../../src/lib/orders/issue-sources.js';
 import { ensureOrderIssueStore } from '../../../../src/lib/orders/resolver.js';
-import { createOrderPrdLookup, hasOrderIssuePrd, validateBookForStart } from '../../../../src/lib/orders/validate.js';
+import { createOrderPrdLookup, validateBookForStart } from '../../../../src/lib/orders/validate.js';
 import { getSharedIssueService } from '../../../../src/dashboard/server/services/issue-service-singleton.js';
 
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
@@ -80,26 +80,26 @@ describe('order book start validation', () => {
     expect(hasPrd('PAN-3')).toBe(false);
   });
 
-  it('hasOrderIssuePrd accepts an uppercase draft filename (PAN-6315)', () => {
+  it('createOrderPrdLookup accepts an uppercase draft filename (PAN-6315)', () => {
     const root = fixtureRoot();
     mkdirSync(join(root, '.pan', 'drafts'), { recursive: true });
     writeFileSync(join(root, '.pan', 'drafts', 'PAN-77.md'), '# PRD\n', 'utf8');
 
-    expect(hasOrderIssuePrd(root, 'PAN-77')).toBe(true);
+    expect(createOrderPrdLookup(root)('PAN-77')).toBe(true);
   });
 
-  it('hasOrderIssuePrd accepts a lowercase draft filename (PAN-6315)', () => {
+  it('createOrderPrdLookup accepts a lowercase draft filename (PAN-6315)', () => {
     const root = fixtureRoot();
     mkdirSync(join(root, '.pan', 'drafts'), { recursive: true });
     writeFileSync(join(root, '.pan', 'drafts', 'pan-78.md'), '# PRD\n', 'utf8');
 
-    expect(hasOrderIssuePrd(root, 'PAN-78')).toBe(true);
+    expect(createOrderPrdLookup(root)('PAN-78')).toBe(true);
   });
 
-  it('hasOrderIssuePrd returns false with no draft and no spec (PAN-6315)', () => {
+  it('createOrderPrdLookup returns false with no draft and no spec (PAN-6315)', () => {
     const root = fixtureRoot();
 
-    expect(hasOrderIssuePrd(root, 'PAN-79')).toBe(false);
+    expect(createOrderPrdLookup(root)('PAN-79')).toBe(false);
   });
 
   it('blocks an empty book', () => {
@@ -399,6 +399,112 @@ describe('order book start validation', () => {
         issues: ['MYN-1'],
         message: 'The work of MYN-1 runs in MYN, not Overdeck: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
       }]);
+    });
+  });
+
+  describe('PAN-6943: PRDs in the work project', () => {
+    const A: OrderProjectRef = { key: 'a', name: 'A' };
+    const B: OrderProjectRef = { key: 'b', name: 'B' };
+
+    /** workProjectOf/workPlanDirOf send `toB`'s issues to `rootB`, everything else to `rootA` (via the book project A). */
+    function sourcesToB(toB: (issueId: string) => boolean, rootB: string | null): OrderIssueSources {
+      return {
+        bookProject: A,
+        bookTracker: () => null,
+        ownerOf: () => A,
+        workProjectOf: (issueId) => (toB(issueId) ? B : A),
+        workPlanDirOf: (issueId) => (toB(issueId) ? rootB : null),
+        trackerOf: () => ({ status: 'connected', tracker: 'linear', project: A }),
+        lookupFailure: () => null,
+      };
+    }
+
+    it('the repro: a PRD in the work project\'s directory counts for the issue that runs there (FR-1)', () => {
+      const rootA = fixtureRoot();
+      const rootB = fixtureRoot();
+      mkdirSync(join(rootA, 'drafts'), { recursive: true });
+      writeFileSync(join(rootA, 'drafts', 'gotu-1.md'), '# PRD\n', 'utf8');
+      writeFileSync(join(rootA, 'drafts', 'gotu-2.md'), '# PRD\n', 'utf8');
+      mkdirSync(join(rootB, 'drafts'), { recursive: true });
+      writeFileSync(join(rootB, 'drafts', 'gotu-3.md'), '# PRD\n', 'utf8');
+      const sources = sourcesToB((issueId) => issueId === 'GOTU-3', rootB);
+      const value = book([item('GOTU-1', 'B'), item('GOTU-2', 'B'), item('GOTU-3', 'B')]);
+      const issueLookup = () => new Map([
+        ['GOTU-1', { issue: 'GOTU-1', open: true, parked: false }],
+        ['GOTU-2', { issue: 'GOTU-2', open: true, parked: false }],
+        ['GOTU-3', { issue: 'GOTU-3', open: true, parked: false }],
+      ]);
+
+      const result = validateBookForStart(rootA, value, { issueLookup, issueSources: sources });
+
+      expect(result.blocks.map((finding) => finding.code)).not.toContain('missing-prd');
+      expect(createOrderPrdLookup(rootA, sources)('GOTU-3')).toBe(true);
+    });
+
+    it('a spec file in the work project\'s plan directory counts (FR-1)', () => {
+      const rootA = fixtureRoot();
+      const rootB = fixtureRoot();
+      mkdirSync(join(rootB, 'specs'), { recursive: true });
+      writeFileSync(join(rootB, 'specs', '2026-12-20-GOTU-4-x.xbrief.json'), '{}\n', 'utf8');
+      const sources = sourcesToB((issueId) => issueId === 'GOTU-4', rootB);
+
+      expect(createOrderPrdLookup(rootA, sources)('GOTU-4')).toBe(true);
+    });
+
+    it('a PRD in the book\'s own directory counts even when workPlanDirOf points elsewhere (FR-2)', () => {
+      const rootA = fixtureRoot();
+      const rootB = fixtureRoot();
+      mkdirSync(join(rootA, 'drafts'), { recursive: true });
+      writeFileSync(join(rootA, 'drafts', 'gotu-5.md'), '# PRD\n', 'utf8');
+      const sources = sourcesToB((issueId) => issueId === 'GOTU-5', rootB);
+
+      expect(createOrderPrdLookup(rootA, sources)('GOTU-5')).toBe(true);
+    });
+
+    it('no PRD in either directory gives a missing-prd block naming both directories and projects (M-14)', () => {
+      const rootA = fixtureRoot();
+      const rootB = fixtureRoot();
+      const sources = sourcesToB((issueId) => issueId === 'GOTU-6', rootB);
+      const value = book([item('GOTU-6', 'B')]);
+      const issueLookup = () => new Map([['GOTU-6', { issue: 'GOTU-6', open: true, parked: false }]]);
+
+      const result = validateBookForStart(rootA, value, { issueLookup, issueSources: sources });
+
+      expect(result.blocks).toEqual([{
+        code: 'missing-prd',
+        issue: 'GOTU-6',
+        message: `GOTU-6 has no draft PRD or canonical spec. Overdeck looked for drafts/gotu-6.md and a spec named for GOTU-6 in ${rootA} (project A) and ${rootB} (project B).`,
+      }]);
+    });
+
+    it('workPlanDirOf returning the same directory as the book names it once', () => {
+      const rootA = fixtureRoot();
+      const sources = sourcesToB(() => true, rootA);
+      const value = book([item('GOTU-7', 'B')]);
+      const issueLookup = () => new Map([['GOTU-7', { issue: 'GOTU-7', open: true, parked: false }]]);
+
+      const result = validateBookForStart(rootA, value, { issueLookup, issueSources: sources });
+
+      expect(result.blocks).toEqual([{
+        code: 'missing-prd',
+        issue: 'GOTU-7',
+        message: `GOTU-7 has no draft PRD or canonical spec. Overdeck looked for drafts/gotu-7.md and a spec named for GOTU-7 in ${rootA} (project A).`,
+      }]);
+    });
+
+    it('no sources gives the single-directory fallback message (FR-5)', () => {
+      const rootA = fixtureRoot();
+      const value = book([item('GOTU-9', 'B')]);
+      const issueLookup = () => new Map([['GOTU-9', { issue: 'GOTU-9', open: true, parked: false }]]);
+
+      const result = validateBookForStart(rootA, value, { issueLookup });
+
+      expect(result.blocks).toEqual([{
+        code: 'missing-prd',
+        issue: 'GOTU-9',
+        message: `GOTU-9 has no draft PRD or canonical spec. Overdeck looked for drafts/gotu-9.md and a spec named for GOTU-9 in ${rootA}.`,
+      }]);
+      expect(createOrderPrdLookup(rootA)('GOTU-3')).toBe(false);
     });
   });
 });

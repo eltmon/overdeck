@@ -13,7 +13,7 @@ import { previewBrief } from '../../../lib/orders/brief.js';
 import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueStoreStatus } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../lib/orders/types.js';
-import { createOrderPrdLookup, hasOrderIssuePrd, validateBookForStart } from '../../../lib/orders/validate.js';
+import { createOrderPrdLookup, validateBookForStart } from '../../../lib/orders/validate.js';
 import { createOrderIssueSources } from '../services/order-issue-sources.js';
 import {
   addItems,
@@ -336,7 +336,8 @@ function enrichBook(
 ) {
   const resolved = snapshot ?? resolveOrdersStateRoot(deps, projectKey);
   const stateRoot = resolved.stateRoot;
-  const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? ((issueId: string) => hasOrderIssuePrd(stateRoot, issueId));
+  // PAN-6943 WI-3 wires `sources` into this lookup; kept behaviorally identical here pending that change.
+  const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? createOrderPrdLookup(stateRoot);
   const issueLookup = snapshot?.issueLookup ?? deps.issueLookup;
   const prerequisiteIds = [...new Set(book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())))];
   const prerequisiteState = snapshot?.issueState ?? issueLookup?.(prerequisiteIds) ?? new Map();
