@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T05:45:12.724Z",
+  "updated": "2026-12-21T05:46:07.396Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -498,6 +498,11 @@
     "orders-pickup-index.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T05:45:12.724Z"
+    },
+    "done-member-prs": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:46:07.395Z"
     }
   }
 }
