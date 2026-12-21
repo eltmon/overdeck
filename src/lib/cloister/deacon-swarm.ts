@@ -14,6 +14,7 @@ import {
   type SlotReconcileResult,
 } from './swarm-slot-reconcile.js';
 import { findSpecByIssue } from '../pan-dir/specs.js';
+import { pinnedReleaseEvidence } from '../orders/release-dispatch-evidence.js';
 import { capturePane, isPaneDead, listPaneValues, listSessionNames as listTmuxSessionNames } from '../tmux.js';
 import {
   blockingParentCount,
@@ -804,7 +805,7 @@ export async function dispatchNextWave(
   const sessionNames = deps.listSessionNames ? await deps.listSessionNames() : [];
   const inFlightItemIds = new Set(reconciled.inFlight.map(slot => slot.itemId));
   const selectedItemIds: string[] = [];
-  for (const item of getDispatchableItems(doc, mergedItemIds)) {
+  for (const item of getDispatchableItems(doc, mergedItemIds, pinnedReleaseEvidence(issueId, workspacePath, doc.plan))) {
     if (blockedItemIds.has(item.id)) continue;
     if (!slotEligibleIds.has(item.id)) continue;
     if (inFlightItemIds.has(item.id)) continue;
