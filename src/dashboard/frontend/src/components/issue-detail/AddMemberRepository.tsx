@@ -24,6 +24,8 @@ export interface IssueMemberRow {
   defaultBranch: string;
   targetBranch: string;
   state: string;
+  /** The member's worktree path on this machine (the home workspace for the home member). */
+  path?: string;
 }
 
 export interface IssueMembersResponse {
