@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T06:26:00.207Z",
+  "updated": "2026-12-21T06:26:50.796Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -638,7 +638,7 @@
     "attach-cli": {
       "status": "in_progress",
       "claimedBy": "conv-20261221-9858",
-      "claimedAt": "2026-12-21T06:22:57.777Z"
+      "claimedAt": "2026-12-21T06:26:50.795Z"
     },
     "docs-workspaces": {
       "status": "in_progress",
