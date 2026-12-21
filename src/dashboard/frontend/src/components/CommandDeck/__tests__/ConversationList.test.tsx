@@ -1223,6 +1223,35 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
     expect(onSelectConversation).toHaveBeenCalledWith('alpha-1');
     expect(onOpenProject).not.toHaveBeenCalled();
   });
+
+  it('a cross-project successor lists under its own project; a same-project successor stays nested (PAN-6990)', () => {
+    const client = makeClient();
+    client.setQueryData(['conversations'], [
+      projectConv(7, 'alpha-root', '/p/alpha'),
+      projectConv(8, 'beta-successor', '/p/beta', { parentConversationId: 7, parentConversationName: 'alpha-root' }),
+      projectConv(9, 'alpha-successor', '/p/alpha', { parentConversationId: 7 }),
+      projectConv(10, 'none-1', '/tmp/y'),
+    ]);
+    render(
+      <DialogProvider>
+        <QueryClientProvider client={client}>
+          <ConversationList selectedConversation={null} onSelectConversation={() => {}} groupByProject={groupOf} />
+        </QueryClientProvider>
+      </DialogProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 successor of alpha-root' }));
+
+    const alphaHeader = screen.getByTestId('conversation-project-group-alpha');
+    const betaHeader = screen.getByTestId('conversation-project-group-beta');
+    const noProjectHeader = screen.getByTestId('conversation-project-group-__no-project__');
+    const alphaSuccessorRow = screen.getByTitle('alpha-successor');
+    const betaSuccessorRow = screen.getByTitle('beta-successor');
+
+    expect(alphaHeader.compareDocumentPosition(alphaSuccessorRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(alphaSuccessorRow.compareDocumentPosition(betaHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(betaHeader.compareDocumentPosition(betaSuccessorRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(betaSuccessorRow.compareDocumentPosition(noProjectHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
 
 // ─── Virtualized rows (PAN-6446) ──────────────────────────────────────────────

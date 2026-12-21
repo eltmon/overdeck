@@ -20,7 +20,7 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { projectDeckKey } from '@overdeck/contracts';
 import { ConversationList, type Conversation } from '../CommandDeck/ConversationList';
-import { buildConversationTree } from '../CommandDeck/conversation-tree';
+import { buildConversationTree, sameGroupLinks } from '../CommandDeck/conversation-tree';
 import { countConversations, splitTreeByOrigin } from '../CommandDeck/conversation-origin';
 import {
   ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, conversationProjectRef, fetchProjects, isRealProjectKey, NO_PROJECT_KEY, type ConversationProjectRef,
@@ -122,16 +122,6 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
   // The switcher's project list, read from its cache (no polling of its own).
   const { data: projects = [] } = useQuery({ queryKey: ['command-deck-projects'], queryFn: fetchProjects, staleTime: Infinity });
   const allProjects = selectedProject === ALL_PROJECTS_KEY;
-  // PAN-6825: the same overlays, tree and split the list applies, so the count
-  // matches what's shown without polling anything the list doesn't already.
-  const { decisions: agentRequests } = usePendingAgentRequestDecisions();
-  const pendingInputRows = useConversationPendingInputRows();
-  const scoped = withPendingPaneChoices(withPendingAgentRequests(allProjects ? conversations : projectConvs, agentRequests), pendingInputRows);
-  const listedCount = countConversations(splitTreeByOrigin(buildConversationTree(scoped), origin, selectedConversation).shown);
-  // The deck's in-memory layout and panes; the list never hydrates storage itself.
-  const deckLayout = useDeckLayoutStore(selectDeckLayout(selectedProject ?? ''));
-  const deckPanes = usePanesStore(selectPanesForWorkspace(selectedProject ?? ''));
-  const paneSlots = useMemo(() => paneSlotsFor(deckLayout, deckPanes), [deckLayout, deckPanes]);
   // PAN-5343 H-D3: group the All projects list by registered project (same
   // key as the switcher, so the marks match its colors).
   const { data: registeredProjects = EMPTY_REGISTERED } = useQuery({
@@ -143,6 +133,19 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
     (conv: Conversation): ConversationProjectRef => conversationProjectRef(conv, registeredProjects),
     [registeredProjects],
   );
+  // PAN-6825: the same overlays, tree and split the list applies, so the count
+  // matches what's shown without polling anything the list doesn't already.
+  // PAN-6990: in the All projects deck, cut cross-project links the same way
+  // the list does, so the count matches what it shows.
+  const { decisions: agentRequests } = usePendingAgentRequestDecisions();
+  const pendingInputRows = useConversationPendingInputRows();
+  const scoped = withPendingPaneChoices(withPendingAgentRequests(allProjects ? conversations : projectConvs, agentRequests), pendingInputRows);
+  const keepLink = allProjects ? sameGroupLinks((conv: Conversation) => groupByProject(conv).key) : undefined;
+  const listedCount = countConversations(splitTreeByOrigin(buildConversationTree(scoped, keepLink), origin, selectedConversation).shown);
+  // The deck's in-memory layout and panes; the list never hydrates storage itself.
+  const deckLayout = useDeckLayoutStore(selectDeckLayout(selectedProject ?? ''));
+  const deckPanes = usePanesStore(selectPanesForWorkspace(selectedProject ?? ''));
+  const paneSlots = useMemo(() => paneSlotsFor(deckLayout, deckPanes), [deckLayout, deckPanes]);
   // PAN-5883: a project header opens that project's deck on its Home pane — the
   // project switcher's destination. Headers carry the registry key; the deck key
   // is the project's name (projectDeckKey), so they can differ (a key that differs from its display name).
