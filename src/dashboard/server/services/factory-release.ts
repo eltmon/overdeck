@@ -686,7 +686,8 @@ export async function releaseStatusForIssue(issueId: string, deps: VerifyRelease
   const resolved = resolveDeps(deps);
   const projectKey = resolved.issueProject(issueId);
   const project = projectKey ? resolved.project(projectKey) : null;
-  const config = resolveReleaseVerificationConfig(project);
+  // PAN-6944: a spanning issue's one PR merge commit does not say it landed.
+  const config = resolveReleaseVerificationConfig(project, issueId);
   if (!projectKey || !project || !config.enabled) return [{ environment: '*', status: 'unknown', reason: 'disabled' }];
 
   let mergeCommit: string | null = null;

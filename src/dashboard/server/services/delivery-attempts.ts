@@ -27,6 +27,9 @@
  * issues. A polyrepo project, or one without a path, answers `unavailable`
  * (D-17). Every issue id from a source is post-filtered with
  * `resolveProjectFromIssueSync`, so one project's rows never come from another.
+ * PAN-6944: an issue that spans registered projects (`requiresMergeSet`) gets
+ * no merge time from this project's merge commits: one member's merge is not
+ * the issue's. A failed membership read counts as spanning.
  */
 import { Data, Effect, FileSystem } from 'effect';
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
@@ -50,6 +53,7 @@ import {
 } from '../../../lib/cloister/review-run-records.js';
 import { isPlanAccountKey } from '../../../lib/costs/account-key.js';
 import { getProjectPanPaths, readSpec } from '../../../lib/pan-dir/specs.js';
+import { requiresMergeSet } from '../../../lib/merge-set.js';
 import { defaultBranchForRepo } from '../../../lib/project-repos.js';
 import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
 import { readWorkflowPin } from '../../../lib/xbrief/factory-recipes.js';
@@ -96,6 +100,8 @@ export interface DeliveryAttemptsDeps {
   captureStartedAt(): Promise<number | null>;
   listReleaseRecords(projectKey: string, sinceIso: string): Promise<ReleaseRecord[]>;
   releaseEnabled(project: ProjectConfig): boolean;
+  /** PAN-6944: the issue merges through a merge set (it spans registered projects); throws on a bad record. */
+  mergesAsSet(issueId: string, project: ProjectConfig): boolean;
   trackerRows(): Promise<DeliveryTrackerRow[]>;
   /** The file names in a spec directory; read once per call (D-18). */
   listSpecFiles(specsDir: string): Promise<string[]>;
@@ -130,6 +136,7 @@ export const defaultDeliveryAttemptsDeps: DeliveryAttemptsDeps = {
   captureStartedAt: async () => deliveryCaptureStartedAt(),
   listReleaseRecords: (projectKey, sinceIso) => listReleaseRecords(projectKey, { since: sinceIso }),
   releaseEnabled: (project) => resolveReleaseVerificationConfig(project).enabled,
+  mergesAsSet: (issueId, project) => requiresMergeSet(issueId, project),
   trackerRows: async () => trackerRowsFromCache(),
   listSpecFiles: (specsDir) =>
     Effect.runPromise(
@@ -454,7 +461,19 @@ export function buildDeliveryAttempts(
     const trackerById = new Map((tracker ?? []).map((row) => [row.issueId.toUpperCase(), row]));
     const workflows = yield* Effect.promise(() => readWorkflows(getProjectPanPaths(project.path).specsDir, ids, deps));
     const recordsById = groupByIssue(yield* tryPromise('review-records', () => deps.listReviewRecords(ids)));
-    const mergedAtById = mergedAtByIssue(sources.merges);
+    const asSet = new Map<string, boolean>();
+    const mergesAsSet = (issueId: string): boolean => {
+      const id = issueId.toUpperCase();
+      if (!asSet.has(id)) {
+        try {
+          asSet.set(id, deps.mergesAsSet(id, project));
+        } catch {
+          asSet.set(id, true);
+        }
+      }
+      return asSet.get(id)!;
+    };
+    const mergedAtById = mergedAtByIssue(sources.merges.filter((merge) => !mergesAsSet(merge.issueId)));
     const releaseVerification = deps.releaseEnabled(project);
     const releaseRecords = releaseVerification
       ? yield* optional<ReleaseRecord[] | null>(() => deps.listReleaseRecords(projectKey, new Date(lookbackMs).toISOString()), null)

@@ -7,6 +7,7 @@
  */
 import { runGh } from '../github-quota/run-gh.js';
 import { fetchPullRequestByNumber, type IssuePrEndpointResponse, type IssuePullRequestData } from '../overdeck/pull-requests.js';
+import { requiresMergeSet } from '../merge-set.js';
 import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { PullRequestReadError, readPullRequestWithRetry } from './dod-pr-read.js';
 import type { LifecycleContext } from './types.js';
@@ -39,6 +40,12 @@ export interface ClosingPullRequestDeps {
   listClosingPullRequests: (github: NonNullable<LifecycleContext['github']>) => Promise<ClosingPullRequestRef[]>;
   fetchPullRequest: (issueId: string, repoArg: string, prNumber: number) => Promise<IssuePrEndpointResponse>;
   resolveRepos: (issueId: string) => ResolvedProjectRepo[] | null;
+  /**
+   * PAN-6944: the issue spans registered projects, so one PR cannot prove it
+   * landed. `requiresMergeSet` without the project's config by default: the
+   * repo count already covers an umbrella project. A failed read throws.
+   */
+  spansProjects?: (issueId: string) => boolean;
 }
 
 const defaultDeps: ClosingPullRequestDeps = {
@@ -89,8 +96,8 @@ export async function readClosingPullRequest(
   const { github } = ctx;
   if (!github) return { pr: null };
   const repos = (deps.resolveRepos(ctx.issueId) ?? []).filter(repo => repo.required);
-  // One PR does not prove that a polyrepo issue landed in every member.
-  if (repos.length > 1) return { pr: null };
+  // One PR does not prove that a polyrepo or spanning issue landed in every member.
+  if (repos.length > 1 || (deps.spansProjects ?? ((id: string) => requiresMergeSet(id, null)))(ctx.issueId)) return { pr: null };
   const root = { dir: repos[0]?.repoPath ?? ctx.projectPath, targetBranch: repos[0]?.targetBranch ?? 'main' };
   const repoArg = `${github.owner}/${github.repo}`;
   let refusals: string[] = [];
