@@ -323,6 +323,45 @@ const addOrderBookIssues: OverdeckTool = {
   },
 };
 
+/** PAN-6398 FR-6: the epic-to-book route, as `pan orders add-epic` calls it. */
+const addOrderBookEpic: OverdeckTool = {
+  name: 'add_order_book_epic',
+  title: 'Add epic to order book',
+  description: "Build an order book from an epic's children in build order: hard dependencies become prerequisites and issues in the same conflict zone run one after another. Every issue goes to lane A. Call it first with dryRun: true and show the operator the preview; without dryRun it writes. Without book it creates a new draft book.",
+  scope: 'operate',
+  audience: 'any',
+  fencedForIsolated: true,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      epic: { type: 'string', description: 'The epic issue id.' },
+      book: { type: 'string', description: 'An existing order book id to add to. Omit it to create a new draft book.' },
+      name: { type: 'string', description: "The new book's name. Default: the epic's title." },
+      dryRun: { type: 'boolean', description: 'true returns the preview and writes nothing. Default false.' },
+      project: PROJECT_PROPERTY,
+    },
+    required: ['epic'],
+  },
+  async run(args, ctx) {
+    const epic = requiredString(args, 'epic');
+    if (!epic.ok) return epic.error;
+    const book = optionalString(args, 'book');
+    if (!book.ok) return book.error;
+    const name = optionalString(args, 'name');
+    if (!name.ok) return name.error;
+    const dryRun = optionalBoolean(args, 'dryRun');
+    if (!dryRun.ok) return dryRun.error;
+    const project = optionalString(args, 'project');
+    if (!project.ok) return project.error;
+    return routeResult(await ctx.api.request('POST', withProject('/api/orders/from-epic', project.value), {
+      epic: epic.value,
+      ...(book.value !== undefined ? { bookId: book.value } : {}),
+      ...(name.value !== undefined ? { name: name.value } : {}),
+      dryRun: dryRun.value ?? false,
+    }));
+  },
+};
+
 const updateOrderBookIssue: OverdeckTool = {
   name: 'update_order_book_issue',
   title: 'Update order book issue',
@@ -454,4 +493,5 @@ export const ORDER_TOOLS: readonly OverdeckTool[] = [
   updateOrderBookIssue,
   removeOrderBookIssue,
   startOrderBook,
+  addOrderBookEpic,
 ];

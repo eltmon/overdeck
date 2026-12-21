@@ -202,6 +202,7 @@ const EXPECTED_TITLES: Record<string, string> = {
   create_order_book: 'Create order book',
   update_order_book: 'Update order book',
   add_order_book_issues: 'Add issues to order book',
+  add_order_book_epic: 'Add epic to order book',
   update_order_book_issue: 'Update order book issue',
   remove_order_book_issue: 'Remove issue from order book',
   start_order_book: 'Start order book',
