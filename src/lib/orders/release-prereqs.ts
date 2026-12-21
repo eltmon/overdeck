@@ -12,6 +12,7 @@
  * `refs/tags/<tag>` is read, the exact ref is fetched without updating local tags, the fetched
  * object must equal the one origin advertised, and the producer's merge commit must be an ancestor
  * of (or equal to) the commit the tag names. A spanning producer must have merged in every member.
+ * It avoids `git fetch --porcelain` (git 2.41), so hosts with older git read evidence too.
  *
  * Failure behavior. The read never throws for an expected condition; it returns one of four states:
  *   - `waiting`: nothing is wrong yet (the producer has not merged, is parked, or the tag is absent);
@@ -208,8 +209,10 @@ async function invalidTagReason(tag: string, cwd: string, git: ReleaseEvidenceDe
   try {
     await git(['check-ref-format', `refs/tags/${tag}`], cwd);
     return null;
-  } catch {
-    return `"${tag}" is not a valid git tag name`;
+  } catch (err) {
+    // Exit 1 is git's verdict on the name; anything else (a missing checkout) is not.
+    if (exitCode(err) === 1) return `"${tag}" is not a valid git tag name`;
+    throw err;
   }
 }
 
@@ -228,15 +231,6 @@ function parseAdvertisement(stdout: string, tag: string): { object?: string; pee
     else if (name === `${ref}^{}`) out.peeled = sha;
   }
   return out;
-}
-
-/** The new object of the `FETCH_HEAD` line of `git fetch --porcelain` output. */
-function parseFetchedObject(stdout: string): string | undefined {
-  for (const line of stdout.split('\n')) {
-    const fields = line.trim().split(/\s+/);
-    if (fields.length >= 4 && fields[3] === 'FETCH_HEAD' && SHA_RE.test(fields[2]!)) return fields[2];
-  }
-  return undefined;
 }
 
 async function producerMergeCommit(
@@ -308,7 +302,12 @@ export async function readReleaseEvidence(
   const ref = `refs/tags/${prereq.tag}`;
   const tagName = label(prereq);
 
-  const invalid = await invalidTagReason(prereq.tag, cwd, deps.git);
+  let invalid: string | null;
+  try {
+    invalid = await invalidTagReason(prereq.tag, cwd, deps.git);
+  } catch (err) {
+    return { state: 'refused', reason: `Cannot run git in ${prereq.project}'s registered checkout ${cwd}: ${errorText(err)}` };
+  }
   if (invalid) return { state: 'refused', reason: `${invalid} for ${prereq.project}` };
 
   if (repo.recordedIdentity) {
@@ -322,9 +321,10 @@ export async function readReleaseEvidence(
     }
   }
 
+  const advertise = async () => parseAdvertisement((await deps.git(['ls-remote', 'origin', ref, `${ref}^{}`], cwd)).stdout, prereq.tag);
   let advertised: { object?: string; peeled?: string };
   try {
-    advertised = parseAdvertisement((await deps.git(['ls-remote', 'origin', ref, `${ref}^{}`], cwd)).stdout, prereq.tag);
+    advertised = await advertise();
   } catch (err) {
     return { state: 'error', retryable: true, reason: `Cannot read ${tagName} from origin: ${errorText(err)}` };
   }
@@ -354,16 +354,22 @@ export async function readReleaseEvidence(
     return { state: 'error', retryable: true, reason: `Cannot inspect ${prereq.project}'s registered checkout: ${errorText(err)}` };
   }
 
-  let fetched: string | undefined;
+  // Fetch the exact ref with no destination and `--no-tags`, so no local tag changes. The shared
+  // FETCH_HEAD is never read (a concurrent fetch may rewrite it): the advertised object must now be
+  // present, and origin must still advertise it after the fetch.
+  let after: { object?: string; peeled?: string };
   try {
-    // `--porcelain` names the fetched object on stdout, so a concurrent fetch rewriting the shared
-    // FETCH_HEAD cannot change what this read sees; `--no-tags` with no destination updates no tag.
-    fetched = parseFetchedObject((await deps.git(['fetch', '--no-tags', '--porcelain', 'origin', ref], cwd)).stdout);
+    await deps.git(['fetch', '--no-tags', 'origin', ref], cwd);
+    after = await advertise();
   } catch (err) {
     return { state: 'error', retryable: true, reason: `Cannot fetch ${tagName} from origin: ${errorText(err)}` };
   }
-  if (fetched !== object) {
-    return { state: 'error', retryable: true, reason: `${tagName} changed on origin while it was read (advertised ${object}, fetched ${fetched ?? 'nothing'})` };
+  if (after.object !== object) {
+    return { state: 'error', retryable: true, reason: `${tagName} changed on origin while it was read (advertised ${object}, then ${after.object ?? 'nothing'})` };
+  }
+  const fetched = await deps.git(['cat-file', '-e', object], cwd).then(() => true, () => false);
+  if (!fetched) {
+    return { state: 'error', retryable: true, reason: `Fetching ${tagName} did not bring its object ${object} into ${prereq.project}'s registered checkout` };
   }
 
   let commit: string;
@@ -431,6 +437,11 @@ function sameEvidence(a: readonly ReleaseEvidence[], b: readonly ReleaseEvidence
   return norm(a) === norm(b);
 }
 
+/** Same evidence and same delivery: pinning it again records nothing new. */
+function sameReceipt(a: ReleaseReceipt, b: ReleaseReceipt): boolean {
+  return sameEvidence(a.evidence, b.evidence) && a.notifiedSession === b.notifiedSession;
+}
+
 function homeWorkspace(consumerIssue: string, deps: ReleaseReceiptDeps): string {
   const path = deps.workspacePath(consumerIssue);
   if (!path || !existsSync(path)) {
@@ -473,8 +484,9 @@ export function pinnedEvidenceFor(receipt: ReleaseReceipt | null, prereq: Releas
 
 /**
  * Pin `receipt` in the consumer home's pipeline journal and return the pinned receipt. Idempotent:
- * an identical pin appends nothing. A different pin for the same key is refused unless the caller
- * re-verified explicitly (`reverify`). Throws when the home worktree is missing or the entry does not
+ * an identical pin (same evidence and `notifiedSession`) appends nothing. The same evidence with a
+ * new `notifiedSession` appends the delivery. Different evidence for the same key is refused unless
+ * the caller re-verified explicitly (`reverify`). Throws when the home worktree is missing or the entry does not
  * read back, so control is never handed to a worker without a pinned receipt.
  */
 export function pinReleaseReceipt(
@@ -489,8 +501,8 @@ export function pinReleaseReceipt(
   const path = homeWorkspace(consumerIssue, deps);
   const key = receiptKeyOf(receipt);
   const existing = latestReceipt(path, consumerIssue, key);
-  if (existing && sameEvidence(existing.evidence, receipt.evidence)) return existing;
-  if (existing && !options.reverify) {
+  if (existing && sameReceipt(existing, receipt)) return existing;
+  if (existing && !sameEvidence(existing.evidence, receipt.evidence) && !options.reverify) {
     throw new Error(`${consumerIssue} already pinned different release evidence for this plan revision; re-verify it explicitly`);
   }
   appendPipelineEntry(path, {
@@ -500,7 +512,7 @@ export function pinReleaseReceipt(
     data: { key, receipt },
   });
   const pinned = latestReceipt(path, consumerIssue, key);
-  if (!pinned || !sameEvidence(pinned.evidence, receipt.evidence)) {
+  if (!pinned || !sameReceipt(pinned, receipt)) {
     throw new Error(`The release receipt for ${consumerIssue} did not reach its pipeline journal in ${path}`);
   }
   return pinned;

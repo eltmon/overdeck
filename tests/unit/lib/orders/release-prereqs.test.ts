@@ -17,6 +17,19 @@ vi.mock('../../../../src/lib/forge.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/forge.js')>()),
   getForgeAdapter: () => ({ forge: 'github', findMergedArtifact: forgeMock.findMergedArtifact }),
 }));
+const registryMock = vi.hoisted(() => ({ repos: vi.fn(), mergeSet: vi.fn(), project: vi.fn() }));
+vi.mock('../../../../src/lib/project-repos.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/project-repos.js')>()),
+  resolveProjectReposForIssue: registryMock.repos,
+}));
+vi.mock('../../../../src/lib/merge-set.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/merge-set.js')>()),
+  getMergeSet: registryMock.mergeSet,
+}));
+vi.mock('../../../../src/lib/projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/projects.js')>()),
+  getProjectSync: registryMock.project,
+}));
 
 import { clearPipelineJournalCache, isPipelineStepEntry, readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
 import {
@@ -265,6 +278,18 @@ describe('release receipts', () => {
     expect(pinReleaseReceipt('SVC-42', moved, { reverify: true }, receiptDeps).evidence[0]!.object).toBe('c'.repeat(40));
     expect(() => pinReleaseReceipt('SVC-42', receiptFor([evidence]), {}, { workspacePath: () => join(root, 'missing') })).toThrow(/home worktree/);
   });
+
+  it('appends a delivery that adds a notified session to the same evidence', () => {
+    const root = mkdtempSync(join(tmpdir(), 'release-receipt-'));
+    roots.push(root);
+    const receiptDeps = { workspacePath: () => root };
+    pinReleaseReceipt('SVC-42', receiptFor([evidence]), {}, receiptDeps);
+    const delivered = { ...receiptFor([evidence]), notifiedSession: 'session-1' };
+    expect(pinReleaseReceipt('SVC-42', delivered, {}, receiptDeps).notifiedSession).toBe('session-1');
+    pinReleaseReceipt('SVC-42', delivered, {}, receiptDeps);
+    expect(readPipelineJournal(root).filter((entry) => entry.type === RELEASE_RECEIPT_ENTRY)).toHaveLength(2);
+    expect(readPinnedReceipt('SVC-42', { itemId: 'bump-library', revision: 'plan-1', prereqs: [PREREQ] }, receiptDeps)?.notifiedSession).toBe('session-1');
+  });
 });
 
 describe('default forge lookup', () => {
@@ -280,5 +305,22 @@ describe('default forge lookup', () => {
       .mockResolvedValueOnce({ forge: 'github', created: false, id: '7', url: repo.artifactUrl })
       .mockResolvedValueOnce({ forge: 'github', created: false, id: '8', mergeCommitOid: 'e'.repeat(40) });
     expect((await defaultReleaseEvidenceDeps.findMergedPr(repo))?.mergeCommit).toBeUndefined();
+  });
+});
+
+describe('default producer repositories', () => {
+  it('lists the required repositories with the stored merge-set link and the forge slug', () => {
+    registryMock.repos.mockReturnValue([
+      { projectKey: 'library', projectPath: '/p/library', repoKey: 'library', repoPath: '/p/library', forge: 'github', sourceBranch: 'feature/lib-7', targetBranch: 'main', mergeOrder: 0, required: true },
+      { projectKey: 'library', projectPath: '/p/library', repoKey: 'docs', repoPath: '/p/library/docs', forge: 'github', sourceBranch: 'feature/lib-7', targetBranch: 'main', mergeOrder: 1, required: false },
+    ]);
+    registryMock.mergeSet.mockReturnValue({ repos: [{ repoKey: 'library', artifactUrl: 'https://github.com/acme/library/pull/7', artifactId: '7' }] });
+    registryMock.project.mockImplementation((key: string) => (key === 'library' ? { github_repo: 'acme/library' } : null));
+    expect(defaultReleaseEvidenceDeps.producerRepos('LIB-7')).toEqual([{
+      key: 'library', repoPath: '/p/library', forge: 'github', sourceBranch: 'feature/lib-7', targetBranch: 'main',
+      repository: 'acme/library', artifactUrl: 'https://github.com/acme/library/pull/7', artifactId: '7',
+    }]);
+    registryMock.repos.mockReturnValue(null);
+    expect(defaultReleaseEvidenceDeps.producerRepos('LIB-7')).toBeNull();
   });
 });
