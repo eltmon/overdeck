@@ -1215,4 +1215,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   background refetch fails after it loaded (PAN-7000 now keeps a loaded page mounted). Once, "Missing queryFn: '[\"settings\"]'" appeared after
   a full refresh while Settings was unmounted. Its cause is not confirmed.
 
+- **`ColumnDivider` omits `aria-valuenow/min/max` until its owner has measured** (found planning PAN-7014) —
+  `columnDividers.tsx` renders them only when `valueNow` is defined, and `ComposerResizeFrame` sets it
+  from its first `ResizeObserver` callback, a frame or more after the divider is visible. A spec that
+  does `Number(getAttribute('aria-valuemax'))` right after `toBeVisible()` gets `0` under load. Wait on
+  `data-composer-height-restored` and read the limit and the height in one `evaluate`.
+
 <!-- last-verified: 2026-11-04 -->

@@ -4,17 +4,17 @@
     "created": "2026-12-21T22:10:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7014: Flaky e2e: pan-6670-composer-divider.spec.ts measures the composer height before the persisted height is restored after reload",
-    "updated": "2026-12-21T22:06:10.418Z"
+    "updated": "2026-12-21T22:06:40.018Z"
   },
   "plan": {
     "id": "pan-7014",
     "title": "Flaky e2e: pan-6670-composer-divider.spec.ts measures the composer height before the persisted height is restored after reload",
-    "status": "proposed",
+    "status": "running",
     "uid": "0acfb762-7e39-4663-b302-8731522d8af7",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-21T22:10:00Z",
-    "updated": "2026-12-21T22:06:10.418Z",
+    "updated": "2026-12-21T22:06:40.018Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7014",
@@ -364,5 +364,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
