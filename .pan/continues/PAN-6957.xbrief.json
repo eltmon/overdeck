@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6957",
   "created": "2026-12-21T04:39:01.283Z",
-  "updated": "2026-12-21T06:08:27.900Z",
+  "updated": "2026-12-21T06:08:29.222Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "connect-state-owner-binding.ac6": {
       "status": "completed",
       "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-owner-config": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T06:08:29.222Z"
     }
   }
 }
