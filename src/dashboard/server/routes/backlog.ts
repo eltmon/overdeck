@@ -1,4 +1,4 @@
-import { Effect, Layer } from 'effect';
+import { Data, Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { open, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { StringDecoder } from 'node:string_decoder';
@@ -22,7 +22,7 @@ import {
 } from '../../../lib/backlog/label-ops.js';
 import {
   normalizeGate, classifyIssue, computeWaves, computeLanes, computeCohort, computeStats, computeEpicGroups,
-  selectNeedsPlanning, selectStartable, describeWaitReason, effectiveZones, suggestedZones, explainPickup,
+  selectNeedsPlanning, selectStartable, describeWaitReason, nodePickupDetails,
   type ForecastNode, type LaneBlock,
 } from '../../../lib/backlog/pickup.js';
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
@@ -137,7 +137,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
         // node also carries its effective zones and its pickup verdict.
         const pickup = await loadStartSelectionInput(projectRoot, {});
         const lookups = pickup.input.lk;
-        const selection = selectStartable(pickup.input);
+        const details = nodePickupDetails(pickup.input, selectStartable(pickup.input));
 
         // PAN-3969: `inPipeline` comes from the classifier's workspace-exists
         // lookup — the same oracle the forecast route uses. Deriving the full
@@ -166,9 +166,9 @@ const getBacklogSequenceRoute = HttpRouter.add(
             // PAN-5928: spec existence (state.planned), not the Ready label.
             ready: state.planned,
             state,
-            effectiveZones: effectiveZones(r, pickup.input.doc, lookups),
-            suggestedZones: suggestedZones(r, pickup.input.doc, lookups),
-            verdict: explainPickup(r.issueId, pickup.input, selection),
+            effectiveZones: details.get(r.issue)?.effectiveZones ?? [],
+            suggestedZones: details.get(r.issue)?.suggestedZones ?? [],
+            verdict: details.get(r.issue)?.verdict ?? { kind: 'not-ready' },
           };
         });
 
@@ -466,6 +466,9 @@ function issueTitles(): Map<string, string> {
   return titles;
 }
 
+/** A failure reading the start selection; the route answers 500 with its message. */
+class BacklogNextError extends Data.TaggedError('BacklogNextError')<{ readonly cause: unknown }> {}
+
 const getBacklogNextRoute = HttpRouter.add(
   'GET',
   '/api/backlog/next',
@@ -510,8 +513,9 @@ const getBacklogNextRoute = HttpRouter.add(
           })),
         });
       },
-      catch: (err) => new Error(String(err)),
-    });
+      catch: (cause) => new BacklogNextError({ cause }),
+    }).pipe(Effect.catchTag('BacklogNextError', (error) =>
+      Effect.succeed(jsonResponse({ error: error.cause instanceof Error ? error.cause.message : String(error.cause) }, 500))));
   })),
 );
 

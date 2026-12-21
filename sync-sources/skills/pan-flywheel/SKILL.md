@@ -218,8 +218,9 @@ about an item that stays startable for 30 minutes with no workspace, agent or
 handoff. If a tick that starts after that message still misses it, the Deacon
 raises a needs-you row for the operator.
 
-With no startable book item, run `pan backlog next --json` and start the
-first issue in its `start` list that is not already started or handed off
+With no startable book item, run `pan backlog next --json` (with
+`--project <key> --book <id>` when a book is bound, as in Phase 1) and start
+the first issue in its `start` list that is not already started or handed off
 (Phase 2's rule above) with `pan start <id>`; that issue is this tick's
 `pick`. Start at most one backlog issue per tick; the next tick runs
 the command again. Never start an issue listed in `waiting`, whatever its

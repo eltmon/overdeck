@@ -26,6 +26,12 @@ interface NextBody {
   waiting: NextWaiting[];
 }
 
+function isNextBody(value: unknown): value is NextBody {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  return Array.isArray(record['start']) && Array.isArray(record['waiting']) && typeof record['slots'] === 'number';
+}
+
 /** The text form of a selection body. */
 export function formatBacklogNext(body: NextBody): string {
   const lines: string[] = [];
@@ -62,32 +68,37 @@ export async function backlogNextCommand(
   const url = `${getDashboardApiUrl()}/api/backlog/next${suffix}`;
 
   // An AbortController with setTimeout, never AbortSignal.timeout, so tests can drive it with fake timers.
+  // The timer covers the body read too, so a stalled body cannot outlast the deadline.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), BACKLOG_NEXT_TIMEOUT_MS);
   let response: Response;
+  let body: unknown;
   try {
     response = await (deps.fetchImpl ?? fetch)(url, { signal: controller.signal });
   } catch {
+    clearTimeout(timer);
     console.error('The dashboard is not running; start it with `pan up`.');
     return exitCli(1);
-  } finally {
-    clearTimeout(timer);
   }
-
-  let body: unknown;
   try {
     body = await response.json();
   } catch {
-    body = null;
+    body = undefined;
+  } finally {
+    clearTimeout(timer);
   }
   if (!response.ok) {
-    const error = (body as { error?: unknown } | null)?.error;
+    const error = (body as { error?: unknown } | null | undefined)?.error;
     console.error(`Could not read the backlog selection: HTTP ${response.status} ${typeof error === 'string' ? error : ''}`.trimEnd());
+    return exitCli(1);
+  }
+  if (!isNextBody(body)) {
+    console.error('Could not read the backlog selection: the dashboard sent a body that is not a selection.');
     return exitCli(1);
   }
   if (options.json) {
     console.log(JSON.stringify(body, null, 2));
     return;
   }
-  console.log(formatBacklogNext(body as NextBody));
+  console.log(formatBacklogNext(body));
 }

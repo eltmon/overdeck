@@ -17,7 +17,7 @@ import { liveOrderIssueLookup } from '../orders/resolver.js';
 import type { OrderIssueLookup } from '../orders/types.js';
 import { orderHomeRefs, orderPinnedHomes } from '../orders/validate.js';
 import { isFlywheelAutoPickupBacklog } from '../overdeck/control-settings.js';
-import { getProjectPanPaths, resolvePlanHome } from '../pan-dir/paths.js';
+import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { findSpecByIssue } from '../pan-dir/specs.js';
 import { readAutoSpawnOnFinalizeFlagAsync } from '../planning/spawn-planning-session.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
@@ -292,7 +292,8 @@ async function gatherConstraint(
 ): Promise<Pick<AutonomousWorkDispatchInput, 'constraint'>> {
   if (!projectPath) return {};
   try {
-    const constraint = await (deps.pickupConstraint ?? pickupConstraintForIssue)(issueId, resolvePlanHome(projectPath));
+    // The project root: pickup-input reads the sequence from its plan home and the workspaces from the root.
+    const constraint = await (deps.pickupConstraint ?? pickupConstraintForIssue)(issueId, projectPath);
     return constraint ? { constraint } : {};
   } catch {
     return {};

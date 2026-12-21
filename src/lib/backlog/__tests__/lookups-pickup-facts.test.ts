@@ -119,6 +119,16 @@ describe('buildClassifyLookups pickup facts (PAN-6395)', () => {
     expect(lk.planFilesScope!('PAN-9')).toBeNull();
   });
 
+  it('reads closed facts for workspaces outside the sequence', async () => {
+    const { root, agentsDir } = setup({ workspaces: ['pan-4'], agents: ['agent-pan-4'] });
+    const lk = await buildClassifyLookups(root, {
+      labels: () => [], nodeIssues: ['PAN-1'], agentsDir, pullRequestIds: () => null,
+      issueStates: (ids) => new Map(ids.map((id) => [id, { issue: id, open: id !== 'PAN-4', parked: false }])),
+    });
+    expect(lk.isClosed!('PAN-4')).toBe(true);
+    expect(lk.hasLanded!('PAN-4')).toBe(true);
+  });
+
   it('lists every feature workspace as an upper-case issue id', async () => {
     const { root, agentsDir } = setup({ workspaces: ['pan-1'] });
     const lk = await buildClassifyLookups(root, { labels: () => [], agentsDir, pullRequestIds: noPullRequests });

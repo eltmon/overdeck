@@ -83,6 +83,14 @@ describe('pan backlog next', () => {
     expect(mocks.exitCli).toHaveBeenCalledWith(1);
   });
 
+  it('fails on a success response whose body is not a selection', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{"truncated', { status: 200 })) as unknown as typeof fetch;
+    await backlogNextCommand({ json: true }, { fetchImpl });
+    expect(out).toEqual([]);
+    expect(err).toEqual(['Could not read the backlog selection: the dashboard sent a body that is not a selection.']);
+    expect(mocks.exitCli).toHaveBeenCalledWith(1);
+  });
+
   it('prints the body as JSON with --json', async () => {
     await backlogNextCommand({ json: true }, { fetchImpl: respond(BODY) });
     expect(JSON.parse(out.join('\n'))).toEqual(BODY);

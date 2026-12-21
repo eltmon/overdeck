@@ -24,7 +24,7 @@ import { liveOrderIssueLookup } from '../orders/resolver.js';
 import { ORDER_IN_FLIGHT_STATES } from '../orders/startable.js';
 import type { OrderIssueState } from '../orders/types.js';
 import { isFlywheelAutoPickupBacklog } from '../overdeck/control-settings.js';
-import { getProjectPanPaths } from '../pan-dir/paths.js';
+import { getProjectPanPaths, resolvePlanHome } from '../pan-dir/paths.js';
 import { buildClassifyLookups, type ProjectLookups } from './lookups.js';
 import {
   isInFlightForPickup,
@@ -74,9 +74,13 @@ export interface PickupContext {
 
 const EMPTY_DOC: PickupDoc = { nodes: [], edges: [], zones: [] };
 
-/** D-11: the sequence and fresh lookups for `root`. The routes use it per request. */
+/**
+ * D-11: the sequence and fresh lookups for the project at `root`. The sequence
+ * comes from the plan home (`resolvePlanHome`); workspaces and specs from the
+ * project root, where `buildClassifyLookups` finds them. The routes use it per request.
+ */
 export async function buildPickupContext(root: string): Promise<PickupContext> {
-  const read = await readSequenceCached(sequencePathFor(root));
+  const read = await readSequenceCached(sequencePathFor(resolvePlanHome(root)));
   const nodeIssues = read.kind === 'ok' ? read.doc.nodes.map((node) => node.issue) : [];
   const lk = await buildClassifyLookups(root, { nodeIssues });
   return { read, lk };
@@ -84,12 +88,14 @@ export async function buildPickupContext(root: string): Promise<PickupContext> {
 
 /** The window of `RELEASE_CONTEXT_CACHE_MS` in `autonomous-work-dispatch.ts`. */
 const PICKUP_CONTEXT_CACHE_MS = 5_000;
-const contextCache = new Map<string, { expiresAt: number; mtimeMs: number | null; size: number | null; value: PickupContext }>();
+const contextCache = new Map<string, { expiresAt: number; mtimeMs: number | null; size: number | null; build: number; value: PickupContext }>();
+/** One pending build per root and sequence stamp, so an edit mid-build starts a new one. */
 const contextInFlight = new Map<string, Promise<PickupContext>>();
+let buildCounter = 0;
 
 async function sequenceStamp(root: string): Promise<{ mtimeMs: number | null; size: number | null }> {
   try {
-    const info = await stat(sequencePathFor(root));
+    const info = await stat(sequencePathFor(resolvePlanHome(root)));
     return { mtimeMs: info.mtimeMs, size: info.size };
   } catch {
     return { mtimeMs: null, size: null };
@@ -107,15 +113,21 @@ export async function loadPickupContext(root: string): Promise<PickupContext> {
   if (cached && cached.expiresAt > Date.now() && cached.mtimeMs === stamp.mtimeMs && cached.size === stamp.size) {
     return cached.value;
   }
-  const pending = contextInFlight.get(root);
+  const key = `${root}\u0000${stamp.mtimeMs ?? ''}\u0000${stamp.size ?? ''}`;
+  const pending = contextInFlight.get(key);
   if (pending) return pending;
+  const order = ++buildCounter;
   const build = buildPickupContext(root)
     .then((value) => {
-      contextCache.set(root, { expiresAt: Date.now() + PICKUP_CONTEXT_CACHE_MS, ...stamp, value });
+      // An older build never replaces a newer one's entry.
+      const current = contextCache.get(root);
+      if (!current || current.build < order) {
+        contextCache.set(root, { expiresAt: Date.now() + PICKUP_CONTEXT_CACHE_MS, ...stamp, build: order, value });
+      }
       return value;
     })
-    .finally(() => contextInFlight.delete(root));
-  contextInFlight.set(root, build);
+    .finally(() => contextInFlight.delete(key));
+  contextInFlight.set(key, build);
   return build;
 }
 

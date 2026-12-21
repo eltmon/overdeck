@@ -211,7 +211,12 @@ export function computeWaves(
       wave.push(reason ? { ...item, waitReason: reason } : item);
       for (const { zone } of zones) waveZones.set(zone, item.issue);
     }
-    if (wave.length === 0) break;
+    // Wave 1 can be empty while in-flight issues hold every candidate back; they
+    // are assumed to land before wave 2, so only an empty later wave ends the walk.
+    if (wave.length === 0) {
+      if (k > 1) break;
+      continue;
+    }
     for (const item of wave) placed.add(item.issue);
     waves.push(wave);
   }
@@ -530,8 +535,12 @@ export function effectiveZones(node: SequenceNode, doc: PickupDoc, lk: ClassifyL
 
 /** M-4: `ai-inferred` entries below the enforce threshold that are not effective. Shown only. */
 export function suggestedZones(node: SequenceNode, doc: PickupDoc, lk: ClassifyLookups): Array<{ zone: string; confidence: number }> {
-  const catalog = new Set(doc.zones.map((zone) => zone.id));
-  const effective = new Set(effectiveZones(node, doc, lk).map((entry) => entry.zone));
+  return suggestedOf(buildIndex(doc, lk), node);
+}
+
+function suggestedOf(ix: PickupIndex, node: SequenceNode): Array<{ zone: string; confidence: number }> {
+  const catalog = new Set(ix.doc.zones.map((zone) => zone.id));
+  const effective = new Set(zonesOf(ix, node).map((entry) => entry.zone));
   const seen = new Set<string>();
   const result: Array<{ zone: string; confidence: number }> = [];
   for (const entry of node.zones ?? []) {
@@ -747,16 +756,35 @@ export function selectStartable(input: SelectStartableInput): StartSelection {
 /** D-4: the one verdict for `issue`, first match wins. */
 export function explainPickup(issue: string, input: SelectStartableInput, selection: StartSelection): PickupVerdict {
   const node = input.doc.nodes.find((entry) => entry.issue === issue) ?? looseNode(issue);
+  return verdictOf(node, input, selectionIndex(input, selection));
+}
+
+interface SelectionIndex {
+  start: ReadonlySet<string>;
+  waiting: ReadonlyMap<string, WaitReason>;
+  book: ReadonlySet<string>;
+}
+
+function selectionIndex(input: SelectStartableInput, selection: StartSelection): SelectionIndex {
+  return {
+    start: new Set(selection.start.map((entry) => entry.issue)),
+    waiting: new Map(selection.waiting.map((entry) => [entry.issue, entry.reason])),
+    book: new Set(input.book?.items ?? []),
+  };
+}
+
+function verdictOf(node: SequenceNode, input: SelectStartableInput, sel: SelectionIndex): PickupVerdict {
+  const issue = node.issue;
   const state = pickupState(node, input.lk);
   if (state.inPipeline) return { kind: 'in-flight' };
   if (state.vetoed) return { kind: 'vetoed' };
   if (state.parked) return { kind: 'parked' };
   if (state.objection) return { kind: 'objection' };
   if (state.epic) return { kind: 'epic' };
-  if (selection.start.some((entry) => entry.issue === issue)) return { kind: 'startable' };
-  const waiting = selection.waiting.find((entry) => entry.issue === issue);
-  if (waiting) return { kind: 'waiting', reason: waiting.reason };
-  if (input.book?.items.includes(issue)) return { kind: 'book-held' };
+  if (sel.start.has(issue)) return { kind: 'startable' };
+  const waiting = sel.waiting.get(issue);
+  if (waiting) return { kind: 'waiting', reason: waiting };
+  if (sel.book.has(issue)) return { kind: 'book-held' };
   if (!state.ready) return { kind: 'not-ready' };
   if (!state.planned) return { kind: 'needs-plan' };
   const member = input.activeBookMembership?.has(issue.toUpperCase()) ?? false;
@@ -764,18 +792,40 @@ export function explainPickup(issue: string, input: SelectStartableInput, select
   return { kind: 'not-ready' };
 }
 
+export interface NodePickupDetails {
+  effectiveZones: EffectiveZone[];
+  suggestedZones: Array<{ zone: string; confidence: number }>;
+  verdict: PickupVerdict;
+}
+
+/** PAN-6395: effective zones, suggested zones and the verdict of every node, from one index. */
+export function nodePickupDetails(input: SelectStartableInput, selection: StartSelection): Map<string, NodePickupDetails> {
+  const ix = buildIndex(input.doc, input.lk);
+  const sel = selectionIndex(input, selection);
+  return new Map(input.doc.nodes.map((node) => [node.issue, {
+    effectiveZones: zonesOf(ix, node),
+    suggestedZones: suggestedOf(ix, node),
+    verdict: verdictOf(node, input, sel),
+  }]));
+}
+
 /**
  * D-14: the wait reason of one issue judged alone, without slot competition.
- * The issue never blocks itself, so a manual start that left it work-started does not.
+ * Waits apply to what starts next, never to work already started, so an issue
+ * whose work started (a manual pan start, a re-dispatch) has none, and it never
+ * blocks itself.
  */
 export function pickupConstraint(issue: string, input: Pick<SelectStartableInput, 'doc' | 'lk'>): WaitReason | null {
+  if (workStartedOf(input.lk, issue)) return null;
   const ix = buildIndex(input.doc, input.lk);
   const node = ix.nodes.get(issue);
   if (!node) return null;
   const blocked = blockedReason(blockersOf(ix, issue));
   if (blocked) return blocked;
+  const zones = zonesOf(ix, node);
+  if (zones.length === 0) return null;
   const held = holdersOf(ix, orderOf(ix).filter((id) => id !== issue));
-  const busy = zonesOf(ix, node).find(({ zone }) => held.has(zone));
+  const busy = zones.find(({ zone }) => held.has(zone));
   if (!busy) return null;
   return { kind: 'zone-busy', zone: busy.zone, zoneTitle: zoneTitle(ix, busy.zone), holder: held.get(busy.zone)! };
 }

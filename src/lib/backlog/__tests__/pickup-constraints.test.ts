@@ -5,11 +5,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  computeCohort,
   computeLanes,
   computeWaves,
   describeWaitReason,
   effectiveZones,
   explainPickup,
+  nodePickupDetails,
   pickupConstraint,
   selectStartable,
   pickupOrder,
@@ -340,5 +342,39 @@ describe('forecast follows pickup order and the constraints (FR-13)', () => {
     const y = blocks.find((block) => block.issue === 'Y')!;
     expect(y.start).toBeGreaterThanOrEqual(x.end);
     expect(y.waitReason).toEqual({ kind: 'zone-busy', zone: 'z', zoneTitle: 'Zone z', holder: 'X' });
+  });
+});
+
+describe('review fixes (PAN-6395)', () => {
+  const zones = [zone('z', ['src/z/**'])];
+  const inZ = { zones: [{ zone: 'z', source: 'operator' as const, confidence: 1 }] };
+
+  it('places an issue held back only by in-flight work in the first non-empty wave and the cohort', () => {
+    const d = doc([node('H', 1, inZ), node('Y', 2, inZ)], [], zones);
+    const lk = lookups({ started: ['H'] });
+    const waves = computeWaves(d, lk, 5);
+    expect(waves.map((wave) => wave.map((item) => item.issue))).toEqual([['Y']]);
+    expect(waves[0]![0]!.waitReason).toEqual({ kind: 'zone-busy', zone: 'z', zoneTitle: 'Zone z', holder: 'H' });
+    expect(computeCohort(d, lk, 1)).toEqual(['H', 'Y']);
+  });
+
+  it('gives an issue whose work already started no constraint, even with an open blocker', () => {
+    const d = doc([node('A', 1), node('B', 2)], [edge('A', 'B')]);
+    expect(pickupConstraint('B', { doc: d, lk: lookups({ started: ['B'] }) })).toBeNull();
+    expect(pickupConstraint('B', { doc: d, lk: lookups() })).toEqual({ kind: 'blocked-by', blockers: ['A'] });
+  });
+
+  it('reports the same details per node as the one-issue helpers', () => {
+    const d = doc([node('X', 1, inZ), node('Y', 2, { zones: [ai('z', 0.5)] }), node('W', 3)], [edge('X', 'W')], zones);
+    const input = { doc: d, lk: lookups(), slots: 5 };
+    const selection = selectStartable(input);
+    const details = nodePickupDetails(input, selection);
+    for (const n of d.nodes) {
+      expect(details.get(n.issue)).toEqual({
+        effectiveZones: effectiveZones(n, d, input.lk),
+        suggestedZones: suggestedZones(n, d, input.lk),
+        verdict: explainPickup(n.issue, input, selection),
+      });
+    }
   });
 });

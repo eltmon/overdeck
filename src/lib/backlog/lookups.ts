@@ -17,7 +17,7 @@ export type ProjectLookups = ClassifyLookups & { workspaceIssues: readonly strin
 export interface BuildClassifyLookupsOptions {
   labels?: (id: string) => readonly string[];
   candidateIssues?: readonly string[];
-  /** PAN-6395: the sequence node ids; isClosed and planFilesScope answer only for these. */
+  /** PAN-6395: the sequence node ids; planFilesScope answers only for these, isClosed for these and every workspace. */
   nodeIssues?: readonly string[];
   /** PAN-6395 D-3: tracker state. Default: the shared issue service (`liveOrderIssueLookup`). */
   issueStates?: OrderIssueLookup;
@@ -57,11 +57,17 @@ async function readPlanScope(path: string): Promise<PlanScope> {
     const info = await stat(path);
     const cached = planScopeCache.get(path);
     if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached.scope;
+    let text: string;
+    try {
+      text = await readFile(path, 'utf8');
+    } catch {
+      return null; // A failed read stays retryable: nothing is cached for it.
+    }
     let scope: PlanScope = null;
     try {
-      scope = planScopeOf(JSON.parse(await readFile(path, 'utf8')));
+      scope = planScopeOf(JSON.parse(text));
     } catch {
-      scope = null;
+      scope = null; // Invalid JSON is cached: it stays invalid until the file changes.
     }
     planScopeCache.set(path, { mtimeMs: info.mtimeMs, size: info.size, scope });
     return scope;
@@ -70,10 +76,14 @@ async function readPlanScope(path: string): Promise<PlanScope> {
   }
 }
 
-/** The newest spec file for `issue` in `files` (the date prefix sorts newest last). */
-function newestSpecFor(files: readonly string[], issue: string): string | null {
-  const matches = files.filter((file) => parseXBriefFilename(file)?.issueId.toUpperCase() === issue).sort();
-  return matches[matches.length - 1] ?? null;
+/** Upper-case issue id -> its newest spec file in `files` (the date prefix sorts newest last). */
+function newestSpecs(files: readonly string[]): Map<string, string> {
+  const newest = new Map<string, string>();
+  for (const file of [...files].sort()) {
+    const issue = parseXBriefFilename(file)?.issueId.toUpperCase();
+    if (issue) newest.set(issue, file);
+  }
+  return newest;
 }
 
 /**
@@ -153,8 +163,13 @@ export async function buildClassifyLookups(
       return null;
     }
   })();
+  // Closed facts for the nodes and for every workspace, since a closed issue's
+  // workspace must not count as a slot holder when the PR listing is cold.
+  const workspaceIds = workspaceNames.filter((dir) => dir.startsWith('feature-')).map((dir) => dir.slice('feature-'.length).toUpperCase());
+  const stateIssues = [...new Set([...nodeIssues, ...workspaceIds])];
+  const mainSpecs = newestSpecs(specFiles);
   const [issueStates, agentDirs, planScopes] = await Promise.all([
-    Promise.resolve().then(() => (nodeIssues.length > 0 ? (opts.issueStates ?? liveOrderIssueLookup)(nodeIssues) : new Map())).catch(() => new Map()),
+    Promise.resolve().then(() => (stateIssues.length > 0 ? (opts.issueStates ?? liveOrderIssueLookup)(stateIssues) : new Map())).catch(() => new Map()),
     readdir(opts.agentsDir ?? AGENTS_DIR).then((names) => new Set(names)).catch(() => new Set<string>()),
     (async () => {
       const scopes = new Map<string, PlanScope>();
@@ -162,11 +177,11 @@ export async function buildClassifyLookups(
         let path: string | null = null;
         if (workspaceDirs.has(`feature-${u.toLowerCase()}`)) {
           const dir = getProjectPanPaths(join(workspacesDir, `feature-${u.toLowerCase()}`)).specsDir;
-          const file = newestSpecFor(await readdir(dir).catch((): string[] => []), u);
+          const file = newestSpecs(await readdir(dir).catch((): string[] => [])).get(u);
           if (file) path = join(dir, file);
         }
         if (!path) {
-          const file = newestSpecFor(specFiles, u);
+          const file = mainSpecs.get(u);
           if (file) path = join(getProjectPanPaths(projectRoot).specsDir, file);
         }
         if (path) scopes.set(u, await readPlanScope(path));
@@ -194,8 +209,6 @@ export async function buildClassifyLookups(
     isWorkStarted: (id) => hasWorkspace(id)
       && (agentDirs.has(`agent-${id.toLowerCase()}`) || (pullRequests?.open.has(id.toUpperCase()) ?? false)),
     planFilesScope: (id) => planScopes.get(id.toUpperCase()) ?? null,
-    workspaceIssues: workspaceNames
-      .filter((dir) => dir.startsWith('feature-'))
-      .map((dir) => dir.slice('feature-'.length).toUpperCase()),
+    workspaceIssues: workspaceIds,
   };
 }
