@@ -4,7 +4,7 @@
  * get no member section.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../helpers/overdeck-test-db.js';
 
@@ -25,7 +25,9 @@ vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
     ...actual,
     getIssuePrefix: (config: Project) => config.issue_prefix,
     getProjectSync: (key: string) => registry.projects[key] ?? null,
-    findProjectByPath: () => null,
+    findProjectByPath: (path: string) => Object.values(registry.projects)
+      .filter((config) => path === config.path || path.startsWith(`${config.path}/`))
+      .sort((a, b) => b.path.length - a.path.length)[0] ?? null,
     findProjectByTeam: (prefix: string) => byPrefix(prefix)?.[1] ?? null,
     listProjectsSync: () => Object.entries(registry.projects).map(([key, config]) => ({ key, config })),
     resolveProjectFromIssueSync: (issueId: string) => {
@@ -121,6 +123,14 @@ describe('planning prompt member section', () => {
     expect(prompt).not.toContain('| `deploy` |');
   });
 
+  it('names the pinned home even while the home entry is preparing', async () => {
+    writeMembers('SVC-42', 'service', [{ key: 'service', state: 'preparing' }, { key: 'deploy' }]);
+    const prompt = await buildPlanningPrompt(issue('SVC-42'), homeWs, 'test-model');
+
+    expect(prompt).toContain('Its home is `service`');
+    expect(prompt).toContain('in this order: `deploy`.');
+  });
+
   it('points the PRD reference at the home workspace draft', async () => {
     writeMembers('SVC-42', 'service', [{ key: 'service' }, { key: 'deploy' }]);
     writeDraft(homeWs, 'SVC-42', '# SVC-42\n');
@@ -162,10 +172,23 @@ describe('finalize in the home plan home', () => {
     const home = resolveFinalizeHome(homeWs, 'SVC-42');
     expect(home).toEqual({ workspacePath: homeWs, projectRoot: join(root, 'service') });
     expect(resolvePlanHome(home!.workspacePath)).toBe(homeWs);
+    expect(resolvePlanHome(join(root, 'deploy'))).toBe(join(root, 'deploy'));
 
     const memberWs = join(root, 'service', 'workspaces', '.members', 'deploy', 'feature-svc-42');
     expect(() => resolveFinalizeHome(memberWs, 'SVC-42')).toThrow(/finalizes in its home workspace/);
     expect(resolveFinalizeHome(join(root, 'deploy', 'workspaces', 'feature-dep-3'), 'DEP-3')).toBeNull();
+  });
+
+  it('accepts the home workspace when the registered project path is a symlink', () => {
+    writeMembers('SVC-42', 'service', [{ key: 'service' }, { key: 'deploy' }]);
+    const linked = join(odb.home, 'linked-service');
+    symlinkSync(join(root, 'service'), linked);
+    registry.projects.service!.path = linked;
+
+    expect(resolveFinalizeHome(homeWs, 'SVC-42')).toEqual({
+      workspacePath: join(linked, 'workspaces', 'feature-svc-42'),
+      projectRoot: linked,
+    });
   });
 
   it('asks the dashboard to promote the spanning issue once', async () => {

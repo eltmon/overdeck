@@ -1,6 +1,6 @@
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { findPlanSync, findWorkspaceDraftPlanSync, readPlanSync, serializeXBriefDocument } from '../../lib/xbrief/io.js';
 import { generateXBriefFilename, slugify } from '../../lib/xbrief/lifecycle.js';
@@ -157,6 +157,14 @@ function findWorkspaceRoot(start: string): string | null {
   }
 }
 
+function canonicalPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
 /**
  * PAN-6944: the pinned home workspace and home project a spanning issue
  * finalizes in, or null for an ordinary issue. Throws when `workspacePath` is
@@ -166,7 +174,7 @@ export function resolveFinalizeHome(workspacePath: string, issueId: string): { w
   if (!hasRegisteredMembers(issueId)) return null;
   const home = resolveIssueHome(issueId);
   const homeWs = homeWorkspacePath(home.config, issueId);
-  if (resolve(homeWs) !== resolve(workspacePath)) {
+  if (canonicalPath(homeWs) !== canonicalPath(workspacePath)) {
     throw new Error(`${issueId} spans registered projects, so it finalizes in its home workspace ${homeWs}, not ${workspacePath}`);
   }
   return { workspacePath: homeWs, projectRoot: home.config.path };

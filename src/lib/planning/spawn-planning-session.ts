@@ -15,7 +15,7 @@ import { resolveEffort } from '../agents/resolve-effort.js';
  * "Waiting for session to start..." until the pane is ready.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -380,7 +380,7 @@ export function buildMemberProjectsSection(issueId: string, workspacePath: strin
   return `
 ## Member projects
 
-This issue spans registered projects. Its home is \`${ready[0]?.key ?? resolveIssueHome(issueId).key}\`: the PRD, the plan and this conversation live in the home workspace (\`${workspacePath}\`). Each member is a separate git worktree:
+This issue spans registered projects. Its home is \`${resolveIssueHome(issueId).key}\`: the PRD, the plan and this conversation live in the home workspace (\`${workspacePath}\`). Each member is a separate git worktree:
 
 | Key | Worktree | Branch |
 |-----|----------|--------|
@@ -553,7 +553,8 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
     // conversation must run in its pinned home workspace.
     if (hasRegisteredMembers(issue.identifier)) {
       const homeWs = homeWorkspacePath(resolveIssueHome(issue.identifier).config, issue.identifier);
-      if (resolve(homeWs) !== resolve(workspacePath)) {
+      const canonical = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
+      if (canonical(homeWs) !== canonical(workspacePath)) {
         throw new Error(`${issue.identifier} spans registered projects, so it plans in its home workspace ${homeWs}, not ${workspacePath}`);
       }
     }
