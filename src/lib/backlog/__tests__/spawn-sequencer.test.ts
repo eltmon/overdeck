@@ -502,9 +502,10 @@ describe('spawnSequencerAgent', () => {
 });
 
 describe('a start that never reaches running (PAN-6982)', () => {
+  const NOW_MS = Date.parse('2026-12-21T12:00:00.000Z');
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-21T12:00:00.000Z'));
+    vi.setSystemTime(new Date(NOW_MS));
     (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
     (getAgentRuntimeStateSync as ReturnType<typeof vi.fn>).mockReturnValue(null);
     vi.mocked(isAlive).mockResolvedValue({ alive: true, paneAlive: true, backendState: 'idle' });
@@ -514,7 +515,7 @@ describe('a start that never reaches running (PAN-6982)', () => {
   });
 
   const startedMinutesAgo = (minutes: number) =>
-    ({ role: 'sequencer', status: 'starting', startedAt: new Date(Date.now() - minutes * 60_000).toISOString() });
+    ({ role: 'sequencer', status: 'starting', startedAt: new Date(NOW_MS - minutes * 60_000).toISOString() });
 
   it('reads a run stuck in starting past the stall limit, with no work activity, as a failed start', async () => {
     (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue(startedMinutesAgo(SEQUENCER_START_STALL_MS / 60_000 + 1));
