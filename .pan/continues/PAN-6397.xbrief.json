@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6397",
   "created": "2026-12-21T04:36:00.404Z",
-  "updated": "2026-12-21T05:36:00.551Z",
+  "updated": "2026-12-21T05:36:05.865Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -248,9 +248,34 @@
       "doneAt": "2026-12-21T05:27:35.210Z"
     },
     "pipeline-card": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6397",
-      "claimedAt": "2026-12-21T05:36:00.551Z"
+      "claimedAt": "2026-12-21T05:36:00.551Z",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
     }
   }
 }
