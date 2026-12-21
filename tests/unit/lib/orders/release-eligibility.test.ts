@@ -108,6 +108,11 @@ describe('evaluateOrderDispatchEligibility release condition', () => {
     expect(failed.eligible).toBe(false);
     expect(failed.conditions.find((entry) => entry.key === 'release-prerequisites')?.detail)
       .toBe('Cannot read library tags: origin unreachable');
+
+    const refused = evaluate(svcBook(), 'SVC-42', new Map([[releasePrereqKey(LIB_RELEASE), { state: 'refused', reason: 'Tag does not contain the merged commit' }]]));
+    expect(refused.eligible).toBe(false);
+    expect(refused.conditions.find((entry) => entry.key === 'release-prerequisites')?.detail)
+      .toBe('library tag v2.4.0 is refused: Tag does not contain the merged commit');
   });
 
   it('release-eligibility.ac3: evidence for every triple and terminal ordinary prerequisites is eligible', () => {
