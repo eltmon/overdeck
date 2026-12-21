@@ -58,7 +58,7 @@ export function ProjectGroupHeader({ projectKey, label, working, onOpenProject }
   working: number;
   onOpenProject?: (projectKey: string) => void;
 }) {
-  const mark = <ProjectMark size="sm" name={label} projectKey={projectKey} muted={projectKey === NO_PROJECT_KEY} />;
+  const mark = <ProjectMark size="sm" name={label} projectKey={projectKey} noProject={projectKey === NO_PROJECT_KEY} />;
   const name = <span className="min-w-0 flex-1 truncate">{label}</span>;
   return (
     <div
@@ -75,16 +75,17 @@ export function ProjectGroupHeader({ projectKey, label, working, onOpenProject }
           className={`${styles.convProjectGroupOpen} list-row`}
           aria-label={`Open ${label} project`}
           data-testid={`conversation-project-group-open-${projectKey}`}
+          data-group-label=""
           onClick={() => onOpenProject(projectKey)}
         >
           {mark}
           {name}
         </button>
       ) : (
-        <>
+        <span className={styles.convProjectGroupInert} data-group-label="">
           {mark}
           {name}
-        </>
+        </span>
       )}
       <span className={styles.convSectionCount}>{working > 0 ? `${working} working` : 'idle'}</span>
     </div>

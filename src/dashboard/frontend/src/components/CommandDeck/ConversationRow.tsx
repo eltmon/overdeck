@@ -542,7 +542,7 @@ export function ConversationRow({
       />
 
       {markProjectKey && (
-        <ProjectMark size="sm" name={markName ?? markProjectKey} projectKey={markProjectKey} muted={markProjectKey === NO_PROJECT_KEY} />
+        <ProjectMark size="sm" name={markName ?? markProjectKey} projectKey={markProjectKey} noProject={markProjectKey === NO_PROJECT_KEY} />
       )}
 
       {/* Title + metadata */}
