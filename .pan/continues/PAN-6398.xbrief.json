@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6398",
   "created": "2026-12-21T13:45:56.851Z",
-  "updated": "2026-12-21T13:55:00.309Z",
+  "updated": "2026-12-21T13:55:06.518Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "from-epic-planner.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T13:55:00.309Z"
+    },
+    "orders-prereq-reasons": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T13:55:06.518Z"
     }
   }
 }
