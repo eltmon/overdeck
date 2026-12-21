@@ -52,9 +52,33 @@ An issue holds its zones only while its work is in flight: a work agent or an op
 
 `pan start` overrides both waits. On a planned issue it prints a warning and starts the work agent anyway. On an unplanned issue it prints a warning and plans it; when planning finishes the work agent does not start on its own while the wait holds, so run `pan start` again after planning to start it anyway.
 
+## Make an order book from an epic
+
+An order book can hold an epic's children in the order they must be built. Hard dependencies become prerequisites, and children in the same conflict zone run one after another, so two of them never work on the same area at once. Every child goes to the parallel lane; its prerequisites keep the order.
+
+In the dashboard:
+
+1. Open the action menu on the epic and choose **Add to order book**.
+2. Pick an existing book, or **+ New book…**.
+3. Read the preview: the children in build order, what each one waits for, prerequisites outside the book, and the children that are skipped (closed, vetoed, nested epics, or already in a book).
+4. Click **Create book and add n issues** or **Add n issues to the book**.
+
+The menu treats an issue as an epic when it has the `epic` label or a title that starts with `[EPIC]`. For any other parent, use the CLI or the `add_order_book_epic` MCP tool.
+
+From the terminal, preview first and then write:
+
+```bash
+pan orders add-epic PAN-6139 --dry-run
+pan orders add-epic PAN-6139 --name "Connect rollout"
+pan orders add-epic PAN-6139 --book <id>
+```
+
+On the Orders page, a waiting row says why it waits: `after PAN-6146 (dependency)` for a hard dependency, or `after PAN-6150 (same area: Connect Worker)` for a shared conflict zone.
+
+A new book runs one issue at a time. To run more at once, raise its parallel limit with `pan orders set <id> --parallel <n>` or the stepper on the Orders page.
+
 ## What this does not do yet
 
 - **There is no UI yet to confirm, dismiss or add a dependency, or add/remove a zone, by hand.** The sequencer's own guesses are all you see today. That correction UI, plus a one-issue focus graph, is tracked in [#6396](https://github.com/eltmon/overdeck/issues/6396).
-- **There is no "turn an epic's children into an order book" action yet.** Tracked in [#6398](https://github.com/eltmon/overdeck/issues/6398).
 
 A hard dependency that was already violated (B started before A landed) is not undone: the waits apply to what starts next, never to work already in flight.

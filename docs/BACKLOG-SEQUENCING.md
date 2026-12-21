@@ -1,6 +1,6 @@
 # Backlog Sequencing
 
-The backlog sequence (`.pan/backlog/sequence.md`) ranks the open backlog and stores its dependency and conflict-zone model. PAN-6394 landed the schema, the write door and the correction routes; PAN-6395 made pickup respect the model, with wait reasons. The correction UI and a book from an epic are still ahead.
+The backlog sequence (`.pan/backlog/sequence.md`) ranks the open backlog and stores its dependency and conflict-zone model. PAN-6394 landed the schema, the write door and the correction routes; PAN-6395 made pickup respect the model, with wait reasons; PAN-6398 builds an order book from an epic in build order. The correction UI is still ahead.
 
 ## Status
 
@@ -12,7 +12,7 @@ The backlog sequence (`.pan/backlog/sequence.md`) ranks the open backlog and sto
 | Pickup enforcement, wait reasons (`blocked-by` / `zone-busy` / `no-slot`), effective zones from a plan's `files_scope` | **Live** (PAN-6395) |
 | Correction UI (confirm/dismiss/add a dependency, add/remove a zone) and the one-issue focus graph | **Not live** — [#6396](https://github.com/eltmon/overdeck/issues/6396) |
 | The backlog Home panel (pipeline first, then what starts next, then what waits and why), built as the shared list in `components/backlog/list/` | **Live** (PAN-6397); the sequence route now sends each node's `verdict`, which its Waiting rows can read |
-| A book from an epic's sub-tree (`selectStartable`-aware ordering, zone serialization, prereqs) | **Not live** — [#6398](https://github.com/eltmon/overdeck/issues/6398) |
+| A book from an epic's sub-tree (pickup-order ordering, reduced prereqs, zone serialization, preview) and the prereq reasons on the Orders page | **Live** (PAN-6398) |
 | One sequencer per project (`sequencer-<projectKey>`), issue body files, the backlog `.gitignore`, per-project auto-trigger, the `project` route parameter and the Backlog page project picker | **Live** (PAN-1999) |
 
 An enforced hard dependency that has not landed, or a conflict zone another in-flight issue holds, now keeps an issue from starting automatically: `pan backlog next`, the Flywheel and automatic work dispatch all apply both (see "Enforcement points"). A manual `pan start` never refuses for either; it prints a warning. The sections below describe the model from the parent strategy ([`.pan/drafts/pan-6393.md`](../.pan/drafts/pan-6393.md)) and the implementation brief ([`.pan/drafts/pan-6395.md`](../.pan/drafts/pan-6395.md)).
@@ -106,7 +106,29 @@ The pickup facts (closed, landed, work started, plan scope) come from `buildClas
 
 ### An epic's sub-tree becomes an order book
 
-Not live. The parent PRD specifies the full procedure — walk `contains` edges to any depth, skip members that cannot join another book, compute and reduce hard prerequisites, topologically order by prerequisite and effective key, serialize per zone so two zone-sharing members never run together, write every item to Lane A, and preview before writing. See [#6398](https://github.com/eltmon/overdeck/issues/6398).
+Live (PAN-6398, brief: [`.pan/drafts/pan-6398.md`](../.pan/drafts/pan-6398.md)). `planBookFromEpic` in `src/lib/orders/from-epic.ts` is a pure function; every fact is injected. It runs these steps in order:
+
+1. **Members.** Every issue reached from the epic over `contains` edges, at any depth (`epicMembers`). Each goes to exactly one bucket, first match wins: not a sequence node (skipped `not-in-sequence`), an epic itself (skipped `nested-epic`; its own children are already members), closed (skipped `closed`), vetoed (skipped `vetoed`), otherwise kept. A parked member is kept.
+2. **Cycle check.** A depth-first search over `hard()` (the unsatisfied enforced blockers of an issue, including blockers inherited from edges into its epic ancestors, from `unsatisfiedBlockers`) from every kept member. A cycle refuses with `dependency cycle: A → B → A`. The write door already refuses enforced cycles, so this only catches a cycle made through an edge into an epic.
+3. **Order.** `pickupOrder` filtered to the kept members. No other ordering code exists, so a member waits for every member it depends on, even through an issue outside the epic.
+4. **Reduce.** A member's dependency prereqs are its `hard()` blockers minus any blocker another of its blockers already reaches.
+5. **Serialize zones.** Walking the order, a member that shares an effective zone with the previous member holding that zone also waits for it, unless it already reaches it. There is no second reduction.
+6. **Split.** A kept member already in the target book is skipped `in-target-book`; one in another non-complete book is skipped `other-book` with its `bookId`. Both still took part in steps 3 to 5.
+7. **Items.** The written members in order, `position` from 1, each prereq with its reason from `buildPrereqReasoner` (`src/lib/orders/prereq-reason.ts`): `dependency` for an enforced edge from the prereq to the issue or to an epic containing it, else `zone` for the first shared zone in catalog order, else none.
+8. **External prerequisites.** Every prereq of a written item that is not written and not already in the target book, with `inEpic` and the items that need it.
+9. **Skip sentences**, one per skipped member.
+
+**Route.** `POST /api/orders/from-epic?project=<key>` (`src/dashboard/server/routes/orders-from-epic.ts`, scope `operate`, fenced for isolated agents). The body is `{ epic, bookId?, name?, dryRun }`. A dry run returns the preview and writes nothing; `dryRun: false` returns the same preview with `written: true` and the `bookId`. The write is one `createBook` (when no `bookId`; the name is `name`, else the epic's title, else its id) and one `addItems`. Every item goes to Lane A with `reVerify: false`, numbered after the book's existing Lane A items. Like every dashboard order write, the route does not commit. Status codes:
+
+- **400**: `epic is required`, `give bookId or name, not both`, `dryRun is required and must be a boolean`, or a body that is not a JSON object.
+- **404**: `Order book not found: <id>`, or `PAN-X is not in the backlog sequence` when the epic is neither a node nor the `from` of a `contains` edge.
+- **409**: `Order book <id> is archived; unarchive it first`, `No backlog sequence for this project`, `The backlog sequence could not be read: <error>`, the cycle message, and `Nothing to add from PAN-X: <skip sentences>` when no member can be written (no book is created). An unknown or archived book refuses the dry run too.
+
+**Callers.** `pan orders add-epic <epic> [--book <id>] [--name <name>] [--dry-run] [--project <key>] [--json]` prints the preview and, after a real write, commits the orders directory like every `pan orders` write verb. The MCP tool `add_order_book_epic` calls the same route; its `dryRun` defaults to false. In the dashboard, "Add to order book" on an issue with the `epic` label or an `[EPIC]` title prefix opens a preview dialog for each book and for `+ New book…`, and writes only on confirm. A parent without the label or prefix keeps the single-issue menu; the CLI and the MCP tool still work for it. When the dry run finds no children, the dialog offers the old single-issue add.
+
+**Orders page.** A row waiting on an unmet prereq says why: `after PAN-P (dependency)`, `after PAN-P (same area: <zone title>)` or `after PAN-P`. The page derives the reasons in the browser from `GET /api/backlog/sequence` through the same `buildPrereqReasoner`; while that request is pending or fails, the note keeps the plain text. The status label (`Waiting for PAN-P`) is unchanged.
+
+**Parallel limit.** A new book keeps `createBook`'s parallel limit of 1. Every item has its prereqs, so the order is safe at any limit, but raising it is the operator's cost decision: `pan orders set <id> --parallel <n>` or the stepper on the Orders page.
 
 ## The version 2 schema
 

@@ -270,6 +270,60 @@ describe('IssueActionMenu', () => {
     expect(fetchMock).not.toHaveBeenCalledWith('/api/review/PAN-1/trigger', expect.anything());
   });
 
+  describe('Add to order book on an epic (PAN-6398)', () => {
+    const books = [{ id: '2026-12-01-book', name: 'Winter book', status: 'draft', items: [] }];
+    function orderFetch() {
+      const base = mockFetch();
+      return vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/orders') return Response.json({ books });
+        if (url === '/api/orders/from-epic') {
+          return Response.json({
+            epic: 'PAN-1', epicTitle: 'Epic', hasChildren: true,
+            target: { kind: 'existing', bookId: '2026-12-01-book', name: 'Winter book' },
+            items: [{ issue: 'PAN-2', title: null, position: 1, order: 1, prereqs: [] }],
+            external: [], skipped: [], laneAConcurrency: 1, written: false, bookId: '2026-12-01-book',
+          });
+        }
+        return base(input);
+      });
+    }
+    const itemPosts = (fetchMock: ReturnType<typeof orderFetch>) => fetchMock.mock.calls
+      .filter(([input, init]) => String(input).endsWith('/items') && (init as RequestInit | undefined)?.method === 'POST');
+
+    it('opens the preview for an issue labelled epic and posts no item', async () => {
+      const fetchMock = orderFetch();
+      vi.stubGlobal('fetch', fetchMock);
+      mockStore({ currentIssue: issue({ labels: ['epic'] }) });
+      renderMenu(<IssueActionMenu issueId="PAN-1" mode="primary-strip" pinRight={['addToOrderBook']} />);
+
+      await waitFor(() => expect(screen.getByTestId('issue-action-addToOrderBook')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('issue-action-addToOrderBook'));
+      fireEvent.click(await screen.findByTestId('issue-action-addToOrderBook-option-2026-12-01-book'));
+
+      expect(await screen.findByRole('button', { name: 'Add 1 issues to Winter book' })).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith('/api/orders/from-epic', expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ epic: 'PAN-1', bookId: '2026-12-01-book', dryRun: true }),
+      }));
+      expect(itemPosts(fetchMock)).toEqual([]);
+    });
+
+    it('still posts the item directly for an issue that is not an epic', async () => {
+      const fetchMock = orderFetch();
+      vi.stubGlobal('fetch', fetchMock);
+      renderMenu(<IssueActionMenu issueId="PAN-1" mode="primary-strip" pinRight={['addToOrderBook']} />);
+
+      await waitFor(() => expect(screen.getByTestId('issue-action-addToOrderBook')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('issue-action-addToOrderBook'));
+      fireEvent.click(await screen.findByTestId('issue-action-addToOrderBook-option-2026-12-01-book'));
+
+      await waitFor(() => expect(itemPosts(fetchMock)).toHaveLength(1));
+      expect(String(itemPosts(fetchMock)[0]![0])).toBe('/api/orders/2026-12-01-book/items');
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/orders/from-epic', expect.anything());
+    });
+  });
+
   it('selects Quick from the primary-strip submenu and closes it', async () => {
     const fetchMock = mockFetch();
     vi.stubGlobal('fetch', fetchMock);

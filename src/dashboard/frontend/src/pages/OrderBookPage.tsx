@@ -16,6 +16,7 @@ import { AlertTriangle, BookOpen, Loader2 } from 'lucide-react';
 import { AddIssuesPanel } from '../components/orders/AddIssuesPanel';
 import { BookHeader } from '../components/orders/BookHeader';
 import { BookIssueList } from '../components/orders/BookIssueList';
+import { usePrereqReasoner } from '../components/orders/usePrereqReasons';
 import { BookList } from '../components/orders/BookList';
 import { orderBookContext, isLanded } from '../components/orders/itemStatus';
 import { MoreSettings } from '../components/orders/MoreSettings';
@@ -97,6 +98,7 @@ export function OrderBookPage() {
     refetchInterval: BOOKS_REFETCH_MS,
   });
   const books = booksQuery.data?.books ?? [];
+  const prereqReasoner = usePrereqReasoner(projectKey);
   // A request made with an explicit project only ever carries this scope; the envelope's
   // project names the server-resolved default for an unscoped read.
   const scope = projectKey ?? booksQuery.data?.project ?? undefined;
@@ -265,7 +267,12 @@ export function OrderBookPage() {
                   <ProgressLine book={selected} derivedById={derivedById} />
                 )}
 
-                <BookIssueList key={`list-${selected.id}`} {...editorProps} flywheelRunning={flywheelRunning} />
+                <BookIssueList
+                  key={`list-${selected.id}`}
+                  {...editorProps}
+                  flywheelRunning={flywheelRunning}
+                  prereqReasoner={prereqReasoner}
+                />
                 <MoreSettings key={`settings-${selected.id}`} {...editorProps} />
               </>
             )}

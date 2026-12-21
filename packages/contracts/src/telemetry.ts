@@ -79,6 +79,7 @@ const TELEMETRY_CHANNEL_ROUTES = ["lan", "tailnet", "ssh", "public", "direct", "
 
 /** PAN-5083: the Overdeck MCP tool names (ALL_TOOLS in src/lib/mcp/server.ts); a unit test keeps them in step. */
 const TELEMETRY_MCP_TOOLS = [
+  "add_order_book_epic",
   "add_order_book_issues",
   "add_skill_pack",
   "add_skills",
@@ -451,6 +452,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/orders/:id/preview-brief",
   "/api/orders/:id/start",
   "/api/orders/backlog-candidates",
+  "/api/orders/from-epic",
   "/api/palette/search",
   "/api/phones/self",
   "/api/phones/self/notification-preferences",

@@ -41,6 +41,7 @@ import {
 } from './orders-shared.js';
 import type { FlywheelRunResult } from './flywheel.js';
 import { registerOrdersEditCommands, runOrdersAddWarnings } from './orders-edit.js';
+import { registerOrdersAddEpicCommand } from './orders-add-epic.js';
 import { exitCli } from '../exit.js';
 
 export type { OrdersCommandDeps, ServerOrdersListing } from './orders-shared.js';
@@ -493,6 +494,7 @@ export function createOrdersCommand(): Command {
     }));
 
   registerOrdersEditCommands(orders);
+  registerOrdersAddEpicCommand(orders);
 
   return orders;
 }

@@ -1,0 +1,204 @@
+{
+  "version": "1",
+  "issueId": "PAN-6398",
+  "created": "2026-12-21T13:45:56.851Z",
+  "updated": "2026-12-21T15:39:06.468Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T15:39Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-21T15:39:06.468Z"
+    }
+  ],
+  "items": {
+    "prereq-reason": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T13:45:56.851Z",
+      "doneAt": "2026-12-21T13:50:50.381Z"
+    },
+    "prereq-reason.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:50:50.381Z"
+    },
+    "prereq-reason.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:50:50.381Z"
+    },
+    "prereq-reason.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:50:50.381Z"
+    },
+    "prereq-reason.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:50:50.381Z"
+    },
+    "from-epic-planner": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T13:50:56.818Z",
+      "doneAt": "2026-12-21T13:55:00.309Z"
+    },
+    "from-epic-planner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:55:00.309Z"
+    },
+    "from-epic-planner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:55:00.309Z"
+    },
+    "from-epic-planner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:55:00.309Z"
+    },
+    "from-epic-planner.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:55:00.309Z"
+    },
+    "from-epic-planner.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:55:00.309Z"
+    },
+    "orders-prereq-reasons": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T13:55:06.518Z",
+      "doneAt": "2026-12-21T14:03:37.957Z"
+    },
+    "orders-prereq-reasons.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:03:37.957Z"
+    },
+    "orders-prereq-reasons.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:03:37.957Z"
+    },
+    "orders-prereq-reasons.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:03:37.957Z"
+    },
+    "from-epic-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T14:03:44.175Z",
+      "doneAt": "2026-12-21T14:52:48.066Z"
+    },
+    "from-epic-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:52:48.066Z"
+    },
+    "from-epic-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:52:48.066Z"
+    },
+    "from-epic-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:52:48.066Z"
+    },
+    "from-epic-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:52:48.066Z"
+    },
+    "from-epic-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:52:48.066Z"
+    },
+    "add-epic-cli": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T14:52:53.949Z",
+      "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-cli.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-mcp": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T14:58:12.718Z",
+      "doneAt": "2026-12-21T15:01:28.669Z"
+    },
+    "add-epic-mcp.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:01:28.669Z"
+    },
+    "add-epic-mcp.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:01:28.669Z"
+    },
+    "add-epic-mcp.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:01:28.669Z"
+    },
+    "epic-order-book-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T15:01:34.877Z",
+      "doneAt": "2026-12-21T15:08:00.132Z"
+    },
+    "epic-order-book-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:08:00.132Z"
+    },
+    "epic-order-book-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:08:00.132Z"
+    },
+    "epic-order-book-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:08:00.132Z"
+    },
+    "epic-order-book-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:08:00.132Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T15:08:05.031Z",
+      "doneAt": "2026-12-21T15:10:38.761Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:10:38.761Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:10:38.761Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:10:38.761Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-21T15:39:06Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6398 (PR #6994)\n\nCodeRabbit posted 10 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5003627571 · cli/pipeline-commands.mdx:315 [Minor]: Describe the preview and write order correctly.\n  https://github.com/eltmon/overdeck/pull/6994#discussion_r5003627571\n- Thread 5003627583 · src/cli/commands/orders-add-epic.ts:134 [Minor]: Commit the orders directory that the route wrote.\n  https://github.com/eltmon/overdeck/pull/6994#discussion_r5003627583\n- Thread 5003627605 · src/dashboard/frontend/src/components/IssueActionMenu/EpicOrderBookDialog.tsx:88 [Minor]: Keep confirmation blocked through success cleanup.\n  https://github.com/eltmon/overdeck/pull/6994#discussion_r5003627605\n- Thread 5003627622 · src/dashboard/frontend/src/pages/OrderBookPage.tsx:101 [Minor]: Read prerequisite reasons from the selected project's sequence.\n  https://github.com/eltmon/overdeck/pull/6994#discussion_r5003627622\n- Thread 5003627638 · src/dashboard/server/routes/orders-from-epic.ts:154 [Major]: Bind confirmation to the displayed plan.\n  https://github.com/eltmon/overdeck/pull/6994#discussion_r5003627638\n- Thread 5003627655 · src/dashboard/server/routes/orders-from-epic.ts:210 [Minor]: Check release cycles before returning the preview or creating a book.\n  https://github.com/eltmon/overdeck/pull/6994#discussion_r5003627655\n- Thread 5003627672 · src/dashboard/server/routes/orders-from-epic.ts:217 [Minor]: Do not infer an empty draft from every `addItems` failure.\n  https://github.com/eltmon/overdeck/pull/6994#discussion_r5003627672\n- Thread 5003627685 · src/dashboard/server/routes/orders-from-epic.ts:217 [Minor]: Name an action the Orders page offers in the empty-book message.\n  https://github.com/eltmon/overdeck/pull/6994#discussion_r5003627685\n- Thread 5003627711 · src/lib/orders/from-epic.ts:95 [Major]: Normalize sequence IDs before joining epic membership.\n  https://github.com/eltmon/overdeck/pull/6994#discussion_r5003627711\n- Thread 5003627730 · src/lib/orders/from-epic.ts:207 [Major]: Preserve zone ordering through already-booked members.\n  https://github.com/eltmon/overdeck/pull/6994#discussion_r5003627730\n\n## What to do\n\nPR #6994 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6994/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-6398 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ]
+}

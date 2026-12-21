@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../lib/store';
 import type { DerivedIssueState, Issue } from '../../../types';
 import { BookIssueList } from '../BookIssueList';
+import { buildPrereqReasoner } from '../../../../../../lib/orders/prereq-reason.js';
 import type { OrderBookProgressItemView, OrderBookView } from '../types';
 
 vi.mock('../../../lib/wsTransport', () => ({
@@ -77,6 +78,33 @@ describe('BookIssueList', () => {
     expect(within(document.querySelector('[data-issue="PAN-2"]') as HTMLElement).getByText('Waiting for PAN-1')).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('· book');
     expect(document.body).not.toHaveTextContent('PRD ✓');
+  });
+
+  it('names the reason of an unmet prereq in the row note (PAN-6398)', () => {
+    const note = () => (document.querySelector('[data-issue="PAN-2"]') as HTMLElement).textContent ?? '';
+    const dependency = buildPrereqReasoner({
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }],
+      zones: [],
+      effectiveZones: () => [],
+    });
+    const { unmount } = render(<BookIssueList book={book()} prereqReasoner={dependency} />);
+    expect(note()).toContain('after PAN-1 (dependency)');
+    expect(within(document.querySelector('[data-issue="PAN-2"]') as HTMLElement).getByText('Waiting for PAN-1')).toBeInTheDocument();
+    unmount();
+
+    const zone = buildPrereqReasoner({
+      edges: [],
+      zones: [{ id: 'connect-worker', title: 'Connect Worker' }],
+      effectiveZones: () => ['connect-worker'],
+    });
+    const second = render(<BookIssueList book={book()} prereqReasoner={zone} />);
+    expect(note()).toContain('after PAN-1 (same area: Connect Worker)');
+    second.unmount();
+
+    render(<BookIssueList book={book()} />);
+    expect(note()).toContain('after PAN-1');
+    expect(note()).not.toContain('(dependency)');
+    expect(within(document.querySelector('[data-issue="PAN-2"]') as HTMLElement).getByText('Waiting for PAN-1')).toBeInTheDocument();
   });
 
   it('collapses landed rows behind Show n landed', () => {

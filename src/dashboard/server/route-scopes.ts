@@ -407,6 +407,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/orders/:id/preview-brief', scope: 'read:state' },
   { method: 'POST', path: '/api/orders/:id/start', scope: 'operate' },
   { method: 'POST', path: '/api/orders/:id/items', scope: 'operate' },
+  { method: 'POST', path: '/api/orders/from-epic', scope: 'operate' },
   { method: 'PATCH', path: '/api/orders/:id/items/:issue', scope: 'operate' },
   { method: 'DELETE', path: '/api/orders/:id/items/:issue', scope: 'operate' },
   // PAN-5683: skill packs for agent tokens (MCP list/preview/add/set_skill_pack). The listing is read:state
