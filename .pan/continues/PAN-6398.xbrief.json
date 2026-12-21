@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6398",
   "created": "2026-12-21T13:45:56.851Z",
-  "updated": "2026-12-21T15:01:28.670Z",
+  "updated": "2026-12-21T15:01:34.877Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "add-epic-mcp.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T15:01:28.669Z"
+    },
+    "epic-order-book-dialog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T15:01:34.877Z"
     }
   }
 }
