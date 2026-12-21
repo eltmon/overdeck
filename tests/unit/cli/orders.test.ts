@@ -191,6 +191,7 @@ describe('pan orders commands', () => {
       'preview',
       'candidates',
       'check',
+      'add-epic',
     ]);
     for (const child of command.commands) {
       expect(child.options.map((option) => option.long)).toContain('--project');

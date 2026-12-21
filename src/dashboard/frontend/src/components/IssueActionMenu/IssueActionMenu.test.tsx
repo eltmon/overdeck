@@ -274,7 +274,7 @@ describe('IssueActionMenu', () => {
     const books = [{ id: '2026-12-01-book', name: 'Winter book', status: 'draft', items: [] }];
     function orderFetch() {
       const base = mockFetch();
-      return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      return vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
         const url = String(input);
         if (url === '/api/orders') return Response.json({ books });
         if (url === '/api/orders/from-epic') {
@@ -285,7 +285,7 @@ describe('IssueActionMenu', () => {
             external: [], skipped: [], laneAConcurrency: 1, written: false, bookId: '2026-12-01-book',
           });
         }
-        return base(input, init);
+        return base(input);
       });
     }
     const itemPosts = (fetchMock: ReturnType<typeof orderFetch>) => fetchMock.mock.calls
