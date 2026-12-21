@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6979",
   "created": "2026-12-21T17:51:29.093Z",
-  "updated": "2026-12-21T18:12:28.118Z",
+  "updated": "2026-12-21T18:12:49.191Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -16,9 +16,10 @@
       "doneAt": "2026-12-21T18:12:28.117Z"
     },
     "w2-ticket-conversations": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261221-5fed",
-      "claimedAt": "2026-12-21T18:01:46.978Z"
+      "claimedAt": "2026-12-21T18:01:46.978Z",
+      "doneAt": "2026-12-21T18:12:49.190Z"
     },
     "w1-member-pr-review-mergeable.ac1": {
       "status": "completed",
@@ -31,6 +32,22 @@
     "w1-member-pr-review-mergeable.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T18:12:28.117Z"
+    },
+    "w2-ticket-conversations.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:12:49.190Z"
+    },
+    "w2-ticket-conversations.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:12:49.190Z"
+    },
+    "w2-ticket-conversations.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:12:49.190Z"
+    },
+    "w2-ticket-conversations.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:12:49.190Z"
     }
   }
 }
