@@ -67,10 +67,19 @@ const execAsync = promisify(exec);
  * success or failure, because from then on statfs sees the bytes (PAN-4961).
  */
 export async function createWorkspace(options: WorkspaceCreateOptions): Promise<WorkspaceCreateResult> {
+  // PAN-6944: the explicit members plus the current book item's, read before anything is created.
+  const { createMemberPlan } = await import('../orders/book-members.js');
+  let members: { members: string[]; steps: string[] };
+  try {
+    members = await createMemberPlan(options.featureName.toUpperCase(), options.memberProjects);
+  } catch (error) {
+    return { success: false, workspacePath: '', errors: [error instanceof Error ? error.message : String(error)], steps: [] };
+  }
   const hold = { release: async () => {} };
   try {
     const result = await createWorkspaceHoldingReservation(options, hold);
-    if (result.success && options.memberProjects?.length) await attachCreateMembers(options, result);
+    if (result.success) result.steps.push(...members.steps);
+    if (result.success && members.members.length) await attachCreateMembers(options, members.members, result);
     return result;
   } finally {
     await hold.release();
@@ -78,13 +87,14 @@ export async function createWorkspace(options: WorkspaceCreateOptions): Promise<
 }
 
 /**
- * PAN-6944: attach the requested member projects after the home exists (a dry
- * run lists them). A failure names the member and leaves the home intact.
+ * PAN-6944: attach the member projects after the home exists (a dry run lists
+ * them). The attach revalidates each key, its access and the membership. A
+ * failure names the member and leaves the home intact.
  */
-async function attachCreateMembers(options: WorkspaceCreateOptions, result: WorkspaceCreateResult): Promise<void> {
+async function attachCreateMembers(options: WorkspaceCreateOptions, keys: string[], result: WorkspaceCreateResult): Promise<void> {
   const { attachIssueMembers } = await import('./member-attach.js');
   try {
-    const attached = await attachIssueMembers(options.featureName.toUpperCase(), options.memberProjects!, { dryRun: options.dryRun });
+    const attached = await attachIssueMembers(options.featureName.toUpperCase(), keys, { dryRun: options.dryRun });
     result.steps.push(...attached.steps.map((step) => (options.dryRun ? `[DRY RUN] ${step}` : step)));
   } catch (error) {
     result.success = false;
