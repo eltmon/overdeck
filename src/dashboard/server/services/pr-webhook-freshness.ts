@@ -14,6 +14,7 @@ import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js
 import { invalidateOpenPullRequestsSnapshot } from '../../../lib/pipeline-membership-gather.js';
 import { invalidateOpenRepoPullRequests, invalidateRepoPullRequests } from '../../../lib/overdeck/pr-listing.js';
 import { polyrepoMemberPathsForRepo } from '../../../lib/overdeck/github-listing-repos.js';
+import { memberCheckoutsForRepo } from '../../../lib/overdeck/spanning-issues.js';
 import { setWebhookHealthProvider } from '../../../lib/overdeck/pr-freshness.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { emitRepoChange } from './github-wait/changes.js';
@@ -98,6 +99,16 @@ function fire(repoFullName: string, issueIds: ReadonlySet<string>, reasons: Read
       } catch (err) {
         warnStep(repoFullName, 'invalidate membership snapshot', err);
       }
+    }
+  }
+
+  // PAN-6944 (Set): a spanning issue's checkout of this repo comes from its
+  // membership record, never from the project type the repo resolves to.
+  for (const issueId of issueIds) {
+    try {
+      for (const path of memberCheckoutsForRepo(issueId, repoFullName)) invalidate(path);
+    } catch (err) {
+      warnStep(repoFullName, `invalidate member checkouts of ${issueId}`, err);
     }
   }
 

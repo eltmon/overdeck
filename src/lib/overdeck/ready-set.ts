@@ -45,7 +45,8 @@ import { createSettledTtlPromiseCache } from '../concurrency.js';
 import type { ForgeType } from '../forge.js';
 import { withDefaultGitHubCaller } from '../github-quota/caller-context.js';
 import { resolveConfiguredRepos } from '../project-repos.js';
-import { findProjectByPath, type ProjectConfig } from '../projects.js';
+import { findProjectByPath, loadProjectsConfigSync, type ProjectConfig } from '../projects.js';
+import { findContainingProject } from '../projects/path-containment.js';
 import {
   forgeForProject,
   issueIdFromBranch,
@@ -62,6 +63,7 @@ import {
   readCachedGitLabMrFacts,
 } from './gitlab-mr-facts-cache.js';
 import { isPipelineMergeRequest } from './gitlab-mr-facts-schedule.js';
+import { spanningHomeOf, spanningIssueHomes, spanningMemberRepos } from './spanning-issues.js';
 
 export { issueIdFromBranch };
 
@@ -114,6 +116,14 @@ export interface ReadySetDeps {
   readonly freshFactsFor?: ReadonlySet<string>;
   /** A polyrepo project's writable member repos. */
   readonly memberRepos?: (projectPath: string, config: ProjectConfig) => readonly ReadySetRepo[];
+  /** PAN-6944: the home key of a spanning issue, null for an ordinary one; throws on a bad record. */
+  readonly spanningHome?: (issueId: string) => string | null;
+  /** PAN-6944: every spanning issue with its home key, from the host membership records. */
+  readonly spanningIssues?: () => Promise<ReadonlyArray<{ issueId: string; home: string }>>;
+  /** PAN-6944: every member repo of a spanning issue, home first. */
+  readonly spanningMemberRepos?: (issueId: string) => readonly ReadySetRepo[];
+  /** PAN-6944: the registered project key whose checkout is `projectPath`. */
+  readonly projectKeyOf?: (projectPath: string) => string | null;
 }
 
 /** A row reduced to what readiness needs, from either forge. */
@@ -300,6 +310,52 @@ export async function listReadyIssuesForProject(
   projectPath: string,
   deps: ReadySetDeps = {},
 ): Promise<ReadyIssue[]> {
+  return withSpanningIssues(projectPath, await readyInProjectRepos(projectPath, deps), deps);
+}
+
+function projectKeyForPath(projectPath: string): string | null {
+  return findContainingProject(loadProjectsConfigSync().projects, projectPath)?.[0] ?? null;
+}
+
+/**
+ * PAN-6944: a spanning issue is never ready in a member project. Its home
+ * lists it once, ready only when every outstanding PR across the members is
+ * (a merged member is done), even after the home's own PR merged. An issue
+ * whose membership cannot be read is never ready. Ordinary issues pass as is.
+ */
+async function withSpanningIssues(projectPath: string, ready: ReadyIssue[], deps: ReadySetDeps): Promise<ReadyIssue[]> {
+  const homeOf = deps.spanningHome ?? spanningHomeOf;
+  const ordinary: ReadyIssue[] = [];
+  const listed: Array<{ issueId: string; home: string }> = [];
+  let unreadable = false;
+  for (const issue of ready) {
+    let home: string | null;
+    try {
+      home = homeOf(issue.issueId);
+    } catch {
+      unreadable = true;
+      continue;
+    }
+    if (home === null) ordinary.push(issue);
+    else listed.push({ issueId: issue.issueId, home });
+  }
+  const records = await (deps.spanningIssues ?? spanningIssueHomes)();
+  if (records.length === 0 && listed.length === 0 && !unreadable) return ready;
+  const projectKey = (deps.projectKeyOf ?? projectKeyForPath)(projectPath);
+  const homed = new Set([...listed, ...records].filter((entry) => entry.home === projectKey).map((entry) => entry.issueId));
+  for (const issueId of homed) {
+    let repos: readonly ReadySetRepo[];
+    try {
+      repos = (deps.spanningMemberRepos ?? spanningMemberRepos)(issueId);
+    } catch {
+      continue;
+    }
+    ordinary.push(...await readyAcrossRepos(repos, deps, issueId));
+  }
+  return ordinary;
+}
+
+async function readyInProjectRepos(projectPath: string, deps: ReadySetDeps): Promise<ReadyIssue[]> {
   const repos = readySetRepos(projectPath, deps);
   if (repos) return readyAcrossRepos(repos, deps);
 
@@ -329,13 +385,17 @@ export async function listReadyIssuesForProject(
   return ready;
 }
 
-/** Group open rows by issue across the repos; an issue is ready when every one of its rows is. */
-async function readyAcrossRepos(repos: readonly ReadySetRepo[], deps: ReadySetDeps): Promise<ReadyIssue[]> {
+/**
+ * Group open rows by issue across the repos; an issue is ready when every one
+ * of its rows is. `only` (PAN-6944) judges that one issue and no other.
+ */
+async function readyAcrossRepos(repos: readonly ReadySetRepo[], deps: ReadySetDeps, only?: string): Promise<ReadyIssue[]> {
   const byIssue = new Map<string, IssueRow[]>();
   for (const repo of repos) {
     const rows = repo.forge === 'gitlab' ? await gitlabRows(repo, deps) : await githubRows(repo, deps, 'open');
     for (const row of rows) {
       if (row.merged || (deps.freshFactsFor && !deps.freshFactsFor.has(row.issueId))) continue;
+      if (only && row.issueId !== only) continue;
       byIssue.set(row.issueId, [...(byIssue.get(row.issueId) ?? []), row]);
     }
   }

@@ -49,6 +49,7 @@ import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
 import { manualMergeReason } from '../../../lib/cloister/manual-merge-reason.js';
 import { polyrepoAutoMergeOptedIn } from '../../../lib/cloister/auto-merge-policy.js';
+import { requiresMergeSet } from '../../../lib/merge-set.js';
 
 export type MergePathOwner = 'per-pr' | 'batch';
 
@@ -89,7 +90,8 @@ async function defaultPrOf(
   config?: ProjectConfig,
 ): Promise<Pick<PrFacts, 'url' | 'headSha'> | null> {
   // PAN-6070: a polyrepo row's identity is its first member's artifact and the merge-set head.
-  if (config?.workspace?.type === 'polyrepo') return (await import('./merge-set-gate.js')).mergeSetPrOf(issueId);
+  // PAN-6944: so is a spanning issue's, whose home is single-repo.
+  if (config?.workspace?.type === 'polyrepo' || requiresMergeSet(issueId, config ?? null)) return (await import('./merge-set-gate.js')).mergeSetPrOf(issueId);
   const { readOpenRepoPullRequests } = await import('./derived-issue-state.js');
   const branch = `feature/${issueId.toLowerCase()}`;
   const rows = (await readOpenRepoPullRequests(projectPath)) ?? [];
@@ -105,20 +107,23 @@ async function defaultPrOf(
  * skip) — onto
  * `manualMergeReason` (PAN-5965), the same leaf the merge-train board reads
  * for `BoardProject.manualMerge`, so the page copy and this routing cannot
- * disagree.
+ * disagree. PAN-6944: given `issueId`, a spanning issue answers like a
+ * polyrepo workspace (`requiresMergeSet`); a failed membership read throws.
  */
 export async function perPrTrainActiveForProject(
   projectPath: string,
   config: ProjectConfig | undefined,
   deps: MergePathOwnerDeps = {},
+  issueId?: string,
 ): Promise<boolean> {
   const env = deps.env ?? process.env;
   const workspaceType = config?.workspace?.type;
   // The kill switch and a polyrepo workspace answer without loading the forge module.
   const polyrepoAutoMerge = polyrepoAutoMergeOptedIn(config);
-  if (manualMergeReason({ env, workspaceType, forge: () => 'github', polyrepoAutoMerge }) !== null) return false;
+  const mergeSet = issueId !== undefined && workspaceType !== 'polyrepo' && requiresMergeSet(issueId, config ?? null);
+  if (manualMergeReason({ env, workspaceType, forge: () => 'github', polyrepoAutoMerge, mergeSet }) !== null) return false;
   const forgeOf = deps.forgeOf ?? (await defaultForgeOf());
-  return manualMergeReason({ env, workspaceType, forge: () => forgeOf(projectPath), polyrepoAutoMerge }) === null;
+  return manualMergeReason({ env, workspaceType, forge: () => forgeOf(projectPath), polyrepoAutoMerge, mergeSet }) === null;
 }
 
 /**
@@ -152,7 +157,7 @@ export async function mergePathOwner(
   if (latest?.status === 'pending' || latest?.status === 'merging') return 'per-pr';
 
   // Rules 5 & 6: the scheduler never runs for this project at all.
-  if (!(await perPrTrainActiveForProject(projectPath, config, deps))) return 'batch';
+  if (!(await perPrTrainActiveForProject(projectPath, config, deps, id))) return 'batch';
 
   // Rule 7: the operator cancelled the issue's auto-merge; only the operator re-arms it.
   if (latest?.status === 'cancelled') return 'batch';
