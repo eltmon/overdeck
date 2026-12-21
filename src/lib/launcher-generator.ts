@@ -10,6 +10,7 @@ import { shellQuoteModelId } from './model-validation.js';
 import { colorFgBgForTheme, getUiThemeSync } from './ui-theme.js';
 import { getOverdeckHome, packageRoot } from './paths.js';
 import { buildConversationShimLines, buildGitGuardLines, guardFirstPathLines, type GitGuardMode } from './launcher-git-guard.js';
+import type { GuardedRoot } from './launcher-git-guard-members.js';
 import { resolveCommitTrailerOptOut } from './projects/commit-trailers.js';
 import type { LauncherIdentity } from './launcher-identity.js';
 import { buildCodexCommand, type CodexNativeEndpointOption } from './launcher-codex-command.js';
@@ -148,6 +149,8 @@ export interface LauncherConfig extends CodexNativeEndpointOption {
   promptInline?: string;
   /** PAN-3920: `read-only` refuses every git write in `workingDir`. Required (PAN-6872); unused where no agent shims are installed. */
   gitGuardMode: GitGuardMode;
+  /** PAN-6944: a spanning issue's member worktrees (`issueGuardedRoots`); absent keeps the single-root guard. */
+  guardedRoots?: readonly GuardedRoot[];
 
   /**
    * PAN-1201: absolute path to the workspace's assembled context bundle
@@ -400,7 +403,7 @@ export function generateLauncherScript(config: LauncherConfig): string {
   if (config.spawnMode === 'conversation') {
     lines.push(...(config.ghShim ? buildConversationShimLines(config.ghShim.id, config.ghShim.denyGrantLabels, resolveCommitTrailerOptOut(), config.ghShim.cacheOwner) : []));
   } else if (config.overdeckEnv?.agentId) {
-    lines.push(...buildGitGuardLines(config.overdeckEnv.agentId, config.workingDir, config.gitGuardMode, config.role, resolveCommitTrailerOptOut()));
+    lines.push(...buildGitGuardLines(config.overdeckEnv.agentId, config.workingDir, config.gitGuardMode, config.role, resolveCommitTrailerOptOut(), config.guardedRoots));
   }
 
   // Extra env exports
