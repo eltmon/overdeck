@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6980",
   "created": "2026-12-21T14:33:00.216Z",
-  "updated": "2026-12-21T15:15:37.962Z",
+  "updated": "2026-12-21T15:15:45.988Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "skills-always-on.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T15:15:37.962Z"
+    },
+    "delete-gate-core": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6980",
+      "claimedAt": "2026-12-21T15:15:45.988Z"
     }
   }
 }
