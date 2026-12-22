@@ -18,6 +18,7 @@ import {
   invalidateKnowledgeViewerInstallationCache,
   type KnowledgeViewerStatus,
 } from '../services/knowledge-viewer.js';
+import { isCrossSiteBrowserRequest } from '../../../lib/browser-request-guard.js';
 import { jsonResponse } from '../http-helpers.js';
 import { publicIngressOfIncoming } from '../public-ingress.js';
 import { httpHandler } from './http-handler.js';
@@ -369,6 +370,12 @@ async function proxyKnowledgeViewerHttp(
     writeJsonError(response, 401, 'unauthorized');
     return;
   }
+  // PAN-6288: the browser attaches the cookie by itself, so only the viewer's own pages may use it.
+  // A request with ?access= proves the dashboard handed out the link; its first load is cross-site.
+  if (!access.grantCookie && sentByAnotherPage(request)) {
+    writeJsonError(response, 403, 'cross-site request refused');
+    return;
+  }
 
   const target = await routeHandlers.resolveTarget(projectKey);
   if (!target) {
@@ -459,6 +466,12 @@ function authorizeViewerRequest(
   if (constantTimeEqual(queryToken, expected)) return { ok: true, token: expected, grantCookie: true };
   if (constantTimeEqual(cookieToken, expected)) return { ok: true, token: expected, grantCookie: false };
   return { ok: false };
+}
+
+/** PAN-6288: true when a page other than this viewer sent the request, sibling workspace hosts included. */
+function sentByAnotherPage(request: http.IncomingMessage): boolean {
+  const host = request.headers.host ?? '';
+  return isCrossSiteBrowserRequest(request.headers, [`http://${host}`, `https://${host}`]);
 }
 
 function viewerOriginIsAllowed(request: http.IncomingMessage): boolean {

@@ -76,9 +76,10 @@ async function hostRequest(
   host: string,
   path: string,
   headers: Record<string, string> = {},
+  method = 'GET',
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
   return new Promise((resolve, reject) => {
-    const request = http.request({ host: '127.0.0.1', port, path, headers: { host, ...headers } }, (response) => {
+    const request = http.request({ host: '127.0.0.1', port, path, method, headers: { host, ...headers } }, (response) => {
       const chunks: Buffer[] = [];
       response.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
       response.on('end', () => resolve({
@@ -337,6 +338,91 @@ describe('origin-isolated knowledge viewer proxy', () => {
         port: 8789,
       });
       expect(result.headers['content-length']).toBe(String(Buffer.byteLength(result.body)));
+    } finally {
+      await Promise.all([close(proxy), close(upstream)]);
+    }
+  });
+
+  it('refuses a cookie-authorised request sent by another page, and accepts the viewer\'s own (PAN-6288)', async () => {
+    let upstreamCalls = 0;
+    const upstream = http.createServer((_request, response) => {
+      upstreamCalls += 1;
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ ok: true }));
+    });
+    const upstreamPort = await listen(upstream);
+    const handlers = createKnowledgeViewerRouteHandlers({
+      getStatus: async (projectKey) => runningStatus(projectKey, { url: `http://127.0.0.1:${upstreamPort}` }),
+    });
+    const proxy = http.createServer();
+    setupKnowledgeViewerProxy(proxy, handlers);
+    proxy.on('request', (_request, response) => {
+      response.writeHead(404);
+      response.end();
+    });
+    const proxyPort = await listen(proxy);
+
+    try {
+      const viewer = new URL(`http:${knowledgeViewerProxyUrl('alpha', `localhost:${proxyPort}`)}`);
+
+      // ?access= skips the cross-site check (FR-7), even when the request looks cross-site.
+      const firstLoad = await hostRequest(proxyPort, viewer.host, `/api/config${viewer.search}`, {
+        'sec-fetch-site': 'cross-site',
+      });
+      expect(firstLoad.status).toBe(200);
+      const cookie = firstLoad.headers['set-cookie']?.[0]?.split(';')[0] ?? '';
+      expect(cookie).toContain('overdeck_knowledge_viewer=');
+      upstreamCalls = 0;
+
+      const crossSiteNoOrigin = await hostRequest(proxyPort, viewer.host, '/api/config', {
+        cookie,
+        'sec-fetch-site': 'cross-site',
+      });
+      expect(crossSiteNoOrigin.status).toBe(403);
+
+      const sameSite = await hostRequest(proxyPort, viewer.host, '/api/config', {
+        cookie,
+        'sec-fetch-site': 'same-site',
+      });
+      expect(sameSite.status).toBe(403);
+
+      const evilOrigin = await hostRequest(proxyPort, viewer.host, '/api/config', {
+        cookie,
+        origin: 'https://evil.example',
+      }, 'POST');
+      expect(evilOrigin.status).toBe(403);
+
+      const dashboardOrigin = await hostRequest(proxyPort, viewer.host, '/api/config', {
+        cookie,
+        origin: 'https://overdeck.localhost',
+      }, 'POST');
+      expect(dashboardOrigin.status).toBe(403);
+
+      expect(upstreamCalls).toBe(0);
+
+      const ownOriginPost = await hostRequest(proxyPort, viewer.host, '/api/config', {
+        cookie,
+        origin: `http://${viewer.host}`,
+        'sec-fetch-site': 'same-origin',
+      }, 'POST');
+      expect(ownOriginPost.status).toBe(200);
+
+      const sameOriginGet = await hostRequest(proxyPort, viewer.host, '/api/config', {
+        cookie,
+        'sec-fetch-site': 'same-origin',
+      });
+      expect(sameOriginGet.status).toBe(200);
+
+      const noneGet = await hostRequest(proxyPort, viewer.host, '/api/config', {
+        cookie,
+        'sec-fetch-site': 'none',
+      });
+      expect(noneGet.status).toBe(200);
+
+      const neitherHeaderGet = await hostRequest(proxyPort, viewer.host, '/api/config', { cookie });
+      expect(neitherHeaderGet.status).toBe(200);
+
+      expect(upstreamCalls).toBe(4);
     } finally {
       await Promise.all([close(proxy), close(upstream)]);
     }
