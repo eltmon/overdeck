@@ -104,3 +104,50 @@ describe('/api/memory/inject reads one session id under either key (PAN-6287 WI-
     expect(status).toBe(202);
   });
 });
+
+describe("/api/memory/inject takes its identity from the token's subject (PAN-6287 WI-4)", () => {
+  const foreignIdentity = { projectId: 'proj2', workspaceId: 'feature-pan-2', issueId: 'PAN-2', runId: 'agent-pan-2', agentRole: 'work', agentHarness: 'claude-code' };
+
+  it("ignores a foreign body identity and injects under the token's own workspace", async () => {
+    const token = await agentToken('agent-pan-1');
+    const { status } = await inject(
+      { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      { prompt: 'hi', session_id: 's1', sessionId: 's1', identity: foreignIdentity },
+    );
+    expect(status).toBe(202);
+    expect(spies.inject).toHaveBeenCalledTimes(1);
+    expect(spies.inject.mock.calls[0]![0].identity).toMatchObject({ workspaceId: 'feature-pan-1' });
+  });
+
+  it("ignores a foreign agent_id claim (not the agentId auth field) and injects under the token's own workspace", async () => {
+    const token = await agentToken('agent-pan-1');
+    const { status } = await inject(
+      { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      { prompt: 'hi', session_id: 's1', sessionId: 's1', agent_id: 'agent-pan-2' },
+    );
+    expect(status).toBe(202);
+    expect(spies.inject).toHaveBeenCalledTimes(1);
+    expect(spies.inject.mock.calls[0]![0].identity).toMatchObject({ workspaceId: 'feature-pan-1' });
+  });
+
+  it('returns 202 with an empty context and never calls the injector when the token has no agent state', async () => {
+    const token = await agentToken('agent-pan-9'); // no state.json written for this agent
+    const { status, body } = await inject(
+      { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      { prompt: 'hi', session_id: 's9', sessionId: 's9', agentId: 'agent-pan-9' },
+    );
+    expect(status).toBe(202);
+    expect(body).toMatchObject({ ok: true, context: '' });
+    expect(spies.inject).not.toHaveBeenCalled();
+  });
+
+  it('keeps the internal token honouring a foreign body identity, as today', async () => {
+    const { status } = await inject(
+      { 'x-overdeck-internal-token': INTERNAL, 'content-type': 'application/json' },
+      { prompt: 'hi', session_id: 's1', sessionId: 's1', identity: foreignIdentity },
+    );
+    expect(status).toBe(202);
+    expect(spies.inject).toHaveBeenCalledTimes(1);
+    expect(spies.inject.mock.calls[0]![0].identity).toMatchObject({ workspaceId: 'feature-pan-2' });
+  });
+});

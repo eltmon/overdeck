@@ -23,7 +23,7 @@ import { getAgentRuntimeState, getAgentState, listRunningAgents, type AgentState
 import { sessionFilePath } from '../../../lib/runtimes/storage/claude-code.js';
 import { assertMemorySafeSegment } from '../../../lib/memory/paths.js';
 import { resolveRequestCredential } from './dashboard-auth.js';
-import { memoryIdentityFromAgentState } from './memory-hook-subject.js';
+import { memoryHookSubject, memoryIdentityFromAgentState, type MemoryHookSubject } from './memory-hook-subject.js';
 import { agentTokenIdentity, authorizeInternalOrSessionOwner, bodySessionId, bodyString, hasInternalOrAgentToken, type SelfAuthResult } from './self-or-internal.js';
 import { ReadModelService } from '../read-model.js';
 import { clearConversationFailureState, getConversationByClaudeSessionId, getConversationByTmuxSession, markConversationActive, updateConversationTitle, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
@@ -318,6 +318,8 @@ export interface HandleMemoryInjectBodyOptions {
   buildDocsInjectionContext?: typeof buildDocsInjectionContext;
   docsAbortSignal?: AbortSignal;
   now?: Date;
+  /** PAN-6287: an agent token's own memory identity. Overrides the body entirely when set. */
+  subject?: MemoryHookSubject;
 }
 
 export interface HandleMemoryInjectFastPathOptions extends HandleMemoryInjectBodyOptions {
@@ -343,8 +345,10 @@ export async function handleMemoryInjectBody(
     return { error: 'prompt and sessionId are required', status: 400 } as const;
   }
 
-  const identity = parseMemoryIdentity(body.identity, sessionId)
-    ?? await resolveMemoryIdentity(body, sessionId, options.resolveAgentIdBySessionId);
+  const identity = options.subject
+    ? options.subject.identity
+    : parseMemoryIdentity(body.identity, sessionId)
+      ?? await resolveMemoryIdentity(body, sessionId, options.resolveAgentIdBySessionId);
   if (!identity) {
     return { error: 'memory identity could not be resolved', status: 202 } as const;
   }
@@ -388,6 +392,7 @@ export async function handleMemoryInjectFastPathBody(
     buildDocsInjectionContext: options.buildDocsInjectionContext,
     docsAbortSignal: docsAbortController.signal,
     now: options.now,
+    subject: options.subject,
   });
   const result = await resolveWithTimeout(
     resultPromise,
@@ -460,6 +465,7 @@ const postMemoryInjectRoute = HttpRouter.add(
     if (!auth.ok) return auth.response;
     const result = yield* Effect.promise(() => handleMemoryInjectFastPathBody(body, {
       resolveAgentIdBySessionId,
+      subject: memoryHookSubject(request, body), // PAN-6287: an agent token's memory identity comes from the token, never the body
       docsConfig: loadConfigSync().config.docs,
     }));
     return jsonResponse(result, { status: 202 });
