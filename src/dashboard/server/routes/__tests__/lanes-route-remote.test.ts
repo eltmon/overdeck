@@ -21,7 +21,7 @@ const { createConversation } = await import('../../../../lib/overdeck/conversati
 const { readRemoteLane, remoteLanesRoot, writeRemoteLaneFacts } = await import('../../../../lib/lanes/remote-lanes.js');
 const { resolveTargetMachine } = await import('../../services/fleet-target.js');
 const { readJsonResponse } = await import('../machines-work.js');
-const { handleLaneStop, handleRemoteLaneReap } = await import('../lanes.js');
+const { handleLaneReap, handleLaneStop, handleRemoteLaneReap } = await import('../lanes.js');
 
 type LaneRouteDeps = import('../lanes.js').LaneRouteDeps;
 type MachineLink = import('../../../../lib/anywhere/link-store.js').MachineLink;
@@ -134,5 +134,53 @@ describe('stop and reap a remote lane (PAN-4638 WI-8)', () => {
 
   it('answers null for a name with no stand-in, so the local reap runs', async () => {
     expect(await handleRemoteLaneReap('no-such-lane', { park: false, keep: false }, AGENT, deps(vi.fn()))).toBeNull();
+  });
+});
+
+describe('PAN-6258: home reap resolves the lane name once', () => {
+  it('a local collision reaps the ref laneNameOfRef resolves to, never calling fetchPeer', async () => {
+    createConversation({ name: 'reap6258-root', tmuxSession: 'conv-reap6258-root', cwd: TEST_HOME, workspaceId: null });
+    createConversation({
+      name: '20261101-7001', tmuxSession: 'conv-20261101-7001', cwd: TEST_HOME, workspaceId: null,
+      parentName: 'reap6258-root', lane: { run: 'hotel', key: 'c1', role: 'builder' },
+    });
+    createConversation({
+      name: 'conv-20261101-7001', tmuxSession: 'conv-conv-20261101-7001', cwd: TEST_HOME, workspaceId: null,
+      parentName: 'reap6258-root', lane: { run: 'hotel', key: 'c2', role: 'builder' },
+    });
+    const fetchPeer = vi.fn();
+    const reapLocal = vi.fn(async () => REAPED);
+    const d = { ...deps(fetchPeer), reapLocal };
+
+    await handleLaneReap('conv-20261101-7001', { park: false, keep: false }, AGENT, d);
+    expect(reapLocal).toHaveBeenCalledWith('20261101-7001', { park: false, keep: false });
+
+    await handleLaneReap('conv-conv-20261101-7001', { park: false, keep: false }, AGENT, d);
+    expect(reapLocal).toHaveBeenCalledWith('conv-conv-20261101-7001', { park: false, keep: false });
+
+    expect(fetchPeer).not.toHaveBeenCalled();
+  });
+
+  it('a remote stand-in with a plain name forwards the unchanged wire form', async () => {
+    await standIn('reap-6258a');
+    const fetchPeer = vi.fn(async () => ({ status: 200, json: REAPED }));
+    const response = readJsonResponse(await handleLaneReap('conv-reap-6258a', { park: false, keep: false }, AGENT, deps(fetchPeer)));
+    expect(response).toEqual({ status: 200, body: REAPED });
+    expect(fetchPeer).toHaveBeenCalledWith('env-desk', '/api/machines/work/lanes/reap-6258a/reap', expect.objectContaining({ body: { park: false, keep: false } }));
+  });
+
+  it('a remote stand-in named with a conv- prefix is reached only through a ref that resolves to it twice', async () => {
+    await standIn('conv-reap-6258b');
+    const fetchPeer = vi.fn(async () => ({ status: 200, json: REAPED }));
+    const reapLocal = vi.fn(async () => REAPED);
+    const d = { ...deps(fetchPeer), reapLocal };
+
+    await handleLaneReap('conv-reap-6258b', { park: false, keep: false }, AGENT, d);
+    expect(fetchPeer).not.toHaveBeenCalled();
+    expect(reapLocal).toHaveBeenCalledWith('reap-6258b', { park: false, keep: false });
+    expect(existsSync(archivedFile('conv-reap-6258b'))).toBe(false);
+
+    await handleLaneReap('conv-conv-reap-6258b', { park: false, keep: false }, AGENT, d);
+    expect(fetchPeer).toHaveBeenCalledWith('env-desk', '/api/machines/work/lanes/conv-conv-reap-6258b/reap', expect.objectContaining({ body: { park: false, keep: false } }));
   });
 });
