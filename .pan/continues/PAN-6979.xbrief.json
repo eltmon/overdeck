@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6979",
   "created": "2026-12-21T17:51:29.093Z",
-  "updated": "2026-12-22T01:15:34.595Z",
+  "updated": "2026-12-22T01:15:38.649Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,26 @@
     "w4-ticket-workspace-page.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T01:15:34.594Z"
+    },
+    "w5-gather-dialog": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:38.649Z"
+    },
+    "w5-gather-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:38.649Z"
+    },
+    "w5-gather-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:38.649Z"
+    },
+    "w5-gather-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:38.649Z"
+    },
+    "w5-gather-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:15:38.649Z"
     }
   }
 }
