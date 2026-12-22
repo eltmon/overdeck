@@ -571,7 +571,7 @@ async function spawnRunWithoutConsentClaim(
         // Kimi Code's own readiness (readinessKind 'kimi-session-signal') is a
         // pane-scan, not a hook file — waitForPromptReady dispatches correctly.
         const timeout = getHarnessBehavior(resolvedHarness).readyTimeoutSeconds;
-        const ready = await waitForPromptReady(agentId, resolvedHarness, timeout);
+        const ready = await waitForPromptReady(agentId, resolvedHarness, timeout).catch(async (error: unknown) => { await closeBackendPane(launchedPane); await Effect.runPromise(stopAgent(agentId)).catch(() => {}); throw error; }); // PAN-7018: a host left up without its brief reads as a live agent
         if (ready) {
           await new Promise<void>((resolve) => setTimeout(resolve, 500));
           try {

@@ -944,6 +944,27 @@ describe('spawnAgent PTY supervisor wiring', () => {
     expect(createSessionMock).toHaveBeenCalledWith(agentId, workspace, expect.any(String), expect.anything());
   });
 
+  it('PAN-7018: stops a codex worker whose host never became ready, so no unbriefed agent stays up', async () => {
+    waitForPromptReadyMock.mockRejectedValueOnce(new Error('Timed out waiting for Codex app-server readiness'));
+    const { spawnRun } = await import('../agents.js');
+    const agentId = 'agent-pan-1405-worker-3';
+    mkdirSync(join(tmpHome, 'agents', agentId), { recursive: true });
+
+    await expect(spawnRun('PAN-1405', 'worker', {
+      workspace,
+      agentId,
+      model: 'gpt-5.5',
+      harness: 'codex',
+      prompt: 'Review the diff and report.',
+      gitGuardMode: 'read-only',
+      registerConversation: false,
+      startedBy: 'pan-worker',
+    })).rejects.toThrow('Timed out waiting for Codex app-server readiness');
+
+    expect(stopAgentMock).toHaveBeenCalledWith(agentId);
+    expect(deliverAgentMessageMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     { stated: 'default' as const, readOnly: false },
     { stated: undefined, readOnly: true },
