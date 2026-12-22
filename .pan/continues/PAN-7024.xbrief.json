@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7024",
   "created": "2026-12-22T04:51:17.774Z",
-  "updated": "2026-12-22T05:02:49.168Z",
+  "updated": "2026-12-22T05:02:53.056Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "hold-limit.ac5": {
       "status": "completed",
       "doneAt": "2026-12-22T05:02:49.167Z"
+    },
+    "config-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7024",
+      "claimedAt": "2026-12-22T05:02:53.056Z"
     }
   }
 }
