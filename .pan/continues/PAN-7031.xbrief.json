@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7031",
   "created": "2026-12-22T07:05:30.560Z",
-  "updated": "2026-12-22T07:12:02.203Z",
+  "updated": "2026-12-22T07:12:06.510Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "event-log-helper.ac3": {
       "status": "completed",
       "doneAt": "2026-12-22T07:12:02.203Z"
+    },
+    "one-frame-boxes-helper": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:12:06.509Z"
     }
   }
 }
