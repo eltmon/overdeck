@@ -4,17 +4,17 @@
     "created": "2026-12-22T01:45:06Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7020: Conversation: show what the agent is waiting on (running background tasks) after a turn ends",
-    "updated": "2026-12-22T01:53:49.120Z"
+    "updated": "2026-12-22T01:56:01.629Z"
   },
   "plan": {
     "id": "pan-7020",
     "title": "Conversation: show what the agent is waiting on (running background tasks) after a turn ends",
-    "status": "proposed",
+    "status": "running",
     "uid": "e7f64f19-0fa1-4fa7-a6e1-5ffcfe6d280f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-22T01:45:06Z",
-    "updated": "2026-12-22T01:53:49.120Z",
+    "updated": "2026-12-22T01:56:01.629Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7020",
@@ -601,5 +601,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
