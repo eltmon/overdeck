@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6255",
   "created": "2026-12-22T01:02:07.618Z",
-  "updated": "2026-12-22T01:07:46.797Z",
+  "updated": "2026-12-22T01:17:29.243Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,22 @@
       "doneAt": "2026-12-22T01:07:39.077Z"
     },
     "config-builder-legacy-strip-ws-auth": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6255",
-      "claimedAt": "2026-12-22T01:07:46.796Z"
+      "claimedAt": "2026-12-22T01:07:46.796Z",
+      "doneAt": "2026-12-22T01:17:29.243Z"
+    },
+    "config-builder-legacy-strip-ws-auth.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:17:29.243Z"
+    },
+    "config-builder-legacy-strip-ws-auth.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:17:29.243Z"
+    },
+    "config-builder-legacy-strip-ws-auth.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:17:29.243Z"
     }
   }
 }
