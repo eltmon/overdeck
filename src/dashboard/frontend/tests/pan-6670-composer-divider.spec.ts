@@ -108,11 +108,10 @@ test.describe('PAN-6670 composer resize divider', () => {
     const afterDrag = await editorHeight(page);
     expect(afterDrag).toBeGreaterThanOrEqual(before + 150 - 2);
     expect(afterDrag).toBeLessThanOrEqual(before + 150 + 2);
-    const valueNow = Number(await divider.getAttribute('aria-valuenow'));
-    expect(Math.abs(valueNow - afterDrag)).toBeLessThanOrEqual(1);
+    await expect.poll(async () => Math.abs(Number(await divider.getAttribute('aria-valuenow')) - afterDrag)).toBeLessThanOrEqual(1);
     const storedAfterDrag = Number(await stored(page));
     expect(Math.abs(storedAfterDrag - afterDrag)).toBeLessThanOrEqual(1);
-    expect(await distanceFromBottom(page)).toBeLessThanOrEqual(2);
+    await expect.poll(() => distanceFromBottom(page)).toBeLessThanOrEqual(2);
 
     await dragDivider(page, divider, -2000);
     const maxed = await editorHeight(page);
@@ -152,6 +151,8 @@ test.describe('PAN-6670 composer resize divider', () => {
 
     const divider = page.getByTestId('composer-resize-divider');
     await expect(divider).toBeVisible({ timeout: 30_000 });
+    // PAN-7014/PAN-7016: wait for the frame's own restored marker before the first measurement.
+    await expect(page.getByTestId('composer-resize-frame')).toHaveAttribute('data-composer-height-restored', '');
     const auto = await editorHeight(page);
 
     await divider.focus();

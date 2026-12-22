@@ -1,13 +1,15 @@
 /** Real relationship PATCH routes and persistence in an isolated built Node dashboard. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Request, type Route } from '@playwright/test';
 import { openDatabase, type SqliteDatabase } from '../../../lib/database/driver.js';
 import { OVERDECK_DB_FILENAME } from '../../../lib/overdeck/paths.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { nextResponse } from './fixtures/next-response.js';
 import { fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(240_000);
+const isListRead = (request: Request) => request.method() === 'GET' && new URL(request.url()).pathname === '/api/conversations';
 const sourceTitle = 'Design review for the conversation workspace';
 const childTitle = 'Continue the implementation';
 const row = (page: Page, name: string) => page.locator(`[data-conversation-name="${name}"]`);
@@ -152,7 +154,12 @@ test('successor actions preserve content, history, permissions, focus and persis
     const moveMenu = await openRowMenu(page, 'child', childTitle, 'kebab');
     const movedResponse = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/child'));
     await moveMenu.getByRole('menuitem', { name: 'Move to main list', exact: true }).click();
-    expect(await (await movedResponse).json()).toEqual({ success: true, changedNames: ['child'], count: 1 });
+    const moved = await movedResponse;
+    // The invalidation refetch can only start after the PATCH answer reaches the page; register
+    // it right after, before any other await, so it cannot miss the refetch it is meant to catch.
+    const refetched = nextResponse(page, isListRead);
+    expect(await moved.json()).toEqual({ success: true, changedNames: ['child'], count: 1 });
+    expect((await refetched).status()).toBe(200);
     await expect(row(page, 'child')).toBeFocused();
     expect(stored('child')).toEqual({ ...before, parent_conversation_id: null,
       original_parent_conversation_id: 'source', original_parent_label: sourceTitle });
@@ -160,14 +167,19 @@ test('successor actions preserve content, history, permissions, focus and persis
     expect(readFileSync(join(home, 'child.jsonl'), 'utf8')).toBe(transcriptBefore);
     await about(page);
     await expect(page.getByRole('link', { name: `Continued from ${sourceTitle}`, exact: true }).last()).toBeVisible();
+    const reloaded = nextResponse(page, isListRead);
     await page.reload();
+    expect((await reloaded).status()).toBe(200);
     await expect(row(page, 'child')).toBeVisible();
     expect((await patch(page, 'child', { operation: 'detach' })).body.count).toBe(0);
     // Direct bulk leaves the moved child's grandchild and the source's actual lane intact.
     const bulkMenu = await openRowMenu(page, 'source', sourceTitle, 'context');
     const bulkResponse = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/source'));
     await bulkMenu.getByRole('menuitem', { name: 'Detach all successors', exact: true }).click();
-    expect(await (await bulkResponse).json()).toEqual({ success: true, changedNames: ['failed', 'archived'], count: 2 });
+    const bulk = await bulkResponse;
+    const bulkRefetched = nextResponse(page, isListRead);
+    expect(await bulk.json()).toEqual({ success: true, changedNames: ['failed', 'archived'], count: 2 });
+    expect((await bulkRefetched).status()).toBe(200);
     await expect(row(page, 'source')).toBeFocused();
     expect(stored('grandchild').parent_conversation_id).toBe('child');
     expect(stored('lane').parent_conversation_id).toBe('source');
@@ -282,7 +294,10 @@ for (const { bulk, destination, nested = false } of [
       await row(page, target).click({ button: 'right' });
       const response = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith(`/${target}`));
       await page.getByRole('menuitem', { name: bulk ? 'Detach all successors' : 'Move to main list', exact: true }).click();
-      expect((await response).status()).toBe(200);
+      const answered = await response;
+      const refetched = nextResponse(page, isListRead);
+      expect(answered.status()).toBe(200);
+      expect((await refetched).status()).toBe(200);
       await expect.poll(() => scroller.evaluateAll(elements => Math.max(...elements.map(el => el.scrollTop)))).toBeGreaterThan(3000);
       await expect(row(page, target)).toBeFocused();
       await expect(row(page, target)).toBeInViewport();
@@ -308,7 +323,9 @@ for (const { bulk, destination, nested = false } of [
         await page.close();
         page = await context.newPage();
         await page.route('**/api/conversations', readConversations);
+        const loaded = nextResponse(page, isListRead);
         await page.goto(`${dashboard.baseUrl}/command-deck/__all-projects__`);
+        expect((await loaded).status()).toBe(200);
         await expect(row(page, 'child').getByLabel('Agent stalled in child')).toBeVisible();
         await expect(row(page, 'child').getByTitle(/summary fork.*handoff-request-failed/)).toBeVisible();
         await page.getByTestId('left-column').evaluate(el => { el.style.width = '240px'; el.style.minWidth = '240px'; });

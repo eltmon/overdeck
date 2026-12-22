@@ -173,7 +173,7 @@ title here.
 | S-7 | high | Coverage of the linked-machine agent fence | Fixed, [#6252](https://github.com/eltmon/overdeck/pull/6252) (merged, deployed in 0.94.2) |
 | S-8 | high | Credential stores hidden from isolated agents | Fixed, [#6249](https://github.com/eltmon/overdeck/pull/6249) (merged, deployed in 0.94.2) |
 | S-9 | medium | A local service holds a shared model credential (CLIProxy) | Fixed: per-install client key, [#6255](https://github.com/eltmon/overdeck/issues/6255) |
-| S-10 | medium | A harness's local agent server has no authentication (OpenCode) | Reproduced; [#6256](https://github.com/eltmon/overdeck/issues/6256) |
+| S-10 | medium | A harness's local agent server had no authentication (OpenCode). Fixed: each OpenCode agent's server gets its own random password at launch, kept where isolated agents cannot read it, and refuses requests without it. An agent that was already running gets one when it restarts. | Fixed, [#7032](https://github.com/eltmon/overdeck/pull/7032) ([#6256](https://github.com/eltmon/overdeck/issues/6256)) |
 | S-11 | medium | Further path-handling hardening in admin handlers | Partly in [#6250](https://github.com/eltmon/overdeck/pull/6250); audit of the rest open |
 | S-12 | low | A lane name can shadow another lane on stop | [#6258](https://github.com/eltmon/overdeck/issues/6258) |
 | S-13 | medium | File checks in two more browser routes (file-chooser staging, drop) | [#6257](https://github.com/eltmon/overdeck/issues/6257) |

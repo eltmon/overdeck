@@ -3832,7 +3832,9 @@ root renders so App's first tab is already `usage`.
   (answer built in `services/usage-spend.ts`); the 7d and 30d totals equal the
   summary route's week and month. `machines` naming linked machines merges
   their answers (`services/usage-fleet.ts`, 5 s per peer, `coverage` per
-  machine; a 404 is `unsupported`). `GET /api/usage/window-issues
+  machine; a 404 is `unsupported`), and needs an `admin` credential (PAN-6288,
+  checked in the handler): the route's own scope, `read:costs`, covers this
+  machine only. `GET /api/usage/window-issues
   ?accountKeys=&since=&limit=` ranks the issues plan accounts served since a
   window began (Limits cards' "Used by").
 - **Read-time pricing** (`src/lib/costs/read-pricing.ts`, `effectiveCost`):
