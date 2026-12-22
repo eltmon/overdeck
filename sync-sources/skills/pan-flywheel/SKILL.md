@@ -4,8 +4,8 @@ description: >-
   pan flywheel start — run the Fix-All Flywheel as a loop skill: tick the
   order books and backlog sequence in `.pan/`, pick the next issue, launch
   work with `pan start`, watch its PR and checks to landing, run `pan
-  reload` after an overdeck merge lands with green CI, and park whatever it
-  cannot decide.
+  reload --green` after an overdeck merge, and park whatever it cannot
+  decide.
 triggers:
   - pan flywheel
   - flywheel
@@ -151,7 +151,7 @@ exception: the active book's startable items start alongside draining (Phase 2).
 | Review never reports | review requested, no verdict, no reviewer activity | `pan review restart <id>` |
 | Checks red | the PR's checks fail | if `main` is green, the PR broke it: tell the agent |
 | Merged, not closed out | PR merged, issue still open, issue NOT labeled `epic` | With `close_out.auto` on (the default), the Deacon closes a GitHub issue out on its own `close_out.auto_delay_minutes` after its deploy once every DoD row passes (after its merge for a project the dashboard does not serve, so that project may not be deployed yet); act only on one it left open (an activity entry names the missed row) or on a non-GitHub issue. Then `pan close <id>`; a close-out refused on the deploy row needs `pan reload` first. Never `pan close` an `epic` issue because a PR merged: an epic lands in slices, a merged PR is one slice, and the close-out gate refuses it until the operator accepts `--accept-merged`. Close-out archives the issue's Claude Code handoff conversations (the successors you created with `pan handoff`) once their turns ended (other harnesses are kept), and removes their clean, pushed worktrees. Archive one by hand with `pan conversations archive <name>`, for example a successor whose issue was closed out earlier; for a GitHub issue already labelled `closed-out`, re-running `pan close <id> --force` also cleans it |
-| Merged, not deployed (Overdeck) | the deployed build lacks the merge | `pan reload` once CI passed on the merge commit (deploy rule); it waits for the operator's restart approval, so say so in `needs-you` |
+| Merged, not deployed (Overdeck) | the deployed build lacks the merge | `pan reload --green` (deploy rule); it waits for the operator's restart approval, so say so in `needs-you` |
 
 For every stall: form the root-cause hypothesis first (Doctrine), act once,
 and if the cause is in Overdeck itself, file it with the `substrate-improvement`
@@ -304,16 +304,23 @@ nudges this case; give it a chance before you do.
 
 Once a PR onto Overdeck's own `main` merges, apply the deploy rule, then run:
 
-> Deploy with `pan reload` only when CI passed on the merge commit: run
+> Deploy with `pan reload --green`. It builds the newest commit on `main` whose
+> CI passed, so never wait for the tip: a red, running or cancelled tip does not
+> hold back an older green commit. When no green commit is newer than the running
+> build, it changes nothing, says so and exits 0: run it again on a later tick.
+> Exit 1 means nothing was deployed, and the message says why: run it again on a
+> later tick, and list it in `needs-you` if the same message comes back. Never use
+> plain `pan reload` instead: it builds the tip whatever its CI state.
+> To wait until one merge can be deployed, run
 > `pan ci wait main --commit <merge sha> --timeout 30m` (or call `wait_ci`). Exit 0
-> means CI passed on that commit. Exit 1 means it failed: do not deploy. Exit 5
-> means a newer commit superseded it: wait on the newer head the command prints.
-> Exit 2 means CI is still running: wait again on a later tick. Exit 3 means the
-> dashboard could not be asked, so the result is unknown: do not deploy on it.
-> A bookkeeping commit runs no CI (PAN-4618), so pass the merge commit, not HEAD.
+> means CI passed on that commit. Exit 1 means it failed. Exit 5 means a newer
+> commit superseded it: wait on the newer head the command prints. Exit 2 means CI
+> is still running: wait again on a later tick. Exit 3 means the dashboard could
+> not be asked, so the result is unknown. A bookkeeping commit runs no CI
+> (PAN-4618), so pass the merge commit, not HEAD.
 
 ```bash
-pan reload
+pan reload --green
 ```
 
 `pan reload` exits 0 when a reload of the same or a newer commit is already waiting, and

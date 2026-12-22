@@ -13,7 +13,7 @@
  * run at all (PAN-4618). A `check_suite` payload names no workflow, so a suite
  * counts as CI only once a runs read has tied its id to the CI workflow file.
  */
-import { isCiWorkflow } from '../../../../lib/ci/checks-rule.js';
+import { isCiWorkflow, workflowRunsState } from '../../../../lib/ci/checks-rule.js';
 import { emitRepoChange } from './changes.js';
 
 /** Commits kept per branch, counted apart for commits with and without a CI suite: most `main` commits are bookkeeping. */
@@ -224,6 +224,25 @@ export function ciVerdictOf(record: BranchRecord | undefined): CiVerdict | null 
     if (decisive) return { sha: commit.sha, conclusion: decisive.conclusion!, url: decisive.htmlUrl, at: decisive.updatedAt };
   }
   return null;
+}
+
+/**
+ * PAN-7036: the commits whose CI passed, newest first, by the rule the CI waits
+ * use. A run whose jobs were all skipped verified nothing, so one suite must
+ * have concluded `success`.
+ */
+export function greenCommitsOf(record: BranchRecord | undefined): string[] {
+  if (record?.hasCiWorkflow !== true) return [];
+  return [...record.commits.values()]
+    .sort((a, b) => b.firstSeenAt - a.firstSeenAt)
+    .filter((commit) => {
+      const suites = ciSuitesOf(record, commit);
+      return suites.some((suite) => suite.conclusion === 'success')
+        && workflowRunsState(suites.map((suite) => ({
+          id: Number(suite.id), workflow: suite.workflowPath ?? `suite:${suite.id}`, status: suite.status, conclusion: suite.conclusion,
+        }))) === 'green';
+    })
+    .map((commit) => commit.sha);
 }
 
 /** Tests only. */

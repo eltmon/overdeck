@@ -13,7 +13,7 @@ const prView = (snapshot: Partial<PrStateView['snapshot']> = {}): PrStateView =>
 });
 const ciView = (overrides: Partial<CiStateView> = {}): CiStateView => ({
   repository: 'eltmon/overdeck', branch: 'main', headSha: A, sha: A, suites: [{ id: '1', workflowPath: '.github/workflows/ci.yml', name: 'CI', status: 'in_progress', conclusion: null, isCi: true }],
-  hasCiWorkflow: true, verdict: null, firstSeenAt: '2026-12-19T16:00:00.000Z', headFirstSeenAt: '2026-12-19T16:00:00.000Z', confirmed: true,
+  hasCiWorkflow: true, verdict: null, greenCommits: [], firstSeenAt: '2026-12-19T16:00:00.000Z', headFirstSeenAt: '2026-12-19T16:00:00.000Z', confirmed: true,
   version: 1, observedAt: '2026-12-19T17:00:00.000Z', ...overrides,
 });
 
