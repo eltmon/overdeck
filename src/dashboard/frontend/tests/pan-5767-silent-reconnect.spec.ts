@@ -86,6 +86,31 @@ class FakeRpcServer {
   private readonly closed = new Set<number>();
   private readonly timers: ReturnType<typeof setInterval>[] = [];
   private sentFirstConversation = false;
+  private readonly waiters: Array<{ ready: () => boolean; resolve: () => void }> = [];
+
+  /** Resolves once `ready()` holds; checked after each accept and each logged request (PAN-7016). */
+  private until(ready: () => boolean): Promise<void> {
+    if (ready()) return Promise.resolve();
+    return new Promise((resolve) => this.waiters.push({ ready, resolve }));
+  }
+
+  private wake(): void {
+    for (const waiter of [...this.waiters]) {
+      if (!waiter.ready()) continue;
+      this.waiters.splice(this.waiters.indexOf(waiter), 1);
+      waiter.resolve();
+    }
+  }
+
+  /** Connection `n` has been accepted. Only the test timeout bounds the wait. */
+  connected(n: number): Promise<void> {
+    return this.until(() => this.conn >= n);
+  }
+
+  /** At least `count` requests with `tag` arrived on connection `conn`. */
+  untilSent(conn: number, tag: string, count: number): Promise<void> {
+    return this.until(() => this.sent(conn, tag).length >= count);
+  }
 
   async install(page: Page): Promise<void> {
     await page.routeWebSocket(/\/ws\/rpc/, (ws) => this.accept(ws));
@@ -122,6 +147,7 @@ class FakeRpcServer {
     const conn = ++this.conn;
     this.sockets.set(conn, ws);
     this.openedAt.set(conn, Date.now());
+    this.wake();
     ws.onClose(() => {
       this.closed.add(conn);
     });
@@ -154,6 +180,7 @@ class FakeRpcServer {
     const id = String(frame['id']);
     const tag = String(frame['tag']);
     this.requests.push({ conn, id, tag, payload: frame['payload'], at: Date.now() });
+    this.wake();
     switch (tag) {
       case WS_METHODS.getSnapshot:
         this.send(conn, {
@@ -255,7 +282,7 @@ async function openConversation(page: Page): Promise<void> {
 async function dropConnectionOne(): Promise<number> {
   server.drop(1);
   // The pinger times connection 1 out within 5-10 s; the reconnect follows ~0.5 s later.
-  await expect.poll(() => server.conn, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+  await server.connected(2);
   return server.openedAt.get(2)!;
 }
 
@@ -310,9 +337,12 @@ test('resubscribes exactly once after a server-side close', async ({ browser }) 
     expect(liveOnOne).toBeGreaterThanOrEqual(1);
 
     server.close(1, 1001, 'going away');
-    await expect.poll(() => server.conn, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+    await server.connected(2);
+    // Sent at all: wait on the fake server's own log, bounded only by the test.
+    await server.untilSent(2, WS_METHODS.subscribeConversationMessages, liveOnOne);
+    await server.untilSent(2, WS_METHODS.subscribeDomainEvents, 1);
+    // Sent only once: a negative window, then the exact counts.
     await page.waitForTimeout(6_000);
-
     expect(server.sent(2, WS_METHODS.subscribeConversationMessages)).toHaveLength(liveOnOne);
     expect(server.sent(2, WS_METHODS.subscribeDomainEvents)).toHaveLength(1);
   } finally {

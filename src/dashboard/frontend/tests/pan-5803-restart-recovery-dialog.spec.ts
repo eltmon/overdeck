@@ -31,6 +31,7 @@ import { promisify } from 'node:util';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import type { BackendRestartRecoverySnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { nextResponse } from './fixtures/next-response.js';
 
 test.setTimeout(120_000);
 
@@ -302,6 +303,11 @@ test.describe('PAN-5803 unclean restart, end to end', () => {
     await expect(dialog).toBeHidden();
     await page.getByRole('button', { name: 'Open', exact: true }).click();
     await expect(dialog).toBeVisible();
+    const doneRead = nextResponse(
+      page,
+      (request) => request.method() === 'GET' && new URL(request.url()).pathname === '/api/backend-restart-recovery',
+      async (response) => ((await response.json().catch(() => null)) as { run?: { state?: string } } | null)?.run?.state === 'done',
+    );
     await dialog.getByRole('button', { name: /Resume 1 selected/ }).click();
 
     await expect.poll(async () => {
@@ -309,6 +315,8 @@ test.describe('PAN-5803 unclean restart, end to end', () => {
       if (run?.state === 'done') return run.results.map((result) => `${result.name}:${result.outcome}:${result.reason ?? ''}`);
       return [run ? `not done: state=${run.state} waitingForPressure=${run.waitingForPressure} current=${run.current ?? 'none'}` : 'not done: no run'];
     }, { timeout: 90_000, intervals: [1_000] }).toEqual([`${CONV}:resumed:`]);
-    await expect(dialog.getByText('Resumed', { exact: true })).toBeVisible({ timeout: 15_000 });
+    // The dialog shows the result from its first read that carries the finished run.
+    await doneRead;
+    await expect(dialog.getByText('Resumed', { exact: true })).toBeVisible();
   });
 });

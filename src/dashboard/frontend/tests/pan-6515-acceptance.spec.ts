@@ -155,6 +155,8 @@ test.describe('PAN-6515 acceptance results in Work', () => {
     await page.goto(`${dashboard.baseUrl}${DEEP_LINK}`);
     const panel = page.getByTestId('issue-changes-acceptance');
     await expect(panel).toBeVisible({ timeout: 30_000 });
+    // PAN-7016: the toggle renders only once the acceptance read resolves; the panel itself can mount earlier.
+    await expect(panel.getByTestId('acceptance-toggle')).toBeVisible();
     await expect(panel.getByTestId('acceptance-criterion')).toHaveCount(3);
     await expect(panel.getByTestId('acceptance-criterion').nth(2)).toContainText('Results are for 1a2b3c4d; the current head is 9f8e7d6c');
     await closeContextQuietly(context);
@@ -168,6 +170,8 @@ test.describe('PAN-6515 acceptance results in Work', () => {
     await page.goto(`${dashboard.baseUrl}${DEEP_LINK}`);
     const panel = page.getByTestId('issue-changes-acceptance');
     await expect(panel).toBeVisible({ timeout: 30_000 });
+    // PAN-7016: the toggle renders only once the acceptance read resolves; the panel itself can mount earlier.
+    await expect(panel.getByTestId('acceptance-toggle')).toBeVisible();
     const searchBefore = await page.evaluate(() => window.location.search);
 
     // Start from the Acceptance view tab, then move by Tab alone.
@@ -203,6 +207,8 @@ test.describe('PAN-6515 acceptance results in Work', () => {
         await page.goto(`${dashboard.baseUrl}${DEEP_LINK}`);
         const panel = page.getByTestId('issue-changes-acceptance');
         await expect(panel).toBeVisible({ timeout: 30_000 });
+        // PAN-7016: the toggle renders only once the acceptance read resolves; the panel itself can mount earlier.
+        await expect(panel.getByTestId('acceptance-toggle')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(theme === 'dark');
         await expect(panel.getByTestId('acceptance-status')).toHaveText(['passed', 'failed', 'stale']);
         const fits = await panel.evaluate((el) => el.scrollWidth <= el.clientWidth);
