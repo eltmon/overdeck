@@ -209,9 +209,9 @@ project settings, whichever directory of the workspace it starts in:
 
 | In the repository | In an isolated agent |
 | --- | --- |
-| `CLAUDE.md` and `.claude/CLAUDE.md`, from the repository's top directory down to the agent's | Loaded: Overdeck passes their text along. `@path` imports are not expanded, and a file that links outside the repository or is larger than 256 KiB is skipped. |
+| `CLAUDE.md` and `.claude/CLAUDE.md`, from the repository's top directory down to the agent's | Loaded: Overdeck passes their text along. `@path` imports are not expanded, and a file that links outside the repository or is larger than 256 KiB is skipped. In a workspace of several repositories, that is the workspace folder's own file; the agent reads a member repository's `CLAUDE.md` itself. |
 | `.claude/settings.json`, `.claude/settings.local.json` (hooks, permissions, environment, plugins) | Not loaded |
-| `.mcp.json` | Not loaded. Give a project's agents MCP servers in Overdeck's own project settings instead. |
+| `.mcp.json` | Not loaded. Use [`mcp_servers`](/configuration/mcp#project-mcp-servers) in `projects.yaml` instead. |
 | `.claude/skills/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/` | Not loaded. Put rules every agent needs in `CLAUDE.md`, and skills in `~/.claude/skills`. |
 
 Overdeck's hooks, permission rules, skills and MCP server load as before. Agents that are not isolated, and your own
