@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7036",
   "created": "2026-12-22T05:15:51.974Z",
-  "updated": "2026-12-22T06:08:08.216Z",
+  "updated": "2026-12-22T06:08:15.150Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "reload-green.ac7": {
       "status": "completed",
       "doneAt": "2026-12-22T06:08:08.215Z"
+    },
+    "deploy-rule-prompts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7036",
+      "claimedAt": "2026-12-22T06:08:15.150Z"
     }
   }
 }
