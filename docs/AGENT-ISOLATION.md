@@ -77,6 +77,27 @@ per request — a stdio server serves one caller for its whole life.
   ids are listed one by one. The list names known credential stores; a credential
   anywhere else stays readable. `~/.git-credentials` is left out because a git `store` helper reads it to push
   (`push-credential.ts`).
+- **Transcripts and the env file (PAN-7023).** Two kinds of read are held by two controls. A Bash command, and so the
+  `pan` CLI in it, is held by the sandbox's `denyRead`. The Read tool and `@file` mentions run in the harness process
+  and are held by the `Read(…)` rules. What Claude Code reads for itself at start, resume and compaction (transcripts,
+  the `MEMORY.md` index) is held by neither, and hooks run outside the sandbox, so none of them changes.
+  - *Policy.* `denyRead` holds `~/.claude/projects` always (created by the launcher when missing), and
+    `HOME_TRANSCRIPT_ENTRIES` (`src/lib/runtimes/storage/home-transcripts.ts`; add a new harness's store there) and
+    `.overdeck.env*` when present. `allowRead` holds the agent's own project directory, named after the launch
+    directory and its real path: Claude Code saves tool output over its size limit there and tells the agent to read
+    it. Subagent transcripts lie inside it, and an agent launched in an item worktree has that worktree's directory.
+  - *Read rules.* A deny rule has no exception in Claude Code (P42), and a rule on `~/.claude/projects` would hide
+    the agent's own output. So `transcriptReadRules` renders the complement: for each prefix of the own name, the
+    names that end there or go on with another character. About two rules per character, and they cover directories
+    created later. Only this root gets an exception; every other `denyRead` entry keeps its plain rules, so
+    `allowRead` never opens anything to the file tools.
+  - *The env file.* The sandbox shows a denied file as an unreadable device that exists, so code that checks
+    `existsSync` and then reads throws. Use `readOverdeckEnvText()` (`src/lib/env-loader.ts`), which answers null.
+    `overdeckEnvSettings()` passes the settings `pan` needs into `bash-env.sh` by name, each only when it is not set
+    already. **Never add a key or a token to that list.** The launcher unsets `OVERDECK_EVENTS_TOKEN`.
+  - *The events token.* The gate and the events route ask who the caller is before they accept
+    `OVERDECK_EVENTS_TOKEN`: `isFromIsolatedPeer` is true for a connection an isolated process tree owns (to loopback or
+    to any of this machine's own addresses) and for every connection on the agent socket.
 - **Private caches.** `agentCacheEnv` (`agent-isolation/cache-env.ts`) points package managers at
   `<home>/agent-caches/<kind>/<id>/` for a Claude Code launch, through `bash-env.sh` in the isolation dir, which the
   launcher names in `CLAUDE_ENV_FILE`: sandboxed Bash sources it, hooks and MCP servers never see it.
@@ -668,9 +689,17 @@ can write. Both paths are fixed at launch, and an unsandboxed shim always succee
 | P37 | `denyWrite` or `Edit(…)` with `**/.claude`, then a write from Bash | not enforced on Linux; a literal existing path is, and its parent cannot be renamed. A literal path whose parent is missing makes that parent appear while a command runs |
 | P38 | `Edit(//root/**/.claude/**)` and the Write tool | refused, also for a path that does not exist yet |
 | P39 | `--setting-sources user` | no project or local settings, hooks, status line, `apiKeyHelper`, plugins, `.mcp.json`, skills, agents, rules or `CLAUDE.md`; user settings, `--settings`, `--mcp-config` and `--append-system-prompt-file` still apply, on `--resume` too. `CLAUDE.md` read natively follows a link out of the repository |
+| P40 | `denyRead` on `~/.claude/projects` with `allowRead` on one directory in it | Bash lists and reads only that directory, and cannot write to it; it may be created after the settings are written |
+| P41 | `denyRead` on a file | the file still exists as a device, and reading it is `EACCES` |
+| P42 | an exception to a `Read(//dir/**)` deny | none works: `!` rules on an absolute path (three spellings) reopen nothing, and `[!x]` and `[^x]` do not negate. Positive classes (`[a-m]*`) work, without regard to case |
+| P43 | a Read deny on the agent's own project directory | the Read tool cannot open the saved output of a large command |
+| P44 | the complement rules, also with 3,000 sibling directories | the own directory opens; siblings, longer and shorter names and workspace links to them are refused; no measurable delay |
+| P45 | auto memory in a linked worktree with the primary checkout's directory denied | the `MEMORY.md` index still loads; its files are refused |
+| P46 | the launcher Overdeck generates, in a scratch home | start, `--resume`, `/compact` and a turn after it finish; hooks read the transcript and the env file; the read-only `pan` verbs run without an env-file error; a real model reads its saved output |
 
 P25–P33 ran on Claude Code 2.1.336 with a scratch `socat` on `PATH`. P36–P39 ran on 2.1.354 (2026-12-22) in a scratch
-project against a local stand-in for the model API, P39 through the launcher Overdeck generates.
+project against a local stand-in for the model API, P39 through the launcher Overdeck generates. P40–P46 ran on 2.1.355
+(2026-12-22) the same way, P46 also against the real API.
 
 Hooks, stdio MCP servers and the status line run outside the sandbox. Without bubblewrap or socat Claude Code runs
 unsandboxed unless `sandbox.failIfUnavailable` is set.
@@ -741,7 +770,7 @@ role is not `conversation`, whatever the isolation switch says. That variable dr
 
 ## Residual risks
 
-R-1 … R-14 are listed on the user page (follow-ups: R-1 and R-13 epic #6004, R-7 #5996, R-10 #5997, R-11
+R-1 … R-17 are listed on the user page (follow-ups: R-1 and R-13 epic #6004, R-7 #5996, R-10 #5997, R-11
 #5998, R-13 #6002). Each needs its own issue; none is closed by this design. The page also
 lists three gaps the plan critique left open: the external handoff author is not isolated (the forwarded handoff
 itself is pinned to `--role=work` and the caller's issue), root registration fails open when the launcher cannot

@@ -150,6 +150,16 @@ writable paths.
   `~/.local/share/com.vercel.cli`. Inside the sandbox npm therefore reads no `~/.npmrc` (a private registry
   token there is out of reach), and commit signing with gpg does not work. The Read tool follows a symlink to
   its target, so a link in the workspace does not get past these rules.
+- **Hidden settings file.** `~/.overdeck.env` and any copy beside it (`~/.overdeck.env*`), because it holds provider
+  keys and tracker tokens. The `pan` CLI inside the sandbox gets four settings from it by name and nothing else:
+  `GITHUB_REPOS`, `SHADOW_MODE`, `OVERDECK_DASHBOARD_URL` and `DASHBOARD_URL`. Hooks and forwarded commands run
+  outside the sandbox and still read the file.
+- **Hidden conversations.** Every directory in `~/.claude/projects` except the agent's own, `~/.claude/history.jsonl`
+  and `~/.claude/paste-cache`, and the session stores of Codex, Pi, Oh My Pi, Kimi, Grok, OpenCode, Gemini and
+  Antigravity in your home directory. Also Overdeck's conversation search index, `archived-transcripts/` and
+  `antigravity/` under `~/.overdeck`. The agent can read its own directory, where Claude Code saves long tool
+  output, but not write to it. Starting, resuming and compacting a session work as before. Claude Code still loads
+  the project's `MEMORY.md` index, but the agent cannot open the memory files it points to.
 - **Hidden browser profiles.** A browser profile is a credential store (cookies and saved logins), so every
   known profile location is hidden: Chrome, Chromium, Firefox, Brave, Edge, Vivaldi, Opera, Thorium, LibreWolf and Zen under
   `~/.config` and your home directory, the Firefox, Chromium and Brave snaps under `~/snap`, the flatpak
@@ -434,6 +444,25 @@ Agent isolation does not cover these. Each needs its own fix.
   the agent starts, so a command can still create `.claude/` or `.mcp.json` in a directory that had none. No isolated
   agent loads them. A Claude Code session that is not isolated does when it starts in that directory, so review such
   files in an agent's branch before you start one there.
+- **R-15. Conversation text in other places.** An agent can still read:
+  - the transcripts of sessions that ran in its own working directory, yours included, because Claude Code keeps
+    them in one directory;
+  - what agents on other harnesses keep under `~/.overdeck/agents/<id>/` (R-9), and Overdeck's own `memory/` and
+    `conversation-attachments/` folders;
+  - Claude Code's `file-history/`, `plans/` and `tasks/` folders in `~/.claude`, and temporary files in `/tmp` and
+    `~/.overdeck/tmp`.
+
+  A store that did not exist when the agent started is hidden from its next launch. The Read tool compares names
+  without regard to case, so it can open a project directory whose name differs from the agent's own only by case;
+  Bash cannot.
+- **R-16. Keys in the agent's environment.** Hiding `~/.overdeck.env` does not remove variables the agent's terminal
+  already has. When Overdeck starts the terminal server itself, instead of a system service, that server inherits the
+  provider keys and tracker tokens Overdeck loaded, and so does every pane in it. `OVERDECK_EVENTS_TOKEN` and
+  `OVERDECK_INTERNAL_TOKEN` are always removed.
+- **R-17. The shared events token.** The dashboard refuses `/events/stream` to a request it knows comes from an
+  isolated agent, even with `OVERDECK_EVENTS_TOKEN`. It cannot tell on macOS (R-6), for a request that Traefik or
+  another local process passes on (R-11), or when the agent's process was never registered or has left its process
+  tree. The agent would first need the token, which it can no longer read from the file.
 
 The workspace `.env` (`workspace.env.load`) is never exported by an isolated launcher, because the agent can write
 it: an isolated Claude Code agent gets its values in sandboxed Bash only, and its tools see them there. Host quality

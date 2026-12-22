@@ -1636,7 +1636,8 @@ reach any route at all:
    satisfy the route-scope table (see "Scopes"), else **403**
    `insufficient_scope`. This rule never falls back to peer trust. `GET
    /events/stream` also accepts its own `OVERDECK_EVENTS_TOKEN` bearer when that
-   variable is set, so remote SSE consumers keep working.
+   variable is set, so remote SSE consumers keep working, except from an isolated
+   agent (PAN-7023).
 4. The request is a trusted local caller (`isTrustedLocalCaller`, the same rule
    as the mint): pass. A literal-loopback peer whose last `X-Forwarded-For`
    entry is not a loopback address counts as remote, whatever the toggle says
