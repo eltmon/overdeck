@@ -186,6 +186,16 @@ describe('lane status and reap doors (PAN-4638 WI-3)', () => {
     expect(d.invalidateViews).toHaveBeenCalledTimes(1);
     expect(readJsonResponse(await handleWorkLaneReap(machineOf('env-laptop'), '20261101-0001', { keep: 'yes' }, d)).status).toBe(400);
   });
+
+  it('PAN-6258: owning conv-<x> never authorizes a reap of <x>', async () => {
+    const owns: Record<string, string> = { 'conv-20261101-0001': 'env-laptop', '20261101-0001': 'env-desk' };
+    const d = deps({ laneRow: (name) => laneRow(name), startedBy: (name) => owns[name] ?? null });
+    expect(readJsonResponse(await handleWorkLaneReap(machineOf('env-laptop'), 'conv-20261101-0001', {}, d))).toMatchObject({ status: 404, body: { code: 'unknown-lane' } });
+    expect(d.reap).not.toHaveBeenCalled();
+    const response = readJsonResponse(await handleWorkLaneReap(machineOf('env-desk'), 'conv-20261101-0001', {}, d));
+    expect(response.status).toBe(200);
+    expect(d.reap).toHaveBeenCalledWith('conv-20261101-0001', { park: false, keep: false });
+  });
 });
 
 describe('POST /api/machines/work/lanes and Antigravity sign-in (PAN-6434 R3)', () => {
