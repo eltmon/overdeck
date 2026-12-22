@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6288",
   "created": "2026-12-22T03:08:11.125Z",
-  "updated": "2026-12-22T04:02:02.547Z",
+  "updated": "2026-12-22T04:02:10.805Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "provider-env-conflicts-post.ac5": {
       "status": "completed",
       "doneAt": "2026-12-22T04:02:02.547Z"
+    },
+    "isolation-guard-normalise": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6288",
+      "claimedAt": "2026-12-22T04:02:10.805Z"
     }
   }
 }
