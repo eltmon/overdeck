@@ -217,7 +217,12 @@ merge before it stamps any success commit status (PAN-5771; see
   `bash scripts/lint-effect-diagnostics.sh` run directly, still takes its own
   admission through `scripts/tsc-admitted.mjs`. A hand-typed `npx tsc …` or
   `node_modules/.bin/tsc …` is not admitted; run
-  `node scripts/tsc-admitted.mjs <tsc args…>` instead.
+  `node scripts/tsc-admitted.mjs <tsc args…>` instead. A local
+  `npx playwright test …` run against `src/dashboard/frontend/playwright.config.ts`
+  joins the same queue through `tests/playwright-gate-admission.ts`, with the
+  same three bypass variables; `--ui`, `--ui-host`, `--ui-port`, `--debug`,
+  `PWDEBUG` and the editor extension's `test-server` sessions skip the queue,
+  because a person paces them (PAN-7024).
 - **Gates yield CPU.** Local host gates run as `nice -n 19`, and the whole
   verification worker runs under a systemd user scope with `CPUWeight=20`
   (default), so gates run slower when the dashboard or other agents are busy.
@@ -677,9 +682,10 @@ CI result on the head (`gh pr checks <pr>`) where tests run on CI.
 ### CPU and memory admission (PAN-4311, PAN-4546, PAN-5248, PAN-5285, PAN-5520, PAN-5621, PAN-5623, PAN-6448)
 
 Before each local gate starts, it waits in a machine-wide FIFO queue under
-`~/.overdeck/verification-workers/admission/`. Direct local Vitest runs and
-every `tsc` lane run through `scripts/tsc-admitted.mjs` or a whole chain run
-through `scripts/gate-admitted.mjs` join the same queue. Up to `resources.quality_gate_slots` gates hold admission at
+`~/.overdeck/verification-workers/admission/`. Direct local Vitest runs,
+local Playwright runs and every `tsc` lane run through
+`scripts/tsc-admitted.mjs` or a whole chain run through
+`scripts/gate-admitted.mjs` join the same queue. Up to `resources.quality_gate_slots` gates hold admission at
 once (default 2; set it in the global `~/.overdeck/config.yaml`, because a
 project `.pan.yaml` value is ignored). A gate is admitted only when its CPU
 sample is unpressured both before and 1.5 s after it takes its slot:
@@ -710,7 +716,12 @@ already queued, without killing them:
   `chain:lint:effect-diagnostics`, PAN-5617). A chain's peak is its process
   tree's peak, which is its largest lane's, because its lanes run in series;
   lanes inside a chain record no peaks of their own.
-  Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest
+  `playwright:workers-<n>` for a local Playwright run, `<n>` being the workers
+  it can keep busy: one per named spec file on the command line, or the full
+  worker count when any filter is not an existing spec file (including an
+  option value such as `--output <dir>` passed as its own argument), when
+  there is no filter, with `--repeat-each`, or when `fullyParallel` is set
+  (PAN-7024). Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest
   run is `named` when every filter is an existing file (Vitest's
   `<file>:<line>` location form counts), however many there are, because
   `maxWorkers` bounds how many files run at once (PAN-6448). Vitest matches
@@ -748,7 +759,17 @@ already queued, without killing them:
   waited 30 minutes for memory (…)` and exits 75 without running `tsc`, and a
   local Vitest run stops with the same line. Every other admission failure (a
   CPU or queue timeout, a file-system error) runs the command unadmitted with
-  `[gate-admission] proceeding without admission: <reason>`.
+  `[gate-admission] proceeding without admission: <reason>`, except a local
+  Playwright run, which refuses to start on every admission timeout (memory,
+  CPU, queue or slots), not only a memory one, because it is much heavier than
+  Vitest and the queue is slowest when the host is busiest (PAN-7024).
+- **Playwright hold limit (PAN-7024).** A local Playwright run is told to stop
+  10 minutes after it takes its slot, and the processes of a run that does not
+  stop in the following minute are killed. Either way the slot is released and
+  none of the run's processes survive, so no run holds a slot for longer than
+  about 11 minutes — well under the 25-minute stale-owner reclaim above, so the
+  queue never loses track of a held slot while a run is still within its
+  limit.
   `scripts/gate-admitted.mjs` exits 75 the same way on any admission timeout,
   whatever it last waited on (`[gate-admission] refusing to start <key>:
   waited 60 minutes for admission (last waiting on <kind>)`), because a chain
