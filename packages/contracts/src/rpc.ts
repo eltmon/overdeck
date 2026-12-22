@@ -276,6 +276,9 @@ export const BackgroundTaskOutput = Schema.Struct({
   /** Claude Code's background task id, e.g. `bew3zbuio`. */
   taskId: Schema.String,
   status: Schema.Literals(['running', 'completed', 'failed', 'killed', 'unknown']),
+  /** ISO timestamp of the launch record. Optional: older fixtures and stream chunks decoded
+   * against this schema may omit it. */
+  launchedAt: Schema.optional(Schema.String),
   exitCode: Schema.optional(Schema.Number),
   /** Last lines of the output file: ANSI removed, carriage returns applied, ≤ 40 lines, ≤ 4096 bytes. */
   tail: Schema.String,

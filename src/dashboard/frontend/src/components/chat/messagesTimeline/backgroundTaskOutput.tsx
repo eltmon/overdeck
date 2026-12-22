@@ -4,12 +4,37 @@
  * tracked tasks; `SimpleWorkEntryRow` (workLogRows.tsx) joins them to a Bash
  * work-log entry by `toolUseId`.
  */
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useRef, useState } from 'react';
 import type { BackgroundTaskOutput } from '../chat-types';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 import { formatResultSize } from './helpers';
 
 export const BackgroundTasksContext = createContext<readonly BackgroundTaskOutput[] | undefined>(undefined);
+
+export interface WorkEntryRevealRequest {
+  toolUseId: string;
+  nonce: number;
+}
+
+export interface WorkEntryReveal {
+  request: WorkEntryRevealRequest | null;
+  reveal: (toolUseId: string) => void;
+  consume: (nonce: number) => void;
+}
+
+/** PAN-7020: a strip row asks the timeline to show one work-log entry. Scoped to one ConversationView. */
+export const WorkEntryRevealContext = createContext<WorkEntryReveal | null>(null);
+
+export function useWorkEntryRevealState(): WorkEntryReveal {
+  const [request, setRequest] = useState<WorkEntryRevealRequest | null>(null);
+  // Monotonic across clears, so MessagesTimeline's handled-nonce ref never sees a reused nonce.
+  const nextNonce = useRef(0);
+  return {
+    request,
+    reveal: (toolUseId) => { nextNonce.current += 1; setRequest({ toolUseId, nonce: nextNonce.current }); },
+    consume: (nonce) => setRequest((prev) => (prev?.nonce === nonce ? null : prev)),
+  };
+}
 
 /** The tracked task for a Bash entry's `toolUseId`, or undefined for a non-Bash entry or an untracked id. */
 export function useBackgroundTask(toolUseId: string | null): BackgroundTaskOutput | undefined {

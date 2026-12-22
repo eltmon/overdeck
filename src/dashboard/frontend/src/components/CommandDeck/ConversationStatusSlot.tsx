@@ -10,7 +10,7 @@
  * whatever the glyph.
  */
 
-import { AlertCircle, Circle, FileCode, Globe, Loader2, Scissors, Search, Terminal, TriangleAlert, Wrench, Zap } from 'lucide-react';
+import { AlertCircle, Circle, FileCode, Globe, Hourglass, Loader2, Scissors, Search, Terminal, TriangleAlert, Wrench, Zap } from 'lucide-react';
 import type { UsageLimitHoldEntry } from '@overdeck/contracts';
 import { AwaitingInputIndicator } from '../AwaitingInputIndicator';
 import { UsageLimitMark } from '../plan-usage/UsageLimitMark';
@@ -139,6 +139,12 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
     case 'stalled':
       // The stalled text badge on the meta line carries the accessible label.
       return <AlertCircle size={size} className={styles.conversationStalledIcon} aria-hidden="true" />;
+    case 'background':
+      return (
+        <span title={status.label} style={{ display: 'contents' }}>
+          <Hourglass size={size} className={styles.conversationWorkingPulse} aria-label={`${status.label}: ${conv.name}`} />
+        </span>
+      );
     case 'idle':
       return <Circle size={dotSize} className={`${styles.conversationDot} ${styles.conversationDotIdle}`} aria-label={`Idle: ${conv.name}`} />;
     case 'offline':

@@ -27,6 +27,9 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     ['7 compacting', { isCompacting: true }, 'live', 'Compacting', 'Working'],
     ['8 working, no tool', { isWorking: true }, 'live', 'Thinking', 'Working'],
     ['8 working, bash tool', { isWorking: true, currentTool: 'Bash' }, 'live', 'Running command', 'Working'],
+    // PAN-7020: the turn ended but a background command it started still runs.
+    ['9 background tasks (2)', { runningBackgroundTaskCount: 2, sessionAlive: true }, 'live', 'Waiting on 2 background tasks', 'Waiting'],
+    ['9 background tasks (1)', { runningBackgroundTaskCount: 1, sessionAlive: true }, 'live', 'Waiting on 1 background task', 'Waiting'],
     ['9 offline linked', { offlineLinked: true, sessionAlive: true }, 'offline', 'Offline', null],
     ['10 idle', { sessionAlive: true }, 'idle', 'Idle', null],
     ['11 ended', {}, 'ended', 'Ended', null],
@@ -76,6 +79,20 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
 
     it('usageLimited beats pendingInputCount', () => {
       expect(resolveConversationStatus({ ...base, usageLimited: true, pendingInputCount: 1 }).kind).toBe('limited');
+    });
+
+    it('isWorking beats runningBackgroundTaskCount', () => {
+      expect(resolveConversationStatus({ ...base, isWorking: true, runningBackgroundTaskCount: 2, sessionAlive: true }).variant)
+        .toBe('working');
+    });
+
+    it('a dead session with runningBackgroundTaskCount reads as ended', () => {
+      expect(resolveConversationStatus({ ...base, runningBackgroundTaskCount: 2, sessionAlive: false }).kind).toBe('ended');
+    });
+
+    it('pendingInputCount beats runningBackgroundTaskCount', () => {
+      expect(resolveConversationStatus({ ...base, pendingInputCount: 1, runningBackgroundTaskCount: 2, sessionAlive: true }).variant)
+        .toBe('pending-input');
     });
   });
 });
