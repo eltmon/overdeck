@@ -50,6 +50,11 @@ async function sessionStart(headers: Record<string, string>, body: Record<string
   return { status: response.status, body: response.status === 204 ? null : await response.json() };
 }
 
+async function turn(headers: Record<string, string>, body: Record<string, unknown>) {
+  const response = await web.handler(new Request('http://dashboard.test/api/memory/turn', { method: 'POST', headers, body: JSON.stringify(body) }));
+  return { status: response.status, body: response.status === 204 ? null : await response.json() };
+}
+
 beforeEach(() => {
   writeFileSync(join(home, 'internal-token'), INTERNAL, { mode: 0o600 });
   _resetInternalTokenCacheForTests();
@@ -193,5 +198,54 @@ describe("/api/memory/session/start takes its identity and transcript path from 
     expect(status).toBe(202);
     expect(spies.compose).toHaveBeenCalledTimes(1);
     expect(spies.compose.mock.calls[0]![0].identity).toMatchObject({ workspaceId: 'feature-pan-2' });
+  });
+});
+
+describe("/api/memory/turn takes its identity and transcript path from the token's subject (PAN-6287 WI-6)", () => {
+  const foreignIdentity = { projectId: 'proj2', workspaceId: 'feature-pan-2', issueId: 'PAN-2', runId: 'agent-pan-2', agentRole: 'work', agentHarness: 'claude-code' };
+  const ownTranscriptPath = sessionFilePath('/w/proj1/workspaces/feature-pan-1', 's1');
+  const foreignTranscriptPath = sessionFilePath('/w/proj2/workspaces/feature-pan-2', 's1');
+
+  it("ignores a foreign body identity and queues the job under the token's own workspace", async () => {
+    const token = await agentToken('agent-pan-1');
+    const { status } = await turn(
+      { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      { session_id: 's1', sessionId: 's1', transcript_path: ownTranscriptPath, identity: foreignIdentity, to_offset: 10 },
+    );
+    expect(status).toBe(202);
+    expect(spies.enqueue).toHaveBeenCalledTimes(1);
+    expect(spies.enqueue.mock.calls[0]![0].identity).toMatchObject({ workspaceId: 'feature-pan-1' });
+  });
+
+  it('refuses a transcript path outside the own workspace and never queues a job', async () => {
+    const token = await agentToken('agent-pan-1');
+    const { status, body } = await turn(
+      { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      { session_id: 's1', sessionId: 's1', transcript_path: foreignTranscriptPath, to_offset: 10 },
+    );
+    expect(status).toBe(422);
+    expect(body).toMatchObject({ ok: false });
+    expect(spies.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('refuses a path-traversal session id with 403 and never queues a job', async () => {
+    const token = await agentToken('agent-pan-1');
+    const traversalId = '../-w-proj2-workspaces-feature-pan-2/victim';
+    const { status } = await turn(
+      { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      { session_id: traversalId, sessionId: traversalId, transcript_path: sessionFilePath('/w/proj2/workspaces/feature-pan-2', traversalId), to_offset: 10 },
+    );
+    expect(status).toBe(403);
+    expect(spies.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('keeps the internal token queuing the job for a foreign body identity, as today', async () => {
+    const { status } = await turn(
+      { 'x-overdeck-internal-token': INTERNAL, 'content-type': 'application/json' },
+      { session_id: 's1', sessionId: 's1', transcript_path: ownTranscriptPath, identity: foreignIdentity, to_offset: 10 },
+    );
+    expect(status).toBe(202);
+    expect(spies.enqueue).toHaveBeenCalledTimes(1);
+    expect(spies.enqueue.mock.calls[0]![0].identity).toMatchObject({ workspaceId: 'feature-pan-2' });
   });
 });

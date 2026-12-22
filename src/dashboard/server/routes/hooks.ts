@@ -103,6 +103,8 @@ export interface HandleMemoryTurnBodyOptions {
   areObservationsEnabled?: () => boolean | Promise<boolean>;
   resolveTranscriptPath?: (body: Record<string, unknown>, sessionId: string) => Promise<string | null>;
   resolveAgentIdBySessionId?: (sessionId: string) => Promise<string | null>;
+  /** PAN-6287: an agent token's own memory identity and trusted transcript path. */
+  subject?: MemoryHookSubject;
 }
 
 export interface HandleMemorySessionStartBodyOptions {
@@ -160,23 +162,27 @@ export async function handleMemoryTurnBody(
     return { status: 'error', statusCode: 400, error: 'session_id and transcript_path are required' };
   }
 
-  const payloadIdentity = parseMemoryIdentity(payload.identity, sessionId);
+  const payloadIdentity = options.subject ? null : parseMemoryIdentity(payload.identity, sessionId);
   let agentState: AgentState | null = null;
-  const trustedTranscriptPath = options.resolveTranscriptPath
-    ? await options.resolveTranscriptPath(body, sessionId)
-    : resolveTrustedTranscriptPathFromState(agentState = await resolveAgentState(body, sessionId, options.resolveAgentIdBySessionId), sessionId)
-      ?? resolveTrustedTranscriptPathFromConversation(sessionId);
+  const trustedTranscriptPath = options.subject
+    ? options.subject.transcriptPath
+    : options.resolveTranscriptPath
+      ? await options.resolveTranscriptPath(body, sessionId)
+      : resolveTrustedTranscriptPathFromState(agentState = await resolveAgentState(body, sessionId, options.resolveAgentIdBySessionId), sessionId)
+        ?? resolveTrustedTranscriptPathFromConversation(sessionId);
   if (!trustedTranscriptPath || resolve(transcriptPath) !== trustedTranscriptPath) {
     return { status: 'error', statusCode: 422, error: 'transcript path could not be verified' };
   }
 
-  if (!payloadIdentity && !options.resolveIdentity && !agentState) {
+  if (!options.subject && !payloadIdentity && !options.resolveIdentity && !agentState) {
     agentState = await resolveAgentState(body, sessionId, options.resolveAgentIdBySessionId);
   }
-  const identity = payloadIdentity
-    ?? (options.resolveIdentity
-      ? await options.resolveIdentity(body, sessionId)
-      : (agentState ? memoryIdentityFromAgentState(agentState, sessionId) : null) ?? resolveMemoryIdentityFromConversation(sessionId));
+  const identity = options.subject
+    ? options.subject.identity
+    : payloadIdentity
+      ?? (options.resolveIdentity
+        ? await options.resolveIdentity(body, sessionId)
+        : (agentState ? memoryIdentityFromAgentState(agentState, sessionId) : null) ?? resolveMemoryIdentityFromConversation(sessionId));
   if (!identity) {
     return { status: 'error', statusCode: 422, error: 'memory identity could not be resolved' };
   }
@@ -539,7 +545,7 @@ const postMemoryTurnRoute = HttpRouter.add(
     const resolveAgentIdBySessionId = async (sessionId: string) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId));
     const auth = yield* Effect.promise(() => authorizeHookSession(request, body, resolveAgentIdBySessionId, true)); // PAN-5754 D-16
     if (!auth.ok) return auth.response;
-    const result = yield* Effect.promise(() => handleMemoryTurnBody(body, { resolveAgentIdBySessionId }));
+    const result = yield* Effect.promise(() => handleMemoryTurnBody(body, { resolveAgentIdBySessionId, subject: memoryHookSubject(request, body) }));
     if (result.status === 'subagent' || result.status === 'disabled') return HttpServerResponse.text('', { status: 204 });
     if (result.status === 'error') return jsonResponse({ ok: false, error: result.error }, { status: result.statusCode });
 
