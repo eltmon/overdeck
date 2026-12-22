@@ -109,7 +109,7 @@ const SHARED_VIEW = {
 const EMPTY_INBOX = { principal: { kind: 'operator', login: 'octo-host' }, presenceOptIn: false, unread: 0, notifications: [], pinned: [], snoozed: [] };
 
 /** How the queue route answers in each state. `unreachable` answers once, then fails like a host that went away. */
-function queueHandler(state: State, body: unknown): (route: Route) => Promise<void> | void {
+function queueHandler(state: State, body: unknown, onFirstFailure?: () => void): (route: Route) => Promise<void> | void {
   let served = 0;
   return (route) => {
     served += 1;
@@ -119,7 +119,9 @@ function queueHandler(state: State, body: unknown): (route: Route) => Promise<vo
       case 'denied':
         return route.fulfill({ status: 401, json: { error: 'unauthorized' } });
       case 'unreachable':
-        return served === 1 ? route.fulfill({ json: body }) : route.fulfill({ status: 503, json: { error: 'team-unavailable', code: 'team-unavailable' } });
+        if (served === 1) return route.fulfill({ json: body });
+        if (served === 2) onFirstFailure?.();
+        return route.fulfill({ status: 503, json: { error: 'team-unavailable', code: 'team-unavailable' } });
       default:
         return route.fulfill({ json: body });
     }
@@ -171,15 +173,17 @@ async function tabTo(page: Page, name: string, max = 80): Promise<void> {
 async function openMemberPage(browser: Browser, width: Width, theme: Theme, state: State) {
   const opened = await newPage(browser, width, theme);
   const { page } = opened;
+  let onFirstFailure!: () => void;
+  const unreachable = new Promise<void>((resolve) => { onFirstFailure = resolve; });
   await page.route('**/api/team/me', (route) => route.fulfill({ json: { principal: { kind: 'member', login: 'octo-teammate', orgId: 'org-1' }, projects: [{ projectKey: 'alpha', name: 'Alpha', role: 'editor' }] } }));
-  await page.route('**/api/team/projects/alpha/queue', queueHandler(state, memberQueue(state === 'empty' ? [] : MEMBER_TASKS)));
+  await page.route('**/api/team/projects/alpha/queue', queueHandler(state, memberQueue(state === 'empty' ? [] : MEMBER_TASKS), onFirstFailure));
   await page.route('**/api/team/projects/alpha/issues/*/*', (route) => route.fulfill({ json: { success: true } }));
   await page.goto(`${dashboard.baseUrl}/team`);
   await expect(page.getByRole('heading', { name: 'Alpha' })).toBeVisible({ timeout: 30_000 });
-  return opened;
+  return { ...opened, unreachable };
 }
 
-async function expectMemberState(page: Page, state: State): Promise<void> {
+async function expectMemberState(page: Page, state: State, unreachable: Promise<void>): Promise<void> {
   switch (state) {
     case 'loading':
       await expect(page.getByText('Loading the queue…')).toBeVisible();
@@ -197,7 +201,8 @@ async function expectMemberState(page: Page, state: State): Promise<void> {
       break;
     case 'unreachable':
       await expect(page.getByText('Apply the migration now?')).toBeVisible();
-      await expect(page.getByRole('status')).toContainText('The host is unreachable.', { timeout: 20_000 });
+      await unreachable;
+      await expect(page.getByRole('status')).toContainText('The host is unreachable.');
       for (const button of await page.getByRole('button').all()) await expect(button).toBeDisabled();
       break;
   }
@@ -261,8 +266,8 @@ test.describe('PAN-6520 /team shared queue', () => {
     for (const theme of THEMES) {
       test(`renders every state at ${width} px in ${theme} without horizontal overflow`, async ({ browser }) => {
         for (const state of STATES) {
-          const { page, close } = await openMemberPage(browser, width, theme, state);
-          await expectMemberState(page, state);
+          const { page, close, unreachable } = await openMemberPage(browser, width, theme, state);
+          await expectMemberState(page, state, unreachable);
           await expectTheme(page, theme);
           await expectNoOverflow(page);
           if (state === 'populated') await screenshot(page, `team-${width}-${theme}`);
@@ -273,8 +278,8 @@ test.describe('PAN-6520 /team shared queue', () => {
   }
 
   test('Tab alone reaches the answer options, Send, Claim and Release', async ({ browser }) => {
-    const { page, close } = await openMemberPage(browser, 1440, 'light', 'populated');
-    await expectMemberState(page, 'populated');
+    const { page, close, unreachable } = await openMemberPage(browser, 1440, 'light', 'populated');
+    await expectMemberState(page, 'populated', unreachable);
     await page.locator('body').focus();
     await tabTo(page, 'Claim');
     await tabTo(page, 'Yes');

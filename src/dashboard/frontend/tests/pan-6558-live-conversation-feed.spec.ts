@@ -25,16 +25,21 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, expect, type Browser } from '@playwright/test';
+import { test, expect, type Browser, type Page } from '@playwright/test';
 import { claudeProjectDir, claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
 import { codexAgentSessionsDir } from '../../../lib/runtimes/storage/codex.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { recordFrames, type EventLog } from './fixtures/event-log.js';
 
 const ROTATED = 'rotate-feed-6558';
 const CODEX = 'codex-feed-6558';
 const STALE = 'stale-cwd-feed-6558';
 const CODEX_THREAD = '01a27500-0000-7000-8000-000000006558';
-const VISIBLE_MS = 15_000;
+/** `text` has arrived over `/ws/rpc`, bounded only by the test; then the page shows it (PAN-7031). */
+async function expectLive(page: Page, frames: EventLog<string>, text: string): Promise<void> {
+  await frames.until((frame) => frame.includes(text));
+  await expect(page.getByText(text).first()).toBeVisible();
+}
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(240_000);
@@ -89,8 +94,9 @@ async function conversationId(name: string): Promise<number> {
 async function openConversation(browser: Browser, name: string) {
   const context = await browser.newContext();
   const page = await context.newPage();
+  const frames = recordFrames(page);
   await page.goto(`${dashboard!.baseUrl}/conv/${await conversationId(name)}`);
-  return { context, page };
+  return { context, page, frames };
 }
 
 async function restartDashboard(): Promise<void> {
@@ -165,7 +171,7 @@ test.afterAll(async () => {
 });
 
 test('Claude: rotation without a write-door notice, then a restart (PAN-6558)', async ({ browser }) => {
-  const { context, page } = await openConversation(browser, ROTATED);
+  const { context, page, frames } = await openConversation(browser, ROTATED);
   try {
     await expect(page.getByText('seeded answer 6558').first()).toBeVisible({ timeout: 30_000 });
 
@@ -179,7 +185,7 @@ test('Claude: rotation without a write-door notice, then a restart (PAN-6558)', 
       + claudeAssistant(sessionB, rotatedCwd, 'a2', 'a1', 'rotated answer 6558'));
     const { setConversationClaudeSessionId } = await import('../../../lib/overdeck/conversations.js');
     setConversationClaudeSessionId(ROTATED, sessionB);
-    await expect(page.getByText('rotated answer 6558').first()).toBeVisible({ timeout: VISIBLE_MS });
+    await expectLive(page, frames, 'rotated answer 6558');
 
     const opensBefore = logLines(`[conv-stream] open ${ROTATED} `).length;
     await restartDashboard();
@@ -188,7 +194,7 @@ test('Claude: rotation without a write-door notice, then a restart (PAN-6558)', 
     await expect.poll(() => logLines(`[conv-stream] open ${ROTATED} `).length, { timeout: 60_000 }).toBeGreaterThan(opensBefore);
 
     appendFileSync(sessionFileB, claudeAssistant(sessionB, rotatedCwd, 'a3', 'a2', 'appended after restart 6558'));
-    await expect(page.getByText('appended after restart 6558').first()).toBeVisible({ timeout: VISIBLE_MS });
+    await expectLive(page, frames, 'appended after restart 6558');
   } finally {
     printStreamLog();
     await context.close();
@@ -196,19 +202,19 @@ test('Claude: rotation without a write-door notice, then a restart (PAN-6558)', 
 });
 
 test('Codex: live append, then a restart (PAN-6558)', async ({ browser }) => {
-  const { context, page } = await openConversation(browser, CODEX);
+  const { context, page, frames } = await openConversation(browser, CODEX);
   try {
     await expect(page.getByText('codex seeded answer 6558').first()).toBeVisible({ timeout: 30_000 });
 
     appendFileSync(rolloutFile, codexRecord('event_msg', { type: 'agent_message', message: 'codex live append 6558' }));
-    await expect(page.getByText('codex live append 6558').first()).toBeVisible({ timeout: VISIBLE_MS });
+    await expectLive(page, frames, 'codex live append 6558');
 
     const opensBefore = logLines(`[conv-stream] full-parse open file=${rolloutFile} `).length;
     await restartDashboard();
     await expect.poll(() => logLines(`[conv-stream] full-parse open file=${rolloutFile} `).length, { timeout: 60_000 }).toBeGreaterThan(opensBefore);
 
     appendFileSync(rolloutFile, codexRecord('event_msg', { type: 'agent_message', message: 'codex appended after restart 6558' }));
-    await expect(page.getByText('codex appended after restart 6558').first()).toBeVisible({ timeout: VISIBLE_MS });
+    await expectLive(page, frames, 'codex appended after restart 6558');
   } finally {
     printStreamLog();
     await context.close();
@@ -216,13 +222,13 @@ test('Codex: live append, then a restart (PAN-6558)', async ({ browser }) => {
 });
 
 test('Claude: stale cwd streams the file a reload reads (PAN-6558)', async ({ browser }) => {
-  const { context, page } = await openConversation(browser, STALE);
+  const { context, page, frames } = await openConversation(browser, STALE);
   try {
     await expect(page.getByText('stale seeded answer 6558').first()).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => logLines(`[conv-stream] open ${STALE} `).length, { timeout: 15_000 }).toBeGreaterThan(0);
 
     appendFileSync(staleSessionFile, claudeAssistant(staleSessionId, rotatedCwd, 'a2', 'a1', 'stale appended 6558'));
-    await expect(page.getByText('stale appended 6558').first()).toBeVisible({ timeout: VISIBLE_MS });
+    await expectLive(page, frames, 'stale appended 6558');
   } finally {
     printStreamLog();
     await context.close();

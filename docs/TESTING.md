@@ -584,6 +584,13 @@ Call `nextResponse` before the action that sends the request, then assert the UI
 - For a poll, pass an `accept` predicate on the response body, so that an answer that left before the change does not count.
 - For an invalidation refetch, call it right after awaiting the mutation's answer, before any other `await`.
 
+More ready signals (PAN-7031):
+- For a request that a `page.goto` or `page.reload` causes, use `nextLoadResponse` (same file): it ignores the old page's polls. `isGet(pathname)` matches a read. The app shell reads `/api/registered-projects` when it mounts, so that read proves the shell is up.
+- For a WebSocket frame, a worker, a report or any other event, log it with `createEventLog` and wait with `until` (`tests/fixtures/event-log.ts`). `recordFrames(page)` logs `/ws/rpc` frames; call it before `goto`.
+- For UI that a page timer removes, drive the page's clock: `page.clock.install()` before `goto`, then `page.clock.runFor(ms)`.
+- To compare positions, read them together with `boxesInOneFrame` (`tests/fixtures/one-frame-boxes.ts`). A spec that closes `/ws/rpc` gets the 35 px "Live updates are delayed" banner 3 s after load, which moves everything below it between two `boundingBox()` calls.
+- A seeded conversation with no transcript stays on "Discovering conversation"; seed a transcript and wait for its text.
+
 After a send, assert the answer's status with its body as the message (`expect(res.status(), await res.text()).toBe(201)`), so a refusal names itself.
 
 `page.waitForTimeout` is only for a negative window, which proves that something does not happen. Wait for a count to reach its value first, then re-check it after the window.
