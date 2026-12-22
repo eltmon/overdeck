@@ -174,8 +174,10 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
     expect(screen.getByTestId('left-column-conversations').style.flex).toMatch(/^1 1 0(px)?$/);
     expect(screen.getByTestId('stub-conversations')).toBeInTheDocument();
     expect(screen.queryByTestId('stub-issues')).not.toBeInTheDocument();
-    const pane = screen.getByTestId('left-column-conversations');
-    expect(pane.firstElementChild).toBe(screen.getByTestId('stub-workspaces'));
+    // Its own block above the lists, so the conversation pane keeps its size.
+    const block = screen.getByTestId('left-column-workspaces');
+    expect(block).toContainElement(screen.getByTestId('stub-workspaces'));
+    expect(block.compareDocumentPosition(screen.getByTestId('left-column-lists')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('below 900 px is a drawer hidden until the open-navigation event, closed by its overlay', () => {

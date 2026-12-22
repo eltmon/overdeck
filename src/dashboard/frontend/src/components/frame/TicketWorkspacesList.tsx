@@ -69,7 +69,7 @@ export function TicketWorkspacesList({ groups, selectedWorkspaceId = null, onSel
     <div data-testid="sidebar-ticket-workspaces">
       {active.length === 0 && finished.length === 0 ? (
         <p data-testid="sidebar-ticket-workspaces-empty" className="px-2 py-1 text-xs text-muted-foreground">
-          No tickets in flight. A workspace opens here when work on a ticket starts.
+          No tickets in flight
         </p>
       ) : null}
       {active.map((row) => <TicketRow key={row.id} row={row} selected={row.id === selectedWorkspaceId} onSelect={onSelectWorkspace} />)}

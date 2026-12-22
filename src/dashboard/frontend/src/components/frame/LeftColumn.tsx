@@ -229,10 +229,15 @@ export function LeftColumn({
             )}
           </>
         )}
+        {/* PAN-6979: ticket workspaces above Conversations in every mode, in their own block so the conversation pane keeps its size. */}
+        {!collapsed && (
+          <div data-testid="left-column-workspaces" className="shrink-0 overflow-y-auto" style={{ maxHeight: '40%' }}>
+            <WorkspacesSection selectedProject={selectedProject} selectedWorkspaceId={selectedWorkspaceId} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
+          </div>
+        )}
         {!collapsed && (
           <div ref={listsRef} className="flex min-h-[160px] flex-col" data-testid="left-column-lists" style={{ flex: '1 1 0' }}>
             <div ref={convRef} className="min-h-0 overflow-y-auto" data-testid="left-column-conversations" style={convStyle}>
-              <WorkspacesSection selectedProject={selectedProject} selectedWorkspaceId={selectedWorkspaceId} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
               {selectedProject === null ? (
                 <p className="px-3 py-2 text-xs text-muted-foreground">Pick a project to see its conversations and issues</p>
               ) : (

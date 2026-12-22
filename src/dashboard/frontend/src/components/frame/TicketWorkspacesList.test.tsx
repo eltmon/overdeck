@@ -122,7 +122,7 @@ describe('Workspaces section ticket rows (PAN-6979 W3)', () => {
 
   it('shows the empty state when no ticket workspace exists', () => {
     renderSection([ticket('main', { kind: 'main', issueId: null, origin: 'operator' })]);
-    expect(screen.getByTestId('sidebar-ticket-workspaces-empty')).toHaveTextContent('No tickets in flight. A workspace opens here when work on a ticket starts.');
+    expect(screen.getByTestId('sidebar-ticket-workspaces-empty')).toHaveTextContent('No tickets in flight');
     expect(ticketIds()).toEqual([]);
   });
 });
