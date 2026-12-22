@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6258",
   "created": "2026-12-22T02:22:36.896Z",
-  "updated": "2026-12-22T03:13:58.149Z",
+  "updated": "2026-12-22T03:14:23.043Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,9 +34,10 @@
       "doneAt": "2026-12-22T03:13:58.148Z"
     },
     "reap-door-one-name": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6258",
-      "claimedAt": "2026-12-22T03:10:42.444Z"
+      "claimedAt": "2026-12-22T03:10:42.444Z",
+      "doneAt": "2026-12-22T03:14:23.043Z"
     },
     "fence-stop-one-name.ac1": {
       "status": "completed",
@@ -53,6 +54,18 @@
     "fence-stop-one-name.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T03:13:58.148Z"
+    },
+    "reap-door-one-name.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:14:23.043Z"
+    },
+    "reap-door-one-name.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:14:23.043Z"
+    },
+    "reap-door-one-name.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:14:23.043Z"
     }
   }
 }
