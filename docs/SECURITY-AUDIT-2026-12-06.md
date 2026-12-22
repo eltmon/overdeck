@@ -179,7 +179,7 @@ title here.
 | S-13 | medium | File checks in two more browser routes (file-chooser staging, drop) | [#6257](https://github.com/eltmon/overdeck/issues/6257) |
 | S-14 | high | An isolated agent's own token could read every conversation, not only its own: the conversation reads, the cross-conversation feeds, the `/ws/rpc` message stream and the `/events/stream` SSE all answered it, and the conversation and agent lists carried other conversations' pending-question text. Fixed: an isolated agent is held to its own and its target conversations on every read path, reads are denied by default except an explicit allowlist of the routes its own tooling calls, and the lists no longer carry other conversations' pending-question text. | Fixed, [#6289](https://github.com/eltmon/overdeck/pull/6289) (merged, deployed in 0.94.3) ([#6282](https://github.com/eltmon/overdeck/issues/6282)) |
 | S-15 | high | MCP OAuth approval was not bound to the client that started the sign-in: the approval card showed the code and the operator could approve without having seen the client's own page, so a sign-in the operator never initiated could be approved. Fixed: the operator now types the code shown on the client's sign-in page (never displayed on the card), the card shows where the request came from and its age, and approval is refused without a matching code. | Fixed, [#6292](https://github.com/eltmon/overdeck/pull/6292) (merged, deployed in 0.94.3) ([#6283](https://github.com/eltmon/overdeck/issues/6283)); a direct LAN or tailnet caller was still labelled "this machine" until [#6283](https://github.com/eltmon/overdeck/issues/6283) |
-| S-16 | high | A committed `.claude` config in a forwarded `--cwd` subdir | Reproduced (Overdeck side); [#6284](https://github.com/eltmon/overdeck/issues/6284) |
+| S-16 | high | A committed `.claude` config in a forwarded `--cwd` subdir | Fixed: isolated Claude Code agents load no project settings, [#6284](https://github.com/eltmon/overdeck/issues/6284) |
 | S-17 | medium | Webhook/PR handling trusts a fork PR by head branch name | Reproduced; [#6285](https://github.com/eltmon/overdeck/issues/6285) |
 | S-18 | medium | Agent message routes derive no sender | Reproduced; [#6286](https://github.com/eltmon/overdeck/issues/6286) |
 | S-19 | medium | Memory hook routes trust a body-supplied identity | Reproduced; [#6287](https://github.com/eltmon/overdeck/issues/6287) |
@@ -193,7 +193,8 @@ flow (the OAuth approval UX, the isolation write policy), so they go through the
 normal pipeline with review rather than a rushed patch. S-14 and S-15 took that
 path and have now shipped (0.94.3). S-9 has now shipped through the pipeline
 too: each install gets its own random CLIProxy client key. S-16's last hop is Claude Code's own
-behaviour, read but not run.
+behaviour; it was confirmed on 2.1.354 in a scratch project, and the fix starts isolated agents without
+project settings.
 
 ## Re-check of the first audit's fixes
 

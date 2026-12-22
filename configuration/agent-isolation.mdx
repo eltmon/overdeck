@@ -171,7 +171,12 @@ writable paths.
   an existing one is read-only, and the agent's git runs with `rerere.enabled=false`, so git does not write
   one; the agent could still create one by hand, like any new top-level file (R-13).
   A plain clone's whole `.git` is read-only, because its admin files sit beside its data. The workspace's
-  `.git` pointer file, `.claude/` and `.mcp.json` are read-only too.
+  `.git` pointer file, `.claude/` and `.mcp.json` are read-only too, and so is every `.claude/` and `.mcp.json` in a
+  subdirectory when the agent starts. The Edit and Write tools are refused those two names in every directory, so a
+  branch that has to change such a file needs you, or an agent that is not isolated.
+- **Project settings for Claude Code.** An isolated agent starts without the project's own Claude Code settings,
+  because their hooks and MCP servers run outside the sandbox. See
+  [What an isolated agent loads from the project](#what-an-isolated-agent-loads-from-the-project).
 - **Shared package caches.** Your caches (`~/.cache`, `~/.bun`, `~/.npm`, pnpm, yarn, Gradle, Cargo, Go) hold
   programs that run outside the sandbox, so they are read-only. Package managers in the agent use a private
   cache at `~/.overdeck/agent-caches/<kind>/<id>/` instead (through `XDG_CACHE_HOME`, `BUN_INSTALL_CACHE_DIR`,
@@ -196,6 +201,21 @@ writable paths.
   so run TypeScript with `node --import tsx <file>` instead. Node's own child-process IPC still works.
 - **Packed branches.** Deleting a branch that git has packed fails, because `packed-refs` is read-only.
 - **Fetching and merging `main`.** `git fetch` works; `pan sync-main` and `pan done` run on the dashboard.
+
+## What an isolated agent loads from the project
+
+An isolated Claude Code agent reads your user settings (`~/.claude`) and the settings Overdeck writes for it, and no
+project settings, whichever directory of the workspace it starts in:
+
+| In the repository | In an isolated agent |
+| --- | --- |
+| `CLAUDE.md` and `.claude/CLAUDE.md`, from the repository's top directory down to the agent's | Loaded: Overdeck passes their text along. `@path` imports are not expanded, and a file that links outside the repository or is larger than 256 KiB is skipped. |
+| `.claude/settings.json`, `.claude/settings.local.json` (hooks, permissions, environment, plugins) | Not loaded |
+| `.mcp.json` | Not loaded. Give a project's agents MCP servers in Overdeck's own project settings instead. |
+| `.claude/skills/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/` | Not loaded. Put rules every agent needs in `CLAUDE.md`, and skills in `~/.claude/skills`. |
+
+Overdeck's hooks, permission rules, skills and MCP server load as before. Agents that are not isolated, and your own
+conversations, load project settings as they always did.
 
 ## Waiting on GitHub
 
@@ -408,6 +428,10 @@ Agent isolation does not cover these. Each needs its own fix.
   still add other new files at the top of the repository's shared git directory (a deny on a missing name would
   make it unreadable inside the sandbox and break git there), and it can write the shared object store. Tracked
   in [#6002](https://github.com/eltmon/overdeck/issues/6002) and [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
+- **R-14. Project settings created while an agent runs.** On Linux the sandbox can protect only paths that exist when
+  the agent starts, so a command can still create `.claude/` or `.mcp.json` in a directory that had none. No isolated
+  agent loads them. A Claude Code session that is not isolated does when it starts in that directory, so review such
+  files in an agent's branch before you start one there.
 
 The workspace `.env` (`workspace.env.load`) is never exported by an isolated launcher, because the agent can write
 it: an isolated Claude Code agent gets its values in sandboxed Bash only, and its tools see them there. Host quality
