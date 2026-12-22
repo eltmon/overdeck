@@ -9,16 +9,22 @@
  * Needs you, Conversations and the pair screen land in test-results/pan-2355/.
  */
 
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { createConversation } from '../../../lib/overdeck/conversations.js';
 import { closeOverdeckDatabase } from '../../../lib/overdeck/infra.js';
+import { claudeProjectDir, claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { isGet, nextResponse } from './fixtures/next-response.js';
+import { recordFrames } from './fixtures/event-log.js';
 
 const SHOT_DIR = 'test-results/pan-2355';
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
+
+const TRANSCRIPT_TEXT = 'phone transcript loaded 2355';
 
 let dashboard: IsolatedDashboard | undefined;
 
@@ -65,7 +71,14 @@ function seedConversation(home: string): void {
   const saved = process.env.OVERDECK_HOME;
   process.env.OVERDECK_HOME = home;
   try {
-    createConversation({ name: 'pan-2355-real', tmuxSession: 'conv-pan-2355-real', cwd: home, harness: 'claude-code', title: 'Phone conversation view', workspaceId: null });
+    const sessionId = randomUUID();
+    const projectDir = claudeProjectDir(home, claudeProjectsRoot(join(home, 'user-home')));
+    mkdirSync(projectDir, { recursive: true });
+    writeFileSync(join(projectDir, `${sessionId}.jsonl`), `${JSON.stringify({
+      type: 'assistant', sessionId, cwd: home, uuid: 'a1', timestamp: new Date().toISOString(),
+      message: { id: 'msg_a1', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: TRANSCRIPT_TEXT }] },
+    })}\n`);
+    createConversation({ name: 'pan-2355-real', tmuxSession: 'conv-pan-2355-real', cwd: home, claudeSessionId: sessionId, harness: 'claude-code', title: 'Phone conversation view', workspaceId: null });
   } finally {
     closeOverdeckDatabase();
     if (saved === undefined) delete process.env.OVERDECK_HOME;
@@ -103,7 +116,7 @@ test('the phone shell installs, answers a question in two taps and pairs', async
   mkdirSync(SHOT_DIR, { recursive: true });
   const home = mkdtempSync(join(tmpdir(), 'pan-2355-'));
   seedConversation(home);
-  dashboard = await startIsolatedDashboard({ home });
+  dashboard = await startIsolatedDashboard({ home, env: { HOME: join(home, 'user-home') } });
   const baseUrl = dashboard.baseUrl;
 
   // 1. PWA files.
@@ -177,14 +190,21 @@ test('the phone shell installs, answers a question in two taps and pairs', async
   const viewer = await phoneContext(browser, baseUrl);
   try {
     const page = await viewer.newPage();
+    const frames = recordFrames(page);
     const listed = await page.request.get(`${baseUrl}/api/conversations`);
     const rows = await listed.json() as Array<{ id: number; name: string }>;
     const id = rows.find((row) => row.name === 'pan-2355-real')?.id;
     expect(id, 'the seeded conversation is listed').toBeDefined();
+    // The stream sends the transcript, or the HTTP fallback does after 1.5 s without a payload (PAN-7031).
+    const transcript = Promise.race([
+      frames.until((frame) => frame.includes(TRANSCRIPT_TEXT)),
+      nextResponse(page, isGet('/api/conversations/pan-2355-real/messages'), async (response) => (await response.text()).includes(TRANSCRIPT_TEXT)),
+    ]);
     await page.goto(`${baseUrl}/m?conversation=${id}`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Phone conversation view' })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
-    await page.waitForTimeout(1_000);
+    await transcript;
+    await expect(page.getByText(TRANSCRIPT_TEXT).first()).toBeVisible();
     expect(await page.evaluate(() => [window.innerWidth, window.scrollX, window.scrollY])).toEqual([390, 0, 0]);
     // Every header control stays on screen (the wrapper lets the desktop header wrap).
     const offscreen = await page.evaluate(() => Array.from(document.querySelectorAll('[data-component="mobile-app"] button'))

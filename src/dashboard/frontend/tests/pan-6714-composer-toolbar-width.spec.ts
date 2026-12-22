@@ -380,6 +380,7 @@ test.describe('PAN-6714 composer toolbar width sweep', () => {
     await routeConversation(page, { longModelName: longName });
     await gotoAndSize(page, 360);
     await expectCorePresent(page, false);
+    await expect(page.getByTestId('composer-model-slot').getByRole('button')).toHaveAttribute('title', `Model: ${longName}`);
 
     const card = page.getByTestId('conversation-composer-card');
     const cardBox = await box(card);

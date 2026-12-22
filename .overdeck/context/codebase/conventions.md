@@ -117,7 +117,10 @@
 - An e2e step that depends on async work waits on a ready signal, never a fixed delay or a longer
   timeout. `page.waitForRequest/Response` inherit the 10 s `actionTimeout`; `nextResponse`
   (`tests/fixtures/next-response.ts`) waits on `Request.response()`, bounded only by the test, and
-  takes an `accept` predicate for polls (PAN-7016).
+  takes an `accept` predicate for polls (PAN-7016). `nextLoadResponse` (same file) covers a `goto`
+  or `reload`, `createEventLog`/`recordFrames` (`tests/fixtures/event-log.ts`) cover events and
+  WebSocket frames, and `boxesInOneFrame` (`tests/fixtures/one-frame-boxes.ts`) covers geometry:
+  with `/ws/rpc` closed, a 35 px banner mounts 3 s after load (PAN-7031).
 
 - Wall-clock tests (real child-process sleeps or deadlines) go in `<name>.slow.test.ts`;
   `vitest.config.ts` excludes them unless `VITEST_INCLUDE_SLOW=1`, and CI runs only the slow files
