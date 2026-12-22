@@ -11,13 +11,15 @@
  * 100 before it settles, so a settled listing never holds fewer rows than a
  * flat 100-row read would. PAN-6813: every read names its repository with
  * `--repo` (`gitHubRepoForListing`), because `gh` in a fork checkout lists the
- * upstream's PRs.
+ * upstream's PRs. PAN-6285: a fork's PR never settles into a listing, so no
+ * reader can take it for an issue's PR by its branch name.
  */
 
 import type { CheckRow } from '../ci/checks-rule.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { ownRepositoryRows } from '../pr-head-repository.js';
 import { gitHubRepoForListing } from './github-listing-repos.js';
 import { prListingTtlMs, shouldListPullRequests } from './pr-cache-policy.js';
 import { prListingActiveTtlMs, prListingIdleTtlMs } from './pr-freshness.js';
@@ -56,12 +58,14 @@ export interface GhPrRow {
   headRefOid?: string | null;
   /** Closed listing only (PAN-4753): the merge commit the recent-merges strip names. */
   mergeCommit?: { oid?: string | null } | null;
+  /** True for a fork's PR, which the settled listings leave out (PAN-6285). */
+  isCrossRepository?: boolean;
 }
 
-const GH_PR_FIELDS = 'number,url,title,state,mergedAt,mergeable,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,reviewRequests,statusCheckRollup,updatedAt,closedAt,author';
+const GH_PR_FIELDS = 'number,url,title,state,mergedAt,mergeable,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,reviewRequests,statusCheckRollup,updatedAt,closedAt,author,isCrossRepository';
 
 /** The closed-PR read drops the three fields only an open PR's status needs. */
-const GH_CLOSED_PR_FIELDS = 'number,url,title,state,mergedAt,mergeCommit,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,updatedAt,closedAt,author';
+const GH_CLOSED_PR_FIELDS = 'number,url,title,state,mergedAt,mergeCommit,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,updatedAt,closedAt,author,isCrossRepository';
 
 interface SettledListing {
   readonly rows: readonly GhPrRow[];
@@ -223,7 +227,8 @@ async function loadOpenPullRequests(projectPath: string): Promise<SettledListing
     } else if (fullOpenReadRepos.has(projectPath) && rows.length < OPEN_READ_SMALL_LIMIT) {
       fullOpenReadRepos.delete(projectPath);
     }
-    const numbers = new Set(rows.map((row) => row.number).filter((n): n is number => typeof n === 'number'));
+    const own = ownRepositoryRows(rows);
+    const numbers = new Set(own.map((row) => row.number).filter((n): n is number => typeof n === 'number'));
     const previous = lastOpenNumbers.get(projectPath);
     if (previous && [...previous].some((n) => !numbers.has(n))) {
       // A PR left the open set: the cached closed listing may be missing it
@@ -235,11 +240,12 @@ async function loadOpenPullRequests(projectPath: string): Promise<SettledListing
     lastOpenNumbers.set(projectPath, numbers);
     logPrListingRecovery(projectPath, 'open');
     try {
+      // Every open PR, forks included: the store it is compared with holds them too.
       openListingObserver?.({ projectPath, rows, startedAt });
     } catch {
       // The comparison never fails the listing.
     }
-    return { rows, settledAt: Date.now() };
+    return { rows: own, settledAt: Date.now() };
   } catch (error) {
     logPrListingFailure(projectPath, 'open', error);
     return null;
@@ -256,7 +262,7 @@ async function loadClosedPullRequests(projectPath: string): Promise<ClosedListin
       logPrListingRecovery(projectPath, 'closed');
       return { rows: [], settledAt: Date.now(), generation };
     }
-    const rows = await listRows(projectPath, ['--state', 'closed', '--limit', '100', '--json', GH_CLOSED_PR_FIELDS]);
+    const rows = ownRepositoryRows(await listRows(projectPath, ['--state', 'closed', '--limit', '100', '--json', GH_CLOSED_PR_FIELDS]));
     logPrListingRecovery(projectPath, 'closed');
     return { rows, settledAt: Date.now(), generation };
   } catch (error) {
@@ -278,8 +284,8 @@ export function readMergedPullRequestForBranch(projectPath: string, branch: stri
   if (!pending) {
     pending = (async () => {
       if (!(await shouldListPullRequests(projectPath))) return null;
-      const rows = await listRows(projectPath, ['--state', 'merged', '--head', branch, '--limit', '1', '--json', GH_CLOSED_PR_FIELDS]);
-      return rows[0] ?? null;
+      const rows = await listRows(projectPath, ['--state', 'merged', '--head', branch, '--limit', '30', '--json', GH_CLOSED_PR_FIELDS]);
+      return ownRepositoryRows(rows)[0] ?? null;
     })().catch((error) => {
       mergedPrByBranch.delete(key);
       logPrListingFailure(projectPath, 'closed', error);

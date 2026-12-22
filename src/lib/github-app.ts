@@ -28,6 +28,7 @@ import { isAdvisoryCheckName } from './advisory-checks.js';
 import { withDefaultGitHubCaller, withGitHubCaller } from './github-quota/caller-context.js';
 import { appAuthFetch, appRestFetch, beginAppRestCall, finishAppRestCall } from './github-quota/rest-meter.js';
 import { runGh } from './github-quota/run-gh.js';
+import { isOwnRepository, type RepositoryRef } from './pr-head-repository.js';
 import { accessSatisfies, permissionsFor } from './github-app-requirements.js';
 import {
   APP_DIR,
@@ -501,10 +502,12 @@ export async function listPullRequestsForHead(
     merged_at?: string | null;
     merge_commit_sha?: string | null;
     updated_at?: string | null;
-    head?: { sha?: string };
+    head?: { sha?: string; repo?: RepositoryRef | null };
+    base?: { repo?: RepositoryRef | null };
   }>>(`/repos/${owner}/${repo}/pulls?${params.toString()}`));
 
-  return pulls.map((pull) => ({
+  // PAN-6285: `head=owner:branch` also matches a fork under the same owner.
+  return pulls.filter((pull) => isOwnRepository(pull.head?.repo, pull.base?.repo)).map((pull) => ({
     number: pull.number,
     state: pull.state,
     merged: pull.merged === true || pull.merged_at != null,

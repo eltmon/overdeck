@@ -177,7 +177,7 @@ describe('fetchIssueDiscussions — GET /api/issues/:id/discussions', () => {
       { id: 1, user: { login: 'alice' }, body: 'on the issue', created_at: '2026-04-20T00:00:00Z', html_url: 'u1' },
     ]);
     // gh pr list → 642
-    const prListStdout = JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]);
+    const prListStdout = JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]);
     // gh api repos/.../issues/642/comments → PR conversation
     const prConvJson = JSON.stringify([
       { id: 2, user: { login: 'bob' }, body: 'pr conv', created_at: '2026-04-22T00:00:00Z', html_url: 'u2' },
@@ -263,7 +263,7 @@ describe('fetchIssueDiscussions — GET /api/issues/:id/discussions', () => {
 
     mockExec
       .mockRejectedValueOnce(new Error('gh: not authenticated')) // issue comments
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' }) // gh pr list ok
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' }) // gh pr list ok
       .mockRejectedValueOnce(new Error('rate limit'))            // pr conversation
       .mockResolvedValueOnce({ stdout: '[]', stderr: '' })       // pr reviews ok
       .mockRejectedValueOnce(new Error('boom'));                 // pr review comments
@@ -291,7 +291,7 @@ describe('fetchIssueDiscussions — GET /api/issues/:id/discussions', () => {
     ]);
 
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null }]), stderr: '' }) // gh pr list found
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 642, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' }) // gh pr list found
       .mockResolvedValueOnce({ stdout: '[]', stderr: '' })       // pr conversation empty
       .mockResolvedValueOnce({ stdout: '[]', stderr: '' })       // pr reviews empty
       .mockResolvedValueOnce({ stdout: '[]', stderr: '' });      // pr review comments empty
@@ -365,7 +365,7 @@ describe('fetchIssueDiscussions for Jira issues (PAN-5152)', () => {
     mockCreateJiraTrackerForIssue.mockReturnValue(await stubJiraTracker());
 
     mockExec
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 77, state: 'OPEN', mergedAt: null }]), stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 77, state: 'OPEN', mergedAt: null, isCrossRepository: false }]), stderr: '' })
       .mockResolvedValueOnce({ stdout: JSON.stringify([
         { id: 9, user: { login: 'bob' }, body: 'pr conv', created_at: '2026-11-03T00:00:00Z', html_url: 'u9' },
       ]), stderr: '' })

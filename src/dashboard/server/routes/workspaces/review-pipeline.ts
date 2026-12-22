@@ -54,6 +54,7 @@ import {
   type RequestReviewStartOptions,
   type StartRequestReviewOutcome,
 } from '../../../../lib/cloister/request-review-pipeline.js';
+import { autoRequeueCount, MAX_AUTO_REQUEUE, setAutoRequeueCount, withWebhookBreaker } from '../../../../lib/cloister/review-request-breaker.js';
 import { clearVerificationDispatchOwed } from '../../../../lib/cloister/verification-worker-supervisor.js';
 import { recordReviewSkippedAsMerged } from '../../../../lib/cloister/review-merged-skip.js';
 import { confirmResumedDispatch } from '../../../../lib/cloister/verification-resume-dispatch.js';
@@ -86,7 +87,6 @@ import {
 } from '../workspaces.js';
 
 const execAsync = promisify(exec);
-const MAX_AUTO_REQUEUE = 25;
 
 const pushRemoteReviewBranch = async (vmName: string, workspacePath: string, branchName: string): Promise<void> => {
   const command = `cd ${workspacePath} && GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true git push origin ${branchName}`;
@@ -107,18 +107,6 @@ async function pushReviewBranch(
   await pushLocalReviewBranches(issueId, workspacePath);
 }
 
-/**
- * How many times an agent has automatically re-requested review this process.
- * A circuit breaker against a work agent looping on `/request`; it is a
- * counter of requests to THIS server, not a status, so it lives in memory and
- * resets with the process (PAN-3917 — nothing derivable is stored).
- */
-const autoRequeueCounts = new Map<string, number>();
-
-/** Test seam: forget every re-request count. */
-export function _resetAutoRequeueCountsForTests(): void {
-  autoRequeueCounts.clear();
-}
 /** Safe `.message` read for caught values of unknown shape. */
 const errorMessage = (e: unknown): string | undefined => e instanceof Error ? e.message : undefined;
 
@@ -196,9 +184,9 @@ export async function reReviewGuardError(
  *
  * It resolves the workspace, refuses a dirty tree (a boot-adoption `resume`
  * checks it at dispatch instead, PAN-4622), and hands the verification
- * continuation to the host-side pipeline; the circuit breaker and the
- * already-approved branches stay with the HTTP route, which owns agent
- * re-request semantics.
+ * continuation to the host-side pipeline; the already-approved branches stay
+ * with the HTTP route, which owns agent re-request semantics. Both callers
+ * apply the circuit breaker first (`review-request-breaker.ts`).
  */
 export async function startRequestReviewPipeline(
   issueId: string,
@@ -332,7 +320,7 @@ export async function startRequestReviewPipeline(
 
 // The webhook path reaches this door through the registry, never by importing
 // a dashboard route from `src/lib/`.
-registerRequestReviewStarter(startRequestReviewPipeline);
+registerRequestReviewStarter(withWebhookBreaker(startRequestReviewPipeline));
 
 // ─── Route: POST /api/review/:issueId/trigger ─────────────────────────────
 const postWorkspaceReviewRoute = HttpRouter.add(
@@ -686,7 +674,7 @@ export async function requestReviewGuarded(
     return { kind: 'already-passed' };
   }
 
-  const currentCount = autoRequeueCounts.get(canonicalIssueId) ?? 0;
+  const currentCount = autoRequeueCount(canonicalIssueId);
 
   if (currentCount >= MAX_AUTO_REQUEUE) {
     console.log(
@@ -703,7 +691,7 @@ export async function requestReviewGuarded(
   const outcome = await startRequestReviewPipeline(issueId, {
     note: requestNote,
     source: options.source,
-    onReviewSpawned: () => autoRequeueCounts.set(canonicalIssueId, newCount),
+    onReviewSpawned: () => setAutoRequeueCount(canonicalIssueId, newCount),
     ...(options.overdeckInitiated ? { overdeckInitiated: true } : {}),
   });
 

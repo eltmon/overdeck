@@ -17,6 +17,7 @@ import { retryTransientForgeOp } from './forge-transient.js';
 import { runGh } from './github-quota/run-gh.js';
 import { gitLabCall, GitLabRateLimitedError } from './gitlab-quota/gate.js';
 import { selectPullRequestForHead } from './github-pr-selection.js';
+import { ownProjectMergeRequests, ownRepositoryRows } from './pr-head-repository.js';
 import {
   cancelGitLabAutoMerge,
   gitLabMergeReadiness,
@@ -313,8 +314,7 @@ async function getExistingGitLabArtifact(
   const trimmed = stdout.trim();
   if (!trimmed) return null;
 
-  const parsed = JSON.parse(trimmed) as Array<{ iid?: number; web_url?: string }>;
-  const existing = parsed[0];
+  const [existing] = ownProjectMergeRequests(JSON.parse(trimmed) as Array<Pick<GlabMergedMr, 'iid' | 'web_url' | 'source_project_id' | 'target_project_id'>>);
   if (!existing) return null;
   return {
     forge: 'gitlab',
@@ -371,7 +371,7 @@ async function findMergedGitHubArtifact(
           id: String(pr.number),
           headSha: pr.headSha ?? undefined,
           mergeCommitOid: pr.mergeCommit ?? undefined,
-          // `listPullRequestsForHead` filters by `owner:branch`, so never a fork.
+          // `listPullRequestsForHead` drops forks' PRs.
           isCrossRepository: false,
         };
       }
@@ -386,7 +386,7 @@ async function findMergedGitHubArtifact(
           headSha: state.headSha || undefined,
           baseRefName: state.baseBranch,
           mergeCommitOid: pr.mergeCommit ?? undefined,
-          // `listPullRequestsForHead` filters by `owner:branch`, so never a fork.
+          // `listPullRequestsForHead` drops forks' PRs.
           isCrossRepository: false,
         };
       }
@@ -418,7 +418,7 @@ async function findMergedGitHubArtifact(
   );
   const parsed = JSON.parse(stdout.trim() || '[]') as GhMergedPr[];
   // PAN-5964: `--head` also matches a fork's branch of the same name.
-  const merged = parsed.find((pr) => pr.mergedAt && pr.isCrossRepository !== true && matchesCurrentArtifact(input, {
+  const merged = ownRepositoryRows(parsed).find((pr) => pr.mergedAt && matchesCurrentArtifact(input, {
     sourceBranch: pr.headRefName,
     targetBranch: pr.baseRefName,
     headSha: pr.headRefOid,

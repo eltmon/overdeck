@@ -83,7 +83,7 @@ describe('readRepoPullRequests quota metering (PAN-4264)', () => {
   });
 
   it('meters a successful listing as caller pr-cache for a repo with an origin remote (PAN-4291 AC3)', async () => {
-    gh.stdout = JSON.stringify([{ number: 1, state: 'OPEN', headRefName: 'feature/pan-1' }]);
+    gh.stdout = JSON.stringify([{ number: 1, state: 'OPEN', headRefName: 'feature/pan-1', isCrossRepository: false }]);
 
     const rows = await readRepoPullRequests(`/repos/quota-${++repoSeq}`);
     expect(rows).toHaveLength(1);
@@ -100,7 +100,7 @@ describe('readRepoPullRequests quota metering (PAN-4264)', () => {
   });
 
   it('lists 100 PRs and records the per-page price for the open read, and the closed read omits the heavy fields (PAN-4291, PAN-5261)', async () => {
-    gh.stdout = JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ number: i, state: 'OPEN' })));
+    gh.stdout = JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ number: i, state: 'OPEN', isCrossRepository: false })));
 
     await readRepoPullRequests(`/repos/quota-${++repoSeq}`);
     // PAN-5261: the open read tries --limit 30 first; 100 rows come back, so
@@ -158,14 +158,14 @@ describe('readRepoPullRequests quota metering (PAN-4264)', () => {
     // idle TTL (5 minutes) instead of just the normal 30 seconds.
     await vi.advanceTimersByTimeAsync(PR_CACHE_TTL_MS + 1_000);
     git.remoteShouldReject = false;
-    gh.stdout = JSON.stringify([{ number: 1, state: 'OPEN', headRefName: 'feature/pan-1' }]);
+    gh.stdout = JSON.stringify([{ number: 1, state: 'OPEN', headRefName: 'feature/pan-1', isCrossRepository: false }]);
     const rows = await readRepoPullRequests(path);
     expect(rows).toHaveLength(1);
     expect(gh.calls).toHaveLength(2);
   });
 
   it('caches a listing with no open PR for 5 minutes instead of the flat 30 s (PAN-4291 idle-ttl AC1)', async () => {
-    gh.stdout = JSON.stringify([{ number: 1, state: 'MERGED' }]);
+    gh.stdout = JSON.stringify([{ number: 1, state: 'MERGED', isCrossRepository: false }]);
     const path = `/repos/quota-${++repoSeq}`;
 
     // One open call and one closed call; both answer a listing with no OPEN
@@ -183,7 +183,7 @@ describe('readRepoPullRequests quota metering (PAN-4264)', () => {
   });
 
   it('keeps the flat 30 s TTL for the open read, and the idle TTL for the closed read, with an open PR (PAN-4291 idle-ttl AC2)', async () => {
-    gh.stdout = JSON.stringify([{ number: 1, state: 'OPEN' }]);
+    gh.stdout = JSON.stringify([{ number: 1, state: 'OPEN', isCrossRepository: false }]);
     const path = `/repos/quota-${++repoSeq}`;
 
     await readRepoPullRequests(path);

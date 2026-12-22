@@ -168,8 +168,9 @@ vi.mock('../../../../../lib/agents/spawn.js', () => ({ spawnRun: vi.fn(), spawnA
 
 import { EventStoreService, mapDomainEventToDetailed } from '../../../services/domain-services.js';
 import * as activityLogger from '../../../../../lib/activity-logger.js';
-import { reviewPipelineRouteLayer, _resetAutoRequeueCountsForTests, requestReviewGuarded, startRequestReviewPipeline } from '../review-pipeline.js';
-import { requestReviewPipeline } from '../../../../../lib/cloister/request-review-pipeline.js';
+import { _resetAutoRequeueCountsForTests, autoRequeueCount, MAX_AUTO_REQUEUE, setAutoRequeueCount } from '../../../../../lib/cloister/review-request-breaker.js';
+import { reviewPipelineRouteLayer, requestReviewGuarded, startRequestReviewPipeline } from '../review-pipeline.js';
+import { getRequestReviewStarter, requestReviewPipeline } from '../../../../../lib/cloister/request-review-pipeline.js';
 
 function derived(overrides: Partial<DerivedIssueState> = {}): DerivedIssueState {
   return { issueId: 'PAN-3340', state: 'working', ...overrides };
@@ -811,6 +812,26 @@ describe('startRequestReviewPipeline — resumed by boot adoption (PAN-4622)', (
     await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
     expect(routeMocks.clearVerificationDispatchOwed).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6285: the webhook starts a review on each ready, and past the breaker does nothing at all', async () => {
+    execFileSync('git', ['checkout', '--', 'package.json'], { cwd: dirtyWorkspace, stdio: 'ignore' });
+    const { appendPipelineEntry } = await import('../../../../../lib/cloister/pipeline-journal.js');
+    const start = getRequestReviewStarter()!;
+
+    for (let ready = 1; ready <= 2; ready += 1) {
+      expect(await start('PAN-3340', { source: 'webhook' })).toEqual({ started: true });
+      await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledTimes(ready));
+      await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
+    }
+    expect(autoRequeueCount('PAN-3340')).toBe(2);
+
+    setAutoRequeueCount('PAN-3340', MAX_AUTO_REQUEUE);
+    vi.mocked(appendPipelineEntry).mockClear();
+    routeMocks.runVerificationForIssue.mockClear();
+    expect(await start('PAN-3340', { source: 'webhook' })).toEqual({ started: false, reason: 'circuit-breaker' });
+    expect(appendPipelineEntry).not.toHaveBeenCalled();
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
   });
 
   it('PAN-5851: a spawn skipped as merged clears the owed dispatch and journals the skip', async () => {

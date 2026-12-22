@@ -67,22 +67,22 @@ describe('listOpenPullRequestsForProject — GitHub (PAN-4597)', () => {
     mocks.runGh.mockResolvedValue({
       stdout: JSON.stringify([
         {
-          number: 10, url: 'https://github.com/eltmon/overdeck/pull/10', state: 'OPEN',
+          isCrossRepository: false, number: 10, url: 'https://github.com/eltmon/overdeck/pull/10', state: 'OPEN',
           mergeable: 'MERGEABLE', reviewDecision: 'APPROVED',
           statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }],
           headRefName: 'feature/pan-10', headRefOid: 'a'.repeat(40), isDraft: false,
         },
         {
-          number: 11, url: 'https://github.com/eltmon/overdeck/pull/11', state: 'OPEN',
+          isCrossRepository: false, number: 11, url: 'https://github.com/eltmon/overdeck/pull/11', state: 'OPEN',
           mergeable: 'MERGEABLE', reviewDecision: 'REVIEW_REQUIRED',
           headRefName: 'feature/pan-11', headRefOid: 'b'.repeat(40), isDraft: true,
         },
         {
-          number: 12, url: 'https://github.com/eltmon/overdeck/pull/12', state: 'MERGED',
+          isCrossRepository: false, number: 12, url: 'https://github.com/eltmon/overdeck/pull/12', state: 'MERGED',
           mergedAt: '2026-10-01T00:00:00Z', headRefName: 'feature/pan-12', headRefOid: 'c'.repeat(40), isDraft: false,
         },
         {
-          number: 13, url: 'https://github.com/eltmon/overdeck/pull/13', state: 'CLOSED',
+          isCrossRepository: false, number: 13, url: 'https://github.com/eltmon/overdeck/pull/13', state: 'CLOSED',
           headRefName: 'feature/pan-13', headRefOid: 'd'.repeat(40), isDraft: false,
         },
       ]),
@@ -203,7 +203,7 @@ describe('listOpenPullRequestsForProject — polyrepo members (PAN-5789)', () =>
         return Promise.resolve({
           stdout: JSON.stringify([
             {
-              number: 2, url: 'https://github.com/eltmon/myn-skills/pull/2', state: 'OPEN',
+              isCrossRepository: false, number: 2, url: 'https://github.com/eltmon/myn-skills/pull/2', state: 'OPEN',
               mergeable: 'MERGEABLE', reviewDecision: 'APPROVED',
               statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }],
               headRefName: 'feature/min-2', headRefOid: 'b'.repeat(40), isDraft: false,
@@ -259,7 +259,7 @@ describe('listOpenPullRequestsForProject — polyrepo members (PAN-5789)', () =>
       ] : null),
       readOpenPullRequests: async (repoPath) => (repoPath === `${PROJECT}/myn-skills` ? [
         {
-          number: 6, url: 'https://github.com/eltmon/myn-skills/pull/6', state: 'OPEN',
+          isCrossRepository: false, number: 6, url: 'https://github.com/eltmon/myn-skills/pull/6', state: 'OPEN',
           mergeable: 'MERGEABLE', reviewDecision: 'APPROVED',
           statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }],
           headRefName: 'feature/min-5', headRefOid: 'f'.repeat(40), isDraft: false,

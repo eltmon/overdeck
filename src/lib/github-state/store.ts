@@ -65,11 +65,11 @@ export class GitHubStateStore {
     return this.#prs.get(repository.toLowerCase())?.get(number) ?? null;
   }
 
-  /** The open PR of a branch, else its newest. */
+  /** The open PR of a branch of the repository itself, else its newest. */
   getPrByHead(repository: string, branch: string): PrRecord | null {
     let found: PrRecord | null = null;
     for (const record of this.#prs.get(repository.toLowerCase())?.values() ?? []) {
-      if (record.headBranch?.toLowerCase() !== branch.toLowerCase()) continue;
+      if (record.fromFork || record.headBranch?.toLowerCase() !== branch.toLowerCase()) continue;
       if (record.state === 'open') return record;
       if (!found || record.key.number > found.key.number) found = record;
     }
@@ -99,7 +99,7 @@ export class GitHubStateStore {
       if (facts.state === undefined) return null;
       record = {
         key: { host: 'github.com', repository: repo, number: facts.number },
-        state: facts.state, isDraft: false, title: '', headBranch: null, headSha: null, baseBranch: null, mergeable: null,
+        state: facts.state, isDraft: false, title: '', headBranch: null, fromFork: true, headSha: null, baseBranch: null, mergeable: null,
         reviewDecision: undefined, reviewRequested: false, checks: 'pending', author: null, updatedAt: null, mergedAt: null,
         closedAt: null, version: 0, observedAt: now, changedAt: now,
       };
