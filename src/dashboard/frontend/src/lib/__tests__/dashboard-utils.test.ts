@@ -33,6 +33,17 @@ describe('getFriendlyModelName', () => {
     expect(getFriendlyModelName('claude-sonnet-5')).toBe('Sonnet 5');
   });
 
+  it('names Opus 5.6 and Sonnet 5.6 before their 5.5 and 5 patterns (PAN-7017)', () => {
+    expect(getFriendlyModelName('claude-opus-5-6')).toBe('Opus 5.6');
+    expect(getFriendlyModelName('claude-opus-5.6')).toBe('Opus 5.6');
+    expect(getFriendlyModelName('global.anthropic.claude-opus-5-6')).toBe('Opus 5.6');
+    expect(getFriendlyModelName('claude-sonnet-5-6')).toBe('Sonnet 5.6');
+    expect(getFriendlyModelName('claude-sonnet-5.6')).toBe('Sonnet 5.6');
+    expect(getFriendlyModelName('global.anthropic.claude-sonnet-5-6')).toBe('Sonnet 5.6');
+    expect(getFriendlyModelName('claude-opus-5-5')).toBe('Opus 5.5');
+    expect(getFriendlyModelName('claude-sonnet-5-5')).toBe('Sonnet 5.5');
+  });
+
   it('keeps GPT-6.1 Sol and GPT-6 Sol distinct (PAN-4422)', () => {
     expect(getFriendlyModelName('gpt-6.1-sol')).toBe('GPT-6.1 Sol');
     expect(getFriendlyModelName('gpt-6-sol')).toBe('GPT-6 Sol');

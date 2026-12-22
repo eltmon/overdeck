@@ -87,6 +87,16 @@ A steer never falls back silently to a queued message. A harness without steer a
   is cheaper than Fable 5.1 (&#36;10/M and &#36;50/M). It requires Claude Code
   2.1.321 or newer; older versions treat it as an unrecognized model. Fable 5.1
   stays selectable as the previous Fable. No default uses Fable 5.2.
+- The model picker includes Claude Opus 5.6 (`claude-opus-5-6`, released 2026-12-21): 1M context,
+  128K maximum output, always-on adaptive thinking, and low through max effort, with medium as
+  the default. API pricing is the same as Opus 5.5: &#36;4/M input, &#36;20/M output and &#36;0.20/M
+  cache reads. It requires Claude Code 2.1.354 or newer; 2.1.353 and older treat it as an
+  unrecognized model. No default uses Opus 5.6.
+- The model picker includes Claude Sonnet 5.6 (`claude-sonnet-5-6`, released 2026-12-21): 1M
+  context at standard pricing, 128K maximum output, always-on adaptive thinking, and low through
+  max effort. API pricing is the same as Sonnet 5.5: &#36;2/M input, &#36;10/M output and &#36;0.10/M
+  cache reads. It requires Claude Code 2.1.354 or newer. No default uses Sonnet 5.6; Sonnet 5.5
+  stays the default for the Sonnet tier.
 - The model picker includes Claude Opus 5.5 (`claude-opus-5-5`): 1M context,
   128K maximum output, always-on adaptive thinking, and low through max effort.
   API pricing is &#36;4/M input and &#36;20/M output; subscription availability depends

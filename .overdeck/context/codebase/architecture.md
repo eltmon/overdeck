@@ -100,9 +100,12 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
 - `model-capabilities.ts` — `MODEL_CAPABILITIES` skill/cost matrix; `model-deprecations.ts`
   alias table; `model-capability-class.ts` (PAN-3842) frontier/workhorse/small classes.
   New models land in `model-capability-additions.ts` (spread first into the matrix);
-  `model-capabilities.ts` is at its file-size cap. Adding a `ModelId` also needs rows in
-  `model-fallback.ts` `MODEL_PROVIDERS`, `providers.ts`, `cost.ts` and the dashboard pickers,
-  and nothing else: `npm run build` rebuilds the hook bundles (`dist/hooks/`), which inline those tables.
+  `model-capabilities.ts` is at its file-size cap. Adding a `ModelId` also needs the `settings.ts`
+  union and `getAvailableModels` list, `model-capability-class.ts`, `model-fallback.ts` `MODEL_PROVIDERS`,
+  `providers.ts`, `cost.ts` and the dashboard pickers; Claude ids also need the `includes()` matchers in
+  `cost-parsers/jsonl-parser.ts` and frontend `lib/dashboard-utils.ts` (newer version first) and a
+  `smart-compaction.ts` chunk-budget row. No hook file: `npm run build` rebuilds the hook bundles
+  (`dist/hooks/`), which inline those tables.
   OpenAI ids may also need a ChatGPT-sign-in Codex floor (`codex/model-floors.ts`, enforced by
   `codex/launch-floor.ts` through `prepareHarnessLaunch`), and they
   join `GPT_56_MODELS` (`agents/provider-env.ts`) only when a live probe shows CLIProxy serves
