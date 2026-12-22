@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7016",
   "created": "2026-12-22T00:17:13.469Z",
-  "updated": "2026-12-22T01:20:29.985Z",
+  "updated": "2026-12-22T01:52:52.432Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -200,6 +200,14 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7016",
       "claimedAt": "2026-12-22T01:20:29.984Z"
+    },
+    "team-social-6521.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:52:52.431Z"
+    },
+    "team-social-6521.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:52:52.431Z"
     }
   }
 }
