@@ -1,9 +1,13 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  configAcceptsClientKey,
+  EmptyClientKeyError,
+  ensureClientKeyFile,
   generateManagementKey,
+  readClientKeyFile,
   readConfigExtraFile,
   readManagementKeyFile,
   writeCliproxyConfig,
@@ -43,6 +47,78 @@ describe('management key file', () => {
     const key = generateManagementKey();
     expect(key).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect(generateManagementKey()).not.toBe(key);
+  });
+});
+
+describe('client key file', () => {
+  const KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+  it('ensureClientKeyFile creates a 43-character base64url key with mode 0600', async () => {
+    const keyPath = join(dir, 'client-key');
+    const key = await ensureClientKeyFile(keyPath);
+    expect(key).toMatch(KEY_PATTERN);
+    expect((await readFile(keyPath, 'utf8')).trim()).toBe(key);
+    expect((await stat(keyPath)).mode & 0o777).toBe(0o600);
+    expect(await ensureClientKeyFile(keyPath)).toBe(key);
+  });
+
+  it('ensureClientKeyFile returns the existing key and resets a 0664 file to 0600', async () => {
+    const keyPath = join(dir, 'client-key');
+    const stored = ['stored', 'client', 'key'].join('-');
+    await writeFile(keyPath, `${stored}\n`, { mode: 0o664 });
+    await chmod(keyPath, 0o664);
+    expect(await ensureClientKeyFile(keyPath)).toBe(stored);
+    expect((await stat(keyPath)).mode & 0o777).toBe(0o600);
+  });
+
+  it('readClientKeyFile resets a 0644 key file to 0600 and returns its key', async () => {
+    const keyPath = join(dir, 'client-key');
+    const stored = ['read', 'client', 'key'].join('-');
+    await writeFile(keyPath, `  ${stored}\n`, { mode: 0o644 });
+    await chmod(keyPath, 0o644);
+    expect(await readClientKeyFile(keyPath)).toBe(stored);
+    expect((await stat(keyPath)).mode & 0o777).toBe(0o600);
+  });
+
+  it('readClientKeyFile returns null for a missing file', async () => {
+    expect(await readClientKeyFile(join(dir, 'client-key'))).toBeNull();
+  });
+
+  it.each(['', '  \n\t\n'])(
+    'readClientKeyFile and ensureClientKeyFile reject with EmptyClientKeyError for an empty or whitespace-only file and leave it unchanged (%j)',
+    async (content) => {
+      const keyPath = join(dir, 'client-key');
+      await writeFile(keyPath, content, { mode: 0o600 });
+      await expect(readClientKeyFile(keyPath)).rejects.toBeInstanceOf(EmptyClientKeyError);
+      await expect(ensureClientKeyFile(keyPath)).rejects.toMatchObject({
+        _tag: 'EmptyClientKeyError',
+        path: keyPath,
+      });
+      expect(await readFile(keyPath, 'utf8')).toBe(content);
+    },
+  );
+
+  it('concurrent ensureClientKeyFile calls return one key', async () => {
+    const keyPath = join(dir, 'client-key');
+    const keys = await Promise.all(Array.from({ length: 8 }, () => ensureClientKeyFile(keyPath)));
+    expect(new Set(keys).size).toBe(1);
+    expect(keys[0]).toMatch(KEY_PATTERN);
+    expect((await readFile(keyPath, 'utf8')).trim()).toBe(keys[0]);
+    expect((await readdir(dir)).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('configAcceptsClientKey is true only when access.api-keys lists the key', async () => {
+    const configPath = join(dir, 'config.yaml');
+    const listed = ['listed', 'client', 'key'].join('-');
+    const unlisted = ['unlisted', 'client', 'key'].join('-');
+    expect(await configAcceptsClientKey(configPath, listed)).toBe(false);
+    await writeFile(configPath, `access:\n  api-keys:\n    - other\n    - ${listed}\n`);
+    expect(await configAcceptsClientKey(configPath, listed)).toBe(true);
+    expect(await configAcceptsClientKey(configPath, unlisted)).toBe(false);
+    await writeFile(configPath, `api-keys:\n  - ${listed}\n`);
+    expect(await configAcceptsClientKey(configPath, listed)).toBe(false);
+    await writeFile(configPath, 'access: [not valid');
+    expect(await configAcceptsClientKey(configPath, listed)).toBe(false);
   });
 });
 
