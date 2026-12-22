@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6258",
   "created": "2026-12-22T02:22:36.896Z",
-  "updated": "2026-12-22T03:21:54.886Z",
+  "updated": "2026-12-22T03:22:17.496Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,9 +92,10 @@
       "doneAt": "2026-12-22T03:21:54.886Z"
     },
     "docs-conv-prefix-rule": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6258",
-      "claimedAt": "2026-12-22T03:16:08.298Z"
+      "claimedAt": "2026-12-22T03:16:08.298Z",
+      "doneAt": "2026-12-22T03:22:17.496Z"
     },
     "home-reap-one-name.ac1": {
       "status": "completed",
@@ -111,6 +112,18 @@
     "home-reap-one-name.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T03:21:54.886Z"
+    },
+    "docs-conv-prefix-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:22:17.496Z"
+    },
+    "docs-conv-prefix-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:22:17.496Z"
+    },
+    "docs-conv-prefix-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:22:17.496Z"
     }
   }
 }
