@@ -23,7 +23,7 @@ import { getAgentRuntimeState, getAgentState, listRunningAgents, type AgentState
 import { sessionFilePath } from '../../../lib/runtimes/storage/claude-code.js';
 import { assertMemorySafeSegment } from '../../../lib/memory/paths.js';
 import { resolveRequestCredential } from './dashboard-auth.js';
-import { agentTokenIdentity, authorizeInternalOrSessionOwner, bodyString, hasInternalOrAgentToken, type SelfAuthResult } from './self-or-internal.js';
+import { agentTokenIdentity, authorizeInternalOrSessionOwner, bodySessionId, bodyString, hasInternalOrAgentToken, type SelfAuthResult } from './self-or-internal.js';
 import { ReadModelService } from '../read-model.js';
 import { clearConversationFailureState, getConversationByClaudeSessionId, getConversationByTmuxSession, markConversationActive, updateConversationTitle, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { memoryIdentityForConversation } from '../../../lib/memory/conversation-identity.js';
@@ -432,7 +432,7 @@ function authorizeHookSession(
 ): Promise<SelfAuthResult> {
   return authorizeInternalOrSessionOwner(
     request,
-    bodyString(body, 'session_id', 'sessionId'),
+    bodySessionId(body), // PAN-6287: the auth check and the handlers must read the same session id
     resolveAgentIdBySessionId,
     bodyNamesAgent ? bodyString(body, 'agentId') : null,
   );

@@ -127,6 +127,13 @@ export function bodyString(body: Record<string, unknown>, ...keys: string[]): st
   return null;
 }
 
+/** The body's session id under either key; null when it is absent or the two keys disagree (PAN-6287). */
+export function bodySessionId(body: Record<string, unknown>): string | null {
+  const snake = bodyString(body, 'session_id');
+  const camel = bodyString(body, 'sessionId');
+  return snake && camel && snake !== camel ? null : snake ?? camel;
+}
+
 /** Cheap pre-check before reading a body: the internal token or some agent token. */
 export function hasInternalOrAgentToken(request: HttpServerRequest.HttpServerRequest): boolean {
   return hasDashboardInternalToken(request) || agentTokenIdentity(resolveRequestCredential(request)) !== null;
