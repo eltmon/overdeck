@@ -162,6 +162,17 @@ describe('launchOwnedLane (PAN-4638 WI-2)', () => {
     expect(git.addBranchWorktree).not.toHaveBeenCalled();
   });
 
+  it('PAN-6258: refuses a conv- name with 400 before creating anything', async () => {
+    const { deps, git } = harness();
+    const lane = spec({ name: 'conv-20261101-9002' });
+    const error = await rejection(launchOwnedLane(lane, CONTEXT, deps));
+    expect(error.status).toBe(400);
+    expect(error.message).toBe('conversation name conv-20261101-9002 must not start with conv-');
+    expect(getConversationByName('conv-20261101-9002')).toBeNull();
+    expect(conversationStartedBy('conv-20261101-9002')).toBeNull();
+    expect(git.addBranchWorktree).not.toHaveBeenCalled();
+  });
+
   it('refuses a critic or verifier with no commit to judge before creating anything', async () => {
     const { deps, git } = harness();
     for (const role of ['critic', 'verifier'] as const) {

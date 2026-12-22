@@ -36,6 +36,7 @@ import {
 import type { RuntimeName } from '../runtimes/types.js';
 import { resolveLaneConfig } from './config.js';
 import { laneContract } from './contract.js';
+import { LANE_REF_PREFIX } from './lane-ref.js';
 import { laneCpuWarnings } from './cpu-warning.js';
 import { admitLaneDisk, holdLaneDisk, type LaneDiskDeps } from './disk.js';
 import {
@@ -85,6 +86,8 @@ function validateSpec(spec: OwnerLaneSpec): void {
   if (!RUN_PATTERN.test(spec.run)) throw new LaneLaunchError(400, `run key ${spec.run} must match ${RUN_PATTERN.source}`);
   if (!KEY_PATTERN.test(spec.key)) throw new LaneLaunchError(400, `lane key ${spec.key} must match ${KEY_PATTERN.source}`);
   if (!NAME_PATTERN.test(spec.name)) throw new LaneLaunchError(400, `conversation name ${spec.name} must match ${NAME_PATTERN.source}`);
+  // PAN-6258: lane doors read a leading conv- as the agent prefix, so conv-<x> would name lane <x>.
+  if (spec.name.startsWith(LANE_REF_PREFIX)) throw new LaneLaunchError(400, `conversation name ${spec.name} must not start with conv-`);
   if (!Number.isInteger(spec.iteration) || spec.iteration < 1) throw new LaneLaunchError(400, `iteration ${spec.iteration} must be a positive integer`);
   if (!spec.brief.trim()) throw new LaneLaunchError(400, 'a lane needs a brief');
   if (/[\r\n]/.test(spec.briefHeader)) throw new LaneLaunchError(400, 'the brief header is one line');
