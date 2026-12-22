@@ -635,7 +635,10 @@ a local run waits for a free slot exactly as a direct Vitest run or a `tsc`
 lane does, and is told to stop after holding its slot for 10 minutes. Split a
 long `--repeat-each` run into a few shorter commands instead of one big one:
 each command queues again, so the gate queue is never starved by a single
-run holding a slot for the whole thing.
+run holding a slot for the whole thing. `--ui`, `--ui-host`, `--ui-port`,
+`--debug`, a `PWDEBUG` value other than `0` or `false`, and the editor
+extension's `test-server` are interactive: a person paces them, so none of
+the queue wait or the 10-minute stop applies to them.
 
 ### Smoke Tests (PAN-249)
 

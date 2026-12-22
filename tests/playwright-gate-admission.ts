@@ -44,9 +44,13 @@ export interface PlaywrightAdmissionDeps {
   warn?: (message: string) => void
 }
 
-/** A person paces these sessions, so they neither queue nor hold a slot. */
+/**
+ * A person paces these sessions, so they neither queue nor hold a slot. Playwright's own
+ * `debugMode()` treats `PWDEBUG=0` and `PWDEBUG=false` as explicitly disabled (not merely unset),
+ * so this matches that instead of `Boolean(env.PWDEBUG)`, which reads either as enabled.
+ */
 export function isInteractiveRun(argv: readonly string[], env: NodeJS.ProcessEnv): boolean {
-  return Boolean(env.PWDEBUG)
+  return (Boolean(env.PWDEBUG) && env.PWDEBUG !== '0' && env.PWDEBUG !== 'false')
     || argv.includes('test-server')
     || argv.some((arg) => /^--(ui|ui-host|ui-port|debug)(=|$)/.test(arg))
 }

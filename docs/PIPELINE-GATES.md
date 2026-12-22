@@ -739,9 +739,12 @@ already queued, without killing them:
   or under the PAN-6448 `files` shape, are no longer read; the first `named`
   or `heavy` run per cwd uses the 2.5 GiB default.
 - **Peaks.** A peak is the largest sum of `VmRSS` over the gate's process tree,
-  sampled every 2 s. It is recorded only when the gate exited on its own; a
-  timeout or a signal records nothing. macOS records no peaks and keeps the
-  default estimate.
+  sampled every 2 s. It is recorded only when the gate's own teardown runs:
+  not on a memory-reason timeout or a forced kill (a Playwright hold-limit
+  stop, PAN-7024). A signal a gate catches and still shuts down from on its
+  own — a plain Ctrl-C included — still runs that teardown and records
+  whatever was sampled up to that point. macOS records no peaks and keeps
+  the default estimate.
 - **Reservations.** Every live owner reserves the part of its footprint it has
   not allocated yet: `footprint − (current tree RSS − RSS baseline)`, floored
   at 0. The baseline is the owner's tree RSS just before it took its slot, so
@@ -763,13 +766,6 @@ already queued, without killing them:
   Playwright run, which refuses to start on every admission timeout (memory,
   CPU, queue or slots), not only a memory one, because it is much heavier than
   Vitest and the queue is slowest when the host is busiest (PAN-7024).
-- **Playwright hold limit (PAN-7024).** A local Playwright run is told to stop
-  10 minutes after it takes its slot, and the processes of a run that does not
-  stop in the following minute are killed. Either way the slot is released and
-  none of the run's processes survive, so no run holds a slot for longer than
-  about 11 minutes — well under the 25-minute stale-owner reclaim above, so the
-  queue never loses track of a held slot while a run is still within its
-  limit.
   `scripts/gate-admitted.mjs` exits 75 the same way on any admission timeout,
   whatever it last waited on (`[gate-admission] refusing to start <key>:
   waited 60 minutes for admission (last waiting on <kind>)`), because a chain
@@ -778,6 +774,18 @@ already queued, without killing them:
   with `OVERDECK_GATE_ADMISSION=0` so its lanes do not each fail again. A
   chain waits up to 60 minutes for admission, a single lane 30, because a
   chain waits once behind holders that keep their slot for a whole chain.
+- **Playwright hold limit (PAN-7024).** A local Playwright run is told to stop
+  10 minutes after it takes its slot, and the processes of a run that does not
+  stop in the following minute are killed before the slot is released, so no
+  run holds a slot for longer than about 11 minutes — well under the
+  25-minute stale-owner reclaim above, so the queue never loses track of a
+  held slot while a run is still within its limit. The process tree for that
+  kill is read straight from `/proc` (Linux only), not from a spawned `ps`,
+  so a missing or hung `ps` binary cannot stop it from finding and killing a
+  leftover process; off Linux, or on the rare host where `/proc` itself
+  cannot be read, it falls back to the same `ps`-based reader every other
+  gate uses, where a failed read still releases the slot without killing
+  anything.
 - **Passing a memory-blocked head (PAN-5285).** FIFO yields only to memory. A
   waiter may pass the waiters ahead of it when every one of them is blocked on
   memory; each waiter judges the ones ahead from their tickets with the same

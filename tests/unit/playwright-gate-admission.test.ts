@@ -59,6 +59,11 @@ describe('isInteractiveRun', () => {
     expect(isInteractiveRun(['test-server'], {})).toBe(true)
     expect(isInteractiveRun(['test', 'a.spec.ts'], {})).toBe(false)
   })
+
+  it("is not interactive under PWDEBUG=0 or PWDEBUG=false, which Playwright's own debugMode() treats as disabled", () => {
+    expect(isInteractiveRun(['test'], { PWDEBUG: '0' })).toBe(false)
+    expect(isInteractiveRun(['test'], { PWDEBUG: 'false' })).toBe(false)
+  })
 })
 
 describe('busyWorkers', () => {
