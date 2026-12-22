@@ -566,6 +566,30 @@ page.once('dialog', dialog => dialog.accept());
 await page.getByTestId('sync-with-main-btn').click();
 ```
 
+### Writing e2e specs (PAN-7016)
+
+Assert on an observable ready state for anything async: a data load, a restore after reload, a dialog or menu closing after a request, a toast or row after an action, or a poll. Never assert after a fixed delay, and never fix a flake with a longer timeout, `retries` or `.skip`.
+
+Ready signals, best first:
+- the response to the request that produced the state (`nextResponse` from `src/dashboard/frontend/tests/fixtures/next-response.ts`);
+- the component's own state: `data-state`, `aria-busy`, or `data-composer-height-restored`;
+- a loaded element that renders only after the data arrived;
+- a route handler's or fake server's own record, resolved as a promise.
+
+A `toHaveCount(0)` on a loading placeholder passes before the placeholder mounts, so wait for a loaded element instead.
+
+The actionTimeout trap: the runner gives `page.waitForRequest`, `page.waitForResponse` and `page.waitForLoadState` the 10 s `actionTimeout`, so they cannot wait out a 10 s or 15 s poll. `nextResponse` waits with `Request.response()`, which only the test timeout bounds.
+
+Call `nextResponse` before the action that sends the request, then assert the UI with the default timeout.
+- For a poll, pass an `accept` predicate on the response body, so that an answer that left before the change does not count.
+- For an invalidation refetch, call it right after awaiting the mutation's answer, before any other `await`.
+
+After a send, assert the answer's status with its body as the message (`expect(res.status(), await res.text()).toBe(201)`), so a refusal names itself.
+
+`page.waitForTimeout` is only for a negative window, which proves that something does not happen. Wait for a count to reach its value first, then re-check it after the window.
+
+A fix adds no new `timeout:` value; removing one is fine.
+
 ### Browser specs (tests/e2e/browser/)
 
 A root Vitest file that starts a Vite dev server or launches Chromium goes in
