@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6255",
   "created": "2026-12-22T01:02:07.618Z",
-  "updated": "2026-12-22T01:45:17.971Z",
+  "updated": "2026-12-22T01:45:35.341Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "consumers-switch-and-constant-removal.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T01:45:17.970Z"
+    },
+    "docs-client-key": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6255",
+      "claimedAt": "2026-12-22T01:45:35.340Z"
     }
   }
 }
