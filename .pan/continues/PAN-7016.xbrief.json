@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7016",
   "created": "2026-12-22T00:17:13.469Z",
-  "updated": "2026-12-22T04:05:31.976Z",
+  "updated": "2026-12-22T04:06:25.348Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -298,13 +298,26 @@
       "doneAt": "2026-12-22T03:40:08.398Z"
     },
     "audit-report": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7016",
-      "claimedAt": "2026-12-22T03:46:11.028Z"
+      "claimedAt": "2026-12-22T03:46:11.028Z",
+      "doneAt": "2026-12-22T04:06:25.347Z"
     },
     "successors-6611.ac3": {
       "status": "completed",
       "doneAt": "2026-12-22T04:05:31.976Z"
+    },
+    "audit-report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:06:25.347Z"
+    },
+    "audit-report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:06:25.347Z"
+    },
+    "audit-report.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:06:25.347Z"
     }
   }
 }
