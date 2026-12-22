@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7016",
   "created": "2026-12-22T00:17:13.469Z",
-  "updated": "2026-12-22T03:40:08.399Z",
+  "updated": "2026-12-22T03:46:11.028Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -296,6 +296,11 @@
     "tts-6650.ac2": {
       "status": "completed",
       "doneAt": "2026-12-22T03:40:08.398Z"
+    },
+    "audit-report": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7016",
+      "claimedAt": "2026-12-22T03:46:11.028Z"
     }
   }
 }
