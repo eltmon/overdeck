@@ -1,0 +1,398 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T07:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7044: 'database is locked' 500s: transactions that read then write begin deferred, so busy_timeout never applies",
+    "updated": "2026-12-22T07:18:47.408Z"
+  },
+  "plan": {
+    "id": "pan-7044",
+    "title": "'database is locked' 500s: transactions that read then write begin deferred, so busy_timeout never applies",
+    "status": "proposed",
+    "uid": "6767521b-d606-4acb-bf3f-53087cfde0cb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-22T07:20:00Z",
+    "updated": "2026-12-22T07:18:47.408Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7044",
+        "label": "PAN-7044",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-7044.md",
+        "label": "PRD draft (.pan/drafts/pan-7044.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "sqlite",
+      "database",
+      "bot-tasks",
+      "reliability"
+    ],
+    "narratives": {
+      "Problem": "A transaction that reads and then writes starts with a deferred BEGIN. If another process commits in between, SQLite fails the write at once with 'database is locked' and busy_timeout does not apply. POST /api/bot-tasks answered 500 this way on main CI.",
+      "Proposal": "Make BEGIN IMMEDIATE the default in SqliteDatabase.transaction() and require 'deferred' for read-only transactions. Give expireDue, which polls reach and which usually writes nothing, a plain read before its transaction. Prove the fix with two real connections for insertBotTask and claimHeldKickoff.",
+      "NonGoals": "- No retry loop, flag, environment variable or setting\n- No change to busy_timeout; a write lock held longer than 5 s still fails\n- No edits to transaction() callers other than expireDue, including the redundant 'immediate' arguments\n- No move of raw BEGIN IMMEDIATE blocks to transaction(), and no change to the raw BEGIN in cost-agent-rollup.ts\n- No guard that detects a write inside a deferred transaction\n- No test that sleeps in real time"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Flip the default in driver.ts instead of adding 'immediate' to each caller",
+        "rationale": "The issue names this fix. All 42 callers write on at least one path, and a safe default also covers future callers."
+      },
+      {
+        "summary": "Give expireDue a lock-free check; leave other callers that may not write alone",
+        "rationale": "It is the only caller that polls and GET routes reach and that usually writes nothing. Without the check every bot task GET would wait for the write lock; a scratch run confirmed the failure."
+      },
+      {
+        "summary": "Use claimHeldKickoff as the second caller under test",
+        "rationale": "It reads and then writes in five lines and already has a real-database test file."
+      },
+      {
+        "summary": "Leave the raw BEGIN in cost-agent-rollup.ts",
+        "rationale": "It is the only raw deferred BEGIN, it only reads, and it is already commented. A regression test covers it instead."
+      },
+      {
+        "summary": "Ship no test that waits for a real lock release",
+        "rationale": "It would need a worker thread and a real delay. A scratch probe confirmed the wait, and the driver tests already pin busy_timeout at 5000."
+      }
+    ],
+    "items": [
+      {
+        "id": "expire-due-lock-free",
+        "title": "Check for due bot tasks before taking the write lock",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/bot-task-records.ts",
+            "src/lib/overdeck/__tests__/bot-task-records.test.ts",
+            "tests/lib/overdeck/cost-agent-rollup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/bot-task-records.test.ts tests/lib/overdeck/cost-agent-rollup.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bot-task-records.test.ts and cost-agent-rollup.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1: in expireDue (src/lib/overdeck/bot-task-records.ts) prepare the due-task SELECT once, return [] when its .get(nowMs) finds no row, and keep the existing read inside the transaction. Add the two WI-1 tests exactly as the PRD gives them."
+        },
+        "items": [
+          {
+            "id": "expire-due-lock-free.ac1",
+            "title": "Given no live task is past its expiry, expireDue returns [] and never calls db.transaction",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "expire-due-lock-free.ac2",
+            "title": "Given one task is past its expiry, expireDue returns that task as expired and calls db.transaction once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "expire-due-lock-free.ac3",
+            "title": "Given another connection holds BEGIN IMMEDIATE, readCostAgentRollupSnapshot returns the per-agent folds without a lock error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "immediate-default",
+        "title": "Make 'immediate' the default mode of transaction()",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T07:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7044",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/database/driver.ts",
+            "src/lib/database/__tests__/driver.test.ts",
+            "src/lib/overdeck/cost-batch.ts",
+            "src/lib/cloister/review-run-records.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/database/__tests__/driver.test.ts src/lib/overdeck/__tests__/cost-batch.test.ts src/lib/overdeck/__tests__/conversation-bookmarks.test.ts src/lib/overdeck/__tests__/conversation-schedules.test.ts src/lib/overdeck/__tests__/conversation-scheduled-messages.test.ts src/lib/overdeck/__tests__/conversation-detach.test.ts tests/unit/lib/overdeck/conversation-current-locator.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the seven named test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "bot-task-send-race",
+            "kickoff-claim-race"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2: change the BEGIN choice in src/lib/database/driver.ts so only mode 'deferred' runs a plain BEGIN, replace the interface comment on transaction() with the PRD text, correct the comments in cost-batch.ts and review-run-records.ts, and append the three driver tests from the PRD. Do not edit any other transaction() caller."
+        },
+        "items": [
+          {
+            "id": "immediate-default.ac1",
+            "title": "Given two connections to one WAL file, transaction() called without a mode refuses the second connection's write until it commits, then that write succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "immediate-default.ac2",
+            "title": "Given mode 'deferred', a second connection's write commits during the transaction and both reads return the same snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "immediate-default.ac3",
+            "title": "Given a default-mode call nested in a 'deferred' transaction, the outer mode wins and a second connection's write still commits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "immediate-default.ac4",
+            "title": "The comment on transaction() in driver.ts shows the default, when to pass 'deferred', the SQLITE_BUSY_SNAPSHOT failure and the nested-call rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "immediate-default.ac5",
+            "title": "The comments in cost-batch.ts and review-run-records.ts contain no claim that transaction() defaults to a deferred BEGIN or fails on a concurrent dispatch, and the diff preserves every other transaction() call site",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bot-task-send-race",
+        "title": "Prove that sending a bot task survives a competing writer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/__tests__/bot-task-records.test.ts",
+            "src/dashboard/server/routes/__tests__/bot-tasks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/bot-task-records.test.ts src/dashboard/server/routes/__tests__/bot-tasks.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bot-task-records.test.ts and bot-tasks.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3: add the insertBotTask two-connection test to bot-task-records.test.ts and the service-level send test to routes/__tests__/bot-tasks.test.ts, exactly as the PRD gives them. No production code changes."
+        },
+        "items": [
+          {
+            "id": "bot-task-send-race.ac1",
+            "title": "Given a second connection tries to write between the limit check and the insert, insertBotTask returns 'inserted', the second write is refused, and it succeeds after the commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-task-send-race.ac2",
+            "title": "Given the same competing write, the bot task service send returns status 201",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-task-send-race.ac3",
+            "title": "Given plain BEGIN restored as the default in driver.ts, each of the two new tests fails; the item's commit message records that check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kickoff-claim-race",
+        "title": "Prove that claiming a held kickoff survives a competing writer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/__tests__/conversation-kickoff-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-kickoff-store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-kickoff-store.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4: add the claimHeldKickoff two-connection test to conversation-kickoff-store.test.ts exactly as the PRD gives it, with vi added to the vitest import. No production code changes."
+        },
+        "items": [
+          {
+            "id": "kickoff-claim-race.ac1",
+            "title": "Given a second connection tries to write between the read and the clear, claimHeldKickoff returns the held text and readHeldKickoff then returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kickoff-claim-race.ac2",
+            "title": "The competing write is refused during the claim and commits after it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lock-mode-docs",
+        "title": "Document the transaction lock rule and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:20:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7044.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5: add the 'Transaction lock mode (PAN-7044)' bullet to docs/DASHBOARD-ARCHITECTURE.md directly after the 'Connection settings (PAN-6436)' bullet, and create changelog.d/pan-7044.md with the PRD text."
+        },
+        "items": [
+          {
+            "id": "lock-mode-docs.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a 'Transaction lock mode (PAN-7044)' bullet that shows the immediate default, when to pass 'deferred', and the plain-read check for polled callers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lock-mode-docs.ac2",
+            "title": "changelog.d/pan-7044.md contains one '#### Fixed' bullet linking issue 7044, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "expire-due-lock-free",
+        "to": "immediate-default",
+        "type": "blocks"
+      },
+      {
+        "from": "immediate-default",
+        "to": "bot-task-send-race",
+        "type": "blocks"
+      },
+      {
+        "from": "immediate-default",
+        "to": "kickoff-claim-race",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-22-PAN-7044-database-is-locked-500s-transactions-that-read-then-write-begin-deferred-so-busy-timeout-never-applies.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
