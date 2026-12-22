@@ -14,7 +14,7 @@ describe.each(['sync-sources/skills/pan-flywheel/SKILL.md', 'roles/flywheel.md']
   });
 
   it('names the wait verbs and the status field that replace them', () => {
-    for (const name of ['pan ci wait main --commit <merge sha>', 'pan pr wait', '.github.mainCi', 'wait_ci', 'wait_pull_request']) expect(text, name).toContain(name);
+    for (const name of ['pan ci wait main --commit <merge sha>', 'pan pr wait', '.github.mainCi', 'wait_ci', 'wait_pull_request', 'pan reload --green']) expect(text, name).toContain(name);
   });
 
   it('keeps a queued, running or cancelled main run from reading as unknown', () => {
