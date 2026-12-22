@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6258",
   "created": "2026-12-22T02:22:36.896Z",
-  "updated": "2026-12-22T02:56:08.043Z",
+  "updated": "2026-12-22T02:56:14.559Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "lane-ref-resolver.ac3": {
       "status": "completed",
       "doneAt": "2026-12-22T02:56:08.042Z"
+    },
+    "fence-stop-one-name": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6258",
+      "claimedAt": "2026-12-22T02:56:14.558Z"
     }
   }
 }
