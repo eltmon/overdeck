@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7031",
   "created": "2026-12-22T07:05:30.560Z",
-  "updated": "2026-12-22T08:36:05.790Z",
+  "updated": "2026-12-22T08:42:43.388Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -294,9 +294,22 @@
       "doneAt": "2026-12-22T08:36:02.624Z"
     },
     "acceptance-6515": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7031",
-      "claimedAt": "2026-12-22T08:36:05.790Z"
+      "claimedAt": "2026-12-22T08:36:05.790Z",
+      "doneAt": "2026-12-22T08:42:43.387Z"
+    },
+    "acceptance-6515.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:42:43.387Z"
+    },
+    "acceptance-6515.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:42:43.387Z"
+    },
+    "acceptance-6515.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:42:43.387Z"
     }
   }
 }
