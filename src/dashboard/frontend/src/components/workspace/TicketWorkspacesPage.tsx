@@ -4,8 +4,8 @@
  *
  * A workspace is one ticket's work, which can span several registered
  * projects. The page lists every ticket workspace in two tabs, Active and
- * Finished, with a filter over the key, title and project keys. From 768px it
- * is a table (Ticket, Title, Projects, PRs merged, Needs, Updated); narrower
+ * Finished, with a filter over the key, title and project keys. From 720px of
+ * page width it is a table (Ticket, Title, Projects, PRs merged, Needs, Updated); narrower
  * it is a list of cards. Selecting a row opens the workspace page. Rows and
  * their rules are the left column's (`frame/ticketWorkspaces.ts`).
  */
@@ -101,11 +101,11 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
   const rows = tab === 'active' ? groups.active : groups.finished;
 
   return (
-    <div data-testid="ticket-workspaces-page" className="h-full w-full overflow-y-auto">
-      <div className="mx-auto max-w-[1200px] px-4 py-6 md:px-8">
+    <div data-testid="ticket-workspaces-page" className="@container h-full w-full overflow-y-auto">
+      <div className="mx-auto max-w-[1200px] px-4 py-6 @[720px]:px-8">
         <div className="flex flex-wrap items-start gap-4">
           <div className="min-w-0 flex-1 basis-[420px]">
-            <h1 className="display-lg text-foreground">Workspaces</h1>
+            <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-foreground">Workspaces</h1>
             <p className="mt-2 max-w-[640px] text-muted-foreground">
               A workspace is one ticket's work. It can span several projects: each project gets its own branch and PR, and the ticket closes when the last PR merges.
             </p>
@@ -156,7 +156,7 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
           ) : null}
           {rows.length > 0 ? (
             <>
-              <table className="hidden w-full table-fixed text-left text-[13px] md:table">
+              <table className="hidden w-full table-fixed text-left text-[13px] @[720px]:table">
                 <thead>
                   <tr className="text-[12px] text-muted-foreground">
                     <th scope="col" className="w-[110px] px-3 py-2 font-normal">Ticket</th>
@@ -171,7 +171,7 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
                   {rows.map((row) => <TableRow key={row.id} row={row} filter={filter} onSelect={onSelectWorkspace} />)}
                 </tbody>
               </table>
-              <ul className="md:hidden">
+              <ul className="@[720px]:hidden">
                 {rows.map((row) => <CardRow key={row.id} row={row} filter={filter} onSelect={onSelectWorkspace} />)}
               </ul>
             </>

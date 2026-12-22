@@ -106,7 +106,7 @@ function MergeStatusPanel({ issueId, tracker, members, landed, required, respons
       </div>
       <div aria-hidden className="mt-2 flex gap-1">
         {Array.from({ length: Math.max(required, 1) }, (_, index) => (
-          <span key={index} className={cn('h-[3px] flex-1 rounded-sm', index < Math.max(landed, merged) ? 'bg-success' : 'bg-muted')} />
+          <span key={index} className={cn('h-[3px] flex-1 rounded-sm', index < Math.max(landed, merged) ? 'bg-success' : 'bg-border')} />
         ))}
       </div>
       <p className="mt-2 pb-2 text-[12px] text-muted-foreground">
@@ -160,8 +160,8 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
   ].filter(Boolean).join(' · ');
 
   return (
-    <div data-testid="ticket-workspace-page" className="h-full w-full overflow-y-auto">
-      <div className="mx-auto max-w-[1440px] px-4 py-5 md:px-8">
+    <div data-testid="ticket-workspace-page" className="@container h-full w-full overflow-y-auto">
+      <div className="mx-auto max-w-[1440px] px-4 py-5 @[720px]:px-8">
         <button type="button" onClick={onBack} data-testid="ticket-workspace-back" className="inline-flex items-center gap-[4px] text-[13px] text-muted-foreground hover:text-foreground">
           <ChevronLeft aria-hidden className="h-3.5 w-3.5" />Workspaces
         </button>
@@ -172,7 +172,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
               <span> · {tracker === 'the tracker' ? 'Tracker' : tracker}</span>
               {issue?.status ? <span> · {issue.status}</span> : null}
             </div>
-            <h1 className="display-lg mt-1 text-foreground">{title}</h1>
+            <h1 className="mt-1 text-[26px] font-semibold leading-tight tracking-tight text-foreground">{title}</h1>
             <p data-testid="ticket-workspace-summary" className="mt-1 font-mono-ui text-[12px] text-muted-foreground">{summary}</p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -185,7 +185,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="mt-6 grid grid-cols-1 gap-7 @[1080px]:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-6">
             {isPending ? <p className="text-[13px] text-muted-foreground">Loading repositories…</p> : null}
             {!isPending && prCount > 0 ? (

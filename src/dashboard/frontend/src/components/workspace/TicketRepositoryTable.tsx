@@ -10,7 +10,8 @@
  * Color restraint: a row carries at most one colored signal — red or blue
  * for failing or running checks, amber for "Ready to merge", emerald for
  * "Merged" — and every color sits beside text that says the same thing.
- * From 768px the rows form a table; narrower, each row is a labelled card.
+ * When the table is 640px wide or more the rows form a table; narrower, each
+ * row is a labelled card (a container query, so an open side panel counts).
  */
 import { useState, type ReactNode } from 'react';
 import { branchReviewPath } from '@overdeck/contracts';
@@ -21,12 +22,12 @@ import { MemberDiff, type MemberChangesRow } from '../issue-detail/MemberChanges
 import { SIGNAL_DOT_CLASSES } from '../frame/ticketWorkspaces';
 import { CHECKS_TEXT, CHECKS_TONE, forgeName, memberMergeState, mergeabilityText, reviewText } from './ticketWorkspaceText';
 
-const GRID = 'md:grid md:grid-cols-[minmax(0,2.3fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] md:items-center md:gap-x-3';
+const GRID = '@[640px]:grid @[640px]:grid-cols-[minmax(0,2.2fr)_minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] @[640px]:items-center @[640px]:gap-x-3';
 
 function Cell({ label, children, testId }: { label: string; children: ReactNode; testId?: string }) {
   return (
-    <div data-testid={testId} className="flex min-w-0 items-baseline gap-2 py-[2px] md:block md:py-0">
-      <span className="w-[96px] shrink-0 text-[11px] text-muted-foreground md:hidden">{label}</span>
+    <div data-testid={testId} className="flex min-w-0 items-baseline gap-2 py-[2px] @[640px]:block @[640px]:py-0">
+      <span className="w-[96px] shrink-0 text-[11px] text-muted-foreground @[640px]:hidden">{label}</span>
       <span className="min-w-0">{children}</span>
     </div>
   );
@@ -74,7 +75,7 @@ function RepositoryRow({ member }: { member: MemberChangesRow }) {
   return (
     <li data-testid={`ticket-repo-row-${member.key}`} className="border-t border-border px-4 py-3 first:border-t-0">
       <div className={cn('text-[13px]', GRID)}>
-        <div className="min-w-0 pb-1 md:pb-0">
+        <div className="min-w-0 pb-1 @[640px]:pb-0">
           <div className="flex items-baseline gap-2">
             <span className="truncate font-mono-ui text-[13px] text-foreground">{member.key}</span>
             {member.isHome ? <span className="text-[11px] text-muted-foreground">home</span> : null}
@@ -95,7 +96,7 @@ function RepositoryRow({ member }: { member: MemberChangesRow }) {
         <Cell label="Checks" testId={`ticket-repo-checks-${member.key}`}><ChecksCell member={member} /></Cell>
         <Cell label="Review" testId={`ticket-repo-review-${member.key}`}><span className="text-foreground">{reviewText(pr)}</span></Cell>
         <Cell label="Merge" testId={`ticket-repo-merge-${member.key}`}><MergeCell member={member} /></Cell>
-        <div className="pt-1 md:pt-0 md:text-right">
+        <div className="pt-1 @[640px]:pt-0 @[640px]:text-right">
           {state.kind === 'ready' && pr ? (
             <a href={pr.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-[4px] rounded-md border border-border px-2 py-1 text-[12px] text-foreground hover:bg-accent">
               Merge on {forgeName(pr.url)}<ExternalLink aria-hidden className="h-3 w-3" />
@@ -118,7 +119,7 @@ function RepositoryRow({ member }: { member: MemberChangesRow }) {
         {reviewLink && comparison && comparison.files > 0 ? (
           <a href={reviewLink} target="_blank" rel="noopener noreferrer" className="hover:text-foreground hover:underline">Full review</a>
         ) : null}
-        {member.adopted ? <span className="md:ml-auto">Gathered from an existing PR · branch kept as is</span> : null}
+        {member.adopted ? <span className="@[640px]:ml-auto">Gathered from an existing PR · branch kept as is</span> : null}
       </div>
       {open && member.repo ? <div className="mt-2 min-w-0"><MemberDiff member={member} repo={member.repo} /></div> : null}
     </li>
@@ -127,7 +128,7 @@ function RepositoryRow({ member }: { member: MemberChangesRow }) {
 
 export function TicketRepositoryTable({ members }: { members: readonly MemberChangesRow[] }) {
   return (
-    <div data-testid="ticket-repo-table" className="overflow-hidden rounded-md border border-border bg-card">
+    <div data-testid="ticket-repo-table" className="@container overflow-hidden rounded-md border border-border bg-card">
       <div className={cn('hidden border-b border-border px-4 py-2 text-[12px] text-muted-foreground', GRID)}>
         <span>Repository and branch</span>
         <span>Pull request</span>
