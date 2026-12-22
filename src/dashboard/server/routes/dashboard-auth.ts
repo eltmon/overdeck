@@ -496,8 +496,20 @@ function isPeerRuleExempt(request: HttpServerRequest.HttpServerRequest): boolean
   return isIsolatedPeerSelfAuthRoute(request.method, requestPathname(request), request.headers as HeaderMap);
 }
 
+function isOwnInterfaceAddress(addr: string): boolean {
+  return Object.values(networkInterfaces()).some((entries) => entries?.some((entry) => entry.address === addr));
+}
+
 /**
- * PAN-5754 D-10: for a literal-loopback peer with no credential, resolve (once per connection)
+ * PAN-7023: true when the server knows this request comes from an isolated agent: its process tree
+ * owns the connection, or it arrived on the agent socket. Read after {@link ensurePeerIdentityFresh}.
+ */
+export function isFromIsolatedPeer(request: HttpServerRequest.HttpServerRequest): boolean {
+  return isSocketMarkedIsolated(socketOfRequest(request));
+}
+
+/**
+ * PAN-5754 D-10: for a peer on this machine with no credential, resolve (once per connection)
  * whether an isolated agent's process tree owns the connection; localPeerKind reads the mark.
  * The rule runs only while `agents.isolation.enabled` is on (PAN-6136 D-1): with the switch off
  * nothing is isolated, so it records no mark and reads neither the roots nor /proc.
@@ -508,8 +520,9 @@ async function resolveIsolatedLoopbackPeer(request: HttpServerRequest.HttpServer
   const socket = socketOfRequest(request);
   if (typeof socket !== 'object' || socket === null) return;
   const addr = stripMappedPrefix(requestPeerAddress(request));
-  if (addr !== '127.0.0.1' && addr !== '::1') return;
   if (isPeerRuleExempt(request) || resolveRequestCredential(request) !== null) return;
+  // PAN-7023: also a connection to one of this machine's own addresses, which an isolated agent can open too.
+  if (addr !== '127.0.0.1' && addr !== '::1' && !isOwnInterfaceAddress(addr)) return;
   await markIsolatedPeer(socket as object & PeerSocket);
 }
 

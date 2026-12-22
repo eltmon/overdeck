@@ -1,0 +1,103 @@
+{
+  "version": "1",
+  "issueId": "PAN-7044",
+  "created": "2026-12-22T07:26:47.876Z",
+  "updated": "2026-12-22T07:48:08.770Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "expire-due-lock-free": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7044",
+      "claimedAt": "2026-12-22T07:26:47.876Z",
+      "doneAt": "2026-12-22T07:27:20.933Z"
+    },
+    "expire-due-lock-free.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:27:20.933Z"
+    },
+    "expire-due-lock-free.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:27:20.933Z"
+    },
+    "expire-due-lock-free.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:27:20.933Z"
+    },
+    "immediate-default": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7044",
+      "claimedAt": "2026-12-22T07:27:40.888Z",
+      "doneAt": "2026-12-22T07:32:55.511Z"
+    },
+    "immediate-default.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:32:55.511Z"
+    },
+    "immediate-default.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:32:55.511Z"
+    },
+    "immediate-default.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:32:55.511Z"
+    },
+    "immediate-default.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:32:55.511Z"
+    },
+    "immediate-default.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:32:55.511Z"
+    },
+    "bot-task-send-race": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7044",
+      "claimedAt": "2026-12-22T07:33:12.908Z",
+      "doneAt": "2026-12-22T07:37:11.072Z"
+    },
+    "bot-task-send-race.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:37:11.072Z"
+    },
+    "bot-task-send-race.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:37:11.072Z"
+    },
+    "bot-task-send-race.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:37:11.072Z"
+    },
+    "kickoff-claim-race": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7044",
+      "claimedAt": "2026-12-22T07:37:16.561Z",
+      "doneAt": "2026-12-22T07:41:50.270Z"
+    },
+    "kickoff-claim-race.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:41:50.270Z"
+    },
+    "kickoff-claim-race.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:41:50.270Z"
+    },
+    "lock-mode-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7044",
+      "claimedAt": "2026-12-22T07:41:54.803Z",
+      "doneAt": "2026-12-22T07:48:08.769Z"
+    },
+    "lock-mode-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:48:08.769Z"
+    },
+    "lock-mode-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:48:08.769Z"
+    }
+  }
+}
