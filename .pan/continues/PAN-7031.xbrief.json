@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7031",
   "created": "2026-12-22T07:05:30.560Z",
-  "updated": "2026-12-22T09:54:01.373Z",
+  "updated": "2026-12-22T09:54:07.893Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -462,6 +462,11 @@
     "home-spend-6894.ac3": {
       "status": "completed",
       "doneAt": "2026-12-22T09:54:01.373Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T09:54:07.892Z"
     }
   }
 }
