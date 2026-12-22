@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6287",
   "created": "2026-12-22T02:58:42.584Z",
-  "updated": "2026-12-22T03:10:24.110Z",
+  "updated": "2026-12-22T03:10:46.246Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "session-owner-check.ac5": {
       "status": "completed",
       "doneAt": "2026-12-22T03:10:24.110Z"
+    },
+    "one-session-key": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6287",
+      "claimedAt": "2026-12-22T03:10:46.246Z"
     }
   }
 }
