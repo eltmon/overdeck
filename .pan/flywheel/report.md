@@ -1,20 +1,25 @@
-# Flywheel report — 2026-12-22 ~01:50 UTC (handoff to Opus 5.6)
+# Flywheel report — 2026-12-22 ~10:55 UTC (first run on Opus 5.6)
 
-## Shipped today (merged + deployed)
-PAN-6943, 6947, 6945, 6954, 6956, 6963, 6397, 6964, 6957, 6966, 6944, 6395, 1999, 6975, 6928 (Jira check tool; Jira sign-in deployed paused), 6980, 6990, 6981, 6982, 6398, 6997, 7006, 7000, 6983, 6985, 6984, 7014, 7017 (Claude Opus 5.6 + Sonnet 5.6).
+## Shipped this run
+- **Release 0.99.0** complete: five npm packages, GitHub Release with 11 assets, clean install checked.
+- **Security book (second pass), 12 of 12 closed:** PAN-6255, 6256, 6257, 6258, 6282 (already fixed by #6289), 6283, 6284, 6285, 6286, 6287, 6288, 7018. All deployed.
+- **Follow-up security fix:** PAN-7023 (isolated agents can no longer read other conversations' transcripts or `~/.overdeck.env`). Deployed.
+- **Product:** PAN-7020 (show what an agent is waiting on), PAN-7028 (OpenCode 2.x conversations start again). Deployed.
+- **Tests:** PAN-7016 and PAN-7031 (flaky browser specs). PAN-7031 is merged; it changes tests and docs only.
 
-## Releases
-- 0.98.0 complete: all packages on npm incl. @overdeck/timelapse (Trusted Publisher set up 2026-12-22), GitHub Release with 11 assets.
-- 0.99.0 tagged and publishing (run 50948393853): Opus 5.6 / Sonnet 5.6, spanning-issue PR adoption, find a ticket's PRs by key, link a conversation to a ticket, and fixes.
+## Substrate fixes this run
+- PAN-7008: the Deacon's orphan reaper killed healthy Playwright test dashboards every 10 minutes. Earlier reports blamed CPU load.
+- PAN-7044: "database is locked" 500s came from transactions that read before they write and begin deferred. The write lock is now taken first.
+- PAN-7024: local Playwright runs now wait in the shared gate queue (at most 4 workers, 10 minutes).
+- PAN-7036: `pan reload --green` deploys the newest commit whose CI passed.
+- PAN-7018: the plan critic starts reliably on a loaded host.
 
 ## In flight
-PAN-7016 (e2e flake class), PAN-7020 (show what an agent is waiting on), PAN-6979 (ticket workspaces UI, design approved option A), PAN-6255 / 6257 / 6283 (security book).
+- PAN-6979 (one ticket across many repos): built and pushed (w1 to w7). Waiting for the operator to name three repos or a ticket for the live merge check, or to skip it.
 
 ## Next
-Security book `2026-12-22-security-fixes-second-pass` (11 issues + PAN-7018); four TENET-10 items go through supervised handoffs.
-
-## Substrate fixes / filed this run
-PAN-6956 (book pickup), PAN-6963 (stuck-work nudge), PAN-6997 (secondary npm package no longer blocks the GitHub Release), PAN-7006 (Herdr submit confirmation), PAN-7016 (e2e flake class), PAN-7018 (plan critic Codex worker start failure), PAN-7020 (waiting indicator).
+- Draft book `2026-12-22-faster-ci-tests-and-dashboard` (PAN-6112, 6111, 6115, 6116, 6114, 6128, 4544, 5972), waiting for the operator to start or change it. Nothing else is pickable: automatic backlog pickup is off.
 
 ## Parked / held
-PAN-6949 (xBRIEF viewer, design feedback), PAN-6396 (parked), PAN-6698 (epic).
+- PAN-6396 (needs design), PAN-6949 (design feedback), PAN-6698 (epic), PAN-4886 and PAN-5058 (`.pan/parked.md`).
+- Small, not started: PAN-7030 (one CodeRabbit note on PAN-6283).
