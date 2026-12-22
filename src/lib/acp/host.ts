@@ -6,7 +6,6 @@ import {
   type Server,
   type ServerResponse,
 } from "node:http";
-import { createServer as createNetServer } from "node:net";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { Writable } from "node:stream";
@@ -29,9 +28,11 @@ import { getOverdeckHome } from "../paths.js";
 import {
   createOpenCodeServerPassword,
   fetchOpenCodeServer,
-  OPENCODE_PASSWORD_REDACTED,
+  openCodeEventRedactor,
   openCodePasswordRedactor,
   type OpenCodeServerAccess,
+  reserveOpenCodePort,
+  withOpenCodePasswordScrub,
 } from "./opencode-server-auth.js";
 import { renderAcpHostEvent, stripAcpPaneControl } from "./host-render.js";
 import { readAcpMcpServers } from "./mcp-config.js";
@@ -470,13 +471,14 @@ export class AcpHost {
   }
 
   private startEventPump(): void {
+    const redactEvent = openCodeEventRedactor(this.options.openCodeServer?.password);
     this.eventFiber = Effect.runFork(
       Stream.runForEach(this.options.runtime.getEvents(), (event) =>
-        Effect.promise(() =>
-          this.handleRuntimeEvent(event).catch((error) => {
-            this.writePaneLine(`[error] ${errorMessage(error)}`);
-          }),
-        ),
+        Effect.promise(async () => {
+          for (const safe of redactEvent(event)) {
+            await this.handleRuntimeEvent(safe).catch((error) => this.writePaneLine(`[error] ${errorMessage(error)}`));
+          }
+        }),
       ),
     );
   }
@@ -875,27 +877,6 @@ function resolveSupportEffort(
   return support.resolveEffortValue ? support.resolveEffortValue(effort, collectSessionConfigOptionValues(option)) : effort;
 }
 
-export async function reserveOpenCodePort(): Promise<number> {
-  const server = createNetServer();
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      server.off("error", reject);
-      resolve();
-    });
-  });
-  const address = server.address();
-  if (!address || typeof address === "string") {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    throw new Error("Could not reserve a TCP port for OpenCode");
-  }
-  const port = address.port;
-  await new Promise<void>((resolve, reject) => {
-    server.close((error) => error ? reject(error) : resolve());
-  });
-  return port;
-}
-
 export async function main(argv = process.argv.slice(2)): Promise<void> {
   const args = parseAcpHostArgs(argv);
   const support = resolveAcpProviderSupport(args.provider);
@@ -905,11 +886,8 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     password: await createOpenCodeServerPassword(getOverdeckHome(), args.agentId),
   } : undefined;
   const scope = await Effect.runPromise(Scope.make());
-  const scrub = defaultScrubContext({ cwd: args.workspace, overdeckHome: process.env.OVERDECK_HOME, home: homedir() });
-  const capture = protocolCaptureFromEnv(process.env, {
-    harness: "acp",
-    scrub: openCodeServer ? { paths: [...scrub.paths, { value: openCodeServer.password, placeholder: OPENCODE_PASSWORD_REDACTED }] } : scrub,
-  });
+  const scrub = withOpenCodePasswordScrub(defaultScrubContext({ cwd: args.workspace, overdeckHome: process.env.OVERDECK_HOME, home: homedir() }), openCodeServer?.password);
+  const capture = protocolCaptureFromEnv(process.env, { harness: "acp", scrub });
   capture?.setHeader({ provider: args.provider });
   let scopeClosed = false;
   const closeScope = async () => {

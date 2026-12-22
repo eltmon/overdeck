@@ -6,13 +6,15 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildIsolationPolicy } from '../../agent-isolation/policy.js';
 import { createOpenCodeCompanionAdapter } from '../../overdeck/companion-terminal/opencode-adapter.js';
-import { reserveOpenCodePort } from '../host.js';
 import { buildOpenCodeAcpSpawnInput } from '../opencode.js';
+import type { AcpSessionRuntimeEvent } from '../session-events.js';
 import {
   createOpenCodeServerPassword,
   fetchOpenCodeServer,
+  openCodeEventRedactor,
   openCodeServerPasswordPath,
   removeOpenCodeServerPassword,
+  reserveOpenCodePort,
 } from '../opencode-server-auth.js';
 
 const AGENT = 'conv-20261221-0001';
@@ -126,6 +128,18 @@ describe('OpenCode server password (PAN-6256)', () => {
 
     await removeOpenCodeServerPassword(home, AGENT);
     await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('redacts a password streamed over several text events, and loses no other text', () => {
+    const password = randomBytes(32).toString('hex');
+    for (const _tag of ['ContentDelta', 'ThoughtDelta'] as const) {
+      const redact = openCodeEventRedactor(password);
+      const chunks = ['value: ', password.slice(0, 1), password.slice(1, 40), `${password.slice(40)} done `, password.slice(0, 9)];
+      const barrier = { _tag: 'EventStreamBarrier' } as AcpSessionRuntimeEvent;
+      const events = [...chunks.map((text) => ({ _tag, text }) as AcpSessionRuntimeEvent), barrier].flatMap(redact);
+      expect(events.map((event) => ('text' in event ? event.text : '')).join('')).toBe(`value: <REDACTED> done ${password.slice(0, 9)}`);
+      expect(events.at(-1)).toBe(barrier);
+    }
   });
 
   it('files the password where the isolation policy denies every agent', () => {

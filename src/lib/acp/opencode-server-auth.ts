@@ -16,11 +16,15 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { createServer as createNetServer } from "node:net";
 import { dirname, join } from "node:path";
+
+import type { ScrubContext } from "../protocol-capture/scrub.js";
+import type { AcpSessionRuntimeEvent } from "./session-events.js";
 
 /** OpenCode's default basic-auth user, set explicitly so an inherited value cannot change it. */
 export const OPENCODE_SERVER_USERNAME = "opencode";
-export const OPENCODE_PASSWORD_REDACTED = "<REDACTED>";
+const OPENCODE_PASSWORD_REDACTED = "<REDACTED>";
 
 const PASSWORD_FORMAT = /^[0-9a-f]{64}$/;
 
@@ -28,6 +32,27 @@ const PASSWORD_FORMAT = /^[0-9a-f]{64}$/;
 export interface OpenCodeServerAccess {
   readonly port: number;
   readonly password: string;
+}
+
+export async function reserveOpenCodePort(): Promise<number> {
+  const server = createNetServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    throw new Error("Could not reserve a TCP port for OpenCode");
+  }
+  const port = address.port;
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  });
+  return port;
 }
 
 export function openCodeServerPasswordPath(overdeckHome: string, agentId: string): string {
@@ -87,6 +112,39 @@ export function fetchOpenCodeServer(
 /** A function that replaces the password in text; the identity when there is none. */
 export function openCodePasswordRedactor(password: string | undefined): (text: string) => string {
   return password ? (text) => text.replaceAll(password, OPENCODE_PASSWORD_REDACTED) : (text) => text;
+}
+
+/**
+ * Redacts the password from streamed assistant and thought text, where it can arrive split
+ * over several deltas and each delta is written on its own. Text that could be the start of
+ * the password is held until the next event shows whether it is; any other event releases it.
+ */
+export function openCodeEventRedactor(
+  password: string | undefined,
+): (event: AcpSessionRuntimeEvent) => AcpSessionRuntimeEvent[] {
+  if (!password) return (event) => [event];
+  const redact = openCodePasswordRedactor(password);
+  let held: Extract<AcpSessionRuntimeEvent, { _tag: "ContentDelta" | "ThoughtDelta" }> | undefined;
+  return (event) => {
+    const released: AcpSessionRuntimeEvent[] = [];
+    if (held && held._tag !== event._tag) {
+      released.push(held);
+      held = undefined;
+    }
+    if (event._tag !== "ContentDelta" && event._tag !== "ThoughtDelta") return [...released, event];
+    const text = redact((held?.text ?? "") + event.text);
+    held = undefined;
+    let size = Math.min(password.length - 1, text.length);
+    while (size > 0 && !text.endsWith(password.slice(0, size))) size -= 1;
+    if (size > 0) held = { ...event, text: text.slice(-size) };
+    const safe = text.slice(0, text.length - size);
+    return safe ? [...released, { ...event, text: safe }] : released;
+  };
+}
+
+/** The protocol-capture scrub context with the password added to what it replaces. */
+export function withOpenCodePasswordScrub(context: ScrubContext, password: string | undefined): ScrubContext {
+  return password ? { paths: [...context.paths, { value: password, placeholder: OPENCODE_PASSWORD_REDACTED }] } : context;
 }
 
 /**

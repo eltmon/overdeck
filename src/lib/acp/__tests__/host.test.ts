@@ -24,8 +24,8 @@ import {
   main as acpHostMain,
   parseAcpHostArgs,
   parseTurnStallTimeoutMs,
-  reserveOpenCodePort} from "../host.js";
-import { openCodeServerAuthHeaders } from "../opencode-server-auth.js";
+} from "../host.js";
+import { openCodeServerAuthHeaders, reserveOpenCodePort } from "../opencode-server-auth.js";
 import { resolveAcpProviderSupport } from "../providers.js";
 import { AntigravityModelNotServedError } from "../antigravity.js";
 import { ANTIGRAVITY_AUTH_REQUIRED, AntigravityCredentialError } from "../../antigravity-auth.js";
@@ -1164,7 +1164,7 @@ describe("AcpHost", () => {
       provider: "opencode",
       workspace: process.cwd(),
       overdeckHome,
-      runtime: { ...stub.runtime, start: Effect.die(new Error(`child said ${OPENCODE_PASSWORD}`)) as never },
+      runtime: { ...stub.runtime, start: () => Effect.die(new Error(`child said ${OPENCODE_PASSWORD}`)) },
       openCodeServer,
     });
     hosts.push(failing);

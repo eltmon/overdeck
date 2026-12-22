@@ -681,7 +681,8 @@ no isolated agent can read it. OpenCode answers 401 to any other caller, whateve
   `opencode attach`. A new caller goes through `fetchOpenCodeServer` or `openCodeServerAuthHeaders`.
 - **Never in an argv.** The companion passes the file's path, not the value (`withOpenCodePasswordFile`).
 - **Redaction.** OpenCode's tools inherit the variable, so a tool can print it. The host replaces the value
-  with `<REDACTED>` in the transcript, the pane log, the launch error and protocol captures. OpenCode's own
+  with `<REDACTED>` in the transcript, the pane log, the launch error and protocol captures, also when streamed
+  text splits it over several events (a capture of such a split is not covered). OpenCode's own
   session database is not covered.
 - **Cleanup.** `revokeAgentMcpTokens` deletes the file on the stop paths; a relaunch replaces it.
 - **Agents launched before the change** have no file. Their server stays open until they restart, and the
