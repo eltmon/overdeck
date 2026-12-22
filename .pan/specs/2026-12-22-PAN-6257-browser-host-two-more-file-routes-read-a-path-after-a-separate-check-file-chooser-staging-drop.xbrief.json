@@ -4,17 +4,17 @@
     "created": "2026-12-22T00:29:51Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6257: Browser host: two more file routes read a path after a separate check (file-chooser staging, drop)",
-    "updated": "2026-12-22T00:41:24.507Z"
+    "updated": "2026-12-22T00:41:56.927Z"
   },
   "plan": {
     "id": "pan-6257",
     "title": "Browser host: two more file routes read a path after a separate check (file-chooser staging, drop)",
-    "status": "proposed",
+    "status": "running",
     "uid": "004fed4b-394e-4266-9a30-dc0fd079442b",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-22T00:29:51Z",
-    "updated": "2026-12-22T00:41:24.507Z",
+    "updated": "2026-12-22T00:41:56.927Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6257",
@@ -462,5 +462,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
