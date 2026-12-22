@@ -486,8 +486,16 @@ function viewerOriginIsAllowed(request: http.IncomingMessage): boolean {
   return validateOriginHeaders(request.headers, request.method ?? 'GET').ok;
 }
 
-function viewerCookieHeader(token: string, _request: http.IncomingMessage): string {
-  return `${VIEWER_ACCESS_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=None; Secure; Path=/`;
+/**
+ * PAN-6288: the dashboard frames the viewer. Under a dashboard host with a dot (overdeck.localhost) the two are
+ * same-site and Strict works. Under `localhost` or a single-label host the browser calls them cross-site and
+ * sends a Strict or Lax cookie on no request, so the cookie must be None; sentByAnotherPage protects it.
+ */
+function viewerCookieHeader(token: string, request: http.IncomingMessage): string {
+  const { hostname } = splitHostAndPort(request.headers.host ?? '');
+  const dashboardHost = hostname.slice(hostname.indexOf('.') + 1).replace(/\.$/, '');
+  const sameSite = dashboardHost.includes('.') ? 'Strict' : 'None';
+  return `${VIEWER_ACCESS_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=${sameSite}; Secure; Path=/`;
 }
 
 function bridgeWebSocket(client: WebSocket, request: http.IncomingMessage, upstreamUrl: string): void {

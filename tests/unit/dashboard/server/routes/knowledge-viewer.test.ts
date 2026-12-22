@@ -428,6 +428,39 @@ describe('origin-isolated knowledge viewer proxy', () => {
     }
   });
 
+  it.each([
+    ['overdeck.localhost', 'Strict'],
+    ['box.tail1234.ts.net', 'Strict'],
+    ['localhost:4123', 'None'],
+    ['127.0.0.1:4123', 'None'],
+    ['mybox', 'None'],
+  ])('sets SameSite=%s for the viewer cookie under dashboard host %s (PAN-6288)', async (dashboardHost, expectedSameSite) => {
+    const upstream = http.createServer((_request, response) => {
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ ok: true }));
+    });
+    const upstreamPort = await listen(upstream);
+    const handlers = createKnowledgeViewerRouteHandlers({
+      getStatus: async (projectKey) => runningStatus(projectKey, { url: `http://127.0.0.1:${upstreamPort}` }),
+    });
+    const proxy = http.createServer();
+    setupKnowledgeViewerProxy(proxy, handlers);
+    proxy.on('request', (_request, response) => {
+      response.writeHead(404);
+      response.end();
+    });
+    const proxyPort = await listen(proxy);
+
+    try {
+      const viewer = new URL(`http:${knowledgeViewerProxyUrl('alpha', dashboardHost)}`);
+      const result = await hostRequest(proxyPort, viewer.host, `/api/config${viewer.search}`);
+      expect(result.status).toBe(200);
+      expect(result.headers['set-cookie']?.[0]).toContain(`SameSite=${expectedSameSite}`);
+    } finally {
+      await Promise.all([close(proxy), close(upstream)]);
+    }
+  });
+
   it('is installed before Effect request and WebSocket listeners', async () => {
     const serverPath = fileURLToPath(new URL('../../../../../src/dashboard/server/server.ts', import.meta.url));
     const source = await readFile(serverPath, 'utf8');
