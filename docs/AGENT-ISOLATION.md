@@ -655,6 +655,11 @@ browser must not become a way around isolation:
   `browser_download path` whose real folder lies inside the caller's roots (an existing file is
   refused); anything else is `browser_write_path_denied`. A sign-in `passwordFile` must resolve
   inside the caller's roots or its request_secret folder (`browser_secret_path_denied`).
+- **Staging (PAN-6257).** File-chooser uploads stay in memory. Dropped files and bridged upload
+  bytes are staged under `~/.overdeck/browser/staging/`, which is outside every isolated agent's
+  write roots; each folder (0700) and file (0600) is created exclusively, so a planted entry or
+  link fails instead of being followed. Isolated agents can still read the staging folder
+  (unchanged).
 - **Scope and cookies.** An agent reaches only its own issue's or conversation's tabs, opens tabs
   in the Agents profile (not the operator's cookie jar), and cannot run scripts in another
   profile's tab. The fence classifies the `/api/browser/agent/*` writes as `handler`: the route
