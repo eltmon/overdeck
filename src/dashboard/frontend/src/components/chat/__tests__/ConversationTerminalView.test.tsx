@@ -95,6 +95,23 @@ describe('ConversationTerminalView', () => {
     expect(screen.getByRole('button', { name: 'Show runtime log' })).toBeInTheDocument();
   });
 
+  it('explains that OpenCode 2.x has no native CLI to attach, before showing the runtime log (PAN-7028)', async () => {
+    api.openCompanionTerminal.mockResolvedValue({
+      status: 'unavailable',
+      kind: 'opencode-attach',
+      reason: 'cli-cannot-attach',
+      message: 'OpenCode 2.6.6 keeps the server of a running conversation private.',
+    });
+    render(<ConversationTerminalView conversation={OPENCODE} />);
+
+    expect(await screen.findByText('Native CLI unavailable')).toBeInTheDocument();
+    expect(screen.getByText(/^OpenCode 2\.6\.6 keeps the server/)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Native CLI' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show runtime log' }));
+    expect(terminalSession()).toBe(OPENCODE.tmuxSession);
+  });
+
   it('opens a legacy codex.transport: tui conversation on Runtime log, its own interactive CLI', async () => {
     api.openCompanionTerminal.mockResolvedValue({
       status: 'unavailable',

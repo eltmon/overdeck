@@ -14,6 +14,10 @@
  * (PAN-6256); a host launched before that recorded none, and its server takes
  * the unauthenticated request until the conversation restarts. Attach only —
  * never `--fork`/`--continue` — so no second session or server is started.
+ *
+ * OpenCode 2.x has no `attach` and keeps its server's port and password private, so
+ * the host records `opencode-version` and no port, and the target is
+ * `cli-cannot-attach` (PAN-7028).
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -33,6 +37,11 @@ const OPENCODE_SESSION_PROBE_TIMEOUT_MS = 2_000;
 export const OPENCODE_RESTART_REQUIRED_MESSAGE =
   'This OpenCode conversation started before Overdeck recorded its server port, so the native CLI cannot attach to it. ' +
   'Stop and resume the conversation to attach the native CLI. Its runtime log stays available under Runtime log.';
+
+export function openCodeNativeCliUnsupportedMessage(version: string): string {
+  return `OpenCode ${version} keeps the server of a running conversation private, so its native CLI cannot attach. ` +
+    'Use the conversation view to work with this agent. Its runtime log stays available under Runtime log.';
+}
 
 export interface OpenCodeCompanionAdapterDeps {
   readonly overdeckHome?: () => string;
@@ -85,6 +94,8 @@ export function createOpenCodeCompanionAdapter(deps: OpenCodeCompanionAdapterDep
         };
       }
       if (rawPort === undefined) {
+        const version = (await readText(join(agentDir, 'opencode-version')))?.trim();
+        if (version) return { ok: false, reason: 'cli-cannot-attach', message: openCodeNativeCliUnsupportedMessage(version) };
         return { ok: false, reason: 'restart-required', message: OPENCODE_RESTART_REQUIRED_MESSAGE };
       }
       const port = parsePort(rawPort);

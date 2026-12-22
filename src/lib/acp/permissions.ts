@@ -43,17 +43,24 @@ function optionCategory(option: PermissionOption): PermissionCategory | null {
   }
 }
 
+/**
+ * `preferOnce` answers "allow once" first, for an agent that saves an "always" answer
+ * beyond the session.
+ */
 export function selectAutoPermissionOutcome(
   params: EffectAcpSchema.RequestPermissionRequest,
+  { preferOnce = false }: { readonly preferOnce?: boolean } = {},
 ): SelectedPermissionOutcome | null {
   const categorized = params.options.map((option) => ({
     option,
     category: optionCategory(option),
   }));
-  const selected =
-    categorized.find(({ category }) => category === "allow_always")?.option ??
-    categorized.find(({ category }) => category === "allow_once")?.option ??
-    categorized.find(({ category }) => category === "reject")?.option;
+  const order: readonly PermissionCategory[] = preferOnce
+    ? ["allow_once", "allow_always", "reject"]
+    : ["allow_always", "allow_once", "reject"];
+  const selected = order
+    .map((wanted) => categorized.find(({ category }) => category === wanted)?.option)
+    .find((option) => option !== undefined);
 
   return selected
     ? { outcome: "selected", optionId: selected.optionId }

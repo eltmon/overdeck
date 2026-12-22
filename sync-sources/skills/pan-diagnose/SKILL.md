@@ -183,6 +183,10 @@ pan tell ISSUE-123 "What is your current status?"
 
 ### OpenCode conversation stuck after a permission ask
 
+This applies to OpenCode 1.x. If `~/.overdeck/agents/<conversation>/opencode-version` says
+2.x, there is no port or watchdog: every permission request arrives over ACP, and
+`acp-session.jsonl` shows it as `permission_request` followed by `permission_outcome`.
+
 An OpenCode Task subagent can block its parent turn if its permission request
 does not reach ACP. First check whether the host watchdog already recovered it:
 

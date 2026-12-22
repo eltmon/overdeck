@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { createOpenCodeCompanionAdapter, OPENCODE_RESTART_REQUIRED_MESSAGE } from '../opencode-adapter.js';
+import { createOpenCodeCompanionAdapter, OPENCODE_RESTART_REQUIRED_MESSAGE, openCodeNativeCliUnsupportedMessage } from '../opencode-adapter.js';
 import type { CompanionOwner } from '../lifecycle.js';
 
 const OWNER: CompanionOwner = {
@@ -117,6 +117,20 @@ describe('OpenCode companion adapter', () => {
       message: OPENCODE_RESTART_REQUIRED_MESSAGE,
     });
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('says that OpenCode 2.x has no native CLI to attach, instead of asking for a restart (PAN-7028)', async () => {
+    const { adapter, fetch, resolveBinary } = adapterWith({
+      [`${AGENT_DIR}/acp-session-id`]: 'ses_abc\n',
+      [`${AGENT_DIR}/opencode-version`]: '2.6.6\n',
+    });
+
+    const target = await adapter.resolveTarget(OWNER);
+
+    expect(target).toEqual({ ok: false, reason: 'cli-cannot-attach', message: openCodeNativeCliUnsupportedMessage('2.6.6') });
+    expect(openCodeNativeCliUnsupportedMessage('2.6.6')).toMatch(/^OpenCode 2\.6\.6 .*native CLI cannot attach.*Runtime log/);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(resolveBinary).not.toHaveBeenCalled();
   });
 
   it('reports a starting owner while the session id is not recorded yet', async () => {

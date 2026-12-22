@@ -2,7 +2,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { OpenCodeModelId } from './settings.js';
+import { forgetOpenCodeCli, probeOpenCodeCli } from './acp/opencode-probe.js';
 import { resolveHarnessBinary } from './harness-binary.js';
+import { type OpenCodeApiModel, readOpenCodeApiModels } from './opencode-catalog-server.js';
 
 const execFileAsync = promisify(execFile);
 export interface OpenCodeModel {
@@ -41,6 +43,31 @@ export function parseOpenCodeModels(output: string): OpenCodeModel[] {
   return models;
 }
 
+/** The same rows from the API of OpenCode 2.x, which has no `models --verbose`. */
+export function openCodeModelsFromApi(rows: readonly OpenCodeApiModel[]): OpenCodeModel[] {
+  return rows
+    .filter((row) => /^opencode(?:-go)?$/.test(row.providerID) && row.enabled !== false && row.status !== 'deprecated')
+    .map((row) => ({
+      id: `${row.providerID}/${row.id}` as OpenCodeModelId,
+      name: row.name ?? row.id,
+      costPer1MTokens: ((row.cost?.[0]?.input ?? 0) + (row.cost?.[0]?.output ?? 0)) / 2,
+      ...(row.limit?.context ? { contextWindow: row.limit.context } : {}),
+      harness: 'opencode' as const,
+      effortLevels: (row.variants ?? []).map((variant) => variant.id),
+    }));
+}
+
+async function readInstalledModels(binary: string): Promise<OpenCodeModel[]> {
+  const { mode } = await probeOpenCodeCli(binary);
+  if (mode === 'stdio') return openCodeModelsFromApi(await readOpenCodeApiModels(binary));
+  const { stdout } = await execFileAsync(binary, ['models', '--verbose'], {
+    timeout: 15_000,
+    maxBuffer: 16 * 1024 * 1024,
+    encoding: 'utf8',
+  });
+  return parseOpenCodeModels(stdout);
+}
+
 let cached: { expiresAt: number; models: OpenCodeModel[] } | undefined;
 let pending: Promise<OpenCodeModel[]> | undefined;
 
@@ -50,12 +77,10 @@ export async function discoverOpenCodeModels(): Promise<OpenCodeModel[]> {
   pending = (async () => {
     const binary = await resolveHarnessBinary('opencode');
     if (!binary) return [];
-    const { stdout } = await execFileAsync(binary, ['models', '--verbose'], {
-      timeout: 15_000,
-      maxBuffer: 16 * 1024 * 1024,
-      encoding: 'utf8',
+    const models = await readInstalledModels(binary).catch(async (error: unknown) => {
+      await forgetOpenCodeCli(binary); // It may be another version than the one probed.
+      throw error;
     });
-    const models = parseOpenCodeModels(stdout);
     cached = { expiresAt: Date.now() + 60_000, models };
     return models;
   })();
