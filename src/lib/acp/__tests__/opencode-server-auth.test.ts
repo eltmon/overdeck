@@ -62,7 +62,7 @@ async function startServer(password: string | undefined): Promise<number> {
   const { OPENCODE_SERVER_PASSWORD: _password, OPENCODE_SERVER_USERNAME: _username, ...env } = process.env;
   const input = password === undefined
     ? { command: binary, args: ['acp', '--port', String(port)], env }
-    : buildOpenCodeAcpSpawnInput({ binaryPath: binary }, home, { port, password }, env);
+    : buildOpenCodeAcpSpawnInput({ binaryPath: binary }, home, { mode: 'control-server', version: '1.19.6', server: { port, password } }, env);
   if (password !== undefined) expect(input.args.join(' ')).not.toContain(password);
   const child = spawn(input.command, [...input.args], { env: input.env as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'inherit'] });
   children.push(child);
