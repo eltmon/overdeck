@@ -119,6 +119,8 @@ export interface McpSignInApproval {
   /** PAN-6231: how the sign-in reached the dashboard (`null` = a local request), and the caller's IP. */
   ingress: 'funnel' | 'relay' | 'gateway' | null;
   clientIp: string;
+  /** PAN-6283: the server proved the caller is on this machine. */
+  fromThisMachine: boolean;
 }
 
 /** Mirrors `SignInView` in src/lib/mcp/oauth-service.ts. */
