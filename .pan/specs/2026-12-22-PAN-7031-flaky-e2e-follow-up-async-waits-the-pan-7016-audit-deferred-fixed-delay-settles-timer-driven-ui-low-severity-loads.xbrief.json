@@ -4,17 +4,17 @@
     "created": "2026-12-22T07:03:28.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7031: Flaky e2e follow-up: async waits the PAN-7016 audit deferred (fixed-delay settles, timer-driven UI, low-severity loads)",
-    "updated": "2026-12-22T07:03:30.934Z"
+    "updated": "2026-12-22T07:04:04.741Z"
   },
   "plan": {
     "id": "pan-7031",
     "title": "Flaky e2e follow-up: async waits the PAN-7016 audit deferred (fixed-delay settles, timer-driven UI, low-severity loads)",
-    "status": "proposed",
+    "status": "running",
     "uid": "320ce8ad-3216-4d73-bff1-e79cd7936ae0",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-22T07:03:28.000Z",
-    "updated": "2026-12-22T07:03:30.934Z",
+    "updated": "2026-12-22T07:04:04.741Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7031",
@@ -1887,5 +1887,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
