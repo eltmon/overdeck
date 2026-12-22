@@ -4,17 +4,17 @@
     "created": "2026-12-22T00:32:19Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6283: MCP OAuth sign-in: approval binds nothing about where the request came from",
-    "updated": "2026-12-22T00:42:32.652Z"
+    "updated": "2026-12-22T00:43:06.452Z"
   },
   "plan": {
     "id": "pan-6283",
     "title": "MCP OAuth sign-in: approval binds nothing about where the request came from",
-    "status": "proposed",
+    "status": "running",
     "uid": "29c8d4d9-032b-4681-b6a4-ac06db3b9400",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-22T00:32:19Z",
-    "updated": "2026-12-22T00:42:32.652Z",
+    "updated": "2026-12-22T00:43:06.452Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6283",
@@ -542,5 +542,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
