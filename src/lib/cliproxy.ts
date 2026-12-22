@@ -26,6 +26,13 @@
  * and an older v7 proxy cannot read the v8 layout, so the v8 config is written
  * only once the installed binary is the pin: `startCliproxy` installs first,
  * then stops a stale running proxy, then writes and spawns.
+ *
+ * Client key (PAN-6255): agents and memory extraction authenticate with a
+ * random per-install key in `~/.overdeck/cliproxy/client-key` (mode 0600),
+ * which only the config write creates and lists in `access.api-keys`.
+ * `ensureCliproxyClientKey()` returns it once `config.yaml` accepts it; it
+ * never starts or restarts the proxy. The retired shared key that every
+ * install used before is never accepted.
  */
 
 import {
@@ -44,7 +51,13 @@ import net from 'net';
 import { Data } from 'effect';
 import { OVERDECK_HOME, BIN_DIR } from './paths.js';
 import { planCliproxyStart } from './cliproxy-config.js';
-import { readManagementKeyFile, writeCliproxyConfig } from './cliproxy-config-files.js';
+import {
+  configAcceptsClientKey,
+  EmptyClientKeyError,
+  readClientKeyFile,
+  readManagementKeyFile,
+  writeCliproxyConfig,
+} from './cliproxy-config-files.js';
 import { CLIPROXY_HOST, CLIPROXY_PORT, CLIPROXY_BASE_URL } from './cliproxy-endpoint.js';
 
 const execAsync = promisify(exec);
@@ -57,6 +70,7 @@ export class CliproxyError extends Data.TaggedError('CliproxyError')<{
 }> {}
 
 export { CLIPROXY_PORT, CLIPROXY_BASE_URL } from './cliproxy-endpoint.js';
+/** @deprecated Retired shared key, never accepted (PAN-6255); use `ensureCliproxyClientKey()`. */
 export const CLIPROXY_AUTH_TOKEN = 'overdeck-local-cliproxy-key';
 
 // v7.2.113 (PAN-1862 cache follow-up): derives the Codex prompt_cache_key
@@ -115,6 +129,11 @@ export function getCliproxyAuthDir(): string {
 
 function getCliproxyManagementKeyPath(): string {
   return join(getCliproxyDir(), 'management-key');
+}
+
+/** The per-install CLIProxy client key file (PAN-6255), mode 0600. */
+export function getCliproxyClientKeyPath(): string {
+  return join(getCliproxyDir(), 'client-key');
 }
 
 /**
@@ -394,7 +413,7 @@ async function ensureConfigFileAsync(geminiApiKey?: string | null): Promise<void
     keyPath: getCliproxyManagementKeyPath(),
     host: CLIPROXY_HOST,
     port: CLIPROXY_PORT,
-    clientToken: CLIPROXY_AUTH_TOKEN,
+    clientKeyPath: getCliproxyClientKeyPath(),
     authDir: getCliproxyAuthDir(),
     geminiApiKey: effectiveGeminiApiKey,
   });
@@ -538,11 +557,75 @@ function isProcessAlive(pid: number): boolean {
  * Env vars to inject into Claude Code (or any Anthropic-compatible client) so
  * that it routes model calls through the local cliproxy sidecar.
  */
-export function getCliproxyClientEnv(): Record<string, string> {
+export async function getCliproxyClientEnv(): Promise<Record<string, string>> {
   return {
     ANTHROPIC_BASE_URL: CLIPROXY_BASE_URL,
-    ANTHROPIC_AUTH_TOKEN: CLIPROXY_AUTH_TOKEN,
+    ANTHROPIC_AUTH_TOKEN: await ensureCliproxyClientKey(),
   };
+}
+
+export interface CliproxyClientKeyDeps {
+  binaryCurrent: () => Promise<boolean>;
+  writeConfig: () => Promise<void>;
+}
+
+async function acceptedClientKey(): Promise<string | null> {
+  const key = await readClientKeyFile(getCliproxyClientKeyPath());
+  if (key === null) return null;
+  return (await configAcceptsClientKey(getCliproxyConfigPath(), key)) ? key : null;
+}
+
+/**
+ * The per-install CLIProxy client key (PAN-6255), with config.yaml
+ * guaranteed to accept it. Only writeCliproxyConfig creates the key, so a
+ * missing key or a config that does not list it triggers a config write,
+ * but only when the binary is the pin. Otherwise it rejects and never
+ * starts or restarts the proxy: a home without the binary still sees the
+ * operator's live proxy on the port. Never logs the key.
+ */
+export async function ensureCliproxyClientKey(
+  deps: CliproxyClientKeyDeps = {
+    binaryCurrent: isCliproxyUpToDateTask,
+    writeConfig: () => ensureConfigFileAsync(),
+  },
+): Promise<string> {
+  try {
+    const fast = await acceptedClientKey();
+    if (fast !== null) return fast;
+
+    if (!(await deps.binaryCurrent())) {
+      throw new CliproxyError({
+        operation: 'ensureCliproxyClientKey',
+        message: 'CLIProxy is not installed at the pinned version; run pan restart --cliproxy',
+      });
+    }
+    try {
+      await deps.writeConfig();
+    } catch (cause) {
+      if (cause instanceof EmptyClientKeyError) throw cause;
+      throw new CliproxyError({
+        operation: 'ensureCliproxyClientKey',
+        message: 'could not write the CLIProxy config; run pan restart --cliproxy',
+        cause,
+      });
+    }
+
+    const written = await acceptedClientKey();
+    if (written !== null) return written;
+    throw new CliproxyError({
+      operation: 'ensureCliproxyClientKey',
+      message: 'CLIProxy client key is unavailable; run pan restart --cliproxy',
+    });
+  } catch (cause) {
+    if (cause instanceof EmptyClientKeyError) {
+      throw new CliproxyError({
+        operation: 'ensureCliproxyClientKey',
+        message: 'CLIProxy client-key file is empty; delete ~/.overdeck/cliproxy/client-key and run pan restart --cliproxy',
+        cause,
+      });
+    }
+    throw cause;
+  }
 }
 
 // ─── Async lifecycle (safe for dashboard server — no execSync) ─────────────────

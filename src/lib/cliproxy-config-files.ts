@@ -182,16 +182,19 @@ export interface WriteCliproxyConfigOptions {
   configPath: string;
   extraPath: string;
   keyPath: string;
+  /** `client-key` file; created (mode 0600) when missing. */
+  clientKeyPath: string;
   host: string;
   port: number;
-  clientToken: string;
   authDir: string;
   geminiApiKey: string | null;
   log?: (message: string) => void;
 }
 
 /**
- * Ensure `config.yaml` holds the generated v8 config. The management key file
+ * Ensure `config.yaml` holds the generated v8 config. The client key comes from
+ * the `client-key` file (created when missing) and is listed in
+ * `access.api-keys`. The management key file
  * always ends up holding the active plaintext key (created when missing; an
  * extra plaintext key is written back). `config.yaml` is written in place with
  * `writeFile`, never temp file plus rename: CLIProxy's hot-reload watcher
@@ -199,15 +202,16 @@ export interface WriteCliproxyConfigOptions {
  */
 export async function writeCliproxyConfig(
   opts: WriteCliproxyConfigOptions,
-): Promise<{ wrote: boolean; activeManagementKey: string }> {
+): Promise<{ wrote: boolean; activeManagementKey: string; activeClientKey: string }> {
   const log = opts.log ?? console.warn;
+  const clientKey = await ensureClientKeyFile(opts.clientKeyPath);
   const stored = await readManagementKeyFile(opts.keyPath);
   const managementKey = stored ?? generateManagementKey();
   const extra = await readConfigExtraFile(opts.extraPath, log);
   const out = buildCliproxyConfigV8({
     host: opts.host,
     port: opts.port,
-    clientToken: opts.clientToken,
+    clientToken: clientKey,
     authDir: opts.authDir,
     geminiApiKey: opts.geminiApiKey,
     managementKey,
@@ -229,5 +233,5 @@ export async function writeCliproxyConfig(
   // writeFile applies the mode only when it creates the file.
   await chmod(opts.configPath, 0o600);
 
-  return { wrote, activeManagementKey: out.activeManagementKey };
+  return { wrote, activeManagementKey: out.activeManagementKey, activeClientKey: clientKey };
 }

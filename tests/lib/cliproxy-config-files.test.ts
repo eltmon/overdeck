@@ -159,12 +159,24 @@ describe('writeCliproxyConfig', () => {
       keyPath: join(dir, 'management-key'),
       host: '127.0.0.1',
       port: 18317,
-      clientToken: 'overdeck-local-cliproxy-key',
+      clientKeyPath: join(dir, 'client-key'),
       authDir: join(dir, 'auth'),
       geminiApiKey: null,
       log,
     };
   }
+
+  it('writeCliproxyConfig creates the client key and lists it in access.api-keys', async () => {
+    const result = await writeCliproxyConfig(opts());
+    const key = (await readFile(join(dir, 'client-key'), 'utf8')).trim();
+    expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(result.activeClientKey).toBe(key);
+    const config = parseYaml(await readFile(join(dir, 'config.yaml'), 'utf8')) as {
+      access: { 'api-keys': string[] };
+    };
+    expect(config.access['api-keys']).toContain(key);
+    expect(await configAcceptsClientKey(join(dir, 'config.yaml'), key)).toBe(true);
+  });
 
   it('creates the management key file with mode 0600 when missing and reuses it after', async () => {
     const first = await writeCliproxyConfig(opts());
