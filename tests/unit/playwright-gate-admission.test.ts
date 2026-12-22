@@ -235,4 +235,25 @@ describe('playwrightGlobalSetup', () => {
     await expect(teardown!()).rejects.toThrow('write failed')
     expect(handle.release).toHaveBeenCalledOnce()
   })
+
+  it('a run stopped by the limit releases without recording a peak', async () => {
+    vi.resetModules()
+    vi.doMock('../playwright-hold-limit.js', () => ({
+      startHoldLimit: () => ({ finish: async () => true }),
+    }))
+    try {
+      const { default: setupWithMockedHoldLimit } = await import('../playwright-gate-admission.js')
+      const order: string[] = []
+      const handle = admittedHandle(order)
+      const startSampler = vi.fn(() => ({ stop: async () => 1 * GiB }))
+      const acquire = vi.fn().mockResolvedValue(handle)
+      const teardown = await setupWithMockedHoldLimit({ workers: 4 }, { env: {}, argv: ['test'], acquire, startSampler })
+      await teardown!()
+      expect(handle.recordPeak).not.toHaveBeenCalled()
+      expect(order).toEqual(['release'])
+    } finally {
+      vi.doUnmock('../playwright-hold-limit.js')
+      vi.resetModules()
+    }
+  })
 })

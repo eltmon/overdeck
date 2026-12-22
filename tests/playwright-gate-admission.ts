@@ -25,6 +25,7 @@ import {
   type QualityGateAdmissionHandle,
 } from '../src/lib/cloister/quality-gate-admission.js'
 import { startPeakRssSampler } from '../src/lib/system-health/process-tree-rss.js'
+import { startHoldLimit } from './playwright-hold-limit.js'
 
 const MAX_WAIT_MS = 30 * 60_000
 
@@ -97,11 +98,13 @@ export default async function playwrightGlobalSetup(
   if (admission.cpuBypassed) warn(cpuBypassedMessage(footprintKey))
   env.OVERDECK_GATE_ADMITTED = '1'
   const sampler = (deps.startSampler ?? startPeakRssSampler)(process.pid)
+  const holdLimit = startHoldLimit(() => admission.release(), { warn })
 
   return async () => {
     try {
+      const limitReached = await holdLimit.finish()
       const peak = await sampler.stop()
-      if (peak !== null) await admission.recordPeak(peak)
+      if (peak !== null && !limitReached) await admission.recordPeak(peak)
     } finally {
       await admission.release()
     }
