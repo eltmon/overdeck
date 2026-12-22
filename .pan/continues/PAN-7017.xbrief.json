@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7017",
   "created": "2026-12-22T00:18:25.708Z",
-  "updated": "2026-12-22T00:26:16.597Z",
+  "updated": "2026-12-22T00:26:30.447Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "catalog-core.ac5": {
       "status": "completed",
       "doneAt": "2026-12-22T00:26:16.596Z"
+    },
+    "cost-tracking": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7017",
+      "claimedAt": "2026-12-22T00:26:30.447Z"
     }
   }
 }
