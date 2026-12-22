@@ -8,13 +8,13 @@
  * Overdeck and is not retried until its next descriptor.
  *
  * Running a frame: the routing refusal (D-25), staging of upload bytes under
- * `~/.overdeck/tmp/browser-bridge/<uuid>/` (files 0600, removed after the call), the bridged caller
- * from home's records (bridged-caller.ts), the access gate, then the operation from the agent
- * routes' `OPERATIONS` table with home's runtime. Each POST leaves one activity entry naming the
- * origin, path and status, never a URL or page text. Frames over 32 MiB answer 413.
+ * `~/.overdeck/browser/staging/bridge-<uuid>/`, outside every isolated agent's write roots, files
+ * created exclusively (0600) and the folder removed after the call, the bridged caller from
+ * home's records (bridged-caller.ts), the access gate, then the operation from the agent routes'
+ * `OPERATIONS` table with home's runtime. Each POST leaves one activity entry naming the origin,
+ * path and status, never a URL or page text. Frames over 32 MiB answer 413.
  */
-import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import WebSocket from 'ws';
@@ -32,8 +32,8 @@ import { bridgedCaller, bridgeRoutingRefusal, type BridgedCallerDeps } from '../
 import { readBrowserConfig } from '../../../lib/browser/config.js';
 import { defaultLinkTunnelOpener, TunnelOpenError } from '../../../lib/browser/network/linked-socks.js';
 import { activeServerBrowser } from '../../../lib/browser/server-browser.js';
+import { browserStagingRoot, createStagedFile, makeStagingDir, newStagingDirPath } from '../../../lib/browser/upload-staging.js';
 import { getLinkedConversation } from '../../../lib/overdeck/linked-conversations.js';
-import { getOverdeckHome } from '../../../lib/paths.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { linkedRemoteAgents } from '../../../lib/browser/linked-remote-agents.js';
 import type { NormalizedBrowserNetwork } from '../../../lib/config-yaml/browser-network.js';
@@ -52,7 +52,7 @@ export interface BridgedRunDeps {
   readonly access: AgentAccessDeps;
   /** Home's agent runtime, or null while the browser service is not built. */
   readonly runtime: () => AgentRuntime | null;
-  /** The staging root; default `~/.overdeck/tmp/browser-bridge`. */
+  /** The staging root; default `~/.overdeck/browser/staging`. */
   readonly stagingRoot: () => string;
   readonly activity: (entry: EmitActivityOptions) => void;
 }
@@ -69,7 +69,7 @@ export const defaultBridgedRunDeps: BridgedRunDeps = {
     const service = activeServerBrowser();
     return service ? runtimeFor(service, browserAgentRouteDeps) : null;
   },
-  stagingRoot: () => path.join(getOverdeckHome(), 'tmp', 'browser-bridge'),
+  stagingRoot: () => browserStagingRoot(),
   activity: emitActivityEntry,
 };
 
@@ -79,12 +79,16 @@ const errorCode = (body: unknown): string | null =>
 /** Writes the upload bytes as `<index>-<basename>` (0600) and points the body's `paths` at them. */
 async function stageUploads(directory: string, request: BridgeRequest): Promise<unknown> {
   if (request.uploads.length === 0) return request.body;
-  await mkdir(directory, { recursive: true, mode: 0o700 });
   const paths: string[] = [];
   for (const upload of [...request.uploads].sort((a, b) => a.index - b.index)) {
     const file = path.join(directory, `${upload.index}-${path.basename(upload.name) || 'upload'}`);
-    await writeFile(file, Buffer.from(upload.base64, 'base64'), { mode: 0o600 });
-    await chmod(file, 0o600);
+    const handle = await createStagedFile(file);
+    try {
+      await handle.writeFile(Buffer.from(upload.base64, 'base64'));
+      await handle.chmod(0o600);
+    } finally {
+      await handle.close();
+    }
     paths.push(file);
   }
   return { ...(typeof request.body === 'object' && request.body !== null ? request.body : {}), paths };
@@ -122,7 +126,9 @@ async function runChecked(
   if (routing) return routing;
   const operation = OPERATIONS.find(([method, route]) => method === request.method && route === request.path)?.[2];
   if (!operation) return { status: 501, body: { error: 'browser_bridge_unsupported', message: BRIDGE_UNSUPPORTED_MESSAGE } };
-  const directory = path.join(deps.stagingRoot(), randomUUID());
+  const directory = newStagingDirPath('bridge', deps.stagingRoot());
+  // Set only after makeStagingDir succeeds: the finally never removes a folder this call did not create.
+  let ownsDirectory = false;
   try {
     const caller = bridgedCaller(environmentId, linkLabel, request.caller, directory, deps.callerDeps);
     if ('refused' in caller) return { status: 403, body: { error: caller.refused, message: caller.message } };
@@ -132,8 +138,12 @@ async function runChecked(
     if (!access.allowed) return { status: 403, body: { error: access.code, message: access.message }, ...(issueId ? { issueId } : {}) };
     const runtime = deps.runtime();
     if (!runtime) return { status: 503, body: { error: 'browser_unavailable', message: "This machine's browser is not running yet." } };
-    const body = await stageUploads(directory, request);
     try {
+      if (request.uploads.length > 0) {
+        await makeStagingDir(directory);
+        ownsDirectory = true;
+      }
+      const body = await stageUploads(directory, request);
       // Bridged routes are matched by exact path, so none has path parameters (PAN-6048 added `params`).
       const result = await operation({ caller, runtime, body, query: new URLSearchParams(request.query), params: {} });
       return { ...result, ...(issueId ? { issueId } : {}) };
@@ -141,7 +151,7 @@ async function runChecked(
       return { ...agentErrorAnswer(error), ...(issueId ? { issueId } : {}) };
     }
   } finally {
-    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+    if (ownsDirectory) await rm(directory, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
