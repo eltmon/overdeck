@@ -413,12 +413,25 @@ The routes hooks and in-pane helpers call (`POST /api/agents/:id/heartbeat`,
 `/api/hooks/*`, the memory hook routes, conversation `control-ack`) accept the
 internal token or an agent token that speaks for itself: the path `:id`, or the
 owner of the body's `session_id` (`routes/self-or-internal.ts`). A token for
-another agent gets **403** `{ "code": "not-self" }`; a session with no owner is
-refused for agent tokens. `complete-planning` admits an agent token only as the
+another agent gets **403** `{ "code": "not-self" }`. A fresh session passes
+only when the body claims the token's own agent; a session id that is not one
+path segment, two different session keys, or a session that either owner
+index (agents or conversations) records for someone else gets **403**
+`not-self` (PAN-6287). `complete-planning` admits an agent token only as the
 issue's own planner, and any other credential needs `admin`. Specialists
 `auto-complete` admits an agent token only as a review or test agent of the
 body's issue. `classify-completion` has no handler auth, so its `tell` row
 admits any `tell`-scoped token (it only classifies text).
+
+For an agent token, the three memory hook routes (`/api/memory/inject`,
+`/api/memory/session/start`, `/api/memory/turn`) take the memory identity and
+the trusted transcript path from the token alone (`routes/memory-hook-subject.ts`,
+PAN-6287): the body's `identity`, `agent_id` and `conversation` are ignored,
+never used to select the memory. `agentId` never selects the memory identity
+either, but it is still checked as the caller's claim for the session-owner
+check above, so an agent token's body naming another agent's `agentId` still
+gets **403** `not-self`. The internal token is unaffected: it may still send
+`identity` and the handlers honor it exactly as before.
 
 ### `/api/self/*` (PAN-4927)
 

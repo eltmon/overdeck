@@ -148,7 +148,7 @@ function run(mode: Exclude<GitHubReaderMode, 'off'>, deps: GitHubStateServiceDep
     interest: async (repository) => {
       const watched = (await listPullRequestWatches().catch(() => []))
         .filter((watch) => watch.host === 'github.com' && watch.repository.toLowerCase() === repository).map((watch) => watch.number);
-      const pipeline = store.listOpenPrs(repository).filter((record) => isPipelineBranch(record.headBranch)).map((record) => record.key.number);
+      const pipeline = store.listOpenPrs(repository).filter((record) => !record.fromFork && isPipelineBranch(record.headBranch)).map((record) => record.key.number);
       return new Set([...interest.heldNumbers(repository), ...watched, ...pipeline]);
     },
     webhooksArrive,
@@ -251,7 +251,10 @@ function run(mode: Exclude<GitHubReaderMode, 'off'>, deps: GitHubStateServiceDep
         if (repository) receipts.set(repository.toLowerCase(), Date.now());
         reduceGitHubWebhook(event, payload, sink);
       },
-      headBranchOf: (repository, number) => store.getPrByNumber(repository, number)?.headBranch ?? null,
+      headBranchOf: (repository, number) => {
+        const record = store.getPrByNumber(repository, number);
+        return record?.headBranch ? { branch: record.headBranch, fromFork: record.fromFork } : null;
+      },
     }),
     store.onChange('*', (record) => emit('github.pr_state_changed', prViewOf(store, record))),
     ...(mode === 'serve' ? [serveGitHubStateFrom(storeSource(store, interest, existingDataSource()))] : []),

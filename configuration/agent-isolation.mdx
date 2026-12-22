@@ -52,6 +52,7 @@ agent cannot reach" below for the full list.
 | Promoting a UAT batch merged and pushed from a folder in `/tmp`, which agents can write | [#6876](https://github.com/eltmon/overdeck/issues/6876) | fixed: it merges and pushes from a private folder under `~/.overdeck/host-git` |
 | A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | fixed: Overdeck writes git config in place (same file), deletes branches without `git branch -D`, and never sets an upstream by push or tracking; `npm run lint:git-config-writes` blocks the old forms |
 | Recording a review, test or UAT verdict found the single-repo PR or MR with `gh`/`glab` reading the workspace's `.git` file | [#6782](https://github.com/eltmon/overdeck/issues/6782) | fixed: the lookup, the verdict comment and the forge's remote read use the git dir the registered checkout records for the workspace |
+| An isolated agent could read another workspace's memory briefing, and add observations to it, by naming that workspace in a memory hook request | [#6287](https://github.com/eltmon/overdeck/issues/6287) | fixed: the memory hook routes use the workspace of the agent's own token |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
 
 ### Who is isolated

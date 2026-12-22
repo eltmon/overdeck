@@ -87,7 +87,7 @@ describe('close-issue', () => {
       expect(closeResult).toBeDefined();
       expect(closeResult!.success).toBe(true);
       expect(mockRunGh).toHaveBeenCalledWith(
-        ['pr', 'list', '--repo', 'eltmon/overdeck', '--head', 'feature/pan-100', '--state', 'open', '--json', 'number,mergedAt,mergeCommit', '--jq', '.[0]'],
+        ['pr', 'list', '--repo', 'eltmon/overdeck', '--head', 'feature/pan-100', '--state', 'open', '--json', 'number,mergedAt,mergeCommit,isCrossRepository', '--limit', '100'],
         { caller: 'lifecycle', timeout: 0 },
       );
       expect(mockRunGh).toHaveBeenCalledWith(
@@ -115,7 +115,7 @@ describe('close-issue', () => {
     it('closes a merged open PR with the lifecycle comment as one argument', async () => {
       mockRunGh.mockImplementation(async (args: string[]) => {
         if (args[0] === 'pr' && args[1] === 'list') {
-          return { stdout: JSON.stringify({ number: 77, mergedAt: '2026-07-26T12:00:00Z', mergeCommit: { oid: 'abc' } }) };
+          return { stdout: JSON.stringify([{ number: 77, mergedAt: '2026-07-26T12:00:00Z', mergeCommit: { oid: 'abc' }, isCrossRepository: false }]) };
         }
         return { stdout: '' };
       });

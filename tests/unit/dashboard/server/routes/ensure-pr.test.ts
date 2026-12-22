@@ -16,6 +16,12 @@ vi.mock('../../../../../src/lib/agents/tier-table.js', () => ({
 vi.mock('../../../../../src/lib/git-activity.js', () => ({ listGitOperations: vi.fn(() => []) }));
 vi.mock('../../../../../src/dashboard/server/routes/specialists.js', () => ({ _serverManagedMerges: new Set<string>() }));
 
+// The project's own repository, which both `gh` calls name (PAN-6285).
+vi.mock('../../../../../src/lib/tracker-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../src/lib/tracker-utils.js')>()),
+  resolveGitHubPullRequestRepo: () => ({ owner: 'eltmon', repo: 'overdeck' }),
+}));
+
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
   const kCustom = Symbol.for('nodejs.util.promisify.custom');
@@ -36,6 +42,7 @@ import { ensurePRExists } from '../../../../../src/dashboard/server/routes/works
 const WORKSPACE = '/tmp/strike-pan-3639';
 const BRANCH = 'strike/pan-3639';
 const TARGET = 'main';
+const REPO = ['--repo', 'eltmon/overdeck'];
 const OPEN_PR = 'https://github.com/eltmon/overdeck/pull/3640';
 const CLOSED_PR = 'https://github.com/eltmon/overdeck/pull/3632';
 const NEW_PR = 'https://github.com/eltmon/overdeck/pull/3641';
@@ -47,7 +54,7 @@ beforeEach(() => {
 describe('ensurePRExists', () => {
   it('reuses an open PR for the requested head and base branches', async () => {
     mockExecFile.mockResolvedValueOnce({
-      stdout: JSON.stringify([{ url: OPEN_PR, state: 'OPEN' }]),
+      stdout: JSON.stringify([{ url: OPEN_PR, state: 'OPEN', isCrossRepository: false }]),
       stderr: '',
     });
 
@@ -59,13 +66,13 @@ describe('ensurePRExists', () => {
 
     expect(mockExecFile).toHaveBeenCalledTimes(1);
     expect(mockExecFile).toHaveBeenCalledWith('gh', [
-      'pr', 'list', '--head', BRANCH, '--base', TARGET, '--state', 'all',
-      '--json', 'url,state', '--limit', '100',
+      'pr', 'list', ...REPO, '--head', BRANCH, '--base', TARGET, '--state', 'all',
+      '--json', 'url,state,isCrossRepository', '--limit', '100',
     ], expect.objectContaining({ cwd: WORKSPACE }));
   });
 
   it('runs gh with the workspace\'s trusted git environment (PAN-6735)', async () => {
-    mockExecFile.mockResolvedValueOnce({ stdout: JSON.stringify([{ url: OPEN_PR, state: 'OPEN' }]), stderr: '' });
+    mockExecFile.mockResolvedValueOnce({ stdout: JSON.stringify([{ url: OPEN_PR, state: 'OPEN', isCrossRepository: false }]), stderr: '' });
     const env = { GIT_DIR: '/project/.git/worktrees/strike-pan-3639', GIT_WORK_TREE: WORKSPACE };
 
     await ensurePRExists('PAN-3639', { cwd: WORKSPACE, branchName: BRANCH, targetBranch: TARGET, env });
@@ -74,10 +81,35 @@ describe('ensurePRExists', () => {
     expect(mockExecFile).toHaveBeenCalledWith('gh', expect.arrayContaining(['pr', 'list']), expect.objectContaining({ cwd: WORKSPACE, env: expect.objectContaining(env) }));
   });
 
+  it('picks the own PR when a fork\'s open PR on the same branch name is listed first (PAN-6285)', async () => {
+    mockExecFile.mockResolvedValueOnce({
+      stdout: JSON.stringify([
+        { url: 'https://github.com/eltmon/overdeck/pull/9001', state: 'OPEN', isCrossRepository: true },
+        { url: OPEN_PR, state: 'OPEN', isCrossRepository: false },
+      ]),
+      stderr: '',
+    });
+
+    await expect(ensurePRExists('PAN-3639', { cwd: WORKSPACE, branchName: BRANCH, targetBranch: TARGET }))
+      .resolves.toEqual({ created: false, prUrl: OPEN_PR });
+  });
+
+  it('opens the own PR when only a fork has one on that branch name (PAN-6285)', async () => {
+    mockExecFile
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify([{ url: 'https://github.com/eltmon/overdeck/pull/9001', state: 'OPEN', isCrossRepository: true }]),
+        stderr: '',
+      })
+      .mockResolvedValueOnce({ stdout: `${NEW_PR}\n`, stderr: '' });
+
+    await expect(ensurePRExists('PAN-3639', { cwd: WORKSPACE, branchName: BRANCH, targetBranch: TARGET }))
+      .resolves.toEqual({ created: true, prUrl: NEW_PR });
+  });
+
   it('creates a fresh PR when the only matching PR is closed and unmerged', async () => {
     mockExecFile
       .mockResolvedValueOnce({
-        stdout: JSON.stringify([{ url: CLOSED_PR, state: 'CLOSED' }]),
+        stdout: JSON.stringify([{ url: CLOSED_PR, state: 'CLOSED', isCrossRepository: false }]),
         stderr: '',
       })
       .mockResolvedValueOnce({ stdout: `${NEW_PR}\n`, stderr: '' });
@@ -90,7 +122,7 @@ describe('ensurePRExists', () => {
 
     expect(result).toEqual({ created: true, prUrl: NEW_PR });
     expect(mockExecFile).toHaveBeenNthCalledWith(2, 'gh', [
-      'pr', 'create', '--head', BRANCH, '--base', TARGET, '--title', 'PAN-3639',
+      'pr', 'create', ...REPO, '--head', BRANCH, '--base', TARGET, '--title', 'PAN-3639',
       '--body-file', expect.stringContaining('pan-pr-body-PAN-3639-'),
     ], expect.objectContaining({ cwd: WORKSPACE }));
   });
@@ -98,7 +130,7 @@ describe('ensurePRExists', () => {
   it('returns the new PR URL for pre-merge validation instead of the closed URL', async () => {
     mockExecFile
       .mockResolvedValueOnce({
-        stdout: JSON.stringify([{ url: CLOSED_PR, state: 'CLOSED' }]),
+        stdout: JSON.stringify([{ url: CLOSED_PR, state: 'CLOSED', isCrossRepository: false }]),
         stderr: '',
       })
       .mockResolvedValueOnce({ stdout: `creating pull request\n${NEW_PR}\n`, stderr: '' });
@@ -116,7 +148,7 @@ describe('ensurePRExists', () => {
   it('lets a fresh strike readiness HEAD recover after a prior PR was closed', async () => {
     mockExecFile
       .mockResolvedValueOnce({
-        stdout: JSON.stringify([{ url: CLOSED_PR, state: 'CLOSED' }]),
+        stdout: JSON.stringify([{ url: CLOSED_PR, state: 'CLOSED', isCrossRepository: false }]),
         stderr: '',
       })
       .mockResolvedValueOnce({ stdout: `${NEW_PR}\n`, stderr: '' });
@@ -137,8 +169,8 @@ describe('ensurePRExists', () => {
     const mergedPr = 'https://github.com/eltmon/overdeck/pull/3630';
     mockExecFile.mockResolvedValueOnce({
       stdout: JSON.stringify([
-        { url: CLOSED_PR, state: 'CLOSED' },
-        { url: mergedPr, state: 'MERGED' },
+        { url: CLOSED_PR, state: 'CLOSED', isCrossRepository: false },
+        { url: mergedPr, state: 'MERGED', isCrossRepository: false },
       ]),
       stderr: '',
     });

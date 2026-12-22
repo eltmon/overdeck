@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { withDefaultGitHubCaller } from '../github-quota/caller-context.js';
+import { ownProjectMergeRequests } from '../pr-head-repository.js';
 import { gitLabCall, retryGitLabRefusals, withoutGitLabWait } from '../gitlab-quota/gate.js';
 import { tryGitLabRepoApi } from './gitlab-http-client.js';
 
@@ -31,6 +32,9 @@ export interface GlabMrRow {
   web_url?: string;
   state?: string;
   source_branch?: string;
+  /** A fork's MR has another source project, or null once the fork is deleted; the listings leave it out (PAN-6285). */
+  source_project_id?: number | null;
+  target_project_id?: number | null;
   target_branch?: string;
   draft?: boolean;
   detailed_merge_status?: string;
@@ -87,7 +91,7 @@ export async function fetchOpenMergeRequests(runApi: (query: string) => Promise<
     if (page > MAX_OPEN_MR_PAGES) throw new Error(`more than ${MAX_OPEN_MR_PAGES * MR_PAGE_SIZE} open MRs`);
     const rows = await runApi(`state=opened&per_page=${MR_PAGE_SIZE}&page=${page}`);
     if (!Array.isArray(rows)) throw new Error(`expected an array of MRs from GitLab, got ${typeof rows}`);
-    open.push(...rows);
+    open.push(...ownProjectMergeRequests(rows));
     if (rows.length < MR_PAGE_SIZE) return open;
   }
 }
@@ -163,7 +167,7 @@ export async function listRecentMergedRepoMergeRequests(
   const kept = mergedRowsUntilTurn(projectPath);
   if (kept) return kept;
   const entry = await retryGitLabRefusals(() => mergedListings(projectPath, () => withoutGitLabWait(async () => {
-    const rows = await api(projectPath, `state=merged&order_by=updated_at&per_page=${MR_PAGE_SIZE}`);
+    const rows = ownProjectMergeRequests(await api(projectPath, `state=merged&order_by=updated_at&per_page=${MR_PAGE_SIZE}`));
     lastMerged.set(projectPath, { rows, readAt: Date.now() });
     return { rows, ttlMs: departedRecently(projectPath) ? LISTING_TTL_MS : MERGED_IDLE_TTL_MS };
   })));

@@ -19,7 +19,7 @@ const MINUTE = 60 * SECOND;
 
 interface FakePr { number: number; sha?: string; mergeable?: boolean | null; updated?: string; state?: string; merged?: boolean }
 const restPr = ({ number, sha = `sha-${number}`, mergeable, updated = '2026-12-19T11:00:00Z', state = 'open', merged = false }: FakePr) => ({
-  number, state, merged, updated_at: updated, head: { ref: `feature/pan-${number}`, sha }, base: { ref: 'main' },
+  number, state, merged, updated_at: updated, head: { ref: `feature/pan-${number}`, sha, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } },
   ...(mergeable === undefined ? {} : { mergeable }),
 });
 

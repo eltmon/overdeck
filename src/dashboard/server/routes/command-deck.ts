@@ -55,6 +55,7 @@ import { getAgentCommand } from '../../../lib/settings.js';
 import { getGitHubConfig } from '../services/tracker-config.js';
 import { resolveGitHubIssue } from '../../../lib/tracker-utils.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
+import { ownRepositoryRows } from '../../../lib/pr-head-repository.js';
 import { LinearClient } from '../services/linear-client.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { loadConfigSync as loadYamlConfig } from '../../../lib/config-yaml.js';
@@ -1156,12 +1157,12 @@ const postMissionControlSyncDiscussionsRoute = HttpRouter.add(
               'pr', 'list',
               '--repo', ghRepoSlug,
               '--head', `feature/${issueLower}`,
-              '--json', 'number,title',
-              '--jq', '.[].number',
+              '--json', 'number,isCrossRepository', '--limit', '100',
             ],
             { caller: 'ui', timeout: 15000 }
           );
-          for (const prNum of prList.trim().split('\n').filter(Boolean)) {
+          for (const { number } of ownRepositoryRows(JSON.parse(prList) as Array<{ number: number; isCrossRepository?: boolean }>)) {
+            const prNum = String(number);
             try {
               const { stdout: prComments } = await runGh(
                 [

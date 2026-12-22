@@ -9,6 +9,8 @@
  * CI suite observation, relay a CI failure to the work agent, start the
  * review pipeline for a PR opened or readied outside `pan done`, and fire the
  * post-merge lifecycle for merges that bypassed Overdeck.
+ * PAN-6285: a PR counts for an issue only when its head branch is in the
+ * event's own repository; a fork's PR starts nothing.
  * Shared advisory-check classification keeps CodeRabbit out of merge gates; a
  * CodeRabbit review's inline findings are routed to the work agent (PAN-4773).
  */
@@ -27,14 +29,18 @@ import {
 import { resolveCiHead } from './ci/project-ci-github.js';
 import { knownHeadBranch } from './github-state/active.js';
 import { polyrepoMemberPathsForRepo } from './overdeck/github-listing-repos.js';
+import { isOwnRepository, ownRepositoryRows, type RepositoryRef } from './pr-head-repository.js';
 
 export { ADVISORY_CHECK_NAMES, isAdvisoryCheckName };
+
+/** A PR's head as an event names it. `repo` is null once a fork is deleted. */
+type PayloadHead = { ref: string; sha?: string; repo?: RepositoryRef | null };
 
 export interface WebhookPayload {
   action?: string;
   pull_request?: {
     number: number;
-    head: { ref: string; sha?: string };
+    head: PayloadHead;
     html_url?: string;
     mergeable?: boolean | null;
     mergeable_state?: string;
@@ -51,7 +57,7 @@ export interface WebhookPayload {
     created_at?: string;
     updated_at?: string;
     app?: { slug?: string };
-    pull_requests?: Array<{ number: number; head: { ref: string; sha?: string } }>;
+    pull_requests?: PayloadPr[];
   };
   check_run?: {
     id?: number;
@@ -64,9 +70,9 @@ export interface WebhookPayload {
     head_sha?: string;
     started_at?: string | null;
     check_suite?: { id?: number; head_branch?: string | null; head_sha?: string; created_at?: string };
-    pull_requests?: Array<{ number: number; head: { ref: string; sha?: string } }>;
+    pull_requests?: PayloadPr[];
   };
-  repository?: { full_name: string };
+  repository?: { id?: number; full_name: string };
   issue?: {
     number?: number;
     pull_request?: unknown;
@@ -93,15 +99,15 @@ function prUrlFor(repo: string, prNumber: number): string {
  */
 async function issueIdForPrNumber(repo: string, prNumber: number): Promise<string | null> {
   const known = knownHeadBranch(repo, prNumber);
-  if (known) return issueIdFromBranch(known);
+  if (known) return known.fromFork ? null : issueIdFromBranch(known.branch);
   try {
     const { runGh } = await import('./github-quota/run-gh.js');
     const { stdout } = await runGh(
-      ['pr', 'view', String(prNumber), '--repo', repo, '--json', 'headRefName'],
+      ['pr', 'view', String(prNumber), '--repo', repo, '--json', 'headRefName,isCrossRepository'],
       { caller: 'review', timeout: 15000 },
     );
-    const parsed = JSON.parse(stdout) as { headRefName?: string };
-    return parsed.headRefName ? issueIdFromBranch(parsed.headRefName) : null;
+    const [parsed] = ownRepositoryRows([JSON.parse(stdout) as { headRefName?: string; isCrossRepository?: boolean }]);
+    return parsed?.headRefName ? issueIdFromBranch(parsed.headRefName) : null;
   } catch {
     return null;
   }
@@ -110,6 +116,11 @@ async function issueIdForPrNumber(repo: string, prNumber: number): Promise<strin
 export function issueIdFromBranch(ref: string): string | null {
   const match = ref.match(/(?:feature|strike|bypass)\/([a-z]+-\d+)$/i);
   return match ? match[1].toUpperCase() : null;
+}
+
+/** The issue a payload's PR belongs to: named by its head branch, and only when that branch is in the event's repository. */
+function issueIdForPayloadPr(payload: WebhookPayload, pr: PayloadPr): string | null {
+  return isOwnRepository(pr.head.repo, payload.repository) ? issueIdFromBranch(pr.head.ref) : null;
 }
 
 // ─── Repository authorization (defense-in-depth) ─────────────────────────────
@@ -157,7 +168,7 @@ export async function isPolyrepoMemberRepository(fullName: string | undefined): 
 /** `gh` statusCheckRollup conclusions/states that count as a failing required check. */
 const FAILING_CHECK_CONCLUSIONS = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'STALE']);
 
-type PayloadPr = { number: number; head: { ref: string; sha?: string } };
+type PayloadPr = { number: number; head: PayloadHead };
 
 /**
  * PAN-4432: GitHub leaves `pull_requests` empty for some check events. Find
@@ -169,6 +180,7 @@ async function resolvePullRequestsForHead(
   headBranch: string | null | undefined,
   headSha: string | undefined,
   label: string,
+  repository: RepositoryRef | undefined,
 ): Promise<PayloadPr[]> {
   if (listed && listed.length > 0) return listed;
   const issueId = headBranch ? issueIdFromBranch(headBranch) : null;
@@ -183,7 +195,8 @@ async function resolvePullRequestsForHead(
       console.log(`[webhook] ${label}: no open PR for ${issueId} at ${headSha.slice(0, 8)} (open=${facts.open}, head=${facts.headSha?.slice(0, 8) ?? 'none'}); skipping`);
       return [];
     }
-    return [{ number: facts.number, head: { ref: facts.headBranch ?? headBranch!, sha: headSha } }];
+    // The facts come from the repository's own PRs, so the head is the event's repository.
+    return [{ number: facts.number, head: { ref: facts.headBranch ?? headBranch!, sha: headSha, repo: repository } }];
   } catch (err) {
     console.warn(`[webhook] ${label}: could not resolve the PR for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
     return [];
@@ -273,7 +286,7 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
     const branchIssueId = suite.head_branch ? issueIdFromBranch(suite.head_branch) : null;
     if (listedPrs.length > 0 || branchIssueId) {
       const ids = listedPrs.length > 0
-        ? [...new Set(listedPrs.map((listedPr) => issueIdFromBranch(listedPr.head.ref)).filter((id): id is string => Boolean(id)))]
+        ? [...new Set(listedPrs.map((listedPr) => issueIdForPayloadPr(payload, listedPr)).filter((id): id is string => Boolean(id)))]
         : [branchIssueId!];
       const { notePullRequestWebhook } = await import('../dashboard/server/services/pr-webhook-freshness.js');
       notePullRequestWebhook(repo, ids, `check_suite:${payload.action ?? 'unknown'}`, 'pr-status');
@@ -286,11 +299,11 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
   const listed = suite.pull_requests ?? [];
   const prs = listed.length > 0 || !failing
     ? listed
-    : await resolvePullRequestsForHead(listed, suite.head_branch, suite.head_sha, 'check_suite');
+    : await resolvePullRequestsForHead(listed, suite.head_branch, suite.head_sha, 'check_suite', payload.repository);
   if (prs.length === 0) return;
 
   for (const pr of prs) {
-    const issueId = issueIdFromBranch(pr.head.ref);
+    const issueId = issueIdForPayloadPr(payload, pr);
     if (!issueId) continue;
 
     bumpIssuePrTabCacheGeneration(issueId);
@@ -340,7 +353,7 @@ export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
       // PAN-5261: a check_run naming no PR and on no issue branch (e.g. main) can never change a PR row.
       if (listedRuns.length > 0 || branchIssueId !== null) {
         const ids = listedRuns.length > 0
-          ? [...new Set(listedRuns.map((listedPr) => issueIdFromBranch(listedPr.head.ref)).filter((id): id is string => Boolean(id)))]
+          ? [...new Set(listedRuns.map((listedPr) => issueIdForPayloadPr(payload, listedPr)).filter((id): id is string => Boolean(id)))]
           : [branchIssueId!];
         const { notePullRequestWebhook } = await import('../dashboard/server/services/pr-webhook-freshness.js');
         notePullRequestWebhook(repo, ids, `check_run:${payload.action ?? 'unknown'}`, 'pr-status');
@@ -359,11 +372,11 @@ export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
   // NFR-1: only an event the loop below acts on is worth a forge read.
   const prs = listed.length > 0 || !actionable || isAdvisory
     ? listed
-    : await resolvePullRequestsForHead(listed, run.check_suite?.head_branch, run.head_sha, sourceKey);
+    : await resolvePullRequestsForHead(listed, run.check_suite?.head_branch, run.head_sha, sourceKey, payload.repository);
   if (prs.length === 0) return;
 
   for (const pr of prs) {
-    const issueId = issueIdFromBranch(pr.head.ref);
+    const issueId = issueIdForPayloadPr(payload, pr);
     if (!issueId) continue;
 
     bumpIssuePrTabCacheGeneration(issueId);
@@ -407,10 +420,13 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
   const pr = payload.pull_request;
   if (!pr) return;
   const repo = payload.repository!.full_name;
-  const issueId = issueIdFromBranch(pr.head.ref);
+  const issueId = issueIdForPayloadPr(payload, pr);
   {
     const { notePullRequestWebhook } = await import('../dashboard/server/services/pr-webhook-freshness.js');
     notePullRequestWebhook(repo, issueId ? [issueId] : [], `pull_request:${payload.action ?? 'unknown'}`, 'pr-state');
+  }
+  if (tracked && !issueId && issueIdFromBranch(pr.head.ref)) {
+    console.log(`[webhook] PR ${repo}#${pr.number} ${payload.action ?? 'event'} ignored: its branch ${pr.head.ref} is in ${pr.head.repo?.full_name ?? 'a deleted fork'}, not ${repo}`);
   }
   if (!tracked || !issueId) return;
   bumpIssuePrTabCacheGeneration(issueId);
@@ -535,7 +551,7 @@ export async function handlePullRequestReview(payload: WebhookPayload): Promise<
   const review = payload.review;
   if (!pr || !review) return;
   const repo = payload.repository!.full_name;
-  const issueId = issueIdFromBranch(pr.head.ref);
+  const issueId = issueIdForPayloadPr(payload, pr);
   {
     const { notePullRequestWebhook } = await import('../dashboard/server/services/pr-webhook-freshness.js');
     notePullRequestWebhook(repo, issueId ? [issueId] : [], `pull_request_review:${payload.action ?? 'unknown'}`, 'pr-status');
@@ -552,7 +568,7 @@ export async function handlePullRequestReviewComment(payload: WebhookPayload): P
   if (!isTrackedRepository(payload.repository?.full_name)) return;
   const pr = payload.pull_request;
   if (!pr) return;
-  const issueId = issueIdFromBranch(pr.head.ref);
+  const issueId = issueIdForPayloadPr(payload, pr);
   if (!issueId) return;
   bumpIssuePrTabCacheGeneration(issueId);
 }
@@ -576,7 +592,7 @@ export async function handlePullRequestReviewThread(payload: WebhookPayload): Pr
   if (!isTrackedRepository(payload.repository?.full_name)) return;
   const pr = payload.pull_request;
   if (!pr || !payload.thread) return;
-  const issueId = issueIdFromBranch(pr.head.ref);
+  const issueId = issueIdForPayloadPr(payload, pr);
   if (!issueId) return;
   bumpIssuePrTabCacheGeneration(issueId);
 }
