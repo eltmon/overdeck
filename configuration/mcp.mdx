@@ -382,7 +382,11 @@ names it.
    Bot registers as Cursor, so its page reads "Cursor (Grok Bot registers as
    Cursor) wants access to this Overdeck."
 2. The dashboard's Needs you panel shows a card with the app's name, where the
-   sign-in came from and a box to type the approval code. The card never shows
+   sign-in came from (this machine, another device with its address, Tailscale
+   Funnel, the overdeck.ai relay or the shared address). It says this machine
+   only when the dashboard confirmed the request came from a browser or
+   process on this machine; a sign-in from the LAN or the tailnet says another
+   device. The card also has a box to type the approval code; it never shows
    the code: you read it off the app's own sign-in page and type it, so
    approving proves you saw that page (PAN-6231). Approve only a sign-in you
    started. Only this machine's own session can see the card: on its desktop
@@ -394,13 +398,18 @@ names it.
    A waiting sign-in also raises a notification (a toast, and a desktop
    notification when the browser allows them); clicking it opens the Bots
    page, where the sign-in has an Approve button.
-3. You check that the card's code matches the page you opened, pick an access
-   level (the select starts at the level the app asked for), and click
-   Approve or Deny.
+3. You type the code from the app's sign-in page into the card, pick an
+   access level (the select starts at Read only, whatever the app asked
+   for), and click Approve or Deny. A code that does not match is refused
+   and nothing is granted.
 4. The page sends you back to your app, and your app is signed in.
 
 The page itself can never approve anything, because anyone who can reach the
-port can open it. Approve only a sign-in whose code matches the page you opened.
+port can open it. Approve only a sign-in whose page you opened yourself:
+typing its code is the proof. A sign-in from the LAN or the tailnet says
+another device; a few local setups (an isolated agent, or overdeck.localhost
+while agent isolation is on) can also say another device, so treat that label
+as a reason to check, not as proof of an attacker.
 
 | Level | Label | Scopes |
 | --- | --- | --- |
@@ -411,15 +420,16 @@ port can open it. Approve only a sign-in whose code matches the page you opened.
 
 An OAuth sign-in never gets `admin`, `forward`, `read:settings`, `read:costs` or
 `read:events`. The level the app asks for is only a suggestion: a stock MCP
-client asks for every level, so Overdeck offers the lowest one it named, and you
-choose the real level when you approve.
+client asks for every level. `pan mcp oauth pending` shows the lowest level it
+named; the card starts at Read only, and you choose the real level when you
+approve.
 
 Each sign-in gets an access token that lasts 30 days and a refresh token that
 lasts 90 days. Each refresh replaces both. A refresh token is single use: if an
 old one is presented again, Overdeck treats it as stolen and ends the sign-in.
 After 90 days the app must sign in again. A sign-in waiting for approval expires
 after 10 minutes and leaves an activity entry such as "MCP sign-in from Cursor
-(Grok Bot registers as Cursor) expired unapproved (code XKWS-YKCA)". Every
+(Grok Bot registers as Cursor) expired unapproved". Every
 waiting sign-in is lost when the dashboard restarts, and a restart writes no
 expiry entry; start the sign-in again from the app.
 
