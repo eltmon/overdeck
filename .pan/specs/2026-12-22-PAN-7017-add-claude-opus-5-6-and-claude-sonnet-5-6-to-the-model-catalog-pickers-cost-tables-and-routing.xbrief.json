@@ -1,0 +1,483 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T00:13:48Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7017: Add Claude Opus 5.6 and Claude Sonnet 5.6 to the model catalog, pickers, cost tables and routing",
+    "updated": "2026-12-22T00:17:26.729Z"
+  },
+  "plan": {
+    "id": "pan-7017",
+    "title": "Add Claude Opus 5.6 and Claude Sonnet 5.6 to the model catalog, pickers, cost tables and routing",
+    "status": "proposed",
+    "uid": "fbce0de8-c0e7-4961-b67d-b15191f02d23",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-22T00:13:48Z",
+    "updated": "2026-12-22T00:17:26.729Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7017",
+        "label": "PAN-7017",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-7017.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "models",
+      "anthropic",
+      "catalog",
+      "cost",
+      "release"
+    ],
+    "metadata": {
+      "sizeJustification": "Adding a model id is one inseparable change: the same two ids must land in every catalog, routing, pricing, label, picker and docs list at once, or a model is half-registered (pickable but unpriced, or priced but unlisted). The diff is about 150 mechanical lines spread thinly across 26 files, mirroring PAN-6432 (27 files) and PAN-5103 (33 files); the subsystem count is high only because each top-level doc file counts as its own subsystem. The operator wants both models in one PR and one release.",
+      "canonicalFilename": "2026-12-22-PAN-7017-add-claude-opus-5-6-and-claude-sonnet-5-6-to-the-model-catalog-pickers-cost-tables-and-routing.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Anthropic released Claude Opus 5.6 (claude-opus-5-6) and Claude Sonnet 5.6 (claude-sonnet-5-6) on 2026-12-21. Overdeck does not list them in its model pickers or Settings catalog, cannot route them, and its cost tracking would price claude-opus-5-6 as Opus 5 ($5/$25) and claude-sonnet-5-6 as Sonnet 5 through getPricing's prefix match. The operator wants both shipped and released to npm immediately.",
+      "Proposal": "Mirror each model's 5.5 predecessor at every site that lists, prices, labels or routes it, placing each 5.6 id before its predecessor: the ModelId union and lists, capability entries in model-capability-additions.ts (floor Claude Code 2.1.354, verified: 2.1.353 lacks both ids), capability classes, the provider map, cost rows and parser matchers, compaction budget rows, dashboard labels, picker and catalog rows, user docs and a changelog entry. Six independent items, no defaults changed. Exact text for every edit is in .pan/drafts/PAN-7017.md.",
+      "NonGoals": "- No default model change: src/lib/config-yaml/roles.ts, src/lib/config-yaml/defaults.ts, src/lib/model-presets/presets.ts, Settings/RolesPanel.tsx and Settings/sections/TieredExecutionSection.tsx stay unchanged\n- No change to FALLBACK_MAP, MODEL_TIER_RANK, DEFAULT_DEEP_ENRICHMENT_MODEL or the return 'claude-sonnet-5-5' fallback in model-fallback.ts\n- No change to providers.ts tierModels or settings.ts test_agent/merge_agent\n- No Antigravity row for either id in src/lib/antigravity-models.ts\n- No committed hook bundle (sync-sources/hooks/*.js); npm run build produces it\n- No edit to src/lib/model-capabilities.ts (at its file-size cap) and no file-size allowlist raise\n- No edit to the Claude Code alias sentences ('opus resolves to Opus 5.5')\n- No eval, preset or tier recommendation for the 5.6 models"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Capability entries go in model-capability-additions.ts, after claude-fable-5-1 and before claude-sonnet-5-5.",
+        "rationale": "model-capabilities.ts is 1422 lines, exactly its allowlist cap; the issue allows either file, and this placement keeps Fable 5.2 first and each 5.6 id ahead of its 5.5 predecessor in the catalog API."
+      },
+      {
+        "summary": "Both entries carry minClaudeCodeVersion '2.1.354'.",
+        "rationale": "Measured during planning: Claude Code 2.1.354 (published 2026-12-21) contains both ids and display names; 2.1.353 contains neither. Sonnet 5.5 and Fable 5.2 set the same kind of floor."
+      },
+      {
+        "summary": "No hook-bundle edit (issue scope item 11 is stale).",
+        "rationale": "Since PAN-6079 the hook bundles are build output in dist/hooks/ and must never be committed; git ls-files finds no sync-sources/hooks/*.js. The bundle imports getPricing from src/lib/cost.ts, so the cost rows reach it at build time."
+      },
+      {
+        "summary": "Neither id is added to the Antigravity list.",
+        "rationale": "The issue says to add it only if Antigravity serves the model; nothing shows it does, so the issue's default (leave it out and say so in the PR) applies."
+      },
+      {
+        "summary": "Compaction budget uses two new table rows rather than widening the opus-5-5 ternary.",
+        "rationale": "Both give 1,200,000; table rows are the pattern Sonnet 5.5 and Fable 5.2 used and pin one diff shape."
+      },
+      {
+        "summary": "The 5.5 Settings catalog descriptions change from 'Current' to 'Previous'.",
+        "rationale": "The Fable 5.2 addition did the same for Fable 5.1; leaving both 5.5 and 5.6 marked 'Current' would be wrong."
+      }
+    ],
+    "items": [
+      {
+        "id": "catalog-core",
+        "title": "Register claude-opus-5-6 and claude-sonnet-5-6 in the ModelId union, capability additions, capability class, provider map and provider lists",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:13:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7017",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/settings.ts",
+            "src/lib/model-capability-additions.ts",
+            "src/lib/model-capability-class.ts",
+            "src/lib/model-fallback.ts",
+            "src/lib/providers.ts",
+            "src/lib/__tests__/model-capabilities.test.ts",
+            "src/lib/__tests__/model-catalog-audit.test.ts",
+            "src/lib/__tests__/settings-model-catalog.test.ts",
+            "tests/lib/model-fallback.test.ts",
+            "tests/lib/settings.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/model-capabilities.test.ts src/lib/__tests__/model-catalog-audit.test.ts src/lib/__tests__/settings-model-catalog.test.ts tests/lib/model-fallback.test.ts tests/lib/settings.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all five named test files pass",
+            "typecheck completes with no errors",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-7017.md WI-1 exactly, in ONE commit (growing the AnthropicModel union breaks typecheck until MODEL_CAPABILITIES and MODEL_PROVIDERS have rows). Add both ids before their 5.5 predecessors in settings.ts (union at 'export type AnthropicModel' and the 'const anthropicModels: AnthropicModel[]' list), providers.ts (PROVIDERS.anthropic.models and the getProviderForModel anthropic array), model-capability-class.ts (opus-5-6 frontier, sonnet-5-6 workhorse) and model-fallback.ts MODEL_PROVIDERS only. Put both capability entries (text in the PRD, minClaudeCodeVersion '2.1.354') in model-capability-additions.ts after the claude-fable-5-1 entry and before claude-sonnet-5-5 — never in model-capabilities.ts (at its 1422-line cap). Extend the five tests as the PRD lists, including adding both ids to the withoutOpus55 filter and bumping model-fallback.test counts: in 'should return all Anthropic models' toHaveLength(14)->16 (the Google block's toHaveLength(14) stays 14), anthropic-only getAvailableModels toHaveLength(13)->15, toBe(50)->52, toBe(29)->31, toBe(23)->25, with the '13 Anthropic' comments becoming '15 Anthropic'."
+        },
+        "items": [
+          {
+            "id": "catalog-core.ac1",
+            "title": "Given the branch, when npx vitest run src/lib/__tests__/model-capabilities.test.ts runs, then a test asserts MODEL_CAPABILITIES['claude-opus-5-6'] has displayName 'Claude Opus 5.6', contextWindow 1000000, maxOutputTokens 128000, costPer1MTokens 12 and minClaudeCodeVersion '2.1.354', Sonnet 5.6 the same with 'Claude Sonnet 5.6' and cost 6, and it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-core.ac2",
+            "title": "Given the branch, when capabilityClassOf is called, then it returns 'frontier' for claude-opus-5-6 and 'workhorse' for claude-sonnet-5-6, asserted in model-capabilities.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-core.ac3",
+            "title": "Given getAvailableModelsApi(), when settings-model-catalog.test.ts runs, then it asserts the anthropic rows include 'Claude Opus 5.6 (1M context)' and 'Claude Sonnet 5.6 (1M context)' each at a lower index than its 5.5 predecessor, anthropic[0] is still Fable 5.2, and the test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-core.ac4",
+            "title": "Given tests/lib/model-fallback.test.ts and tests/lib/settings.test.ts, when they run, then getModelsByProvider('anthropic') returns 16 ids and getAvailableModels() lists claude-opus-5-6 before claude-opus-5-5 and claude-sonnet-5-6 before claude-sonnet-5-5, and both files pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-core.ac5",
+            "title": "Given git diff origin/main...HEAD -- src/lib/model-fallback.ts src/lib/model-capabilities.ts, when inspected, then model-capabilities.ts is unchanged and model-fallback.ts adds only the two MODEL_PROVIDERS rows (FALLBACK_MAP, MODEL_TIER_RANK and DEFAULT_DEEP_ENRICHMENT_MODEL lines unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-tracking",
+        "title": "Price claude-opus-5-6 and claude-sonnet-5-6 in cost.ts and normalize them in jsonl-parser",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:13:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7017",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cost.ts",
+            "src/lib/cost-parsers/jsonl-parser.ts",
+            "tests/lib/cost.test.ts",
+            "tests/lib/cost-parsers/jsonl-parser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/cost.test.ts tests/lib/cost-parsers/jsonl-parser.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost.test.ts and jsonl-parser.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In src/lib/cost.ts DEFAULT_PRICING add the claude-opus-5-6 row directly above the '// Anthropic - Opus 5.5 (September 2026)' comment and the claude-sonnet-5-6 row directly above '// Anthropic - Sonnet 5.5 (2026-09-28)' (rates in the PRD; rows must precede claude-opus-5 / claude-sonnet-5 because getPricing prefix-matches in table order), and add 'Sonnet 5.6' to the calculateCost long-context comment. In jsonl-parser.ts normalizeModelName put a 5.6 includes() branch BEFORE the 5.5 branch for both Opus and Sonnet, turning the 5.5 'if' into 'else if'. Do not create or edit any sync-sources/hooks/*.js file: the hook bundle is build output (PAN-6079)."
+        },
+        "items": [
+          {
+            "id": "cost-tracking.ac1",
+            "title": "Given DEFAULT_PRICING, when cost.test.ts runs, then claude-opus-5-6 has inputPer1k 0.004, outputPer1k 0.020, cacheReadPer1k 0.0002, cacheWrite5mPer1k 0.005, cacheWrite1hPer1k 0.008 and claude-sonnet-5-6 has 0.002, 0.010, 0.0001, 0.0025, 0.004, and the tests pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-tracking.ac2",
+            "title": "Given usage of 1,000,000 input and 1,000,000 output tokens, when calculateCost uses getPricing('anthropic', id), then it returns 24 for claude-opus-5-6 and 12 for claude-sonnet-5-6, equal to the claude-opus-5-5 and claude-sonnet-5-5 results",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-tracking.ac3",
+            "title": "Given the dated id claude-opus-5-6-20261221 (and claude-sonnet-5-6-20261221), when getPricing('anthropic', id) runs, then it returns the 5.6 row, not claude-opus-5 or claude-sonnet-5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-tracking.ac4",
+            "title": "Given normalizeModelName, when called with claude-opus-5-6, claude-opus-5.6 or global.anthropic.claude-opus-5-6 (and the three Sonnet forms), then it returns model claude-opus-5-6 (claude-sonnet-5-6), while claude-opus-5-5 and claude-sonnet-5-5 still map to themselves, asserted in jsonl-parser.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compaction-budget",
+        "title": "Give claude-opus-5-6 and claude-sonnet-5-6 the 1M-window compaction chunk budget",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:13:48Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-7017",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/smart-compaction.ts",
+            "tests/lib/conversations/smart-compaction.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/conversations/smart-compaction.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "smart-compaction.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3: add 'claude-sonnet-5-6': 1_200_000 above the 'claude-sonnet-5-5' row and 'claude-opus-5-6': 1_200_000 above the 'claude-opus-5' row in CHUNK_BUDGET_CHARS_BY_MODEL. Do not edit the effective === 'claude-opus-5-5' ternary in getChunkBudgetChars. Add a test in describe('getChunkBudgetChars (PAN-4327)')."
+        },
+        "items": [
+          {
+            "id": "compaction-budget.ac1",
+            "title": "Given getChunkBudgetChars, when called with 'claude-opus-5-6' or 'claude-sonnet-5-6', then it returns 1_200_000, asserted by a new test in smart-compaction.test.ts that passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compaction-budget.ac2",
+            "title": "Given git diff origin/main...HEAD -- src/lib/conversations/smart-compaction.ts, when inspected, then it adds exactly two CHUNK_BUDGET_CHARS_BY_MODEL rows and leaves getChunkBudgetChars unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dashboard-labels",
+        "title": "Label claude-opus-5-6 'Opus 5.6' and claude-sonnet-5-6 'Sonnet 5.6' in getFriendlyModelName",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:13:48Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-7017",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/dashboard-utils.ts",
+            "src/dashboard/frontend/src/lib/__tests__/dashboard-utils.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/dashboard-utils.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dashboard-utils.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4: in getFriendlyModelName add the opus-5-6 / opus-5.6 / opus.5.6 -> 'Opus 5.6' line above the opus-5-5 line and the sonnet-5-6 / sonnet-5.6 / sonnet.5.6 -> 'Sonnet 5.6' line above the sonnet-5-5 line. This test file is not in scripts/frontend-test-subset.txt, so run it locally with the verify command."
+        },
+        "items": [
+          {
+            "id": "dashboard-labels.ac1",
+            "title": "Given getFriendlyModelName, when called with claude-opus-5-6, claude-opus-5.6 or global.anthropic.claude-opus-5-6, then it returns 'Opus 5.6', and the Sonnet forms return 'Sonnet 5.6'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-labels.ac2",
+            "title": "Given getFriendlyModelName, when called with claude-opus-5-5 and claude-sonnet-5-5, then it still returns 'Opus 5.5' and 'Sonnet 5.5', asserted in the same new test, which passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dashboard-pickers",
+        "title": "Add Opus 5.6 and Sonnet 5.6 rows to the chat model picker, shared model picker and Settings model catalog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:13:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7017",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.test.ts",
+            "src/dashboard/frontend/src/components/Settings/modelCatalog.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/shared/ModelPicker/ModelPicker.test.ts src/components/chat/__tests__/ModelPicker.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ModelPicker.test.ts and chat ModelPicker.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 exactly: chat ModelPicker.tsx (ClaudeModelId union, MODEL_EFFORT_SUPPORT = EFFORT_LEVELS, FALLBACK_GROUPS rows with costPer1MTokens 12 / 6), shared ModelPicker.tsx FALLBACK_GROUPS rows, and Settings/modelCatalog.ts rows (Gem/premium for Opus, Sparkles/balanced for Sonnet, descriptions in the PRD), each 5.6 row directly above its 5.5 row. Change the 5.5 descriptions 'Current Opus (September 2026)' and 'Current Sonnet (September 2026)' to 'Previous …'. Add the shared ModelPicker.test.ts case."
+        },
+        "items": [
+          {
+            "id": "dashboard-pickers.ac1",
+            "title": "Given the shared FALLBACK_GROUPS, when ModelPicker.test.ts runs, then a new test asserts it contains claude-opus-5-6 (costPer1MTokens 12) and claude-sonnet-5-6 (costPer1MTokens 6) each at a lower index than its 5.5 row, and it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-pickers.ac2",
+            "title": "Given the branch, when git grep -n 'Claude Opus 5.6 (1M context)' and git grep -n 'Claude Sonnet 5.6 (1M context)' run, then each hits chat/ModelPicker.tsx, shared/ModelPicker/ModelPicker.tsx and Settings/modelCatalog.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-pickers.ac3",
+            "title": "Given chat ModelPicker.tsx, when MODEL_EFFORT_SUPPORT is read, then claude-opus-5-6 and claude-sonnet-5-6 map to EFFORT_LEVELS and the chat ModelPicker.test.tsx suite passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-pickers.ac4",
+            "title": "Given Settings/modelCatalog.ts, when read, then the claude-opus-5-5 description starts 'Previous Opus (September 2026)' and the claude-sonnet-5-5 description starts 'Previous Sonnet (September 2026)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document Opus 5.6 and Sonnet 5.6 in harnesses.mdx, MODEL-CONTEXT-AUDIT.md, MODEL_ROUTING.md and a changelog.d entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:13:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7017",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            "docs/MODEL-CONTEXT-AUDIT.md",
+            "docs/MODEL_ROUTING.md",
+            "changelog.d/pan-7017.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 with the exact text given there: two new bullets above the Opus 5.5 bullet in configuration/harnesses.mdx (prices, 2.1.354 floor, 'No default uses …'; write dollars as &#36;), the three MODEL-CONTEXT-AUDIT.md edits (line-9 row, line-40 badge text, two source bullets above the Opus 5.5 source bullet), the MODEL_ROUTING.md line-44 list, and the new changelog.d/pan-7017.md under '#### New'. Do not edit the 'opus resolves to Opus 5.5' alias sentence."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given configuration/harnesses.mdx, when read, then it contains bullets naming claude-opus-5-6 at &#36;4/M input and &#36;20/M output and claude-sonnet-5-6 at &#36;2/M input and &#36;10/M output, each stating Claude Code 2.1.354 or newer and that no default uses it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given docs/MODEL-CONTEXT-AUDIT.md, when read, then the 1M row lists 'Opus 5.6/5.5/5/4.8/4.7, Sonnet 5.6/5.5/5' and source bullets link the opus-5-6 and sonnet-5-6 overview pages with their prices and the 2.1.354 floor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given docs/MODEL_ROUTING.md, when read, then the Anthropic row lists 'Opus 5.6/5.5/5/4.8/4.7/4.6, Sonnet 5.6/5.5/5/4.6'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "Given changelog.d/pan-7017.md, when npm run lint:docs runs, then it exits 0 and the file has one '#### New' bullet naming claude-opus-5-6 and claude-sonnet-5-6, their prices, the 2.1.354 floor and 'No default model changed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
