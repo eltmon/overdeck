@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-22T01:40:22.000Z · model: claude-opus-5-5 · open: 797_
+_Last sequenced: 2026-12-22T02:29:02.000Z · model: claude-opus-5-6 · open: 797_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -14,21 +14,21 @@ _Last sequenced: 2026-12-22T01:40:22.000Z · model: claude-opus-5-5 · open: 797
 | 7 | PAN-6133 | S | critical | needs-refinement |  |  | agent-isolation (0.50), xbrief-planning (0.50) | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 8 | PAN-6698 | L | critical | ok | ✓ |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 9 | PAN-5527 | M | high | needs-refinement |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
-| 10 | PAN-6282 | M | high | ok |  |  | agent-isolation (0.50) | Isolated agent token reads any conversation (messages, diffs, streams); fence conversation reads to the agent's own issue. |
-| 11 | PAN-6283 | M | high | ok |  |  | anywhere-account (0.50), mcp-surface (0.50) | MCP OAuth approval card binds nothing about the requester; one click gives a LAN caller an operate token. Require code entry. |
-| 12 | PAN-6008 | S | high | ok |  |  | terminal-delivery (0.50) | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
-| 13 | PAN-6012 | M | high | ok |  |  | agent-liveness (0.50), remote-fly (0.50), terminal-delivery (0.50) | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
-| 14 | PAN-6077 | S | high | ok |  |  | agent-isolation (0.50) | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
-| 15 | PAN-6087 | S | high | ok |  |  | conversation-runtime (0.50) | pan conversations archive always fails 'Missing origin' (route ignores internal token); retried pan handoff spawns a duplicate session. |
-| 16 | PAN-6099 | S | high | ok |  |  | terminal-delivery (0.50) | Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home |
-| 17 | PAN-6111 | S | high | ok |  |  | ci-workflows (0.50) | CI: move typecheck out of build so bare-host-linux starts ~2.6 min earlier; saves ~3 min per run only together with PAN-6112. |
-| 18 | PAN-6112 | M | high | ok |  |  | ci-workflows (0.50), stage-dock (0.50) | CI: split test-e2e (12.4 min critical path) into parallel jobs with the frontend subset sharded x2; pairs with PAN-6111. |
-| 19 | PAN-6114 | M | high | ok |  |  | reload-deploy (0.50) | Bookkeeping-only .pan pushes restart PR CI and move HEAD under verification (19 of 69 cancellations); batch them, relax task done push rule. |
-| 20 | PAN-6123 | XS | high | ok |  |  | agent-isolation (0.50) | Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test. |
-| 21 | PAN-6176 | M | high | ok |  |  | stage-dock (0.50) | Cap concurrent background child processes so spawn bursts queue instead of starving the event loop; critical spawns exempt. |
-| 22 | PAN-6255 | S | high | ok |  |  | cliproxy (0.50) | CLIProxy client key is a source constant and CORS is *, so a web page could reach the model OAuth sidecar; mint a per-install key. |
-| 23 | PAN-6256 | S | high | ok |  |  | acp-harness (0.50) | OpenCode ACP control server on loopback has no password or Host check; any local page or agent can list and create sessions. |
-| 24 | PAN-6284 | S | high | ok |  |  | agent-isolation (0.50) | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
+| 10 | PAN-6283 | M | high | ok |  |  | anywhere-account (0.50), mcp-surface (0.50) | MCP OAuth approval card binds nothing about the requester; one click gives a LAN caller an operate token. Require code entry. |
+| 11 | PAN-6008 | S | high | ok |  |  | terminal-delivery (0.50) | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
+| 12 | PAN-6012 | M | high | ok |  |  | agent-liveness (0.50), remote-fly (0.50), terminal-delivery (0.50) | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
+| 13 | PAN-6077 | S | high | ok |  |  | agent-isolation (0.50) | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
+| 14 | PAN-6087 | S | high | ok |  |  | conversation-runtime (0.50) | pan conversations archive always fails 'Missing origin' (route ignores internal token); retried pan handoff spawns a duplicate session. |
+| 15 | PAN-6099 | S | high | ok |  |  | terminal-delivery (0.50) | Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home |
+| 16 | PAN-6111 | S | high | ok |  |  | ci-workflows (0.50) | CI: move typecheck out of build so bare-host-linux starts ~2.6 min earlier; saves ~3 min per run only together with PAN-6112. |
+| 17 | PAN-6112 | M | high | ok |  |  | ci-workflows (0.50), stage-dock (0.50) | CI: split test-e2e (12.4 min critical path) into parallel jobs with the frontend subset sharded x2; pairs with PAN-6111. |
+| 18 | PAN-6114 | M | high | ok |  |  | reload-deploy (0.50) | Bookkeeping-only .pan pushes restart PR CI and move HEAD under verification (19 of 69 cancellations); batch them, relax task done push rule. |
+| 19 | PAN-6123 | XS | high | ok |  |  | agent-isolation (0.50) | Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test. |
+| 20 | PAN-6176 | M | high | ok |  |  | stage-dock (0.50) | Cap concurrent background child processes so spawn bursts queue instead of starving the event loop; critical spawns exempt. |
+| 21 | PAN-6255 | S | high | ok |  |  | cliproxy (0.50) | CLIProxy client key is a source constant and CORS is *, so a web page could reach the model OAuth sidecar; mint a per-install key. |
+| 22 | PAN-6256 | S | high | ok |  |  | acp-harness (0.50) | OpenCode ACP control server on loopback has no password or Host check; any local page or agent can list and create sessions. |
+| 23 | PAN-6284 | S | high | ok |  |  | agent-isolation (0.50) | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
+| 24 | PAN-7023 | M | high | ok |  |  | agent-isolation (0.50) | Isolated agents can read other transcripts and ~/.overdeck.env from disk; extend the read-deny list. Isolation is off by default. |
 | 25 | PAN-6125 | M | high | ok |  |  | agent-hooks (0.50), agent-isolation (0.50) | Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002. |
 | 26 | PAN-6257 | S | high | ok |  |  | browser-host (0.50) | File-chooser staging and drop routes still check a path then read it (symlink race); apply the #6245 open-handle fix to both. |
 | 27 | PAN-6335 | S | high | ok |  |  | anywhere-account (0.50) | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
@@ -841,65 +841,65 @@ New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit
 
 Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining scope (resuming an interrupted promotion) can now be refined.
 
-### PAN-6282 (rank 10)
+### PAN-6283 (rank 10)
 
 New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).
 
-### PAN-6283 (rank 11)
-
-New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).
-
-### PAN-6008 (rank 12)
+### PAN-6008 (rank 11)
 
 New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.
 
-### PAN-6012 (rank 13)
+### PAN-6012 (rank 12)
 
 New bug found by the PAN-5960 smoke test: a failed kickoff counts as delivered and remote liveness reads the local backend, so a paid Fly machine idled 16 hours unnoticed. It wastes money silently and blocks remote work, so it ranks with the other start/hand-off strand bugs; it shares the echo-confirm 502 root with PAN-3560.
 
-### PAN-6077 (rank 14)
+### PAN-6077 (rank 13)
 
 Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked; rank kept at 16. Any agent token can read every pending request, and a tampered conversation row could redirect a delivered file.
 
-### PAN-6087 (rank 15)
+### PAN-6087 (rank 14)
 
 New substrate-improvement bug: the CLI archive verb has never worked and a retried handoff double-spawns agents in one worktree, so it sits with the other substrate reliability bugs at rank 16.
 
-### PAN-6099 (rank 16)
+### PAN-6099 (rank 15)
 
 New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.
 
-### PAN-6111 (rank 17)
+### PAN-6111 (rank 16)
 
 New substrate issue: one of two CI critical paths; ranked level with its companion PAN-6112 because neither saves wall time alone.
 
-### PAN-6112 (rank 18)
+### PAN-6112 (rank 17)
 
 New substrate issue: the other CI critical path; ranked level with PAN-6111, and it touches the same test-e2e job as PAN-4733.
 
-### PAN-6114 (rank 19)
+### PAN-6114 (rank 18)
 
 New substrate issue: second-largest source of cancelled PR CI runs and of deferred verifications; ranked just below the merge-main fix it pairs with.
 
-### PAN-6123 (rank 20)
+### PAN-6123 (rank 19)
 
 New issue: the isolation policy denies a path the browser host no longer uses, so isolated agents can read the real profile directory, which holds session cookies; the fix is a one-constant change with a test, so it ranks with the other small high-value substrate fixes.
 
-### PAN-6176 (rank 21)
+### PAN-6176 (rank 20)
 
 New split from PAN-6174 (item 4). Substrate hardening that bounds spawn bursts the PAN-6151/6174 count reductions leave unbounded; not pipeline-blocking, so it sits with the other high-importance dashboard performance work at 16.
 
-### PAN-6255 (rank 22)
+### PAN-6255 (rank 21)
 
 New from the PAN-6231 audit: the sidecar holds the operator's model credentials and answers any origin, so a per-install key ranks with the high substrate security fixes.
 
-### PAN-6256 (rank 23)
+### PAN-6256 (rank 22)
 
 New from the PAN-6231 audit: a confirmed unauthenticated control surface, so it ranks with the other high substrate security fixes; a per-agent password is a small, well-scoped change.
 
-### PAN-6284 (rank 24)
+### PAN-6284 (rank 23)
 
 New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).
+
+### PAN-7023 (rank 24)
+
+New follow-up to closed PAN-6282: the HTTP fence is bypassed by reading transcripts and the env file on disk. The substrate label sets a high floor, but isolation is off by default and the body says it is not urgent, so it ranks just after the other isolation-policy fixes (PAN-6123, PAN-6284).
 
 ### PAN-6125 (rank 25)
 
@@ -1132,8 +1132,8 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-22T01:40:22.000Z",
-  "model": "claude-opus-5-5",
+  "generatedAt": "2026-12-22T02:29:02.000Z",
+  "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 797,
   "zones": [
@@ -1808,28 +1808,8 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
       "planning": "auto"
     },
     {
-      "issue": "PAN-6282",
-      "rank": 10,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "agent-isolation",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "Isolated agent token reads any conversation (messages, diffs, streams); fence conversation reads to the agent's own issue.",
-      "rationale": "New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6283",
-      "rank": 11,
+      "rank": 10,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -1854,7 +1834,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6008",
-      "rank": 12,
+      "rank": 11,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -1874,7 +1854,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6012",
-      "rank": 13,
+      "rank": 12,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -1904,7 +1884,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6077",
-      "rank": 14,
+      "rank": 13,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -1924,7 +1904,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6087",
-      "rank": 15,
+      "rank": 14,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -1944,7 +1924,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6099",
-      "rank": 16,
+      "rank": 15,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -1964,7 +1944,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6111",
-      "rank": 17,
+      "rank": 16,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -1984,7 +1964,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6112",
-      "rank": 18,
+      "rank": 17,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2009,7 +1989,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6114",
-      "rank": 19,
+      "rank": 18,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2029,7 +2009,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6123",
-      "rank": 20,
+      "rank": 19,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -2049,7 +2029,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6176",
-      "rank": 21,
+      "rank": 20,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2069,7 +2049,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6255",
-      "rank": 22,
+      "rank": 21,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2089,7 +2069,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6256",
-      "rank": 23,
+      "rank": 22,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2109,7 +2089,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6284",
-      "rank": 24,
+      "rank": 23,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2124,6 +2104,26 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
       ],
       "why": "Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs.",
       "rationale": "New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7023",
+      "rank": 24,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "agent-isolation",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "Isolated agents can read other transcripts and ~/.overdeck.env from disk; extend the read-deny list. Isolation is off by default.",
+      "rationale": "New follow-up to closed PAN-6282: the HTTP fence is bypassed by reading transcripts and the env file on disk. The substrate label sets a high floor, but isolation is off by default and the body says it is not urgent, so it ranks just after the other isolation-policy fixes (PAN-6123, PAN-6284).",
       "gate": "auto",
       "planning": "auto"
     },
