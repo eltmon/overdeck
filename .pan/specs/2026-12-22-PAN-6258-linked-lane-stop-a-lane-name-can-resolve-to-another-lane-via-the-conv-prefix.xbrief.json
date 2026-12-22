@@ -4,17 +4,17 @@
     "created": "2026-12-22T02:06:51Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6258: Linked lane stop: a lane name can resolve to another lane via the conv- prefix",
-    "updated": "2026-12-22T02:18:06.765Z"
+    "updated": "2026-12-22T02:19:31.409Z"
   },
   "plan": {
     "id": "pan-6258",
     "title": "Linked lane stop: a lane name can resolve to another lane via the conv- prefix",
-    "status": "proposed",
+    "status": "running",
     "uid": "4fa19527-fe66-4383-b7bc-6dfbf173244b",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-22T02:06:51Z",
-    "updated": "2026-12-22T02:18:06.765Z",
+    "updated": "2026-12-22T02:19:31.409Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6258",
@@ -478,5 +478,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
