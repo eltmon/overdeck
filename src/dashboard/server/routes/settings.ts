@@ -950,21 +950,21 @@ const getHarnessPolicyRoute = HttpRouter.add(
   })),
 );
 
-// ─── Route: GET /api/settings/provider-env-conflicts ─────────────────────────
+// ─── Route: POST /api/settings/provider-env-conflicts ────────────────────────
+// PAN-6288: a POST because resolving a provider's env can start Ollama or a proxy and probe the provider.
 
-
-const getProviderEnvConflictsRoute = HttpRouter.add(
-  'GET',
+const postProviderEnvConflictsRoute = HttpRouter.add(
+  'POST',
   '/api/settings/provider-env-conflicts',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
+    const rejected = rejectUnsafeDashboardMutationRequest(request);
+    if (rejected) return rejected;
+    const model = ((yield* readJsonBody) as { model?: unknown } | null)?.model;
     return yield* Effect.promise(async () => {
-      const url = new URL(request.url, 'http://localhost');
-      const model = url.searchParams.get('model');
-      if (!model || !SAFE_MODEL_PATTERN.test(model)) {
+      if (typeof model !== 'string' || !SAFE_MODEL_PATTERN.test(model)) {
         return jsonResponse({ error: 'Valid model parameter is required' }, { status: 400 });
       }
-
       try {
         const providerEnv = await getProviderEnvForModel(model);
         const conflicts = await Effect.runPromise(detectProviderEnvConflicts(providerEnv));
@@ -977,7 +977,6 @@ const getProviderEnvConflictsRoute = HttpRouter.add(
     });
   })),
 );
-
 
 // ─── Compose all routes into a single Layer ───────────────────────────────────
 
@@ -1000,7 +999,7 @@ export const settingsRouteLayer = Layer.mergeAll(
   putOpenRouterApiKeyRoute,
   postOpenRouterTestKeyRoute,
   getHarnessPolicyRoute,
-  getProviderEnvConflictsRoute,
+  postProviderEnvConflictsRoute,
 );
 
 export default settingsRouteLayer;
