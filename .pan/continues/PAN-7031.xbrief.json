@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7031",
   "created": "2026-12-22T07:05:30.560Z",
-  "updated": "2026-12-22T07:34:37.219Z",
+  "updated": "2026-12-22T07:41:39.262Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,9 +104,26 @@
       "doneAt": "2026-12-22T07:34:34.011Z"
     },
     "home-phone-5976": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7031",
-      "claimedAt": "2026-12-22T07:34:37.219Z"
+      "claimedAt": "2026-12-22T07:34:37.219Z",
+      "doneAt": "2026-12-22T07:41:39.262Z"
+    },
+    "home-phone-5976.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:41:39.262Z"
+    },
+    "home-phone-5976.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:41:39.262Z"
+    },
+    "home-phone-5976.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:41:39.262Z"
+    },
+    "home-phone-5976.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:41:39.262Z"
     }
   }
 }
