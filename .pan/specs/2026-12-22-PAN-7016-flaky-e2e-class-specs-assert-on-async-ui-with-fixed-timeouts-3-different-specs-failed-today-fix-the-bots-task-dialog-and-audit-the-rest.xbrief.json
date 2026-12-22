@@ -4,17 +4,17 @@
     "created": "2026-12-22T00:02:51Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7016: Flaky e2e class: specs assert on async UI with fixed timeouts (3 different specs failed today); fix the Bots task dialog and audit the rest",
-    "updated": "2026-12-22T00:15:58.388Z"
+    "updated": "2026-12-22T00:16:27.572Z"
   },
   "plan": {
     "id": "pan-7016",
     "title": "Flaky e2e class: specs assert on async UI with fixed timeouts (3 different specs failed today); fix the Bots task dialog and audit the rest",
-    "status": "proposed",
+    "status": "running",
     "uid": "88edb876-f860-4fda-af91-6f0cafde7d25",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-22T00:02:51Z",
-    "updated": "2026-12-22T00:15:58.388Z",
+    "updated": "2026-12-22T00:16:27.572Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7016",
@@ -1151,5 +1151,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
