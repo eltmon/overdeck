@@ -52,6 +52,7 @@ agent cannot reach" below for the full list.
 | Promoting a UAT batch merged and pushed from a folder in `/tmp`, which agents can write | [#6876](https://github.com/eltmon/overdeck/issues/6876) | fixed: it merges and pushes from a private folder under `~/.overdeck/host-git` |
 | A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | fixed: Overdeck writes git config in place (same file), deletes branches without `git branch -D`, and never sets an upstream by push or tracking; `npm run lint:git-config-writes` blocks the old forms |
 | Recording a review, test or UAT verdict found the single-repo PR or MR with `gh`/`glab` reading the workspace's `.git` file | [#6782](https://github.com/eltmon/overdeck/issues/6782) | fixed: the lookup, the verdict comment and the forge's remote read use the git dir the registered checkout records for the workspace |
+| An isolated agent could read another workspace's memory briefing, and add observations to it, by naming that workspace in a memory hook request | [#6287](https://github.com/eltmon/overdeck/issues/6287) | fixed: the memory hook routes use the workspace of the agent's own token |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
 
 ### Who is isolated
@@ -172,7 +173,7 @@ writable paths.
   one; the agent could still create one by hand, like any new top-level file (R-13).
   A plain clone's whole `.git` is read-only, because its admin files sit beside its data. The workspace's
   `.git` pointer file, `.claude/` and `.mcp.json` are read-only too, and so is every `.claude/` and `.mcp.json` in a
-  subdirectory when the agent starts. The Edit and Write tools are refused those two names in every directory, so a
+  subdirectory when the agent starts, except inside directories git ignores. The Edit and Write tools are refused those two names in every directory, so a
   branch that has to change such a file needs you, or an agent that is not isolated.
 - **Project settings for Claude Code.** An isolated agent starts without the project's own Claude Code settings,
   because their hooks and MCP servers run outside the sandbox. See
@@ -212,9 +213,10 @@ project settings, whichever directory of the workspace it starts in:
 | `CLAUDE.md` and `.claude/CLAUDE.md`, from the repository's top directory down to the agent's | Loaded: Overdeck passes their text along. `@path` imports are not expanded, and a file that links outside the repository or is larger than 256 KiB is skipped. In a workspace of several repositories, that is the workspace folder's own file; the agent reads a member repository's `CLAUDE.md` itself. |
 | `.claude/settings.json`, `.claude/settings.local.json` (hooks, permissions, environment, plugins) | Not loaded |
 | `.mcp.json` | Not loaded. Use [`mcp_servers`](/configuration/mcp#project-mcp-servers) in `projects.yaml` instead. |
-| `.claude/skills/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/` | Not loaded. Put rules every agent needs in `CLAUDE.md`, and skills in `~/.claude/skills`. |
+| `.claude/skills/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/` | Not loaded. Put rules every agent needs in `CLAUDE.md`, and skills in `~/.overdeck/skills/`, which `pan sync` installs for every agent. |
+| `.pan/skills/` ([project skills](/features/skills#project-skills)) | Not loaded, because Overdeck copies them into the workspace's `.claude/skills/`. |
 
-Overdeck's hooks, permission rules, skills and MCP server load as before. Agents that are not isolated, and your own
+Overdeck's hooks, permission rules, bundled skills and MCP server load as before. Agents that are not isolated, and your own
 conversations, load project settings as they always did.
 
 ## Waiting on GitHub

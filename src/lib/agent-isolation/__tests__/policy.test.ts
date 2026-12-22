@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LEGACY_DB_FILENAME } from '../../legacy-names.js';
 import { buildIsolationPolicy, HOME_ALLOW_READ_ENTRIES, HOME_SECRET_ENTRIES, serializePolicy, type IsolationPolicyInput } from '../policy.js';
@@ -245,6 +245,22 @@ describe('project config in subdirectories (PAN-6284)', () => {
       await writeFile(join(plain, '.mcp.json'), '{}');
       expect(await findProjectConfigPaths([plain, join(plain, 'missing')])).toEqual([join(plain, '.mcp.json')]);
     } finally {
+      await rm(plain, { recursive: true, force: true });
+    }
+  });
+
+  it('warns when git cannot list a repository, and only then', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const plain = await realpath(await mkdtemp(join(tmpdir(), 'pan-6284-plain-')));
+    try {
+      await findProjectConfigPaths([dir, plain, join(plain, 'missing')]);
+      expect(warn).not.toHaveBeenCalled();
+      await put('.mcp.json');
+      await writeFile(join(dir, '.git', 'index'), 'not an index');
+      expect(await findProjectConfigPaths([dir])).toEqual([join(dir, '.mcp.json')]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${dir} is not write-denied`));
+    } finally {
+      warn.mockRestore();
       await rm(plain, { recursive: true, force: true });
     }
   });

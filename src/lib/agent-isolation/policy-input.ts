@@ -124,8 +124,13 @@ export async function findProjectConfigPaths(roots: readonly string[]): Promise<
     const listed = await execFileAsync(
       'git',
       ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...pathspecs],
-      { cwd: root, timeout: 10_000, maxBuffer: 64 * 1024 * 1024 },
-    ).then(({ stdout }) => stdout.split('\0').filter(Boolean), () => [] as string[]);
+      { cwd: root, env: { ...process.env, LC_ALL: 'C' }, timeout: 10_000, maxBuffer: 64 * 1024 * 1024 },
+    ).then(({ stdout }) => stdout.split('\0').filter(Boolean), async (error: Error) => {
+      if (!error.message.includes('not a git repository') && await present(root)) {
+        console.warn(`[agent-isolation] nested project config under ${root} is not write-denied: git could not list it: ${error.message}`);
+      }
+      return [] as string[];
+    });
     for (const file of listed) {
       const parts = file.split('/');
       const end = parts.findIndex((part) => PROJECT_CONFIG_NAMES.includes(part));
