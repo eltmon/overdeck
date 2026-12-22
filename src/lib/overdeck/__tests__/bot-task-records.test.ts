@@ -261,6 +261,32 @@ describe('bot task records (PAN-6363)', () => {
     }
   });
 
+  it('inserts when another process writes between the limit check and the insert (PAN-7044)', async () => {
+    const records = await door();
+    records.getBotTask('bt_none'); // creates the tables before the competing connection opens
+    const { getOverdeckDatabase } = await import('../infra.js');
+    const { getOverdeckDatabasePath } = await import('../paths.js');
+    const { openDatabase } = await import('../../database/driver.js');
+    const db = getOverdeckDatabase();
+    const other = openDatabase(getOverdeckDatabasePath());
+    other.pragma('busy_timeout = 0');
+    const compete = vi.fn(() => other.exec("INSERT INTO bot_task_files (task_id, idx, name, bytes) VALUES ('bt_other', 0, 'x', 1)"));
+    const prepare = db.prepare.bind(db);
+    const spy = vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+      if (sql.includes('INSERT INTO bot_tasks')) expect(compete).toThrow(/locked/i);
+      return prepare(sql);
+    });
+    try {
+      expect(records.insertBotTask(task(), FILES, { maxLiveForBot: 5, maxLiveBytes: 10_000 })).toBe('inserted');
+      expect(compete).toHaveBeenCalledOnce();
+      compete(); // the writer is free again after the commit
+      expect(records.getBotTask('bt_0000000000000001')?.files).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+      other.close();
+    }
+  });
+
   it('sums snapshot bytes of queued and claimed tasks only (ac5)', async () => {
     const records = await door();
     expect(records.liveSnapshotBytes()).toBe(0);
