@@ -83,8 +83,38 @@ per request — a stdio server serves one caller for its whole life.
   `revokeAgentMcpTokens` deletes the cache, so it lives as long as the token.
 - **Claude Code settings.** `renderIsolationClaudeSettings` turns the policy into the `--settings` file: the sandbox
   block (`failIfUnavailable`, no unsandboxed retry, Unix sockets per `allowAllUnixSockets`, every domain),
-  `Read(//…)`/`Edit(//…)` deny rules (bare and `/**`), and the PreToolUse write guard. `writeIsolationFiles` writes `claude-settings.json` and
+  `Read(//…)`/`Edit(//…)` deny rules (bare and `/**`), Overdeck's own workspace hooks and deny rules (next item),
+  and the PreToolUse write guard. `writeIsolationFiles` writes `claude-settings.json` and
   `policy.json` under `<home>/isolation/<kind>/<id>/`.
+- **No project settings (PAN-6284).** Claude Code reads project settings, `.mcp.json`, skills and agents from the
+  session's directory and runs their commands outside the Bash sandbox (P36), and those files come from commits an
+  agent can make. So `isolationSettingsArg` adds `--setting-sources user` to every isolated Claude Code command: only
+  user settings and the `--settings` file apply, however a project file reached the directory (a write, a checkout, an
+  item worktree cut from the agent's commit). What the project source used to carry is supplied another way:
+  - *Overdeck's hooks and deny rules.* `overdeckClaudeSettings` (`agent-isolation/overdeck-settings.ts`) puts the
+    memory and caveman hooks (`overdeckWorkspaceHooks`) and `OVERDECK_INFRA_DENY_PATTERNS` into the `--settings` file.
+    They are built from Overdeck's code and config. **Never build them from the workspace's `.claude/settings*.json`:**
+    that would run the file's hooks after all. New Overdeck config for a workspace's project settings must be added
+    there too, or isolated agents will not have it. `apiKeyHelper` (`setupCredentialFileAuth`) is not: no provider
+    uses `credential-file` auth today.
+  - *`CLAUDE.md`.* `writeProjectInstructions` (`agent-isolation/project-instructions.ts`) copies `CLAUDE.md` and
+    `.claude/CLAUDE.md`, from the repository's top directory down to the launch directory, into
+    `<home>/isolation/<kind>/<id>/project-instructions.md`, and `launcher-context.ts` appends that copy to the system
+    prompt. It reads outside the sandbox, so a file whose real location is outside the repository is skipped, judged
+    on the open file; so is one over 256 KiB. `@path` imports are not expanded. `--add-dir` with
+    `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` also restores `CLAUDE.md`, but it follows links out of the
+    repository (P39).
+  - *Skills, agents, the `overdeck` server.* They load from `~/.claude` (`pan sync`), `--plugin-dir` and
+    `--mcp-config`, as before. The project's own `.claude/skills`, `.claude/agents` and `.claude/rules` do not load.
+
+  Two more layers sit behind it. `findProjectConfigPaths` (`policy-input.ts`) lists every `.claude` and `.mcp.json`
+  that exists at launch under the workspace, its repositories and `allow_write` (tracked, or untracked and not
+  ignored), and the policy write-denies each literal path, because the Linux sandbox ignores patterns (P37).
+  `Edit(//<root>/**/.claude/**)` and `.mcp.json` rules hold the file tools for every directory of every writable root,
+  paths that do not exist yet included (P38). `trustDirForLaunch` (`agent-isolation/trust.ts`) records Claude Code
+  trust for the workspace (`<project>/workspaces/<name>`) and its repository root, never for a directory below it.
+  Trust is inherited by the directories inside, so that decision alone stops nothing. A launch that is not isolated
+  is unchanged in all of this.
 - **Write guard.** `sync-sources/hooks/agent-isolation-guard` (installed by `pan sync`): Edit/Write/MultiEdit/
   NotebookEdit allowed only under an `allowWrite` root and no `denyWrite` root, judged by the canonical path
   (`realpath -m`, or a node fallback where BSD `realpath` has no `-m`). It fails closed. The hook trims the
@@ -489,8 +519,9 @@ per request — a stdio server serves one caller for its whole life.
   `prepareAgentLaunchAccess` when the launch is not isolated, and from `finishIsolatedLaunch`'s non-Claude-Code
   branch. The shape filter `sandboxMountPointPaths` (`agent-isolation/mount-point-shape.ts`) backs this up for
   `pan done`'s uncommitted-changes check and the `pan sync-main` pre-sync commit: it matches an untracked path
-  only when its first segment starts with `.`, it is a 0-byte regular file with no write bit, and the
-  repository has an `isolation` block — by shape, not by name, so a newer Claude Code deny name is still caught.
+  only when its first segment starts with `.` or its last one is `.claude` or `.mcp.json` (PAN-6284), it is a 0-byte
+  regular file with no write bit, and the repository has an `isolation` block — by shape, not by name, so a newer
+  Claude Code deny name is still caught.
   There are no negated (`!`) patterns: a block only ever hides paths Overdeck itself computed as missing.
   Residuals: between the last isolated agent's exit and the next launch in that workspace, the block still
   hides paths that were missing at the isolated launch, so manual work there in that window sees them
@@ -631,8 +662,13 @@ can write. Both paths are fixed at launch, and an unsandboxed shim always succee
 | P33 | the `tsx` CLI with Unix sockets denied | fails (`listen EPERM` on its IPC pipe); `node --import tsx` works, and the CLI transport reaches `/api/health` through the proxy |
 | P34 | missing mandatory-deny paths under the cwd (Claude Code 2.1.346) | bubblewrap makes a 0-byte `0444` file on the host for each while the command runs; with Overdeck's `.claude` deny only the 11 root names appear; Claude Code deletes them afterwards |
 | P35 | the path a PreToolUse hook receives (Claude Code 2.1.354, 2026-12-21, Write tool) | already trimmed and absolute: "  ~/a" arrives as $HOME/a, "  b" as <cwd>/b, "~/c   " as $HOME/c, "~nouser/x" as <cwd>/~nouser/x |
+| P36 | a session started in a subdirectory that has its own `.claude/settings.json` and `.mcp.json` | its hooks run outside the sandbox, with `-p` and interactively; trust recorded for the repository root covers it and an item worktree |
+| P37 | `denyWrite` or `Edit(…)` with `**/.claude`, then a write from Bash | not enforced on Linux; a literal existing path is, and its parent cannot be renamed. A literal path whose parent is missing makes that parent appear while a command runs |
+| P38 | `Edit(//root/**/.claude/**)` and the Write tool | refused, also for a path that does not exist yet |
+| P39 | `--setting-sources user` | no project or local settings, hooks, status line, `apiKeyHelper`, plugins, `.mcp.json`, skills, agents, rules or `CLAUDE.md`; user settings, `--settings`, `--mcp-config` and `--append-system-prompt-file` still apply, on `--resume` too. `CLAUDE.md` read natively follows a link out of the repository |
 
-P25–P33 ran on Claude Code 2.1.336 with a scratch `socat` on `PATH`.
+P25–P33 ran on Claude Code 2.1.336 with a scratch `socat` on `PATH`. P36–P39 ran on 2.1.354 (2026-12-22) in a scratch
+project against a local stand-in for the model API, P39 through the launcher Overdeck generates.
 
 Hooks, stdio MCP servers and the status line run outside the sandbox. Without bubblewrap or socat Claude Code runs
 unsandboxed unless `sandbox.failIfUnavailable` is set.
@@ -709,7 +745,7 @@ role is not `conversation`, whatever the isolation switch says. That variable dr
 
 ## Residual risks
 
-R-1 … R-13 are listed on the user page (follow-ups: R-1 and R-13 epic #6004, R-7 #5996, R-10 #5997, R-11
+R-1 … R-14 are listed on the user page (follow-ups: R-1 and R-13 epic #6004, R-7 #5996, R-10 #5997, R-11
 #5998, R-13 #6002). Each needs its own issue; none is closed by this design. The page also
 lists three gaps the plan critique left open: the external handoff author is not isolated (the forwarded handoff
 itself is pinned to `--role=work` and the caller's issue), root registration fails open when the launcher cannot

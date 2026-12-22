@@ -14,7 +14,8 @@
  *   Shared package caches, everything else in the home directory and every other entry of
  *   `<OVERDECK_HOME>` stay read-only.
  * - `denyWrite`: everything in `denyRead`, the workspace's `.git` pointer files, `.claude/`,
- *   `.mcp.json`, and every git admin file git could act on outside the sandbox.
+ *   `.mcp.json`, the same two names in every subdirectory that has them at launch (PAN-6284), and
+ *   every git admin file git could act on outside the sandbox.
  * - `maskedSocketDirs`: Herdr, tmux, Overdeck, the user runtime dir, X11 and (unless
  *   `allowDocker`) the Docker socket. Unix sockets are denied altogether unless `allowDocker`.
  * - `mkdirBeforeLaunch` / `createBeforeLaunch`: paths the launcher creates when missing, so a
@@ -57,7 +58,12 @@ export interface IsolationPolicyInput {
   overdeckSecretPaths: string[];
   /** Files inside a denied home directory the agent still needs (`HOME_ALLOW_READ_ENTRIES`) that exist. */
   homeAllowReadPaths: string[];
+  /** Every `PROJECT_CONFIG_NAMES` entry below a writable root that exists at launch (`findProjectConfigPaths`). */
+  projectConfigPaths: string[];
 }
+
+/** The names Claude Code reads project settings, hooks, skills, agents and MCP servers from. */
+export const PROJECT_CONFIG_NAMES: readonly string[] = ['.claude', '.mcp.json'];
 
 export interface PlaceholderFile {
   path: string;
@@ -317,8 +323,8 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
     ...denyRead,
     ...input.repoRoots.map((root) => join(root, '.git')),
     ...plainGitDirs,
-    join(input.workspace, '.claude'),
-    join(input.workspace, '.mcp.json'),
+    ...PROJECT_CONFIG_NAMES.map((name) => join(input.workspace, name)),
+    ...input.projectConfigPaths,
     ...commonDenied,
     ...ownWorktreeDirs.flatMap((dir) => GIT_WORKTREE_DENIED_ENTRIES.map((entry) => join(dir, entry))),
   ]);
