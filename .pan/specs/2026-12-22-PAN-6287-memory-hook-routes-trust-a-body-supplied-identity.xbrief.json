@@ -4,17 +4,17 @@
     "created": "2026-12-22T02:22:46Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6287: Memory hook routes trust a body-supplied identity",
-    "updated": "2026-12-22T02:56:44.457Z"
+    "updated": "2026-12-22T02:57:58.548Z"
   },
   "plan": {
     "id": "pan-6287",
     "title": "Memory hook routes trust a body-supplied identity",
-    "status": "proposed",
+    "status": "running",
     "uid": "55d4bace-b651-468d-83af-dae8402cf93d",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-22T02:22:46Z",
-    "updated": "2026-12-22T02:56:44.457Z",
+    "updated": "2026-12-22T02:57:58.548Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6287",
@@ -589,5 +589,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
