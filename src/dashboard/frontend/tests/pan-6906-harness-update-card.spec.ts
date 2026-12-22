@@ -113,8 +113,9 @@ test('the Settings failed-updates list wraps a long address and command at 1440x
     await installHarnessAutoUpdateFixture(page);
     await page.goto(`${dashboard.baseUrl}/settings`, { waitUntil: 'domcontentloaded' });
     const list = page.getByTestId('harness-update-failures');
-    await list.scrollIntoViewIfNeeded({ timeout: 15_000 });
+    // PAN-7016: wait for the cold Settings load first; toBeVisible does not need it in the viewport.
     await expect(list).toBeVisible({ timeout: 60_000 });
+    await list.scrollIntoViewIfNeeded();
 
     expect(await overflowingTextRanges(page, '[data-testid="harness-update-failures"]')).toEqual([]);
   } finally {

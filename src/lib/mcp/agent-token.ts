@@ -17,9 +17,11 @@
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
+import { removeOpenCodeServerPassword } from '../acp/opencode-server-auth.js';
 import { agentCacheDir, agentTokenDir } from '../agent-isolation/paths.js';
+import { getOverdeckHome } from '../paths.js';
 import { foldAgentLedger } from '../github-quota/ledger.js';
 import {
   createAccessToken,
@@ -160,7 +162,7 @@ export async function ensureIsolationToken(owner: AgentTokenOwner): Promise<{ to
   }
 }
 
-/** Revoke every active token of the owner, unlink its token file (and the legacy `<dir>/mcp-token`), delete its `secrets/` directory (PAN-4941) and remove its PR watches (PAN-4943). Never throws; returns the count revoked. */
+/** Revoke every active token of the owner, unlink its token file (and the legacy `<dir>/mcp-token`), delete its `secrets/` directory (PAN-4941) and its OpenCode server password (PAN-6256), and remove its PR watches (PAN-4943). Never throws; returns the count revoked. */
 export async function revokeAgentMcpTokens(agentId: string, opts: { agentKind?: 'agent' | 'conversation'; dir?: string } = {}): Promise<number> {
   const agentKind = opts.agentKind ?? 'agent';
   const id = ownerId(agentId, agentKind);
@@ -173,6 +175,8 @@ export async function revokeAgentMcpTokens(agentId: string, opts: { agentKind?: 
       // PAN-5754 D-4: tokens minted before the move lived in the owner's state dir.
       await unlinkIfPresent(join(dir, AGENT_TOKEN_FILE));
       await removeAgentSecretsDir(dir);
+      // PAN-6256: an OpenCode agent's server password is filed under its state dir's name.
+      await removeOpenCodeServerPassword(getOverdeckHome(), basename(dir));
     }
     // PAN-5754: the owner's private package cache lives exactly as long as its token. PAN-6862: it
     // also holds the owner's GitHub quota ledger, so the last hour of that is kept.

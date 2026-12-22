@@ -87,7 +87,10 @@ per request — a stdio server serves one caller for its whole life.
   `policy.json` under `<home>/isolation/<kind>/<id>/`.
 - **Write guard.** `sync-sources/hooks/agent-isolation-guard` (installed by `pan sync`): Edit/Write/MultiEdit/
   NotebookEdit allowed only under an `allowWrite` root and no `denyWrite` root, judged by the canonical path
-  (`realpath -m`, or a node fallback where BSD `realpath` has no `-m`). It fails closed.
+  (`realpath -m`, or a node fallback where BSD `realpath` has no `-m`). It fails closed. The hook trims the
+  path (the characters JavaScript's `String.prototype.trim` strips) and expands a leading `~` or `~/` to
+  `$HOME` itself, before it resolves the path (PAN-6288) — it does not rely on Claude Code to have done
+  either first.
 - **Launch.** `checkIsolatedLaunch` (`agent-isolation/launch.ts`) runs every step that can refuse a launch, and
   `prepareAgentLaunchAccess` runs it before the MCP token is minted: the shared git dir, the policy, then, for a
   Linux Claude Code launch, the sandbox binaries (D-12, `agent-isolation/prerequisites.ts`). Overdeck's socat is
@@ -625,6 +628,7 @@ can write. Both paths are fixed at launch, and an unsandboxed shim always succee
 | P32 | `CLAUDE_ENV_FILE` set by the launcher | Bash commands see its exports; a hook does not |
 | P33 | the `tsx` CLI with Unix sockets denied | fails (`listen EPERM` on its IPC pipe); `node --import tsx` works, and the CLI transport reaches `/api/health` through the proxy |
 | P34 | missing mandatory-deny paths under the cwd (Claude Code 2.1.346) | bubblewrap makes a 0-byte `0444` file on the host for each while the command runs; with Overdeck's `.claude` deny only the 11 root names appear; Claude Code deletes them afterwards |
+| P35 | the path a PreToolUse hook receives (Claude Code 2.1.354, 2026-12-21, Write tool) | already trimmed and absolute: "  ~/a" arrives as $HOME/a, "  b" as <cwd>/b, "~/c   " as $HOME/c, "~nouser/x" as <cwd>/~nouser/x |
 
 P25–P33 ran on Claude Code 2.1.336 with a scratch `socat` on `PATH`.
 
@@ -665,8 +669,29 @@ browser must not become a way around isolation:
   profile's tab. The fence classifies the `/api/browser/agent/*` writes as `handler`: the route
   takes the caller from the credential and answers `tab_not_found` for any other tab.
 
-Residual: a harness's own loopback server on an ephemeral port (for example OpenCode `serve`) is
-not named by any rule; `browser.agent_access.private_network: none` blocks all loopback.
+Residual: a harness's own loopback server on an ephemeral port is not named by any rule;
+`browser.agent_access.private_network: none` blocks all loopback. An OpenCode agent's control server
+refuses requests without its password (next section).
+
+## OpenCode's control server (PAN-6256)
+
+`opencode acp` 1.x serves an HTTP API on a loopback port. The ACP host (`src/lib/acp/host.ts`) generates a
+password at every launch (`src/lib/acp/opencode-server-auth.ts`), passes it to the child as
+`OPENCODE_SERVER_PASSWORD` and records it in `<home>/agent-tokens/opencode-server/<agentId>` (0700/0600).
+`agent-tokens/` is always read-denied and only `agent-tokens/<agent|conversation>/<own id>` is re-allowed, so
+no isolated agent can read it. OpenCode answers 401 to any other caller, whatever its `Host` or `Origin`.
+
+- **Callers.** The host's permission watchdog and stall check, the companion terminal's session probe, and
+  `opencode attach`. A new caller goes through `fetchOpenCodeServer` or `openCodeServerAuthHeaders`.
+- **Never in an argv.** The companion passes the file's path, not the value (`withOpenCodePasswordFile`).
+- **Redaction.** OpenCode's tools inherit the variable, so a tool can print it. The host replaces the value
+  with `<REDACTED>` in the transcript, the pane log, the launch error and protocol captures, also when streamed
+  text splits it over several events (a capture of such a split is not covered). OpenCode's own
+  session database is not covered.
+- **Cleanup.** `revokeAgentMcpTokens` deletes the file on the stop paths; a relaunch replaces it.
+- **Agents launched before the change** have no file. Their server stays open until they restart, and the
+  dashboard talks to it without credentials.
+- **Residual.** Agents on harnesses with no OS sandbox run as your user and can read the file (#6004).
 
 PAN-6755: the operator's claude.ai connectors (the claude.ai "Overdeck" connector among them) act with the
 operator's claude.ai OAuth grant, not the agent token, so the fence never sees them. `claudeLaunchEnv`

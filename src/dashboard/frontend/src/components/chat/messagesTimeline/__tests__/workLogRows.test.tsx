@@ -2,7 +2,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WorkLogEntry } from '../../chat-types';
+import { WorkEntryRevealContext, type WorkEntryReveal } from '../backgroundTaskOutput';
 import { clearToolBodyCacheForTests, ToolBodyLoaderContext, toolBodyLoaderFor } from '../toolBodyLoader';
+import { MAX_VISIBLE_WORK_LOG_ENTRIES } from '../helpers';
 import { WorkLogGroup } from '../workLogRows';
 
 // PAN-5295: a test can render the real ChatMarkdown to reach the path chips.
@@ -120,5 +122,59 @@ describe('tool row path chips inside a Stage (PAN-5295)', () => {
 
     const target = { path: 'src/a.ts', repoPath: 'src/a.ts', repoRoot: '/home/op/repo' };
     expect(openDiff).toHaveBeenCalledWith(target, [target]);
+  });
+});
+
+describe('WorkLogGroup reveal requests (PAN-7020 WI-5)', () => {
+  function thinkingEntry(id: string): WorkLogEntry {
+    return { id, createdAt: '2026-12-10T00:00:00.000Z', label: 'Thinking', tone: 'thinking', detail: `detail for ${id}` };
+  }
+
+  function renderWithReveal(children: ReactNode, reveal: Partial<WorkEntryReveal>) {
+    const value: WorkEntryReveal = { request: null, reveal: vi.fn(), consume: vi.fn(), ...reveal };
+    return { ...render(<WorkEntryRevealContext.Provider value={value}>{children}</WorkEntryRevealContext.Provider>), value };
+  }
+
+  it('expands a collapsed group and opens the oldest entry\'s body, consuming the nonce once (reveal-entry.ac1)', () => {
+    const entries = Array.from({ length: MAX_VISIBLE_WORK_LOG_ENTRIES + 2 }, (_, i) => thinkingEntry(`e${i}`));
+    const consume = vi.fn();
+    renderWithReveal(
+      <WorkLogGroup entries={entries} />,
+      { request: { toolUseId: 'e0', nonce: 7 }, consume },
+    );
+
+    expect(screen.queryByText(/earlier/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-markdown')).toHaveTextContent('detail for e0');
+    expect(consume).toHaveBeenCalledWith(7);
+    expect(consume).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces the tool-calls button with the entries and opens the requested one (reveal-entry.ac2)', () => {
+    const tool: WorkLogEntry = {
+      id: 'toolu_x', createdAt: '2026-12-10T00:00:00.000Z', label: 'Bash', tone: 'tool', toolTitle: 'Bash',
+      toolInput: { command: 'ls' },
+    };
+    renderWithReveal(
+      <WorkLogGroup entries={[tool]} hideToolCalls />,
+      { request: { toolUseId: 'toolu_x', nonce: 1 } },
+    );
+
+    expect(screen.queryByText(/tool call/)).not.toBeInTheDocument();
+    expect(screen.getByText('ls')).toBeInTheDocument();
+  });
+
+  it('leaves an unrelated group collapsed and never calls consume (reveal-entry.ac3)', () => {
+    const tool: WorkLogEntry = {
+      id: 'toolu_x', createdAt: '2026-12-10T00:00:00.000Z', label: 'Bash', tone: 'tool', toolTitle: 'Bash',
+      toolInput: { command: 'ls' },
+    };
+    const consume = vi.fn();
+    renderWithReveal(
+      <WorkLogGroup entries={[tool]} hideToolCalls />,
+      { request: { toolUseId: 'not-in-group', nonce: 1 }, consume },
+    );
+
+    expect(screen.getByText('1 tool call was made')).toBeInTheDocument();
+    expect(consume).not.toHaveBeenCalled();
   });
 });

@@ -118,6 +118,8 @@ export interface HarnessCapabilities {
    * harness's own sandbox, not configured by Overdeck; none = only the agent token is used.
    */
   readonly agentIsolation: HarnessAgentIsolation
+  /** PAN-7020: the harness's own transcript can carry background Bash task launch/notification records (Claude Code only). */
+  readonly supportsBackgroundTasks: boolean
 }
 
 export type HarnessAgentIsolation = "os-sandbox" | "write-sandbox" | "harness-default" | "none"
@@ -153,6 +155,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "planAccountRoute",
   "servedModelProviders",
   "agentIsolation",
+  "supportsBackgroundTasks",
 ] as const satisfies readonly (keyof HarnessCapabilities)[]
 
 export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -186,6 +189,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: "by-model",
   servedModelProviders: null,
   agentIsolation: "os-sandbox",
+  supportsBackgroundTasks: true,
 }
 
 export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
@@ -219,6 +223,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "none",
+  supportsBackgroundTasks: false,
 }
 
 /**
@@ -269,6 +274,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: "codex-native",
   servedModelProviders: ["openai"],
   agentIsolation: "write-sandbox",
+  supportsBackgroundTasks: false,
 }
 
 export const ACP_CAPABILITIES: HarnessCapabilities = {
@@ -302,6 +308,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "none",
+  supportsBackgroundTasks: false,
 }
 
 export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -337,6 +344,7 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "none",
+  supportsBackgroundTasks: false,
 }
 
 export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
@@ -370,6 +378,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "none",
+  supportsBackgroundTasks: false,
 }
 
 export const GROK_CAPABILITIES: HarnessCapabilities = {
@@ -419,6 +428,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "harness-default",
+  supportsBackgroundTasks: false,
 }
 
 export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
@@ -452,4 +462,5 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "none",
+  supportsBackgroundTasks: false,
 }

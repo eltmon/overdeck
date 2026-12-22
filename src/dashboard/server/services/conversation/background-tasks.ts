@@ -245,6 +245,22 @@ function isFinalStatus(status: ScannedBackgroundTask['status']): status is 'comp
   return status === 'completed' || status === 'failed' || status === 'killed';
 }
 
+/** The wire status for a task: unknown-status always reads as unknown; a running task reads
+ * unknown once both its launch and its output have gone quiet past `BACKGROUND_TASK_IDLE_MS`;
+ * a final status passes through unchanged. */
+export function backgroundTaskWireStatus(
+  task: Pick<ScannedBackgroundTask, 'status' | 'launchedAt'>,
+  outputMtimeMs: number,
+  nowMs: number,
+): BackgroundTaskOutput['status'] {
+  if (task.status === 'unknown-status') return 'unknown';
+  if (task.status === 'running') {
+    const lastActivity = Math.max(task.launchedAt, outputMtimeMs >= 0 ? outputMtimeMs : task.launchedAt);
+    return nowMs - lastActivity > BACKGROUND_TASK_IDLE_MS ? 'unknown' : 'running';
+  }
+  return task.status;
+}
+
 /** Reads (or reuses) a task's output tail and builds its wire representation. */
 async function buildBackgroundTaskOutput(
   task: ScannedBackgroundTask,
@@ -275,20 +291,13 @@ async function buildBackgroundTaskOutput(
     if (final) cacheEntry = { ...cacheEntry, finalRead: true };
   }
 
-  let status: BackgroundTaskOutput['status'];
-  if (task.status === 'unknown-status') {
-    status = 'unknown';
-  } else if (task.status === 'running') {
-    const lastActivity = Math.max(task.launchedAt, cacheEntry.mtimeMs >= 0 ? cacheEntry.mtimeMs : task.launchedAt);
-    status = now() - lastActivity > BACKGROUND_TASK_IDLE_MS ? 'unknown' : 'running';
-  } else {
-    status = task.status;
-  }
+  const status = backgroundTaskWireStatus(task, cacheEntry.mtimeMs, now());
 
   const output: BackgroundTaskOutput = {
     toolUseId: task.toolUseId,
     taskId: task.taskId,
     status,
+    launchedAt: new Date(task.launchedAt).toISOString(),
     tail: cacheEntry.tail,
     outputBytes: Math.max(cacheEntry.size, 0),
     truncated: cacheEntry.truncated,
