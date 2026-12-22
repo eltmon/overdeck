@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7016",
   "created": "2026-12-22T00:17:13.469Z",
-  "updated": "2026-12-22T02:05:44.102Z",
+  "updated": "2026-12-22T02:08:05.181Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -181,9 +181,10 @@
       "doneAt": "2026-12-22T02:05:44.102Z"
     },
     "harness-card-6906": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7016",
-      "claimedAt": "2026-12-22T01:19:08.122Z"
+      "claimedAt": "2026-12-22T01:19:08.122Z",
+      "doneAt": "2026-12-22T02:08:05.181Z"
     },
     "recovery-6884.ac1": {
       "status": "completed",
@@ -233,6 +234,18 @@
     "composer-divider-6670.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T02:05:44.102Z"
+    },
+    "harness-card-6906.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:08:05.181Z"
+    },
+    "harness-card-6906.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:08:05.181Z"
+    },
+    "harness-card-6906.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T02:08:05.181Z"
     }
   }
 }
