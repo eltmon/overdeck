@@ -41,7 +41,7 @@ import { DeckNavigationContext } from '../frame/deck/deckNavigation';
 import { usePanesStore } from '../../lib/panesStore';
 import { openTimelapsePane } from '../timelapse/openTimelapsePane';
 
-interface WorkspaceRegistryDetail {
+export interface WorkspaceRegistryDetail {
   id: string;
   projectId: string;
   kind: 'main' | 'issue' | 'scratch';
@@ -97,14 +97,17 @@ function isUnderWorkspacePath(cwd: string, workspacePath: string): boolean {
   return cwd === workspacePath || cwd.startsWith(workspacePath.endsWith('/') ? workspacePath : `${workspacePath}/`);
 }
 
+/** `GET /api/workspace-registry/:id`; null when the row is gone. Shared with `WorkspaceRoute` (same query key). */
+export async function fetchWorkspaceDetail(workspaceId: string): Promise<WorkspaceRegistryDetail | null> {
+  const res = await fetch(`/api/workspace-registry/${workspaceId}`);
+  if (!res.ok) return null;
+  return res.json() as Promise<WorkspaceRegistryDetail>;
+}
+
 export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
   const { data: workspace } = useQuery({
     queryKey: ['workspace-registry', workspaceId],
-    queryFn: async (): Promise<WorkspaceRegistryDetail | null> => {
-      const res = await fetch(`/api/workspace-registry/${workspaceId}`);
-      if (!res.ok) return null;
-      return res.json() as Promise<WorkspaceRegistryDetail>;
-    },
+    queryFn: () => fetchWorkspaceDetail(workspaceId),
   });
 
   const { data: memory } = useQuery({

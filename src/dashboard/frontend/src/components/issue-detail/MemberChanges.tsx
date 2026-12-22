@@ -44,6 +44,8 @@ export interface MemberPr {
 }
 
 export interface MemberChangesRow extends IssueMemberRow {
+  /** PAN-6979: the member is an existing PR adopted on its own branch (PAN-6983). */
+  adopted?: boolean;
   repo?: string;
   head?: string | null;
   prUrl?: string | null;
@@ -145,7 +147,8 @@ function FilePatch({ member, repo, file }: { member: MemberChangesRow; repo: str
   );
 }
 
-function MemberDiff({ member, repo }: { member: MemberChangesRow; repo: string }) {
+/** The member's changed files against its target, each expandable to its diff (PAN-6979 reuses it on the ticket workspace page). */
+export function MemberDiff({ member, repo }: { member: MemberChangesRow; repo: string }) {
   const list = useQuery({
     queryKey: ['issue-member-compare', repo, member.targetBranch, member.head || member.branch],
     queryFn: () => readCompare(compareUrl(member, repo)),

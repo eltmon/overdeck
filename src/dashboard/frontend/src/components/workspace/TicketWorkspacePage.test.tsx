@@ -1,0 +1,149 @@
+/**
+ * PAN-6979 W4: the ticket workspace page — every member PR's state, checks,
+ * review and mergeability as text, the merge-status panel, and linked-machine
+ * conversations shown read-only.
+ */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useDashboardStore } from '../../lib/store';
+import type { Issue } from '../../types';
+import { TicketWorkspacePage } from './TicketWorkspacePage';
+import { attentionRows, memberMergeState, mergeabilityText } from './ticketWorkspaceText';
+import type { MemberChangesRow } from '../issue-detail/MemberChanges';
+
+const HOME = '/w/api/workspaces/feature-abc-123';
+
+function member(key: string, overrides: Partial<MemberChangesRow> = {}): MemberChangesRow {
+  return {
+    key,
+    isHome: false,
+    branch: `ABC-123-${key}`,
+    defaultBranch: 'main',
+    targetBranch: 'main',
+    state: 'ready',
+    path: `${HOME}/.members/${key}/feature-abc-123`,
+    repo: `/repos/${key}`,
+    comparison: { base: 'b', head: 'h', files: 3, additions: 40, deletions: 2 },
+    blockers: [],
+    ...overrides,
+  };
+}
+
+const MEMBERS = {
+  issueId: 'ABC-123',
+  home: 'api',
+  landedCount: 0,
+  requiredCount: 3,
+  blockers: [],
+  members: [
+    member('api', { isHome: true, branch: 'feature/abc-123', path: HOME, pr: { url: 'https://github.com/acme/api/pull/412', number: '412', state: 'open', checks: 'failing', review: 'review-requested', mergeable: false }, blockers: [{ kind: 'pr-checks', message: 'api PR checks are failing' }] }),
+    member('web', { adopted: true, pr: { url: 'https://github.com/acme/web/pull/1288', number: '1288', state: 'open', checks: 'passing', review: 'approved', mergeable: true } }),
+    member('deploy', { adopted: true, pr: { url: 'https://github.com/acme/deploy/pull/77', number: '77', state: 'open', checks: 'pending', review: 'none', mergeable: null } }),
+  ],
+};
+
+const CONVERSATIONS = [
+  { id: 1, name: 'conv-local', tmuxSession: 'conv-local', status: 'active', cwd: `${HOME}/.members/web/feature-abc-123/src`, issueId: null, createdAt: '2026-12-21T10:00:00Z', endedAt: null, lastAttachedAt: null, sessionAlive: true, title: 'Payment sheet', harness: 'codex', model: 'gpt-5.6' },
+  { id: 2, name: '@studio-env/20261220-1', tmuxSession: 'x', status: 'active', cwd: '/elsewhere', issueId: 'ABC-123', origin: 'linked', machineLabel: 'studio.local', createdAt: '2026-12-20T10:00:00Z', endedAt: null, lastAttachedAt: null, sessionAlive: false, title: 'Terraform secrets', harness: 'claude-code', model: 'claude-sonnet-5-5' },
+];
+
+let fetchMock: ReturnType<typeof vi.fn>;
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <TicketWorkspacePage workspace={{ id: 'ws-1', issueId: 'ABC-123', title: 'Apple Pay at checkout' }} onBack={vi.fn()} />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  useDashboardStore.setState({
+    issuesRaw: [{ id: 'ABC-123', identifier: 'ABC-123', title: 'Apple Pay at checkout', status: 'In Progress', priority: 2, labels: [], url: 'https://acme.atlassian.net/browse/ABC-123', source: 'jira', createdAt: '', updatedAt: '' } as Issue],
+  } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+  fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === '/api/issues/ABC-123/members') return Response.json(MEMBERS);
+    if (url === '/api/conversations') return Response.json(CONVERSATIONS);
+    if (url === '/api/issues/ABC-123/costs') return Response.json({ issueId: 'ABC-123', totalCost: 18.42, totalTokens: 0, sessions: [], byModel: {}, conversations: [] });
+    if (url.startsWith('/api/conversations/') && url.endsWith('/messages')) return Response.json({ messages: [{ id: 'm1', role: 'user', text: 'Add the secrets', createdAt: '' }] });
+    return Response.json({});
+  });
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('TicketWorkspacePage (PAN-6979 W4)', () => {
+  it('shows every member PR state, checks, review and mergeable text', async () => {
+    renderPage();
+    await screen.findByTestId('ticket-repo-row-api');
+    expect(screen.getByTestId('ticket-repo-checks-api')).toHaveTextContent('Checks failing');
+    expect(screen.getByTestId('ticket-repo-review-api')).toHaveTextContent('Needs review');
+    expect(screen.getByTestId('ticket-repo-merge-api')).toHaveTextContent('Blocked by checks');
+    expect(screen.getByTestId('ticket-repo-merge-api')).toHaveTextContent('Not mergeable');
+    expect(screen.getByTestId('ticket-repo-checks-web')).toHaveTextContent('Checks passing');
+    expect(screen.getByTestId('ticket-repo-review-web')).toHaveTextContent('Approved');
+    expect(screen.getByTestId('ticket-repo-merge-web')).toHaveTextContent('Ready to merge');
+    expect(screen.getByTestId('ticket-repo-merge-web')).toHaveTextContent('Mergeable');
+    expect(screen.getByTestId('ticket-repo-checks-deploy')).toHaveTextContent('Checks running');
+    expect(screen.getByTestId('ticket-repo-review-deploy')).toHaveTextContent('No review yet');
+    expect(within(screen.getByTestId('ticket-repo-row-web')).getByText('Gathered from an existing PR · branch kept as is')).toBeInTheDocument();
+    expect(screen.getByTestId('ticket-workspace-summary')).toHaveTextContent('3 repositories · 0 of 3 PRs merged');
+  });
+
+  it("shows 'Mergeability unknown' for a member whose mergeable is null", async () => {
+    renderPage();
+    expect(await screen.findByTestId('ticket-repo-merge-deploy')).toHaveTextContent('Mergeability unknown');
+  });
+
+  it('puts the failing-checks blocker with View checks and the ready PR with the one primary Merge on GitHub action in the merge panel', async () => {
+    renderPage();
+    const panel = await screen.findByTestId('ticket-merge-status');
+    expect(within(panel).getByTestId('ticket-merge-summary')).toHaveTextContent('0 of 3 PRs merged');
+    expect(within(panel).getByRole('link', { name: /View checks/ })).toHaveAttribute('href', 'https://github.com/acme/api/pull/412/checks');
+    expect(within(panel).getByRole('link', { name: /Merge on GitHub/ })).toHaveAttribute('href', 'https://github.com/acme/web/pull/1288');
+    expect(within(panel).queryByRole('link', { name: /Ask the agent/ })).toBeNull();
+  });
+
+  it('shows a linked-machine conversation read-only, with no write action, and peeks it', async () => {
+    renderPage();
+    const remote = await screen.findByTestId('ticket-conversation-@studio-env/20261220-1');
+    expect(remote).toHaveAttribute('data-read-only', 'true');
+    expect(remote).toHaveTextContent('On studio · read only here · Names ABC-123');
+    expect(within(remote).queryByRole('button')).toBeNull();
+    expect(screen.getByTestId('ticket-conversation-conv-local')).toHaveTextContent('Ran in the web checkout');
+    fireEvent.click(remote);
+    const peek = await screen.findByTestId('ticket-conversation-peek');
+    expect(peek).toHaveTextContent('This conversation runs on studio, a linked machine. You can read it here.');
+    await waitFor(() => expect(peek).toHaveTextContent('Add the secrets'));
+    expect(within(peek).queryByRole('textbox')).toBeNull();
+    expect(within(peek).getByTestId('ticket-conversation-peek-open')).toHaveTextContent('Open on studio');
+  });
+
+  it('shows the ticket facts with the cost in the money column', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('ticket-workspace-cost')).toHaveTextContent('18.42'));
+    expect(screen.getByText('Jira status')).toBeInTheDocument();
+  });
+});
+
+describe('ticketWorkspaceText (PAN-6979 W4)', () => {
+  it('maps mergeable to its three texts and a merged member to Merged', () => {
+    expect([true, false, null].map(mergeabilityText)).toEqual(['Mergeable', 'Not mergeable', 'Mergeability unknown']);
+    expect(memberMergeState(member('x', { merge: 'merged' })).text).toBe('Merged');
+    expect(memberMergeState(member('x')).text).toBe('No PR yet');
+  });
+
+  it('gives the primary action to the first ready PR only', () => {
+    const ready = (key: string) => member(key, { pr: { url: `https://github.com/acme/${key}/pull/1`, number: '1', state: 'open', checks: 'passing', review: 'approved', mergeable: true } });
+    const rows = attentionRows([ready('a'), ready('b')], []);
+    expect(rows.map((row) => row.action?.primary)).toEqual([true, false]);
+  });
+});

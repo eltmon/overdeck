@@ -33,7 +33,7 @@ const BacklogSequencerPage = lazy(() => import('../pages/BacklogSequencerPage').
 const NewWorkspacePage = lazy(() => import('../pages/NewWorkspacePage').then((m) => ({ default: m.NewWorkspacePage })));
 const NewProjectPage = lazy(() => import('../pages/NewProjectPage').then((m) => ({ default: m.NewProjectPage })));
 const TicketWorkspacesPage = lazy(() => import('../components/workspace/TicketWorkspacesPage').then((m) => ({ default: m.TicketWorkspacesPage })));
-const WorkspaceView = lazy(() => import('../components/workspace/WorkspaceView').then((m) => ({ default: m.WorkspaceView })));
+const WorkspaceRoute = lazy(() => import('../components/workspace/WorkspaceRoute').then((m) => ({ default: m.WorkspaceRoute })));
 
 export interface PendingConversationTarget {
   conversationName: string;
@@ -177,7 +177,7 @@ export function AppRoutes({
       )}
       {activeTab === 'workspace' && workspaceRouteId && (
         <div className="w-full h-full overflow-hidden">
-          <WorkspaceView workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} />
+          <WorkspaceRoute key={workspaceRouteId} workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
         </div>
       )}
       {/* PAN-6510: Board, List, Loop and Analytics are the four views of one Work page. */}

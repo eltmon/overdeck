@@ -225,3 +225,18 @@ export function AddMemberRepository({ issueId }: { issueId: string }) {
     </div>
   );
 }
+
+/**
+ * PAN-6979: the same picker as an inline panel, for the ticket workspace
+ * page's "Add repository" chip. `onDone` closes the panel after Cancel or a
+ * confirmed attach.
+ */
+export function AddRepositoryPanel({ issueId, onDone }: { issueId: string; onDone: () => void }) {
+  const { data } = useIssueMembers(issueId);
+  const { data: projects = [], isPending } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
+  const members = Array.isArray(data?.members) ? data.members : [];
+  const taken = new Set([data?.home, ...members.map((member) => member.key)]);
+  const candidates = projects.map((project) => project.key).filter((key) => !taken.has(key));
+  if (isPending) return <div className="text-[12px] text-muted-foreground">Loading projects…</div>;
+  return <Picker issueId={issueId} candidates={candidates} onDone={onDone} />;
+}

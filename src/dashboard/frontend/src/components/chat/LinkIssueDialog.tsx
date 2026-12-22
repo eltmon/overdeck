@@ -84,6 +84,18 @@ async function readJson<T>(res: Response, fallbackError: string): Promise<T> {
   return data as T;
 }
 
+/** PAN-6985 route: link `name` to `issueId`, or unlink with null. Resolves to the stored link; throws the server's message. */
+export async function linkConversationToIssue(name: string, issueId: string | null): Promise<{ issueId: string | null }> {
+  return readJson<{ issueId: string | null }>(
+    await fetch(issueUrl(name), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ issueId }),
+    }),
+    'Failed to link ticket',
+  );
+}
+
 export function LinkIssueDialogHost() {
   const target = useLinkIssueDialogStore((s) => s.target);
   const close = useLinkIssueDialogStore((s) => s.close);
@@ -104,14 +116,7 @@ export function LinkIssueDialog({ target, onClose }: { target: LinkIssueTarget; 
     setBusy(true);
     setError(null);
     try {
-      const row = await readJson<{ issueId: string | null }>(
-        await fetch(issueUrl(target.name), {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ issueId }),
-        }),
-        'Failed to link ticket',
-      );
+      const row = await linkConversationToIssue(target.name, issueId);
       void queryClient.invalidateQueries({ queryKey: ['conversations'] });
       toast.success(row.issueId ? `Linked to ${row.issueId}` : 'Unlinked from the ticket');
       onClose();
