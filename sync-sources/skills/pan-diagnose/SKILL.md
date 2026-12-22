@@ -197,12 +197,16 @@ then reply to the relevant permission id:
 
 ```bash
 OPENCODE_PORT=$(cat "$HOME/.overdeck/agents/$CONVERSATION/opencode-port")
-curl -sS "http://127.0.0.1:$OPENCODE_PORT/permission"
-curl -sS -X POST \
+opencode_auth() { printf 'user = "opencode:%s"\n' "$(cat "$HOME/.overdeck/agent-tokens/opencode-server/$CONVERSATION")"; }
+curl -sS -K <(opencode_auth) "http://127.0.0.1:$OPENCODE_PORT/permission"
+curl -sS -K <(opencode_auth) -X POST \
   "http://127.0.0.1:$OPENCODE_PORT/permission/<permission-id>/reply" \
   -H 'content-type: application/json' \
   -d '{"reply":"always"}'
 ```
+
+If the password file under `agent-tokens/opencode-server/` is absent, the conversation
+started before Overdeck set one: leave out `-K <(opencode_auth)`.
 
 If `opencode-port` is absent, the conversation predates the watchdog. Use
 `ss -ltnp` to find the loopback port owned by its `opencode acp` process.

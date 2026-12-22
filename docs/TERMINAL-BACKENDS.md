@@ -1231,7 +1231,10 @@ two close the companion before marking the row ended, because later writers skip
 (PAN-3937), the cwd from the conversation record, and the binary from `resolveHarnessBinary`, then
 asks `GET http://127.0.0.1:<port>/session/<id>` (2 s timeout) before handing out
 `opencode attach http://127.0.0.1:<port> --session <id> --dir <cwd>`. Attach only; never `--fork`,
-`--continue`, `serve`, or a second `acp`.
+`--continue`, `serve`, or a second `acp`. The probe and the client authenticate with the password the
+ACP host recorded in `~/.overdeck/agent-tokens/opencode-server/<ownerSession>` (PAN-6256): the pane runs
+a small `/bin/sh -c` wrapper that reads that file into the client's environment, because the tmux host
+passes pane environment as arguments. With no file (a host launched before PAN-6256) both go without.
 
 | owner session | `opencode-port` | `acp-session-id` | `GET /session/<id>` | result |
 | --- | --- | --- | --- | --- |
@@ -1239,7 +1242,8 @@ asks `GET http://127.0.0.1:<port>/session/<id>` (2 s timeout) before handing out
 | alive | any | missing | – | `owner-starting` |
 | alive | missing | present | – | `restart-required` (pre-PAN-3937 host) |
 | alive | malformed | or malformed | – | `restart-required` |
-| alive | present | present | error / non-2xx | `owner-starting` |
+| alive | present | present | 401, or a malformed password file | `restart-required` |
+| alive | present | present | error / other non-2xx | `owner-starting` |
 | alive | present | present | 404 | `session-missing` |
 | alive | present | present | 2xx | attach |
 
