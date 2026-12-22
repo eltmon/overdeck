@@ -192,7 +192,8 @@ as issues, not same-day fixes: each needs a fix that could break a legitimate
 flow (the OAuth approval UX, the isolation write policy), so they go through the
 normal pipeline with review rather than a rushed patch. S-14 and S-15 took that
 path and have now shipped (0.94.3). S-9 has now shipped through the pipeline
-too: each install gets its own random CLIProxy client key. S-16's last hop is Claude Code's own
+too: each install gets its own random CLIProxy client key. S-17 is fixed the same
+way: a fork's PR is never matched to an issue. S-16's last hop is Claude Code's own
 behaviour, read but not run.
 
 ## Re-check of the first audit's fixes

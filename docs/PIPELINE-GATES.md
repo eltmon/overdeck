@@ -3978,7 +3978,9 @@ A PR from a fork starts nothing: no tracker move, verification, push, review,
 adoption, CI feedback or post-merge cleanup. The webhook logs one line and
 stops. A PR whose fork was deleted counts as a fork's.
 
-`src/lib/pr-head-repository.ts` holds the rule, and every reader uses it:
+`src/lib/pr-head-repository.ts` holds the rule. A reader that takes a pull request
+from a list or an event by its branch name uses it (`gh pr view <branch>` needs
+nothing, because `gh` itself matches only the repository's own branch there):
 
 - **Webhooks and REST rows** use `isOwnRepository`, which compares the head
   repository with the event's or the row's base repository, by id, or by full
