@@ -1,0 +1,637 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T05:10:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7036: pan reload can only build main's tip, so frequent merges starve deploys of CI-green fixes",
+    "updated": "2026-12-22T05:14:48.857Z"
+  },
+  "plan": {
+    "id": "pan-7036",
+    "title": "pan reload can only build main's tip, so frequent merges starve deploys of CI-green fixes",
+    "status": "proposed",
+    "uid": "a81d5dee-34ea-4d67-8ab1-6736e0130a3c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-22T05:10:00Z",
+    "updated": "2026-12-22T05:14:48.857Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7036",
+        "label": "PAN-7036",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "deploy",
+      "reload",
+      "ci",
+      "flywheel"
+    ],
+    "metadata": {
+      "sizeJustification": "Four code items cover one command; the rest of the file count is one-sentence edits to the ten places that state the same deploy rule, which must change together or agents keep following the old rule.",
+      "canonicalFilename": "2026-12-22-PAN-7036-pan-reload-can-only-build-main-s-tip-so-frequent-merges-starve-deploys-of-ci-green-fixes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "pan reload builds only origin/main's tip, and the deploy rule permits only a commit whose CI passed. While PRs merge faster than main's CI runs, the tip is almost never green, so fixes that passed CI on main stay undeployed.",
+      "Proposal": "Add pan reload --green. The dashboard's CI state answer gains greenCommits, the commits on record whose CI passed. The CLI picks the newest of them that git confirms is on origin/main and newer than the running build, then uses the existing pinned build, lock, supersede and approval path. When none is newer it changes nothing and exits 0; when the CI state is unknown it deploys nothing and exits 1. The Flywheel's deploy rule becomes: deploy the newest green commit.",
+      "NonGoals": "- No --commit <sha> option\n- No change to what plain pan reload builds\n- No automatic or scheduled deploy\n- No change to the restart gate, the restart hold or the PAN-4888 supersede protocol\n- No larger commit ring and no change to what enters it\n- No change to CI concurrency or triggers\n- No new HTTP route\n- No gh call from pan reload"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Add only pan reload --green, not --commit <sha>",
+        "rationale": "The issue offers either. --green meets every acceptance criterion and needs nobody to look up a SHA."
+      },
+      {
+        "summary": "Plain pan reload keeps building the tip",
+        "rationale": "The issue asks for an added target. An operator must still be able to ship a hotfix while CI is broken."
+      },
+      {
+        "summary": "Add greenCommits, a list, to the existing CI state answer",
+        "rationale": "verdict is hidden by a red tip, a new route needs rows in four route lists, and a single commit could be a stray one that pan ci wait recorded under main."
+      },
+      {
+        "summary": "Choose with git rev-list --ancestry-path",
+        "rationale": "main contains real merge commits from the Flywheel's state pushes, so first-parent order and timestamps both skip or misorder PR merges."
+      },
+      {
+        "summary": "Nothing newer exits 0 and records no restart status",
+        "rationale": "It is the normal state between merges, like a covered reload; a failed status would show Deploy ✗ for 15 minutes."
+      },
+      {
+        "summary": "An unknown CI state exits 1 and never falls back to the tip or to gh",
+        "rationale": "The deploy rule permits only a commit known to have passed, and the issue requires the verdict to come from the dashboard."
+      },
+      {
+        "summary": "--green with --skip-build is refused with exit 2",
+        "rationale": "One option chooses what to build and the other builds nothing."
+      },
+      {
+        "summary": "--green is refused while pan dev owns the dashboard",
+        "rationale": "pan dev rebuilds its own working tree, which can hold uncommitted code. Plain pan reload still hot-restarts it."
+      },
+      {
+        "summary": "No message or agent rule falls back to plain pan reload; a one-time procedure builds, waits for CI on the exact built commit, then approves the restart",
+        "rationale": "The approval gate already holds a finished build back, so the exact commit can be verified with no race and no new mechanism."
+      },
+      {
+        "summary": "Search only the commits the dashboard has on record",
+        "rationale": "At most 20 commits with CI, fewer right after a restart. The message says no newer commit is known to have passed."
+      },
+      {
+        "summary": "Also change roles/flywheel.md, four more docs and two memory facts",
+        "rationale": "They state the same deploy rule as the skill the issue names; leaving them would keep the old rule in every session."
+      }
+    ],
+    "items": [
+      {
+        "id": "green-commits-view",
+        "title": "List the commits whose CI passed in the CI state answer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T05:10:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7036",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/github-state.ts",
+            "src/dashboard/server/services/github-wait/commit-ring.ts",
+            "src/dashboard/server/services/github-wait/sources.ts",
+            "src/dashboard/server/services/github-wait/__tests__/commit-ring.test.ts",
+            "src/dashboard/server/routes/__tests__/github-state.test.ts",
+            "docs/EXTERNAL-EVENT-STREAM.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/github-wait/__tests__/commit-ring.test.ts src/dashboard/server/services/github-wait/__tests__/sources.test.ts src/dashboard/server/routes/__tests__/github-state.test.ts src/dashboard/server/services/__tests__/github-state-service.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the four test files pass, with three new PAN-7036 cases in commit-ring.test.ts",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "green-target"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. Add greenCommits: Schema.Array(Schema.String) to CiStateView in packages/contracts/src/github-state.ts; add greenCommitsOf(record) to commit-ring.ts exactly as the PRD shows, using workflowRunsState from src/lib/ci/checks-rule.ts and never a new rule; set it in ciViewOf in sources.ts; add greenCommits: [] to the ciView fixture in github-state.test.ts; add the PRD's sentence to the Waits (PAN-6698) paragraph of docs/EXTERNAL-EVENT-STREAM.md. Add no route. Run npm run build:contracts before the dashboard server typecheck."
+        },
+        "items": [
+          {
+            "id": "green-commits-view.ac1",
+            "title": "Given a ring whose newest commits are pending, cancelled and failed and which holds two older commits with a successful ci.yml run, when readCi answers for main, then greenCommits contains exactly those two SHAs once each, newest first, also when one of them has two CI runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "green-commits-view.ac2",
+            "title": "Given a commit whose newest ci.yml run was cancelled after an older success, and a commit whose ci.yml run concluded skipped, when greenCommitsOf runs, then it returns neither commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "green-commits-view.ac3",
+            "title": "Given a record whose hasCiWorkflow is null or false, when greenCommitsOf runs, then it returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "green-commits-view.ac4",
+            "title": "docs/EXTERNAL-EVENT-STREAM.md contains a sentence in the Waits (PAN-6698) paragraph that names greenCommits and says pan reload --green checks each commit against origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "green-target",
+        "title": "Resolve the newest green commit newer than the running build",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T05:10:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7036",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/deploy/green-target.ts",
+            "tests/unit/lib/deploy/green-target.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/deploy/green-target.test.ts",
+            "npm run lint:changed",
+            "grep -c \"run-gh\\|runGh\" src/lib/deploy/green-target.ts"
+          ],
+          "expected_outputs": [
+            "green-target.test.ts passes",
+            "lint:changed exits 0",
+            "the grep prints 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "reload-green"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Create src/lib/deploy/green-target.ts with resolveGreenTarget and recheckGreenTarget, their signatures, step order, error texts and messages exactly as the PRD gives them. Select with git rev-list --topo-order --ancestry-path <running>..<originMainSha> and take the first commit that is in greenCommits; never order by time or by first parent, and never call gh. Create tests/unit/lib/deploy/green-target.test.ts over a real temporary git repository with a merge commit, and inject runGit, readRunningCommit and fetchDashboard."
+        },
+        "items": [
+          {
+            "id": "green-target.ac1",
+            "title": "Given a tip that is not green above a merge commit whose second parent is a green commit newer than the running build, when resolveGreenTarget runs, then it returns kind target with that green SHA",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "green-target.ac2",
+            "title": "Given greenCommits holds only the running build and commits older than it, when resolveGreenTarget runs, then it returns kind unchanged with a message that contains the running build and the tip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "green-target.ac3",
+            "title": "Given greenCommits lists first a commit that is not on origin/main, when resolveGreenTarget runs, then it returns the newest green commit that is on origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "green-target.ac4",
+            "title": "When the running build is unreadable or off origin/main, the dashboard rejects, answers 503 or omits greenCommits, or hasCiWorkflow is null or false, then resolveGreenTarget throws the PRD's text for that case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "green-target.ac5",
+            "title": "Given the running build contains the target, or a CI re-run took the target out of greenCommits, when recheckGreenTarget runs, then it returns the message for that case; otherwise it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "composer-unchanged",
+        "title": "Report a reload that deployed nothing in the Activity feed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T05:10:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/composer-commands/reload.ts",
+            "src/lib/composer-commands/__tests__/reload.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/composer-commands/__tests__/reload.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "composer reload.test.ts passes with the new unchanged case",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In src/lib/composer-commands/reload.ts add 'unchanged' to ReloadPhase and to PHASE_MESSAGES with the PRD's text, attach the log output for it as for superseded, and give it activity status completed. Add one test modelled on the superseded test."
+        },
+        "items": [
+          {
+            "id": "composer-unchanged.ac1",
+            "title": "When reportComposerReloadProgress('unchanged', id, logPath) runs, then it emits an activity entry with status completed, level info and the message that starts 'Nothing to deploy.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-unchanged.ac2",
+            "title": "When the reload log holds text, then the unchanged entry contains that text as its output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reload-green",
+        "title": "Add pan reload --green",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T05:10:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/reload.ts",
+            "src/cli/commands/dashboard-lifecycle-commands.ts",
+            "src/cli/commands/__tests__/reload-green.test.ts",
+            "tests/unit/cli/dashboard-lifecycle-commands.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "sync-sources/skills/pan-reload/SKILL.md",
+            "cli/core-commands.mdx",
+            "changelog.d/pan-7036.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/reload-green.test.ts src/cli/commands/__tests__/reload.test.ts tests/unit/cli/dashboard-lifecycle-commands.test.ts tests/unit/lib/deploy/reload-supersede.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the four test files pass and reload.test.ts is unedited",
+            "lint-slash-commands exits 0",
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "acJustification": "One command with seven outcomes, each one test; the flag, its manifest row and its two reference pages must land in one commit or the lockstep gates fail."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Register --green in dashboard-lifecycle-commands.ts; in reload.ts refuse it with --skip-build, refuse it while pan dev owns the dashboard, resolve the target with resolveGreenTarget in place of the tip, check again with recheckGreenTarget right after the lock, and return the unchanged outcome. Do not edit reload-supersede.ts or build-from-origin.ts. In the same commit regenerate packages/contracts/src/composer-commands.generated.ts with node scripts/generate-slash-commands.mjs --from-source, and change sync-sources/skills/pan-reload/SKILL.md, cli/core-commands.mdx and changelog.d/pan-7036.md as the PRD says. Put the command tests in the new file src/cli/commands/__tests__/reload-green.test.ts, which mocks every module reload.ts imports."
+        },
+        "items": [
+          {
+            "id": "reload-green.ac1",
+            "title": "Given resolveGreenTarget returns a target that is not the tip, when pan reload --green runs, then acquireReloadLock and buildDashboardFromOriginMain both receive that SHA and the dashboard restart runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reload-green.ac2",
+            "title": "Given resolveGreenTarget returns unchanged, when pan reload --green runs, then it prints the message, takes no lock, builds nothing, records no restart status and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reload-green.ac3",
+            "title": "Given resolveGreenTarget throws, when pan reload --green runs, then it prints the reason, builds nothing, records a failed reload status and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reload-green.ac4",
+            "title": "Given recheckGreenTarget returns a message after the lock is taken, when pan reload --green continues, then it prints the message, releases the lock and builds nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reload-green.ac5",
+            "title": "When pan reload runs without --green, then it builds the origin/main tip and never calls resolveGreenTarget",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reload-green.ac6",
+            "title": "When pan reload --green runs with --skip-build or while a pan dev session is live, then it refuses with exit 2, takes no lock and sends no signal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reload-green.ac7",
+            "title": "cli/core-commands.mdx and sync-sources/skills/pan-reload/SKILL.md each contain a --green entry with its three outcomes and exit codes, and the slash-command manifest check exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deploy-rule-prompts",
+        "title": "Tell the Flywheel to deploy the newest green commit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T05:10:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "roles/flywheel.md",
+            "tests/unit/skills/pan-flywheel-skill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/skills/pan-flywheel-skill.test.ts tests/unit/prompts/prompt-invariants.test.ts tests/unit/evals/prompt-rails.test.ts",
+            "npm run lint:prompt-trailer",
+            "npm run lint:prompts",
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint:prompt-trailer exits 0",
+            "lint:prompts exits 0",
+            "lint:skills exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Replace the deploy rule quote in sync-sources/skills/pan-flywheel/SKILL.md and roles/flywheel.md with the PRD's text, and change the command block, the Orient table row, the front matter description, the verb list and the Deploys bullet as listed. Keep the string pan ci wait main --commit <merge sha>. Add pan reload --green to the pinned names in tests/unit/skills/pan-flywheel-skill.test.ts. The commit needs a Prompt-Change: trailer."
+        },
+        "items": [
+          {
+            "id": "deploy-rule-prompts.ac1",
+            "title": "Each of sync-sources/skills/pan-flywheel/SKILL.md and roles/flywheel.md contains the PRD's deploy rule text, which names pan reload --green says never to wait for the tip, and forbids plain pan reload as a substitute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deploy-rule-prompts.ac2",
+            "title": "When grep looks for 'only when CI passed on the merge commit' in both prompt files, then it returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deploy-rule-prompts.ac3",
+            "title": "Given pan reload --green is in the pinned names of pan-flywheel-skill.test.ts, when that test runs, then it passes for both prompt files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deploy-rule-prompts.ac4",
+            "title": "When npm run lint:prompt-trailer runs on the branch, then it exits 0 because a commit contains a Prompt-Change: trailer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deploy-rule-docs",
+        "title": "Document the green deploy rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T05:10:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "docs/FLYWHEEL.md",
+            "docs/PIPELINE-GATES.md",
+            "features/flywheel.mdx",
+            "guides/operating.mdx",
+            "CONTRIBUTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -l \"pan reload --green\" docs/MERGE-WORKFLOW.md docs/FLYWHEEL.md docs/PIPELINE-GATES.md features/flywheel.mdx guides/operating.mdx CONTRIBUTING.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the grep lists all six files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Edit docs/MERGE-WORKFLOW.md (new subsection 'Deploy the newest green commit (PAN-7036)' plus the PAN-4888 wording), docs/FLYWHEEL.md, docs/PIPELINE-GATES.md, features/flywheel.mdx, guides/operating.mdx and CONTRIBUTING.md at the passages the PRD quotes. Describe plain pan reload as unchanged."
+        },
+        "items": [
+          {
+            "id": "deploy-rule-docs.ac1",
+            "title": "docs/MERGE-WORKFLOW.md contains a section 'Deploy the newest green commit (PAN-7036)' that covers the ancestry selection, the three outcomes with exit codes, how far back the search goes, the second check under the lock and the one-time update procedure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deploy-rule-docs.ac2",
+            "title": "docs/PIPELINE-GATES.md no longer contains the sentence that requires the newest run to be completed/success before pan reload, and shows the pan reload --green rule in its place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deploy-rule-docs.ac3",
+            "title": "Each of docs/FLYWHEEL.md, features/flywheel.mdx, guides/operating.mdx and CONTRIBUTING.md contains pan reload --green and says that it builds the newest commit whose CI passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deploy-rule-docs.ac4",
+            "title": "When npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "memory-facts",
+        "title": "Correct the two project memory facts that give the old deploy rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T05:10:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7036",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".overdeck/memory/flywheel-may-merge-ready-prs.md",
+            ".overdeck/memory/ship-dashboard-code-with-pan-reload.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c \"pan reload --green\" .overdeck/memory/flywheel-may-merge-ready-prs.md",
+            "grep -c -e \"--green\" .overdeck/memory/ship-dashboard-code-with-pan-reload.md"
+          ],
+          "expected_outputs": [
+            "each grep prints at least 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. Edit one sentence in .overdeck/memory/flywheel-may-merge-ready-prs.md and add one sentence to .overdeck/memory/ship-dashboard-code-with-pan-reload.md, set updated: to the day of the edit in both, and change nothing else. Edit the files directly on the branch; do not use pan memory add."
+        },
+        "items": [
+          {
+            "id": "memory-facts.ac1",
+            "title": "When pan memory show --here flywheel-may-merge-ready-prs runs in the workspace, then it prints the instruction to deploy with pan reload --green and no longer prints 'once CI on the merge commit is green'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "memory-facts.ac2",
+            "title": "When pan memory show --here ship-dashboard-code-with-pan-reload runs in the workspace, then it prints that --green builds the newest commit on main whose CI passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "green-commits-view",
+        "to": "green-target",
+        "type": "blocks"
+      },
+      {
+        "from": "green-target",
+        "to": "reload-green",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-unchanged",
+        "to": "reload-green",
+        "type": "blocks"
+      },
+      {
+        "from": "reload-green",
+        "to": "deploy-rule-prompts",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
