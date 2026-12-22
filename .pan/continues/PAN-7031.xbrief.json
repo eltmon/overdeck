@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7031",
   "created": "2026-12-22T07:05:30.560Z",
-  "updated": "2026-12-22T07:41:39.262Z",
+  "updated": "2026-12-22T07:41:46.194Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,6 +124,11 @@
     "home-phone-5976.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T07:41:39.262Z"
+    },
+    "phone-transcript-2355": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:41:46.194Z"
     }
   }
 }
