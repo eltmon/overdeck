@@ -49,6 +49,11 @@ vi.mock('../../../../../lib/git/trusted-git-env.js', () => ({
   workspaceRootGitEnv: async () => ({ ...process.env }),
   workspaceGitEnvFor: () => async () => ({ ...process.env }),
 }));
+// `existsSync` is mocked, so the real lookup would read a config file that is not there.
+vi.mock('../../../../../lib/tracker-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/tracker-utils.js')>()),
+  resolveGitHubPullRequestRepo: () => ({ owner: 'eltmon', repo: 'overdeck' }),
+}));
 vi.mock('../../../../../lib/git-activity.js', () => ({ listGitOperations: vi.fn(() => []) }));
 vi.mock('../../../../../lib/agents.js', () => ({
   getAgentState: vi.fn(),
@@ -281,7 +286,7 @@ describe('triggerMerge clean PR direct merge', () => {
     mocks.exec.mockImplementation(gitHeads(HEAD_SHA));
     mocks.execFile.mockImplementation(async (file, args) => {
       if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') {
-        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       }
       if (file === 'git' && args[0] === 'merge-base') throw new Error('not rebased');
       return { stdout: '', stderr: '' };
@@ -557,7 +562,7 @@ describe('triggerMerge acceptance evidence re-check (PAN-6514)', () => {
     mocks.exec.mockImplementation(gitHeads(HEAD_SHA));
     mocks.execFile.mockImplementation(async (file, args) => {
       if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') {
-        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       }
       if (file === 'git' && args[0] === 'merge-base') throw new Error('not rebased');
       return { stdout: '', stderr: '' };
@@ -603,7 +608,7 @@ describe('triggerMerge post-rebase verification outcomes (PAN-5771)', () => {
     mocks.exec.mockImplementation(gitHeads(HEAD_SHA));
     mocks.execFile.mockImplementation(async (file, args) => {
       if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') {
-        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       }
       if (file === 'git' && args[0] === 'merge-base') throw new Error('not rebased');
       return { stdout: '', stderr: '' };
@@ -729,7 +734,7 @@ describe('triggerMerge verifies, stamps and merges one SHA (PAN-5773)', () => {
     workspaceHead(HEAD_SHA);
     mocks.execFile.mockImplementation(async (file, args) => {
       if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') {
-        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       }
       return { stdout: '', stderr: '' };
     });
@@ -923,7 +928,7 @@ describe('triggerMerge leaves no merge run in flight once it stops (PAN-5774)', 
     mocks.exec.mockImplementation(gitHeads(HEAD_SHA));
     mocks.execFile.mockImplementation(async (file, args) => {
       if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') {
-        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       }
       return { stdout: '', stderr: '' };
     });
@@ -1133,7 +1138,7 @@ describe('triggerMerge .planning/ strip (PAN-5780)', () => {
       };
     });
     mocks.execFile.mockImplementation(async (file, args) => {
-      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       return { stdout: '', stderr: '' };
     });
   });
