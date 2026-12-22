@@ -26,6 +26,7 @@
 import { deliverAgentMessage } from '../../../lib/agents.js';
 import { probeTranscriptSince } from '../../../lib/transcript-landing.js';
 import type { SubmitMode } from '../../../lib/terminal-backends/steer-keys.js';
+import type { PromptSender } from '../../../lib/terminal-backends/types.js';
 
 const WATCH_TIMEOUT_MS = 5 * 60_000;
 const WATCH_INTERVAL_MS = 3_000;
@@ -43,6 +44,8 @@ export interface EatenMessageWatchArgs {
   deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux';
   /** PAN-4292: a steer eaten by compaction is redelivered as a steer, never as a plain Enter. */
   submit?: SubmitMode;
+  /** PAN-6286: the original sender, so a redelivery is not taken for the operator's. */
+  sender?: PromptSender;
   /** Transcript byte offset captured BEFORE the original delivery. */
   fromByteOffset: number;
   timeoutMs?: number;
@@ -83,8 +86,11 @@ export async function watchForEatenConversationMessage(
       `delivered message — submit-time compaction ate it; redelivering once (PAN-1635).`,
     );
     try {
-      const result = args.submit
-        ? await deliver(args.tmuxSession, args.message, 'conversation-message-redelivery', args.deliveryMethod, { submit: args.submit })
+      const result = args.submit || args.sender
+        ? await deliver(args.tmuxSession, args.message, 'conversation-message-redelivery', args.deliveryMethod, {
+          ...(args.submit ? { submit: args.submit } : {}),
+          ...(args.sender ? { sender: args.sender } : {}),
+        })
         : await deliver(args.tmuxSession, args.message, 'conversation-message-redelivery', args.deliveryMethod);
       // PAN-4278: only a delivery that reports ok counts as a redelivery.
       if (!result.ok) {

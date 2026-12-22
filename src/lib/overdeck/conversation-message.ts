@@ -16,8 +16,10 @@ import { captureTranscriptUserRecordSnapshot } from '../transcript-landing.js';
 import { deliverAgentMessage, injectPiConversationMemory } from '../agents.js';
 import { getPendingQuestions } from '../agent-enrichment.js';
 import { noteOperatorAnswer } from '../push/operator-answers.js';
-import type { DeliveryResult } from '../agents/delivery.js';
+import type { DeliverAgentMessageOptions, DeliveryResult } from '../agents/delivery.js';
 import { ensureMainInputTarget, type EnsureMainResult } from '../agents/input-target.js';
+import { isOperatorSender, senderRefusalOf } from '../terminal-backends/prompt-guard.js';
+import type { PromptSender } from '../terminal-backends/types.js';
 import { conversationPendingPermission, type PendingPermission } from './conversation-permission.js';
 import { conversationWriteRefusal } from './conversation-release.js';
 import { shutdownDrainingRefusal } from '../shutdown/refusal.js';
@@ -210,6 +212,8 @@ export interface ConversationMessageDependencies {
   deliveryGate?: ConversationDeliveryGate;
   /** PAN-6231: the HTTP route's decision on composer commands; absent = the sender runs none. */
   authorizeComposerCommand?: ComposerCommandAuthorizer;
+  /** PAN-6286: who the HTTP request's credential speaks for; absent = Overdeck's own delivery. */
+  sender?: PromptSender;
   /** PAN-6360: move a conversation still on the old Claude account before the message; default is the shared seam. */
   ensureOnCurrentClaudeAccount?: typeof ensureOnCurrentClaudeAccount;
 }
@@ -622,7 +626,7 @@ async function deliverConversationMessage(
   if (isPiControlChannelHarness(harness)) {
     if (!gate.commit()) return cancelledBeforeDeliveryResponse();
     await deliverConversationViaControlChannel(conv, deliveredMessage, {
-      source: 'operator',
+      source: deps.sender && !isOperatorSender(deps.sender) ? 'orchestrator' : 'operator',
       deliverAs: pickDeliverAs(body['deliverAs']),
     });
   } else {
@@ -700,19 +704,13 @@ async function deliverConversationMessage(
       }
       // PAN-5237: the commit point for pane delivery, right before the paste.
       if (!gate.commit()) return cancelledBeforeDeliveryResponse();
-      if (kimiSessionId) {
-        delivery = await deliver(
-          conv.tmuxSession,
-          deliveredMessage,
-          'conversation-message',
-          method,
-          { kimiContext: { workspace: conv.cwd, sessionId: kimiSessionId } },
-        );
-      } else if (steer) {
-        delivery = await deliver(conv.tmuxSession, deliveredMessage, 'conversation-message', method, { submit: 'steer' });
-      } else {
-        delivery = await deliver(conv.tmuxSession, deliveredMessage, 'conversation-message', method);
-      }
+      const options: DeliverAgentMessageOptions = {
+        ...(deps.sender ? { sender: deps.sender } : {}),
+        ...(kimiSessionId ? { kimiContext: { workspace: conv.cwd, sessionId: kimiSessionId } } : steer ? { submit: 'steer' as const } : {}),
+      };
+      delivery = Object.keys(options).length > 0
+        ? await deliver(conv.tmuxSession, deliveredMessage, 'conversation-message', method, options)
+        : await deliver(conv.tmuxSession, deliveredMessage, 'conversation-message', method);
     } catch (deliveryErr: unknown) {
       const errMsg = deliveryErr instanceof Error ? deliveryErr.message : String(deliveryErr);
       if (errMsg.includes('MessageDeliveryFailed')) {
@@ -723,6 +721,10 @@ async function deliverConversationMessage(
     // PAN-4278: a returned failure (a Herdr refusal or throw, a guard refusal)
     // used to be dropped here, so the composer showed "Sent" for a message
     // nothing typed. Report it; the operator resends.
+    const senderRefusal = senderRefusalOf(delivery.failure);
+    if (senderRefusal) {
+      return jsonResponse({ error: senderRefusal, code: 'sender-refused', deliveryUnknown: false, retryable: false }, { status: 403 });
+    }
     if (!delivery.ok) {
       console.warn(`[conversations] ${conv.name}: not delivered via ${delivery.path}: ${delivery.failure ?? 'unknown failure'}`);
       return jsonResponse({
@@ -744,6 +746,7 @@ async function deliverConversationMessage(
         message: deliveredMessage,
         deliveryMethod: resolveConversationDeliveryMethod(conv),
         ...(steer ? { submit: 'steer' as const } : {}),
+        ...(deps.sender ? { sender: deps.sender } : {}),
         fromByteOffset: watchFromByteOffset,
       }).then((outcome) => {
         if (outcome === 'redelivered') {

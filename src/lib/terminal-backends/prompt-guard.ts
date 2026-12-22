@@ -123,9 +123,35 @@ function ringFor(targetId: string): TargetRing {
   return ring;
 }
 
+const OPERATOR_SENDER_PREFIX = 'conv-operator-';
+
+/** The operator itself: a shell, or the dashboard speaking for it. Narrower than an operator conversation. */
+export function isOperatorSender(sender: PromptSender): boolean {
+  return sender.id.startsWith(OPERATOR_SENDER_PREFIX) && !sender.issue;
+}
+
 /** An operator conversation: a `conv-` sender that carries no issue token. */
 export function isOperatorConversation(sender: PromptSender): boolean {
   return sender.id.toLowerCase().startsWith('conv-') && !sender.issue;
+}
+
+/** Opens every authority refusal, so a caller can tell it from a blocked pane or a dialog (PAN-6286). */
+const SENDER_REFUSED = 'sender-refused';
+
+/** The guard's reason when a delivery `failure` is an authority refusal, else null. Nothing was typed. */
+export function senderRefusalOf(failure: string | undefined): string | null {
+  const prefix = `refused: ${SENDER_REFUSED}: `;
+  return failure?.startsWith(prefix) ? failure.slice(prefix.length) : null;
+}
+
+/**
+ * The authority half alone, for a door that acts before it delivers (PAN-6286): resuming a stopped
+ * agent, queueing mail, pressing a key. It records no message id, so the delivery that follows is
+ * not taken for a repeat. Null when `sender` may prompt the target.
+ */
+export function promptAuthorityRefusal(targetTokens: Partial<PaneTokens>, sender: PromptSender): string | null {
+  const verdict = checkPromptAuthority(targetTokens, sender);
+  return 'refused' in verdict ? verdict.reason.slice(`${SENDER_REFUSED}: `.length) : null;
 }
 
 function sameIssue(a: string | undefined, b: string | undefined): boolean {
@@ -152,7 +178,7 @@ function checkPromptAuthority(
     return {
       refused: true,
       reason:
-        `the backend could not report what ${sender.id}'s target is, so its role cannot be checked; `
+        `${SENDER_REFUSED}: the backend could not report what ${sender.id}'s target is, so its role cannot be checked; `
         + 'only an operator conversation may prompt a target with unknown metadata.',
     };
   }
@@ -168,7 +194,7 @@ function checkPromptAuthority(
   return {
     refused: true,
     reason:
-      `${sender.id} (role ${senderRole}, ${senderIssue}) may not prompt a worker pane of ` +
+      `${SENDER_REFUSED}: ${sender.id} (role ${senderRole}, ${senderIssue}) may not prompt a worker pane of ` +
       `${issue ?? 'an unknown issue'}: only that issue's work pane, the worker's parent, or an operator conversation may.`,
   };
 }
@@ -218,7 +244,7 @@ export function senderFromEnv(
   lookup: (agentId: string) => { issue?: string; role?: AgentRole } | null = () => null,
 ): PromptSender {
   const id = env.OVERDECK_AGENT_ID;
-  if (!id) return { id: `conv-operator-${process.pid}` };
+  if (!id) return { id: `${OPERATOR_SENDER_PREFIX}${process.pid}` };
   const tokens = lookup(id) ?? {};
   return { id, issue: tokens.issue ?? env.OVERDECK_ISSUE_ID, role: tokens.role };
 }

@@ -124,6 +124,25 @@ async function laneVerdictRefusal(agentId: string): Promise<string | null> {
     `Launch a fresh one: pan lane start --role ${row.laneRole} --for ${row.laneKey} …`;
 }
 
+/**
+ * PAN-6286: whether this process speaks with the operator's rights, so its message answers an open
+ * `pan ask`: an operator shell, or a conversation that holds the operator credential (the operator's
+ * own and the Flywheel's). An agent or a lane does not, and one that tells itself never answers its
+ * own question.
+ */
+async function answersAsOperator(agentId = process.env.OVERDECK_AGENT_ID): Promise<boolean> {
+  if (!agentId) return true;
+  if (!agentId.startsWith('conv-')) return false;
+  const [{ getConversationByAgentId }, { readConversationPaneRole }, { conversationTokenRole }, { isIsolatedTokenRole }] = await Promise.all([
+    import('../../lib/overdeck/conversations.js'),
+    import('../../lib/overdeck/conversation-pane-role.js'),
+    import('../../lib/mcp/agent-injection.js'),
+    import('../../lib/agent-isolation/config.js'),
+  ]);
+  const row = getConversationByAgentId(agentId);
+  return row !== null && !isIsolatedTokenRole(conversationTokenRole(row, await readConversationPaneRole(agentId), agentId));
+}
+
 export async function tellCommand(id: string, message: string, options: TellOptions = {}): Promise<void> {
   if (id.startsWith('@')) {
     const code = await tellRemote(id, message, options);
@@ -205,7 +224,7 @@ export async function tellCommand(id: string, message: string, options: TellOpti
       return exitCli(1);
     }
     // PAN-4383: a delivered operator message answers the agent's open `pan ask` decision.
-    const closedDecision = closeOpenDecisionOnOperatorMessage(agentId, message, 'pan-tell');
+    const closedDecision = await answersAsOperator() && closeOpenDecisionOnOperatorMessage(agentId, message, 'pan-tell');
     // PAN-4292: a steer that came back with a reason was delivered as a normal submit (an old
     // PTY supervisor); the headline must not claim it interrupted anything.
     const steered = options.steer && !outcome.reason;

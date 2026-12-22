@@ -46,7 +46,9 @@ function decodeJsonResponse(response: { body: unknown }) {
 }
 
 /** PAN-6231: the options a route passes for a caller it has authorized. */
-const AUTHORIZED = { authorizeComposerCommand: () => true };
+const OPERATOR = { sender: { id: 'conv-operator-1' }, closesDecision: true };
+const FROM_OPERATOR = { from: OPERATOR };
+const AUTHORIZED = { ...FROM_OPERATOR, authorizeComposerCommand: () => true };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -103,7 +105,7 @@ describe('agent message composer routing', () => {
   it('returns 404 without executing a command when the agent target is missing', async () => {
     agentMocks.getAgentState.mockReturnValue(null);
 
-    const response = await handleAgentMessage('missing-agent', '/pan status');
+    const response = await handleAgentMessage('missing-agent', '/pan status', undefined, FROM_OPERATOR);
 
     expect(response.status).toBe(404);
     expect(decodeJsonResponse(response)).toEqual({
@@ -117,7 +119,7 @@ describe('agent message composer routing', () => {
   it('returns 503 without executing a command when agent resolution fails', async () => {
     agentMocks.getAgentState.mockImplementation(() => { throw new Error('registry unavailable'); });
 
-    const response = await handleAgentMessage('agent-pan-42', '/pan status');
+    const response = await handleAgentMessage('agent-pan-42', '/pan status', undefined, FROM_OPERATOR);
 
     expect(response.status).toBe(503);
     expect(decodeJsonResponse(response)).toEqual({
@@ -135,7 +137,7 @@ describe('agent message composer routing', () => {
       workspace: '/tmp/pan-42',
     });
 
-    const response = await handleAgentMessage('agent-pan-42', '/pan status');
+    const response = await handleAgentMessage('agent-pan-42', '/pan status', undefined, FROM_OPERATOR);
 
     expect(response.status).toBe(503);
     expect(decodeJsonResponse(response)).toEqual({
@@ -147,7 +149,7 @@ describe('agent message composer routing', () => {
   });
 
   it('preserves ordinary agent message delivery', async () => {
-    const response = await handleAgentMessage('agent-pan-42', 'please continue');
+    const response = await handleAgentMessage('agent-pan-42', 'please continue', undefined, FROM_OPERATOR);
 
     expect(response.status).toBe(200);
     expect(decodeJsonResponse(response)).toEqual({ success: true });
@@ -156,6 +158,7 @@ describe('agent message composer routing', () => {
       'agent-pan-42',
       'please continue',
       'dashboard:user-message',
+      { sender: OPERATOR.sender },
     );
   });
 
@@ -169,7 +172,7 @@ describe('agent message composer routing', () => {
       inputTargetRefusal: { reason, inputTarget: { subagent: 'Counter run' } },
     });
 
-    const response = await handleAgentMessage('agent-pan-42', 'please continue');
+    const response = await handleAgentMessage('agent-pan-42', 'please continue', undefined, FROM_OPERATOR);
 
     expect(response.status).toBe(409);
     expect(decodeJsonResponse(response)).toEqual({
@@ -197,7 +200,7 @@ describe('agent message composer command authorization (PAN-6231)', () => {
   it.each(['/pan tell conv-x hi', '/pan start PAN-1', '/pan', '/pan bogus', '/handoff make it fast'])(
     'answers 403 to %s from a caller that passes no authorization, and runs and delivers nothing',
     async message => {
-      const response = await handleAgentMessage('agent-pan-42', message);
+      const response = await handleAgentMessage('agent-pan-42', message, undefined, FROM_OPERATOR);
 
       expect(response.status).toBe(403);
       expect(decodeJsonResponse(response)).toEqual(REFUSED);
@@ -210,7 +213,7 @@ describe('agent message composer command authorization (PAN-6231)', () => {
     ['/pan start PAN-1', ['start']],
   ])('answers 403 to %s when the route\'s decision refuses its manifest path', async (message, path) => {
     const authorizeComposerCommand = vi.fn(() => false);
-    const response = await handleAgentMessage('agent-pan-42', message, undefined, { authorizeComposerCommand });
+    const response = await handleAgentMessage('agent-pan-42', message, undefined, { ...FROM_OPERATOR, authorizeComposerCommand });
 
     expect(response.status).toBe(403);
     expect(decodeJsonResponse(response)).toEqual(REFUSED);
@@ -232,10 +235,10 @@ describe('agent message composer command authorization (PAN-6231)', () => {
   it.each(['please continue', '/panel is ordinary text'])(
     'still delivers ordinary text from a caller that passes no authorization: %s',
     async message => {
-      const response = await handleAgentMessage('agent-pan-42', message);
+      const response = await handleAgentMessage('agent-pan-42', message, undefined, FROM_OPERATOR);
 
       expect(response.status).toBe(200);
-      expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-42', message, 'dashboard:user-message');
+      expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-42', message, 'dashboard:user-message', { sender: OPERATOR.sender });
       expect(agentMocks.runCapturedCommand).not.toHaveBeenCalled();
     },
   );
@@ -245,18 +248,18 @@ describe('handleAgentMessage steer (PAN-4292)', () => {
   it('asks messageAgent to steer', async () => {
     agentMocks.messageAgent.mockResolvedValueOnce({ delivered: true, queuedToMail: true, confirmed: true });
 
-    const response = await handleAgentMessage('agent-pan-42', 'change course', undefined, { steer: true });
+    const response = await handleAgentMessage('agent-pan-42', 'change course', undefined, { ...FROM_OPERATOR, steer: true });
 
     expect(response.status).toBe(200);
     expect(decodeJsonResponse(response)).toEqual({ success: true });
-    expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-42', 'change course', 'dashboard:user-message', { steer: true });
+    expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-42', 'change course', 'dashboard:user-message', { steer: true, sender: OPERATOR.sender });
   });
 
   it('answers 422 steer-unsupported when messageAgent refuses the steer', async () => {
     const reason = 'steer is supported for Claude Code only; agent-pan-42 runs Codex. Send it without steer to deliver a normal message.';
     agentMocks.messageAgent.mockResolvedValueOnce({ delivered: false, queuedToMail: false, reason });
 
-    const response = await handleAgentMessage('agent-pan-42', 'change course', undefined, { steer: true });
+    const response = await handleAgentMessage('agent-pan-42', 'change course', undefined, { ...FROM_OPERATOR, steer: true });
 
     expect(response.status).toBe(422);
     expect(decodeJsonResponse(response)).toEqual({
@@ -275,7 +278,7 @@ describe('handleAgentMessage steer (PAN-4292)', () => {
       reason: 'supervisor predates steer; delivered as a normal submit',
     });
 
-    const response = await handleAgentMessage('agent-pan-42', 'change course', undefined, { steer: true });
+    const response = await handleAgentMessage('agent-pan-42', 'change course', undefined, { ...FROM_OPERATOR, steer: true });
 
     expect(decodeJsonResponse(response)).toEqual({
       success: true,
@@ -288,7 +291,7 @@ describe('handleAgentMessage closes an open operator decision (PAN-4383)', () =>
   it('closes the decision with dashboard-message after a delivered message', async () => {
     agentMocks.messageAgent.mockResolvedValueOnce({ delivered: true, queuedToMail: false });
 
-    const response = await handleAgentMessage('agent-pan-42', 'Yes, rotate it');
+    const response = await handleAgentMessage('agent-pan-42', 'Yes, rotate it', undefined, FROM_OPERATOR);
 
     expect(response.status).toBe(200);
     expect(decisionMocks.closeOpenDecisionOnOperatorMessage).toHaveBeenCalledWith(
@@ -301,8 +304,35 @@ describe('handleAgentMessage closes an open operator decision (PAN-4383)', () =>
   it('does not close the decision when the message was not delivered', async () => {
     agentMocks.messageAgent.mockResolvedValueOnce({ delivered: false, queuedToMail: true });
 
-    await handleAgentMessage('agent-pan-42', 'Yes, rotate it');
+    await handleAgentMessage('agent-pan-42', 'Yes, rotate it', undefined, FROM_OPERATOR);
 
+    expect(decisionMocks.closeOpenDecisionOnOperatorMessage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another agent', { id: 'agent-pan-42-review', issue: 'PAN-42', role: 'review' as const }],
+    ['the asking agent itself', { id: 'agent-pan-42', issue: 'PAN-42', role: 'work' as const }],
+    ['a conversation', { id: 'conv-helper' }],
+  ])('PAN-6286: a delivered message from %s leaves the decision open and is not an operator message', async (_who, sender) => {
+    agentMocks.messageAgent.mockResolvedValueOnce({ delivered: true, queuedToMail: false });
+
+    const response = await handleAgentMessage('agent-pan-42', 'Yes, rotate it', undefined, { from: { sender, closesDecision: false } });
+
+    expect(response.status).toBe(200);
+    expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-42', 'Yes, rotate it', 'dashboard:agent-message', { sender });
+    expect(decisionMocks.closeOpenDecisionOnOperatorMessage).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6286: answers 403 sender-refused, not success, when the guard refuses the sender', async () => {
+    const reason = 'agent-pan-42-review (role review, PAN-42) may not prompt a worker pane of PAN-42';
+    agentMocks.messageAgent.mockResolvedValueOnce({ delivered: false, queuedToMail: false, reason, senderRefusal: reason });
+
+    const response = await handleAgentMessage('worker-pan-42-w1', 'change course', undefined, {
+      from: { sender: { id: 'agent-pan-42-review', issue: 'PAN-42', role: 'review' }, closesDecision: false },
+    });
+
+    expect(response.status).toBe(403);
+    expect(decodeJsonResponse(response)).toEqual({ error: reason, code: 'sender-refused', deliveryUnknown: false, retryable: false });
     expect(decisionMocks.closeOpenDecisionOnOperatorMessage).not.toHaveBeenCalled();
   });
 });

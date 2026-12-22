@@ -30,6 +30,7 @@ import {
   registerFeedbackAgentStateReader,
 } from './agent-state-source.js';
 import type { Role } from './role.js';
+import type { PromptSender } from '../terminal-backends/types.js';
 import {
   type AgentState,
   type AgentStopCause,
@@ -752,6 +753,11 @@ export interface MessageAgentRedriveOptions {
    * stopped agent (there is no running turn to interrupt).
    */
   steer?: boolean;
+  /**
+   * PAN-6286: who is sending, when it is not this process. Checked before anything happens to the
+   * target (no resume, no mail), and again by the delivery door.
+   */
+  sender?: PromptSender;
 }
 
 export interface ResumeGateContext {

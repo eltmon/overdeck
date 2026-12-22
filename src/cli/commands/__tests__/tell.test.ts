@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const agentMocks = vi.hoisted(() => ({
   messageAgent: vi.fn(
@@ -14,6 +14,12 @@ const agentMocks = vi.hoisted(() => ({
     }> =>
       ({ delivered: true, queuedToMail: false }),
   ),
+}));
+
+const conversationMocks = vi.hoisted(() => ({ getConversationByAgentId: vi.fn((): { laneRole: string | null } | null => null) }));
+vi.mock('../../../lib/overdeck/conversations.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getConversationByAgentId: conversationMocks.getConversationByAgentId,
 }));
 
 const remoteMocks = vi.hoisted(() => ({
@@ -318,6 +324,30 @@ describe('tellCommand closes an open operator decision (PAN-4383)', () => {
     vi.clearAllMocks();
     remoteMocks.loadRemoteAgentState.mockReturnValue(null);
     decisionMocks.closeOpenDecisionOnOperatorMessage.mockReturnValue(false);
+    vi.stubEnv('OVERDECK_AGENT_ID', undefined);
+  });
+
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([
+    ['the asking agent', 'agent-pan-7', null, false],
+    ['another agent', 'agent-pan-7-review', null, false],
+    ['a lane conversation', 'conv-lane', { laneRole: 'critic' }, false],
+    ['a conversation with no row', 'conv-gone', null, false],
+    ['an operator conversation', 'conv-mine', { laneRole: null }, true],
+    ['the Flywheel conversation', 'conv-flywheel', { laneRole: null }, true],
+  ])('PAN-6286: a delivered tell from %s answers the decision only with the operator credential', async (_who, id, row, closes) => {
+    vi.stubEnv('OVERDECK_AGENT_ID', id);
+    conversationMocks.getConversationByAgentId.mockReturnValue(row);
+    agentMocks.messageAgent.mockResolvedValue({ delivered: true, queuedToMail: false });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { tellCommand } = await import('../tell.js');
+
+    await tellCommand('agent-pan-7', 'Yes, rotate it');
+
+    expect(agentMocks.messageAgent).toHaveBeenCalledTimes(1);
+    expect(decisionMocks.closeOpenDecisionOnOperatorMessage).toHaveBeenCalledTimes(closes ? 1 : 0);
+    log.mockRestore();
   });
 
   it('closes the decision with pan-tell after a delivered message', async () => {
