@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SendNowResult } from '../../../lib/agents/send-now.js';
 
-const sendNowToAgent = vi.hoisted(() => vi.fn(async (_id: string): Promise<SendNowResult> => ({ ok: true })));
+const sendNowToAgent = vi.hoisted(() => vi.fn(async (_id: string, _sender: unknown): Promise<SendNowResult> => ({ ok: true })));
 const sendNowToConversation = vi.hoisted(() => vi.fn(async (_name: string): Promise<SendNowResult> => ({ ok: true })));
 const originCheck = vi.hoisted(() => ({ current: { ok: true as const } as { ok: true } | { ok: false; error: string } }));
 
@@ -67,7 +67,7 @@ describe('POST /api/conversations/:name/send-now and /api/agents/:id/send-now', 
     const res = await post('/api/agents/agent-pan-1/send-now');
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ ok: true });
-    expect(sendNowToAgent).toHaveBeenCalledWith('agent-pan-1');
+    expect(sendNowToAgent).toHaveBeenCalledWith('agent-pan-1', { id: expect.stringMatching(/^conv-operator-/) });
   });
 
   it.each([

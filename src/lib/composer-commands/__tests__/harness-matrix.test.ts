@@ -135,6 +135,8 @@ beforeEach(() => {
   }));
 });
 
+const OPERATOR = { sender: { id: `conv-operator-${process.pid}` }, closesDecision: true };
+
 describe('composer command harness interception matrix (all KNOWN_HARNESSES)', () => {
   it('returns identical canonical argv and results for conversation commands without delivery', async () => {
     const results = [];
@@ -177,7 +179,7 @@ describe('composer command harness interception matrix (all KNOWN_HARNESSES)', (
         `agent-matrix-${harness}`,
         PORTABLE_COMMAND,
         undefined,
-        { authorizeComposerCommand: () => true },
+        { from: OPERATOR, authorizeComposerCommand: () => true },
       );
       results.push(decodeJsonResponse(response));
     }
@@ -228,13 +230,14 @@ describe('composer command harness interception matrix (all KNOWN_HARNESSES)', (
       vi.clearAllMocks();
       mocks.activeHarness = harness;
 
-      const response = await handleAgentMessage(`agent-matrix-${harness}`, message);
+      const response = await handleAgentMessage(`agent-matrix-${harness}`, message, undefined, { from: OPERATOR });
 
       expect(decodeJsonResponse(response)).toEqual({ success: true });
       expect(mocks.messageAgent).toHaveBeenCalledWith(
         `agent-matrix-${harness}`,
         message,
         'dashboard:user-message',
+        { sender: OPERATOR.sender },
       );
       expect(mocks.deliverControl).not.toHaveBeenCalled();
       expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();

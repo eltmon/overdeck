@@ -38,6 +38,8 @@ Use `pan restart` to relaunch the build you already have: it never builds. It ca
 
 `pan reload` keeps the running dashboard's auto-resume setting unless you pass `--resume` or `--no-resume`. `pan restart` turns auto-resume on unless you pass `--no-resume` or the shell running it sets `OVERDECK_NO_RESUME=1`. See [Core commands](/cli/core-commands) for the full flag tables.
 
+`pan reload --green` builds the newest commit on `origin/main` whose CI passed instead of the tip, so a merge burst that outruns CI does not strand a deployable fix behind a red, running or cancelled head; it changes nothing when none is newer than the running build.
+
 ## Restart approval and the restart hold
 
 ### Approving a restart

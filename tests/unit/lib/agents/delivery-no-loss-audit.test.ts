@@ -36,8 +36,8 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/routes/agents/lifecycle-restart.ts|const result = yield* Effect.promise(() => resumeAgent(id, message, resumeOpts));',
   'dashboard/server/routes/agents/lifecycle-stop.ts|.then(({ resumeAgent }) => resumeAgent(id))',
   // PAN-4292: a dashboard steer passes { steer: true }
-  'dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, message, \'dashboard:user-message\', ...(options.steer ? [{ steer: true }] as const : []));',
-  'dashboard/server/routes/agents/messaging.ts|yield* Effect.promise(() => messageAgent(id, pokeMsg));',
+  'dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, message, label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });',
+  'dashboard/server/routes/agents/messaging.ts|const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, \'internal\', { sender: from.caller.sender }));',
   // PAN-3960: a live planner's user message goes through the backend-aware
   // delivery door (it was a raw tmux sendKeys, which cannot reach a Herdr pane).
   'dashboard/server/routes/misc/planning.ts|const delivery = await deliverAgentMessage(sessionName, message, \'planning user message\');',

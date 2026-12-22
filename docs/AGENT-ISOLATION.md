@@ -448,7 +448,9 @@ per request — a stdio server serves one caller for its whole life.
   class, and the forwarded `pan spawn --model` is a `sandboxedModel` flag. `pan spawn` itself refuses while isolation
   is on (#4511): its pane has no `state.json`, so the token sweep would revoke its token and the fence could not
   resolve its issue. `isolatedTargetFor` returns the
-  canonical target id, which the forwarded `tell` runs with. `src/dashboard/server/__tests__/isolated-agent-fence.test.ts`
+  canonical target id, which the forwarded `tell` runs with. A message the fence lets through is still delivered as
+  the caller, not as the operator (PAN-6286; [TERMINAL-BACKENDS.md](TERMINAL-BACKENDS.md#the-prompt-guard-fr-17)),
+  so the prompt guard's worker-pane rule applies to both doors. `src/dashboard/server/__tests__/isolated-agent-fence.test.ts`
   classifies every non-GET `operate`/`tell` row (`fenced`, `target` or `handler`); a new row fails it until classified.
   `GET /api/issues/:id/members` (PAN-6944) passes only for the caller's own issue, and every other method on that
   path is fenced: an isolated agent never attaches or detaches member projects. An issue that spans registered
@@ -730,6 +732,12 @@ no isolated agent can read it. OpenCode answers 401 to any other caller, whateve
 - **Agents launched before the change** have no file. Their server stays open until they restart, and the
   dashboard talks to it without credentials.
 - **Residual.** Agents on harnesses with no OS sandbox run as your user and can read the file (#6004).
+- **OpenCode 2.x (PAN-7028)** has no port Overdeck chooses, so no password file is written and one left by a
+  1.x launch is deleted. 2.x generates its own password for its private server, and Overdeck never reads that
+  port or password. `prepareOpenCodeLaunch` picks the mode from the probe in `src/lib/acp/opencode-probe.ts`,
+  which refuses a version it does not know. A 2.x launch still sets a random `OPENCODE_SERVER_PASSWORD` that is
+  recorded nowhere, so a 1.x binary behind a stale probe answer is never an open server; the launch then fails
+  when `initialize` reports the other major version.
 
 PAN-6755: the operator's claude.ai connectors (the claude.ai "Overdeck" connector among them) act with the
 operator's claude.ai OAuth grant, not the agent token, so the fence never sees them. `claudeLaunchEnv`

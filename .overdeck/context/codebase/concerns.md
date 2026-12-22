@@ -1096,10 +1096,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   trees' fd count; it is coalesced and bounded (`isolated-peer.ts`, `roots.ts`), but each new
   uncredentialed loopback connection still waits for one scan that starts after it while roots
   are live.
-- **Gate admission misreads pids from a PID namespace** (found planning PAN-5754) —
-  `quality-gate-admission.ts` `processIsAlive` uses `process.kill(pid, 0)`. A gate run inside a
-  sandbox (own PID namespace) sees every outside holder as dead and clears live slots; its own
-  pids are namespace-local. Records need the PID namespace before liveness can be trusted.
+- **Gate records from another PID namespace are judged by age, not pid** — a gate run in Claude
+  Code's sandbox has its own PID namespace, so `quality-gate-admission-pidns.ts` stores the writer's
+  `pidNs` and treats a foreign record as alive until the 25-minute stale bound (PAN-5754 D-17). A
+  sandboxed holder that dies therefore keeps its slot until then.
 - **Codex keeps `.git` read-only inside a writable root** (probed 2026-12-15, codex-cli 0.177.4) — under
   `workspace-write`, `git commit` fails with `index.lock: Read-only file system` in a standalone repo
   and in a linked worktree. Naming the git dirs in `sandbox_workspace_write.writable_roots` lifts it.

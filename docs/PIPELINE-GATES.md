@@ -217,7 +217,12 @@ merge before it stamps any success commit status (PAN-5771; see
   `bash scripts/lint-effect-diagnostics.sh` run directly, still takes its own
   admission through `scripts/tsc-admitted.mjs`. A hand-typed `npx tsc …` or
   `node_modules/.bin/tsc …` is not admitted; run
-  `node scripts/tsc-admitted.mjs <tsc args…>` instead.
+  `node scripts/tsc-admitted.mjs <tsc args…>` instead. A local
+  `npx playwright test …` run against `src/dashboard/frontend/playwright.config.ts`
+  joins the same queue through `tests/playwright-gate-admission.ts`, with the
+  same three bypass variables; `--ui`, `--ui-host`, `--ui-port`, `--debug`,
+  `PWDEBUG` and the editor extension's `test-server` sessions skip the queue,
+  because a person paces them (PAN-7024).
 - **Gates yield CPU.** Local host gates run as `nice -n 19`, and the whole
   verification worker runs under a systemd user scope with `CPUWeight=20`
   (default), so gates run slower when the dashboard or other agents are busy.
@@ -580,8 +585,9 @@ main's CI treat a commit without a decisive run as "keep looking," not
   `check_suite` webhook (`webhook-handlers.ts`) verify against this CI head.
 - **The Flywheel** reads main's CI by the same rule: the red-main verdict is
   the newest run that concluded `success` or `failure` (skipping queued,
-  in-progress and `cancelled` runs), and the deploy rule requires the newest
-  run to be `completed`/`success` before `pan reload`. The Flywheel page's
+  in-progress and `cancelled` runs), and the deploy rule is
+  `pan reload --green`: deploy the newest commit on `main` whose CI passed,
+  never wait for the verdict's tip to turn green (PAN-7036). The Flywheel page's
   health strip (`flywheel/health.ts`) shows the same verdict: the newest of
   the last 20 completed main runs that concluded `success` or `failure`, so a
   superseded `cancelled` run never replaces it (PAN-6765).
@@ -677,9 +683,10 @@ CI result on the head (`gh pr checks <pr>`) where tests run on CI.
 ### CPU and memory admission (PAN-4311, PAN-4546, PAN-5248, PAN-5285, PAN-5520, PAN-5621, PAN-5623, PAN-6448)
 
 Before each local gate starts, it waits in a machine-wide FIFO queue under
-`~/.overdeck/verification-workers/admission/`. Direct local Vitest runs and
-every `tsc` lane run through `scripts/tsc-admitted.mjs` or a whole chain run
-through `scripts/gate-admitted.mjs` join the same queue. Up to `resources.quality_gate_slots` gates hold admission at
+`~/.overdeck/verification-workers/admission/`. Direct local Vitest runs,
+local Playwright runs and every `tsc` lane run through
+`scripts/tsc-admitted.mjs` or a whole chain run through
+`scripts/gate-admitted.mjs` join the same queue. Up to `resources.quality_gate_slots` gates hold admission at
 once (default 2; set it in the global `~/.overdeck/config.yaml`, because a
 project `.pan.yaml` value is ignored). A gate is admitted only when its CPU
 sample is unpressured both before and 1.5 s after it takes its slot:
@@ -710,7 +717,12 @@ already queued, without killing them:
   `chain:lint:effect-diagnostics`, PAN-5617). A chain's peak is its process
   tree's peak, which is its largest lane's, because its lanes run in series;
   lanes inside a chain record no peaks of their own.
-  Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest
+  `playwright:workers-<n>` for a local Playwright run, `<n>` being the workers
+  it can keep busy: one per named spec file on the command line, or the full
+  worker count when any filter is not an existing spec file (including an
+  option value such as `--output <dir>` passed as its own argument), when
+  there is no filter, with `--repeat-each`, or when `fullyParallel` is set
+  (PAN-7024). Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest
   run is `named` when every filter is an existing file (Vitest's
   `<file>:<line>` location form counts), however many there are, because
   `maxWorkers` bounds how many files run at once (PAN-6448). Vitest matches
@@ -728,9 +740,12 @@ already queued, without killing them:
   or under the PAN-6448 `files` shape, are no longer read; the first `named`
   or `heavy` run per cwd uses the 2.5 GiB default.
 - **Peaks.** A peak is the largest sum of `VmRSS` over the gate's process tree,
-  sampled every 2 s. It is recorded only when the gate exited on its own; a
-  timeout or a signal records nothing. macOS records no peaks and keeps the
-  default estimate.
+  sampled every 2 s. It is recorded only when the gate's own teardown runs:
+  not on a memory-reason timeout or a forced kill (a Playwright hold-limit
+  stop, PAN-7024). A signal a gate catches and still shuts down from on its
+  own — a plain Ctrl-C included — still runs that teardown and records
+  whatever was sampled up to that point. macOS records no peaks and keeps
+  the default estimate.
 - **Reservations.** Every live owner reserves the part of its footprint it has
   not allocated yet: `footprint − (current tree RSS − RSS baseline)`, floored
   at 0. The baseline is the owner's tree RSS just before it took its slot, so
@@ -748,7 +763,10 @@ already queued, without killing them:
   waited 30 minutes for memory (…)` and exits 75 without running `tsc`, and a
   local Vitest run stops with the same line. Every other admission failure (a
   CPU or queue timeout, a file-system error) runs the command unadmitted with
-  `[gate-admission] proceeding without admission: <reason>`.
+  `[gate-admission] proceeding without admission: <reason>`, except a local
+  Playwright run, which refuses to start on every admission timeout (memory,
+  CPU, queue or slots), not only a memory one, because it is much heavier than
+  Vitest and the queue is slowest when the host is busiest (PAN-7024).
   `scripts/gate-admitted.mjs` exits 75 the same way on any admission timeout,
   whatever it last waited on (`[gate-admission] refusing to start <key>:
   waited 60 minutes for admission (last waiting on <kind>)`), because a chain
@@ -757,6 +775,18 @@ already queued, without killing them:
   with `OVERDECK_GATE_ADMISSION=0` so its lanes do not each fail again. A
   chain waits up to 60 minutes for admission, a single lane 30, because a
   chain waits once behind holders that keep their slot for a whole chain.
+- **Playwright hold limit (PAN-7024).** A local Playwright run is told to stop
+  10 minutes after it takes its slot, and the processes of a run that does not
+  stop in the following minute are killed before the slot is released, so no
+  run holds a slot for longer than about 11 minutes — well under the
+  25-minute stale-owner reclaim above, so the queue never loses track of a
+  held slot while a run is still within its limit. The process tree for that
+  kill is read straight from `/proc` (Linux only), not from a spawned `ps`,
+  so a missing or hung `ps` binary cannot stop it from finding and killing a
+  leftover process; off Linux, or on the rare host where `/proc` itself
+  cannot be read, it falls back to the same `ps`-based reader every other
+  gate uses, where a failed read still releases the slot without killing
+  anything.
 - **Passing a memory-blocked head (PAN-5285).** FIFO yields only to memory. A
   waiter may pass the waiters ahead of it when every one of them is blocked on
   memory; each waiter judges the ones ahead from their tickets with the same

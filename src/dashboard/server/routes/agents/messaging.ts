@@ -8,6 +8,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { getAgentState, messageAgent } from '../../../../lib/agents.js';
 import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';
+import { isOperatorSender } from '../../../../lib/terminal-backends/prompt-guard.js';
 import { closeOpenDecisionOnOperatorMessage } from '../../../../lib/cloister/operator-decision.js';
 import {
   ComposerCommandConfirmationError,
@@ -24,6 +25,7 @@ import {
 } from '../../../../lib/composer-commands/router.js';
 import { composerCommandAuthorizerForRequest } from '../../composer-command-authorization.js';
 import { jsonResponse } from '../../http-helpers.js';
+import { messageCallerForRequest, type MessageCaller } from '../../message-caller.js';
 import { httpHandler } from '../http-handler.js';
 import { validateOrigin } from '../origin-validation.js';
 import { readJsonBody } from './shared.js';
@@ -31,16 +33,19 @@ import { readJsonBody } from './shared.js';
 type SendAgentMessageResult =
   | { kind: 'sent'; body: { success: true; remote?: true; steerDegraded?: string } }
   | { kind: 'refused'; refusal: NonNullable<MessageDeliveryOutcome['inputTargetRefusal']> }
-  | { kind: 'steer-refused'; reason: string };
+  | { kind: 'steer-refused'; reason: string }
+  | { kind: 'sender-refused'; reason: string };
 
 /** PAN-4292: `steer` interrupts the running turn (the body's `deliverAs: 'steer'`). */
 export interface AgentMessageOptions {
+  /** PAN-6286: who the request's credential speaks for. */
+  from: MessageCaller;
   steer?: boolean;
   /** PAN-6231: the route's decision on composer commands; absent means the sender runs none. */
   authorizeComposerCommand?: ComposerCommandAuthorizer;
 }
 
-async function sendAgentMessage(id: string, message: string, options: AgentMessageOptions = {}): Promise<SendAgentMessageResult> {
+async function sendAgentMessage(id: string, message: string, options: AgentMessageOptions): Promise<SendAgentMessageResult> {
   const agentStateDir = join(homedir(), '.overdeck', 'agents', id);
   const remoteStateFile = join(agentStateDir, 'remote-state.json');
   let isRemote = false;
@@ -52,8 +57,10 @@ async function sendAgentMessage(id: string, message: string, options: AgentMessa
     } catch {}
   }
 
-  // PAN-4292: a dashboard steer passes { steer: true }; a plain send keeps the three-argument call.
-  const outcome = await messageAgent(id, message, 'dashboard:user-message', ...(options.steer ? [{ steer: true }] as const : []));
+  // Only the operator's message is recorded as an operator intervention, so another sender has its own label.
+  const label = isOperatorSender(options.from.sender) ? 'dashboard:user-message' : 'dashboard:agent-message';
+  const outcome = await messageAgent(id, message, label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });
+  if (outcome.senderRefusal) return { kind: 'sender-refused', reason: outcome.senderRefusal };
   // PAN-4268: Claude Code's input could not be moved to the main agent.
   if (outcome.inputTargetRefusal) return { kind: 'refused', refusal: outcome.inputTargetRefusal };
   // PAN-4292: a steer that cannot reach a running Claude Code turn is refused
@@ -61,17 +68,21 @@ async function sendAgentMessage(id: string, message: string, options: AgentMessa
   if (options.steer && !outcome.delivered && !outcome.queuedToMail) {
     return { kind: 'steer-refused', reason: outcome.reason ?? 'steer is not available for this agent' };
   }
-  // PAN-4383: a delivered operator message answers the agent's open `pan ask` decision.
-  if (outcome.delivered) closeOpenDecisionOnOperatorMessage(id, message, 'dashboard-message');
+  // PAN-4383: a delivered operator message answers the agent's open `pan ask` decision. PAN-6286: only the operator's.
+  if (outcome.delivered && options.from.closesDecision) closeOpenDecisionOnOperatorMessage(id, message, 'dashboard-message');
   const steerDegraded = options.steer && outcome.delivered && outcome.reason ? { steerDegraded: outcome.reason } : {};
   return { kind: 'sent', body: isRemote ? { success: true, remote: true, ...steerDegraded } : { success: true, ...steerDegraded } };
+}
+
+function senderRefusedResponse(reason: string) {
+  return jsonResponse({ error: reason, code: 'sender-refused', deliveryUnknown: false, retryable: false }, { status: 403 });
 }
 
 export async function handleAgentMessage(
   id: string,
   message: string,
-  confirmation?: ComposerCommandConfirmationInput,
-  options: AgentMessageOptions = {},
+  confirmation: ComposerCommandConfirmationInput | undefined,
+  options: AgentMessageOptions,
 ) {
   try {
     if (isComposerCommandMessage(message)) {
@@ -134,6 +145,7 @@ export async function handleAgentMessage(
   }
 
   const sent = await sendAgentMessage(id, message, options);
+  if (sent.kind === 'sender-refused') return senderRefusedResponse(sent.reason);
   if (sent.kind === 'steer-refused') {
     return jsonResponse({
       error: sent.reason,
@@ -173,6 +185,8 @@ function postAgentMessageLikeRoute(path: `/${string}`) {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const originCheck = validateAgentMessageOrigin(request);
       if (!originCheck.ok) return originCheck.response;
+      const from = messageCallerForRequest(request);
+      if (!from.ok) return from.response;
 
       const params = yield* HttpRouter.params;
       const id = params['id'] ?? '';
@@ -188,6 +202,7 @@ function postAgentMessageLikeRoute(path: `/${string}`) {
         message,
         composerCommandConfirmationFromBody(body as Record<string, unknown>),
         {
+          from: from.caller,
           ...(deliverAs === 'steer' ? { steer: true } : {}),
           authorizeComposerCommand: composerCommandAuthorizerForRequest(request),
         },
@@ -210,6 +225,8 @@ export const postAgentPokeRoute = HttpRouter.add(
   'POST',
   '/api/agents/:id/poke',
   httpHandler(Effect.gen(function* () {
+    const from = messageCallerForRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (!from.ok) return from.response;
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
     const body = yield* readJsonBody;
@@ -222,7 +239,8 @@ export const postAgentPokeRoute = HttpRouter.add(
       '3. Ask for help if needed\n\n' +
       "What's your current status?";
     const pokeMsg = message || defaultPokeMessage;
-    yield* Effect.promise(() => messageAgent(id, pokeMsg));
+    const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, 'internal', { sender: from.caller.sender }));
+    if (outcome.senderRefusal) return senderRefusedResponse(outcome.senderRefusal);
     return jsonResponse({ success: true, message: 'Agent poked successfully' });
   })),
 );

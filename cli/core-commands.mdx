@@ -508,6 +508,7 @@ uses `pan update` instead.
 
 ```bash
 pan reload
+pan reload --green                      # newest commit on main whose CI passed, not the tip
 pan reload --skip-build                 # restart the existing bundle without rebuilding
 pan reload --health-timeout 60s
 ```
@@ -515,6 +516,7 @@ pan reload --health-timeout 60s
 | Option | What it does |
 | --- | --- |
 | `--skip-build` | Skips `npm run build` and restarts the existing bundle |
+| `--green` | Builds the newest commit on `origin/main` whose CI passed instead of its tip; refused with `--skip-build` and while a `pan dev` session owns the dashboard |
 | `--force` | Bypasses the agent deploy-window gate, which otherwise refuses an agent-initiated reload while a deploy-window block reason is active |
 | `--health-timeout <duration>` | Dashboard health-check wait budget, in milliseconds or with an `s`/`m` suffix (default 30s; floor 1000ms) |
 | `--deacon` | Starts Cloister/Deacon on the reloaded dashboard (always on after a reload) |
@@ -523,6 +525,8 @@ pan reload --health-timeout 60s
 | `--no-resume` | Disables agent auto-resume on the reloaded dashboard (default: keeps the running dashboard's resume gate) |
 
 A hold from `pan restart hold` also blocks `pan reload` until released.
+
+`pan reload --green` reads CI state from the running dashboard (never `gh`) and picks the newest commit on `origin/main` that is both green and strictly newer than the running build, by git ancestry. Three outcomes: a newer green commit exists, so it is built (exit 0); none does, or the dashboard already runs the tip, so nothing is built and it says why (exit 0); or the answer is unknown — an older dashboard, the dashboard unreachable, or the running build off `origin/main` — so nothing is built and it exits 1.
 
 ## pan shutdown
 

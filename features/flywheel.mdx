@@ -33,7 +33,7 @@ Rails that hold regardless of what it picks:
 - `vetoed` is absolute: a vetoed issue is never picked up, planned or struck from vetoed by the loop.
 - It does not auto-start changes to pipeline machinery; it marks them `needs-handoff` instead.
 - There is one Flywheel conversation per Overdeck install, and starting a second one while the first is active is refused.
-- After a merge to Overdeck's own main with green CI, it runs `pan reload`; it does not deploy other projects.
+- After a merge to Overdeck's own main, it runs `pan reload --green`, which deploys the newest commit on main whose CI passed; it does not deploy other projects.
 
 Every tick ends with one tick marker line, which is the loop's only status report:
 
