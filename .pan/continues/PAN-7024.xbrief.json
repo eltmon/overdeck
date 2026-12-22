@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7024",
+  "created": "2026-12-22T04:51:17.774Z",
+  "updated": "2026-12-22T04:51:17.774Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "admission-setup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7024",
+      "claimedAt": "2026-12-22T04:51:17.774Z"
+    }
+  }
+}
