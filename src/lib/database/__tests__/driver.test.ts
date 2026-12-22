@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { applyConnectionPragmas, createStatementCache, openDatabase } from '../driver.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { applyConnectionPragmas, createStatementCache, openDatabase, type SqliteDatabase } from '../driver.js';
 
 function drainWarnings(): Promise<void> {
   return new Promise((resolve) => process.nextTick(resolve));
@@ -302,5 +302,57 @@ describe('PAN-3674: busy_timeout', () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe('PAN-7044: transaction lock mode', () => {
+  let dir: string;
+  let db: SqliteDatabase;
+  let other: SqliteDatabase;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'pan-7044-driver-'));
+    db = openDatabase(join(dir, 'test.db'));
+    db.pragma('journal_mode = WAL');
+    db.exec('CREATE TABLE items (name TEXT NOT NULL)');
+    other = openDatabase(join(dir, 'test.db'));
+    other.pragma('busy_timeout = 0');
+  });
+
+  afterEach(() => {
+    other.close();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const count = () => db.prepare('SELECT COUNT(*) AS n FROM items').get<{ n: number }>()!.n;
+  const otherWrites = () => other.exec("INSERT INTO items (name) VALUES ('other')");
+
+  it('reserves the writer before the first read by default, so a read-then-write transaction commits', () => {
+    db.transaction(() => {
+      expect(count()).toBe(0);
+      expect(otherWrites).toThrow(/locked/i);
+      db.prepare("INSERT INTO items (name) VALUES ('mine')").run();
+    })();
+    otherWrites();
+    expect(count()).toBe(2);
+  });
+
+  it("leaves the writer free in 'deferred' mode and reads one snapshot", () => {
+    const seen = db.transaction(() => {
+      const before = count();
+      otherWrites();
+      return [before, count()];
+    }, 'deferred')();
+    expect(seen).toEqual([0, 0]);
+    expect(count()).toBe(1);
+  });
+
+  it('keeps the outer mode for a nested call', () => {
+    db.transaction(() => {
+      db.transaction(() => count())();
+      otherWrites();
+    }, 'deferred')();
+    expect(count()).toBe(1);
   });
 });
