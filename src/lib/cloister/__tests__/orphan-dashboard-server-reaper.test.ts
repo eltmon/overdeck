@@ -307,8 +307,9 @@ describe('reapOrphanedDashboardServers (PAN-1625)', () => {
 describe('reapOrphanedDashboardServers with a real process environment (PAN-7008)', () => {
   it('spares an old isolated server, read through the default environment reader', async () => {
     // A harmless stand-in for the server, owned by this test; `kill` is a spy.
+    const testEnv = { OVERDECK_HOME: '/tmp/overdeck-e2e-home-pan-7008', API_PORT: '42923' };
     const child = spawn(process.execPath, ['-e', 'console.log("up"); setInterval(() => {}, 1000)'], {
-      env: { ...process.env, OVERDECK_HOME: '/tmp/overdeck-e2e-home-pan-7008', API_PORT: '42923' },
+      env: { ...process.env, ...testEnv },
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     const closed = once(child, 'close');
@@ -317,18 +318,22 @@ describe('reapOrphanedDashboardServers with a real process environment (PAN-7008
       // Without /proc the environment is unreadable, which spares the server too.
       expect((await readProcessEnv(child.pid!))?.API_PORT).toBe(process.platform === 'linux' ? '42923' : undefined);
       const kill = vi.fn();
-      const actions = await reapOrphanedDashboardServers({
+      const sweep = (env: NodeJS.ProcessEnv) => reapOrphanedDashboardServers({
         selfPid: 700,
         parentPid: 683,
-        env: OWN_ENV,
+        env,
         listServers: async () => [{ pid: child.pid!, ageSeconds: 601 }],
         resolvePortOwner: async () => 683,
         isContainerProcess: async () => false,
         kill,
         graceMs: 0,
       });
-      expect(actions).toEqual([]);
+      await expect(sweep(OWN_ENV)).resolves.toEqual([]);
       expect(kill).not.toHaveBeenCalled();
+
+      // Control: a reaper of that same home and port does select it.
+      await sweep(testEnv);
+      expect(kill.mock.calls[0]).toEqual(process.platform === 'linux' ? [child.pid, 'SIGTERM'] : undefined);
     } finally {
       child.kill('SIGKILL');
       await closed;
