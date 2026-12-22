@@ -1,9 +1,17 @@
+import { cpus } from 'node:os';
 import { defineConfig } from '@playwright/test';
+
+// PAN-7024: at most 4 workers locally, and never more than Playwright's own default (half the
+// logical CPUs). CI keeps that default, and --workers overrides either.
+const localWorkers = Math.min(4, Math.max(1, Math.floor(cpus().length / 2)));
 
 export default defineConfig({
   testDir: './tests',
   timeout: 60000,
   retries: 0,
+  workers: process.env.CI ? undefined : localWorkers,
+  // PAN-7024: local runs wait in the shared gate queue (docs/PIPELINE-GATES.md).
+  globalSetup: process.env.CI ? undefined : '../../../tests/playwright-gate-admission.ts',
   use: {
     headless: true,
     viewport: { width: 1280, height: 720 },
