@@ -1,0 +1,406 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T04:40:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7024: Local Playwright runs skip the gate queue and starve every other agent's tests",
+    "updated": "2026-12-22T04:49:03.672Z"
+  },
+  "plan": {
+    "id": "pan-7024",
+    "title": "Local Playwright runs skip the gate queue and starve every other agent's tests",
+    "status": "proposed",
+    "uid": "3f459ee5-f6ac-40d7-ae23-f7aea4966601",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-22T04:40:00Z",
+    "updated": "2026-12-22T04:49:03.672Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7024",
+        "label": "PAN-7024",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "quality-gates",
+      "playwright",
+      "testing"
+    ],
+    "narratives": {
+      "Problem": "Local Playwright runs do not enter the machine-wide gate queue and use half the host's logical CPUs, so one agent's run keeps every other agent's gates waiting on CPU pressure.",
+      "Proposal": "Add a Playwright global setup that takes a slot in the existing queue, cap local workers at 4, and stop a local run after 10 minutes in its slot so long --repeat-each runs cannot starve short gates. CI is unchanged. Full detail: .pan/drafts/pan-7024.md.",
+      "NonGoals": "- Changing the queue's order, slot count, CPU rule or memory rule\n- Letting Playwright runs yield or resume part-way through\n- Admitting Playwright runs that do not load the frontend config (repo-root runs, other projects, scripts that drive the Playwright library)\n- Changing CI's workers, timeouts or spec selection\n- Changing how Vitest or tsc runs are admitted\n- Adding a setting, flag or environment variable"
+    },
+    "autoDecisions": [
+      {
+        "summary": "A local Playwright run is stopped after 10 minutes in a slot, and killed one minute later if it has not stopped.",
+        "rationale": "The queue forgets an owner after 25 minutes, so a longer run would go on uncounted. The limit bounds how long two such runs can hold both slots, needs no queue change, and sends the next batch to the back of the queue. The forced stop is needed because Playwright waits without a limit for a stuck worker."
+      },
+      {
+        "summary": "Playwright refuses to start on every admission timeout, not only a memory one.",
+        "rationale": "Vitest starts unadmitted after a CPU or queue timeout, but Playwright is much heavier and that would bring this bug back. The typecheck chain wrapper already refuses the same way."
+      },
+      {
+        "summary": "The local worker cap is min(4, half the logical CPUs), a constant in the config file.",
+        "rationale": "The issue suggests 4; a plain 4 would raise the count on small hosts. No new setting was asked for."
+      },
+      {
+        "summary": "The footprint key is playwright:workers-<n>, n being the workers the run can keep busy.",
+        "rationale": "Keeps the peak of a four-worker repeat run from becoming the estimate for a one-spec run, as happened with Vitest in PAN-6541."
+      },
+      {
+        "summary": "Interactive sessions (--ui, --debug, PWDEBUG, test-server) skip the queue.",
+        "rationale": "A person paces them, so they would hold a slot while idle and be stopped at 10 minutes."
+      },
+      {
+        "summary": "CI leaves globalSetup and workers unset.",
+        "rationale": "The issue requires CI to stay unchanged."
+      }
+    ],
+    "items": [
+      {
+        "id": "admission-setup",
+        "title": "Playwright global setup that takes a gate-queue slot",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T04:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7024",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/playwright-gate-admission.ts",
+            "tests/unit/playwright-gate-admission.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/playwright-gate-admission.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "playwright-gate-admission.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create tests/playwright-gate-admission.ts with the code in PRD WI-1 and tests/unit/playwright-gate-admission.test.ts with the nine WI-1 tests. Read --repeat-each from argv, not from the config. Do not change quality-gate-admission.ts."
+        },
+        "items": [
+          {
+            "id": "admission-setup.ac1",
+            "title": "Given both slots are held, when the setup runs against the real queue in a temporary root, then it prints `[gate-admission] playwright:workers-<n> waiting for a free admission slot` and returns its teardown only after a slot is released",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "admission-setup.ac2",
+            "title": "Given CI, OVERDECK_GATE_ADMISSION=0, OVERDECK_GATE_ADMITTED=1, PWDEBUG, --ui, --debug or test-server, when the setup runs, then it returns without calling acquire",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "admission-setup.ac3",
+            "title": "Given an admission timeout of any kind (memory, cpu, queue, slots), when the setup runs, then it throws a `refusing to start playwright` error; any other queue failure prints a `proceeding without admission` warning and the run starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "admission-setup.ac4",
+            "title": "The teardown records the sampled peak under the footprint key before it releases the slot, and the slot release survives a failed peak recording",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "admission-setup.ac5",
+            "title": "busyWorkers returns 1 for one named spec file, 2 for two, and the full worker count when any filter is not an existing spec file, no filter is given, --repeat-each is passed, or fullyParallel is set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hold-limit",
+        "title": "Stop a local Playwright run after 10 minutes in a slot, by force one minute later",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T04:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7024",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/playwright-hold-limit.ts",
+            "tests/unit/playwright-hold-limit.test.ts",
+            "tests/playwright-gate-admission.ts",
+            "tests/unit/playwright-gate-admission.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/playwright-hold-limit.test.ts tests/unit/playwright-gate-admission.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "playwright-hold-limit.test.ts and playwright-gate-admission.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create tests/playwright-hold-limit.ts and its six fake-timer tests from PRD WI-2, wire startHoldLimit into the setup's teardown, and add the no-peak test. Inject interrupt, kill, exit and snapshot in every test; never signal a real process from Vitest."
+        },
+        "items": [
+          {
+            "id": "hold-limit.ac1",
+            "title": "Given an admitted run, when fake time reaches 10 minutes, then it prints HOLD_LIMIT_MESSAGE once and calls interrupt once, and does neither one millisecond earlier",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-limit.ac2",
+            "title": "Given Playwright never finishes after the interrupt, when one more minute passes, then the run's descendant processes are killed, the slot is released and the runner exits 130, in that order, even when the process list cannot be read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-limit.ac3",
+            "title": "Given a run stops within the grace period, when its teardown runs, then it kills leftover processes, releases the slot, records no peak and does not force an exit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-limit.ac4",
+            "title": "Given a run that ended before the limit, when fake time passes both timers, then interrupt, kill and exit are never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-limit.ac5",
+            "title": "leftoverPids returns a process whose parent has exited, and never the runner, an unrelated process or a reused pid with another command line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "config-wiring",
+        "title": "Load the setup and cap local workers in playwright.config.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T04:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7024",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/playwright.config.ts",
+            "tests/unit/scripts/playwright-config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/playwright-config.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "playwright-config.test.ts passes, including the spawned run",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply the before/after change in PRD WI-3 to playwright.config.ts and create tests/unit/scripts/playwright-config.test.ts with its four tests. Then do the WI-3 implementation checkpoint once on the host and put its output in the PR description."
+        },
+        "items": [
+          {
+            "id": "config-wiring.ac1",
+            "title": "Given CI is unset, the imported config returns workers 4 on a 24-CPU host, 2 on a 4-CPU host and 1 on a 1-CPU host",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-wiring.ac2",
+            "title": "Given CI is set, the imported config returns undefined for both workers and globalSetup",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-wiring.ac3",
+            "title": "Given a temporary OVERDECK_HOME whose two slots are held, when the test spawns the real Playwright CLI with the frontend config and one named spec, then the child prints `[gate-admission] playwright:workers-1 waiting for a free admission slot`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-wiring.ac4",
+            "title": "The PR description contains the output of one real local spec run and the stored `playwright:workers-1` footprint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-wiring.ac5",
+            "title": "Given an isolated-dashboard spec is running, when the runner receives SIGINT, then the run exits 130 and leaves no dist/dashboard/server.js process of its own; the PR description records the check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the Playwright queue, worker cap and hold limit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T04:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7024",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "docs/TESTING.md",
+            "configuration/memory-governor.mdx",
+            "CLAUDE.md",
+            "src/lib/cloister/quality-gate-admission.ts",
+            "changelog.d/pan-7024.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Make the six edits listed in PRD WI-4, using the values and reasoning from its Decisions section. In quality-gate-admission.ts change only the first sentence of the header comment. Keep the docs/TESTING.md edit small because PR #7033 also changes that file."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/PIPELINE-GATES.md contains a `Playwright hold limit (PAN-7024)` bullet that states the 10-minute rule, the forced stop one minute later, and why both are below the 25-minute reclaim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/PIPELINE-GATES.md contains the `playwright:workers-<n>` key, how n is computed, the skipped interactive modes, and that Playwright refuses to start on every admission timeout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/TESTING.md contains the local-run rules: run from src/dashboard/frontend, 4-worker cap, --workers override, and splitting long --repeat-each runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "The admission paragraph and the quality_gate_slots row of configuration/memory-governor.mdx, and the CLAUDE.md admission invariant: each contains local Playwright runs in its list of queued work",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac5",
+            "title": "changelog.d/pan-7024.md contains a `#### Fixed` entry that npm run lint:docs accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "admission-setup",
+        "to": "hold-limit",
+        "type": "blocks"
+      },
+      {
+        "from": "admission-setup",
+        "to": "config-wiring",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Only 12 files: two small new modules, one config file, three test files and six short documentation edits. The subsystem count comes from documentation living in several directories; splitting it out would ship the behavior undocumented.",
+      "canonicalFilename": "2026-12-22-PAN-7024-local-playwright-runs-skip-the-gate-queue-and-starve-every-other-agent-s-tests.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
