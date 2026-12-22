@@ -8,8 +8,8 @@
  * is only a candidate until `git rev-list --ancestry-path` confirms it sits
  * between the running build and the tip.
  */
-import { githubRepoFromRemoteUrl } from '../projects/infer-tracker.js';
 import { dashboardFetch } from '../dashboard-client/agent-credential.js';
+import { parseRepoUrl } from '../projects/repo-url.js';
 import { isAncestorCommit, runGitAsync, type BuildFromOriginDeps } from './build-from-origin.js';
 import { readRunningBuildCommit } from './running-boot-gates.js';
 
@@ -60,7 +60,12 @@ function resolveDeps(deps: GreenTargetDeps | undefined): ResolvedDeps {
 /** The repository's main CI state, read fresh: never cached between calls. */
 async function readMainGreenCommits(repoRoot: string, deps: ResolvedDeps): Promise<string[]> {
   const originUrl = (await deps.runGit(['remote', 'get-url', 'origin'], repoRoot)).stdout.trim();
-  const repo = githubRepoFromRemoteUrl(originUrl);
+  // `git remote get-url` always answers a transport URL, never the bare
+  // `owner/repo` shorthand parseRepoUrl also accepts, so its provider/slug
+  // reading is exactly githubRepoFromRemoteUrl's (infer-tracker.ts) without
+  // that module's own eager `execFile`-based setup.
+  const parsed = parseRepoUrl(originUrl);
+  const repo = parsed?.provider === 'github' ? parsed.slug : null;
   if (!repo) throw new Error('this checkout has no GitHub origin, so --green cannot read its CI');
 
   let response: Response;
