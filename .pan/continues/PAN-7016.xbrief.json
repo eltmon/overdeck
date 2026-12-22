@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7016",
   "created": "2026-12-22T00:17:13.469Z",
-  "updated": "2026-12-22T01:07:30.985Z",
+  "updated": "2026-12-22T01:07:37.562Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "sting-5208.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T01:07:30.983Z"
+    },
+    "recovery-5803": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7016",
+      "claimedAt": "2026-12-22T01:07:37.562Z"
     }
   }
 }
