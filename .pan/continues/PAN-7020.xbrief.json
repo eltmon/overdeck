@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7020",
   "created": "2026-12-22T01:57:16.915Z",
-  "updated": "2026-12-22T03:37:50.350Z",
+  "updated": "2026-12-22T03:38:01.283Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "reveal-entry.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T03:37:50.350Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7020",
+      "claimedAt": "2026-12-22T03:38:01.283Z"
     }
   }
 }
