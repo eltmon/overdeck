@@ -2,7 +2,7 @@ import { readFile } from 'fs/promises';
 import yaml from 'js-yaml';
 import { getGlobalConfigPath } from '../config-yaml.js';
 import { isBackgroundFeatureEnabled } from '../background-ai/features.js';
-import type { ExtractionProviderTarget, MemoryProviderSettings } from './providers/types.js';
+import type { ExtractionProviderTarget, MemoryProviderSettings } from './providers/settings-types.js';
 import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 
 const CACHE_TTL_MS = 5_000;

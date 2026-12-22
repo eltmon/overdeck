@@ -25,7 +25,7 @@ export type CavemanVariant = 'enabled' | 'disabled' | 'off';
 const CAVEMAN_VARIANT_FILE = '.caveman-variant';
 const MEMORY_HOOK_SCRIPT = 'overdeck-memory-hook.js';
 
-export type HookEntry = { matcher?: string; hooks: Array<{ type: string; command: string; timeout?: number }> };
+type HookEntry = { matcher?: string; hooks: Array<{ type: string; command: string; timeout?: number }> };
 
 /**
  * Determine whether caveman is active for a given workspace and return the variant.

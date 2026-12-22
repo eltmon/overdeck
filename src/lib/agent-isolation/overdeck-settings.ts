@@ -6,11 +6,12 @@
  * copying them into the `--settings` file would run its hooks after all. The user-level hooks those
  * files also carry load from `~/.claude/settings.json`.
  */
-import { overdeckWorkspaceHooks, type HookEntry } from '../caveman/workspace.js';
+import { overdeckWorkspaceHooks } from '../caveman/workspace.js';
 import { OVERDECK_INFRA_DENY_PATTERNS } from '../claude-settings-overlay.js';
 
 export interface OverdeckClaudeSettings {
-  hooks: Record<string, HookEntry[]>;
+  /** Claude Code hook entries by event name. */
+  hooks: Record<string, unknown[]>;
   deny: readonly string[];
 }
 
