@@ -868,6 +868,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   the `/mcp` URL the client used. Any OAuth issuer for `/mcp` must be derived from the request's host
   (checked against `getTrustedOrigins()`), never a fixed `127.0.0.1`. A stock SDK client also requests
   every `scopes_supported` value at once (`auth.js:229`) and may send no `state` (`auth.js:732`).
+- **The MCP OAuth routes answer any direct caller, LAN included** (PAN-6283 planning) — `/oauth/mcp/*`
+  is outside `/api/` (`isGatedPath`), and the dashboard binds `0.0.0.0`, so a LAN host can register and
+  authorize without a trusted origin. `publicClientIp` answers `unknown` for every non-Funnel, non-relay
+  request, so locality must come from `isTrustedLocalCaller`, never from `ingress === null`.
 - **2026-07-28 MCP clients probe `/mcp` first and expect a 400 from us** (PAN-6291 planning) — claude.ai
   sends `server/discover` with `MCP-Protocol-Version: 2026-07-28`; SDK 1.x (1.30.1 to 1.32.2) supports
   only up to `2025-11-25`, so the transport answers 400 (-32000) and the client falls back to
