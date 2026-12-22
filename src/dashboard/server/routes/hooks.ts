@@ -117,6 +117,8 @@ export interface HandleMemorySessionStartBodyOptions {
   composeSessionStartBriefing?: typeof composeSessionStartBriefing;
   recordSessionBriefingSize?: typeof recordSessionBriefingSize;
   now?: Date;
+  /** PAN-6287: an agent token's own memory identity and trusted transcript path. */
+  subject?: MemoryHookSubject;
 }
 
 export type HandleMemoryTurnBodyResult =
@@ -220,17 +222,21 @@ export async function handleMemorySessionStartBody(
   await recordBriefingStart(options.now ? { sessionId, now: options.now } : { sessionId }).catch(() => {});
   if (!await (options.areObservationsEnabled ?? areMemoryObservationsEnabled)()) return { status: 'disabled' };
 
-  const trustedTranscriptPath = options.resolveTranscriptPath
-    ? await options.resolveTranscriptPath(body, sessionId)
-    : await resolveTrustedTranscriptPath(body, sessionId, options.resolveAgentIdBySessionId);
+  const trustedTranscriptPath = options.subject
+    ? options.subject.transcriptPath
+    : options.resolveTranscriptPath
+      ? await options.resolveTranscriptPath(body, sessionId)
+      : await resolveTrustedTranscriptPath(body, sessionId, options.resolveAgentIdBySessionId);
   if (!trustedTranscriptPath || resolve(transcriptPath) !== trustedTranscriptPath) {
     return { status: 'error', statusCode: 422, error: 'transcript path could not be verified' };
   }
 
-  const identity = parseMemoryIdentity(payload.identity, sessionId)
-    ?? (options.resolveIdentity
-      ? await options.resolveIdentity(body, sessionId)
-      : await resolveMemoryIdentity(body, sessionId, options.resolveAgentIdBySessionId));
+  const identity = options.subject
+    ? options.subject.identity
+    : parseMemoryIdentity(payload.identity, sessionId)
+      ?? (options.resolveIdentity
+        ? await options.resolveIdentity(body, sessionId)
+        : await resolveMemoryIdentity(body, sessionId, options.resolveAgentIdBySessionId));
   if (!identity) {
     return { status: 'error', statusCode: 422, error: 'memory identity could not be resolved' };
   }
@@ -264,7 +270,7 @@ export async function handleMemorySessionStartBody(
     throw error;
   }
   (options.registerTranscript ?? registerTranscriptForPolling)({
-    agentId: stringField(body.agentId) ?? stringField(body.agent_id) ?? identity.runId,
+    agentId: (options.subject ? null : stringField(body.agentId) ?? stringField(body.agent_id)) ?? identity.runId,
     sessionId,
     transcriptPath: trustedTranscriptPath,
     identity,
@@ -491,7 +497,7 @@ const postMemorySessionStartRoute = HttpRouter.add(
     const resolveAgentIdBySessionId = async (sessionId: string) => Effect.runPromise(readModel.getAgentIdBySessionId(sessionId));
     const auth = yield* Effect.promise(() => authorizeHookSession(request, body, resolveAgentIdBySessionId, true)); // PAN-5754 D-16
     if (!auth.ok) return auth.response;
-    const result = yield* Effect.promise(() => handleMemorySessionStartBody(body, { resolveAgentIdBySessionId }));
+    const result = yield* Effect.promise(() => handleMemorySessionStartBody(body, { resolveAgentIdBySessionId, subject: memoryHookSubject(request, body) }));
     if (result.status === 'subagent' || result.status === 'disabled') {
       return HttpServerResponse.text('', { status: 204 });
     }
