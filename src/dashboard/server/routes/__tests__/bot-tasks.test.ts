@@ -272,6 +272,31 @@ describe('POST /api/bot-tasks (PAN-6363 FR-1)', () => {
     expect(bodyOf(await svc.send(conversationToken, { bot: 'ChatGPT', text: 'hi', expiresInHours: 169 }))).toMatchObject({ code: 'bad-expiry' });
     expect(bodyOf(await svc.send(conversationToken, { bot: 'ChatGPT', text: 'hi', files: [3] }))).toMatchObject({ code: 'bad-body' });
   });
+
+  it('answers 201 when another process writes during the insert (PAN-7044)', async () => {
+    const svc = await service();
+    const { getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
+    const { getOverdeckDatabasePath } = await import('../../../../lib/overdeck/paths.js');
+    const { openDatabase } = await import('../../../../lib/database/driver.js');
+    const db = getOverdeckDatabase();
+    const other = openDatabase(getOverdeckDatabasePath());
+    other.pragma('busy_timeout = 0');
+    let refused = 0;
+    const prepare = db.prepare.bind(db);
+    const spy = vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+      if (sql.includes('INSERT INTO bot_tasks')) {
+        try { other.exec("INSERT INTO bot_task_files (task_id, idx, name, bytes) VALUES ('bt_other', 0, 'x', 1)"); } catch { refused += 1; }
+      }
+      return prepare(sql);
+    });
+    try {
+      expect((await svc.send(conversationToken, { bot: 'ChatGPT', text: 'hi' })).status).toBe(201);
+      expect(refused).toBe(1);
+    } finally {
+      spy.mockRestore();
+      other.close();
+    }
+  });
 });
 
 describe('GET /api/bot-tasks and /api/bot-tasks/:id (PAN-6363 FR-7, FR-8)', () => {

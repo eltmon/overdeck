@@ -236,6 +236,20 @@ describe('cost_agent_rollup install (PAN-6484)', () => {
     }
   });
 
+  it('readCostAgentRollupSnapshot reads while another connection holds the writer (PAN-7044)', () => {
+    const db = getOverdeckDatabase();
+    insertRaw(db, 'agent-1', 0.25);
+    db.pragma('busy_timeout = 0');
+    const other = openDatabase(getOverdeckDatabasePath());
+    try {
+      other.exec('BEGIN IMMEDIATE');
+      expect(readCostAgentRollupSnapshot(db).folds.get('agent-1')?.calls).toBe(1);
+      other.exec('ROLLBACK');
+    } finally {
+      other.close();
+    }
+  });
+
   it('preserves the compensation term across a backfill boundary (PAN-6484 CodeRabbit)', () => {
     const db = getOverdeckDatabase();
     for (const name of ['cost_agent_rollup_ai_v1', 'cost_agent_rollup_au_v1', 'cost_agent_rollup_ad_v1']) {

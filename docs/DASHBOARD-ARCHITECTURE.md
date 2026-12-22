@@ -534,6 +534,12 @@ door that does not exist; a real record read door would be a separate change.
   no timer), which also prunes `git_operations` older than 30 days. `embeddings.db`
   connections apply the same helper with a 16,000 KiB page cache and `mmap_size = 0`, so
   the multi-gigabyte file never inflates RSS (PAN-6437).
+- Transaction lock mode (PAN-7044): `SqliteDatabase.transaction()` runs `BEGIN IMMEDIATE`
+  unless the caller passes `'deferred'`. It takes the write lock before the first read, so
+  a competing writer is waited for (5 s `busy_timeout`) instead of failing the later write
+  with `database is locked`. Pass `'deferred'` only for a transaction that never writes.
+  When a poll or a GET route reaches a transaction that usually writes nothing, check with
+  a plain read first, as `expireDue` in `src/lib/overdeck/bot-task-records.ts` does.
 - Idle reap (PAN-6437): each lane counts the jobs posted to its current worker that the
   worker has not answered yet, aborted jobs included. When the count is 0 with no serial
   waiters for `IDLE_WORKER_TTL_MS` (300,000 ms), the main thread retires the worker and
