@@ -172,7 +172,9 @@ test.describe('PAN-6650 top-bar TTS control', () => {
     await page.getByTestId('topbar-tts-mute').click();
     await expect(page.getByTestId('topbar-tts-mute')).toHaveAttribute('aria-pressed', 'true');
     await expectState(page, 'muted');
-    expect(mock.puts).toEqual([{ muted: true }]);
+    // PAN-7016: mute is optimistic (the cache updates in onMutate before the PUT lands), so a
+    // one-shot read can run before the route has recorded it.
+    await expect.poll(() => mock.puts).toEqual([{ muted: true }]);
 
     await page.getByTestId('topbar-tts-menu').click();
     const slider = page.getByTestId('topbar-tts-volume');
