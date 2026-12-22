@@ -426,8 +426,12 @@ describe('App REST shared helpers', () => {
           merged_at: '2026-07-03T12:00:00Z',
           merge_commit_sha: 'abc123',
           updated_at: '2026-07-03T12:00:05Z',
-          head: { sha: 'def456' },
+          head: { sha: 'def456', repo: { id: 1 } },
+          base: { repo: { id: 1 } },
         },
+        // A fork under the same owner matches `head=owner:branch` too (PAN-6285).
+        { number: 124, state: 'open', head: { sha: 'aaa', repo: { id: 2 } }, base: { repo: { id: 1 } } },
+        { number: 125, state: 'open', head: { sha: 'bbb', repo: null }, base: { repo: { id: 1 } } },
       ]), { status: 200 }));
 
     const result = await listPullRequestsForHead('eltmon', 'overdeck', 'feature/pan-2265', 'all');
@@ -504,7 +508,7 @@ describe('App REST shared helpers', () => {
     fetchMock
       .mockResolvedValueOnce(tokenResponse())
       .mockResolvedValueOnce(new Response(JSON.stringify([
-        { number: 4, state: 'open', merged: false, merged_at: null, merge_commit_sha: null },
+        { number: 4, state: 'open', merged: false, merged_at: null, merge_commit_sha: null, head: { repo: { id: 1 } }, base: { repo: { id: 1 } } },
       ]), { status: 200 }))
       .mockResolvedValueOnce(tokenResponse())
       .mockResolvedValueOnce(new Response(JSON.stringify({ state: 'open' }), { status: 200 }))

@@ -95,7 +95,7 @@ function harness(opts: {
   const gh: GhRunner = async (args) => {
     const branch = args[args.indexOf('--head') + 1] as string;
     const state = opts.prStates?.[branch];
-    return { stdout: JSON.stringify(state ? [{ number: 1, url: 'https://github.com/o/r/pull/1', state }] : []) };
+    return { stdout: JSON.stringify(state ? [{ number: 1, url: 'https://github.com/o/r/pull/1', state, isCrossRepository: false }] : []) };
   };
   const resolveIntent = vi.fn(async (input: WorkspaceCreateInput): Promise<ResolvedWorkspaceIntent> => {
     const name = input.name as string;
