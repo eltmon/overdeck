@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7044",
   "created": "2026-12-22T07:26:47.876Z",
-  "updated": "2026-12-22T07:27:20.933Z",
+  "updated": "2026-12-22T07:27:40.888Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "expire-due-lock-free.ac3": {
       "status": "completed",
       "doneAt": "2026-12-22T07:27:20.933Z"
+    },
+    "immediate-default": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7044",
+      "claimedAt": "2026-12-22T07:27:40.888Z"
     }
   }
 }
