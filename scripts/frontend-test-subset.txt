@@ -526,6 +526,7 @@ src/components/chat/__tests__/ConversationPanel.test.tsx
 src/components/chat/__tests__/ConversationPermissionCard.test.tsx
 src/components/chat/__tests__/ConversationReferenceLink.test.tsx
 src/components/chat/__tests__/ConversationScheduleDialog.test.tsx
+src/components/chat/__tests__/ConversationTerminalView.test.tsx
 src/components/chat/__tests__/EditFromHereDialog.test.tsx
 src/components/chat/__tests__/EffortPicker.test.tsx
 src/components/chat/__tests__/HandoffNotice.test.tsx
