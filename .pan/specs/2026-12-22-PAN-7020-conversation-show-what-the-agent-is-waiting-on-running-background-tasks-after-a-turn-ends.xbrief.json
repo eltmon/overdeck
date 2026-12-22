@@ -1,0 +1,605 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T01:45:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7020: Conversation: show what the agent is waiting on (running background tasks) after a turn ends",
+    "updated": "2026-12-22T01:53:49.120Z"
+  },
+  "plan": {
+    "id": "pan-7020",
+    "title": "Conversation: show what the agent is waiting on (running background tasks) after a turn ends",
+    "status": "proposed",
+    "uid": "e7f64f19-0fa1-4fa7-a6e1-5ffcfe6d280f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-22T01:45:06Z",
+    "updated": "2026-12-22T01:53:49.120Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7020",
+        "label": "PAN-7020",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-7020.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversation",
+      "background-tasks",
+      "conversation-list",
+      "frontend"
+    ],
+    "metadata": {
+      "sizeJustification": "One user-visible feature: the waiting strip and the list marker share one running-task rule (backgroundTaskWireStatus) and one wire field (launchedAt), and the issue's acceptance requires both. The subsystem count is inflated by single-file docs, changelog and test-subset paths every plan carries; 9 of the 26 files are tests and 3 are docs.",
+      "canonicalFilename": "2026-12-22-PAN-7020-conversation-show-what-the-agent-is-waiting-on-running-background-tasks-after-a-turn-ends.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "After a Claude Code turn ends with a background Bash command still running (Flywheel tick timer, pan pr wait, pan ci wait, a build), the conversation shows only the last message and the list row says Idle. Nothing says the agent is waiting, on what, or for how long. PAN-6386 already streams background tasks to the conversation, but they render only inside the Bash work-log entry, and the list never sees them.",
+      "Proposal": "Add launchedAt to the BackgroundTaskOutput wire and extract the running rule into backgroundTaskWireStatus. Render a waiting strip above the composer (session alive, turn ended, tasks running): '<description> · running <duration>' with a 1 s ticker, max 3 rows, clicking a row reveals its work-log entry through a WorkEntryRevealContext scoped to the ConversationView. For the list, a server counter (countRunningBackgroundTasks, LRU of incremental scanners, lstat-only) adds runningBackgroundTaskCount to enriched rows, and resolveConversationStatus gains a 'background' variant (kind live, hourglass glyph, ACTIVITY word Waiting). Docs and changelog updated. Full detail and exact code in .pan/drafts/PAN-7020.md.",
+      "NonGoals": "- No paging of older history to find a task whose Bash entry is outside the loaded window; that strip row shows 'Background command' and is not clickable\n- No strip or list count for agent-backed panels, subagent transcripts, background subagents, non-Claude harnesses (Codex, pi, OpenCode, ACP) or linked/remote rows\n- No new field in the MCP list_conversations projection (src/lib/mcp/tools-read.ts)\n- No change to project-group working counts or Needs-you counts\n- No new HTTP route and no new frontend polling\n- No feature flag, env var or setting gating the feature\n- No raise of any scripts/file-size-allowlist.txt cap\n- No new useMemo, useCallback or memo calls\n- No change to the 30-minute quiet rule: a task with no output change for 30 minutes leaves the strip and the list count even if still running\n- No change to laneActivityOf in packages/contracts/src/conversation-rows.ts (lanes keep reading idle)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The duration counts from the joined Bash entry's createdAt when loaded, else a new optional launchedAt (ISO 8601) on BackgroundTaskOutput set from the scanner's launchedAt; with neither, no duration is shown.",
+        "rationale": "The entry time is the true start (a command moved after its 120 s timeout has a late launch record); launchedAt covers entries outside the loaded window; the field is optional because Effect RPC decodes stream chunks against the schema and older owners and existing spec fixtures omit it."
+      },
+      {
+        "summary": "The description comes from the joined Bash work-log entry (detail, else first line of command); with no loaded entry the row reads 'Background command' and is not clickable.",
+        "rationale": "Launch records carry no description (verified on a live transcript), and loadOlderUntil searches message ids only, so paging for a work entry would be new machinery the issue does not ask for."
+      },
+      {
+        "summary": "The strip shows only wire status 'running', gated on sessionAlive and !isWorking, capped at 3 rows newest-first with '+N more'.",
+        "rationale": "Cached tasks can stay 'running' after the session ends; 'unknown' is not a known wait; a cap keeps the strip small above the composer."
+      },
+      {
+        "summary": "The list marker is a new 'background' status variant (kind live, Hourglass glyph in --state-live, ACTIVITY word 'Waiting') rather than a chip.",
+        "rationale": "The flat row's meta tail is about 34 px wide, and a chip would leave the glyph saying Idle; the resolver is the one place row status is decided (PAN-6564)."
+      },
+      {
+        "summary": "The list count is computed server-side by a new countRunningBackgroundTasks using the same backgroundTaskWireStatus rule as the panel, not by extending scanPendingInputs.",
+        "rationale": "scanPendingInputs reads a 512 KB window with a size/mtime cache and has no 30-minute idle rule, so the list and panel would disagree."
+      },
+      {
+        "summary": "Reveal uses a React context owned by ConversationView with a consume-on-open nonce, not a global store.",
+        "rationale": "Scopes the request to one conversation panel (forks share toolUseIds) and prevents re-opening on virtualizer remounts."
+      },
+      {
+        "summary": "The feature ships on with no flag.",
+        "rationale": "Operator rule: never gate a requested feature behind a flag or setting."
+      }
+    ],
+    "items": [
+      {
+        "id": "wire-launched-at",
+        "title": "Add launchedAt to BackgroundTaskOutput and extract backgroundTaskWireStatus",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T01:45:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7020",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "list-count-server",
+            "waiting-strip",
+            "playwright-uat"
+          ],
+          "files_scope": [
+            "packages/contracts/src/rpc.ts",
+            "src/dashboard/frontend/src/components/chat/chat-types.ts",
+            "src/dashboard/server/services/conversation/background-tasks.ts",
+            "tests/unit/dashboard/server/services/conversation/background-tasks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/conversation/background-tasks.test.ts",
+            "npm run build:contracts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "background-tasks.test.ts passes including the new launchedAt and backgroundTaskWireStatus cases",
+            "typecheck completes with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In packages/contracts/src/rpc.ts BackgroundTaskOutput add optional `launchedAt: Schema.optional(Schema.String)` after `status` (optional because the Effect RPC client decodes stream chunks against the schema: older owners and the existing pan-6386 spec fixtures omit it); mirror `launchedAt?: string` in chat-types.ts. The server always sets it. In background-tasks.ts export `backgroundTaskWireStatus(task, outputMtimeMs, nowMs)` holding the exact rule now inline in buildBackgroundTaskOutput (unknown-status -> 'unknown'; running -> 'unknown' when now - max(launchedAt, mtime>=0 ? mtime : launchedAt) > BACKGROUND_TASK_IDLE_MS, else 'running'; final statuses pass through), call it from buildBackgroundTaskOutput, and add `launchedAt: new Date(task.launchedAt).toISOString()` after status in the output. Update test expectations that compare whole emitted tasks."
+        },
+        "items": [
+          {
+            "id": "wire-launched-at.ac1",
+            "title": "Given a transcript with a background launch record, when the poller emits the task, then the emitted task's launchedAt equals the launch record's timestamp as an ISO string (asserted in background-tasks.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-launched-at.ac2",
+            "title": "backgroundTaskWireStatus returns 'running' for a running task quiet 29 minutes, 'unknown' at 31 minutes, 'running' when the output mtime is recent though the launch is old, and passes 'completed'/'failed'/'killed' through",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-launched-at.ac3",
+            "title": "buildBackgroundTaskOutput contains no inline idle-rule code; grep for BACKGROUND_TASK_IDLE_MS in background-tasks.ts returns only its declaration and the backgroundTaskWireStatus body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-count-server",
+        "title": "Count running background tasks per live Claude Code row in the conversation list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T01:45:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/background-task-count.ts",
+            "tests/unit/dashboard/server/services/conversation/background-task-count.test.ts",
+            "src/lib/overdeck/conversation-list.ts",
+            "src/lib/overdeck/__tests__/conversation-list-costs.test.ts",
+            "src/lib/overdeck/__tests__/conversation-list-background-tasks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/conversation/background-task-count.test.ts src/lib/overdeck/__tests__/conversation-list-costs.test.ts src/lib/overdeck/__tests__/conversation-list-background-tasks.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "background-task-count.test.ts, conversation-list-costs.test.ts and conversation-list-background-tasks.test.ts pass",
+            "lint:changed reports no errors (including lint:circular and file-size)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/dashboard/server/services/conversation/background-task-count.ts with countRunningBackgroundTasks(sessionFile, opts?) exactly as the PRD's code block: 64-entry LRU of createBackgroundTaskScanner instances, calls serialized per transcript through a promise chain, lstat (never open) of each running task's validated output path for its mtime (-1 on error), counted with backgroundTaskWireStatus === 'running'; export _resetBackgroundTaskCountsForTests and _backgroundTaskCountCacheSizeForTests. In src/lib/overdeck/conversation-list.ts enrichConversationList compute runningBackgroundTaskCount only for sessionAlive rows with an existing transcript whose getHarnessBehavior(row.harness).transcriptKind is 'claude-jsonl' (error -> 0, else 0) and add it to the returned row after firstMessageUnsent; in withCurrentRows add runningBackgroundTaskCount: 0 to the ended override. Add runningBackgroundTaskCount: 0 to the exact-shape expectation in conversation-list-costs.test.ts. New conversation-list-background-tasks.test.ts copies the mocks of conversation-list-usage-limit-working.test.ts and mocks background-task-count.js. Tests pass `now` instead of waiting."
+        },
+        "items": [
+          {
+            "id": "list-count-server.ac1",
+            "title": "Given a temp transcript with one unnotified background launch, countRunningBackgroundTasks resolves 1; after its task-notification is appended the next call resolves 0; a launch quiet for 31 minutes (via opts.now) resolves 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-count-server.ac2",
+            "title": "Two concurrent calls on one transcript resolve the same count, a missing transcript resolves 0, and after 65 distinct transcripts _backgroundTaskCountCacheSizeForTests() returns 64",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-count-server.ac3",
+            "title": "In conversation-list-background-tasks.test.ts a live claude-code row returns runningBackgroundTaskCount equal to the mocked count (2), a live codex row returns 0 without calling the counter, and a rejected counter yields 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-count-server.ac4",
+            "title": "conversation-list-costs.test.ts passes with runningBackgroundTaskCount: 0 in its exact-shape expectation, and withCurrentRows returns runningBackgroundTaskCount: 0 for a row that ended since the enrichment snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-status-marker",
+        "title": "Show the hourglass Waiting status on a live list row with running background tasks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T01:45:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationStatus.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationStatusSlot.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/conversationStatus.test.ts src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "wc -l src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversationStatus.test.ts and ConversationRow.test.tsx pass",
+            "wc -l prints 1000 or fewer for ConversationList.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add exactly one line `runningBackgroundTaskCount?: number; // PAN-7020: running background Bash tasks (live Claude Code rows)` after `currentTool` in interface Conversation (ConversationList.tsx is 998 lines with no allowlist row; ceiling 1000). In conversationStatus.ts add variant 'background' and input field runningBackgroundTaskCount; directly after the isWorking branch return { kind: 'live', variant: 'background', label: 'Waiting on N background task(s)', pulse: false, activityWord: 'Waiting' } when sessionAlive and count > 0. In ConversationStatusSlot.tsx add case 'background' rendering lucide Hourglass with styles.conversationWorkingPulse and aria-label `${status.label}: ${conv.name}`. ConversationRow.tsx needs no change (it spreads ...conv into the resolver). Add resolver and row tests."
+        },
+        "items": [
+          {
+            "id": "list-status-marker.ac1",
+            "title": "resolveConversationStatus returns kind 'live', variant 'background', label 'Waiting on 2 background tasks' and activityWord 'Waiting' for a live non-working row with count 2, and label 'Waiting on 1 background task' for count 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-status-marker.ac2",
+            "title": "isWorking and pending input both take priority over the count, and a row with sessionAlive false resolves 'ended' whatever the count (conversationStatus.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-status-marker.ac3",
+            "title": "ConversationRow.test.tsx: a live flat row with runningBackgroundTaskCount 1 renders an element labelled 'Waiting on 1 background task: test-conversation', its status slot has data-status-kind 'live' and its meta line shows 'Waiting'; with count 0 it renders 'Idle: test-conversation'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-status-marker.ac4",
+            "title": "wc -l on ConversationList.tsx prints 1000 or fewer and scripts/file-size-allowlist.txt is unchanged in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "waiting-strip",
+        "title": "Render the background-task waiting strip above the composer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T01:45:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/BackgroundTaskWaitingStrip.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/BackgroundTaskWaitingStrip.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messagesTimeline/__tests__/BackgroundTaskWaitingStrip.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BackgroundTaskWaitingStrip.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. New BackgroundTaskWaitingStrip.tsx exporting formatRunningDuration(ms) ('12s', '4m 12s', '1h 05m'; negatives -> '0s'), waitingStripRows(tasks, workLog) (running only; startMs = the joined entry's createdAt when loaded, else Date.parse(task.launchedAt ?? '') which may be NaN; newest startMs first, NaN last; joined to the work-log entry by id, description = entry.detail || first line of entry.command || 'Background command'), and BackgroundTaskWaitingStrip({ tasks, workLog, sessionAlive, turnActive, onReveal }) which renders null unless sessionAlive && !turnActive and rows exist; layout outer 'shrink-0 px-[16px] pt-[4px]' and inner 'mx-auto max-w-[760px]'; each row = styles.workingDots three muted dots + description (truncate, title) + muted ' · running <duration>' (no duration when startMs is not finite); at most 3 rows then '+N more'; a row with an entry is a button calling onReveal(toolUseId), without one a div; one setInterval(1000) ticker only while rows exist. In ConversationPanel.tsx ConversationView's timeline branch, wrap in a fragment and render the strip after </ToolBodyLoaderContext.Provider> with tasks={data?.backgroundTasks ?? []}, workLog, sessionAlive={conversation.sessionAlive}, turnActive={isWorking}, onReveal={() => {}} (reveal-entry replaces it). Add the test file to scripts/frontend-test-subset.txt in sorted position. Tests use vi.useFakeTimers and vi.setSystemTime."
+        },
+        "items": [
+          {
+            "id": "waiting-strip.ac1",
+            "title": "Given system time 12:04:12, an entry created at 12:00:00 with detail 'Wait on PR 7019 e2e as tick timer' and a running task with launchedAt 12:02:00, the strip renders that text and '· running 4m 12s' (entry time wins), and after vi.advanceTimersByTime(1000) it renders '4m 13s'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-strip.ac2",
+            "title": "The strip renders nothing (queryByTestId('background-task-waiting-strip') is null) when the task is completed, when turnActive is true, and when sessionAlive is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-strip.ac3",
+            "title": "A running task with no loaded entry renders 'Background command · running 4m 12s' from launchedAt in a non-button row, and with no launchedAt renders 'Background command · running' with no duration; five running tasks render 3 rows and '+2 more'; clicking a row with an entry calls onReveal with its toolUseId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "waiting-strip.ac4",
+            "title": "formatRunningDuration returns '0s' for 0, -5 and NaN, '59s' for 59999, '4m 12s' for 252000 and '1h 05m' for 3900000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reveal-entry",
+        "title": "Reveal a strip row's Bash work-log entry in the timeline",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T01:45:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/backgroundTaskOutput.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/workLogRows.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/workLogRows.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/BackgroundTaskWaitingStrip.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messagesTimeline/__tests__/workLogRows.test.tsx src/components/chat/messagesTimeline/__tests__/BackgroundTaskWaitingStrip.test.tsx src/components/chat/__tests__/MessagesTimeline.test.tsx",
+            "wc -l src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workLogRows.test.tsx, BackgroundTaskWaitingStrip.test.tsx and MessagesTimeline.test.tsx pass",
+            "wc -l prints 1000 or fewer for MessagesTimeline.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In backgroundTaskOutput.tsx add WorkEntryRevealRequest, WorkEntryReveal, WorkEntryRevealContext (createContext<WorkEntryReveal | null>(null)) and useWorkEntryRevealState() (useState request + useRef monotonic nonce; reveal(id) sets { toolUseId, nonce }; consume(nonce) clears only a matching request). ConversationView: create the state, wrap the timeline-branch fragment in WorkEntryRevealContext.Provider, pass onReveal={workEntryReveal.reveal} to the strip. MessagesTimeline: once per nonce (handled ref), find the 'work' row whose groupedEntries contain the id, scrollToRow(index, row.id) and setFlash({ rowId: row.id, durationMs: TARGET_FLASH_MS }), and when no work row contains the id call consume(nonce) at once so a stale request never opens the entry later; keep the file at 1000 lines or fewer. WorkLogGroup: before its early return, an effect sets expanded=true when the requested entry is in this group and hidden (hideToolCalls collapsed tool-only group, or older than the newest MAX_VISIBLE_WORK_LOG_ENTRIES). SimpleWorkEntryRow: an effect opens showResult and calls consume(nonce) when the request names entry.id. No new useMemo/useCallback/memo."
+        },
+        "items": [
+          {
+            "id": "reveal-entry.ac1",
+            "title": "Given a WorkLogGroup with MAX_VISIBLE_WORK_LOG_ENTRIES + 2 entries and a reveal request for the oldest entry, the group expands, the oldest entry's body renders open, and consume is called once with the request's nonce",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reveal-entry.ac2",
+            "title": "Given hideToolCalls and a tool-only group, a reveal request for one of its entries replaces the 'tool calls were made' button with the entries and opens the requested entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reveal-entry.ac3",
+            "title": "A reveal request for an id not in the group renders the group still collapsed and does not call consume",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reveal-entry.ac4",
+            "title": "The diff adds no useMemo(, useCallback( or memo( call (grep of the added lines returns nothing) and wc -l on MessagesTimeline.tsx prints 1000 or fewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "playwright-uat",
+        "title": "Browser UAT and screenshots of the waiting strip and list marker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T01:45:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7020-background-waiting.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7020-background-waiting.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-7020-background-waiting.spec.ts passes",
+            "four PNGs (light/dark x 1440/390) are written under the test output directory and were opened and inspected"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. New spec modelled on src/dashboard/frontend/tests/pan-6386-background-output.spec.ts: isolated dashboard (startIsolatedDashboard, its own OVERDECK_HOME, never :3011), spec-local copy of FakeRpcServer, its own browser context. Both the snapshot and the /messages HTTP mock are streaming:false with a user message, a completed assistant message (now - 240 s) and BASH_ENTRY (detail 'Wait on PR 7019 e2e as tick timer', createdAt now - 252 s) — do not copy the 6386 spec's streaming:true /messages mock; /api/conversations row sessionAlive true, harness claude-code, runningBackgroundTaskCount 1. Push a running backgroundTasks chunk with launchedAt = now - 252 s. At 1440x900 assert strip text and /running 4m \\d+s/, the list row label /^Waiting on 1 background task/, click the strip row -> background-task-output visible. Screenshot the conversation pane at 1440x900 and 390x844 in light and dark (localStorage 'overdeck.ui.theme' then reload, as pan-4201-issue-tree.spec.ts does) to test.info().outputPath(); open and inspect each PNG. Push the task completed -> strip count 0. Implementation checkpoint (390 px, unverified in planning): if the Command Deck at 390 px does not render the conversation pane on /conv/<id>, still save both 390 PNGs, add a test.info().annotations entry 'strip-not-rendered-at-390' describing what rendered, and say so in the work report; do not build a /m surface."
+        },
+        "items": [
+          {
+            "id": "playwright-uat.ac1",
+            "title": "In an isolated browser, after a running backgroundTasks chunk with a turn-ended snapshot, the page renders the strip containing 'Wait on PR 7019 e2e as tick timer' and text matching /running 4m \\d+s/ above the composer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-uat.ac2",
+            "title": "The conversation list row renders an element whose accessible label matches /^Waiting on 1 background task/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-uat.ac3",
+            "title": "Clicking the strip row shows getByTestId('background-task-output'), and pushing the task as completed renders the strip with count 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-uat.ac4",
+            "title": "The spec saves four PNGs (light-1440, light-390, dark-1440, dark-390) and the work report states each was opened and shows the strip above the composer with no overflow at 390 px, or records the 'strip-not-rendered-at-390' annotation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the waiting strip, list marker and launchedAt field",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T01:45:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONVERSATION-BACKGROUND-TASKS.md",
+            "features/conversations.mdx",
+            "changelog.d/pan-7020.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. docs/CONVERSATION-BACKGROUND-TASKS.md: name backgroundTaskWireStatus as the one status rule shared with the list counter; list launchedAt among the wire fields; add sections 'Waiting strip' (gating, 3-row cap, description source and 'Background command' fallback, duration format, 1 s ticker, reveal via WorkEntryRevealContext, no paging of older history) and 'List count' (countRunningBackgroundTasks, 64-transcript LRU, serialized calls, lstat-only, runningBackgroundTaskCount on live Claude Code rows, ended rows 0, absent = 0, the 'background' status variant); add the two NonGoals. features/conversations.mdx: add the 'Blue hourglass' glyph-table row and a paragraph in 'Commands running in the background' describing the strip. changelog.d/pan-7020.md: the '#### New' bullet given in the PRD. Also state the known limit: a task with no output change for 30 minutes reads unknown and leaves the strip and the list count while it may still run."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/CONVERSATION-BACKGROUND-TASKS.md contains the headings 'Waiting strip' and 'List count' and names backgroundTaskWireStatus, launchedAt and runningBackgroundTaskCount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "features/conversations.mdx glyph table contains a 'Blue hourglass' row explaining Waiting, and its 'Commands running in the background' section describes the strip above the composer and the click-to-jump",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-7020.md exists with exactly one '#### New' heading and one bullet linking issue #7020, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wire-launched-at",
+        "to": "list-count-server",
+        "type": "blocks"
+      },
+      {
+        "from": "wire-launched-at",
+        "to": "waiting-strip",
+        "type": "blocks"
+      },
+      {
+        "from": "waiting-strip",
+        "to": "reveal-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "list-status-marker",
+        "to": "playwright-uat",
+        "type": "blocks"
+      },
+      {
+        "from": "reveal-entry",
+        "to": "playwright-uat",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
