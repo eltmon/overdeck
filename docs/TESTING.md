@@ -626,6 +626,20 @@ a spec. Run a single spec by hand with `npx playwright test tests/<file>.spec.ts
 (works for opted-out specs too). `node scripts/run-playwright-ci.mjs --dry-run`
 prints the current selection as JSON without starting Playwright.
 
+**Local runs join the gate queue (PAN-7024).** Run Playwright from
+`src/dashboard/frontend` — a run from the repo root does not load this
+project's config, so it does not join the queue. Outside CI,
+`playwright.config.ts` caps local runs at 4 workers (pass `--workers <n>` to
+override) and loads `tests/playwright-gate-admission.ts` as `globalSetup`, so
+a local run waits for a free slot exactly as a direct Vitest run or a `tsc`
+lane does, and is told to stop after holding its slot for 10 minutes. Split a
+long `--repeat-each` run into a few shorter commands instead of one big one:
+each command queues again, so the gate queue is never starved by a single
+run holding a slot for the whole thing. `--ui`, `--ui-host`, `--ui-port`,
+`--debug`, a `PWDEBUG` value other than `0` or `false`, and the editor
+extension's `test-server` are interactive: a person paces them, so none of
+the queue wait or the 10-minute stop applies to them.
+
 ### Smoke Tests (PAN-249)
 
 A Playwright smoke test suite is planned (PAN-249) covering:
