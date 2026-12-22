@@ -26,6 +26,43 @@ describe('cost module', () => {
       expect(pricing?.cacheWrite1hPer1k).toBe(0.008);
     });
 
+    it('should have correct pricing for claude-opus-5-6', () => {
+      const pricing = DEFAULT_PRICING.find(p => p.model === 'claude-opus-5-6');
+      expect(pricing).toBeDefined();
+      expect(pricing?.inputPer1k).toBe(0.004);
+      expect(pricing?.outputPer1k).toBe(0.020);
+      expect(pricing?.cacheReadPer1k).toBe(0.0002);
+      expect(pricing?.cacheWrite5mPer1k).toBe(0.005);
+      expect(pricing?.cacheWrite1hPer1k).toBe(0.008);
+    });
+
+    it('should have correct pricing for claude-sonnet-5-6', () => {
+      const pricing = DEFAULT_PRICING.find(p => p.model === 'claude-sonnet-5-6');
+      expect(pricing).toBeDefined();
+      expect(pricing?.inputPer1k).toBe(0.002);
+      expect(pricing?.outputPer1k).toBe(0.010);
+      expect(pricing?.cacheReadPer1k).toBe(0.0001);
+      expect(pricing?.cacheWrite5mPer1k).toBe(0.0025);
+      expect(pricing?.cacheWrite1hPer1k).toBe(0.004);
+    });
+
+    it('prices Opus 5.6 and Sonnet 5.6 identically to their 5.5 predecessors (PAN-7017)', () => {
+      const usage: TokenUsage = { inputTokens: 1_000_000, outputTokens: 1_000_000 };
+
+      const opus56Cost = calculateCost(usage, getPricing('anthropic', 'claude-opus-5-6')!);
+      const opus55Cost = calculateCost(usage, getPricing('anthropic', 'claude-opus-5-5')!);
+      expect(opus56Cost).toBe(opus55Cost);
+      expect(opus56Cost).toBeCloseTo(24);
+
+      const sonnet56Cost = calculateCost(usage, getPricing('anthropic', 'claude-sonnet-5-6')!);
+      const sonnet55Cost = calculateCost(usage, getPricing('anthropic', 'claude-sonnet-5-5')!);
+      expect(sonnet56Cost).toBe(sonnet55Cost);
+      expect(sonnet56Cost).toBeCloseTo(12);
+
+      expect(getPricing('anthropic', 'claude-opus-5-6-20261221')?.model).toBe('claude-opus-5-6');
+      expect(getPricing('anthropic', 'claude-sonnet-5-6-20261221')?.model).toBe('claude-sonnet-5-6');
+    });
+
     it('should have correct pricing for claude-opus-4-6', () => {
       const pricing = DEFAULT_PRICING.find(p => p.model === 'claude-opus-4-6');
       expect(pricing).toBeDefined();

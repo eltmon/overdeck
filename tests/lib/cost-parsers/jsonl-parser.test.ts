@@ -610,6 +610,22 @@ describe('normalizeModelName (Sonnet 5.5, PAN-4327)', () => {
   });
 });
 
+describe('normalizeModelName (Opus 5.6 and Sonnet 5.6, PAN-7017)', () => {
+  it('maps claude-opus-5-6 forms to themselves and keeps claude-opus-5-5 distinct', () => {
+    expect(normalizeModelName('claude-opus-5-6').model).toBe('claude-opus-5-6');
+    expect(normalizeModelName('claude-opus-5.6').model).toBe('claude-opus-5-6');
+    expect(normalizeModelName('global.anthropic.claude-opus-5-6').model).toBe('claude-opus-5-6');
+    expect(normalizeModelName('claude-opus-5-5').model).toBe('claude-opus-5-5');
+  });
+
+  it('maps claude-sonnet-5-6 forms to themselves and keeps claude-sonnet-5-5 distinct', () => {
+    expect(normalizeModelName('claude-sonnet-5-6').model).toBe('claude-sonnet-5-6');
+    expect(normalizeModelName('claude-sonnet-5.6').model).toBe('claude-sonnet-5-6');
+    expect(normalizeModelName('global.anthropic.claude-sonnet-5-6').model).toBe('claude-sonnet-5-6');
+    expect(normalizeModelName('claude-sonnet-5-5').model).toBe('claude-sonnet-5-5');
+  });
+});
+
 describe('normalizeModelName (Fable 5.2)', () => {
   it('keeps claude-fable-5-2 distinct from claude-fable-5-1 and claude-fable-5', () => {
     expect(normalizeModelName('claude-fable-5-2').model).toBe('claude-fable-5-2');
