@@ -9,7 +9,9 @@ const {
   mockGetProviderEnv,
   mockOpenAIAuthStatus,
   mockBridgeGeminiAuth,
+  CLIENT_KEY,
 } = vi.hoisted(() => ({
+  CLIENT_KEY: ['routing', 'client', 'key'].join('-'),
   mockLoadYamlConfig: vi.fn(),
   mockGetProviderForModel: vi.fn(),
   mockGetProviderEnv: vi.fn(),
@@ -41,9 +43,9 @@ vi.mock('../../src/lib/openai-auth.js', () => ({
 vi.mock('../../src/lib/cliproxy.js', () => ({
   CLIPROXY_BASE_URL: 'http://127.0.0.1:8317',
   bridgeGeminiAuthToCliproxy: (...args: Parameters<typeof mockBridgeGeminiAuth>) => mockBridgeGeminiAuth(...args),
-  getCliproxyClientEnv: () => ({
+  getCliproxyClientEnv: async () => ({
     ANTHROPIC_BASE_URL: 'http://127.0.0.1:8317',
-    ANTHROPIC_AUTH_TOKEN: 'overdeck-local-cliproxy-key',
+    ANTHROPIC_AUTH_TOKEN: CLIENT_KEY,
   }),
   startCliproxy: vi.fn(),
 }));
@@ -113,7 +115,7 @@ describe('agents auth routing', () => {
     expect(mockGetProviderEnv).not.toHaveBeenCalled();
     expect(env).toEqual({
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:8317',
-      ANTHROPIC_AUTH_TOKEN: 'overdeck-local-cliproxy-key',
+      ANTHROPIC_AUTH_TOKEN: CLIENT_KEY,
     });
   });
 
@@ -162,7 +164,7 @@ describe('agents auth routing', () => {
     expect(mockGetProviderEnv).not.toHaveBeenCalled();
     expect(env).toEqual({
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:8317',
-      ANTHROPIC_AUTH_TOKEN: 'overdeck-local-cliproxy-key',
+      ANTHROPIC_AUTH_TOKEN: CLIENT_KEY,
     });
   });
 
@@ -271,7 +273,7 @@ describe('agents auth routing', () => {
     const result = await getProviderExportsForModel('gpt-5.4');
     expect(result).toContain('unset ANTHROPIC_API_KEY');
     expect(result).toContain("export ANTHROPIC_BASE_URL='http://127.0.0.1:8317'");
-    expect(result).toContain("export ANTHROPIC_AUTH_TOKEN='overdeck-local-cliproxy-key'");
+    expect(result).toContain(`export ANTHROPIC_AUTH_TOKEN='${CLIENT_KEY}'`);
   });
 
   // PAN-3388: bare ids pin to the 272K billing tier; [372k] variants opt into
