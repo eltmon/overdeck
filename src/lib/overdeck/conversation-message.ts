@@ -444,7 +444,9 @@ export async function handleConversationMessage(
   if (!answersToolUseId) return deliverConversationMessage(name, body, deps);
   const verified = await isPendingConversationQuestion(name, answersToolUseId, deps);
   const response = await deliverConversationMessage(name, body, deps);
-  if (verified && response.status < 300) noteOperatorAnswer(`auq:${answersToolUseId}`);
+  // PAN-6286: another sender's message is not the operator's answer.
+  const fromOperator = !deps.sender || isOperatorSender(deps.sender);
+  if (verified && fromOperator && response.status < 300) noteOperatorAnswer(`auq:${answersToolUseId}`);
   return response;
 }
 

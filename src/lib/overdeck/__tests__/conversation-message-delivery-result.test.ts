@@ -198,7 +198,8 @@ describe('handleConversationMessage steer delivery (PAN-4292)', () => {
   });
 
   it.each([
-    ['the operator', { id: 'conv-operator-1' }, 'operator'],
+    ['the operator', { id: `conv-operator-${process.pid}` }, 'operator'],
+    ['a conversation named like the operator', { id: 'conv-operator-x' }, 'orchestrator'],
     ['the Flywheel conversation', { id: 'conv-flywheel' }, 'orchestrator'],
   ])('PAN-6286: a Pi message from %s is delivered and labelled with its source', async (_who, sender, source) => {
     const { response } = await sendAs('ohmypi', { deliverAs: 'steer' }, undefined, sender);

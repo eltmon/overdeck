@@ -135,7 +135,7 @@ beforeEach(() => {
   }));
 });
 
-const OPERATOR = { sender: { id: 'conv-operator-1' }, closesDecision: true };
+const OPERATOR = { sender: { id: `conv-operator-${process.pid}` }, closesDecision: true };
 
 describe('composer command harness interception matrix (all KNOWN_HARNESSES)', () => {
   it('returns identical canonical argv and results for conversation commands without delivery', async () => {

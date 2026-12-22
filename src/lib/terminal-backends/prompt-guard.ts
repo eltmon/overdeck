@@ -123,11 +123,15 @@ function ringFor(targetId: string): TargetRing {
   return ring;
 }
 
-const OPERATOR_SENDER_PREFIX = 'conv-operator-';
+/** The id this process speaks with when it speaks for the operator (`senderFromEnv` with no agent id). */
+const OPERATOR_SENDER_ID = `conv-operator-${process.pid}`;
 
-/** The operator itself: a shell, or the dashboard speaking for it. Narrower than an operator conversation. */
+/**
+ * The operator itself, as this process names it: a shell, or the dashboard speaking for it. Narrower
+ * than an operator conversation, and an exact match, so a conversation with a similar name is not one.
+ */
 export function isOperatorSender(sender: PromptSender): boolean {
-  return sender.id.startsWith(OPERATOR_SENDER_PREFIX) && !sender.issue;
+  return sender.id === OPERATOR_SENDER_ID && !sender.issue;
 }
 
 /** An operator conversation: a `conv-` sender that carries no issue token. */
@@ -244,7 +248,7 @@ export function senderFromEnv(
   lookup: (agentId: string) => { issue?: string; role?: AgentRole } | null = () => null,
 ): PromptSender {
   const id = env.OVERDECK_AGENT_ID;
-  if (!id) return { id: `${OPERATOR_SENDER_PREFIX}${process.pid}` };
+  if (!id) return { id: OPERATOR_SENDER_ID };
   const tokens = lookup(id) ?? {};
   return { id, issue: tokens.issue ?? env.OVERDECK_ISSUE_ID, role: tokens.role };
 }

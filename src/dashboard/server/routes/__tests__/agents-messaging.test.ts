@@ -46,7 +46,7 @@ function decodeJsonResponse(response: { body: unknown }) {
 }
 
 /** PAN-6231: the options a route passes for a caller it has authorized. */
-const OPERATOR = { sender: { id: 'conv-operator-1' }, closesDecision: true };
+const OPERATOR = { sender: { id: `conv-operator-${process.pid}` }, closesDecision: true };
 const FROM_OPERATOR = { from: OPERATOR };
 const AUTHORIZED = { ...FROM_OPERATOR, authorizeComposerCommand: () => true };
 

@@ -16,9 +16,10 @@
  * - A connector, an OAuth client, a scoped token and a teammate get an id of their own. The guard
  *   takes those as "not the operator".
  *
- * `closesDecision` is separate from the sender: only a person at this machine's dashboard or CLI, or
- * at a paired device or phone, answers an open `pan ask`. An `odk_` token does not, whatever its
- * scopes, and neither does a linked machine's operator, whose own credential cannot be checked here. The `x-overdeck-sender` header is never read: a caller can set it.
+ * `closesDecision` is separate from the sender: only a person at this machine's dashboard or CLI, or at
+ * a paired device or phone, answers an open `pan ask`. An `odk_` token does not, whatever its scopes,
+ * and neither does a linked machine's operator, whose own credential cannot be checked here. The
+ * `x-overdeck-sender` header is never read: a caller can set it.
  */
 import type { HttpServerRequest } from 'effect/unstable/http';
 
@@ -50,7 +51,6 @@ function operator(closesDecision: boolean): MessageCallerResult {
 function named(id: string): MessageCallerResult {
   return { ok: true, caller: { sender: { id }, closesDecision: false } };
 }
-
 
 export function messageCallerFromCredential(
   credential: DashboardCredential | null,

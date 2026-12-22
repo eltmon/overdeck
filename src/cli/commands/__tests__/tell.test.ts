@@ -382,6 +382,22 @@ describe('tellCommand closes an open operator decision (PAN-4383)', () => {
     log.mockRestore();
   });
 
+  it('PAN-6286: still reports a delivered message when the sender lookup fails', async () => {
+    vi.stubEnv('OVERDECK_AGENT_ID', 'conv-mine');
+    conversationMocks.getConversationByAgentId.mockImplementationOnce(() => { throw new Error('database is locked'); });
+    agentMocks.messageAgent.mockResolvedValue({ delivered: true, queuedToMail: false });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { tellCommand } = await import('../tell.js');
+    const { exitCli } = await import('../../exit.js');
+
+    await tellCommand('agent-pan-7', 'go on');
+
+    expect(exitCli).toHaveBeenCalledWith(0);
+    expect(exitCli).not.toHaveBeenCalledWith(1);
+    expect(decisionMocks.closeOpenDecisionOnOperatorMessage).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
   it('does not close the decision when the message was not delivered', async () => {
     agentMocks.messageAgent.mockResolvedValue({ delivered: false, queuedToMail: true, reason: 'busy' });
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});

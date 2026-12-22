@@ -128,7 +128,8 @@ async function laneVerdictRefusal(agentId: string): Promise<string | null> {
  * PAN-6286: whether this process speaks with the operator's rights, so its message answers an open
  * `pan ask`: an operator shell, or a conversation that holds the operator credential (the operator's
  * own and the Flywheel's). An agent or a lane does not, and one that tells itself never answers its
- * own question.
+ * own question. It runs after delivery, so a failed lookup leaves the question open and never reports
+ * a delivered message as failed.
  */
 async function answersAsOperator(agentId = process.env.OVERDECK_AGENT_ID): Promise<boolean> {
   if (!agentId) return true;
@@ -224,7 +225,7 @@ export async function tellCommand(id: string, message: string, options: TellOpti
       return exitCli(1);
     }
     // PAN-4383: a delivered operator message answers the agent's open `pan ask` decision.
-    const closedDecision = await answersAsOperator() && closeOpenDecisionOnOperatorMessage(agentId, message, 'pan-tell');
+    const closedDecision = await answersAsOperator().catch(() => false) && closeOpenDecisionOnOperatorMessage(agentId, message, 'pan-tell');
     // PAN-4292: a steer that came back with a reason was delivered as a normal submit (an old
     // PTY supervisor); the headline must not claim it interrupted anything.
     const steered = options.steer && !outcome.reason;

@@ -60,6 +60,7 @@ describe('prompt guard — the authority check alone (PAN-6286)', () => {
   it('takes only the operator itself for an operator sender', () => {
     expect(isOperatorSender(senderFromEnv({}))).toBe(true);
     expect(isOperatorSender(OPERATOR)).toBe(false);
+    expect(isOperatorSender({ id: 'conv-operator-x' })).toBe(false);
     expect(isOperatorSender(FOREMAN)).toBe(false);
   });
 });
