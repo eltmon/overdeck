@@ -19,6 +19,7 @@
  * redirect.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -34,12 +35,27 @@ import {
   resolveIssuer,
 } from '../../../lib/mcp/oauth-flow.js';
 import { mcpOAuthService, type McpOAuthService } from '../../../lib/mcp/oauth-service.js';
-import { publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
+import { publicMcpRelayHostname, type PublicIngress } from '../../../lib/mcp/public-mcp.js';
 import { triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
 import { jsonResponse } from '../http-helpers.js';
 import { publicClientIp, publicIngressOf } from '../public-ingress.js';
+import { directCallerIp, isTrustedLocalCaller, peerIsLoopback } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './origin-validation.js';
+
+/** PAN-6283: where an authorize request came from, for the approval card (decision table: .pan/drafts/PAN-6283.md D-6). */
+export function signInOriginOf(request: HttpServerRequest.HttpServerRequest): { ingress: PublicIngress | null; clientIp: string; fromThisMachine: boolean } {
+  const ingress = publicIngressOf(request);
+  // D-6b: tailscaled forwards Funnel from loopback; a non-loopback peer sending the header forged it.
+  const forgedFunnel = ingress === 'funnel' && !peerIsLoopback(request);
+  // A Funnel caller chooses its first X-Forwarded-For entry, so only an IP address passes (NFR-1).
+  if (ingress !== null && !forgedFunnel) {
+    const ip = publicClientIp(request);
+    return { ingress, clientIp: isIP(ip) !== 0 ? ip : 'unknown', fromThisMachine: false };
+  }
+  if (ingress === null && isTrustedLocalCaller(request)) return { ingress: null, clientIp: 'unknown', fromThisMachine: true };
+  return { ingress: null, clientIp: directCallerIp(request), fromThisMachine: false };
+}
 
 export interface McpOAuthRouteDeps {
   service: McpOAuthService;
@@ -155,7 +171,7 @@ export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
   const authorizeRoute = HttpRouter.add('GET', '/oauth/mcp/authorize', httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     // PAN-6240 D-16: the standing approval needs the request itself to arrive over gateway ingress.
-    const outcome = yield* Effect.promise(() => deps.service.authorize(queryOf(request), { ingress: publicIngressOf(request), clientIp: publicClientIp(request) }));
+    const outcome = yield* Effect.promise(() => deps.service.authorize(queryOf(request), signInOriginOf(request)));
     if (outcome.kind === 'redirect') {
       return HttpServerResponse.empty({ status: 302, headers: { Location: outcome.location, 'Cache-Control': 'no-store' } });
     }
