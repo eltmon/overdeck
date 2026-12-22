@@ -174,11 +174,22 @@ describe('provenance fence (PAN-4651 D-4651-2)', () => {
   });
 
   it('PAN-4638: an agent actor stops only lanes its own machine started', () => {
-    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-a/stop', deps)).toBeNull();
-    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/a/stop', { conversationStartedBy: (name) => (name === 'a' ? 'env-laptop' : null) })).toBeNull();
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-a/stop', deps)).toBe('agent-fenced');
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-conv-a/stop', deps)).toBeNull();
+    const stripped = { conversationStartedBy: (name: string) => (name === 'a' ? 'env-laptop' : null) };
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/a/stop', stripped)).toBeNull();
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-a/stop', stripped)).toBeNull();
     expect(linkActorFence(agentOf('env-other'), 'POST', '/api/lanes/conv-a/stop', deps)).toBe('agent-fenced');
     expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/unknown-lane/stop', deps)).toBe('agent-fenced');
     expect(linkActorFence(machine('operator'), 'POST', '/api/lanes/unknown-lane/stop', deps)).toBeNull();
+  });
+
+  it('PAN-6258: owning conv-<x> never authorizes a stop of <x>', () => {
+    const owns: Record<string, string> = { 'conv-foo': 'env-laptop', foo: 'env-desk' };
+    const prefixed = { conversationStartedBy: (name: string) => owns[name] ?? null };
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-foo/stop', prefixed)).toBe('agent-fenced');
+    expect(linkActorFence(agentOf('env-desk'), 'POST', '/api/lanes/conv-foo/stop', prefixed)).toBeNull();
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-/stop', prefixed)).toBe('agent-fenced');
   });
 
   it('ac3: an operator actor keeps every right, provenance or not', () => {

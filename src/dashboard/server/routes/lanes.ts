@@ -26,6 +26,7 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/u
 
 import { listFlyMachines } from '../../../lib/anywhere/fly/machine-store.js';
 import type { MachineLink } from '../../../lib/anywhere/link-store.js';
+import { laneNameOfRef } from '../../../lib/lanes/lane-ref.js';
 import { launchLane, type LaneLaunchDeps, type LocalLanePlacement, type RemoteLaneTarget } from '../../../lib/lanes/launch.js';
 import { LaneReapError, reapLane } from '../../../lib/lanes/reap.js';
 import { markRemoteLaneArchived, readRemoteLane } from '../../../lib/lanes/remote-lanes.js';
@@ -391,7 +392,7 @@ const stopLaneRoute = HttpRouter.add(
     const originCheck = validateOrigin(request);
     if (!originCheck.ok) return jsonResponse({ error: originCheck.error }, { status: 403 });
     const rawName = (yield* HttpRouter.params)['name'] ?? '';
-    const name = rawName.startsWith('conv-') ? rawName.slice('conv-'.length) : rawName;
+    const name = laneNameOfRef(rawName);
     const sender = (request.headers as Record<string, string | string[] | undefined>)[SENDER_HEADER];
     const caller = fleetCaller(resolveRequestCredential(request), Array.isArray(sender) ? sender[0] : sender);
     if (!caller) return jsonResponse({ error: `invalid ${SENDER_HEADER} header` }, { status: 400 });
