@@ -218,13 +218,23 @@ After an issue's pull request merges, close it out with `pan close <id>` or the 
 
 ## Finding a workspace
 
-- **Left column, Workspaces section**: the selected project's workspaces that you created, plus any you favorited. Favorites come first, then the most recently used. Issue worktrees, Session Vault workspaces and workspaces that agents created stay off this list unless you favorite them; reach issues from the **Issues** section and the Pipeline and Board views. The main checkout appears here only when you favorite it, labelled with the project's name. Archived workspaces leave the list. The section is hidden while the project has nothing to list, and in the All projects view.
+- **Left column, Workspaces section**: above Conversations, in every view. It lists your ticket workspaces first (see [Gather a ticket's work across repositories](#gather-a-tickets-work-across-repositories)). With a project selected, it lists only the tickets that include that project, then the project's other workspaces that you created or favorited. Session Vault workspaces and workspaces that agents created stay off this list unless you favorite them. The main checkout appears here only when you favorite it, labelled with the project's name. Archived workspaces sit behind **Archived (N)**.
 - **A project's Home, More menu, Main checkout**: opens the project's main workspace and creates it the first time.
 - **Cmd-K or Ctrl-K, Workspaces group**: the same workspaces for every project, plus every main checkout, shown under its project's name. Type to filter by name or project. Selecting one opens its view.
 
-Rows in the Workspaces section show a short status. A main or scratch row shows the phase that Overdeck's memory gave it, such as `exploring`, `building` or `shipping`. A favorited issue row shows its pipeline phase and its pull request badge, colored by state and review, with `×` when checks fail.
+Rows in the Workspaces section show a short status. A main or scratch row shows the phase that Overdeck's memory gave it, such as `exploring`, `building` or `shipping`. A ticket row shows its repo count, how many of its PRs merged and one status, such as **Checks failing**, **Agent working** or **Ready to merge**.
 
-The workspace view (`/workspace/<id>`) shows one workspace: its conversations and its memory (status headline, phase and recent observations). An issue workspace also shows the agent terminal while an agent runs, the xBRIEF plan and the verification gates.
+The workspace view (`/workspace/<id>`) shows one workspace: its conversations and its memory (status headline, phase and recent observations). A ticket workspace opens the ticket page instead; its **Terminal and plan** button shows the agent terminal while an agent runs, the xBRIEF plan and the verification gates.
+
+## Gather a ticket's work across repositories
+
+One ticket can need changes in several repositories, and the PRs may already exist. A ticket workspace brings them together on one page.
+
+- **Find your tickets.** The left column's **Workspaces** section lists the tickets in flight, each with its repo count, how many PRs merged and one status. **All workspaces** opens the full list, with Active and Finished tabs and a filter.
+- **Gather PRs by key.** On the ticket's page, **Gather PRs by key** searches every registered project for PRs and branches that name the ticket key. Pick at most one PR per project and press **Attach**. Overdeck shows what it will attach; nothing changes until you press **Confirm** in this second step. Gathered PRs keep their own branch, and Overdeck never rebases or force-pushes them.
+- **Follow the merge.** Each repository row shows its PR, checks, review, whether it can merge and its merge state. Merge each PR on its forge. The merge-status panel counts the merged PRs, and the ticket closes when the last one merges.
+- **See the conversations.** The Conversations panel lists every conversation that worked on the ticket: those linked to it, those that ran in one of its checkouts, and those a linked machine reports for the key. A conversation on another machine is read-only here. **Link a conversation** adds an earlier conversation from this machine.
+
 
 ## Creating a workspace from the dashboard
 
