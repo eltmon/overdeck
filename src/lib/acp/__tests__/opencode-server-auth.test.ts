@@ -7,11 +7,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildIsolationPolicy } from '../../agent-isolation/policy.js';
 import { createOpenCodeCompanionAdapter } from '../../overdeck/companion-terminal/opencode-adapter.js';
 import { buildOpenCodeAcpSpawnInput } from '../opencode.js';
+import { openCodeEventRedactor } from '../opencode-event-redactor.js';
 import type { AcpSessionRuntimeEvent } from '../session-events.js';
 import {
   createOpenCodeServerPassword,
   fetchOpenCodeServer,
-  openCodeEventRedactor,
   openCodeServerPasswordPath,
   removeOpenCodeServerPassword,
   reserveOpenCodePort,

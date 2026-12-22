@@ -25,10 +25,10 @@ import { BRIDGE_TOKEN_HEADER } from "../bridge-token.js";
 import { INPUT_PURGE_MAX_CHARS } from "../channels/injection-budget.js";
 import { resolveKimiNativeEffort } from "../kimi-effort.js";
 import { getOverdeckHome } from "../paths.js";
+import { openCodeEventRedactor } from "./opencode-event-redactor.js";
 import {
   createOpenCodeServerPassword,
   fetchOpenCodeServer,
-  openCodeEventRedactor,
   openCodePasswordRedactor,
   type OpenCodeServerAccess,
   reserveOpenCodePort,
