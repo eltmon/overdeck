@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6979",
   "created": "2026-12-21T17:51:29.093Z",
-  "updated": "2026-12-22T01:15:38.649Z",
+  "updated": "2026-12-22T01:18:08.102Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "w5-gather-dialog.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T01:15:38.649Z"
+    },
+    "w7-docs": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-5fed",
+      "claimedAt": "2026-12-22T01:18:08.101Z"
     }
   }
 }
