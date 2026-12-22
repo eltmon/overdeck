@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6287",
   "created": "2026-12-22T02:58:42.584Z",
-  "updated": "2026-12-22T04:14:16.281Z",
+  "updated": "2026-12-22T04:14:22.866Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "inject-uses-subject.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T04:14:16.281Z"
+    },
+    "session-start-uses-subject": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6287",
+      "claimedAt": "2026-12-22T04:14:22.866Z"
     }
   }
 }
