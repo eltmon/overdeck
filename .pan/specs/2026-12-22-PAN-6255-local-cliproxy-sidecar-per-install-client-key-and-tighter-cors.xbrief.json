@@ -4,17 +4,17 @@
     "created": "2026-12-22T00:34:51Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6255: Local CLIProxy sidecar: per-install client key and tighter CORS",
-    "updated": "2026-12-22T01:00:28.785Z"
+    "updated": "2026-12-22T01:01:51.013Z"
   },
   "plan": {
     "id": "pan-6255",
     "title": "Local CLIProxy sidecar: per-install client key and tighter CORS",
-    "status": "proposed",
+    "status": "running",
     "uid": "5592291a-81f8-4975-ad8b-58fa6aaee3d4",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-22T00:34:51Z",
-    "updated": "2026-12-22T01:00:28.785Z",
+    "updated": "2026-12-22T01:01:51.013Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6255",
@@ -486,5 +486,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
