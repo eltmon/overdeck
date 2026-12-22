@@ -4,17 +4,17 @@
     "created": "2026-12-22T05:10:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7036: pan reload can only build main's tip, so frequent merges starve deploys of CI-green fixes",
-    "updated": "2026-12-22T05:14:48.857Z"
+    "updated": "2026-12-22T05:15:26.846Z"
   },
   "plan": {
     "id": "pan-7036",
     "title": "pan reload can only build main's tip, so frequent merges starve deploys of CI-green fixes",
-    "status": "proposed",
+    "status": "running",
     "uid": "a81d5dee-34ea-4d67-8ab1-6736e0130a3c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-22T05:10:00Z",
-    "updated": "2026-12-22T05:14:48.857Z",
+    "updated": "2026-12-22T05:15:26.846Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7036",
@@ -633,5 +633,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
