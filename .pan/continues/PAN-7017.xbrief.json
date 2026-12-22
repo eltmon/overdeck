@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7017",
   "created": "2026-12-22T00:18:25.708Z",
-  "updated": "2026-12-22T00:35:33.786Z",
+  "updated": "2026-12-22T00:35:39.461Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "compaction-budget.ac2": {
       "status": "completed",
       "doneAt": "2026-12-22T00:35:33.785Z"
+    },
+    "dashboard-labels": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7017",
+      "claimedAt": "2026-12-22T00:35:39.461Z"
     }
   }
 }
