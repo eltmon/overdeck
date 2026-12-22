@@ -1478,9 +1478,84 @@ bundle's source repo. It publishes `project.deploy_changed` with `emitOnly`
 when the projection changes, and the frontend reads `deployByProjectKey` from
 the snapshot and those events. The frontend never polls.
 
+### Deploy the newest green commit (PAN-7036)
+
+`pan reload --green` builds the newest commit on `origin/main` that is both
+green (its CI passed) and strictly newer, by git ancestry, than the commit
+the running dashboard was built from — never the tip, which stays red,
+running or cancelled while PRs merge faster than main's CI finishes. Plain
+`pan reload` is unchanged: it still builds the tip whatever its CI state.
+
+CI state comes only from the running dashboard's
+[`greenCommits`](EXTERNAL-EVENT-STREAM.md) field of `GET /api/github/ci/:owner/:repo`,
+never from `gh`. [`green-target.ts`](../src/lib/deploy/green-target.ts) reads
+the running build (`/api/health` `buildCommit`), reads `greenCommits`, then
+runs `git rev-list --topo-order --ancestry-path <running>..<tip>`: the first
+commit that list prints which is also in `greenCommits` is the target. This
+enforces "on `origin/main`" (a wait can name a commit never pushed there) and
+"never backwards" in one command, and covers a merge commit whose second
+parent, not its first, carries the green PR. The ring holds at most the
+newest 20 commits with CI (`COMMIT_RING_SIZE`), fewer after a dashboard
+restart when one commit has several runs, so the search looks back only that
+far; the "nothing is known to have passed CI" message below says "known to",
+never that nothing passed.
+
+Three outcomes:
+
+- **A green commit newer than the running build exists:** it is built, and
+  restart approval is requested exactly as for a plain reload. Exit 0.
+- **None exists, or the running build is already the tip:** nothing is built
+  or restarted, no restart status is recorded, and it prints why. Exit 0.
+- **The answer is unknown** — the running dashboard did not report its build;
+  this checkout has no GitHub origin; the dashboard could not be asked or
+  answered; the running dashboard is older than `--green` (no `greenCommits`
+  field); the repository has no `ci.yml` workflow; GitHub's CI state for
+  `main` has not been read yet; or the running build is not a commit of
+  `origin/main` — nothing is built, a failed reload is recorded, and it
+  prints the reason. Exit 1. No message or rule falls back to plain
+  `pan reload`: see the one-time update below instead.
+
+`--green` is refused, before anything is built or signalled, together with
+`--skip-build` (there is no commit to choose without a build) and while a
+`pan dev` session owns the dashboard (`pan dev` rebuilds its own working
+tree, which can hold uncommitted code, never a commit that passed CI). Plain
+`pan reload` still hot-restarts a `pan dev` session.
+
+Taking the restart lock can wait up to 20 minutes (see below). Right after it
+is taken, `pan reload --green` checks its target again: the running build and
+`greenCommits` are read fresh, and if the target is no longer newer than the
+running build, or a CI re-run took it out of `greenCommits`, nothing is
+built — it prints why, records no restart status, and exits 0. It never
+rechecks after that: a CI re-run during the build or the approval wait does
+not stop the deploy.
+
+#### One-time update of a dashboard that cannot use `--green`
+
+The first deploy of this change runs a CLI and a dashboard that do not know
+`--green`, so it ships with plain `pan reload`, verified by hand instead of
+by the flag:
+
+1. Run `pan reload`. It prints `✓ Built dashboard from origin/main <sha12>`
+   and waits for restart approval. The restart banner shows the same
+   `build <sha12>`.
+2. Run `pan ci wait main --commit <sha12>`. If that commit is a bookkeeping
+   commit it has no CI run: use the newest commit below it that has one,
+   because its code is the same.
+3. Exit 0: run `pan restart approve`. Any other exit: do not approve, and
+   leave the reload waiting. When main has a newer commit, run `pan reload`
+   again: it replaces the waiting one, which restores the previous build
+   (above). Then repeat step 2 for the new commit.
+
+Never kill the waiting reload: it has already recorded its build as the
+active one, and `reload.ts` has no signal handler that undoes that, so the
+next `pan restart` would start the unverified build. The restart gate's one
+existing exception still applies: if the running dashboard's health check
+fails for 60 seconds, the restart goes ahead without approval.
+
 ### A newer reload replaces a waiting one (PAN-4888)
 
-`pan reload` resolves `origin/main` before it takes the restart lock, writes
+`pan reload` resolves its target — the tip of `origin/main`, or with
+`--green` the newest green commit — before it takes the restart lock, writes
 that commit (`targetSha`) and `supersedable: true` into the lock record, and
 builds exactly that commit. A reload that finds the lock held runs the
 protocol in [`reload-supersede.ts`](../src/lib/deploy/reload-supersede.ts).

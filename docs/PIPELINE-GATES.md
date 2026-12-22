@@ -580,8 +580,9 @@ main's CI treat a commit without a decisive run as "keep looking," not
   `check_suite` webhook (`webhook-handlers.ts`) verify against this CI head.
 - **The Flywheel** reads main's CI by the same rule: the red-main verdict is
   the newest run that concluded `success` or `failure` (skipping queued,
-  in-progress and `cancelled` runs), and the deploy rule requires the newest
-  run to be `completed`/`success` before `pan reload`. The Flywheel page's
+  in-progress and `cancelled` runs), and the deploy rule is
+  `pan reload --green`: deploy the newest commit on `main` whose CI passed,
+  never wait for the verdict's tip to turn green (PAN-7036). The Flywheel page's
   health strip (`flywheel/health.ts`) shows the same verdict: the newest of
   the last 20 completed main runs that concluded `success` or `failure`, so a
   superseded `cancelled` run never replaces it (PAN-6765).

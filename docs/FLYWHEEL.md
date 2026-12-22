@@ -144,7 +144,7 @@ The loop never polls GitHub. It reads GitHub state from `pan flywheel status --j
 - `.github.mainCi` is the red-main verdict: the newest CI run on the default branch that concluded `success` or `failure`. A null `conclusion` means no run has decided yet; a null `mainCi` means the dashboard could not be asked.
 - `.github.pauses` lists the active GitHub rate-limit pauses. `.github.throttles` is empty until caller shares are enforced.
 - `.inFlight[].pr` carries each PR's review state, checks and mergeability.
-- `pan ci wait main --commit <merge sha>` (or `wait_ci`) gates `pan reload`. Exit 5 means a newer commit superseded that one, so the loop waits on the newer head instead.
+- `pan reload --green` deploys the newest commit on `main` whose CI passed; never wait for the tip. `pan ci wait main --commit <merge sha>` (or `wait_ci`) only waits for one merge's CI, to tell when it can be deployed. Exit 5 means a newer commit superseded that one, so the loop waits on the newer head instead.
 - `pan pr wait <pr> --until checks|review|mergeable|merged` (or `wait_pull_request`) blocks on one PR.
 
 The exit codes are in [CLI: core commands](../cli/core-commands.mdx).
