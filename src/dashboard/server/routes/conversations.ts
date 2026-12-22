@@ -19,6 +19,7 @@ import { isolatedCallerOf, stripPendingQuestionForIsolated } from '../isolated-a
 import { authorizeControlAck } from './self-or-internal.js';
 import * as self from './conversations.js';
 import { crossSiteWriteRefusal } from '../linked-conversation-proxy.js';
+import { messageCallerForRequest } from '../message-caller.js';
 import { composerCommandAuthorizerForRequest } from '../composer-command-authorization.js';
 import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
 import { withConversationMessageReceipt } from '../services/conversation-message-receipts.js';
@@ -595,6 +596,8 @@ const postConversationMessageRoute = HttpRouter.add(
     if (!originCheck.ok) {
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
+    const from = messageCallerForRequest(request); // PAN-6286
+    if (!from.ok) return from.response;
     const params = yield* HttpRouter.params;
     const name = params['name'] ?? '';
     const body = yield* readJsonBody;
@@ -603,7 +606,7 @@ const postConversationMessageRoute = HttpRouter.add(
         return await withConversationMessageReceipt(name, body, async (deliveryGate) => {
           // PAN-6231: composer commands run only for the sender this request's credential permits.
           const authorizeComposerCommand = composerCommandAuthorizerForRequest(request);
-          const response = await handleConversationMessage(name, body, { ...conversationMessageDependencies, deliveryGate, authorizeComposerCommand });
+          const response = await handleConversationMessage(name, body, { ...conversationMessageDependencies, deliveryGate, authorizeComposerCommand, sender: from.caller.sender });
           resurfaceIdleSettleAfterMessage(name, response.status); // PAN-5611 FR-1
           return response;
         });
