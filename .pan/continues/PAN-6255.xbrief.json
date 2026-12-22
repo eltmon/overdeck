@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6255",
   "created": "2026-12-22T01:02:07.618Z",
-  "updated": "2026-12-22T01:17:29.243Z",
+  "updated": "2026-12-22T01:17:46.608Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "config-builder-legacy-strip-ws-auth.ac3": {
       "status": "completed",
       "doneAt": "2026-12-22T01:17:29.243Z"
+    },
+    "client-key-lifecycle": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6255",
+      "claimedAt": "2026-12-22T01:17:46.608Z"
     }
   }
 }
