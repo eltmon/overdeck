@@ -256,13 +256,37 @@ case-sensitive on the normalized path, so any mismatch needs `admin`. Three
 places read the table: the remote request gate, `authorizeDashboardUpgrade`,
 and the per-route helper `rejectUnauthorizedDashboardRequest` (and so
 `rejectUnsafeDashboardMutationRequest`). The helper covers routes outside the
-gate's prefixes, such as `GET /knowledge-viewer/*`.
+gate's prefixes, such as `GET /knowledge-viewer/*`. `GET /api/usage/spend`'s
+table row is `read:costs`, which covers this machine only; its handler also
+needs a credential that satisfies `admin` when `machines` names a linked
+machine (PAN-6288).
 
 A registry credential is judged by its scopes, never by its peer (D-7): a
 narrow token from `127.0.0.1` still gets 403 on an `admin` route. A credential
 without the required scope gets **403**
 `{ "error": "insufficient_scope", "missingScope": "<scope>" }` (HTTP) or a 403
 upgrade rejection. A missing or invalid credential stays **401**.
+
+### Knowledge viewer hosts (PAN-6288)
+
+The viewer host (`knowledge-<hex of project key>.<dashboard host>`,
+`src/dashboard/server/routes/knowledge-viewer.ts`) is served before the
+remote request gate sees the request, so none of the rules above apply to
+it. The viewer access token arrives as `?access=<token>` on the first load,
+and as the `overdeck_knowledge_viewer` cookie after that. A cookie-authorised
+HTTP request is refused with 403 unless the viewer's own page sent it: an
+`Origin` that does not name the viewer's own host, or no `Origin` with
+`Sec-Fetch-Site: cross-site` or `same-site`, counts as another page. A
+sibling workspace host (`feature-x.overdeck.localhost`) is same-site with
+the viewer, so it counts too. A request authorised by `?access=` skips this
+check, since the token proves the dashboard itself handed out the link. A
+WebSocket upgrade is checked by `Origin` instead (unchanged by this rule).
+The cookie is `SameSite=Strict` when the dashboard host contains a dot
+(the viewer and the dashboard are then same-site, so `Strict` still reaches
+it) and `SameSite=None` otherwise (a dashboard on `localhost`, an IP address
+or a single-label host is cross-site with the viewer under any stricter
+value, measured breaking every request after the first); `HttpOnly` and
+`Secure` do not change.
 
 ### `/mcp` (PAN-4649)
 

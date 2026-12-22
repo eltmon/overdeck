@@ -87,7 +87,10 @@ per request — a stdio server serves one caller for its whole life.
   `policy.json` under `<home>/isolation/<kind>/<id>/`.
 - **Write guard.** `sync-sources/hooks/agent-isolation-guard` (installed by `pan sync`): Edit/Write/MultiEdit/
   NotebookEdit allowed only under an `allowWrite` root and no `denyWrite` root, judged by the canonical path
-  (`realpath -m`, or a node fallback where BSD `realpath` has no `-m`). It fails closed.
+  (`realpath -m`, or a node fallback where BSD `realpath` has no `-m`). It fails closed. The hook trims the
+  path (the characters JavaScript's `String.prototype.trim` strips) and expands a leading `~` or `~/` to
+  `$HOME` itself, before it resolves the path (PAN-6288) — it does not rely on Claude Code to have done
+  either first.
 - **Launch.** `checkIsolatedLaunch` (`agent-isolation/launch.ts`) runs every step that can refuse a launch, and
   `prepareAgentLaunchAccess` runs it before the MCP token is minted: the shared git dir, the policy, then, for a
   Linux Claude Code launch, the sandbox binaries (D-12, `agent-isolation/prerequisites.ts`). Overdeck's socat is
@@ -625,6 +628,7 @@ can write. Both paths are fixed at launch, and an unsandboxed shim always succee
 | P32 | `CLAUDE_ENV_FILE` set by the launcher | Bash commands see its exports; a hook does not |
 | P33 | the `tsx` CLI with Unix sockets denied | fails (`listen EPERM` on its IPC pipe); `node --import tsx` works, and the CLI transport reaches `/api/health` through the proxy |
 | P34 | missing mandatory-deny paths under the cwd (Claude Code 2.1.346) | bubblewrap makes a 0-byte `0444` file on the host for each while the command runs; with Overdeck's `.claude` deny only the 11 root names appear; Claude Code deletes them afterwards |
+| P35 | the path a PreToolUse hook receives (Claude Code 2.1.354, 2026-12-21, Write tool) | already trimmed and absolute: "  ~/a" arrives as $HOME/a, "  b" as <cwd>/b, "~/c   " as $HOME/c, "~nouser/x" as <cwd>/~nouser/x |
 
 P25–P33 ran on Claude Code 2.1.336 with a scratch `socat` on `PATH`.
 
