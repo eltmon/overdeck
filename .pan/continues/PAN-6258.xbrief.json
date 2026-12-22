@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6258",
+  "created": "2026-12-22T02:22:36.896Z",
+  "updated": "2026-12-22T02:22:36.896Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "lane-ref-resolver": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6258",
+      "claimedAt": "2026-12-22T02:22:36.896Z"
+    }
+  }
+}
