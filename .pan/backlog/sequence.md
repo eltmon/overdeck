@@ -1,18 +1,18 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-22T02:29:02.000Z · model: claude-opus-5-6 · open: 797_
+_Last sequenced: 2026-12-22T02:58:39.000Z · model: claude-opus-5-6 · open: 797_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
 |------|-------|------|------------|-----------|------|------------|-------|-----|
-| 1 | PAN-7017 | M | high | ok |  |  | costs (0.50), model-catalog (0.70) | Add Claude Opus 5.6 to model catalog, pickers, cost tables and routing; operator wants it on NPM ASAP. |
-| 2 | PAN-7020 | M | medium | ok |  |  | composer-chat (0.60), conversation-list (0.50) | Show a waiting strip for running background tasks after a turn ends, plus a list-row marker; operator-requested. |
-| 3 | PAN-7016 | M | high | ok |  |  | bots (0.50) | Flaky e2e class: specs assert on async UI with fixed timeouts and redden unrelated CI; fix Bots dialog spec, audit the rest. |
-| 4 | PAN-6979 | L | high | ok |  |  | spanning-members (0.70) | One ticket, many repos: gather a ticket's PRs, changes and conversations on one page; waits for PAN-6983 and PAN-6984. |
-| 5 | PAN-6949 | L | medium | ok |  |  | xbrief-planning (0.50) | Standalone xBRIEF viewer and editor (npx @overdeck/xbrief view|edit) using the approved contextual mockup. |
-| 6 | PAN-7018 | M | critical | ok |  |  | codex-runtime (0.70), xbrief-planning (0.50) | Plan critic (Codex app-server worker) falsely 'exits before readiness', then a retry never reaches ready; stalls pan plan finalize. |
-| 7 | PAN-6133 | S | critical | needs-refinement |  |  | agent-isolation (0.50), xbrief-planning (0.50) | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
-| 8 | PAN-6698 | L | critical | ok | ✓ |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
+| 1 | PAN-7020 | M | medium | ok |  |  | composer-chat (0.60), conversation-list (0.50) | Show a waiting strip for running background tasks after a turn ends, plus a list-row marker; operator-requested. |
+| 2 | PAN-7016 | M | high | ok |  |  | bots (0.50) | Flaky e2e class: specs assert on async UI with fixed timeouts and redden unrelated CI; fix Bots dialog spec, audit the rest. |
+| 3 | PAN-6979 | L | high | ok |  |  | spanning-members (0.70) | One ticket, many repos: gather a ticket's PRs, changes and conversations on one page; waits for PAN-6983 and PAN-6984. |
+| 4 | PAN-6949 | L | medium | ok |  |  | xbrief-planning (0.50) | Standalone xBRIEF viewer and editor (npx @overdeck/xbrief view|edit) using the approved contextual mockup. |
+| 5 | PAN-7018 | M | critical | ok |  |  | codex-runtime (0.70), xbrief-planning (0.50) | Plan critic (Codex app-server worker) falsely 'exits before readiness', then a retry never reaches ready; stalls pan plan finalize. |
+| 6 | PAN-6133 | S | critical | needs-refinement |  |  | agent-isolation (0.50), xbrief-planning (0.50) | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
+| 7 | PAN-6698 | L | critical | ok | ✓ |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
+| 8 | PAN-7024 | S | high | ok |  |  | verification-gates (0.80) | Local Playwright skips the gate queue and uses half the cores, so one agent starves all others' tests; admit it and cap workers. |
 | 9 | PAN-5527 | M | high | needs-refinement |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 10 | PAN-6283 | M | high | ok |  |  | anywhere-account (0.50), mcp-surface (0.50) | MCP OAuth approval card binds nothing about the requester; one click gives a LAN caller an operate token. Require code entry. |
 | 11 | PAN-6008 | S | high | ok |  |  | terminal-delivery (0.50) | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
@@ -805,37 +805,37 @@ _Last sequenced: 2026-12-22T02:29:02.000Z · model: claude-opus-5-6 · open: 797
 
 ## Rationale detail
 
-### PAN-7017 (rank 1)
-
-New in-pipeline issue, pinned at the top: an operator-requested model add with a precise site list and a release right after the merge.
-
-### PAN-7020 (rank 2)
+### PAN-7020 (rank 1)
 
 New in-pipeline issue, pinned near the top: a well-specified operator UX request building on PAN-6386 background-task events.
 
-### PAN-7016 (rank 3)
+### PAN-7016 (rank 2)
 
 New in-pipeline issue pinned beside PAN-7014: the same flaky-e2e class fails CI on PRs that do not touch the frontend, so fixing the class unblocks merges across the board.
 
-### PAN-6979 (rank 4)
+### PAN-6979 (rank 3)
 
 In-pipeline issue, pinned at rank 1 and not re-ranked. Its body says it is blocked by PAN-6983 and PAN-6984; PAN-6985 runs independently.
 
-### PAN-6949 (rank 5)
+### PAN-6949 (rank 4)
 
 In-pipeline issue, pinned at rank 1 and not re-ranked. Approved styling is the 03-contextual mockup; the dashboard theme stays parked in PAN-6953.
 
-### PAN-7018 (rank 6)
+### PAN-7018 (rank 5)
 
 New substrate bug: the plan critique gate cannot start its critic, which stalled PAN-6255's planning and will stall any plan that dispatches a Codex critic. It blocks the pipeline itself, so it ranks critical just below the pinned in-pipeline work, with a clear fix and testable acceptance.
 
-### PAN-6133 (rank 7)
+### PAN-6133 (rank 6)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
 
-### PAN-6698 (rank 8)
+### PAN-6698 (rank 7)
 
 New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit returned 403 for 20 minutes and stalled merges and deploys, so GitHub polling now caps pipeline throughput. The first phase is a PRD that inventories every GitHub caller and replaces agent and Flywheel polling with a webhook-fed store and wait verbs; it ranks with the other critical pipeline blockers because every merge, review and close-out caller depends on that quota.
+
+### PAN-7024 (rank 8)
+
+New this run. One agent's uncapped Playwright loop held the CPU high enough that other agents' gates waited 20 minutes, twice in two days. It slows every in-flight issue at once, the cause is known and the fix is small, so it ranks just below PAN-6698 and above the single-surface fixes.
 
 ### PAN-5527 (rank 9)
 
@@ -1132,7 +1132,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-22T02:29:02.000Z",
+  "generatedAt": "2026-12-22T02:58:39.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 797,
@@ -1608,33 +1608,8 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
   ],
   "nodes": [
     {
-      "issue": "PAN-7017",
-      "rank": 1,
-      "size": "M",
-      "importance": "high",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "costs",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        },
-        {
-          "zone": "model-catalog",
-          "source": "ai-inferred",
-          "confidence": 0.7
-        }
-      ],
-      "why": "Add Claude Opus 5.6 to model catalog, pickers, cost tables and routing; operator wants it on NPM ASAP.",
-      "rationale": "New in-pipeline issue, pinned at the top: an operator-requested model add with a precise site list and a release right after the merge.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-7020",
-      "rank": 2,
+      "rank": 1,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -1659,7 +1634,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-7016",
-      "rank": 3,
+      "rank": 2,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -1679,7 +1654,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6979",
-      "rank": 4,
+      "rank": 3,
       "size": "L",
       "importance": "high",
       "score": 68,
@@ -1699,7 +1674,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6949",
-      "rank": 5,
+      "rank": 4,
       "size": "L",
       "importance": "medium",
       "score": 56,
@@ -1719,7 +1694,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-7018",
-      "rank": 6,
+      "rank": 5,
       "size": "M",
       "importance": "critical",
       "score": 80,
@@ -1744,7 +1719,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6133",
-      "rank": 7,
+      "rank": 6,
       "size": "S",
       "importance": "critical",
       "score": 70,
@@ -1769,7 +1744,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6698",
-      "rank": 8,
+      "rank": 7,
       "size": "L",
       "importance": "critical",
       "score": 82,
@@ -1781,6 +1756,26 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
+    },
+    {
+      "issue": "PAN-7024",
+      "rank": 8,
+      "size": "S",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "verification-gates",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "Local Playwright skips the gate queue and uses half the cores, so one agent starves all others' tests; admit it and cap workers.",
+      "rationale": "New this run. One agent's uncapped Playwright loop held the CPU high enough that other agents' gates waited 20 minutes, twice in two days. It slows every in-flight issue at once, the cause is known and the fix is small, so it ranks just below PAN-6698 and above the single-surface fixes.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-5527",
