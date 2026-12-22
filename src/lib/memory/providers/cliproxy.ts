@@ -34,7 +34,9 @@ export class CliproxyExtractionProvider implements ExtractionProvider {
   constructor(
     private readonly baseUrl = CLIPROXY_BASE_URL,
     private readonly fetchFn: FetchFn = fetch,
-    private readonly readKey: () => Promise<string> = ensureCliproxyClientKey,
+    // Lazy: the registry builds this provider at import time, so the default
+    // must not touch the cliproxy export until extract() runs.
+    private readonly readKey: () => Promise<string> = () => ensureCliproxyClientKey(),
   ) {}
 
   async extract<T>(
