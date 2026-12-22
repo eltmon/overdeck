@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7020",
   "created": "2026-12-22T01:57:16.915Z",
-  "updated": "2026-12-22T02:53:12.249Z",
+  "updated": "2026-12-22T02:53:26.464Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "list-count-server.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T02:53:12.248Z"
+    },
+    "list-status-marker": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7020",
+      "claimedAt": "2026-12-22T02:53:26.463Z"
     }
   }
 }
