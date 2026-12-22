@@ -75,9 +75,9 @@ failure path can be checked (it then fails at `no-http`).
 it is down, keeps B's `forward` dev server (`hello from b`) running, prints
 `HOLD a=http://127.0.0.1:3041 b=http://127.0.0.1:3042 dev=<port> conversation=@<B>/smoke-desk`,
 and cleans up on `SIGINT` or `SIGTERM` (exit 0). The servers always start through
-`.tmp/anywhere-node/serve.js`, a symlink to `dist/dashboard/server.js`, because the host's
-orphan reaper matches `dist/dashboard/server.js` in a command line and would kill a held
-server after 120 s. The work agent runs the
+`.tmp/anywhere-node/serve.js`, a symlink to `dist/dashboard/server.js`: before PAN-7008 the
+host's orphan reaper killed any older `dist/dashboard/server.js` process. It now takes only
+servers with its own `OVERDECK_HOME` and API port. The work agent runs the
 script before `pan done` and pastes the output into the PR description.
 
 ## Running the directory smoke

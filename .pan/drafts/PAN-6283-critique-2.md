@@ -1,0 +1,11 @@
+plan-digest: c93943cc98ad141167300f9dc64416c071e5b031093d91918d76606745218a3c
+
+## blocks-the-design: Container proxy still appears local
+
+The PRD's D-3 and `signInOriginOf` call `isTrustedLocalCaller` as proof that the browser is on this machine (PRD lines 67-69, 138-153). In a containerized dashboard, `localPeerKind` calls `peerIsLocalContainerNetwork` for a Traefik peer and returns `container` (`src/dashboard/server/routes/dashboard-auth.ts:516-530`); the existing test explicitly accepts a Traefik bridge peer (`dashboard-auth.test.ts:229-242`). `isTrustedLocalCaller` rejects a nonlocal last `X-Forwarded-For` entry only for `kind === 'loopback'`, then returns true for `container` when `requireTokenMint` is false (`dashboard-auth.ts:578-587`, the default in `src/lib/remote-access/config.ts:56-67`). Thus a remote browser forwarded by Traefik with `X-Forwarded-For: 192.168.1.77` is recorded with `fromThisMachine: true` and shown as "this machine," violating FR-1 and the issue's safety goal. The D-6 address rule also cannot recover the browser IP there: containerized dashboards skip managed-Traefik identity refresh (`managed-traefik-identity.ts:84-93`), while `directCallerIp` trusts that identity to read the forwarded address (PRD lines 116-134).
+
+Add an explicit container-forwarded remote case to the origin decision and tests. Refuse the "this machine" claim when the last forwarded address is nonlocal; show the browser address only if the forwarding peer is verified, otherwise show "another device" without a claimed browser IP. Update D-6, FR-1 and the route acceptance test for a containerized dashboard.
+
+## sharpens-framing: Real-gate test helper cannot set a LAN peer
+
+WI-1 step 4 asks for the forged-Funnel request "sent through the real gate (`send` with that peer)" and permits a fallback to a route-only assertion (PRD line 176). The cited `send` helper hardcodes `remoteAddress: Option.some(LOOPBACK)` and accepts no peer option (`src/dashboard/server/__tests__/mcp-oauth.test.ts:57-63`); only `authorizeVia` is slated for extension. As written, the real-gate assertion cannot represent a LAN peer, so the fallback can let the intended route behavior go untested. Extend `send` with an optional peer parameter and require the real-gate assertion for the forged-header case.
