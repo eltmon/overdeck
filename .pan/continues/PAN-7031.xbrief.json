@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7031",
   "created": "2026-12-22T07:05:30.560Z",
-  "updated": "2026-12-22T07:58:18.260Z",
+  "updated": "2026-12-22T07:58:22.875Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -168,6 +168,11 @@
     "sting-clock-5208.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T07:58:18.260Z"
+    },
+    "live-feed-6558": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:58:22.875Z"
     }
   }
 }
