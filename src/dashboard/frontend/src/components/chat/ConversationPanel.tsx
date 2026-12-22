@@ -62,6 +62,7 @@ import styles from '../CommandDeck/styles/command-deck.module.css';
 import { useConversationUsageLimitEntry } from '../../lib/useUsageLimitHoldEntry';
 import { UsageLimitConversationContext } from './UsageLimitActions';
 import { BackgroundTasksContext } from './messagesTimeline/backgroundTaskOutput';
+import { BackgroundTaskWaitingStrip } from './messagesTimeline/BackgroundTaskWaitingStrip';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
 // stalled, not working. Covers a slow compaction + response (a Claude-native
@@ -880,6 +881,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           </p>
         </div>
       ) : (
+        <>
         <ToolBodyLoaderContext.Provider value={toolBodyLoader}>
         <BackgroundTasksContext.Provider value={data?.backgroundTasks}>
         <UsageLimitConversationContext.Provider value={conversation}>
@@ -925,6 +927,14 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         </UsageLimitConversationContext.Provider>
         </BackgroundTasksContext.Provider>
         </ToolBodyLoaderContext.Provider>
+        <BackgroundTaskWaitingStrip
+          tasks={data?.backgroundTasks ?? []}
+          workLog={workLog}
+          sessionAlive={conversation.sessionAlive}
+          turnActive={isWorking}
+          onReveal={() => {}}
+        />
+        </>
       )}
       <EditFromHereHost conversationName={conversation.name} />
       {/* PAN-6014: a pending Claude Code permission prompt is answered here, above the composer. */}
