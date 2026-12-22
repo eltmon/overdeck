@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7031",
   "created": "2026-12-22T07:05:30.560Z",
-  "updated": "2026-12-22T08:42:43.388Z",
+  "updated": "2026-12-22T08:42:47.343Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -310,6 +310,11 @@
     "acceptance-6515.ac3": {
       "status": "completed",
       "doneAt": "2026-12-22T08:42:43.387Z"
+    },
+    "shared-queue-6520": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T08:42:47.343Z"
     }
   }
 }
