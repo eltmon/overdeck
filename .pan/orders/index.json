@@ -88,5 +88,11 @@
     "name": "December intake (Dec 17-19)",
     "status": "ready",
     "updatedAt": "2026-12-22T00:03:31.469Z"
+  },
+  {
+    "id": "2026-12-22-security-fixes-second-pass",
+    "name": "Security fixes (second pass)",
+    "status": "draft",
+    "updatedAt": "2026-12-22T00:21:26.133Z"
   }
 ]
