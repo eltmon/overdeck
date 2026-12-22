@@ -95,7 +95,10 @@ async function readPublishedClientKey(path: string): Promise<string> {
  * goes to a unique fsynced temp file that `link` publishes, so exactly one
  * concurrent caller wins and every loser reads the winner's complete key.
  * Without hard links (`EPERM`/`ENOTSUP`) it falls back to an exclusive
- * `'wx'` write. `EmptyClientKeyError` from an existing empty file propagates.
+ * `'wx'` create of the target, which it removes again if the write fails; a
+ * concurrent reader in that short window sees an empty file and rejects with
+ * `EmptyClientKeyError`. `EmptyClientKeyError` from an existing empty file
+ * propagates.
  */
 export async function ensureClientKeyFile(path: string): Promise<string> {
   const existing = await readClientKeyFile(path);
@@ -119,13 +122,25 @@ export async function ensureClientKeyFile(path: string): Promise<string> {
       if (code === 'EEXIST') return await readPublishedClientKey(path);
       if (code !== 'EPERM' && code !== 'ENOTSUP') throw error;
     }
+    let target;
     try {
-      await writeFile(path, `${key}\n`, { flag: 'wx', mode: 0o600 });
-      return key;
+      target = await open(path, 'wx', 0o600);
     } catch (error) {
       if (errorCode(error) === 'EEXIST') return await readPublishedClientKey(path);
       throw error;
     }
+    // This caller created the target, so a failed write removes it rather
+    // than leave an empty key file that would fail every later read.
+    try {
+      await target.writeFile(`${key}\n`, 'utf8');
+      await target.sync();
+    } catch (error) {
+      await target.close();
+      await rm(path, { force: true });
+      throw error;
+    }
+    await target.close();
+    return key;
   } finally {
     await rm(tmp, { force: true });
   }

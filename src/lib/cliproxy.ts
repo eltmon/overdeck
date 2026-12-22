@@ -573,6 +573,27 @@ async function acceptedClientKey(): Promise<string | null> {
   return (await configAcceptsClientKey(getCliproxyConfigPath(), key)) ? key : null;
 }
 
+let pendingClientKeyWrite: Promise<void> | null = null;
+
+async function writeConfigForClientKey(deps: CliproxyClientKeyDeps): Promise<void> {
+  if (!(await deps.binaryCurrent())) {
+    throw new CliproxyError({
+      operation: 'ensureCliproxyClientKey',
+      message: 'CLIProxy is not installed at the pinned version; run pan restart --cliproxy',
+    });
+  }
+  try {
+    await deps.writeConfig();
+  } catch (cause) {
+    if (cause instanceof EmptyClientKeyError) throw cause;
+    throw new CliproxyError({
+      operation: 'ensureCliproxyClientKey',
+      message: 'could not write the CLIProxy config; run pan restart --cliproxy',
+      cause,
+    });
+  }
+}
+
 /**
  * The per-install CLIProxy client key (PAN-6255), with config.yaml
  * guaranteed to accept it. Only writeCliproxyConfig creates the key, so a
@@ -591,22 +612,12 @@ export async function ensureCliproxyClientKey(
     const fast = await acceptedClientKey();
     if (fast !== null) return fast;
 
-    if (!(await deps.binaryCurrent())) {
-      throw new CliproxyError({
-        operation: 'ensureCliproxyClientKey',
-        message: 'CLIProxy is not installed at the pinned version; run pan restart --cliproxy',
-      });
-    }
-    try {
-      await deps.writeConfig();
-    } catch (cause) {
-      if (cause instanceof EmptyClientKeyError) throw cause;
-      throw new CliproxyError({
-        operation: 'ensureCliproxyClientKey',
-        message: 'could not write the CLIProxy config; run pan restart --cliproxy',
-        cause,
-      });
-    }
+    // Concurrent first-use callers in this process share one config write, so
+    // they cannot each create a different management key.
+    pendingClientKeyWrite ??= writeConfigForClientKey(deps).finally(() => {
+      pendingClientKeyWrite = null;
+    });
+    await pendingClientKeyWrite;
 
     const written = await acceptedClientKey();
     if (written !== null) return written;
@@ -618,7 +629,7 @@ export async function ensureCliproxyClientKey(
     if (cause instanceof EmptyClientKeyError) {
       throw new CliproxyError({
         operation: 'ensureCliproxyClientKey',
-        message: 'CLIProxy client-key file is empty; delete ~/.overdeck/cliproxy/client-key and run pan restart --cliproxy',
+        message: `CLIProxy client-key file is empty; delete ${cause.path} and run pan restart --cliproxy`,
         cause,
       });
     }

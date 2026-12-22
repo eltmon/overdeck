@@ -646,7 +646,9 @@ by hand does not take effect while `config.yaml` holds the hash of the old key.
 
 **Rotating the client key:** delete `~/.overdeck/cliproxy/client-key` and run
 `pan restart --cliproxy`, so Overdeck generates a new key and lists it in
-`config.yaml`. Then restart every agent that routes through CLIProxy (GPT or
+`config.yaml`. If you copied the old key into `access.api-keys` in
+`config.extra.yaml`, remove it there first: Overdeck keeps the keys you list, so
+the old key would stay accepted. Then restart every agent that routes through CLIProxy (GPT or
 Gemini models on the Claude Code harness): a running agent keeps sending the old
 key until it restarts.
 

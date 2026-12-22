@@ -15,9 +15,41 @@ import {
 } from '../../src/lib/cliproxy-config-files.js';
 import { parse as parseYaml } from 'yaml';
 
+const fsControl = vi.hoisted(() => ({ linkError: null as string | null, failFallbackWrite: false }));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    // Simulate a filesystem without hard links (the 'wx' fallback path).
+    link: async (...args: Parameters<typeof actual.link>) => {
+      if (fsControl.linkError) {
+        throw Object.assign(new Error(`simulated ${fsControl.linkError}`), { code: fsControl.linkError });
+      }
+      return actual.link(...args);
+    },
+    open: async (...args: Parameters<typeof actual.open>) => {
+      const handle = await actual.open(...args);
+      const [path, flags] = args;
+      if (fsControl.failFallbackWrite && flags === 'wx' && !String(path).endsWith('.tmp')) {
+        handle.writeFile = async () => { throw Object.assign(new Error('simulated ENOSPC'), { code: 'ENOSPC' }); };
+      }
+      return handle;
+    },
+  };
+});
+
+/** POSIX mode bits; Windows has no 0600 distinction and the code skips chmod there. */
+async function expectMode0600(path: string): Promise<void> {
+  if (process.platform === 'win32') return;
+  expect((await stat(path)).mode & 0o777).toBe(0o600);
+}
+
 let dir: string;
 
 beforeEach(async () => {
+  fsControl.linkError = null;
+  fsControl.failFallbackWrite = false;
   dir = await mkdtemp(join(tmpdir(), 'pan-cliproxy-'));
 });
 
@@ -58,7 +90,7 @@ describe('client key file', () => {
     const key = await ensureClientKeyFile(keyPath);
     expect(key).toMatch(KEY_PATTERN);
     expect((await readFile(keyPath, 'utf8')).trim()).toBe(key);
-    expect((await stat(keyPath)).mode & 0o777).toBe(0o600);
+    await expectMode0600(keyPath);
     expect(await ensureClientKeyFile(keyPath)).toBe(key);
   });
 
@@ -68,7 +100,7 @@ describe('client key file', () => {
     await writeFile(keyPath, `${stored}\n`, { mode: 0o664 });
     await chmod(keyPath, 0o664);
     expect(await ensureClientKeyFile(keyPath)).toBe(stored);
-    expect((await stat(keyPath)).mode & 0o777).toBe(0o600);
+    await expectMode0600(keyPath);
   });
 
   it('readClientKeyFile resets a 0644 key file to 0600 and returns its key', async () => {
@@ -77,7 +109,7 @@ describe('client key file', () => {
     await writeFile(keyPath, `  ${stored}\n`, { mode: 0o644 });
     await chmod(keyPath, 0o644);
     expect(await readClientKeyFile(keyPath)).toBe(stored);
-    expect((await stat(keyPath)).mode & 0o777).toBe(0o600);
+    await expectMode0600(keyPath);
   });
 
   it('readClientKeyFile returns null for a missing file', async () => {
@@ -105,6 +137,28 @@ describe('client key file', () => {
     expect(keys[0]).toMatch(KEY_PATTERN);
     expect((await readFile(keyPath, 'utf8')).trim()).toBe(keys[0]);
     expect((await readdir(dir)).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it.each(['EPERM', 'ENOTSUP'])('without hard links (%s) ensureClientKeyFile writes the key with an exclusive create', async (code) => {
+    fsControl.linkError = code;
+    const keyPath = join(dir, 'client-key');
+    const key = await ensureClientKeyFile(keyPath);
+    expect(key).toMatch(KEY_PATTERN);
+    expect((await readFile(keyPath, 'utf8')).trim()).toBe(key);
+    await expectMode0600(keyPath);
+    expect(await ensureClientKeyFile(keyPath)).toBe(key);
+    expect((await readdir(dir)).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('a failed fallback write removes the target instead of leaving an empty key file', async () => {
+    fsControl.linkError = 'EPERM';
+    fsControl.failFallbackWrite = true;
+    const keyPath = join(dir, 'client-key');
+    await expect(ensureClientKeyFile(keyPath)).rejects.toMatchObject({ code: 'ENOSPC' });
+    expect(await readdir(dir)).toEqual([]);
+
+    fsControl.failFallbackWrite = false;
+    expect(await ensureClientKeyFile(keyPath)).toMatch(KEY_PATTERN);
   });
 
   it('configAcceptsClientKey is true only when access.api-keys lists the key', async () => {

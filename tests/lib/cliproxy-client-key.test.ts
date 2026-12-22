@@ -57,7 +57,8 @@ describe('ensureCliproxyClientKey', () => {
     await writeFile(configPath, configListing(SEEDED_KEY));
     const deps = stubDeps();
     expect(await ensureCliproxyClientKey(deps)).toBe(SEEDED_KEY);
-    expect((await stat(keyPath)).mode & 0o777).toBe(0o600);
+    // POSIX mode bits only; Windows has no 0600 distinction.
+    if (process.platform !== 'win32') expect((await stat(keyPath)).mode & 0o777).toBe(0o600);
     expect(deps.binaryCurrent).not.toHaveBeenCalled();
     expect(deps.writeConfig).not.toHaveBeenCalled();
   });
@@ -108,11 +109,25 @@ describe('ensureCliproxyClientKey', () => {
     expect(error.message).not.toContain(OTHER_KEY);
   });
 
+  it('concurrent first-use callers share one config write', async () => {
+    const written = ['shared', 'client', 'key'].join('-');
+    const deps = stubDeps({
+      writeConfig: vi.fn(async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        await writeFile(keyPath, `${written}\n`, { mode: 0o600 });
+        await writeFile(configPath, configListing(written));
+      }),
+    });
+    const keys = await Promise.all([1, 2, 3].map(() => ensureCliproxyClientKey(deps)));
+    expect(keys).toEqual([written, written, written]);
+    expect(deps.writeConfig).toHaveBeenCalledTimes(1);
+  });
+
   it('an empty client-key rejects with a message naming the file', async () => {
     await writeFile(keyPath, '', { mode: 0o600 });
     const deps = stubDeps();
     const error = await rejection(ensureCliproxyClientKey(deps));
-    expect(error.message).toContain('~/.overdeck/cliproxy/client-key');
+    expect(error.message).toContain(`delete ${keyPath} and run pan restart --cliproxy`);
     expect(deps.writeConfig).not.toHaveBeenCalled();
     expect(await readFile(keyPath, 'utf8')).toBe('');
   });
