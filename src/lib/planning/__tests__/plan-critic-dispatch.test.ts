@@ -197,6 +197,14 @@ describe('dispatchPlanCritic', () => {
     expect(second.waitForWorkerReport).toHaveBeenCalledExactlyOnceWith('agent-pan-9-worker-2', expect.anything());
   });
 
+  it('PAN-7018: a start refused before anything launched stops nothing', async () => {
+    const d = deps({ getAgentState: vi.fn(() => null) });
+    d.startWorkerDeps = { ...d.startWorkerDeps, spawnRun: async () => { throw new Error('CLIProxyAPI sidecar is not running.'); } };
+
+    expect(await dispatchPlanCritic(input(), d)).toMatchObject({ kind: 'failed', message: expect.stringContaining('sidecar is not running') });
+    expect(d.stopWorker).not.toHaveBeenCalled();
+  });
+
   it('PAN-7018: a timeout on a critic that never started stops it, and the next run launches a new one', async () => {
     const { launch, ...registry } = liveRegistry();
     // Another finalize launched this critic and died before it delivered the brief.
@@ -217,7 +225,7 @@ describe('dispatchPlanCritic', () => {
     expect(await dispatchPlanCritic(input(), stuck)).toMatchObject({
       kind: 'failed',
       workerId: 'agent-pan-9-worker-1',
-      message: expect.stringContaining('never started'),
+      message: expect.stringContaining('is not running (state: starting)'),
     });
     expect(stuck.startWorker).not.toHaveBeenCalled();
     expect(registry.stopWorker).toHaveBeenCalledWith('agent-pan-9-worker-1');

@@ -166,9 +166,10 @@ export async function dispatchPlanCritic(
       );
       workerId = started.id;
     } catch (error) {
-      // PAN-7018: a critic whose start failed never got its brief. Left alive, the next run would wait on it.
+      // PAN-7018: a critic whose start failed never got its brief. Left alive, the next run would wait
+      // on it. A start refused before the launch has no state, so there is nothing to stop.
       const failedId = (error as { workerId?: unknown }).workerId;
-      if (typeof failedId === 'string') await stop(failedId);
+      if (typeof failedId === 'string' && getAgentState(failedId)) await stop(failedId);
       return {
         kind: 'failed',
         workerId: typeof failedId === 'string' ? failedId : null,
@@ -199,7 +200,7 @@ export async function dispatchPlanCritic(
       return {
         kind: 'failed',
         workerId,
-        message: `critic ${workerId} never started (still ${status} after ${Math.round(timeoutMs / 1000)} s) and was stopped; re-run pan plan finalize to start a new one`,
+        message: `critic ${workerId} is not running (state: ${status}) and sent no report in ${Math.round(timeoutMs / 1000)} s, so it was stopped; re-run pan plan finalize to start a new one`,
       };
     }
     return {
