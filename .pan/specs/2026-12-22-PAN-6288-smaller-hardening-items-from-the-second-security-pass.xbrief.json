@@ -1,0 +1,517 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T03:03:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6288: Smaller hardening items from the second security pass",
+    "updated": "2026-12-22T03:06:30.820Z"
+  },
+  "plan": {
+    "id": "pan-6288",
+    "title": "Smaller hardening items from the second security pass",
+    "status": "proposed",
+    "uid": "7bb3bc99-08a8-4d6f-9460-f37aaed6d0e6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-22T03:03:56Z",
+    "updated": "2026-12-22T03:06:30.820Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6288",
+        "label": "PAN-6288",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "security",
+      "dashboard",
+      "agent-isolation"
+    ],
+    "metadata": {
+      "sizeJustification": "The issue groups four independent fixes of a few lines each. The plan touches five source files; the subsystem count is above the limit only because the lint counts each doc file and test folder as its own subsystem.",
+      "canonicalFilename": "2026-12-22-PAN-6288-smaller-hardening-items-from-the-second-security-pass.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Four small gaps remain from the PAN-6231 security pass: a GET that starts processes, a read:costs token that reads linked machines' spend, an isolation hook that does not trim or expand ~ itself, and a knowledge viewer cookie that any website can spend through the operator's browser.",
+      "Proposal": "Turn the GET into a guarded POST, require admin for peer spend in the handler, normalise the path in the hook, refuse other pages' cookie requests on the viewer proxy, and use SameSite=Strict wherever it was measured to work.",
+      "NonGoals": "- No change to the ROUTE_SCOPES row for /api/usage/spend or to the scopes of other fleet routes\n- No change to viewer WebSocket upgrade checks, the access token, its lifetime or the viewer process\n- No side-effect-free variant of getProviderEnvForModel and no change to src/lib/ollama.ts\n- No guard change to other settings.ts routes\n- No change to Read, Bash or other harnesses' isolation\n- No blanket SameSite=Strict or Lax, and no Partitioned attribute, on the viewer cookie\n- No new dependency, setting, environment variable or feature flag\n- No edits to dated snapshots (docs/SECURITY-AUDIT-*.md, docs/overdeck-remodel/)\n- No protection for cross-site GETs from browsers that send no Sec-Fetch-Site under a localhost dashboard; they cannot read the answer"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Move provider-env-conflicts to a guarded POST instead of making the GET side-effect-free",
+        "rationale": "The issue allows either. A dry-run path through getProviderEnvForModel would touch every agent launch."
+      },
+      {
+        "summary": "Keep the route although nothing in the repo calls it",
+        "rationale": "The issue asks to guard it, not to delete it."
+      },
+      {
+        "summary": "Check admin in the usage handler and keep the route's read:costs scope",
+        "rationale": "Peers are asked without machines on a machine credential that has read:costs and not admin; raising the row breaks fan-out."
+      },
+      {
+        "summary": "Set the viewer cookie to Strict only when the dashboard host contains a dot",
+        "rationale": "Measured in Chromium: Strict and Lax break the viewer on localhost; Strict also breaks it on 127.0.0.1 and single-label hosts, and works on the dotted hosts tested."
+      },
+      {
+        "summary": "Trust only the viewer's own origin for cookie requests and refuse same-site ones",
+        "rationale": "Workspace hosts run project code and are same-site with the viewer; the dashboard itself always uses the access token."
+      },
+      {
+        "summary": "Refuse links from other sites to viewer pages",
+        "rationale": "The simplest rule that is safe; typed addresses and bookmarks still work."
+      }
+    ],
+    "items": [
+      {
+        "id": "viewer-cross-site-check",
+        "title": "Refuse other pages' cookie requests on the knowledge viewer HTTP proxy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T03:03:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6288",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/routes/knowledge-viewer.ts",
+            "src/dashboard/server/route-auth-policy.ts",
+            "tests/unit/dashboard/server/routes/knowledge-viewer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/routes/knowledge-viewer.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "knowledge-viewer.test.ts passes with the seven new request cases",
+            "route-auth-policy.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "viewer-cookie-samesite"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In proxyKnowledgeViewerHttp, after the 401 block, return 403 when !access.grantCookie && sentByAnotherPage(request). sentByAnotherPage calls isCrossSiteBrowserRequest from src/lib/browser-request-guard.ts with only the viewer's own http and https origins, never getTrustedOrigins(). Leave the upgrade handler and viewerOriginIsAllowed unchanged. Update the setupKnowledgeViewerProxy guard text in route-auth-policy.ts."
+        },
+        "items": [
+          {
+            "id": "viewer-cross-site-check.ac1",
+            "title": "Given a cookie-authorised GET with Sec-Fetch-Site cross-site or same-site and no Origin or Referer, the proxy returns 403 and the upstream server receives no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-cross-site-check.ac2",
+            "title": "Given a cookie-authorised POST whose Origin is https://evil.example or the dashboard origin https://overdeck.localhost, the proxy returns 403 and the upstream server receives no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-cross-site-check.ac3",
+            "title": "Given a cookie-authorised request with the viewer's own Origin, with Sec-Fetch-Site same-origin or none, or a GET with neither header, the proxy returns the upstream 200 response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-cross-site-check.ac4",
+            "title": "Given a request with a valid access query token and Sec-Fetch-Site cross-site, the proxy returns 200 and a set-cookie header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-cross-site-check.ac5",
+            "title": "The setupKnowledgeViewerProxy entry in RAW_NODE_HANDLERS contains the viewer's-own-pages rule for HTTP and the Origin check for WebSocket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-cookie-samesite",
+        "title": "Choose the viewer cookie's SameSite value from the dashboard host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T03:03:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6288",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/knowledge-viewer.ts",
+            "tests/unit/dashboard/server/routes/knowledge-viewer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/routes/knowledge-viewer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "knowledge-viewer.test.ts passes with the five host cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In viewerCookieHeader, strip the first label of the viewer host; emit SameSite=Strict when the remaining dashboard host contains a dot, else SameSite=None. Never use a blanket Strict or Lax: both were measured to break the viewer when the dashboard is on localhost, an IP address or a single-label host."
+        },
+        "items": [
+          {
+            "id": "viewer-cookie-samesite.ac1",
+            "title": "Given a viewer host under overdeck.localhost or box.tail1234.ts.net, the access response returns a cookie with SameSite=Strict; HttpOnly; Secure; Path=/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-cookie-samesite.ac2",
+            "title": "Given a viewer host built from localhost:<port>, 127.0.0.1:<port> or mybox, the access response returns a cookie with SameSite=None; HttpOnly; Secure; Path=/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage-peer-admin",
+        "title": "Require admin to merge linked machines' spend",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T03:03:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6288",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/usage.ts",
+            "src/dashboard/server/services/__tests__/usage-fleet.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/remote-access.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/usage-fleet.test.ts src/dashboard/server/routes/__tests__/usage.test.ts",
+            "npm run lint:changed",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "usage-fleet.test.ts passes with the four credential cases",
+            "usage.test.ts passes with /api/usage/spend still scoped read:costs",
+            "lint:changed exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In getUsageSpendRoute, inside `if (peers.length > 0)` and after refuseFleetRequest, return 403 insufficient_scope with missingScope admin unless the credential satisfies admin. Keep the ROUTE_SCOPES row at read:costs: peers are asked with a machine credential that holds read:costs and not admin. Update the module header and the two doc rows."
+        },
+        "items": [
+          {
+            "id": "usage-peer-admin.ac1",
+            "title": "Given a read:costs token and machines=self,env-desk, GET /api/usage/spend returns 403 with error insufficient_scope and missingScope admin, and linkFetch receives no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-peer-admin.ac2",
+            "title": "Given a read:costs token and machines=self, GET /api/usage/spend returns 200 with no coverage field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-peer-admin.ac3",
+            "title": "Given an admin token and machines=self,env-desk, GET /api/usage/spend returns 200 with a coverage array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-peer-admin.ac4",
+            "title": "Given no credential and machines=env-desk, GET /api/usage/spend returns 401 and linkFetch receives no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-peer-admin.ac5",
+            "title": "The read:costs row in configuration/remote-access.mdx shows that the scope covers this machine only and that merging linked machines' spend needs admin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "provider-env-conflicts-post",
+        "title": "Turn provider-env-conflicts into a guarded POST",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T03:03:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6288",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/settings.ts",
+            "tests/unit/dashboard/settings-secret-masking.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/settings-secret-masking.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "settings-secret-masking.test.ts passes with the three POST cases",
+            "no-loss-matrix.test.ts passes with the POST row",
+            "route-auth-policy.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Replace the GET route with POST /api/settings/provider-env-conflicts, body { model }. Call rejectUnsafeDashboardMutationRequest first; do not copy the older sibling routes that use only validateOrigin. Update the no-loss matrix surface. Keep settings.ts at 1006 lines or fewer. No frontend change: nothing calls the route."
+        },
+        "items": [
+          {
+            "id": "provider-env-conflicts-post.ac1",
+            "title": "Given the internal token and a valid model, POST /api/settings/provider-env-conflicts returns 200 with masked userValue and proposedValue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-env-conflicts-post.ac2",
+            "title": "Given no credential, the POST returns 401 and detectProviderEnvConflicts receives no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-env-conflicts-post.ac3",
+            "title": "Given the internal token and the model string 'bad model!', the POST returns 400 and detectProviderEnvConflicts receives no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-env-conflicts-post.ac4",
+            "title": "NO_LOSS_MATRIX contains the POST surface and no GET surface for provider-env-conflicts, and the no-loss route scan passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provider-env-conflicts-post.ac5",
+            "title": "Given the finished change, wc -l on settings.ts returns 1006 or less and file-size-allowlist.txt has no diff, so the file-size guard passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "isolation-guard-normalise",
+        "title": "Normalise the target path in the isolation write guard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T03:03:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6288",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/agent-isolation-guard*",
+            "tests/scripts/agent-isolation-guard.test.ts",
+            "docs/AGENT-ISOLATION.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/scripts/agent-isolation-guard.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "agent-isolation-guard.test.ts passes, existing cases included",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Copy the jq trim program and the ~ case arm exactly from the PRD; they were run on a scratch copy against every listed path. Then update the Write guard bullet and add probe row P30 in docs/AGENT-ISOLATION.md."
+        },
+        "items": [
+          {
+            "id": "isolation-guard-normalise.ac1",
+            "title": "Given file_path '~/other/x', '  ~/other/x' or '~', or notebook_path '  ~/other/n.ipynb', the hook prints a deny decision naming the path under HOME",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "isolation-guard-normalise.ac2",
+            "title": "Given ' /etc/passwd' or the same path after a no-break space and a byte-order mark, the hook prints a deny decision naming /etc/passwd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "isolation-guard-normalise.ac3",
+            "title": "Given a ~/ path inside the workspace, 'a.ts  ', 'a b.ts' or '~bob/x' with the workspace as cwd, the hook prints nothing and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "isolation-guard-normalise.ac4",
+            "title": "Given a path of only spaces, the hook prints a deny decision containing 'names no file path'; given '~/x' with HOME empty, one containing 'HOME is not set'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "isolation-guard-normalise.ac5",
+            "title": "The Write guard bullet in docs/AGENT-ISOLATION.md shows that the hook trims and expands ~ itself, and the probe table contains row P30 for Claude Code 2.1.354",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "auth-docs-changelog",
+        "title": "Document the viewer and spend rules and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T03:03:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6288",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-AUTH.md",
+            "configuration/knowledge.mdx",
+            "changelog.d/pan-6288.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add the spend sentence to the Scopes section and a 'Knowledge viewer hosts (PAN-6288)' subsection to docs/DASHBOARD-AUTH.md, one sentence to configuration/knowledge.mdx, and changelog.d/pan-6288.md with two bullets under Fixed."
+        },
+        "items": [
+          {
+            "id": "auth-docs-changelog.ac1",
+            "title": "The 'Knowledge viewer hosts (PAN-6288)' subsection of docs/DASHBOARD-AUTH.md contains the 403 rule for cookie requests, the ?access= exemption, the WebSocket Origin check, and the Strict or None cookie rule with its reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auth-docs-changelog.ac2",
+            "title": "The Scopes section of docs/DASHBOARD-AUTH.md contains a sentence that GET /api/usage/spend needs admin when machines names a linked machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auth-docs-changelog.ac3",
+            "title": "Given changelog.d/pan-6288.md with one Fixed heading and two bullets linking issue 6288, npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "viewer-cross-site-check",
+        "to": "viewer-cookie-samesite",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
