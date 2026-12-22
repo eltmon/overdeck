@@ -12,7 +12,7 @@
  */
 
 import { readFile, stat } from 'fs/promises';
-import { basename, dirname, join, resolve } from 'path';
+import { join, resolve } from 'path';
 import type { MemoryIdentity } from '@overdeck/contracts';
 import { Effect, Layer, Result, Schema } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -23,6 +23,7 @@ import { getAgentRuntimeState, getAgentState, listRunningAgents, type AgentState
 import { sessionFilePath } from '../../../lib/runtimes/storage/claude-code.js';
 import { assertMemorySafeSegment } from '../../../lib/memory/paths.js';
 import { resolveRequestCredential } from './dashboard-auth.js';
+import { memoryIdentityFromAgentState } from './memory-hook-subject.js';
 import { agentTokenIdentity, authorizeInternalOrSessionOwner, bodySessionId, bodyString, hasInternalOrAgentToken, type SelfAuthResult } from './self-or-internal.js';
 import { ReadModelService } from '../read-model.js';
 import { clearConversationFailureState, getConversationByClaudeSessionId, getConversationByTmuxSession, markConversationActive, updateConversationTitle, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
@@ -173,7 +174,7 @@ export async function handleMemoryTurnBody(
   const identity = payloadIdentity
     ?? (options.resolveIdentity
       ? await options.resolveIdentity(body, sessionId)
-      : resolveMemoryIdentityFromState(agentState, sessionId) ?? resolveMemoryIdentityFromConversation(sessionId));
+      : (agentState ? memoryIdentityFromAgentState(agentState, sessionId) : null) ?? resolveMemoryIdentityFromConversation(sessionId));
   if (!identity) {
     return { status: 'error', statusCode: 422, error: 'memory identity could not be resolved' };
   }
@@ -778,22 +779,9 @@ async function resolveMemoryIdentity(
   resolveAgentIdBySessionId?: (sessionId: string) => Promise<string | null>,
 ): Promise<MemoryIdentity | null> {
   const state = await resolveAgentState(body, sessionId, resolveAgentIdBySessionId);
-  return resolveMemoryIdentityFromState(state, sessionId)
+  return (state ? memoryIdentityFromAgentState(state, sessionId) : null)
     ?? resolveMemoryIdentityFromConversation(sessionId)
     ?? resolveMemoryIdentityFromConversationName(stringField(body.conversation), sessionId);
-}
-
-function resolveMemoryIdentityFromState(state: AgentState | null, sessionId: string): MemoryIdentity | null {
-  if (!state) return null;
-  return {
-    projectId: inferProjectId(state.workspace),
-    workspaceId: basename(state.workspace),
-    issueId: state.issueId,
-    runId: state.id,
-    sessionId,
-    agentRole: state.role,
-    agentHarness: state.harness ?? 'claude-code',
-  };
 }
 
 /**
@@ -853,12 +841,6 @@ async function findAgentStateBySessionId(
     if ((await Effect.runPromise(getAgentRuntimeState(agent.id)))?.claudeSessionId === sessionId) return agent;
   }
   return null;
-}
-
-function inferProjectId(workspacePath: string): string {
-  const workspaceName = basename(workspacePath);
-  if (workspaceName.startsWith('feature-')) return basename(dirname(dirname(workspacePath)));
-  return basename(workspacePath);
 }
 
 function validOffset(value: number | undefined): value is number {
