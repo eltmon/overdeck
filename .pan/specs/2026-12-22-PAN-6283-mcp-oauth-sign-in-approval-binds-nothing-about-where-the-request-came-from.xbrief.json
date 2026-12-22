@@ -1,0 +1,546 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T00:32:19Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6283: MCP OAuth sign-in: approval binds nothing about where the request came from",
+    "updated": "2026-12-22T00:42:32.652Z"
+  },
+  "plan": {
+    "id": "pan-6283",
+    "title": "MCP OAuth sign-in: approval binds nothing about where the request came from",
+    "status": "proposed",
+    "uid": "29c8d4d9-032b-4681-b6a4-ac06db3b9400",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-22T00:32:19Z",
+    "updated": "2026-12-22T00:42:32.652Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6283",
+        "label": "PAN-6283",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6292",
+        "label": "#6292 (main fix, already merged)",
+        "type": "pr"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6283.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "security",
+      "mcp",
+      "oauth",
+      "dashboard",
+      "cli",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "PR #6292 already made the operator type the code from the client's sign-in page, removed the code from the approvals API, defaulted the level to read and added an origin line to the approval card. But the origin line labels every direct caller (ingress null) as 'from this machine' with no address: routes/mcp-oauth.ts passes publicClientIp(request), which is 'unknown' for anything that is not Funnel or relay, and the card, the Bots row and the CLI map ingress null to 'this machine'. A LAN host (the issue's reproduced attacker) therefore shows as 'from this machine'. The client's sign-in page (oauth-flow.ts:293) and configuration/mcp.mdx still describe the old compare-the-code flow.",
+      "Proposal": "Add one boolean fromThisMachine to the pending sign-in, set true only when the authorize route proves the caller local with isTrustedLocalCaller and the ingress is null. For a direct caller that is not proven local, record its address with a new directCallerIp helper (TCP peer, or the last X-Forwarded-For entry behind a loopback proxy, validated as an IP). The card, the Bots row and pan mcp oauth pending say 'another device (<ip>)' for those. Fix the sign-in page copy to say 'type this code into the sign-in card', and correct configuration/mcp.mdx, cli/mcp.mdx, the changelog and the S-15 row of the audit doc. The decision table is D-6 in .pan/drafts/PAN-6283.md.",
+      "NonGoals": "- Refusing or gating LAN or tailnet sign-ins (no trusted-origin requirement on /oauth/mcp/authorize).\n- Changing publicClientIp or its Funnel first-entry X-Forwarded-For reading; it also feeds the Funnel rate limit.\n- A special label for an isolated agent's loopback sign-in (it shows 'another device (127.0.0.1)' by design).\n- Any change to GET /oauth/mcp/authorize/status, the approval code format or TTL, or rate limits on decideApproval.\n- Any change to the connector pairing flow and its shown code (ConnectorRequestCard.tsx, BotRow connector branch, configuration/bots.mdx lines 84-91).\n- Re-implementing what #6292 shipped: the typed code, the code missing from the approvals API, the read default, the age on the card.\n- A new value in the PublicIngress type, or any change to the gateway auto-approval.\n- A shared origin-text helper across the card, the Bots row and the CLI."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Plan only the residue of #6292 instead of re-planning the whole issue or closing it.",
+        "rationale": "The audit doc marks S-15 fixed by #6292, and the code confirms the typed code, the read default and the code-free approvals API. But the issue's own attacker (a LAN host) is still labelled 'from this machine', and two pieces of copy still describe the old flow, so the issue is not done."
+      },
+      {
+        "summary": "Represent locality as a new boolean fromThisMachine instead of a new ingress value.",
+        "rationale": "PublicIngress drives the gateway auto-approval (oauth-service.ts:444); adding a value would touch that trust decision. A separate additive boolean keeps every existing consumer unchanged."
+      },
+      {
+        "summary": "'This machine' requires proof: fromThisMachine is true only when isTrustedLocalCaller accepts the request and ingress is null; absent or unknown means false.",
+        "rationale": "The bug is a false claim of locality. Erring toward 'another device' can only make the operator more careful."
+      },
+      {
+        "summary": "Label a direct caller that is not proven local as 'another device', not 'the local network'.",
+        "rationale": "The same branch covers LAN hosts, tailnet clients behind Tailscale Serve and the pan dev proxy; 'another device' is accurate for all of them."
+      },
+      {
+        "summary": "Edit the three origin renderers separately instead of adding a shared helper.",
+        "rationale": "They word the origin differently (card lowercase with over/from, Bots row capitalised, CLI without over); a shared helper would change two outputs and their tests for no behaviour gain."
+      },
+      {
+        "summary": "Leave the status endpoint returning the authorization code to the request-id holder.",
+        "rationale": "The request id appears only in the page the client opened, the same party that holds the PKCE verifier; the defence is that approval needs the code from that page, which #6292 already enforces."
+      }
+    ],
+    "items": [
+      {
+        "id": "caller-address",
+        "title": "dashboard-auth exports directCallerIp and peerIsLoopback for sign-in origin",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:32:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6283",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "origin-server"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/dashboard-auth.ts",
+            "src/dashboard/server/routes/__tests__/dashboard-auth-direct-caller.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/dashboard-auth-direct-caller.test.ts src/dashboard/server/routes/__tests__/dashboard-auth-forwarded.test.ts src/dashboard/server/routes/__tests__/dashboard-auth.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dashboard-auth-direct-caller.test.ts, dashboard-auth-forwarded.test.ts and dashboard-auth.test.ts pass",
+            "lint:changed reports no errors (no new import cycle)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 step 1 exactly. In src/dashboard/server/routes/dashboard-auth.ts, after requestPeerAddress, add the exported directCallerIp(request) and peerIsLoopback(request) shown in the PRD. directCallerIp strips ::ffff:, answers 'unknown' for no peer, reads the trimmed last X-Forwarded-For entry (stripped of ::ffff:) only when the peer is 127.0.0.1, ::1 or one of managedTraefikIdentity()?.addresses, keeps a value only if isIP() accepts it, and otherwise returns the peer. peerIsLoopback checks the peer against the existing LOOPBACK_ADDRESSES BlockList. Write the new test file dashboard-auth-direct-caller.test.ts with every row named in PRD WI-1 step 4, pinning the Traefik identity with _setManagedTraefikIdentityForTests.",
+          "Why": "The sign-in origin needs the caller's real address, read only from what an off-machine caller cannot forge (PRD D-6, D-6b, and the critique response)."
+        },
+        "items": [
+          {
+            "id": "caller-address.ac1",
+            "title": "directCallerIp returns '192.168.1.50' for peer 192.168.1.50, for peer ::ffff:192.168.1.50, and for peer 192.168.1.50 sending x-forwarded-for 127.0.0.1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "caller-address.ac2",
+            "title": "directCallerIp returns '100.64.0.5' for a loopback peer with x-forwarded-for '10.0.0.9, 100.64.0.5' and returns '192.168.1.77' for the pinned managed-Traefik peer 172.18.0.2 with x-forwarded-for 192.168.1.77",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "caller-address.ac3",
+            "title": "directCallerIp returns '172.18.0.9' for an unrelated container peer 172.18.0.9 with x-forwarded-for 192.168.1.77, and returns 'unknown' for a loopback peer with x-forwarded-for 'evil' and for a request with no peer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "caller-address.ac4",
+            "title": "peerIsLoopback returns true for 127.0.0.1, 127.0.0.5, ::1 and ::ffff:127.0.0.1, and returns false for 192.168.1.50 and for a request with no peer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "origin-server",
+        "title": "Authorize route and service record whether a sign-in came from this machine",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:32:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6283",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "origin-card",
+            "origin-botrow",
+            "origin-cli"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/mcp-oauth.ts",
+            "src/lib/mcp/oauth-service.ts",
+            "src/dashboard/server/__tests__/mcp-oauth.test.ts",
+            "tests/unit/lib/mcp/oauth-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-oauth.test.ts tests/unit/lib/mcp/oauth-service.test.ts src/dashboard/server/__tests__/mcp-oauth-admin.test.ts src/dashboard/server/__tests__/mcp-oauth-acceptance.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-oauth.test.ts, oauth-service.test.ts, mcp-oauth-admin.test.ts and mcp-oauth-acceptance.test.ts pass",
+            "lint:changed reports no errors",
+            "typecheck completes with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 steps 2-4. In src/dashboard/server/routes/mcp-oauth.ts add the exported signInOriginOf(request) exactly as in the PRD: a public ingress keeps its ingress and publicClientIp's answer if isIP() accepts it (else 'unknown'), except that ingress 'funnel' from a peer where peerIsLoopback is false is a forged header and falls through as a direct caller (D-6b); a direct caller accepted by isTrustedLocalCaller gives { ingress: null, clientIp: 'unknown', fromThisMachine: true }; any other gives { ingress: null, clientIp: directCallerIp(request), fromThisMachine: false }. Pass it to deps.service.authorize at line 158. In src/lib/mcp/oauth-service.ts add fromThisMachine: boolean to PendingApprovalView and Approval, accept opts.fromThisMachine in authorize, store opts.fromThisMachine === true && (opts.ingress ?? null) === null, and return it from viewOf. Do not change publicClientIp or the gateway auto-approval. Write the mcp-oauth.test.ts and oauth-service.test.ts cases named in WI-1 step 4, including the forged-Funnel request through the real gate with Public MCP enabled (or the stated fallback).",
+          "Why": "The approval card's origin line can only be truthful if the server records whether the caller was proven local and, if not, where it came from. Decision table: PRD D-6."
+        },
+        "items": [
+          {
+            "id": "origin-server.ac1",
+            "title": "Given an authorize request whose TCP peer is 192.168.1.50 with no public ingress, the route passes { ingress: null, clientIp: '192.168.1.50', fromThisMachine: false } to authorize",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-server.ac2",
+            "title": "Given a plain loopback authorize request, the route passes { ingress: null, clientIp: 'unknown', fromThisMachine: true }, and gateway and relay requests still pass their relay clientIp with fromThisMachine: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-server.ac3",
+            "title": "Given peer 192.168.1.50 sending tailscale-funnel-request and x-forwarded-for 203.0.113.9, the route passes { ingress: null, clientIp: '192.168.1.50', fromThisMachine: false } instead of a Funnel origin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-server.ac4",
+            "title": "Given a loopback peer with tailscale-funnel-request and x-forwarded-for '<script>, 1.2.3.4', the route passes { ingress: 'funnel', clientIp: 'unknown', fromThisMachine: false }; with x-forwarded-for 203.0.113.9 it passes clientIp '203.0.113.9'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-server.ac5",
+            "title": "listApprovals returns fromThisMachine: false for a sign-in authorized with no opts and for ingress 'funnel' with fromThisMachine true, and returns fromThisMachine: true only for ingress null with fromThisMachine true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "origin-card",
+        "title": "Needs-you card names another device for a direct caller not on this machine",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:32:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6283",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/anywhereApi.ts",
+            "src/dashboard/frontend/src/components/McpSignInCard.tsx",
+            "src/dashboard/frontend/src/components/__tests__/McpSignInCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/__tests__/McpSignInCard.test.tsx src/dashboard/frontend/src/components/__tests__/DecisionCard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "McpSignInCard.test.tsx and DecisionCard.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Add fromThisMachine: boolean (with a PAN-6283 doc comment) to McpSignInApproval in anywhereApi.ts. In McpSignInCard.tsx give originText a fromThisMachine parameter so ingress null renders 'from this machine' only when it is true and 'from another device' otherwise, keeping the ' (<ip>)' suffix rule; call it with approval.fromThisMachine === true; update the module header. In McpSignInCard.test.tsx set fromThisMachine: true on the base fixture and add the two 'another device' cases from the PRD.",
+          "Why": "The card is where the operator decides; it must not claim a LAN sign-in came from this machine."
+        },
+        "items": [
+          {
+            "id": "origin-card.ac1",
+            "title": "Given a pending sign-in with ingress null, fromThisMachine false and clientIp 192.168.1.50, the card renders 'from another device (192.168.1.50)' in mcp-sign-in-origin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-card.ac2",
+            "title": "Given ingress null with fromThisMachine true, the card renders 'from this machine'; given ingress null, fromThisMachine false and clientIp 'unknown', mcp-sign-in-origin contains 'from another device' and not 'this machine'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "origin-botrow",
+        "title": "Bots page row names another device for a direct caller not on this machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:32:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6283",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotRow.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotRow.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/bots/__tests__/BotRow.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BotRow.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In BotRow.tsx, in the bot-row-origin paragraph (around line 312-320), replace the final ': 'From this machine'' branch with mcpApproval.fromThisMachine === true ? 'From this machine' : 'From another device', keeping the IP suffix. Do not touch the connector-request branch. Add the two BotRow.test.tsx renders from the PRD.",
+          "Why": "The Bots page approves the same sign-ins as the card and must say the same thing about their origin."
+        },
+        "items": [
+          {
+            "id": "origin-botrow.ac1",
+            "title": "Given an mcp-approval pending row with ingress null, fromThisMachine false and clientIp 192.168.1.50, bot-row-origin renders 'From another device (192.168.1.50)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-botrow.ac2",
+            "title": "Given an mcp-approval pending row with ingress null and fromThisMachine true, bot-row-origin renders 'From this machine', and the connector-request row still shows its bot-row-approval-code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "origin-cli",
+        "title": "pan mcp oauth pending prints another device for a direct caller not on this machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:32:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6283",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/mcp-oauth.ts",
+            "tests/unit/cli/mcp-oauth.test.ts",
+            "cli/mcp.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/mcp-oauth.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tests/unit/cli/mcp-oauth.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Add fromThisMachine?: boolean to ApprovalRow in src/cli/commands/mcp-oauth.ts and make originText's default branch row.fromThisMachine === true ? 'this machine' : 'another device'. In tests/unit/cli/mcp-oauth.test.ts add fromThisMachine: true to the APPROVAL fixture (line 37) and add a row with fromThisMachine false and clientIp 192.168.1.50. In cli/mcp.mdx's pending section list the origin values and say 'this machine' appears only when the dashboard confirmed the caller is on this machine.",
+          "Why": "The CLI approval path must not mislabel a LAN sign-in either, and its reference page must name the values it prints."
+        },
+        "items": [
+          {
+            "id": "origin-cli.ac1",
+            "title": "Given a pending approval with ingress null, fromThisMachine false and clientIp 192.168.1.50, runMcpOAuthPending prints a line containing 'from another device (192.168.1.50)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-cli.ac2",
+            "title": "Given a pending approval with ingress null and fromThisMachine true, runMcpOAuthPending prints 'from this machine', and cli/mcp.mdx's pending section contains the words 'another device'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "authorize-page-copy",
+        "title": "Sign-in page tells the person to type its code into the dashboard card",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:32:19Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6283",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/oauth-flow.ts",
+            "tests/unit/lib/mcp/oauth-flow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/oauth-flow.test.ts src/dashboard/server/__tests__/mcp-oauth.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "oauth-flow.test.ts and mcp-oauth.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. In src/lib/mcp/oauth-flow.ts replace the #status paragraph at line 293 with exactly: <p id=\"status\">To approve, type this code into the sign-in card in your Overdeck dashboard. The dashboard never shows the code.</p>. Leave the page script alone. In tests/unit/lib/mcp/oauth-flow.test.ts add an assertion that renderAuthorizePage output contains the new text and does not contain 'the dashboard shows this same code'.",
+          "Why": "The page still tells the person to compare against a code the dashboard no longer shows, which contradicts the card's instruction to type it."
+        },
+        "items": [
+          {
+            "id": "authorize-page-copy.ac1",
+            "title": "renderAuthorizePage returns HTML that contains 'type this code into the sign-in card in your Overdeck dashboard'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "authorize-page-copy.ac2",
+            "title": "renderAuthorizePage returns HTML that does not contain 'the dashboard shows this same code', and grep -n 'dashboard shows this same code' src/lib/mcp/oauth-flow.ts prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-signin",
+        "title": "Sign-in docs, changelog and audit row describe the typed code and the origin values",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:32:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6283",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "changelog.d/pan-6283.md",
+            "docs/SECURITY-AUDIT-2026-12-06.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 with the exact replacement text given there. In configuration/mcp.mdx 'Sign in with OAuth': extend step 2 with the origin values and when 'this machine' is shown, rewrite step 3 (line 397) to say the operator types the code and the select starts at Read only, rewrite the 'code matches the page you opened' sentence (line 403), rewrite the 'lowest one it named' sentence (line 413-416), and drop '(code XKWS-YKCA)' from the expiry example (line 422). Create changelog.d/pan-6283.md with the PRD's Fixed entry. Append the PAN-6283 note to the S-15 status cell in docs/SECURITY-AUDIT-2026-12-06.md line 181. The 'page you opened' replacement must say typing the code is the proof and that 'another device' is a reason to check, not proof of an attacker (PRD WI-6 text).",
+          "Why": "The user-facing docs still describe the pre-#6292 compare-the-code flow and the old level default, and never say what the origin line means."
+        },
+        "items": [
+          {
+            "id": "docs-signin.ac1",
+            "title": "grep -n \"card's code matches\\|expired unapproved (code\\|starts at the level the app asked for\" configuration/mcp.mdx prints nothing, and the Sign in with OAuth section contains 'another device' and 'Read only'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-signin.ac2",
+            "title": "changelog.d/pan-6283.md exists with a '#### Fixed' heading and one bullet linking issue 6283, and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-signin.ac3",
+            "title": "The S-15 row of docs/SECURITY-AUDIT-2026-12-06.md contains a link to issue 6283 naming the 'this machine' label for direct LAN or tailnet callers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "caller-address",
+        "to": "origin-server",
+        "type": "blocks"
+      },
+      {
+        "from": "origin-server",
+        "to": "origin-card",
+        "type": "blocks"
+      },
+      {
+        "from": "origin-server",
+        "to": "origin-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "origin-card",
+        "to": "origin-botrow",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The lint counts 8 two-segment subsystems (src/dashboard, src/lib, src/cli, tests/unit, cli/mcp.mdx, configuration/mcp.mdx, changelog.d, docs/SECURITY-AUDIT-2026-12-06.md) over only 18 files. The code change is one field threaded from the authorize route to its three renderers plus one copy line; four of the 'subsystems' are single doc or changelog files. Splitting the renderers from the field into sibling issues would ship a field nothing reads, or renderers with no data.",
+      "canonicalFilename": "2026-12-22-PAN-6283-mcp-oauth-sign-in-approval-binds-nothing-about-where-the-request-came-from.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
