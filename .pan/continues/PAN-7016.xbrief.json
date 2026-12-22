@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7016",
   "created": "2026-12-22T00:17:13.469Z",
-  "updated": "2026-12-22T01:02:41.406Z",
+  "updated": "2026-12-22T01:02:45.253Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "mobile-pipeline-4661.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T01:02:41.405Z"
+    },
+    "sting-5208": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7016",
+      "claimedAt": "2026-12-22T01:02:45.252Z"
     }
   }
 }
