@@ -25,7 +25,7 @@
  * `tab_not_found`, 413 `upload_too_large`.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import * as NodeHttpServerRequest from '@effect/platform-node/NodeHttpServerRequest';
@@ -52,6 +52,7 @@ import {
   ServerBrowser,
   type ServerBrowserError,
 } from '../../../lib/browser/server-browser.js';
+import { createStagedFile } from '../../../lib/browser/upload-staging.js';
 import type { BrowserViewer } from '../../../lib/browser/viewer.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -360,7 +361,7 @@ export const streamFilesToDir = (
         written.push({ name: part.name.split(/[\\/]/u).at(-1) || 'upload', mimeType: part.contentType, path });
         let fileBytes = 0;
         return Effect.acquireUseRelease(
-          Effect.promise(() => open(path, 'w')),
+          Effect.promise(() => createStagedFile(path)),
           (handle) =>
             Stream.runForEach(part.content, (chunk) => {
               fileBytes += chunk.byteLength;

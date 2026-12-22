@@ -1,14 +1,14 @@
 /**
  * `POST /api/browser/tabs/:tabId/drop/:dropId` (PAN-6039 WI-16, D-19, FR-17): the files of a drop
  * the stream started with `dropStart`. Multipart, at most 20 files and 100 MiB in all, streamed
- * to `~/.overdeck/tmp/browser-uploads/<random>/` (never `/tmp`) with P2's upload streaming, then
- * dropped on the page at the ticket's point (tab-drop.ts). No path comes from the client: each
- * file keeps only its base name, in a folder of its own. `admin`; the mutation guard runs first.
+ * to `~/.overdeck/browser/staging/drop-<uuid>/` (a folder no isolated agent can write, each file
+ * created exclusively; PAN-6257) with P2's upload streaming, then dropped on the page at the
+ * ticket's point (tab-drop.ts). No path comes from the client: each file keeps only its base
+ * name, in a folder of its own. `admin`; the mutation guard runs first.
  *
  * 204 dropped; 404 tab_not_found; 409 drop_gone (unknown, used, expired, or superseded by a
  * control handoff); 413 drop_too_large; 400 bad_request (not a multipart form, or no file).
  */
-import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -19,8 +19,9 @@ import * as Multipart from 'effect/unstable/http/Multipart';
 
 import { safeFileName } from '../../../lib/browser/tab-downloads.js';
 import { dropFiles, takeDropTicket } from '../../../lib/browser/tab-drop.js';
+import { makeStagingDir, newStagingDirPath } from '../../../lib/browser/upload-staging.js';
 import { jsonResponse } from '../http-helpers.js';
-import { browserUploadsDir, streamFilesToDir, TOO_LARGE } from './browser-stream.js';
+import { streamFilesToDir, TOO_LARGE } from './browser-stream.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 
 /** Drop limits; tests lower them. */
@@ -44,8 +45,8 @@ const dropRoute = HttpRouter.add(
     if (taken === 'drop_gone') {
       return jsonResponse({ error: 'drop_gone', message: 'The drop expired or control moved. Drop the files again.' }, { status: 409 });
     }
-    const dir = join(browserUploadsDir(), randomUUID());
-    yield* Effect.promise(() => mkdir(dir, { recursive: true }));
+    const dir = newStagingDirPath('drop');
+    yield* Effect.promise(() => makeStagingDir(dir));
     return yield* streamFilesToDir(request, dir, { ...browserDropLimits }).pipe(
       Effect.flatMap((received) =>
         Effect.promise(async () => {
