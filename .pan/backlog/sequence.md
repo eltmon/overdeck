@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-22T10:29:49.000Z · model: claude-opus-5-6 · open: 785_
+_Last sequenced: 2026-12-22T11:00:30.000Z · model: claude-opus-5-6 · open: 785_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -70,7 +70,7 @@ _Last sequenced: 2026-12-22T10:29:49.000Z · model: claude-opus-5-6 · open: 785
 | 63 | PAN-7049 | S | medium | ok |  |  | e2e-specs (0.80) | 15 CI specs close /ws/rpc without a seeded snapshot cache, so a slow health probe shows the first-load screen; add one seed helper. |
 | 64 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 65 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
-| 66 | PAN-7031 | M | medium | needs-refinement |  |  | e2e-specs (0.80) | Fix the e2e async waits PAN-7016's audit deferred; PAN-7016 merged. No acceptance section; the one high finding needs a load budget. |
+| 66 | PAN-7031 | M | medium | ok |  |  | e2e-specs (0.80) | Fix the e2e async waits PAN-7016's audit deferred; PAN-7016 merged. No acceptance section; the one high finding needs a load budget. |
 | 67 | PAN-6961 | S | medium | ok |  |  | order-books (0.50), skills (0.50) | 5 minor CodeRabbit findings on merged PAN-6945 (orders-shared policy owner, pushed SHA, skill override deletion, docs). |
 | 68 | PAN-6972 | S | medium | ok |  |  | connect-integrations (0.60) | 4 minor CodeRabbit findings on merged PAN-6957: Jira routes may clear a newer install's owner cookie; test and docs fixes. |
 | 69 | PAN-4217 | S | critical | ok |  |  | xbrief-planning (0.50) | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
@@ -1120,7 +1120,7 @@ PAN-6058 merged (#6108), so its dependency is dropped and the follow-up is worka
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-22T10:29:49.000Z",
+  "generatedAt": "2026-12-22T11:00:30.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 785,
@@ -2996,7 +2996,7 @@ PAN-6058 merged (#6108), so its dependency is dropped and the follow-up is worka
       "size": "M",
       "importance": "medium",
       "score": 54,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
       "zones": [
         {
