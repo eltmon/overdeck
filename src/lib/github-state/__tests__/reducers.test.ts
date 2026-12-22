@@ -7,7 +7,7 @@ const SHA = 'a'.repeat(40);
 const repository = { full_name: 'Eltmon/Overdeck' };
 const pullRequest = (overrides: GitHubStatePayload['pull_request'] | object = {}) => ({
   number: 7, state: 'open', draft: false, title: 'A change', merged: false, merged_at: null, closed_at: null, updated_at: '2026-12-19T12:00:00Z',
-  mergeable: null, head: { ref: 'feature/pan-7', sha: SHA }, base: { ref: 'main' }, user: { login: 'octo' }, requested_reviewers: [], requested_teams: [],
+  mergeable: null, head: { ref: 'feature/pan-7', sha: SHA, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } }, user: { login: 'octo' }, requested_reviewers: [], requested_teams: [],
   ...overrides,
 });
 const checkRun = (overrides: object = {}) => ({
@@ -56,7 +56,7 @@ describe('reduceGitHubWebhook (PAN-6698 WI-13)', () => {
   it('pull_request: a pushed commit has its checks complete from the start, an opened PR does not', () => {
     send('pull_request', { action: 'opened', pull_request: pullRequest() });
     expect(store.checksFreshness('eltmon/overdeck', SHA)?.complete ?? false).toBe(false);
-    send('pull_request', { action: 'synchronize', pull_request: pullRequest({ head: { ref: 'feature/pan-7', sha: 'b'.repeat(40) } }) });
+    send('pull_request', { action: 'synchronize', pull_request: pullRequest({ head: { ref: 'feature/pan-7', sha: 'b'.repeat(40), repo: { id: 1 } } }) });
     expect(store.checksFreshness('eltmon/overdeck', 'b'.repeat(40))?.complete).toBe(true);
   });
 

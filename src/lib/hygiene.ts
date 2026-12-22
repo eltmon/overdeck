@@ -10,7 +10,9 @@ import { listAgentStates } from './agents.js';
 import { deleteLocalBranch } from './git/branch-delete.js';
 import { runGh } from './github-quota/run-gh.js';
 import { listSessionsSync } from './tmux.js';
+import { gitHubRepoForListing } from './overdeck/github-listing-repos.js';
 import { getOverdeckHome } from './paths.js';
+import { ownRepositoryRows } from './pr-head-repository.js';
 
 const execFileAsync = promisify(execFile);
 const BACKUP_RE = /(?:\.backup-[^/]*|\.bak|\.orig)$/i;
@@ -34,6 +36,7 @@ export interface HygieneRunner {
 interface PullRequestRow {
   number: number;
   headRefName: string;
+  isCrossRepository?: boolean;
   state: string;
   mergedAt?: string | null;
   mergeable?: string;
@@ -133,9 +136,10 @@ export async function collectHygieneReport(
     await safely(runner, 'git', ['status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=dirty'], root),
   );
 
+  const prRepo = empty('prs') ? null : await gitHubRepoForListing(root).catch(() => null);
   const prRaw = empty('prs') ? '[]' : await safely(runner, 'gh', [
-    'pr', 'list', '--state', 'all', '--limit', '200', '--json',
-    'number,headRefName,state,mergedAt,mergeable,reviewDecision,isDraft,url,labels,statusCheckRollup',
+    'pr', 'list', ...(prRepo ? ['--repo', prRepo] : []), '--state', 'all', '--limit', '200', '--json',
+    'number,headRefName,state,mergedAt,mergeable,reviewDecision,isDraft,url,labels,statusCheckRollup,isCrossRepository',
   ], root);
   let allPrs: PullRequestRow[] = [];
   try { allPrs = JSON.parse(prRaw || '[]') as PullRequestRow[]; } catch { /* surfaced as empty */ }
@@ -169,7 +173,8 @@ export async function collectHygieneReport(
     'refs/heads/feature', 'refs/remotes/origin/feature',
   ], root);
   const branchRows = parseBranches(branchRaw);
-  const mergedBranches = new Set(allPrs.filter((pr) => pr.mergedAt).map((pr) => pr.headRefName));
+  // PAN-6285: a merged fork PR says nothing about this repository's branch of the same name.
+  const mergedBranches = new Set(ownRepositoryRows(allPrs).filter((pr) => pr.mergedAt).map((pr) => pr.headRefName));
   const staleBranchRows = branchRows.filter((branch) => mergedBranches.has(branch.name) && branch.committedAt <= cutoff);
   const staleBranches = [...new Set(staleBranchRows.map((branch) => `${branch.remote ? 'origin/' : ''}${branch.name}`))];
 

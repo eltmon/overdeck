@@ -15,6 +15,7 @@ import { Effect } from 'effect';
 
 import type { ForgeType } from './forge.js';
 import { createAppFallbackIssueListers } from './pipeline-membership-app-fallback.js';
+import { isOwnRepository, type RepositoryRef } from './pr-head-repository.js';
 import { createSettledTtlPromiseCache, withConcurrencyLimit } from './concurrency.js';
 import { prListingActiveTtlMs } from './overdeck/pr-freshness.js';
 import { listOpenGitLabMergeRequests, listGitLabMergedMergeRequestHeads, type GitLabMergeRequestRow } from './gitlab-merge-requests.js';
@@ -50,7 +51,6 @@ function chunksOf<T>(values: T[]): T[][] {
 
 export interface PullRequestRow {
   headRefName: string;
-  headRepoFullName: string;
   number?: number;
   title?: string;
   url?: string;
@@ -65,8 +65,8 @@ interface GitHubPullRequestRow {
   html_url: string;
   state: string;
   draft?: boolean;
-  head: { ref: string; repo?: { full_name?: string } | null };
-  base: { ref: string };
+  head: { ref: string; repo?: RepositoryRef | null };
+  base: { ref: string; repo?: RepositoryRef | null };
 }
 
 const OPEN_PR_CACHE_TTL_MS = 30_000;
@@ -82,21 +82,23 @@ export function invalidateOpenPullRequestsSnapshot(owner: string, repo: string):
   cachedOpenPullRequests.invalidate(`${owner}/${repo}`.toLowerCase(), { includeInFlight: true });
 }
 
-/** Share one short-lived repository PR snapshot across dashboard consumers. */
+/**
+ * Share one short-lived repository PR snapshot across dashboard consumers. A
+ * fork's PR is left out: its branch name says nothing about an issue (PAN-6285).
+ */
 export function listOpenPullRequestsSnapshot(owner: string, repo: string): Promise<PullRequestRow[]> {
   const key = `${owner}/${repo}`.toLowerCase();
   return cachedOpenPullRequests(key, () => runGh([
     'api', '--paginate', '--slurp', `repos/${owner}/${repo}/pulls?state=open&per_page=100`,
   ], {
     caller: 'pipeline-membership', timeout: 30_000, maxBuffer: 16 * 1024 * 1024,
-  }).then(({ stdout }) => (JSON.parse(stdout) as GitHubPullRequestRow[][]).flat().map((pr) => ({
+  }).then(({ stdout }) => (JSON.parse(stdout) as GitHubPullRequestRow[][]).flat().filter((pr) => isOwnRepository(pr.head.repo, pr.base.repo)).map((pr) => ({
     number: pr.number,
     title: pr.title,
     url: pr.html_url,
     state: pr.state,
     isDraft: pr.draft ?? false,
     headRefName: pr.head.ref,
-    headRepoFullName: pr.head.repo?.full_name ?? '',
     baseRefName: pr.base.ref,
   }))));
 }
@@ -751,8 +753,6 @@ async function gatherProjectLensSignalsMetered(
     knownStateByIssue.set(id, issue.state);
   }
   for (const pr of openPrs) {
-    // GitHub fork filter: only count PRs from the configured owner/repo
-    if (owner && repo && pr.headRepoFullName.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) continue;
     const id = issueIdFromRef(pr.headRefName, issuePrefix);
     if (id) {
       candidates.add(id);

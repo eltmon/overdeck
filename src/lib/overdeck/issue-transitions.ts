@@ -18,6 +18,7 @@ import { extractPrefix } from '../issue-id.js';
 import { reopenWorkspaceState } from '../reopen.js';
 import { removeCompletionMarker } from './workspace-hygiene.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { ownRepositoryRows } from '../pr-head-repository.js';
 
 const execAsync = promisify(exec);
 
@@ -79,15 +80,17 @@ async function closeIssuePullRequest(issueId: string, reason = 'Canceled via Ove
         '--repo', `${githubCheck.owner}/${githubCheck.repo}`,
         '--head', branchName,
         '--state', 'open',
-        '--json', 'number',
-        '--jq', '.[0].number',
+        '--json', 'number,isCrossRepository',
+        '--limit', '100',
       ],
       { caller: 'lifecycle', timeout: 15000 },
     );
-    const prNumber = prListRaw.trim();
-    if (!prNumber) {
+    // PAN-6285: a fork's PR on the same branch name is not this issue's to close.
+    const [own] = ownRepositoryRows(JSON.parse(prListRaw.trim() || '[]') as Array<{ number: number; isCrossRepository?: boolean }>);
+    if (!own) {
       return ['No open PR found for branch'];
     }
+    const prNumber = String(own.number);
 
     await runGh(
       [
@@ -579,10 +582,10 @@ export function reopenIssueTransition(options: {
           const repoArg = `${githubCheck.owner}/${githubCheck.repo}`;
           const branchName = `feature/${id.toLowerCase()}`;
           const { stdout } = await runGh(
-            ['pr', 'list', '--repo', repoArg, '--head', branchName, '--state', 'closed', '--json', 'number,mergedAt', '--limit', '1'],
+            ['pr', 'list', '--repo', repoArg, '--head', branchName, '--state', 'closed', '--json', 'number,mergedAt,isCrossRepository', '--limit', '100'],
             { caller: 'lifecycle', timeout: 15000 }
           );
-          const prs = JSON.parse(stdout.trim() || '[]');
+          const prs = ownRepositoryRows(JSON.parse(stdout.trim() || '[]') as Array<{ number: number; mergedAt?: string | null; isCrossRepository?: boolean }>);
           if (prs.length > 0 && !prs[0].mergedAt) {
             await runGh(['pr', 'reopen', String(prs[0].number), '--repo', repoArg], { caller: 'lifecycle', timeout: 15000 });
             console.log(`[reopen] Reopened PR #${prs[0].number} for ${id}`);

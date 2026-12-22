@@ -6,6 +6,7 @@ import { listPullRequestsForHead } from '../github-app.js';
 import { appCoversRepo } from '../github-app-installations.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { getMergeSet } from '../merge-set.js';
+import { ownRepositoryRows } from '../pr-head-repository.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { assessMergeCompleteness, hasPositiveMergedEvidence, verifyEveryMemberPr } from './merge-completeness.js';
@@ -250,10 +251,10 @@ export async function verifyMergedBeforeLifecycle(
     }
 
     const { stdout } = await runGh(
-      ['pr', 'list', '--repo', `${owner}/${repo}`, '--state', 'all', '--head', branchName, '--json', 'number,state,mergedAt,headRefOid', '--limit', '5'],
+      ['pr', 'list', '--repo', `${owner}/${repo}`, '--state', 'all', '--head', branchName, '--json', 'number,state,mergedAt,headRefOid,isCrossRepository', '--limit', '100'],
       { caller: 'merge', cwd: projectPath, timeout: 0 },
     );
-    const prs = JSON.parse(stdout || '[]') as Array<{ number: number; state: 'open' | 'closed' | 'MERGED'; mergedAt: string | null; headRefOid?: string }>;
+    const prs = ownRepositoryRows(JSON.parse(stdout || '[]') as Array<{ number: number; state: 'open' | 'closed' | 'MERGED'; mergedAt: string | null; headRefOid?: string; isCrossRepository?: boolean }>);
     const mergedPr = prs.find((pr) => (pr.state === 'closed' || pr.state === 'MERGED') && pr.mergedAt != null);
     if (mergedPr) {
       const followUpPr = openFollowUpPr(

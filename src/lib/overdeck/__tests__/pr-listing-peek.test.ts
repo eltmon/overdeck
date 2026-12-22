@@ -26,14 +26,14 @@ vi.mock('node:child_process', () => {
 import { peekPullRequestIssueIds, readRepoPullRequests } from '../pr-listing.js';
 
 const OPEN_ROWS = [
-  { number: 12, state: 'OPEN', mergedAt: null, headRefName: 'feature/pan-2' },
-  { number: 13, state: 'OPEN', mergedAt: null, headRefName: 'feature/pan-3' },
-  { number: 14, state: 'OPEN', mergedAt: null, headRefName: 'strike/pan-4' },
+  { number: 12, state: 'OPEN', mergedAt: null, headRefName: 'feature/pan-2', isCrossRepository: false },
+  { number: 13, state: 'OPEN', mergedAt: null, headRefName: 'feature/pan-3', isCrossRepository: false },
+  { number: 14, state: 'OPEN', mergedAt: null, headRefName: 'strike/pan-4', isCrossRepository: false },
 ];
 const CLOSED_ROWS = [
-  { number: 10, state: 'MERGED', mergedAt: '2026-12-01T00:00:00Z', headRefName: 'feature/pan-1' },
-  { number: 11, state: 'MERGED', mergedAt: '2026-12-02T00:00:00Z', headRefName: 'feature/pan-2' },
-  { number: 9, state: 'CLOSED', mergedAt: null, headRefName: 'feature/pan-5' },
+  { number: 10, state: 'MERGED', mergedAt: '2026-12-01T00:00:00Z', headRefName: 'feature/pan-1', isCrossRepository: false },
+  { number: 11, state: 'MERGED', mergedAt: '2026-12-02T00:00:00Z', headRefName: 'feature/pan-2', isCrossRepository: false },
+  { number: 9, state: 'CLOSED', mergedAt: null, headRefName: 'feature/pan-5', isCrossRepository: false },
 ];
 
 describe('peekPullRequestIssueIds (PAN-6395)', () => {

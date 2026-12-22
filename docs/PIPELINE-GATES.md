@@ -3970,6 +3970,38 @@ Three readers use it:
   `running`. On failure it raises one Needs-you item that names the reason
   and suggests `pan tell <agent>` or the terminal.
 
+### Which pull request belongs to an issue (PAN-6285)
+
+A PR belongs to an issue by its branch name (`feature/<issue>`, `strike/<issue>`,
+`bypass/<issue>`) only when its head branch is in the project's own repository.
+A PR from a fork starts nothing: no tracker move, verification, push, review,
+adoption, CI feedback or post-merge cleanup. The webhook logs one line and
+stops. A PR whose fork was deleted counts as a fork's.
+
+`src/lib/pr-head-repository.ts` holds the rule. A reader that takes a pull request
+from a list or an event by its branch name uses it (`gh pr view <branch>` needs
+nothing, because `gh` itself matches only the repository's own branch there):
+
+- **Webhooks and REST rows** use `isOwnRepository`, which compares the head
+  repository with the event's or the row's base repository, by id, or by full
+  name in any case when one side has no id.
+- **`gh pr list` reads** use `ownRepositoryRows` on `isCrossRepository`. `--head`
+  matches forks too, so a reader asks for that field, names the repository with
+  `--repo`, lists more than one row and filters before it picks. The shared
+  listing (`overdeck/pr-listing.ts`) filters once for everything built on it.
+- **GitLab listings** use `ownProjectMergeRequests` in the same way.
+
+The comparison is with the repository the PR was read from, so a project whose
+tracked repository is itself a fork works like any other. An operator's explicit
+adoption of a PR into a spanning issue (PAN-6983) is a decision, not a name
+match: it accepts any branch name in that member's own repository.
+
+A PR that moves between draft and ready asks for a review each time. Those
+requests pass the breaker of `POST /api/review/:issueId/request`
+(`cloister/review-request-breaker.ts`): both share one count of 25 spawned
+reviews per issue and process. Past it, the webhook starts nothing, and only the
+dashboard's Request review starts another one.
+
 ### A PR opened outside a pipeline workspace (PAN-4605)
 
 The review pipeline runs in the issue's `workspaces/feature-<issue>` worktree.

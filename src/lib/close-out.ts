@@ -8,6 +8,8 @@
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { runGh } from './github-quota/run-gh.js';
+import { gitHubRepoForListing } from './overdeck/github-listing-repos.js';
+import { ownRepositoryRows } from './pr-head-repository.js';
 import { isProjectMemoryPath, PROJECT_MEMORY_PATH } from './state-plane.js';
 
 const execAsync = promisify(exec);
@@ -86,13 +88,14 @@ async function isSquashMergedViaPr(
   const answeredAt = negativeAnswerCache.get(key);
   if (answeredAt !== undefined && Date.now() - answeredAt < CLOSE_OUT_NEGATIVE_TTL_MS) return false;
 
-  let prs: Array<{ headRefOid?: string; mergeCommit?: { oid?: string } }>;
+  let prs: Array<{ headRefOid?: string; mergeCommit?: { oid?: string }; isCrossRepository?: boolean }>;
   try {
+    const repo = await gitHubRepoForListing(projectPath);
     const { stdout } = await runGh(
-      ['pr', 'list', '--head', branchName, '--state', 'merged', '--json', 'headRefOid,mergeCommit', '--limit', '1'],
+      ['pr', 'list', ...(repo ? ['--repo', repo] : []), '--head', branchName, '--state', 'merged', '--json', 'headRefOid,mergeCommit,isCrossRepository', '--limit', '30'],
       { fallbackCaller: 'lifecycle', cwd: projectPath, timeout: 15_000 },
     );
-    prs = JSON.parse(stdout) as Array<{ headRefOid?: string; mergeCommit?: { oid?: string } }>;
+    prs = ownRepositoryRows(JSON.parse(stdout) as typeof prs);
   } catch {
     return false;
   }

@@ -6,7 +6,7 @@ import type { CheckRunRecord, PrFacts } from '../types.js';
 const REPO = 'O/R';
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 19, 12, minute)).toISOString();
 const open = (overrides: Partial<PrFacts> = {}): PrFacts => ({
-  number: 7, state: 'open', title: 'A change', headBranch: 'feature/pan-7', headSha: 'sha-1', baseBranch: 'main', updatedAt: at(0), ...overrides,
+  number: 7, state: 'open', title: 'A change', headBranch: 'feature/pan-7', fromFork: false, headSha: 'sha-1', baseBranch: 'main', updatedAt: at(0), ...overrides,
 });
 const run = (overrides: Partial<CheckRunRecord> = {}): CheckRunRecord => ({
   id: 1, suiteId: 10, name: 'lint', status: 'completed', conclusion: 'success', startedAt: at(0), completedAt: at(1), ...overrides,
@@ -87,6 +87,10 @@ describe('GitHubStateStore (PAN-6698 WI-13)', () => {
     expect(store.getPrByHead(REPO, 'feature/PAN-7')?.key.number).toBe(9);
     store.applyPr(REPO, open({ number: 7 }));
     expect(store.getPrByHead(REPO, 'feature/pan-7')?.key.number).toBe(7);
+    store.applyPr(REPO, open({ number: 6, fromFork: true }));
+    store.applyPr(REPO, open({ number: 7, state: 'closed' }));
+    // PAN-6285: a fork's open PR on the same branch name is never the branch's PR.
+    expect(store.getPrByHead(REPO, 'feature/pan-7')?.key.number).toBe(9);
   });
 
   it('drops a finished PR after 7 days, and the oldest finished ones past 2,000 records', () => {

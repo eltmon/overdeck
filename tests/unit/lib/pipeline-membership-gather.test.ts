@@ -70,7 +70,7 @@ function deps(): PipelineMembershipGatherDeps {
     ]),
     listPhaseLabeledIssues: vi.fn().mockResolvedValue([]),
     listOpenPullRequests: vi.fn().mockResolvedValue([{
-      headRefName: 'feature/pan-2', headRepoFullName: 'eltmon/overdeck',
+      headRefName: 'feature/pan-2',
     }]),
     listOpenMergeRequests: vi.fn().mockResolvedValue([]),
     listMergedPullRequestHeads: vi.fn().mockResolvedValue(['feature/pan-1']),
@@ -130,6 +130,16 @@ describe('listOpenPullRequestsSnapshot (PAN-5224)', () => {
   afterEach(() => {
     vi.useRealTimers();
     setWebhookHealthProvider(() => false);
+  });
+
+  it('leaves out a PR whose head is in a fork or a deleted fork (PAN-6285)', async () => {
+    const row = (number: number, head: object | null) => ({
+      number, title: 't', html_url: 'u', state: 'open',
+      head: { ref: 'feature/pan-2', repo: head }, base: { ref: 'main', repo: { id: 1, full_name: `${owner}/${repo}` } },
+    });
+    mocks.runGh.mockResolvedValue({ stdout: JSON.stringify([[row(1, { id: 2, full_name: `someone/${repo}` }), row(2, null)], [row(3, { id: 1 })]]) });
+
+    expect((await listOpenPullRequestsSnapshot(owner, repo)).map((pr) => pr.number)).toEqual([3]);
   });
 
   it('healthy webhooks: two reads 4 minutes apart hit runGh once (ac1)', async () => {
@@ -551,7 +561,7 @@ describe('gatherProjectLensSignals', () => {
     mocked.listOpenIssues = vi.fn().mockResolvedValue([{ number: 22, labels: [] }]);
     mocked.listPhaseLabeledIssues = vi.fn().mockResolvedValue([]);
     mocked.listOpenPullRequests = vi.fn().mockResolvedValue([{
-      headRefName: 'strike/pan-22', headRepoFullName: 'eltmon/overdeck',
+      headRefName: 'strike/pan-22',
     }]);
     mocked.listMergedPullRequestHeads = vi.fn().mockResolvedValue([]);
     mocked.listSpecIssueIds = vi.fn().mockResolvedValue([]);
@@ -793,7 +803,7 @@ describe('gatherProjectLensSignals', () => {
     mocked.listOpenIssues = vi.fn().mockRejectedValue(new Error('GitHub issues must not be queried'));
     mocked.listPhaseLabeledIssues = vi.fn().mockRejectedValue(new Error('GitHub issue labels must not be queried'));
     mocked.listOpenPullRequests = vi.fn().mockResolvedValue([{
-      headRefName: 'feature/lex-1', headRepoFullName: 'eltmon/lexerra',
+      headRefName: 'feature/lex-1',
     }]);
     mocked.listMergedPullRequestHeads = vi.fn().mockResolvedValue([]);
     mocked.listSpecIssueIds = vi.fn().mockResolvedValue([]);
@@ -1029,13 +1039,12 @@ describe('gatherProjectLensSignals', () => {
     });
   });
 
-  it('ignores foreign refs, specs, and fork pull requests', async () => {
+  it('ignores foreign refs, specs, and pull requests of other prefixes', async () => {
     const mocked = deps();
     mocked.listOpenIssues = vi.fn().mockResolvedValue([]);
     mocked.listPhaseLabeledIssues = vi.fn().mockResolvedValue([]);
     mocked.listOpenPullRequests = vi.fn().mockResolvedValue([
-      { headRefName: 'feature/pan-2', headRepoFullName: 'someone/overdeck' },
-      { headRefName: 'feature/krux-3', headRepoFullName: 'eltmon/overdeck' },
+      { headRefName: 'feature/krux-3' },
     ]);
     mocked.listSpecIssueIds = vi.fn().mockResolvedValue(['KRUX-4']);
     mocked.run = vi.fn().mockImplementation(async (_command, args, cwd) =>
@@ -1481,7 +1490,7 @@ describe('gatherProjectLensSignals', () => {
       { number: 34, state: 'closed', labels: [] },
     ]);
     mocked.listOpenPullRequests = vi.fn().mockResolvedValue([
-      { headRefName: 'feature/pan-34', headRepoFullName: 'eltmon/overdeck' },
+      { headRefName: 'feature/pan-34' },
     ]);
     mocked.listIssueStates = vi.fn().mockResolvedValue([
       { number: 34, state: 'closed' },
