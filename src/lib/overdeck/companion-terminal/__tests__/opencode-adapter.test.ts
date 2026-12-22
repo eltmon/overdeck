@@ -127,7 +127,7 @@ describe('OpenCode companion adapter', () => {
 
     const target = await adapter.resolveTarget(OWNER);
 
-    expect(target).toEqual({ ok: false, reason: 'unsupported', message: openCodeNativeCliUnsupportedMessage('2.6.6') });
+    expect(target).toEqual({ ok: false, reason: 'cli-cannot-attach', message: openCodeNativeCliUnsupportedMessage('2.6.6') });
     expect(openCodeNativeCliUnsupportedMessage('2.6.6')).toMatch(/^OpenCode 2\.6\.6 .*native CLI cannot attach.*Runtime log/);
     expect(fetch).not.toHaveBeenCalled();
     expect(resolveBinary).not.toHaveBeenCalled();
