@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6287",
   "created": "2026-12-22T02:58:42.584Z",
-  "updated": "2026-12-22T03:26:45.784Z",
+  "updated": "2026-12-22T03:26:54.029Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "one-session-key.ac3": {
       "status": "completed",
       "doneAt": "2026-12-22T03:26:45.784Z"
+    },
+    "memory-hook-subject": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6287",
+      "claimedAt": "2026-12-22T03:26:54.029Z"
     }
   }
 }
