@@ -327,7 +327,7 @@ describe('handleAgentMessage closes an open operator decision (PAN-4383)', () =>
     const reason = 'agent-pan-42-review (role review, PAN-42) may not prompt a worker pane of PAN-42';
     agentMocks.messageAgent.mockResolvedValueOnce({ delivered: false, queuedToMail: false, reason, senderRefusal: reason });
 
-    const response = await handleAgentMessage('worker-pan-42-w1', 'change course', undefined, {
+    const response = await handleAgentMessage('agent-pan-42-worker-1', 'change course', undefined, {
       from: { sender: { id: 'agent-pan-42-review', issue: 'PAN-42', role: 'review' }, closesDecision: false },
     });
 

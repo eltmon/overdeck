@@ -416,7 +416,9 @@ per request — a stdio server serves one caller for its whole life.
   class, and the forwarded `pan spawn --model` is a `sandboxedModel` flag. `pan spawn` itself refuses while isolation
   is on (#4511): its pane has no `state.json`, so the token sweep would revoke its token and the fence could not
   resolve its issue. `isolatedTargetFor` returns the
-  canonical target id, which the forwarded `tell` runs with. `src/dashboard/server/__tests__/isolated-agent-fence.test.ts`
+  canonical target id, which the forwarded `tell` runs with. A message the fence lets through is still delivered as
+  the caller, not as the operator (PAN-6286; [TERMINAL-BACKENDS.md](TERMINAL-BACKENDS.md#the-prompt-guard-fr-17)),
+  so the prompt guard's worker-pane rule applies to both doors. `src/dashboard/server/__tests__/isolated-agent-fence.test.ts`
   classifies every non-GET `operate`/`tell` row (`fenced`, `target` or `handler`); a new row fails it until classified.
   `GET /api/issues/:id/members` (PAN-6944) passes only for the caller's own issue, and every other method on that
   path is fenced: an isolated agent never attaches or detaches member projects. An issue that spans registered

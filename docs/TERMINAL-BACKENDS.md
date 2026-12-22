@@ -959,6 +959,32 @@ Sender identity: the Herdr adapter reads the target's tokens from `agent.get`; o
 `OVERDECK_AGENT_ID` and the target's tokens come from the agent's launch metadata
 (`getAgentState`), because a tmux pane carries no tokens.
 
+**A message over HTTP speaks for its credential (PAN-6286).** The dashboard process has no
+`OVERDECK_AGENT_ID`, so a route that passed no sender would speak as the operator. Every HTTP message
+door (`/api/agents/:id/message`, `/tell`, `/send-now`, `/poke`, `/api/conversations/:name/message` and
+`/send-now`, and the teammate message route) builds its sender with
+`src/dashboard/server/message-caller.ts`:
+
+| Credential | Sender | Answers an open `pan ask` |
+| --- | --- | --- |
+| none (a trusted local caller), internal token, dashboard session, paired device or phone, `admin` token | the operator | yes |
+| operator on a linked machine | the operator | no |
+| agent token | that agent, with its issue and role | no |
+| conversation or Flywheel token | that conversation (`conv-…`), with its issue if linked | no |
+| agent on a linked machine | `machine:<environment>/<agent>` | no |
+| scoped token, OAuth client, connector, teammate | `token:`, `oauth:`, `connector:`, `member:` id | no |
+
+An agent or conversation token gets the identity a forwarded `pan tell` has, so both doors give the
+same answer. A token whose agent is gone is refused (404 `agent-gone`), never treated as the operator.
+`messageAgent` checks a passed sender before it resumes the target or writes mail, and `/send-now`
+before it presses a key (`promptAuthorityRefusal`, which records no message id). A refused sender gets
+403 `sender-refused`, and the target gets nothing. Overdeck's own deliveries (review feedback, CI
+failures, nudges, scheduled messages) run in the dashboard process and pass no sender. A scheduled
+message was checked when it was queued, and it can only target a conversation.
+
+`pan tell` answers an open `pan ask` only from an operator shell or a conversation that holds the
+operator credential (the operator's own and the Flywheel's), never from an agent or a lane.
+
 `deliverAgentMessage` returns the drop or refusal in `DeliveryResult.failure` (`refused: …` /
 `dropped: …`); a refusal is `ok: false`, so `pan tell` exits non-zero.
 

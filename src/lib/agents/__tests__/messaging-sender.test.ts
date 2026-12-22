@@ -31,7 +31,7 @@ vi.mock('../../agents.js', async (importOriginal) => ({ ...(await importOriginal
 
 import { messageAgent } from '../messaging.js';
 
-const WORKER = 'worker-pan-1-w1';
+const WORKER = 'agent-pan-1-worker-1';
 const REVIEWER: PromptSender = { id: 'agent-pan-1-review', issue: 'PAN-1', role: 'review' };
 
 function writeWorker(partial: Partial<AgentState> = {}): void {
@@ -80,6 +80,7 @@ describe('messageAgent sender (PAN-6286)', () => {
     writeWorker();
     const outcome = await messageAgent(WORKER, 'go on', 'dashboard:agent-message', { sender });
     expect(outcome).toMatchObject({ delivered: true });
+    expect(deliver.mock.calls[0]?.[0]).toBe(WORKER);
     expect(deliver.mock.calls[0]?.[4]).toEqual({ sender });
   });
 

@@ -5,7 +5,7 @@
  * under a temporary OVERDECK_HOME. Only the command executors and the agent
  * delivery are stubbed.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
     activityId: 'activity-42',
     message: 'Started command. Watch activity activity-42 for progress.',
   })),
+  closeDecision: vi.fn(() => false),
   runComposerReload: vi.fn(async () => ({
     kind: 'activity' as const,
     status: 'accepted' as const,
@@ -49,7 +50,7 @@ vi.mock('../../../../lib/agents.js', async (importOriginal) => ({
 }));
 vi.mock('../../../../lib/cloister/operator-decision.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/cloister/operator-decision.js')>()),
-  closeOpenDecisionOnOperatorMessage: vi.fn(() => false),
+  closeOpenDecisionOnOperatorMessage: mocks.closeDecision,
 }));
 
 const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'OVERDECK_TRUSTED_ORIGINS'] as const;
@@ -155,6 +156,7 @@ describe('composer commands on the message routes (PAN-6231)', () => {
     );
 
     it.each(['/pan tell conv-x hi', '/pan start PAN-1'])('answers 403 to %s from an agent token', async (message) => {
+      createConversation({ name: 'conv-other', tmuxSession: 'conv-other', cwd: home, harness: 'claude-code' });
       const { token } = await createAccessToken({
         name: 'conversation agent',
         scopes: [...AGENT_TOKEN_SCOPES.conversation],
@@ -211,9 +213,60 @@ describe('composer commands on the message routes (PAN-6231)', () => {
 
       for (const message of ['please continue', '/panel is ordinary text']) {
         expect(await post(path, bearer(token), message)).toEqual({ status: 200, json: { success: true } });
-        expect(mocks.messageAgent).toHaveBeenLastCalledWith(AGENT_ID, message, 'dashboard:user-message');
+        expect(mocks.messageAgent).toHaveBeenLastCalledWith(AGENT_ID, message, 'dashboard:agent-message', { sender: { id: expect.stringMatching(/^token:/) } });
       }
       expectNoCommandRan();
     },
   );
+});
+
+describe('who a message is from (PAN-6286)', () => {
+  const REVIEW_ID = 'agent-pan-42-review';
+  const DELIVERED = { status: 200, json: { success: true } };
+
+  function writeAgent(id: string, role: string): void {
+    mkdirSync(join(home, 'agents', id), { recursive: true });
+    writeFileSync(join(home, 'agents', id, 'state.json'), JSON.stringify({
+      id, issueId: 'PAN-42', workspace: home, harness: 'claude-code', role, model: 'm', status: 'running', startedAt: '2026-12-22T00:00:00.000Z',
+    }));
+  }
+
+  async function agentToken(agentId: string, role: 'work' | 'review'): Promise<string> {
+    return (await createAccessToken({ name: agentId, scopes: [...AGENT_TOKEN_SCOPES[role]], kind: 'token', agentId, agentKind: 'agent', role })).token;
+  }
+
+  beforeEach(() => {
+    writeAgent(AGENT_ID, 'work');
+    writeAgent(REVIEW_ID, 'review');
+  });
+
+  it.each(['message', 'tell'])('POST /%s: the operator is the operator, and answers the open decision', async (verb) => {
+    const { token } = await createAccessToken({ name: 'laptop', scopes: ['admin'] });
+    for (const headers of [internal(), deviceCookie(token)]) {
+      mocks.closeDecision.mockClear();
+      expect(await post(`/api/agents/${AGENT_ID}/${verb}`, headers, 'go on')).toEqual(DELIVERED);
+      expect(mocks.messageAgent).toHaveBeenLastCalledWith(AGENT_ID, 'go on', 'dashboard:user-message', { sender: { id: expect.stringMatching(/^conv-operator-/) } });
+      expect(mocks.closeDecision).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each(['message', 'tell'])('POST /%s: a review agent, and the agent itself, speak as themselves and answer no decision', async (verb) => {
+    for (const [id, role] of [[REVIEW_ID, 'review'], [AGENT_ID, 'work']] as const) {
+      expect(await post(`/api/agents/${AGENT_ID}/${verb}`, bearer(await agentToken(id, role)), 'yes, rotate it')).toEqual(DELIVERED);
+      expect(mocks.messageAgent).toHaveBeenLastCalledWith(AGENT_ID, 'yes, rotate it', 'dashboard:agent-message', { sender: { id, issue: 'PAN-42', role } });
+    }
+    expect(mocks.closeDecision).not.toHaveBeenCalled();
+  });
+
+  it('ignores a sender header', async () => {
+    const headers = { ...bearer(await agentToken(REVIEW_ID, 'review')), 'x-overdeck-sender': 'conv-operator-1' };
+    await post(`/api/agents/${AGENT_ID}/message`, headers, 'hi');
+    expect(mocks.messageAgent.mock.calls[0]?.[3]).toEqual({ sender: { id: REVIEW_ID, issue: 'PAN-42', role: 'review' } });
+  });
+
+  it.each(ROUTES)('POST %s refuses a token whose conversation is gone, and delivers nothing', async (path) => {
+    const { token } = await createAccessToken({ name: 'gone', scopes: [...AGENT_TOKEN_SCOPES.conversation], kind: 'token', agentId: 'gone', agentKind: 'conversation', role: 'conversation' });
+    expect(await post(path, bearer(token), 'hi')).toMatchObject({ status: 404, json: { code: 'agent-gone' } });
+    expect(mocks.messageAgent).not.toHaveBeenCalled();
+  });
 });
