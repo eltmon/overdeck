@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentState } from '../../agents/agent-state-read.js';
 import { workerDir } from '../../agents/worker/ids.js';
-import type { WorkerListing } from '../../agents/worker/list.js';
+import { listWorkers, type WorkerListing } from '../../agents/worker/list.js';
 import { startWorker, type SpawnRunForWorker } from '../../agents/worker/start.js';
 import type { WaitOutcome } from '../../agents/worker/wait.js';
 import { planDigest } from '../../xbrief/plan-digest.js';
@@ -149,11 +149,80 @@ describe('dispatchPlanCritic', () => {
   });
 
   it('returns running and leaves the critic up on a wait timeout', async () => {
-    const d = deps({ waitForWorkerReport: vi.fn(async () => ({ kind: 'timeout' as const })) });
+    const d = deps({
+      waitForWorkerReport: vi.fn(async () => ({ kind: 'timeout' as const })),
+      getAgentState: vi.fn(() => ({ harness: 'codex', model: 'gpt-5.6-sol', status: 'running' }) as AgentState),
+    });
     const result = await dispatchPlanCritic(input(), d);
 
     expect(result).toMatchObject({ kind: 'running', workerId: 'agent-pan-9-worker-1' });
     expect(d.stopWorker).not.toHaveBeenCalled();
+  });
+
+  /** The real worker registry in the temp home; a worker is alive from its launch until it is stopped. */
+  function liveRegistry() {
+    const alive = new Set<string>();
+    const launch = (agentId: string): void => {
+      writeFileSync(join(workerDir(agentId), 'state.json'), '{}');
+      alive.add(agentId);
+    };
+    return {
+      launch,
+      listWorkers,
+      isAlive: vi.fn(async (id: string) => alive.has(id)
+        ? { alive: true as const, paneAlive: true as const }
+        : { alive: false as const, reason: 'no-session' as const }),
+      stopWorker: vi.fn(async (id: string) => { alive.delete(id); }),
+    };
+  }
+
+  it('PAN-7018: a re-run after a failed start launches a fresh critic instead of waiting on the old one', async () => {
+    const { launch, ...registry } = liveRegistry();
+    const failing = vi.fn<SpawnRunForWorker>(async (_issue, _role, options) => {
+      launch(options.agentId);
+      throw new Error(`Codex app-server session ${options.agentId} exited before readiness.`);
+    });
+    const first = deps(registry);
+    first.startWorkerDeps = { ...first.startWorkerDeps, spawnRun: failing };
+
+    expect(await dispatchPlanCritic(input(), first)).toMatchObject({
+      kind: 'failed',
+      workerId: 'agent-pan-9-worker-1',
+      message: expect.stringContaining('exited before readiness'),
+    });
+    expect(registry.stopWorker).toHaveBeenCalledWith('agent-pan-9-worker-1');
+
+    const second = deps(registry);
+    expect(await dispatchPlanCritic(input(), second)).toMatchObject({ kind: 'written', workerId: 'agent-pan-9-worker-2' });
+    expect(second.waitForWorkerReport).toHaveBeenCalledExactlyOnceWith('agent-pan-9-worker-2', expect.anything());
+  });
+
+  it('PAN-7018: a timeout on a critic that never started stops it, and the next run launches a new one', async () => {
+    const { launch, ...registry } = liveRegistry();
+    // Another finalize launched this critic and died before it delivered the brief.
+    await startWorker(
+      { issueId: 'PAN-9', prompt: 'brief', parentId: 'planning-pan-9', model: 'gpt-5.6-sol', harness: 'codex', readOnly: true, name: 'plan-critic-r1' },
+      {
+        ...deps().startWorkerDeps,
+        resolveWorkspace: () => workspace,
+        spawnRun: async (_issue, _role, options) => { launch(options.agentId); return {} as AgentState; },
+      },
+    );
+    const stuck = deps({
+      ...registry,
+      waitForWorkerReport: vi.fn(async () => ({ kind: 'timeout' as const })),
+      getAgentState: vi.fn(() => ({ harness: 'codex', model: 'gpt-5.6-sol', status: 'starting' }) as AgentState),
+    });
+
+    expect(await dispatchPlanCritic(input(), stuck)).toMatchObject({
+      kind: 'failed',
+      workerId: 'agent-pan-9-worker-1',
+      message: expect.stringContaining('never started'),
+    });
+    expect(stuck.startWorker).not.toHaveBeenCalled();
+    expect(registry.stopWorker).toHaveBeenCalledWith('agent-pan-9-worker-1');
+
+    expect(await dispatchPlanCritic(input(), deps(registry))).toMatchObject({ kind: 'written', workerId: 'agent-pan-9-worker-2' });
   });
 
   it('fails and stops the critic when it reports blocked', async () => {
