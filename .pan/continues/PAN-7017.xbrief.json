@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7017",
   "created": "2026-12-22T00:18:25.708Z",
-  "updated": "2026-12-22T00:39:39.535Z",
+  "updated": "2026-12-22T00:39:44.580Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "dashboard-labels.ac2": {
       "status": "completed",
       "doneAt": "2026-12-22T00:39:39.535Z"
+    },
+    "dashboard-pickers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7017",
+      "claimedAt": "2026-12-22T00:39:44.579Z"
     }
   }
 }
