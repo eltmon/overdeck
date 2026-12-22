@@ -155,7 +155,7 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
     expect(localStorage.getItem(LEFT_COLUMN_COLLAPSED_KEY)).toBe('true');
   });
 
-  it('with no project shows "Choose a project", the hint and no list sections', () => {
+  it('with no project shows "Choose a project", the hint, the Workspaces section and no other list sections (PAN-6979)', () => {
     renderShell(null);
     expect(screen.queryByTestId('left-column-split-divider')).not.toBeInTheDocument();
     expect(screen.getByTestId('project-switcher')).toHaveTextContent('Choose a project');
@@ -163,10 +163,10 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
     expect(screen.getByTestId('stub-new-conversation')).toBeInTheDocument();
     expect(screen.queryByTestId('stub-conversations')).not.toBeInTheDocument();
     expect(screen.queryByTestId('stub-issues')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('stub-workspaces')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stub-workspaces')).toBeInTheDocument();
   });
 
-  it('in the All projects deck shows Conversations but no Issues or Workspaces (PAN-5343 H-D4)', () => {
+  it('in the All projects deck shows Workspaces above Conversations but no Issues (PAN-5343 H-D4, PAN-6979)', () => {
     localStorage.setItem(LEFT_COLUMN_LISTS_SPLIT_KEY, '40');
     renderShell('__all-projects__');
     expect(screen.queryByTestId('left-column-split-divider')).not.toBeInTheDocument();
@@ -174,7 +174,8 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
     expect(screen.getByTestId('left-column-conversations').style.flex).toMatch(/^1 1 0(px)?$/);
     expect(screen.getByTestId('stub-conversations')).toBeInTheDocument();
     expect(screen.queryByTestId('stub-issues')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('stub-workspaces')).not.toBeInTheDocument();
+    const pane = screen.getByTestId('left-column-conversations');
+    expect(pane.firstElementChild).toBe(screen.getByTestId('stub-workspaces'));
   });
 
   it('below 900 px is a drawer hidden until the open-navigation event, closed by its overlay', () => {

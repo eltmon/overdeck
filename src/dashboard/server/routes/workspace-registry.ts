@@ -42,6 +42,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import { getDerivedIssueState, loadIssueStatesForProject } from '../services/derived-issue-state.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { readCurrentStatus, readRecentObservations } from '../../../lib/memory/rollup.js';
+import { readIssueMembersSync, type IssueMembers } from '../../../lib/workspace-manager/issue-members.js';
 
 /**
  * PAN-3917 FR-6: the pipeline badge is the derived issue state, not five
@@ -50,6 +51,22 @@ import { readCurrentStatus, readRecentObservations } from '../../../lib/memory/r
 export interface WorkspacePipelineBadge {
   state: DerivedIssueState['state'];
   attention?: DerivedIssueState['attention'];
+  /**
+   * PAN-6979: the left-column Workspaces section and the All workspaces page
+   * show "N repos · L of N merged" and one status signal per ticket row. These
+   * come from the same derived state, so the list needs no per-row members read.
+   */
+  landedCount?: number;
+  requiredCount?: number;
+  pr?: WorkspacePrSummary;
+}
+
+/** PAN-6979: the facts of the issue's primary PR that pick a ticket row's signal. */
+export interface WorkspacePrSummary {
+  checks: NonNullable<DerivedIssueState['pr']>['checks'];
+  reviewState: NonNullable<DerivedIssueState['pr']>['reviewState'];
+  mergeable: boolean | null;
+  merged: boolean;
 }
 
 /**
@@ -72,13 +89,46 @@ export interface WorkspaceListRow extends Omit<WorkspaceRow, 'runCommand'> {
    * surfaces that list rows across projects label main rows with this instead.
    */
   projectName: string;
+  /**
+   * PAN-6979: an issue row's member project keys, the home first, from the
+   * issue's membership record; absent for other rows and for an issue with no
+   * record. One-project mode lists the ticket workspaces that include that project.
+   */
+  memberProjects?: string[];
 }
 
-function badgeFrom(derived: DerivedIssueState | undefined): WorkspacePipelineBadge | null {
+export function badgeFrom(derived: DerivedIssueState | undefined): WorkspacePipelineBadge | null {
   if (!derived) return null;
-  return derived.attention
-    ? { state: derived.state, attention: derived.attention }
-    : { state: derived.state };
+  const badge: WorkspacePipelineBadge = { state: derived.state };
+  if (derived.attention) badge.attention = derived.attention;
+  if (derived.landedCount !== undefined) badge.landedCount = derived.landedCount;
+  if (derived.requiredCount !== undefined) badge.requiredCount = derived.requiredCount;
+  if (derived.pr) {
+    badge.pr = {
+      checks: derived.pr.checks,
+      reviewState: derived.pr.reviewState,
+      mergeable: derived.pr.mergeable,
+      merged: derived.pr.merged === true,
+    };
+  }
+  return badge;
+}
+
+/**
+ * PAN-6979: the member project keys of an issue row, the home first. An issue
+ * with no membership record, or one that cannot be read, gives undefined: the
+ * row then counts as including only its own project.
+ */
+export function issueMemberProjects(workspace: Pick<WorkspaceRow, 'kind' | 'issueId'>, read: (issueId: string) => IssueMembers | null = readIssueMembersSync): string[] | undefined {
+  if (workspace.kind !== 'issue' || !workspace.issueId) return undefined;
+  try {
+    const record = read(workspace.issueId);
+    if (!record) return undefined;
+    const keys = record.members.map((member) => member.key);
+    return [record.home, ...keys.filter((key) => key !== record.home)];
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -129,7 +179,8 @@ function toListRow(
   // Destructured out rather than deleted afterwards, so a future field added to
   // WorkspaceRow cannot silently leak through a forgotten delete.
   const { runCommand: _runCommand, ...publicFields } = workspace;
-  return { ...publicFields, pipeline, memoryPhase, projectName };
+  const memberProjects = issueMemberProjects(workspace);
+  return { ...publicFields, pipeline, memoryPhase, projectName, ...(memberProjects ? { memberProjects } : {}) };
 }
 
 /**

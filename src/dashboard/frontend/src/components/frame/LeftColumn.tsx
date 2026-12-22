@@ -230,6 +230,7 @@ export function LeftColumn({
         {!collapsed && (
           <div ref={listsRef} className="flex min-h-[160px] flex-col" data-testid="left-column-lists" style={{ flex: '1 1 0' }}>
             <div ref={convRef} className="min-h-0 overflow-y-auto" data-testid="left-column-conversations" style={convStyle}>
+              <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
               {selectedProject === null ? (
                 <p className="px-3 py-2 text-xs text-muted-foreground">Pick a project to see its conversations and issues</p>
               ) : (
@@ -247,12 +248,11 @@ export function LeftColumn({
                 {...splitDivider}
               />
             )}
-            {/* PAN-5343 H-D4: issues and workspaces belong to one project, so the All projects deck has no lower pane. */}
+            {/* PAN-5343 H-D4: issues belong to one project, so the All projects deck has no lower pane. */}
             {hasLower && (
               <div className="min-h-0 overflow-y-auto has-[[data-membership-alert]]:min-h-[min(190px,65%)]" data-testid="left-column-lower" style={{ flex: '1 1 0' }}>
                 <div ref={lowerContentRef}>
                   <IssuesSection selectedProject={selectedProject} />
-                  <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} />
                 </div>
               </div>
             )}

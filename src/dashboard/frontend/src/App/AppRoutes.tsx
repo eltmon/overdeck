@@ -32,6 +32,7 @@ const FlywheelPage = lazy(() => import('../pages/FlywheelPage').then((m) => ({ d
 const BacklogSequencerPage = lazy(() => import('../pages/BacklogSequencerPage').then((m) => ({ default: m.BacklogSequencerPage })));
 const NewWorkspacePage = lazy(() => import('../pages/NewWorkspacePage').then((m) => ({ default: m.NewWorkspacePage })));
 const NewProjectPage = lazy(() => import('../pages/NewProjectPage').then((m) => ({ default: m.NewProjectPage })));
+const TicketWorkspacesPage = lazy(() => import('../components/workspace/TicketWorkspacesPage').then((m) => ({ default: m.TicketWorkspacesPage })));
 const WorkspaceView = lazy(() => import('../components/workspace/WorkspaceView').then((m) => ({ default: m.WorkspaceView })));
 
 export interface PendingConversationTarget {
@@ -56,6 +57,8 @@ interface AppRoutesProps {
   /** PAN-1990: the workspace-registry id restored from /workspace/<id>. */
   workspaceRouteId: string | null;
   onWorkspaceViewBack: () => void;
+  onSelectWorkspace: (workspaceId: string) => void;
+  onNewWorkspace: (projectKey?: string) => void;
   onWorkspaceCreated: (workspaceId: string) => void;
   onProjectCreated: (project: { key: string; name: string; path: string }) => void;
   initialSessionKey: string | null;
@@ -99,6 +102,8 @@ export function AppRoutes({
   cockpitRoute,
   workspaceRouteId,
   onWorkspaceViewBack,
+  onSelectWorkspace,
+  onNewWorkspace,
   onWorkspaceCreated,
   onProjectCreated,
   initialSessionKey,
@@ -163,6 +168,11 @@ export function AppRoutes({
             onCancel={() => onTabChange('home')}
             onCreated={onProjectCreated}
           />
+        </div>
+      )}
+      {activeTab === 'workspaces' && (
+        <div className="w-full h-full overflow-hidden">
+          <TicketWorkspacesPage onSelectWorkspace={onSelectWorkspace} onNewWorkspace={() => onNewWorkspace()} />
         </div>
       )}
       {activeTab === 'workspace' && workspaceRouteId && (

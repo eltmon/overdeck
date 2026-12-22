@@ -612,7 +612,7 @@ function DesktopApp() {
             pendingConversationTarget={pendingConversationTarget}
             cockpitRoute={cockpitRoute}
             workspaceRouteId={workspaceRouteId}
-            onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated}
+            onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace}
             onProjectCreated={handleProjectCreated}
             initialSessionKey={initialSessionKey}
             onNewProject={handleNewProject}

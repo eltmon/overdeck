@@ -107,6 +107,8 @@ export interface IssueMemberView extends Partial<MemberStatusFields> {
   head: string | null;
   state: IssueMemberState;
   prUrl: string | null;
+  /** PAN-6979: true when the member is an existing PR adopted on its own branch (PAN-6983). */
+  adopted: boolean;
 }
 
 export interface IssueMembersView {
@@ -283,6 +285,7 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
       head: await deps.readHead(issueId, member.key, path),
       state: member.entry.state,
       prUrl: prs.get(member.key) ?? null,
+      adopted: member.entry.adopted !== undefined,
     };
   }));
   if (!deps.status) return { issueId, home: home.key, members };
