@@ -159,6 +159,7 @@ describe('OpenCode server password (PAN-6256)', () => {
         homeSecretPaths: [],
         overdeckSecretPaths: [],
         homeAllowReadPaths: [],
+        projectConfigPaths: [],
       });
       const path = openCodeServerPasswordPath(home, AGENT);
       const covers = (root: string) => path.startsWith(`${root}/`);

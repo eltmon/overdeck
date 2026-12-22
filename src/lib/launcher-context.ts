@@ -22,6 +22,8 @@ interface ContextConfig extends SkillOverrideLaunchConfig {
   baseCommand?: string;
   appendSystemPromptFile?: string;
   appendSystemPromptFiles?: string[];
+  /** PAN-6284: an isolated launch's copy of the project's CLAUDE.md files. */
+  isolation?: { projectInstructionsFile?: string };
 }
 
 export function prepareClaudeContext<T extends ContextConfig>(config: T): {
@@ -43,6 +45,7 @@ function composeClaudeContext<T extends ContextConfig>(config: T, optional?: str
   const sources = [
     ...(config.appendSystemPromptFile ? [config.appendSystemPromptFile] : []),
     ...(config.appendSystemPromptFiles ?? []),
+    ...(config.isolation?.projectInstructionsFile ? [config.isolation.projectInstructionsFile] : []),
   ];
   if ((config.harness ?? 'claude-code') !== 'claude-code') return { config, lines: [], sources };
 

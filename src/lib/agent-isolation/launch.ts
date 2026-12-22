@@ -26,8 +26,10 @@ import { agentCacheEnv } from './cache-env.js';
 import { assertSharedGitDirsSafe } from './commondir-check.js';
 import { clearSandboxMountPointExclude, ensureSandboxMountPointExclude } from './mount-point-exclude.js';
 import { agentApiSocketPath, agentCacheDir, isolationOwnerDir, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
+import { overdeckClaudeSettings } from './overdeck-settings.js';
 import { buildIsolationPolicy, type IsolationPolicy } from './policy.js';
 import { resolveIsolationPolicyInput } from './policy-input.js';
+import { writeProjectInstructions } from './project-instructions.js';
 import { claudeSandboxUnavailableMessage, realWritableRoots, sandboxFinder, sandboxPathEntries, type SandboxPrerequisiteDeps } from './prerequisites.js';
 
 /**
@@ -100,7 +102,11 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
     ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, {
       ...workspaceEnvForLaunch(owner.cwd),
       ...agentCacheEnv(agentCacheDir(owner.agentKind, id)),
-    })
+    }, await overdeckClaudeSettings(owner.cwd))
+    : undefined;
+  // PAN-6284: no project settings source, so Claude Code reads no project CLAUDE.md either.
+  const projectInstructionsFile = isClaudeCode
+    ? await writeProjectInstructions(owner.cwd, isolationOwnerDir(owner.agentKind, id))
     : undefined;
 
   // PAN-6162: hide the sandbox's mount-point files from git (forwarded pan done / sync-main run git
@@ -118,6 +124,7 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
   return {
     isolation: {
       ...(settingsFile ? { settingsFile } : {}),
+      ...(projectInstructionsFile ? { projectInstructionsFile } : {}),
       env: {
         [OVERDECK_AGENT_TOKEN_FILE]: tokenFile,
         [OVERDECK_DASHBOARD_SOCKET]: agentApiSocketPath(),

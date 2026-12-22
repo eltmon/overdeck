@@ -18,6 +18,7 @@ import {
   HOME_SECRET_ENTRIES,
   isGitLockName,
   OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT,
+  PROJECT_CONFIG_NAMES,
   type IsolationGitDir,
   type IsolationPolicyInput,
 } from './policy.js';
@@ -100,6 +101,46 @@ async function gitDirsOf(repoRoot: string): Promise<IsolationGitDir | null> {
   return { commonDir, gitDir, commonEntries, worktreeNames };
 }
 
+/** True when something is at `path`, a dangling symlink included. */
+async function present(path: string): Promise<boolean> {
+  return lstat(path).then(() => true, () => false);
+}
+
+/**
+ * PAN-6284: every `.claude` and `.mcp.json` at or below one of `roots` that exists now: tracked, or
+ * untracked and not ignored, as git lists them; a root outside a repository is checked at its top only.
+ *
+ * Only existing paths, because the Linux sandbox enforces a write deny for a literal path alone: it
+ * ignores a pattern (`**` + `/.claude`), and for a missing path it makes the missing directory appear.
+ * One created later stays writable to Bash; the file tools are held by pattern rules instead
+ * (`renderIsolationClaudeSettings`). Ignored directories (`node_modules`, `.swarm/`) come and go while
+ * an agent runs, so they are left out.
+ */
+export async function findProjectConfigPaths(roots: readonly string[]): Promise<string[]> {
+  const pathspecs = PROJECT_CONFIG_NAMES.flatMap((name) => [`:(glob)**/${name}`, `:(glob)**/${name}/**`]);
+  const found = new Set<string>();
+  for (const root of new Set(roots)) {
+    const candidates = new Set(PROJECT_CONFIG_NAMES.map((name) => join(root, name)));
+    const listed = await execFileAsync(
+      'git',
+      ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...pathspecs],
+      { cwd: root, env: { ...process.env, LC_ALL: 'C' }, timeout: 10_000, maxBuffer: 64 * 1024 * 1024 },
+    ).then(({ stdout }) => stdout.split('\0').filter(Boolean), async (error: Error) => {
+      if (!error.message.includes('not a git repository') && await present(root)) {
+        console.warn(`[agent-isolation] nested project config under ${root} is not write-denied: git could not list it: ${error.message}`);
+      }
+      return [] as string[];
+    });
+    for (const file of listed) {
+      const parts = file.split('/');
+      const end = parts.findIndex((part) => PROJECT_CONFIG_NAMES.includes(part));
+      candidates.add(join(root, ...parts.slice(0, end + 1)));
+    }
+    for (const path of candidates) if (await present(path)) found.add(path);
+  }
+  return [...found];
+}
+
 /** The `entries` that exist under `root`; an entry ending in `*` matches sibling names by prefix. */
 async function existingHomeEntries(root: string, entries: readonly string[]): Promise<string[]> {
   const found: string[] = [];
@@ -145,5 +186,6 @@ export async function resolveIsolationPolicyInput(
     homeSecretPaths: await existingHomeEntries(homeDir, HOME_SECRET_ENTRIES),
     overdeckSecretPaths: await existingHomeEntries(overdeckHome, OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT),
     homeAllowReadPaths: await existingHomeEntries(homeDir, HOME_ALLOW_READ_ENTRIES),
+    projectConfigPaths: await findProjectConfigPaths([workspace, ...repoRoots, ...config.allowWrite]),
   };
 }
