@@ -36,6 +36,7 @@ export type ConversationStatusVariant =
   | 'stalled'
   | 'compacting'
   | 'working'
+  | 'background'
   | 'offline'
   | 'idle'
   | 'ended';
@@ -50,6 +51,8 @@ export interface ConversationStatusInput {
   pendingInputCount?: number | null;
   /** PAN-7006: the first message was delivered but never started a turn. */
   firstMessageUnsent?: boolean | null;
+  /** PAN-7020: background Bash tasks still running after the turn ended. */
+  runningBackgroundTaskCount?: number | null;
   /** Store flag: the session waits on a permission prompt. */
   isAwaitingPermission: boolean;
   /** Store flag: the session is compacting its history. */
@@ -100,6 +103,17 @@ export function resolveConversationStatus(input: ConversationStatusInput): Conve
   if (input.isCompacting) return status('live', 'compacting', 'Compacting', true);
   if (input.isWorking) {
     return status('live', 'working', input.currentTool ? getPhaseLabel(toolNameToPhase(input.currentTool)) : getPhaseLabel('thinking'));
+  }
+  // PAN-7020: the turn ended but a background command it started still runs.
+  const waiting = input.runningBackgroundTaskCount ?? 0;
+  if (input.sessionAlive && waiting > 0) {
+    return {
+      kind: 'live',
+      variant: 'background',
+      label: `Waiting on ${waiting} background ${waiting === 1 ? 'task' : 'tasks'}`,
+      pulse: false,
+      activityWord: 'Waiting',
+    };
   }
   if (input.offlineLinked) return status('offline', 'offline', 'Offline');
   if (input.sessionAlive) return status('idle', 'idle', 'Idle');
