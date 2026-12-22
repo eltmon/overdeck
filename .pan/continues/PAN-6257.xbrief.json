@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6257",
+  "created": "2026-12-22T00:43:16.229Z",
+  "updated": "2026-12-22T00:43:16.230Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "staging-helper": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6257",
+      "claimedAt": "2026-12-22T00:43:16.229Z"
+    }
+  }
+}
