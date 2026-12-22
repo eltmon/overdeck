@@ -1,0 +1,482 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T02:06:51Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6258: Linked lane stop: a lane name can resolve to another lane via the conv- prefix",
+    "updated": "2026-12-22T02:18:06.765Z"
+  },
+  "plan": {
+    "id": "pan-6258",
+    "title": "Linked lane stop: a lane name can resolve to another lane via the conv- prefix",
+    "status": "proposed",
+    "uid": "4fa19527-fe66-4383-b7bc-6dfbf173244b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-22T02:06:51Z",
+    "updated": "2026-12-22T02:18:06.765Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6258",
+        "label": "PAN-6258",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6231",
+        "label": "PAN-6231",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "security",
+      "lanes",
+      "anywhere",
+      "agent-fence"
+    ],
+    "narratives": {
+      "Problem": "Two lane doors check provenance on one name and act on another. The agent fence passes POST /api/lanes/<ref>/stop when either <ref> or <ref> minus a leading conv- was started by the caller, but the route always stops the stripped name. The owner reap door POST /api/machines/work/lanes/<ref>/reap checks the raw <ref> but reapLane strips conv- first. Because the owner lane work door accepts a caller-chosen name such as conv-foo, a linked machine agent that launched lane conv-foo could stop or reap a lane named foo that it did not start. Home POST /api/lanes/<ref>/reap has the same shape: it picks local or remote on the raw ref, then reapLane strips.",
+      "Proposal": "Add one pure resolver laneNameOfRef (strip exactly one leading conv-) in a new import-free leaf src/lib/lanes/lane-ref.ts. The fence judges only laneNameOfRef(ref), which the stop route also uses; the owner reap door judges laneNameOfRef(ref), which reapLane also uses, while still passing the ref unchanged to reap. The owner lane door refuses any spec.name starting with conv- with 400. Docs and changelog state the rule. Home POST /api/lanes/<ref>/reap resolves laneNameOfRef(ref) once before choosing local or remote, reaps locally with laneRefOfName(name) and forwards laneRefOfName(name) to the owner, so each hop strips once and lands on the same name.",
+      "NonGoals": "- Changing the other conv- strip sites: routes/lanes.ts list filter (line 256) and GET /api/lanes/:name (line 323), lanes/launch.ts resolveParent, lanes/report.ts, cli/commands/lane.ts\n- Changing handleWorkLaneStatus, which already checks and acts on the same raw name\n- Refusing conv- names in createConversation or at any door other than the owner lane work door\n- Migrating or deleting existing conv-* lane rows on owners\n- Changing the case-sensitivity of the conv- strip\n- Any feature flag, setting or env var gating the fix"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Refuse every conv- prefixed lane name at the owner lane door instead of only names whose stripped form exists",
+        "rationale": "A prefix check needs no lookup and has no race (a foo lane created later would collide again); home only sends generated YYYYMMDD-NNNN names, so no legitimate caller breaks."
+      },
+      {
+        "summary": "The fence checks only the name the stop route acts on, dropping the raw-ref candidate",
+        "rationale": "The raw candidate never authorized a stop of the lane it named, because the handler always strips; it only authorized a stop of a different lane. A lane literally named conv-x stays addressable as conv-conv-x."
+      },
+      {
+        "summary": "Also fix the owner reap door, which has the same check-one-act-on-another shape",
+        "rationale": "Found while planning; it is worse than the stop bug (it removes the directory and archives the conversation) and the issue asks to match the provenance candidate and the acted-on name consistently."
+      },
+      {
+        "summary": "Put the shared resolver in a new import-free leaf module src/lib/lanes/lane-ref.ts",
+        "rationale": "The fence, two routes, reapLane and owner-launch all need it; a leaf with no imports cannot add a cycle that lint:circular would reject, and one definition keeps every check and action in step."
+      },
+      {
+        "summary": "Also fix home POST /api/lanes/<ref>/reap: resolve once before choosing local or remote, pass laneRefOfName onward",
+        "rationale": "Plan critic round 1 found the same check-raw, act-on-stripped defect there; forwarding laneRefOfName keeps the wire form unchanged for every home-allocated name, so older owners keep working."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-22-PAN-6258-linked-lane-stop-a-lane-name-can-resolve-to-another-lane-via-the-conv-prefix.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T02:06:51Z",
+        "id": "lane-ref-resolver",
+        "title": "Add the lane ref resolver laneNameOfRef with its inverse laneRefOfName",
+        "metadata": {
+          "issueLabel": "pan-6258",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/lanes/lane-ref.ts",
+            "src/lib/lanes/__tests__/lane-ref.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/lanes/__tests__/lane-ref.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lane-ref.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/lanes/lane-ref.ts with no imports, exporting LANE_REF_PREFIX = \"conv-\", laneNameOfRef(ref) that strips exactly one leading lowercase \"conv-\" (case-sensitive), and laneRefOfName(name) that returns \"conv-\"+name when name starts with conv- and name otherwise. Copy the module header and code from the PRD. Create src/lib/lanes/__tests__/lane-ref.test.ts asserting the cases in the PRD."
+        },
+        "items": [
+          {
+            "id": "lane-ref-resolver.ac1",
+            "title": "Given the refs 20261221-1234, conv-20261221-1234, conv-conv-foo, Conv-foo and conv-, laneNameOfRef returns 20261221-1234, 20261221-1234, conv-foo, Conv-foo and the empty string, and lane-ref.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-ref-resolver.ac3",
+            "title": "Given the names 20261221-1234 and conv-foo, laneRefOfName returns 20261221-1234 and conv-conv-foo, and laneNameOfRef(laneRefOfName(n)) returns n for 20261221-1234, conv-foo and conv-conv-foo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-ref-resolver.ac2",
+            "title": "src/lib/lanes/lane-ref.ts contains no import statement and exports LANE_REF_PREFIX and laneNameOfRef (checked by reading the diff, not by a test)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T02:06:51Z",
+        "id": "fence-stop-one-name",
+        "title": "Lane stop is judged on the name the route stops",
+        "metadata": {
+          "issueLabel": "pan-6258",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/link-fence.ts",
+            "src/dashboard/server/routes/lanes.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/link-fence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "link-fence.test.ts passes including the PAN-6258 test",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In link-fence.ts replace laneStopNamesOf with laneStopNameOf returning laneNameOfRef(ref) (single string or null) and judge it with ownWork(name) instead of .some(ownWork); update the module header paragraph as the PRD says. In routes/lanes.ts stopLaneRoute replace the inline conv- strip with laneNameOfRef(rawName); leave the GET route and list filter alone. In link-fence.test.ts rewrite the PAN-4638 stop test (its first assertion encodes the bug and must flip to agent-fenced) and add the PAN-6258 test, exactly as listed in the PRD."
+        },
+        "items": [
+          {
+            "id": "fence-stop-one-name.ac1",
+            "title": "Given conversationStartedBy maps conv-foo to env-laptop and foo to env-desk, when an env-laptop agent actor sends POST /api/lanes/conv-foo/stop, linkActorFence returns agent-fenced; for an env-desk agent actor it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fence-stop-one-name.ac2",
+            "title": "Given only conv-a is stamped env-laptop, linkActorFence returns agent-fenced for POST /api/lanes/conv-a/stop and null for POST /api/lanes/conv-conv-a/stop by an env-laptop agent actor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fence-stop-one-name.ac3",
+            "title": "POST /api/lanes/conv-/stop by an agent actor returns agent-fenced, and the PAN-5747 mixed-case test and the fail-closed throwing-provenance test still pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fence-stop-one-name.ac4",
+            "title": "stopLaneRoute in routes/lanes.ts resolves the name it passes to handleLaneStop with laneNameOfRef(rawName), and link-fence.ts no longer contains laneStopNamesOf or .some(ownWork) (checked by reading the diff, not by a test)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T02:06:51Z",
+        "id": "reap-door-one-name",
+        "title": "Owner lane reap door judges the name reapLane acts on",
+        "metadata": {
+          "issueLabel": "pan-6258",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/routes/machines-work-lanes.ts",
+            "src/lib/lanes/reap.ts",
+            "src/dashboard/server/__tests__/machines-work-lanes.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/machines-work-lanes.test.ts src/lib/lanes/__tests__/reap.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "machines-work-lanes.test.ts passes including the PAN-6258 reap test",
+            "reap.test.ts passes unchanged",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In handleWorkLaneReap call ownLaneRow(credential, laneNameOfRef(name), deps) but keep passing the unchanged ref name to deps.reap (reapLane strips once itself; passing the resolved name would strip twice). Leave handleWorkLaneStatus unchanged. In reap.ts line 119 use getConversationByName(laneNameOfRef(name)). Add the PAN-6258 reap test to machines-work-lanes.test.ts as the PRD lists."
+        },
+        "items": [
+          {
+            "id": "reap-door-one-name.ac1",
+            "title": "Given startedBy maps conv-20261101-0001 to env-laptop and 20261101-0001 to env-desk, handleWorkLaneReap for env-laptop with ref conv-20261101-0001 returns 404 with code unknown-lane and deps.reap is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reap-door-one-name.ac2",
+            "title": "With the same fixture, handleWorkLaneReap for env-desk with ref conv-20261101-0001 returns 200 and calls deps.reap with conv-20261101-0001 and { park: false, keep: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reap-door-one-name.ac3",
+            "title": "reapLane in reap.ts resolves its row through laneNameOfRef (checked by reading the diff), and reap.test.ts plus the existing reaps-a-lane-the-caller-started test still passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T02:06:51Z",
+        "id": "owner-refuses-conv-name",
+        "title": "Owner lane door refuses a lane name starting with conv-",
+        "metadata": {
+          "issueLabel": "pan-6258",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/lanes/owner-launch.ts",
+            "src/lib/lanes/__tests__/owner-launch.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/lanes/__tests__/owner-launch.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "owner-launch.test.ts passes including the PAN-6258 test",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In validateSpec in owner-launch.ts, right after the NAME_PATTERN check, throw new LaneLaunchError(400, `conversation name ${spec.name} must not start with conv-`) when spec.name starts with LANE_REF_PREFIX (imported from ./lane-ref.js). Add the PAN-6258 owner-launch test from the PRD."
+        },
+        "items": [
+          {
+            "id": "owner-refuses-conv-name.ac1",
+            "title": "Given spec name conv-20261101-9002, launchOwnedLane rejects with a LaneLaunchError whose status is 400 and message is conversation name conv-20261101-9002 must not start with conv-",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-refuses-conv-name.ac2",
+            "title": "After that rejection getConversationByName and conversationStartedBy both returns null for conv-20261101-9002, so the door creates no row, stamp or worktree (git.addBranchWorktree was not called)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-refuses-conv-name.ac3",
+            "title": "The existing builder launch test with a generated YYYYMMDD-NNNN name still creates the lane row and provenance stamp",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-reap-one-name",
+        "title": "Home lane reap route resolves the lane name once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T02:06:51Z",
+        "metadata": {
+          "issueLabel": "pan-6258",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/routes/lanes.ts",
+            "src/dashboard/server/routes/__tests__/lanes-route-remote.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/lanes-route-remote.test.ts src/dashboard/server/routes/__tests__/lanes-route-machine.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lanes-route-remote.test.ts passes including the PAN-6258 home-reap cases",
+            "lanes-route-machine.test.ts passes unchanged",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add optional reapLocal(ref, options) to LaneRouteDeps (default reapLane with conversationArchiveDependencies). Export handleLaneReap(rawName, options, caller, deps) from routes/lanes.ts: resolve name = laneNameOfRef(rawName) first, use name for the local-row check and handleRemoteLaneReap, and call reapLocal(laneRefOfName(name), options). reapLaneRoute calls handleLaneReap inside its existing try/catch. In handleRemoteLaneReap forward /api/machines/work/lanes/${encodeURIComponent(laneRefOfName(name))}/reap. Add the three PAN-6258 test cases from the PRD to lanes-route-remote.test.ts."
+        },
+        "items": [
+          {
+            "id": "home-reap-one-name.ac1",
+            "title": "Given local lane rows 20261101-7001 and conv-20261101-7001, handleLaneReap with ref conv-20261101-7001 calls reapLocal with 20261101-7001, with ref conv-conv-20261101-7001 calls reapLocal with conv-conv-20261101-7001, and never calls fetchPeer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-reap-one-name.ac2",
+            "title": "Given a remote stand-in reap-6258a, handleLaneReap with ref conv-reap-6258a sends the owner POST /api/machines/work/lanes/reap-6258a/reap, the unchanged wire form",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-reap-one-name.ac3",
+            "title": "Given only a remote stand-in conv-reap-6258b, handleLaneReap with ref conv-reap-6258b calls no owner and leaves that stand-in unarchived, and with ref conv-conv-reap-6258b sends the owner /api/machines/work/lanes/conv-conv-reap-6258b/reap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-reap-one-name.ac4",
+            "title": "The existing handleRemoteLaneReap tests and lanes-route-machine.test.ts still passes unchanged, and reapLaneRoute still maps a LaneReapError to its status through errorResponse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T02:06:51Z",
+        "id": "docs-conv-prefix-rule",
+        "title": "Document how lane doors resolve a conv- ref",
+        "metadata": {
+          "issueLabel": "pan-6258",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "reference/lanes.mdx",
+            "changelog.d/pan-6258.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add the sentences the PRD lists to docs/ANYWHERE-ARCHITECTURE.md (fence list near line 1488, the stop-and-reap section near line 1663 including the home reap rule, the owner launch paragraph near line 1611) and reference/lanes.mdx line 50 (new-name refusal plus conv-conv-<x> addressing), and create changelog.d/pan-6258.md with the Fixed bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-conv-prefix-rule.ac1",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md contains a sentence that POST /api/lanes/<ref>/stop and the owner reap door judge provenance on <ref> with one leading conv- removed, so owning conv-foo never authorizes stopping or reaping foo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-conv-prefix-rule.ac2",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md and reference/lanes.mdx state that a machine refuses a new lane name starting with conv- with 400 conversation name <name> must not start with conv-, and that an existing conv-<x> row is addressed as conv-conv-<x>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-conv-prefix-rule.ac3",
+            "title": "changelog.d/pan-6258.md exists with a #### Fixed heading and one bullet linking issue 6258, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "lane-ref-resolver",
+        "to": "fence-stop-one-name",
+        "type": "blocks"
+      },
+      {
+        "from": "lane-ref-resolver",
+        "to": "reap-door-one-name",
+        "type": "blocks"
+      },
+      {
+        "from": "lane-ref-resolver",
+        "to": "owner-refuses-conv-name",
+        "type": "blocks"
+      },
+      {
+        "from": "lane-ref-resolver",
+        "to": "home-reap-one-name",
+        "type": "blocks"
+      },
+      {
+        "from": "fence-stop-one-name",
+        "to": "home-reap-one-name",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
