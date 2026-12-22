@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7031",
   "created": "2026-12-22T07:05:30.560Z",
-  "updated": "2026-12-22T07:24:40.481Z",
+  "updated": "2026-12-22T07:24:45.280Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "home-box-6899.ac4": {
       "status": "completed",
       "doneAt": "2026-12-22T07:24:40.480Z"
+    },
+    "composer-row-6168": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:24:45.279Z"
     }
   }
 }
