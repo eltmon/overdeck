@@ -382,8 +382,11 @@ export function reportBotTask(id: string, botClientId: string, nowMs: number, re
  */
 export function expireDue(nowMs: number): BotTaskRecord[] {
   const db = database();
+  const selectDue = db.prepare(`SELECT * FROM bot_tasks WHERE status IN ${LIVE} AND expires_at <= ?`);
+  // Every bot task route calls this, and usually nothing is due: answer without the write lock (PAN-7044).
+  if (!selectDue.get(nowMs)) return [];
   return db.transaction((): BotTaskRecord[] => {
-    const due = db.prepare(`SELECT * FROM bot_tasks WHERE status IN ${LIVE} AND expires_at <= ?`).all<BotTaskRow>(nowMs);
+    const due = selectDue.all<BotTaskRow>(nowMs);
     if (due.length === 0) return [];
     const expire = db.prepare("UPDATE bot_tasks SET status = 'expired' WHERE id = ?");
     for (const row of due) {

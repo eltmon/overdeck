@@ -2,7 +2,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NewBotTask } from '../bot-task-records.js';
 
@@ -244,6 +244,21 @@ describe('bot task records (PAN-6363)', () => {
     const later = records.expireDue(T0 + 10 * HOUR);
     expect(later.map((row) => row.id)).toEqual(['bt_live']);
     expect(records.findFileByTokenHash('d'.repeat(64))).toBeNull();
+  });
+
+  it('expireDue answers without the write lock when nothing is due (PAN-7044)', async () => {
+    const records = await door();
+    records.insertBotTask(task(), []);
+    const { getOverdeckDatabase } = await import('../infra.js');
+    const transaction = vi.spyOn(getOverdeckDatabase(), 'transaction');
+    try {
+      expect(records.expireDue(T0)).toEqual([]);
+      expect(transaction).not.toHaveBeenCalled();
+      expect(records.expireDue(T0 + 168 * HOUR).map((expired) => expired.id)).toEqual(['bt_0000000000000001']);
+      expect(transaction).toHaveBeenCalledOnce();
+    } finally {
+      transaction.mockRestore();
+    }
   });
 
   it('sums snapshot bytes of queued and claimed tasks only (ac5)', async () => {
