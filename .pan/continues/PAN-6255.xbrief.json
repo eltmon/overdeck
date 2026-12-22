@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6255",
   "created": "2026-12-22T01:02:07.618Z",
-  "updated": "2026-12-22T01:28:36.673Z",
+  "updated": "2026-12-22T01:28:57.131Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "client-key-lifecycle.ac5": {
       "status": "completed",
       "doneAt": "2026-12-22T01:28:36.672Z"
+    },
+    "consumers-switch-and-constant-removal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6255",
+      "claimedAt": "2026-12-22T01:28:57.129Z"
     }
   }
 }
