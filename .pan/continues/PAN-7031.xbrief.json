@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7031",
   "created": "2026-12-22T07:05:30.560Z",
-  "updated": "2026-12-22T08:36:02.624Z",
+  "updated": "2026-12-22T08:36:05.790Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -292,6 +292,11 @@
     "board-review-6511.ac3": {
       "status": "completed",
       "doneAt": "2026-12-22T08:36:02.624Z"
+    },
+    "acceptance-6515": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T08:36:05.790Z"
     }
   }
 }
