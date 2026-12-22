@@ -157,7 +157,9 @@ streams the rendered document like any other page.
 
 Copy and cut place page text on the viewing device's clipboard. Rich paste can send text and HTML
 back to the page. Drop up to 20 files, totalling at most 100 MiB, onto the stream to deliver them to
-the page. **⋯ → Dictate into page** types speech into the focused field.
+the page. Dropped files wait in `~/.overdeck/browser/staging/` for 60 seconds and are then
+deleted. Files you give a page's file picker are never written to disk. **⋯ → Dictate into page**
+types speech into the focused field.
 
 ## Screenshots and recordings
 
