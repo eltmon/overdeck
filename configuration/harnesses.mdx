@@ -1722,6 +1722,14 @@ CLIProxy auto-installs its pinned release on Linux, macOS, and Windows for amd64
 arm64 systems. On Windows, the sidecar is installed as `~/.overdeck/bin/cliproxy.exe`
 using the OS-bundled `curl` and `tar` tools.
 
+CLIProxy listens on `127.0.0.1:8317` only and accepts a request only when it
+carries the client key that is unique to your install, stored in
+`~/.overdeck/cliproxy/client-key` (mode 0600). Overdeck creates the key on first
+use and its agents send it on every request. After you update to a release with
+this key, restart any agent that was already running through CLIProxy (GPT or
+Gemini models on the Claude Code harness) once, because it still sends the old
+shared key.
+
 When CLIProxy holds two or more logins for one provider (for example two ChatGPT
 accounts), the host dashboard routes new sessions to the account whose weekly
 quota resets soonest, so quota is not lost at the reset. Settings → Providers →

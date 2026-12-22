@@ -172,7 +172,7 @@ title here.
 | S-6 | high | Network exposure of the development server | Fixed, [#6254](https://github.com/eltmon/overdeck/pull/6254) (merged, deployed in 0.94.3) |
 | S-7 | high | Coverage of the linked-machine agent fence | Fixed, [#6252](https://github.com/eltmon/overdeck/pull/6252) (merged, deployed in 0.94.2) |
 | S-8 | high | Credential stores hidden from isolated agents | Fixed, [#6249](https://github.com/eltmon/overdeck/pull/6249) (merged, deployed in 0.94.2) |
-| S-9 | medium | A local service holds a shared model credential (CLIProxy) | Reproduced; [#6255](https://github.com/eltmon/overdeck/issues/6255) |
+| S-9 | medium | A local service holds a shared model credential (CLIProxy) | Fixed: per-install client key, [#6255](https://github.com/eltmon/overdeck/issues/6255) |
 | S-10 | medium | A harness's local agent server has no authentication (OpenCode) | Reproduced; [#6256](https://github.com/eltmon/overdeck/issues/6256) |
 | S-11 | medium | Further path-handling hardening in admin handlers | Partly in [#6250](https://github.com/eltmon/overdeck/pull/6250); audit of the rest open |
 | S-12 | low | A lane name can shadow another lane on stop | [#6258](https://github.com/eltmon/overdeck/issues/6258) |
@@ -191,7 +191,8 @@ S-9, S-10 and S-16 to S-20 were reproduced on a throwaway stack but are tracked
 as issues, not same-day fixes: each needs a fix that could break a legitimate
 flow (the OAuth approval UX, the isolation write policy), so they go through the
 normal pipeline with review rather than a rushed patch. S-14 and S-15 took that
-path and have now shipped (0.94.3). S-16's last hop is Claude Code's own
+path and have now shipped (0.94.3). S-9 has now shipped through the pipeline
+too: each install gets its own random CLIProxy client key. S-16's last hop is Claude Code's own
 behaviour, read but not run.
 
 ## Re-check of the first audit's fixes

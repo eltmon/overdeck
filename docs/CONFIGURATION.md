@@ -597,7 +597,9 @@ keeps it at mode 0600, so put your own settings in
 
 - **Your additions:** Overdeck parses `config.extra.yaml` as YAML and deep-merges it
   over the generated config. Your values win on conflicts, except that Overdeck's
-  own client key always stays in `access.api-keys`. Legacy v7 keys are converted
+  own client key, read from `~/.overdeck/cliproxy/client-key`, always stays in
+  `access.api-keys`, and the retired shared client key that older releases used
+  is removed if you list it. Legacy v7 keys are converted
   in memory, and your file is never edited: `host`/`port` → `server.*`,
   `remote-management` → `management`, a list-shaped `api-keys` → `access.api-keys`,
   `request-retry`/`max-retry-interval` → `routing.retry.*`, `debug` →
@@ -611,6 +613,13 @@ keeps it at mode 0600, so put your own settings in
   creates the file with a random key when it is missing. CLIProxy replaces the
   plaintext key in `config.yaml` with a bcrypt hash when it starts, so read the
   key from `management-key`, not from `config.yaml`.
+- **Client key:** the key that clients send to the proxy is random and unique to
+  each install. It lives in `~/.overdeck/cliproxy/client-key` (mode 0600), and
+  Overdeck creates it on first use. Overdeck's agents and memory extraction send
+  it on every request; a request without it is refused.
+- **WebSocket auth:** the generated config sets `ws-auth: true`, so the `/v1/ws`
+  route needs the client key too. Setting `ws-auth: false` in
+  `config.extra.yaml` lets `/v1/ws` accept connections without a key.
 - **Session affinity:** on, with a 1-hour TTL (`routing.session-affinity`,
   `routing.session-affinity-ttl`), so a conversation stays on one account.
 - **Claude accounts never serve Codex aliases:** Overdeck adds every alias under
@@ -624,7 +633,7 @@ dashboard reload does not restart a running proxy, so an older proxy keeps
 running until you do. Then list the models the proxy serves:
 
 ```bash
-curl -s -H "Authorization: Bearer overdeck-local-cliproxy-key" http://127.0.0.1:8317/v1/models
+curl -s -H "Authorization: Bearer $(cat ~/.overdeck/cliproxy/client-key)" http://127.0.0.1:8317/v1/models
 ```
 
 v8 hides an alias whose upstream model is not in the account's catalog. If an
@@ -634,6 +643,12 @@ alias you rely on is missing, point it at a listed model in `config.extra.yaml`.
 `config.extra.yaml`, or delete `~/.overdeck/cliproxy/management-key` and run
 `pan restart --cliproxy` so Overdeck generates a new key. Editing `management-key`
 by hand does not take effect while `config.yaml` holds the hash of the old key.
+
+**Rotating the client key:** delete `~/.overdeck/cliproxy/client-key` and run
+`pan restart --cliproxy`, so Overdeck generates a new key and lists it in
+`config.yaml`. Then restart every agent that routes through CLIProxy (GPT or
+Gemini models on the Claude Code harness): a running agent keeps sending the old
+key until it restarts.
 
 **Adding a Claude account:** run the command below, open the printed URL in a
 browser on the same machine, and finish the sign-in.
