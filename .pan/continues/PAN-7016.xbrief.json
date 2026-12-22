@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7016",
   "created": "2026-12-22T00:17:13.469Z",
-  "updated": "2026-12-22T01:02:45.253Z",
+  "updated": "2026-12-22T01:07:30.985Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,9 +124,26 @@
       "doneAt": "2026-12-22T01:02:41.405Z"
     },
     "sting-5208": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7016",
-      "claimedAt": "2026-12-22T01:02:45.252Z"
+      "claimedAt": "2026-12-22T01:02:45.252Z",
+      "doneAt": "2026-12-22T01:07:30.983Z"
+    },
+    "sting-5208.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:07:30.983Z"
+    },
+    "sting-5208.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:07:30.983Z"
+    },
+    "sting-5208.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:07:30.983Z"
+    },
+    "sting-5208.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:07:30.983Z"
     }
   }
 }
