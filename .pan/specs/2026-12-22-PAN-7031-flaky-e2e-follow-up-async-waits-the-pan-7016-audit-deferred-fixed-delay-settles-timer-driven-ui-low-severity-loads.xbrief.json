@@ -1,0 +1,1891 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T07:03:28.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7031: Flaky e2e follow-up: async waits the PAN-7016 audit deferred (fixed-delay settles, timer-driven UI, low-severity loads)",
+    "updated": "2026-12-22T07:03:30.934Z"
+  },
+  "plan": {
+    "id": "pan-7031",
+    "title": "Flaky e2e follow-up: async waits the PAN-7016 audit deferred (fixed-delay settles, timer-driven UI, low-severity loads)",
+    "status": "proposed",
+    "uid": "320ce8ad-3216-4d73-bff1-e79cd7936ae0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-22T07:03:28.000Z",
+    "updated": "2026-12-22T07:03:30.934Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7031",
+        "label": "PAN-7031",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "e2e",
+      "flaky-tests",
+      "playwright"
+    ],
+    "metadata": {
+      "sizeJustification": "29 files: 20 specs that each get an independent one-file edit, three small fixtures with their specs, two docs, and this PRD, which the report item names as its source. The spec edits share the three fixtures, so a sibling issue would have to wait for this one to merge, and no item touches another item's spec.",
+      "canonicalFilename": "2026-12-22-PAN-7031-flaky-e2e-follow-up-async-waits-the-pan-7016-audit-deferred-fixed-delay-settles-timer-driven-ui-low-severity-loads.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-7016 deferred about 20 e2e waits that depend on fixed delays, page timers or fixed budgets, and pan-6899 has since failed on main. Under load these specs fail on correct code, or pass before the state they check exists.",
+      "Proposal": "Add three test fixtures: nextLoadResponse (the answer to a read the next page load sends), an event log with recordFrames (WebSocket frames, workers, reports) and boxesInOneFrame (geometry from one frame). Then change each spec to wait on its real signal, one item per spec. The PRD holds the exact diff for every spec, each run once by the planner. No timeout is added or raised.",
+      "NonGoals": "- The snapshot-cache mechanism (a route lost to the first-load screen); the report item files it as its own issue.\n- The orphan reaper (PAN-7008) and host CPU or memory contention.\n- Specs that opt out of CI.\n- Fixed waits in specs PAN-7016 marked clean, except pan-5976.\n- Any product code change.\n- Any change to playwright.config.ts, or an added or raised timeout, retry or skip."
+    },
+    "autoDecisions": [
+      {
+        "summary": "All low-severity findings are in scope.",
+        "rationale": "The issue lists them as its content, and each fix is a small one-file edit."
+      },
+      {
+        "summary": "pan-5976 is added to the listed specs.",
+        "rationale": "It has the same waitForStableLayout copy and the same cross-frame comparisons as pan-6168, so the 3 s banner can fail it the same way."
+      },
+      {
+        "summary": "pan-5045:91 and pan-5759:333 get a 'no change' verdict.",
+        "rationale": "pan-5045 already waits for a region that renders only after both reads answer. pan-5759:333 has 15 s for static chunks, and its only other signal is a hashed file name."
+      },
+      {
+        "summary": "The timeout rule from PAN-7016 stays; page.clock is allowed.",
+        "rationale": "The issue forbids raised timeouts. A page clock removes real time from the wait instead of budgeting it."
+      },
+      {
+        "summary": "The snapshot-cache mechanism goes to its own issue.",
+        "rationale": "The issue calls it a separate mechanism, and it needs 15 more specs and a different fix."
+      },
+      {
+        "summary": "Repeat runs use four batches of --repeat-each=5.",
+        "rationale": "The issue asks for short batches, so no test server lives across a reaper sweep."
+      }
+    ],
+    "items": [
+      {
+        "id": "load-response-helper",
+        "title": "Add nextLoadResponse and isGet to the next-response fixture",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/next-response.ts",
+            "src/dashboard/frontend/tests/next-response.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/next-response.spec.ts --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "next-response.spec.ts reports 5 passed",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "phone-transcript-2355",
+            "activity-feed",
+            "resource-strip",
+            "issue-sheet-5219",
+            "board-review-6511",
+            "feedback-6522",
+            "setup-installs-6557",
+            "activity-panel-6612",
+            "tts-control-6650",
+            "home-spend-6894"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Append nextLoadResponse and isGet to fixtures/next-response.ts exactly as written there, and add its test to next-response.spec.ts."
+        },
+        "items": [
+          {
+            "id": "load-response-helper.ac1",
+            "title": "Given a read the old page sends after the call, when the page then navigates and the new page sends the same read, then nextLoadResponse resolves with the new page's answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "load-response-helper.ac2",
+            "title": "Given fixtures/next-response.ts, when it is searched for `timeout:`, `waitForRequest(` and `waitForResponse(`, then the search returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "load-response-helper.ac3",
+            "title": "Given the existing four nextResponse tests, when next-response.spec.ts runs, then all five tests in the file pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "event-log-helper",
+        "title": "Add the event-log fixture",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/event-log.ts",
+            "src/dashboard/frontend/tests/event-log.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/event-log.spec.ts --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "event-log.spec.ts reports 2 passed",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "phone-transcript-2355",
+            "live-feed-6558",
+            "csp-events-5759"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create fixtures/event-log.ts (createEventLog, recordFrames) and event-log.spec.ts exactly as written there."
+        },
+        "items": [
+          {
+            "id": "event-log-helper.ac1",
+            "title": "Given an entry already in the log, when until is called with a match for it, then it resolves with that entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-log-helper.ac2",
+            "title": "Given no matching entry yet, when a later push matches, then until resolves with the first match and entries preserves push order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-log-helper.ac3",
+            "title": "Given a page that opens two sockets one after the other, when each sends a frame, then recordFrames records both frames",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-frame-boxes-helper",
+        "title": "Add the one-frame-boxes fixture",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/one-frame-boxes.ts",
+            "src/dashboard/frontend/tests/one-frame-boxes.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/one-frame-boxes.spec.ts --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "one-frame-boxes.spec.ts reports 1 passed",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "home-box-6899",
+            "composer-row-6168",
+            "home-phone-5976"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create fixtures/one-frame-boxes.ts (boxesInOneFrame) and one-frame-boxes.spec.ts exactly as written there."
+        },
+        "items": [
+          {
+            "id": "one-frame-boxes-helper.ac1",
+            "title": "Given a page that moves two stacked boxes down every animation frame, when boxesInOneFrame reads both 20 times, then their vertical distance is 20 px every time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-frame-boxes-helper.ac2",
+            "title": "Given named locators, when boxesInOneFrame returns, then it returns one box per name from a single page.evaluate call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-box-6899",
+        "title": "pan-6899 measures the facts row relative to Home",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6899-home-message-box.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6899-home-message-box.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6899-home-message-box.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Apply the diff in that section to src/dashboard/frontend/tests/pan-6899-home-message-box.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body. Do the uncommitted banner probe first."
+        },
+        "items": [
+          {
+            "id": "home-box-6899.ac1",
+            "title": "Given the banner mounts between the two reads, when the test 'the box pushes the page down, and its list covers the page' runs, then it passes, because each facts position is subtracted from Home's own y in the same frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-box-6899.ac2",
+            "title": "Given the item commit body, when it is read, then it records `banner-probe: old failed by 35, new passed` from the WI-4 probe",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-box-6899.ac3",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-box-6899.ac4",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6899-home-message-box.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "composer-row-6168",
+        "title": "pan-6168 reads the composer row in one frame",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6168-home-composer-row.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6168-home-composer-row.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6168-home-composer-row.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Apply the diff in that section to src/dashboard/frontend/tests/pan-6168-home-composer-row.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "composer-row-6168.ac1",
+            "title": "Given the project list has not answered, when `assertPreconditions` runs, then it blocks until the chip shows `In <project name>` before any geometry read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-row-6168.ac2",
+            "title": "Given `pan-6168-home-composer-row.spec.ts`, when it is searched, then `waitForStableLayout` returns no match and every vertical comparison uses boxes from one `boxesInOneFrame` call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-row-6168.ac3",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-row-6168.ac4",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6168-home-composer-row.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-phone-5976",
+        "title": "pan-5976 reads the phone composer rows in one frame",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5976-home-phone-width.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-5976-home-phone-width.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Apply the diff in that section to src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "home-phone-5976.ac1",
+            "title": "Given the 35 px banner mounts during a phone-width case, when the row checks run, then they compare boxes from one `boxesInOneFrame` call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-phone-5976.ac2",
+            "title": "Given `pan-5976-home-phone-width.spec.ts`, when it is searched, then `waitForStableLayout` returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-phone-5976.ac3",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-phone-5976.ac4",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-transcript-2355",
+        "title": "pan-2355 waits for a seeded transcript",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-2355-mobile.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-2355-mobile.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-2355-mobile.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Apply the diff in that section to src/dashboard/frontend/tests/pan-2355-mobile.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "phone-transcript-2355.ac1",
+            "title": "Given the seeded transcript, when step 6 opens the conversation, then the spec waits for the text `phone transcript loaded 2355` to be visible before it reads scroll and off-screen buttons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-transcript-2355.ac2",
+            "title": "Given `pan-2355-mobile.spec.ts`, when it is searched, then `waitForTimeout` returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-transcript-2355.ac3",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-transcript-2355.ac4",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-2355-mobile.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sting-clock-5208",
+        "title": "pan-5208 drives the sting with the page's clock",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5208-mobile-screens.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5208-mobile-screens.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-5208-mobile-screens.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Apply the diff in that section to src/dashboard/frontend/tests/pan-5208-mobile-screens.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "sting-clock-5208.ac1",
+            "title": "Given the sting is visible, when the clock runs 2,300 ms and then 250 ms, then the sting count is 0 with the default expect timeout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sting-clock-5208.ac2",
+            "title": "Given the reload under the installed clock, when the page loads again, then 'Ship the phone shell' renders and the sting count stays 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sting-clock-5208.ac3",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sting-clock-5208.ac4",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-5208-mobile-screens.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-feed-6558",
+        "title": "pan-6558 waits for the WebSocket frame",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6558-live-conversation-feed.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6558-live-conversation-feed.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6558-live-conversation-feed.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Apply the diff in that section to src/dashboard/frontend/tests/pan-6558-live-conversation-feed.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "live-feed-6558.ac1",
+            "title": "Given each of the five live appends, when the spec waits for it, then it first awaits a received frame that contains the text and then expects it visible with the default timeout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-feed-6558.ac2",
+            "title": "Given the dashboard restart in the first two tests, when the page opens a new socket, then the same frame log receives the appended text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-feed-6558.ac3",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-feed-6558.ac4",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6558-live-conversation-feed.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "csp-events-5759",
+        "title": "pan-5759 waits on its worker and report logs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5759-desktop-csp.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-5759-desktop-csp.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Apply the diff in that section to src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "csp-events-5759.ac1",
+            "title": "Given the `/context` test, when Monaco starts its worker, then the spec waits on `record.workerUrls.until` with no `timeout:`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "csp-events-5759.ac2",
+            "title": "Given the blob-worker eval, when its report arrives, then `record.reports.until` resolves, and `expectNoViolations` still compares the full report list with `[]`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "csp-events-5759.ac3",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "csp-events-5759.ac4",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-feed",
+        "title": "activity-feed waits on its reads and fonts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/activity-feed.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/activity-feed.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "activity-feed.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Apply the diff in that section to src/dashboard/frontend/tests/activity-feed.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "activity-feed.ac1",
+            "title": "Given the decision-link test, when `/activity?view=feed` loads, then the Needs-you assertions run only after the new page's agent-requests and flywheel reads are answered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-feed.ac2",
+            "title": "Given each expand and each switch to Diagnostics, when the spec clicks, then it awaits that read's answer before it asserts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-feed.ac3",
+            "title": "Given `badgeSitsOnTitleLine`, when it measures, then `document.fonts.ready` has resolved in the same evaluate call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-feed.ac4",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-feed.ac5",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/activity-feed.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resource-strip",
+        "title": "The resource-strip spec waits for the popover read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/command-deck-resource-strip.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && DASHBOARD_URL=http://localhost:39417 npx playwright test tests/command-deck-resource-strip.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "command-deck-resource-strip.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Apply the diff in that section to src/dashboard/frontend/tests/command-deck-resource-strip.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body. Start the throwaway server from that section first; never use port 3011."
+        },
+        "items": [
+          {
+            "id": "resource-strip.ac1",
+            "title": "Given the hover on the workspace icon, when the popover opens, then the spec awaits the `PAN-862/resource-details` answer before it asserts the popover rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resource-strip.ac2",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resource-strip.ac3",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/command-deck-resource-strip.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-sheet-5219",
+        "title": "pan-5219 waits for the sheet reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5219-mobile-issue-sheet.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5219-mobile-issue-sheet.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-5219-mobile-issue-sheet.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Apply the diff in that section to src/dashboard/frontend/tests/pan-5219-mobile-issue-sheet.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "issue-sheet-5219.ac1",
+            "title": "Given each of the two tests, when the sheet opens, then the costs, check-runs and agent-directory reads are answered before the cost, checks and agent assertions run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-sheet-5219.ac2",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-sheet-5219.ac3",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-5219-mobile-issue-sheet.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-review-6511",
+        "title": "pan-6511 waits for the app shell before the click",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6511-board-answers.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6511-board-answers.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6511-board-answers.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. Apply the diff in that section to src/dashboard/frontend/tests/pan-6511-board-answers.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "board-review-6511.ac1",
+            "title": "Given the Review changes test, when the board loads, then the spec awaits the page load's `/api/registered-projects` answer before it clicks the button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-review-6511.ac2",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-review-6511.ac3",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6511-board-answers.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "acceptance-6515",
+        "title": "pan-6515 checks focus after the replay refetch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6515-acceptance.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6515-acceptance.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. Apply the diff in that section to src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "acceptance-6515.ac1",
+            "title": "Given the Replay key press, when the acceptance read sent after the POST is answered, then the spec expects the Replay button focused and the URL search unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-6515.ac2",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-6515.ac3",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-queue-6520",
+        "title": "pan-6520 waits for the first 503",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6520-shared-queue.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6520-shared-queue.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6520-shared-queue.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16. Apply the diff in that section to src/dashboard/frontend/tests/pan-6520-shared-queue.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "shared-queue-6520.ac1",
+            "title": "Given the `unreachable` state on `/team`, when the queue handler serves its second answer (503), then the spec's wait resolves and the status text is asserted with the default timeout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-queue-6520.ac2",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-queue-6520.ac3",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6520-shared-queue.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "feedback-6522",
+        "title": "pan-6522 waits for the feedback read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6522-feedback.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6522-feedback.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6522-feedback.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17. Apply the diff in that section to src/dashboard/frontend/tests/pan-6522-feedback.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "feedback-6522.ac1",
+            "title": "Given the two-proposals test and the four `fits at` tests, when the page loads, then the project feedback read is answered before the spec counts or clicks a proposal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-6522.ac2",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feedback-6522.ac3",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6522-feedback.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "integrations-6528",
+        "title": "pan-6528 waits for its released answer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6528-integrations-panel.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6528-integrations-panel.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6528-integrations-panel.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18. Apply the diff in that section to src/dashboard/frontend/tests/pan-6528-integrations-panel.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "integrations-6528.ac1",
+            "title": "Given the loading-text test, when `release()` runs, then the spec awaits the handler's answer and expects `data-state=\"ready\"` with the default timeout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-6528.ac2",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-6528.ac3",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6528-integrations-panel.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setup-installs-6557",
+        "title": "pan-6557 waits for the refreshed report",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6557-setup-installs.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6557-setup-installs.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6557-setup-installs.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-19. Apply the diff in that section to src/dashboard/frontend/tests/pan-6557-setup-installs.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "setup-installs-6557.ac1",
+            "title": "Given each install that succeeds, when the page refetches `/api/prerequisites`, then the spec awaits the answer that lists the target as found before it expects the ready text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-installs-6557.ac2",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-installs-6557.ac3",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6557-setup-installs.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-panel-6612",
+        "title": "pan-6612 waits for the app shell after each load",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6612-activity-panel.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6612-activity-panel.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6612-activity-panel.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20. Apply the diff in that section to src/dashboard/frontend/tests/pan-6612-activity-panel.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "activity-panel-6612.ac1",
+            "title": "Given each `goto` and `reload` that is followed by a column assertion, when the page loads, then the spec awaits the new page's `/api/registered-projects` answer first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-panel-6612.ac2",
+            "title": "Given the reload with the feed closed, when the shell has mounted, then the column count is 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-panel-6612.ac3",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-panel-6612.ac4",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6612-activity-panel.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tts-control-6650",
+        "title": "pan-6650 waits for the control reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6650-tts-control.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6650-tts-control.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6650-tts-control.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21. Apply the diff in that section to src/dashboard/frontend/tests/pan-6650-tts-control.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "tts-control-6650.ac1",
+            "title": "Given each load or reload, when `loadAndExpectState` runs, then both reads of the new page are answered before `data-tts-state` is asserted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-6650.ac2",
+            "title": "Given the `unavailable` state, when it is asserted, then it comes from the mocked daemon state and not from the control's state before the first read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-6650.ac3",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-6650.ac4",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6650-tts-control.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "toolbar-width-6714",
+        "title": "pan-6714 waits for the long model name",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6714-composer-toolbar-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6714-composer-toolbar-width.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6714-composer-toolbar-width.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22. Apply the diff in that section to src/dashboard/frontend/tests/pan-6714-composer-toolbar-width.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "toolbar-width-6714.ac1",
+            "title": "Given the 360 px long-name test, when the model catalog has loaded, then the model button's title is `Model: <long name>` before any overflow is measured",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toolbar-width-6714.ac2",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toolbar-width-6714.ac3",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6714-composer-toolbar-width.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-spend-6894",
+        "title": "pan-6894 waits for the spend answer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6894-home-spend.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6894-home-spend.spec.ts --repeat-each=5 --workers=4 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6894-home-spend.spec.ts reports 0 failed in each of four batches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23. Apply the diff in that section to src/dashboard/frontend/tests/pan-6894-home-spend.spec.ts. Then do the repeat run from the PRD section 'Running the specs' and record `repeat: 20/20` in the commit body."
+        },
+        "items": [
+          {
+            "id": "home-spend-6894.ac1",
+            "title": "Given each of the three loads, when the summary answers with a week total of 12, 15 or 0, then the spec expects the matching text with the default timeout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-spend-6894.ac2",
+            "title": "Given one build and no other repeat run in progress, when the PRD's repeat run executes four batches of --repeat-each=5, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-spend-6894.ac3",
+            "title": "Given `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6894-home-spend.spec.ts`, when its added lines are read, then it contains no added `timeout:`, `retries`, `.skip(`, `.only(`, `skipIf` or `waitForTimeout`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the new e2e wait fixtures",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c \"boxesInOneFrame\" docs/TESTING.md",
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "the grep prints 1 or more",
+            "lint:docs exits 0",
+            "lint:last-verified exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-24. Add the list to the \"Writing e2e specs (PAN-7016)\" section of docs/TESTING.md and extend the ready-signal bullet in conventions.md, as written there."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/TESTING.md, when the 'Writing e2e specs' section is read, then it contains `nextLoadResponse`, `recordFrames`, `boxesInOneFrame` and `page.clock`, each with when to use it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the same section, when it is read, then it records that the 35 px delayed-updates banner mounts 3 s after load when /ws/rpc is closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given conventions.md, when it is searched for `tests/fixtures/event-log.ts` and `tests/fixtures/one-frame-boxes.ts`, then it returns both and still contains exactly one `<!-- last-verified:` line, unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report",
+        "title": "Post the verdicts on PAN-7031 and file the snapshot-cache issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T07:03:28.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/drafts/PAN-7031.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 7031 --repo eltmon/overdeck --comments --json comments --jq '.comments[].body' | grep -c 'Verdicts (PAN-7031)'"
+          ],
+          "expected_outputs": [
+            "the grep prints 1 or more"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-25. File the follow-up issue, comment on PAN-7031, and make the empty commit that records both URLs. This item edits no repo file; the PRD is its source."
+        },
+        "items": [
+          {
+            "id": "report.ac1",
+            "title": "Given PAN-7031's comments, when they are read, then one contains `## Verdicts (PAN-7031)` and a table with a verdict for every line the issue lists, plus the repeat result of each changed spec",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac2",
+            "title": "Given the follow-up issue, when its body is read, then it contains the CI specs that close /ws/rpc without seeding pan-snapshot-cache-v1, re-checked against main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac3",
+            "title": "Given the item's empty commit, when `git log -1` is read, then its body records the comment URL and the follow-up issue URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-frame-boxes-helper",
+        "to": "home-box-6899",
+        "type": "blocks"
+      },
+      {
+        "from": "one-frame-boxes-helper",
+        "to": "composer-row-6168",
+        "type": "blocks"
+      },
+      {
+        "from": "one-frame-boxes-helper",
+        "to": "home-phone-5976",
+        "type": "blocks"
+      },
+      {
+        "from": "load-response-helper",
+        "to": "phone-transcript-2355",
+        "type": "blocks"
+      },
+      {
+        "from": "event-log-helper",
+        "to": "phone-transcript-2355",
+        "type": "blocks"
+      },
+      {
+        "from": "event-log-helper",
+        "to": "live-feed-6558",
+        "type": "blocks"
+      },
+      {
+        "from": "event-log-helper",
+        "to": "csp-events-5759",
+        "type": "blocks"
+      },
+      {
+        "from": "load-response-helper",
+        "to": "activity-feed",
+        "type": "blocks"
+      },
+      {
+        "from": "load-response-helper",
+        "to": "resource-strip",
+        "type": "blocks"
+      },
+      {
+        "from": "load-response-helper",
+        "to": "issue-sheet-5219",
+        "type": "blocks"
+      },
+      {
+        "from": "load-response-helper",
+        "to": "board-review-6511",
+        "type": "blocks"
+      },
+      {
+        "from": "load-response-helper",
+        "to": "feedback-6522",
+        "type": "blocks"
+      },
+      {
+        "from": "load-response-helper",
+        "to": "setup-installs-6557",
+        "type": "blocks"
+      },
+      {
+        "from": "load-response-helper",
+        "to": "activity-panel-6612",
+        "type": "blocks"
+      },
+      {
+        "from": "load-response-helper",
+        "to": "tts-control-6650",
+        "type": "blocks"
+      },
+      {
+        "from": "load-response-helper",
+        "to": "home-spend-6894",
+        "type": "blocks"
+      },
+      {
+        "from": "load-response-helper",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "event-log-helper",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "one-frame-boxes-helper",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "home-box-6899",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-row-6168",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "home-phone-5976",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-transcript-2355",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "sting-clock-5208",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "live-feed-6558",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "csp-events-5759",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-feed",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "resource-strip",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-sheet-5219",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "board-review-6511",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "acceptance-6515",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-queue-6520",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "feedback-6522",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "integrations-6528",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "setup-installs-6557",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-panel-6612",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "tts-control-6650",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "toolbar-width-6714",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "home-spend-6894",
+        "to": "report",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
