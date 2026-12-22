@@ -12,7 +12,8 @@ import { join } from 'node:path';
 
 import { getOverdeckHome } from '../paths.js';
 import { isolationOwnerDir, type AgentIsolationOwnerKind } from './paths.js';
-import { serializePolicy, type IsolationPolicy } from './policy.js';
+import { NO_OVERDECK_SETTINGS, type OverdeckClaudeSettings } from './overdeck-settings.js';
+import { PROJECT_CONFIG_NAMES, serializePolicy, type IsolationPolicy } from './policy.js';
 
 export const ISOLATION_GUARD_HOOK = 'agent-isolation-guard';
 export const ISOLATION_POLICY_ENV = 'OVERDECK_ISOLATION_POLICY';
@@ -28,7 +29,22 @@ function permissionRules(tool: 'Read' | 'Edit', paths: readonly string[]): strin
   });
 }
 
-export function renderIsolationClaudeSettings(policy: IsolationPolicy, guardHookPath: string, policyFile: string): Record<string, unknown> {
+/**
+ * PAN-6284: `Edit` rules for `.claude` and `.mcp.json` in every directory below every writable root.
+ * They bind the file tools, for paths that do not exist yet too. The Linux sandbox ignores patterns,
+ * so Bash is held by the literal paths in `denyWrite` instead.
+ */
+function projectConfigRules(roots: readonly string[]): string[] {
+  return roots.flatMap((root) => permissionRules('Edit', PROJECT_CONFIG_NAMES.map((name) => join(root, '**', name))));
+}
+
+export function renderIsolationClaudeSettings(
+  policy: IsolationPolicy,
+  guardHookPath: string,
+  policyFile: string,
+  /** What Overdeck itself keeps in project settings, which an isolated launch does not load. */
+  overdeck: OverdeckClaudeSettings = NO_OVERDECK_SETTINGS,
+): Record<string, unknown> {
   return {
     sandbox: {
       enabled: true,
@@ -44,10 +60,17 @@ export function renderIsolationClaudeSettings(policy: IsolationPolicy, guardHook
       },
     },
     permissions: {
-      deny: [...permissionRules('Read', policy.denyRead), ...permissionRules('Edit', policy.denyWrite)],
+      deny: [
+        ...permissionRules('Read', policy.denyRead),
+        ...permissionRules('Edit', policy.denyWrite),
+        ...projectConfigRules(policy.allowWrite),
+        ...overdeck.deny,
+      ],
     },
     hooks: {
+      ...overdeck.hooks,
       PreToolUse: [
+        ...(overdeck.hooks.PreToolUse ?? []),
         {
           matcher: 'Edit|Write|MultiEdit|NotebookEdit',
           hooks: [{ type: 'command', command: `${ISOLATION_POLICY_ENV}=${shellQuote(policyFile)} ${shellQuote(guardHookPath)}` }],
@@ -62,7 +85,8 @@ export function isolationGuardHookPath(): string {
   return join(getOverdeckHome(), 'bin', ISOLATION_GUARD_HOOK);
 }
 
-async function writeAtomic(file: string, content: string): Promise<void> {
+/** Write `file` (0600) through a temp file and a rename. */
+export async function writeAtomic(file: string, content: string): Promise<void> {
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
     await writeFile(temp, content, { mode: 0o600 });
@@ -107,6 +131,7 @@ export async function writeIsolationFiles(
   owner: { kind: AgentIsolationOwnerKind; id: string },
   policy: IsolationPolicy,
   bashEnv: Record<string, string> = {},
+  overdeck: OverdeckClaudeSettings = NO_OVERDECK_SETTINGS,
 ): Promise<{ settingsFile: string; policyFile: string; bashEnvFile: string }> {
   if (!owner.id || owner.id === '.' || owner.id === '..' || /[/\\\0]/.test(owner.id)) {
     throw new Error(`agent isolation: invalid owner id ${JSON.stringify(owner.id)}`);
@@ -116,7 +141,7 @@ export async function writeIsolationFiles(
   const policyFile = join(dir, 'policy.json');
   const settingsFile = join(dir, 'claude-settings.json');
   await writeAtomic(policyFile, serializePolicy(policy));
-  const settings = renderIsolationClaudeSettings(policy, isolationGuardHookPath(), policyFile);
+  const settings = renderIsolationClaudeSettings(policy, isolationGuardHookPath(), policyFile, overdeck);
   await writeAtomic(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
   const bashEnvFile = join(dir, 'bash-env.sh');
   await writeAtomic(bashEnvFile, renderBashEnvFile(bashEnv));
