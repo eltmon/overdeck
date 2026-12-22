@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6288",
   "created": "2026-12-22T03:08:11.125Z",
-  "updated": "2026-12-22T03:18:21.887Z",
+  "updated": "2026-12-22T03:18:30.384Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "viewer-cross-site-check.ac5": {
       "status": "completed",
       "doneAt": "2026-12-22T03:18:21.886Z"
+    },
+    "viewer-cookie-samesite": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6288",
+      "claimedAt": "2026-12-22T03:18:30.384Z"
     }
   }
 }
