@@ -21,5 +21,5 @@
 - Draft book `2026-12-22-faster-ci-tests-and-dashboard` (PAN-6112, 6111, 6115, 6116, 6114, 6128, 4544, 5972), waiting for the operator to start or change it. Nothing else is pickable: automatic backlog pickup is off.
 
 ## Parked / held
-- PAN-6396 (needs design), PAN-6949 (design feedback), PAN-6698 (epic), PAN-4886 and PAN-5058 (`.pan/parked.md`).
+- PAN-6396 (needs design), PAN-6949 (xBRIEF viewer: design approved, not in a book, waiting for the operator to start it), PAN-6698 (epic), PAN-4886 and PAN-5058 (`.pan/parked.md`).
 - Small, not started: PAN-7030 (one CodeRabbit note on PAN-6283).
