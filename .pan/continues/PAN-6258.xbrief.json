@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6258",
   "created": "2026-12-22T02:22:36.896Z",
-  "updated": "2026-12-22T02:56:14.559Z",
+  "updated": "2026-12-22T03:10:42.445Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -31,6 +31,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6258",
       "claimedAt": "2026-12-22T02:56:14.558Z"
+    },
+    "reap-door-one-name": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6258",
+      "claimedAt": "2026-12-22T03:10:42.444Z"
     }
   }
 }
