@@ -11,6 +11,7 @@ vi.mock('../../../src/lib/github-app-installations.js', () => ({ appCoversRepo: 
 vi.mock('../../../src/lib/tracker-utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../src/lib/tracker-utils.js')>()),
   resolveGitHubPullRequestRepo: () => ({ owner: 'acme', repo: 'demo' }),
+  resolveGitHubIssue: () => ({ isGitHub: true, owner: 'acme', repo: 'demo', prefix: 'PAN', number: 1 }),
 }));
 vi.mock('../../../src/lib/overdeck/pr-cache-policy.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../src/lib/overdeck/pr-cache-policy.js')>()),
@@ -19,7 +20,7 @@ vi.mock('../../../src/lib/overdeck/pr-cache-policy.js', async (importOriginal) =
 vi.mock('../../../src/lib/overdeck/github-listing-repos.js', () => ({ gitHubRepoForListing: async () => 'acme/demo' }));
 
 import { findBranchPr } from '../../../src/dashboard/server/services/explorer/edit-workspace-gh.js';
-import { verifyMergedBeforeLifecycle } from '../../../src/lib/cloister/merged-pr-verification.js';
+import { verifyMergedBeforeLifecycle } from '../../../src/lib/cloister/merge-verification.js';
 import { closeResidueConventionPrs } from '../../../src/lib/lifecycle/pr-residue.js';
 import { readOpenRepoPullRequests, readRepoPullRequests, setOpenListingObserver } from '../../../src/lib/overdeck/pr-listing.js';
 
