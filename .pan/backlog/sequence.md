@@ -1,15 +1,15 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-22T00:08:30.000Z · model: claude-opus-5-5 · open: 796_
+_Last sequenced: 2026-12-22T01:09:10.000Z · model: claude-opus-5-5 · open: 796_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
 |------|-------|------|------------|-----------|------|------------|-------|-----|
 | 1 | PAN-7017 | M | high | ok |  |  | costs (0.50), model-catalog (0.70) | Add Claude Opus 5.6 to model catalog, pickers, cost tables and routing; operator wants it on NPM ASAP. |
-| 2 | PAN-7014 | S | high | ok |  |  | composer-chat (0.50) | Composer-divider e2e measures height before the persisted value is restored; fails unrelated PRs' CI. Needs a restore signal. |
-| 3 | PAN-7016 | M | high | ok |  |  | bots (0.50) | Flaky e2e class: specs assert on async UI with fixed timeouts and redden unrelated CI; fix Bots dialog spec, audit the rest. |
-| 4 | PAN-6979 | L | high | ok |  |  | spanning-members (0.70) | One ticket, many repos: gather a ticket's PRs, changes and conversations on one page; waits for PAN-6983 and PAN-6984. |
-| 5 | PAN-6949 | L | medium | ok |  |  | xbrief-planning (0.50) | Standalone xBRIEF viewer and editor (npx @overdeck/xbrief view|edit) using the approved contextual mockup. |
+| 2 | PAN-7016 | M | high | ok |  |  | bots (0.50) | Flaky e2e class: specs assert on async UI with fixed timeouts and redden unrelated CI; fix Bots dialog spec, audit the rest. |
+| 3 | PAN-6979 | L | high | ok |  |  | spanning-members (0.70) | One ticket, many repos: gather a ticket's PRs, changes and conversations on one page; waits for PAN-6983 and PAN-6984. |
+| 4 | PAN-6949 | L | medium | ok |  |  | xbrief-planning (0.50) | Standalone xBRIEF viewer and editor (npx @overdeck/xbrief view|edit) using the approved contextual mockup. |
+| 5 | PAN-7018 | M | critical | ok |  |  | codex-runtime (0.70), xbrief-planning (0.50) | Plan critic (Codex app-server worker) falsely 'exits before readiness', then a retry never reaches ready; stalls pan plan finalize. |
 | 6 | PAN-6133 | S | critical | needs-refinement |  |  | agent-isolation (0.50), xbrief-planning (0.50) | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 7 | PAN-6698 | L | critical | ok | ✓ |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 8 | PAN-5527 | M | high | needs-refinement |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
@@ -808,21 +808,21 @@ _Last sequenced: 2026-12-22T00:08:30.000Z · model: claude-opus-5-5 · open: 796
 
 New in-pipeline issue, pinned at the top: an operator-requested model add with a precise site list and a release right after the merge.
 
-### PAN-7014 (rank 2)
-
-New in-pipeline flaky-e2e fix pinned next to PAN-7000: it reddens CI on PRs that do not touch the frontend, so it blocks merges across the board.
-
-### PAN-7016 (rank 3)
+### PAN-7016 (rank 2)
 
 New in-pipeline issue pinned beside PAN-7014: the same flaky-e2e class fails CI on PRs that do not touch the frontend, so fixing the class unblocks merges across the board.
 
-### PAN-6979 (rank 4)
+### PAN-6979 (rank 3)
 
 In-pipeline issue, pinned at rank 1 and not re-ranked. Its body says it is blocked by PAN-6983 and PAN-6984; PAN-6985 runs independently.
 
-### PAN-6949 (rank 5)
+### PAN-6949 (rank 4)
 
 In-pipeline issue, pinned at rank 1 and not re-ranked. Approved styling is the 03-contextual mockup; the dashboard theme stays parked in PAN-6953.
+
+### PAN-7018 (rank 5)
+
+New substrate bug: the plan critique gate cannot start its critic, which stalled PAN-6255's planning and will stall any plan that dispatches a Codex critic. It blocks the pipeline itself, so it ranks critical just below the pinned in-pipeline work, with a clear fix and testable acceptance.
 
 ### PAN-6133 (rank 6)
 
@@ -1131,7 +1131,7 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-22T00:08:30.000Z",
+  "generatedAt": "2026-12-22T01:09:10.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 796,
@@ -1632,28 +1632,8 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "planning": "auto"
     },
     {
-      "issue": "PAN-7014",
-      "rank": 2,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "composer-chat",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "Composer-divider e2e measures height before the persisted value is restored; fails unrelated PRs' CI. Needs a restore signal.",
-      "rationale": "New in-pipeline flaky-e2e fix pinned next to PAN-7000: it reddens CI on PRs that do not touch the frontend, so it blocks merges across the board.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-7016",
-      "rank": 3,
+      "rank": 2,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -1673,7 +1653,7 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
     },
     {
       "issue": "PAN-6979",
-      "rank": 4,
+      "rank": 3,
       "size": "L",
       "importance": "high",
       "score": 68,
@@ -1693,7 +1673,7 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
     },
     {
       "issue": "PAN-6949",
-      "rank": 5,
+      "rank": 4,
       "size": "L",
       "importance": "medium",
       "score": 56,
@@ -1708,6 +1688,31 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       ],
       "why": "Standalone xBRIEF viewer and editor (npx @overdeck/xbrief view|edit) using the approved contextual mockup.",
       "rationale": "In-pipeline issue, pinned at rank 1 and not re-ranked. Approved styling is the 03-contextual mockup; the dashboard theme stays parked in PAN-6953.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7018",
+      "rank": 5,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "codex-runtime",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        },
+        {
+          "zone": "xbrief-planning",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "Plan critic (Codex app-server worker) falsely 'exits before readiness', then a retry never reaches ready; stalls pan plan finalize.",
+      "rationale": "New substrate bug: the plan critique gate cannot start its critic, which stalled PAN-6255's planning and will stall any plan that dispatches a Codex critic. It blocks the pipeline itself, so it ranks critical just below the pinned in-pipeline work, with a clear fix and testable acceptance.",
       "gate": "auto",
       "planning": "auto"
     },
