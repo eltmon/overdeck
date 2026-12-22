@@ -19,7 +19,7 @@ export interface McpOAuthCliDeps {
   stderr(line: string): void;
 }
 
-interface ApprovalRow { id: string; clientName: string; redirectHost: string; requestedLevel: string; expiresAt: string; ingress?: string | null; clientIp?: string }
+interface ApprovalRow { id: string; clientName: string; redirectHost: string; requestedLevel: string; expiresAt: string; ingress?: string | null; clientIp?: string; fromThisMachine?: boolean }
 interface SignInRow { familyId: string; clientName: string; level: string; lastUsedAt: string | null; refreshExpiresAt: string }
 
 const NOT_RUNNING = 'The dashboard is not running. Start it with pan up.';
@@ -50,12 +50,13 @@ function when(value: string): string {
   return new Date(value).toLocaleString();
 }
 
-/** How a sign-in reached the dashboard, for the pending list (PAN-6231). */
+/** How a sign-in reached the dashboard, for the pending list (PAN-6231, PAN-6283). */
 function originText(row: ApprovalRow): string {
   const where = row.ingress === 'funnel' ? 'Tailscale Funnel'
     : row.ingress === 'relay' ? 'overdeck.ai relay'
     : row.ingress === 'gateway' ? 'shared address'
-    : 'this machine';
+    // PAN-6283: "this machine" needs proof; an unproven direct caller is "another device".
+    : row.fromThisMachine === true ? 'this machine' : 'another device';
   return row.clientIp && row.clientIp !== 'unknown' ? `${where} (${row.clientIp})` : where;
 }
 
