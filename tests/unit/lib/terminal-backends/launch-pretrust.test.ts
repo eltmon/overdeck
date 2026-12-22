@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } from '../../../../src/lib/projects.js';
 import { launchAgentPane } from '../../../../src/lib/terminal-backends/launch.js';
 import type {
   AgentPaneRef,
@@ -134,7 +135,28 @@ describe('launchAgentPane pre-trusts the cwd (PAN-3905)', () => {
       }));
 
       expect(trustedAtStart).toEqual([true, true]);
+
+      // PAN-6284: below that workspace, only a launch that is not isolated records its own directory.
+      const sub = join(worktree, 'sub');
+      mkdirSync(sub);
+      mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+      writeFileSync(PROJECTS_CONFIG_FILE, `projects:\n  proj:\n    name: proj\n    path: ${root}\n    issue_prefix: PAN\n`);
+      invalidateProjectsConfigCache();
+      const launcher = join(base, 'launcher.sh');
+      const launchIn = async (script: string) => {
+        writeFileSync(claudeJsonPath, JSON.stringify({ projects: {} }));
+        writeFileSync(launcher, script);
+        await launchAgentPane({
+          issueId: 'PAN-1', cwd: sub, agentId: 'agent-pan-1-worker-1', argv: ['bash', launcher], env: {},
+          tokens: { issue: 'PAN-1', role: 'worker', harness: 'claude-code', model: 'opus' },
+        }, fakeBackend(() => {}));
+        return Object.keys(readProjects()).sort();
+      };
+      expect(await launchIn("#!/bin/bash\nexport OVERDECK_ISOLATED='1'\n")).toEqual([root, worktree].sort());
+      expect(await launchIn('#!/bin/bash\n')).toEqual([root, sub].sort());
     } finally {
+      rmSync(PROJECTS_CONFIG_FILE, { force: true });
+      invalidateProjectsConfigCache();
       rmSync(base, { recursive: true, force: true });
     }
   });
