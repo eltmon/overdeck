@@ -84,13 +84,20 @@ function canonicalIp(address: string): string {
   return lower.startsWith('::ffff:') && lower.includes('.') ? lower.slice('::ffff:'.length) : lower;
 }
 
-/** The inode of the TCP connection whose local end is the client and remote end the server, or null. */
+/**
+ * The inode of the TCP connection whose local end is the client and remote end the server, or null.
+ *
+ * Docker's address translation can rewrite the source of a connection from this machine to one of its
+ * bridge addresses, so the server sees another own address than the client's table entry has (PAN-7023).
+ * The port stays, so without an exact match the entry with both ports and the server's address counts.
+ */
 export async function findConnectionInode(socket: PeerSocket, fs: ProcFs = realProcFs): Promise<string | null> {
   const { remoteAddress, remotePort, localAddress, localPort } = socket;
   if (!remoteAddress || !remotePort || !localAddress || !localPort) return null;
   const client = canonicalIp(remoteAddress);
   const server = canonicalIp(localAddress);
   let readAny = false;
+  let translated: string | null = null;
   for (const table of ['tcp', 'tcp6']) {
     let text: string;
     try {
@@ -104,14 +111,14 @@ export async function findConnectionInode(socket: PeerSocket, fs: ProcFs = realP
       if (columns.length < 10) continue;
       const local = parseProcAddress(columns[1]!);
       const remote = parseProcAddress(columns[2]!);
-      if (local?.ip === client && local.port === remotePort && remote?.ip === server && remote.port === localPort) {
-        return columns[9]!;
-      }
+      if (local?.port !== remotePort || remote?.ip !== server || remote.port !== localPort) continue;
+      if (local.ip === client) return columns[9]!;
+      translated ??= columns[9]!;
     }
   }
   // No table could be read: the connection's owner is unknown, which must not read as "not isolated".
   if (!readAny) throw new Error('cannot read /proc/net/tcp or /proc/net/tcp6');
-  return null;
+  return translated;
 }
 
 export interface IsolatedSocketScan {

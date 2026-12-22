@@ -5,7 +5,7 @@
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { Agent as HttpAgent, request as httpRequest, createServer } from 'node:http';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
@@ -98,6 +98,16 @@ describe('peer rule (fake /proc)', () => {
     expect(await findConnectionInode({ ...CONN, remoteAddress: '::ffff:127.0.0.1' }, procTree(300))).toBe('777');
   });
 
+  it('finds the owner when address translation rewrote the source address, and prefers an exact match (PAN-7023)', async () => {
+    // 172.21.0.1:40000 -> 172.21.0.1:3011 in the client's table; the server sees 192.168.1.64:40000.
+    const translated = `${TCP}\n   2: 010015AC:9C40 010015AC:0BC3 01 00000000:00000000 00:00000000 00000000  1000        0 779 1 0`;
+    const seen = { remoteAddress: '192.168.1.64', remotePort: 40000, localAddress: '172.21.0.1', localPort: 3011 };
+    expect(await findConnectionInode(seen, fakeFs({ '/proc/net/tcp': translated }))).toBe('779');
+    expect(await findConnectionInode({ ...seen, remotePort: 40001 }, fakeFs({ '/proc/net/tcp': translated }))).toBeNull();
+    const exact = `${translated}\n   3: 4001A8C0:9C40 010015AC:0BC3 01 00000000:00000000 00:00000000 00000000  1000        0 780 1 0`;
+    expect(await findConnectionInode(seen, fakeFs({ '/proc/net/tcp': exact }))).toBe('780');
+  });
+
   it('marks a connection owned by a descendant of a live root', async () => {
     expect(await resolveIsolatedPeer(CONN, procTree(300))).toBe(true);
   });
@@ -151,9 +161,9 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
     });
   }
 
-  function get(path: string, agent: HttpAgent | false = false, targetPort = port, headers: Record<string, string> = {}): Promise<{ status: number; body: string }> {
+  function get(path: string, agent: HttpAgent | false = false, targetPort = port, headers: Record<string, string> = {}, host = '127.0.0.1'): Promise<{ status: number; body: string }> {
     return new Promise((resolve, reject) => {
-      const req = httpRequest({ host: '127.0.0.1', port: targetPort, path, method: 'GET', agent, headers }, (res) => {
+      const req = httpRequest({ host, port: targetPort, path, method: 'GET', agent, headers }, (res) => {
         let body = '';
         res.setEncoding('utf8');
         res.on('data', (chunk: string) => { body += chunk; });
@@ -183,7 +193,7 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
       HttpRouter.add('GET', '/api/health', Effect.succeed(jsonResponse({ status: 'ok' }))),
       HttpRouter.add('GET', '/events/stream', Effect.succeed(jsonResponse({ stream: true }))),
     );
-    const serverLayer = (await import('@effect/platform-node/NodeHttpServer')).layer(() => createServer(), { host: '127.0.0.1', port: 0 });
+    const serverLayer = (await import('@effect/platform-node/NodeHttpServer')).layer(() => createServer(), { host: '0.0.0.0', port: 0 });
     scope = await Effect.runPromise(Scope.make());
     const context = await Effect.runPromise(Layer.build(HttpRouter.serve(routes, { disableLogger: true }).pipe(Layer.provideMerge(serverLayer))).pipe(Effect.provideService(Scope.Scope, scope)));
     const address = Context.get(context, HttpServer.HttpServer).address;
@@ -228,13 +238,17 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
     const before = process.env.OVERDECK_EVENTS_TOKEN;
     const shared = ['shared', 'events', 'token'].join('-');
     process.env.OVERDECK_EVENTS_TOKEN = shared;
-    const stream = () => get('/events/stream', false, port, { authorization: `Bearer ${shared}` });
+    // Loopback, and this machine's own addresses: an isolated agent can connect to either.
+    const own = Object.values(networkInterfaces()).flatMap((entries) => entries ?? []).filter((entry) => entry.family === 'IPv4').map((entry) => entry.address);
+    expect(own).toContain('127.0.0.1');
+    const stream = (host = '127.0.0.1') => get('/events/stream', false, port, { authorization: `Bearer ${shared}` }, host);
     try {
       const refused = await stream();
       expect(refused.status).toBe(403);
       expect(JSON.parse(refused.body)).toMatchObject({ code: 'isolated-fenced' });
+      for (const host of own) expect((await stream(host)).status, host).toBe(403);
       setIsolationEnabled(false);
-      expect((await stream()).status).toBe(200);
+      for (const host of own) expect((await stream(host)).status, host).toBe(200);
     } finally {
       setIsolationEnabled(true);
       if (before === undefined) delete process.env.OVERDECK_EVENTS_TOKEN;

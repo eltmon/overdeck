@@ -156,7 +156,7 @@ writable paths.
   outside the sandbox and still read the file.
 - **Hidden conversations.** Every directory in `~/.claude/projects` except the agent's own, `~/.claude/history.jsonl`
   and `~/.claude/paste-cache`, and the session stores of Codex, Pi, Oh My Pi, Kimi, Grok, OpenCode, Gemini and
-  Antigravity in your home directory. Also Overdeck's conversation search index, `archived-transcripts/` and
+  Antigravity in your home directory. Also Overdeck's conversation search index (where `conversationSearch.dbPath` puts it), `archived-transcripts/` and
   `antigravity/` under `~/.overdeck`. The agent can read its own directory, where Claude Code saves long tool
   output, but not write to it. Starting, resuming and compacting a session work as before. Claude Code still loads
   the project's `MEMORY.md` index, but the agent cannot open the memory files it points to.
@@ -444,12 +444,14 @@ Agent isolation does not cover these. Each needs its own fix.
   the agent starts, so a command can still create `.claude/` or `.mcp.json` in a directory that had none. No isolated
   agent loads them. A Claude Code session that is not isolated does when it starts in that directory, so review such
   files in an agent's branch before you start one there.
-- **R-15. Conversation text in other places.** An agent can still read:
+- **R-15. Conversation text in other places.** The hidden stores are the harnesses' own transcripts. Parts of a
+  conversation also end up elsewhere, and an agent can still read, for example:
   - the transcripts of sessions that ran in its own working directory, yours included, because Claude Code keeps
     them in one directory;
-  - what agents on other harnesses keep under `~/.overdeck/agents/<id>/` (R-9), and Overdeck's own `memory/` and
+  - what Overdeck keeps for each agent under `~/.overdeck/agents/<id>/` (R-9): logs, and the transcripts of agents on
+    other harnesses; and its `conversations/<name>/`, `handoffs/`, `launch/`, `memory/` and
     `conversation-attachments/` folders;
-  - Claude Code's `file-history/`, `plans/` and `tasks/` folders in `~/.claude`, and temporary files in `/tmp` and
+  - Claude Code's other folders in `~/.claude`, such as `file-history/`, `plans/`, `tasks/` and `debug/`, and temporary files in `/tmp` and
     `~/.overdeck/tmp`.
 
   A store that did not exist when the agent started is hidden from its next launch. The Read tool compares names

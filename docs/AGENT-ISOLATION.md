@@ -85,7 +85,7 @@ per request — a stdio server serves one caller for its whole life.
     `HOME_TRANSCRIPT_ENTRIES` (`src/lib/runtimes/storage/home-transcripts.ts`; add a new harness's store there) and
     `.overdeck.env*` when present. `allowRead` holds the agent's own project directory, named after the launch
     directory and its real path: Claude Code saves tool output over its size limit there and tells the agent to read
-    it. Subagent transcripts lie inside it, and an agent launched in an item worktree has that worktree's directory.
+    it. Transcripts and output of its subagents, worktree subagents included, lie inside it, and an agent launched in an item worktree has that worktree's directory.
   - *Read rules.* A deny rule has no exception in Claude Code (P42), and a rule on `~/.claude/projects` would hide
     the agent's own output. So `transcriptReadRules` renders the complement: for each prefix of the own name, the
     names that end there or go on with another character. About two rules per character, and they cover directories
@@ -98,6 +98,7 @@ per request — a stdio server serves one caller for its whole life.
   - *The events token.* The gate and the events route ask who the caller is before they accept
     `OVERDECK_EVENTS_TOKEN`: `isFromIsolatedPeer` is true for a connection an isolated process tree owns (to loopback or
     to any of this machine's own addresses) and for every connection on the agent socket.
+    `findConnectionInode` also matches a connection whose source address Docker's address translation rewrote.
 - **Private caches.** `agentCacheEnv` (`agent-isolation/cache-env.ts`) points package managers at
   `<home>/agent-caches/<kind>/<id>/` for a Claude Code launch, through `bash-env.sh` in the isolation dir, which the
   launcher names in `CLAUDE_ENV_FILE`: sandboxed Bash sources it, hooks and MCP servers never see it.

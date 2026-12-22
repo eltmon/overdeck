@@ -5,9 +5,10 @@
 import { execFile } from 'node:child_process';
 import { access, lstat, readdir, realpath, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { loadGlobalConfig } from '../config-yaml/load.js';
 import type { YamlConfig } from '../config-yaml/schema.js';
 import { getOverdeckHome } from '../paths.js';
 import { claudeProjectDir, claudeProjectsRoot } from '../runtimes/storage/claude-code.js';
@@ -159,6 +160,12 @@ async function existingHomeEntries(root: string, entries: readonly string[]): Pr
   return found;
 }
 
+/** The conversation search index and its journal files, when `conversationSearch.dbPath` moves it (PAN-7023). */
+async function movedSearchIndex(config: YamlConfig | null): Promise<string[]> {
+  const dbPath = config?.conversationSearch?.dbPath;
+  return dbPath && isAbsolute(dbPath) ? existingHomeEntries(dirname(dbPath), [`${basename(dbPath)}*`]) : [];
+}
+
 export async function resolveIsolationPolicyInput(
   owner: { kind: 'agent' | 'conversation'; id: string },
   workspace: string,
@@ -191,7 +198,10 @@ export async function resolveIsolationPolicyInput(
     homeSecretPaths: await existingHomeEntries(homeDir, HOME_SECRET_ENTRIES),
     overdeckSecretPaths: await existingHomeEntries(overdeckHome, OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT),
     homeAllowReadPaths: await existingHomeEntries(homeDir, HOME_ALLOW_READ_ENTRIES),
-    homeTranscriptPaths: await existingHomeEntries(homeDir, HOME_TRANSCRIPT_ENTRIES),
+    homeTranscriptPaths: [
+      ...await existingHomeEntries(homeDir, HOME_TRANSCRIPT_ENTRIES),
+      ...await movedSearchIndex(globalConfig === undefined ? loadGlobalConfig() : globalConfig),
+    ],
     claudeProjectsDir,
     ownClaudeProjectDirs: [...new Set([workspace, realWorkspace])].map((cwd) => claudeProjectDir(cwd, claudeProjectsDir)),
     projectConfigPaths: await findProjectConfigPaths([workspace, ...repoRoots, ...config.allowWrite]),

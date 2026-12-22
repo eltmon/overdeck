@@ -520,9 +520,9 @@ async function resolveIsolatedLoopbackPeer(request: HttpServerRequest.HttpServer
   const socket = socketOfRequest(request);
   if (typeof socket !== 'object' || socket === null) return;
   const addr = stripMappedPrefix(requestPeerAddress(request));
+  if (isPeerRuleExempt(request) || resolveRequestCredential(request) !== null) return;
   // PAN-7023: also a connection to one of this machine's own addresses, which an isolated agent can open too.
   if (addr !== '127.0.0.1' && addr !== '::1' && !isOwnInterfaceAddress(addr)) return;
-  if (isPeerRuleExempt(request) || resolveRequestCredential(request) !== null) return;
   await markIsolatedPeer(socket as object & PeerSocket);
 }
 

@@ -421,15 +421,20 @@ describe('resolveIsolationPolicyInput', () => {
         await writeFile(join(root, entry), 'x');
       }
     }
+    // conversationSearch.dbPath may keep the index somewhere else.
+    const movedIndex = join(dir, 'elsewhere', 'index.db');
+    await mkdir(join(dir, 'elsewhere'));
+    for (const file of [movedIndex, `${movedIndex}-wal`]) await writeFile(file, 'x');
     const previous = { HOME: process.env.HOME, OVERDECK_HOME: process.env.OVERDECK_HOME };
     try {
       process.env.HOME = home;
       process.env.OVERDECK_HOME = overdeckHome;
-      const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, link, {}));
+      const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, link, { conversationSearch: { dbPath: movedIndex } }));
       const readable = (path: string) => policy.allowRead.some((root) => under(path, root)) || !policy.denyRead.some((root) => under(path, root));
       expect(readable(join(other, 'session.jsonl'))).toBe(false);
       for (const entry of [...stores, ...secrets]) expect(readable(join(home, entry)), entry).toBe(false);
       for (const entry of overdeckStores) expect(readable(join(overdeckHome, entry)), entry).toBe(false);
+      for (const file of [movedIndex, `${movedIndex}-wal`]) expect(readable(file), file).toBe(false);
       for (const entry of kept) expect(readable(join(home, entry)), entry).toBe(true);
       for (const entry of overdeckKept) expect(readable(join(overdeckHome, entry)), entry).toBe(true);
       // Claude Code may name the directory after the path it was given or after the real one.
