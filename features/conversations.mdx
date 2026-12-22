@@ -56,6 +56,7 @@ The glyph before the title shows the conversation's state:
 | Glyph | Meaning |
 |:------|:--------|
 | Blue spinner or pulse | Working: the agent is thinking, running a tool, compacting its history, or forking (including writing a handoff) |
+| Blue hourglass | Waiting: the turn ended but a background command it started (a tick timer, `pan pr wait`, a build) is still running |
 | Amber alert | Needs you: the agent asked a question or is waiting for your permission. When it asked a question, click the alert to answer it |
 | Red alert | Spawn failed, fork failed, or the agent stalled |
 | Gauge | Paused at a usage limit |
@@ -232,6 +233,23 @@ even though the command is working.
 This live view is for the conversation you are watching. An ended
 conversation and a Shared Sessions viewer show the command and its final
 result, but not this live output box.
+
+### Waiting on a background command after the turn ends
+
+When a turn ends with a background command still running — a Flywheel tick
+timer, `pan pr wait`, a build, a long test run — the conversation does not
+read as idle. Below the timeline, a strip names each still-running command
+(its description, or **Background command** when the entry has not loaded
+yet) with a running duration that ticks every second, up to 3 at once with a
+**+N more** line past that. Click a named row to jump to its card in the
+timeline and expand it.
+
+The conversation list shows the same thing at a glance: a live row with a
+background command still running draws an hourglass instead of the idle dot,
+labelled **Waiting on N background task(s)** — below the working spinner in
+priority, so a row that is actually working never flips to the waiting icon,
+but above idle, so a quiet-looking conversation still says what it is
+waiting on.
 
 ### File paths in replies
 

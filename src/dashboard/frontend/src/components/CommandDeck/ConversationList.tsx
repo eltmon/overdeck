@@ -54,6 +54,7 @@ export interface Conversation extends LinkedRowFields {
   isWorking?: boolean;
   /** Tool name currently executing (e.g. "Bash", "Read"). Null when idle or not in a tool call. */
   currentTool?: string | null;
+  runningBackgroundTaskCount?: number; // PAN-7020: running background Bash tasks (live Claude Code rows)
   /** Transcript mtime when an ACP turn has remained open without activity for five minutes. */
   stalledSince?: string | null;
   isFavorited?: boolean;

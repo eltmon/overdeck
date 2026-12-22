@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { home } = await vi.hoisted(async () => {
   const fs = await import('node:fs');
@@ -24,8 +24,10 @@ vi.mock('../../../../lib/anywhere/link-client.js', async (importOriginal) => ({
   linkFetch,
 }));
 
+import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../../lib/access-tokens.js';
 import type { MachineLink } from '../../../../lib/anywhere/link-store.js';
 import type { UsageRow } from '../../../../lib/costs/usage-rollup-totals.js';
+import { _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { FLEET_SPEND_TIMEOUT_MS, readFleetSpend, type FleetSpendDeps } from '../usage-fleet.js';
 import type { UsageLedger } from '../usage-ledger.js';
 import { buildUsageSpend, type UsageSpendAnswer } from '../usage-spend.js';
@@ -111,9 +113,9 @@ describe('readFleetSpend', () => {
   });
 });
 
-async function spendRoute(query: string) {
+async function spendRoute(query: string, headers: Record<string, string> = {}) {
   const { usageRouteLayer } = await import('../../routes/usage.js');
-  const req = HttpServerRequest.fromWeb(new Request(`http://localhost/api/usage/spend?${query}`));
+  const req = HttpServerRequest.fromWeb(new Request(`http://localhost/api/usage/spend?${query}`, { headers }));
   const response = await Effect.runPromise(
     Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(usageRouteLayer), (app) =>
       Effect.provideService(app, HttpServerRequest.HttpServerRequest, req))),
@@ -122,8 +124,17 @@ async function spendRoute(query: string) {
 }
 
 describe('GET /api/usage/spend machines', () => {
-  afterEach(() => {
+  beforeEach(() => {
+    process.env.OVERDECK_INTERNAL_TOKEN = 'pan-6288-usage-fleet-internal-token';
+    _resetInternalTokenCacheForTests();
+  });
+
+  afterEach(async () => {
     channel.marker = null;
+    await _settleAccessTokenWritesForTests();
+    _resetAccessTokensForTests();
+    delete process.env.OVERDECK_INTERNAL_TOKEN;
+    _resetInternalTokenCacheForTests();
   });
 
   it('refuses to fan out for a linked machine\'s channel', async () => {
@@ -138,6 +149,35 @@ describe('GET /api/usage/spend machines', () => {
     const { response, body } = await spendRoute('period=7d&machines=self');
     expect(response.status).toBe(200);
     expect(body).not.toHaveProperty('coverage');
+    expect(linkFetch).not.toHaveBeenCalled();
+  });
+
+  it('requires admin to merge a linked machine\'s spend (PAN-6288)', async () => {
+    const { token } = await createAccessToken({ name: 'read-costs', scopes: ['read:costs'], kind: 'token' });
+    const { response, body } = await spendRoute('period=7d&machines=self,env-desk', { authorization: `Bearer ${token}` });
+    expect(response.status).toBe(403);
+    expect(body).toEqual({ error: 'insufficient_scope', missingScope: 'admin' });
+    expect(linkFetch).not.toHaveBeenCalled();
+  });
+
+  it('answers a read:costs token for machines=self with no coverage (PAN-6288)', async () => {
+    const { token } = await createAccessToken({ name: 'read-costs', scopes: ['read:costs'], kind: 'token' });
+    const { response, body } = await spendRoute('period=7d&machines=self', { authorization: `Bearer ${token}` });
+    expect(response.status).toBe(200);
+    expect(body).not.toHaveProperty('coverage');
+    expect(linkFetch).not.toHaveBeenCalled();
+  });
+
+  it('merges a linked machine\'s spend for an admin token (PAN-6288)', async () => {
+    const { token } = await createAccessToken({ name: 'admin', scopes: ['admin'], kind: 'token' });
+    const { response, body } = await spendRoute('period=7d&machines=self,env-desk', { authorization: `Bearer ${token}` });
+    expect(response.status).toBe(200);
+    expect(body).toHaveProperty('coverage');
+  });
+
+  it('401s with no credential for a linked machine (PAN-6288)', async () => {
+    const { response } = await spendRoute('period=7d&machines=env-desk');
+    expect(response.status).toBe(401);
     expect(linkFetch).not.toHaveBeenCalled();
   });
 });

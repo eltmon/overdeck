@@ -9,11 +9,20 @@
  *
  * Before handing out a target it asks the owner's server for the exact session
  * (`GET /session/<id>`), so an attach never points at a dead port, a port some
- * other process reused, or a session the server does not know. Attach only —
+ * other process reused, or a session the server does not know. Both the probe
+ * and the attached client authenticate with the password the host recorded
+ * (PAN-6256); a host launched before that recorded none, and its server takes
+ * the unauthenticated request until the conversation restarts. Attach only —
  * never `--fork`/`--continue` — so no second session or server is started.
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import {
+  openCodeServerAuthHeaders,
+  openCodeServerPasswordPath,
+  parseOpenCodeServerPassword,
+  withOpenCodePasswordFile,
+} from '../../acp/opencode-server-auth.js';
 import { resolveHarnessBinary } from '../../harness-binary.js';
 import { getOverdeckHome } from '../../paths.js';
 import type { CompanionOwner, CompanionTargetResolution, CompanionTerminalAdapter } from './lifecycle.js';
@@ -31,7 +40,7 @@ export interface OpenCodeCompanionAdapterDeps {
   readonly resolveBinary?: () => Promise<string | null>;
   readonly fetch?: (
     url: string,
-    init: { signal: AbortSignal; redirect: 'manual' },
+    init: { signal: AbortSignal; redirect: 'manual'; headers?: Record<string, string> },
   ) => Promise<{ status: number; type?: string }>;
   readonly probeTimeoutMs?: number;
 }
@@ -87,6 +96,18 @@ export function createOpenCodeCompanionAdapter(deps: OpenCodeCompanionAdapterDep
         };
       }
 
+      // Read after the port: the host records the password first, so a new port implies the new password.
+      const passwordFile = openCodeServerPasswordPath(overdeckHome(), owner.ownerSession);
+      const rawPassword = await readText(passwordFile);
+      const password = rawPassword === undefined ? undefined : parseOpenCodeServerPassword(rawPassword);
+      if (password === null) {
+        return {
+          ok: false,
+          reason: 'restart-required',
+          message: 'The recorded OpenCode server password is malformed. Stop and resume the conversation to record it again.',
+        };
+      }
+
       const baseUrl = `http://127.0.0.1:${port}`;
       let status: number;
       let redirected: boolean;
@@ -96,6 +117,7 @@ export function createOpenCodeCompanionAdapter(deps: OpenCodeCompanionAdapterDep
         const response = await fetchImpl(`${baseUrl}/session/${encodeURIComponent(sessionId)}`, {
           signal: AbortSignal.timeout(probeTimeoutMs),
           redirect: 'manual',
+          ...(password ? { headers: openCodeServerAuthHeaders(password) } : {}),
         });
         status = response.status;
         redirected = response.type === 'opaqueredirect' || (status >= 300 && status < 400);
@@ -120,6 +142,13 @@ export function createOpenCodeCompanionAdapter(deps: OpenCodeCompanionAdapterDep
           message: 'The conversation\'s OpenCode server does not know its recorded session. Check Runtime log, then stop and resume the conversation.',
         };
       }
+      if (status === 401) {
+        return {
+          ok: false,
+          reason: 'restart-required',
+          message: 'The conversation\'s OpenCode server did not accept Overdeck\'s recorded password. Stop and resume the conversation to record it again.',
+        };
+      }
       if (status < 200 || status >= 300) {
         return {
           ok: false,
@@ -136,9 +165,10 @@ export function createOpenCodeCompanionAdapter(deps: OpenCodeCompanionAdapterDep
           message: 'The opencode executable was not found. Install OpenCode or add it to PATH, then open Terminal again.',
         };
       }
+      const attach = [binary, 'attach', baseUrl, '--session', sessionId, '--dir', owner.cwd];
       return {
         ok: true,
-        argv: [binary, 'attach', baseUrl, '--session', sessionId, '--dir', owner.cwd],
+        argv: password ? withOpenCodePasswordFile(passwordFile, attach) : attach,
         cwd: owner.cwd,
         fingerprint: `${port}:${sessionId}`,
       };

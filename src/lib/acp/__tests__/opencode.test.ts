@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { getHarnessBehavior, getHarness } from '@overdeck/contracts';
 import {
@@ -37,13 +38,17 @@ describe('OpenCode Go and Zen', () => {
   });
 
   it('starts a persistent ACP process with the selected binary and working directory', () => {
-    expect(buildOpenCodeAcpSpawnInput({ binaryPath: '/tools/open code' }, '/workspace', 43123, { OPENCODE_API_KEY: 'test' })).toEqual({
+    const password = randomBytes(32).toString('hex');
+    const inherited = { OPENCODE_API_KEY: 'test', OPENCODE_SERVER_PASSWORD: 'inherited', OPENCODE_SERVER_USERNAME: 'someone' };
+    expect(buildOpenCodeAcpSpawnInput({ binaryPath: '/tools/open code' }, '/workspace', { port: 43123, password }, inherited)).toEqual({
       command: '/tools/open code',
       args: ['acp', '--hostname', '127.0.0.1', '--port', '43123'],
       cwd: '/workspace',
       env: {
         OPENCODE_API_KEY: 'test',
         OPENCODE_PERMISSION: OPENCODE_PRE_ALLOWED_PERMISSION,
+        OPENCODE_SERVER_USERNAME: 'opencode',
+        OPENCODE_SERVER_PASSWORD: password,
       },
     });
     expect(resolveOpenCodeAuthMethodId({ protocolVersion: 1, authMethods: [{ id: 'opencode-login', name: 'Login with opencode' }] })).toBe('opencode-login');

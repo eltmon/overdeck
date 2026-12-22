@@ -19,6 +19,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { test, expect } from '@playwright/test';
+import { nextResponse } from './fixtures/next-response.js';
 import type { BackendRestartRecoverySnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
@@ -139,6 +140,11 @@ test('the dialog counts what the shutdown stopped, and resumes an idle conversat
     await idleGroup.getByRole('checkbox', { name: IDLE[0][1], exact: true }).click();
     await page.screenshot({ path: path.join(SHOTS, 'dialog-idle-selected.png') });
     const posted = page.waitForRequest((request) => request.url().endsWith('/api/backend-restart-recovery/resume-all'));
+    const doneRead = nextResponse(
+      page,
+      (request) => request.method() === 'GET' && new URL(request.url()).pathname === '/api/backend-restart-recovery',
+      async (response) => ((await response.json().catch(() => null)) as { run?: { state?: string } } | null)?.run?.state === 'done',
+    );
     await dialog.getByRole('button', { name: /Resume 1 selected/ }).click();
     expect((await posted).postDataJSON()).toEqual({ conversations: [], agents: [], idle: ['idle-1'] });
 
@@ -146,7 +152,9 @@ test('the dialog counts what the shutdown stopped, and resumes an idle conversat
       const { run } = await offerOf();
       return run?.state === 'done' ? run.results : null;
     }, { timeout: 90_000, intervals: [1_000] }).toEqual([{ name: 'idle-1', outcome: 'resumed' }]);
-    await expect(dialog.getByText('Resumed', { exact: true })).toBeVisible({ timeout: 15_000 });
+    // The dialog shows the result from its first read that carries the finished run.
+    await doneRead;
+    await expect(dialog.getByText('Resumed', { exact: true })).toBeVisible();
     await page.screenshot({ path: path.join(SHOTS, 'dialog-done.png') });
 
     // The others are still offered; nothing resumed by itself.

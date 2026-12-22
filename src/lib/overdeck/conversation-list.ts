@@ -12,6 +12,7 @@ import { laneFieldsByRun } from '../lanes/lane-list-fields.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { conversationHarnessAlive, listLiveConversationSessions } from './conversation-liveness.js';
 import { resolveConversationGitInfo } from '../../dashboard/server/services/git-info.js';
+import { countRunningBackgroundTasks } from '../../dashboard/server/services/conversation/background-task-count.js';
 import { isCompacting } from '../../dashboard/server/services/conversation-compaction.js';
 import { summarizeConversationActivity } from '../../dashboard/server/services/conversation-service.js';
 import { getConversationLedgerCostsSnapshot } from '../../dashboard/server/services/dashboard-poll-snapshots.js';
@@ -203,7 +204,9 @@ export async function withCurrentRows(enrichedRows: readonly unknown[], limit: n
       totalCost: enriched.totalCost,
       totalTokens: enriched.totalTokens,
       isFavorited: favorites.has(conv.name),
-      ...(ended ? { sessionAlive: false, isWorking: false, currentTool: null, firstMessageUnsent: false } : {}),
+      ...(ended
+        ? { sessionAlive: false, isWorking: false, currentTool: null, firstMessageUnsent: false, runningBackgroundTaskCount: 0 }
+        : {}),
     } as EnrichedListRow;
   });
   const started = await startedSinceBuild(rows);
@@ -350,6 +353,11 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
           // JSONL scan failure — leave as zero/empty; non-fatal
         }
       }
+      // PAN-7020: running background Bash tasks, so an idle row can say it is waiting.
+      const runningBackgroundTaskCount = sessionAlive && convSf && existsSync(convSf)
+        && getHarnessBehavior(row.harness).capabilities.supportsBackgroundTasks
+        ? await countRunningBackgroundTasks(convSf).catch(() => 0)
+        : 0;
       const compacting = convSf ? isCompacting(convSf) : false;
       const gitInfo = await resolveConversationGitInfo(row.cwd);
       // PAN-4515: a live row is dated by its last turn record. Claude Code touches a
@@ -404,6 +412,7 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
         transcriptMissing: conversationTranscriptMissing(row, sessionAlive, convSf),
         needsTerminal: await conversationNeedsTerminal(row, sessionAlive, convSf),
         firstMessageUnsent: await conversationFirstMessageUnsent(row, sessionAlive, convSf), // PAN-7006
+        runningBackgroundTaskCount,
         ...(triage.get(row.name) ?? EMPTY_CONVERSATION_TRIAGE),
         ...(schedules.get(row.name) ?? EMPTY_SCHEDULE_SUMMARY),
         ...(row.laneKey ? lanes.get(row.name) ?? {} : {}),
