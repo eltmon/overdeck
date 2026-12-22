@@ -42,7 +42,7 @@ const THREE_PROJECTS: WorkspaceRegistryRow[] = [
 let onSelectWorkspace: ReturnType<typeof vi.fn>;
 let onOpenAllWorkspaces: ReturnType<typeof vi.fn>;
 
-function renderSection(rows: WorkspaceRegistryRow[], selectedProject: string | null = null) {
+function renderSection(rows: WorkspaceRegistryRow[], selectedProject: string | null = null, selectedWorkspaceId: string | null = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['registered-projects'], [
     { key: 'checkout-service', name: 'checkout-service', path: '/repos/checkout-service' },
@@ -52,7 +52,7 @@ function renderSection(rows: WorkspaceRegistryRow[], selectedProject: string | n
   client.setQueryData(['workspace-registry'], rows);
   return render(
     <QueryClientProvider client={client}>
-      <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={vi.fn()} onOpenAllWorkspaces={onOpenAllWorkspaces} />
+      <WorkspacesSection selectedProject={selectedProject} selectedWorkspaceId={selectedWorkspaceId} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={vi.fn()} onOpenAllWorkspaces={onOpenAllWorkspaces} />
     </QueryClientProvider>,
   );
 }
@@ -112,6 +112,12 @@ describe('Workspaces section ticket rows (PAN-6979 W3)', () => {
     expect(screen.getByText('Finished')).toBeInTheDocument();
     expect(screen.getByTestId('sidebar-ticket-signal-pan-done')).toHaveTextContent('Merged');
     expect(screen.getByTestId('sidebar-all-workspaces')).toHaveTextContent('All workspaces · 5 active');
+  });
+
+  it('marks the open workspace row as current', () => {
+    renderSection(THREE_PROJECTS, null, 'acme-1490');
+    expect(screen.getByTestId('sidebar-ticket-workspace-acme-1490')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByTestId('sidebar-ticket-workspace-acme-1482')).not.toHaveAttribute('aria-current');
   });
 
   it('shows the empty state when no ticket workspace exists', () => {

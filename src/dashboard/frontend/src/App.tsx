@@ -596,6 +596,7 @@ function DesktopApp() {
           onNewWorkspace={onNewWorkspace}
           onOpenUpdater={() => setIsUpdateDialogOpen(true)}
           onSelectWorkspace={onSelectWorkspace}
+          selectedWorkspaceId={activeTab === 'workspace' ? workspaceRouteId : null}
           onOpenShortcuts={openShortcutsSheet}
         />
         <div className="relative flex min-w-0 flex-1" data-testid="page-host">

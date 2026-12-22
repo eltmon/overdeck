@@ -125,6 +125,33 @@ describe('TicketWorkspacePage (PAN-6979 W4)', () => {
     await waitFor(() => expect(peek).toHaveTextContent('Add the secrets'));
     expect(within(peek).queryByRole('textbox')).toBeNull();
     expect(within(peek).getByTestId('ticket-conversation-peek-open')).toHaveTextContent('Open on studio');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('ticket-conversation-peek')).toBeNull();
+  });
+
+  it('shows an ordinary single-repo ticket as its home row, from the workspace branch and the derived PR', async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/issues/ABC-123/members') return Response.json({ issueId: 'ABC-123', home: 'api', members: [] });
+      if (url === '/api/conversations') return Response.json([]);
+      return Response.json({});
+    });
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'ABC-123': { issueId: 'ABC-123', state: 'in-review', pr: { url: 'https://github.com/acme/api/pull/9', number: 9, reviewState: 'approved', checks: 'red', mergeable: true } } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TicketWorkspacePage workspace={{ id: 'ws-1', issueId: 'ABC-123', title: 'Fix tax', projectId: 'api', branchName: 'feature/abc-123', parentBranch: 'main' }} onBack={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const row = await screen.findByTestId('ticket-repo-row-api');
+    expect(row).toHaveTextContent('feature/abc-123 → main');
+    expect(screen.getByTestId('ticket-repo-checks-api')).toHaveTextContent('Checks failing');
+    expect(screen.getByTestId('ticket-repo-review-api')).toHaveTextContent('Approved');
+    expect(screen.getByTestId('ticket-merge-summary')).toHaveTextContent('0 of 1 PRs merged');
+    expect(screen.getByTestId('ticket-workspace-summary')).toHaveTextContent('1 repository · 0 of 1 PRs merged');
+    expect(screen.queryByTestId('ticket-workspace-empty')).toBeNull();
   });
 
   it('shows the ticket facts with the cost in the money column', async () => {

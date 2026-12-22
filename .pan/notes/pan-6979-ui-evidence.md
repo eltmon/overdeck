@@ -23,3 +23,15 @@ the PNGs are not committed. Run on 2026-12-21, 4 tests passed.
 | `page-390-dark.png` | dark | 390 | Same as light; the primary **Merge on GitHub** button and the View checks button fit beside their text. |
 | `list-390-light.png` | light | 390 | The Workspaces section in the left-column drawer (opened through the Open navigation event), same three rows and signals, "All workspaces · 3 active". |
 | `list-390-dark.png` | dark | 390 | Same drawer in dark. |
+
+## Further checks (same spec, after review)
+
+| File | Theme | Width | What I checked |
+| --- | --- | --- | --- |
+| `gather-1440-light.png` | light | 1440 | Gather panel with results: the PR already in the workspace (api #412) checked and disabled with "already in this workspace", ledger #55 unchecked with "Matched on PR body", the ledger branch without a PR, the footer sentence, Attach disabled until a pick. |
+| `single-repo-1440-light.png` | light | 1440 | A ticket with no membership record (members `[]`) shows its home row `api home · feature/abc-118 → main` instead of an empty table; the row becomes current in the left column (`aria-current` moved from ABC-123). The "reconnecting" banner and "No PR" come from the spec closing the live-updates socket, which also carries the derived PR state. |
+| `all-workspaces-1440-light.png` | light | 1440 | `/workspaces`: Active · 3 and Finished · 0 tabs, filter, table with Ticket, Title, Projects, PRs merged, Needs (one dot plus text) and Updated. |
+| `one-project-1440-light.png` | light | 1440 | `/command-deck/ledger`: caption "Workspaces that include ledger", only ABC-130 listed, "All workspaces · 1 active", the real Conversations section below it. |
+| `all-workspaces-390-dark.png` | dark | 390 | `/workspaces` as cards (key, merged count, signal, title); no horizontal scroll (asserted). |
+
+`pan-6600-left-column-dividers.spec.ts` (the lower pane and dividers) also passes on this build.

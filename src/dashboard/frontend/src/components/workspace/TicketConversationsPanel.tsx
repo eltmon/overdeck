@@ -11,7 +11,7 @@
  * which opens the linked conversation's own view. The page never writes to a
  * linked row, so it offers no link or reply action on one.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Eye, Link2, MonitorSmartphone, X } from 'lucide-react';
 
@@ -50,6 +50,11 @@ function metaLine(row: TicketConversation): string {
 
 function PeekDrawer({ row, onClose }: { row: TicketConversation; onClose: () => void }) {
   const machine = machineOf(row);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   const messages = useQuery({
     queryKey: ['ticket-conversation-peek', row.name],
     queryFn: async () => {
@@ -62,7 +67,7 @@ function PeekDrawer({ row, onClose }: { row: TicketConversation; onClose: () => 
   });
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/30" onClick={onClose} aria-hidden />
+      <div className="fixed inset-0 z-40 bg-[var(--overlay-scrim)]" onClick={onClose} aria-hidden />
       <aside
         role="dialog"
         aria-label={`${row.title ?? row.name} (read only)`}

@@ -149,3 +149,55 @@ export function attentionRows(members: readonly MemberChangesRow[], issueBlocker
   }
   return rows;
 }
+
+/** The derived-state PR fields `homeOnlyMembers` reads (`DerivedPrState` in @overdeck/contracts). */
+export interface HomePrFacts {
+  url: string;
+  number: number;
+  reviewState: NonNullable<MemberPr['review']>;
+  checks: 'green' | 'red' | 'pending';
+  mergeable: boolean | null;
+  merged?: boolean;
+}
+
+const DERIVED_CHECKS: Record<HomePrFacts['checks'], MemberPr['checks']> = { green: 'passing', red: 'failing', pending: 'pending' };
+
+/**
+ * The one row of an ordinary (single-repo) ticket. Its issue has no
+ * membership record, so `GET /api/issues/:id/members` lists no member; the
+ * row comes from the workspace (branch, target, path), the home project's
+ * registered checkout (for the diff) and the issue's derived PR. Its blocker
+ * mirrors the members route: failing checks.
+ */
+export function homeOnlyMembers(input: {
+  home: string | null;
+  branch: string;
+  targetBranch: string;
+  path?: string;
+  repo?: string;
+  pr?: HomePrFacts | null;
+}): MemberChangesRow[] {
+  if (!input.home) return [];
+  const pr = input.pr ?? null;
+  const row: MemberChangesRow = {
+    key: input.home,
+    isHome: true,
+    branch: input.branch,
+    defaultBranch: input.targetBranch,
+    targetBranch: input.targetBranch,
+    state: 'ready',
+    ...(input.path ? { path: input.path } : {}),
+    ...(input.repo ? { repo: input.repo } : {}),
+    pr: pr ? {
+      url: pr.url,
+      number: String(pr.number),
+      state: pr.merged ? 'merged' : 'open',
+      checks: DERIVED_CHECKS[pr.checks],
+      review: pr.reviewState,
+      mergeable: pr.mergeable,
+    } : null,
+    blockers: pr && !pr.merged && pr.checks === 'red' ? [{ kind: 'pr-checks', message: `${input.home} PR checks are failing` }] : [],
+  };
+  if (pr?.merged) row.merge = 'merged';
+  return [row];
+}

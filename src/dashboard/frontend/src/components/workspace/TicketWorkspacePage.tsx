@@ -16,6 +16,7 @@
  * dashboard store and the issue's cost record. Nothing here reads a flag.
  */
 import { useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, ChevronLeft, ExternalLink, GitMerge, Plus, Search } from 'lucide-react';
 
 import { formatCost } from '../../lib/displayCurrency';
@@ -24,6 +25,7 @@ import { issueByIdentifier } from '../../lib/selectors/issueIndex';
 import { useDashboardStore } from '../../lib/store';
 import { cn } from '../../lib/utils';
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
+import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState';
 import { AddRepositoryPanel, useIssueMembers } from '../issue-detail/AddMemberRepository';
 import type { MemberChangesResponse, MemberChangesRow } from '../issue-detail/MemberChanges';
 import { useTicketConversations } from '../issue-detail/useIssueConversations';
@@ -31,13 +33,18 @@ import { SIGNAL_DOT_CLASSES } from '../frame/ticketWorkspaces';
 import { GatherTicketWork } from './GatherTicketWork';
 import { TicketConversationsPanel } from './TicketConversationsPanel';
 import { TicketRepositoryTable } from './TicketRepositoryTable';
-import { attentionRows, memberMergeState, trackerName, type AttentionRow } from './ticketWorkspaceText';
+import { attentionRows, homeOnlyMembers, memberMergeState, trackerName, type AttentionRow, type HomePrFacts } from './ticketWorkspaceText';
 
 export interface TicketWorkspaceInfo {
   id: string;
   issueId: string;
   title: string | null;
   lastAccessedAt?: number;
+  /** The workspace's own project, path and branches: the home row of a ticket with no membership record. */
+  projectId?: string;
+  path?: string;
+  branchName?: string | null;
+  parentBranch?: string | null;
 }
 
 export interface TicketWorkspacePageProps {
@@ -140,7 +147,19 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
   const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, issueId));
   const { data, isPending } = useIssueMembers(issueId);
   const response = (data ?? { issueId, home: null }) as MemberChangesResponse;
-  const members = [...(response.members ?? [])].sort((a, b) => Number(b.isHome) - Number(a.isHome));
+  const derivedPr = useDashboardStore((state) => state.derivedIssueStateByIssueId[issueId.toUpperCase()]?.pr) as HomePrFacts | undefined;
+  const { data: projects = [] } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
+  const listed = [...(response.members ?? [])].sort((a, b) => Number(b.isHome) - Number(a.isHome));
+  // An ordinary ticket has no membership record: its one row is the workspace's own branch and PR.
+  const homeKey = response.home ?? workspace.projectId ?? null;
+  const members = listed.length > 0 ? listed : homeOnlyMembers({
+    home: homeKey,
+    branch: workspace.branchName ?? `feature/${issueId.toLowerCase()}`,
+    targetBranch: workspace.parentBranch ?? 'main',
+    path: workspace.path,
+    repo: projects.find((project) => project.key === homeKey)?.path,
+    pr: derivedPr ?? null,
+  });
   const conversations = useTicketConversations(issueId);
   const costs = useIssueCostsQuery(issueId);
   const [panel, setPanel] = useState<'gather' | 'add' | null>(null);
@@ -172,7 +191,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
               <span> · {tracker === 'the tracker' ? 'Tracker' : tracker}</span>
               {issue?.status ? <span> · {issue.status}</span> : null}
             </div>
-            <h1 className="mt-1 text-[26px] font-semibold leading-tight tracking-tight text-foreground">{title}</h1>
+            <h1 className="mt-1 text-[26px] font-medium leading-tight tracking-tight text-foreground">{title}</h1>
             <p data-testid="ticket-workspace-summary" className="mt-1 font-mono-ui text-[12px] text-muted-foreground">{summary}</p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -239,7 +258,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
               rows={[
                 { label: `${tracker === 'the tracker' ? 'Tracker' : tracker} status`, value: issue?.status ?? 'Unknown' },
                 { label: 'Assignee', value: issue?.assignee?.name ?? 'Unassigned' },
-                { label: 'Home project', value: <span className="font-mono-ui">{response.home ?? 'Unknown'}</span> },
+                { label: 'Home project', value: <span className="font-mono-ui">{homeKey ?? 'Unknown'}</span> },
                 { label: 'Projects', value: <span className="font-mono-ui">{Math.max(members.length, 1)}</span> },
                 { label: 'Cost so far', testId: 'ticket-workspace-cost', value: <span className="font-mono-ui tabular-nums text-signal-cost-foreground">{cost === null ? '—' : formatCost(cost)}</span> },
               ]}

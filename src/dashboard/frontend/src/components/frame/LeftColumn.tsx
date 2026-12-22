@@ -64,6 +64,8 @@ function useMediaQuery(query: string): boolean {
 export interface LeftColumnProps {
   activeTab: Tab;
   selectedProject: string | null;
+  /** PAN-6979: the workspace page on screen, so its Workspaces row reads as current. */
+  selectedWorkspaceId?: string | null;
   onTabChange: (tab: Tab) => void;
   onNewProject: () => void;
   onNewWorkspace: (projectKey?: string) => void;
@@ -73,7 +75,7 @@ export interface LeftColumnProps {
 }
 
 export function LeftColumn({
-  activeTab, selectedProject, onTabChange, onNewProject, onNewWorkspace, onOpenUpdater, onSelectWorkspace, onOpenShortcuts,
+  activeTab, selectedProject, onTabChange, onNewProject, onNewWorkspace, onOpenUpdater, onSelectWorkspace, onOpenShortcuts, selectedWorkspaceId = null,
 }: LeftColumnProps) {
   const { selectProject, openInDeck } = useDeckNavigation();
   const [width, setWidth] = useState(readWidth);
@@ -230,7 +232,7 @@ export function LeftColumn({
         {!collapsed && (
           <div ref={listsRef} className="flex min-h-[160px] flex-col" data-testid="left-column-lists" style={{ flex: '1 1 0' }}>
             <div ref={convRef} className="min-h-0 overflow-y-auto" data-testid="left-column-conversations" style={convStyle}>
-              <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
+              <WorkspacesSection selectedProject={selectedProject} selectedWorkspaceId={selectedWorkspaceId} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
               {selectedProject === null ? (
                 <p className="px-3 py-2 text-xs text-muted-foreground">Pick a project to see its conversations and issues</p>
               ) : (

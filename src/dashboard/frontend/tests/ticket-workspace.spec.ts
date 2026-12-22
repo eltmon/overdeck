@@ -75,6 +75,20 @@ const conversations = [
   { id: 3, name: '@studio-env/20261220-0001', title: 'Terraform: Apple Pay merchant secrets', tmuxSession: 'x', status: 'active', cwd: '/Users/me/deploy', issueId: 'ABC-123', origin: 'linked', machineLabel: 'studio.local', machineState: 'online', createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString(), endedAt: null, lastAttachedAt: null, sessionAlive: false, harness: 'claude-code', model: 'claude-sonnet-5-5' },
 ];
 
+const ticketWork = {
+  key: 'ABC-123',
+  home: { projectKey: 'api' },
+  commitMessageScope: 'candidate-prs',
+  projects: [
+    { projectKey: 'api', repoKey: 'api', forge: 'github', repository: 'acme/api', truncated: false, branchesWithoutPr: [], prs: [
+      { number: 412, url: 'https://github.com/acme/api/pull/412', title: 'ABC-123: Apple Pay token handler', state: 'open', headRef: 'feature/abc-123', headSha: 'a', baseRef: 'main', isCrossRepository: false, matchedBy: ['branch', 'title'] },
+    ] },
+    { projectKey: 'ledger', repoKey: 'ledger', forge: 'github', repository: 'acme/ledger', truncated: false, branchesWithoutPr: ['ABC-123-ledger-wip'], prs: [
+      { number: 55, url: 'https://github.com/acme/ledger/pull/55', title: 'Record Apple Pay refunds', state: 'open', headRef: 'ABC-123-refunds', headSha: 'b', baseRef: 'main', isCrossRepository: false, matchedBy: ['body'] },
+    ] },
+  ],
+};
+
 let dashboard: IsolatedDashboard;
 test.setTimeout(120_000);
 test.beforeAll(async () => { dashboard = await startIsolatedDashboard(); });
@@ -93,8 +107,14 @@ async function openPage(browser: Browser, theme: 'light' | 'dark', width: number
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: registeredProjects }));
   await page.route(/\/api\/workspace-registry(\?.*)?$/, (route) => route.fulfill({ json: { workspaces: registry } }));
-  await page.route('**/api/workspace-registry/ws-acme', (route) => route.fulfill({ json: detail }));
+  await page.route(/\/api\/workspace-registry\/ws-[a-z]+$/, (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').pop()!;
+    const row = registry.find((entry) => entry.id === id)!;
+    return route.fulfill({ json: id === 'ws-acme' ? detail : { ...detail, id, issueId: row.issueId, title: row.title, projectId: row.projectId, branchName: `feature/${row.issueId.toLowerCase()}`, parentBranch: 'main' } });
+  });
   await page.route('**/api/issues/ABC-123/members', (route) => route.fulfill({ json: members }));
+  await page.route(/\/api\/issues\/ABC-1(18|30)\/members$/, (route) => route.fulfill({ json: { issueId: 'ABC-118', home: 'api', members: [] } }));
+  await page.route('**/api/tickets/ABC-123/work', (route) => route.fulfill({ json: ticketWork }));
   await page.route('**/api/issues/ABC-123/costs', (route) => route.fulfill({ json: { issueId: 'ABC-123', totalCost: 18.42, totalTokens: 0, sessions: [], byModel: {}, conversations: [] } }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: conversations }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
@@ -169,3 +189,56 @@ for (const theme of ['light', 'dark'] as const) {
     await page.context().close();
   });
 }
+
+test('one-project mode, the current row, the list page, the gather panel and a single-repo ticket (light, 1440 px)', async ({ browser }) => {
+  const page = await openPage(browser, 'light', 1440);
+  const closeFeed = page.getByRole('button', { name: 'Close activity feed' });
+  if (await closeFeed.isVisible()) await closeFeed.click();
+
+  // The open ticket's row is current; selecting another moves it.
+  const section = page.getByTestId('sidebar-workspaces');
+  await expect(section.getByTestId('sidebar-ticket-workspace-ws-acme')).toHaveAttribute('aria-current', 'page');
+
+  // The gather panel with results: nothing preselected, one pick per project.
+  await page.getByTestId('ticket-gather-prs').click();
+  const gather = page.getByTestId('gather-ticket-work');
+  await expect(gather.getByTestId('gather-results')).toBeVisible();
+  await expect(gather.getByTestId('gather-pick-api-412')).toBeChecked();
+  await expect(gather.getByTestId('gather-pick-api-412')).toBeDisabled();
+  await expect(gather.getByTestId('gather-pick-ledger-55')).not.toBeChecked();
+  await expect(gather).toContainText('ABC-123-ledger-wip');
+  await gather.screenshot({ path: shotPath('gather-1440-light.png') });
+
+  // A single-repo ticket (no membership record) shows its home row, not an empty page.
+  await section.getByTestId('sidebar-ticket-workspace-ws-tax').click();
+  await expect(page).toHaveURL(/\/workspace\/ws-tax$/);
+  await expect(page.getByTestId('ticket-repo-row-api')).toContainText('feature/abc-118 → main');
+  await expect(section.getByTestId('sidebar-ticket-workspace-ws-tax')).toHaveAttribute('aria-current', 'page');
+  await expect(section.getByTestId('sidebar-ticket-workspace-ws-acme')).not.toHaveAttribute('aria-current', 'page');
+  await page.screenshot({ path: shotPath('single-repo-1440-light.png') });
+
+  // The All workspaces page.
+  await section.getByTestId('sidebar-all-workspaces').click();
+  await expect(page).toHaveURL(/\/workspaces$/);
+  await expect(page.getByTestId('ticket-workspaces-tab-active')).toHaveText('Active · 3');
+  await expect(page.getByTestId('ticket-workspaces-row-ws-acme')).toContainText('Checks failing');
+  await page.screenshot({ path: shotPath('all-workspaces-1440-light.png') });
+
+  // One-project mode: only the tickets that include ledger, under its caption.
+  await page.goto(`${dashboard.baseUrl}/command-deck/ledger`, { waitUntil: 'domcontentloaded' });
+  await expect(section.getByTestId('sidebar-workspaces-caption')).toHaveText('Workspaces that include ledger');
+  await expect(section.getByTestId('sidebar-ticket-workspace-ws-refund')).toBeVisible();
+  await expect(section.getByTestId('sidebar-ticket-workspace-ws-acme')).toHaveCount(0);
+  await page.getByTestId('left-column').screenshot({ path: shotPath('one-project-1440-light.png') });
+  await page.context().close();
+});
+
+test('the All workspaces page at 390 px (dark)', async ({ browser }) => {
+  const page = await openPage(browser, 'dark', 390);
+  await page.goto(`${dashboard.baseUrl}/workspaces`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('ticket-workspaces-card-ws-acme')).toContainText('1 of 3');
+  const overflow = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
+  expect(overflow).toBe(0);
+  await page.screenshot({ path: shotPath('all-workspaces-390-dark.png') });
+  await page.context().close();
+});

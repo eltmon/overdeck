@@ -101,16 +101,11 @@ export interface WorkspacesSectionProps {
   onNewWorkspace: (projectKey?: string) => void;
   /** PAN-6979: opens the All workspaces page. */
   onOpenAllWorkspaces?: () => void;
+  /** PAN-6979: the workspace page on screen; its ticket row reads as current. */
+  selectedWorkspaceId?: string | null;
 }
 
-/** The workspace id of the `/workspace/<id>` page on screen, so its row reads as current. */
-function currentWorkspaceId(): string | null {
-  if (typeof window === 'undefined') return null;
-  const match = /^\/workspace\/([^/]+)/.exec(window.location.pathname);
-  return match ? decodeURIComponent(match[1]!) : null;
-}
-
-export function WorkspacesSection({ selectedProject, onSelectWorkspace, onNewWorkspace, onOpenAllWorkspaces = () => {} }: WorkspacesSectionProps) {
+export function WorkspacesSection({ selectedProject, selectedWorkspaceId = null, onSelectWorkspace, onNewWorkspace, onOpenAllWorkspaces = () => {} }: WorkspacesSectionProps) {
   const [archivedExpanded, setArchivedExpanded] = useState(false);
   const { data: registeredProjects = [] } = useQuery({
     queryKey: ['registered-projects'],
@@ -160,7 +155,7 @@ export function WorkspacesSection({ selectedProject, onSelectWorkspace, onNewWor
       ) : null}
       <TicketWorkspacesList
         groups={tickets}
-        selectedWorkspaceId={currentWorkspaceId()}
+        selectedWorkspaceId={selectedWorkspaceId}
         onSelectWorkspace={onSelectWorkspace}
         onOpenAllWorkspaces={onOpenAllWorkspaces}
       />

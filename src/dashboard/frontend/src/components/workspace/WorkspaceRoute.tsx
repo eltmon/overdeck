@@ -52,7 +52,15 @@ export function WorkspaceRoute({ workspaceId, onBack, onOpenAllWorkspaces }: Wor
   if (isTicket && view === 'ticket') {
     return (
       <TicketWorkspacePage
-        workspace={{ id: workspace.id, issueId: workspace.issueId!, title: workspace.title }}
+        workspace={{
+          id: workspace.id,
+          issueId: workspace.issueId!,
+          title: workspace.title,
+          projectId: workspace.projectId,
+          path: workspace.path,
+          branchName: workspace.branchName ?? null,
+          parentBranch: workspace.parentBranch ?? null,
+        }}
         onBack={onOpenAllWorkspaces}
         headerActions={(
           <button
