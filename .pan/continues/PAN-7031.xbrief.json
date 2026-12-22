@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7031",
   "created": "2026-12-22T07:05:30.560Z",
-  "updated": "2026-12-22T09:02:04.551Z",
+  "updated": "2026-12-22T09:02:07.875Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -328,6 +328,11 @@
     "shared-queue-6520.ac3": {
       "status": "completed",
       "doneAt": "2026-12-22T09:02:04.550Z"
+    },
+    "feedback-6522": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T09:02:07.875Z"
     }
   }
 }
