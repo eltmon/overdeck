@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6283",
   "created": "2026-12-22T00:45:02.418Z",
-  "updated": "2026-12-22T02:21:00.894Z",
+  "updated": "2026-12-22T02:21:22.631Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "authorize-page-copy.ac2": {
       "status": "completed",
       "doneAt": "2026-12-22T02:21:00.893Z"
+    },
+    "docs-signin": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6283",
+      "claimedAt": "2026-12-22T02:21:22.630Z"
     }
   }
 }
