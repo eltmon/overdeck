@@ -1240,6 +1240,7 @@ passes pane environment as arguments. With no file (a host launched before PAN-6
 | --- | --- | --- | --- | --- |
 | gone | – | – | – | `owner-not-running` |
 | alive | any | missing | – | `owner-starting` |
+| alive | missing, `opencode-version` present | present | – | `unsupported`: OpenCode 2.x has no `attach` and keeps its server private (PAN-7028) |
 | alive | missing | present | – | `restart-required` (pre-PAN-3937 host) |
 | alive | malformed | or malformed | – | `restart-required` |
 | alive | present | present | 401, or a malformed password file | `restart-required` |

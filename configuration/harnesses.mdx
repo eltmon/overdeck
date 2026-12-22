@@ -27,7 +27,7 @@ skills, MCP, and AGENTS.md, see the [Harness Landscape](/reference/harness-lands
 | `codex` | [OpenAI Codex CLI](https://github.com/openai/codex) (`codex`) | OpenAI-model work | Uses persistent `codex app-server` sessions by default; requires Codex CLI `0.144.0` or newer. |
 | `acp` | [Kimi Code CLI](https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html) (`kimi`) | Opt-in Kimi work | Uses the open Agent Client Protocol over a persistent authenticated host; Kimi is the first wired ACP agent. |
 | `kimi-code` | [Kimi Code CLI](https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html) (`kimi`) | Kimi models (built-in default) | Drives Kimi's own native terminal UI directly, with no ACP host and no Anthropic-compatibility endpoint. Kimi models only. Set `models.providers.kimi.harness` to `acp` or `claude-code` to opt back out. |
-| `opencode` | [OpenCode](https://opencode.ai) (`opencode`) | OpenCode Go and Zen | Persistent ACP sessions, native credentials, and model discovery; verified with 1.18.31. |
+| `opencode` | [OpenCode](https://opencode.ai) (`opencode`) | OpenCode Go and Zen | Persistent ACP sessions, native credentials, and model discovery; supports 1.x and 2.x, verified with 1.18.31, 1.19.6 and 2.6.6. |
 | `muse` | Muse Code (`muse`) | Meta Muse models (Wonder, Spark, Ember) | Persistent native terminal sessions with separate Standard and Contributor model choices. |
 | `prime-agent` | [Prime Agent](https://github.com/PrimeIntellect-ai/prime-agent) (`prime-agent`) | Opt-in multi-provider work | RPC mode behind an Overdeck host, with one private Prime daemon per agent; supports 0.8.x. |
 | `grok` | [Grok Build](https://x.ai/cli) (`grok`) | Grok Build sign-in (SuperGrok) | Persistent ACP sessions, sign-in reuse, reported cost; verified with 1.0.77. |
@@ -812,11 +812,10 @@ cost parsing (`src/lib/cost-parsers/kimi-parser.ts`).
 ### OpenCode with Go and Zen
 
 Overdeck supports the OpenCode harness with OpenCode Go and OpenCode Zen.
-The integration was verified against OpenCode **1.18.31**, and its server password
-against **1.19.6**. OpenCode 2.x does not start under Overdeck yet: its `acp`
-command no longer takes the port options Overdeck passes
-([#7028](https://github.com/eltmon/overdeck/issues/7028)). Install or update the
-CLI with `npm install -g opencode-ai@latest`, then check `opencode --version`.
+It works with OpenCode **1.x** (verified with 1.18.31 and 1.19.6) and **2.x**
+(verified with 2.6.6); [OpenCode 2](#opencode-2) lists what differs. Overdeck
+refuses to start any other version, with an error that names it. Install or update
+the CLI with `npm install -g opencode-ai@latest`, then check `opencode --version`.
 The official release feed is [anomalyco/opencode](https://github.com/anomalyco/opencode/releases).
 
 Run `opencode auth login` on the host and select **OpenCode Zen** or **OpenCode Go**.
@@ -827,8 +826,8 @@ billing. See [Go](https://opencode.ai/docs/go/) and [Zen](https://opencode.ai/do
 
 Enable the provider under **Settings → Providers**, then select a model in the
 conversation picker. Overdeck discovers the installed CLI's available models,
-prices, and effort variants with `opencode models --verbose`; the discovery cache
-lasts one minute. Sign in to Go before expecting Go models to appear.
+prices, and effort variants with `opencode models --verbose`, or on 2.x from a short-lived
+`opencode serve` that it starts and stops itself; the discovery cache lasts one minute. Sign in to Go before expecting Go models to appear.
 
 The provider IDs also work in configuration:
 
@@ -851,7 +850,7 @@ There is no fallback model when the requested model is unavailable.
 
 Overdeck runs a persistent `opencode acp` process through its ACP host. Dashboard
 messages, interruption, restart, session resume, and transcript rendering use
-that transport. The conversation's **Terminal** view attaches the native OpenCode
+that transport. On 1.x, the conversation's **Terminal** view attaches the native OpenCode
 CLI (`opencode attach http://127.0.0.1:<port> --session <id> --dir <cwd>`) to
 the same server and session, with the ACP host log under **Runtime log**; see
 [Conversations](/features/conversations#native-opencode-cli-in-terminal).
@@ -865,9 +864,30 @@ rules and its Agent Skills discovery remain available. Effort defaults to `high`
 when the selected model exposes effort controls. An unsupported explicit effort
 or an unavailable model fails visibly instead of selecting another value.
 
+#### OpenCode 2
+
+`opencode acp` 2.x no longer serves an HTTP port Overdeck can choose. It keeps its server
+private, with a port and password of its own that Overdeck does not read.
+
+| | 1.x | 2.x |
+| --- | --- | --- |
+| Messages, interruption, resume, model and effort | Yes | Yes |
+| Permission requests, subagents included | Over ACP, with the [watchdog](#permission-deadlock-protection) for lost ones | Over ACP |
+| Provider retry in **Prompt stalled** | Read from the control server | Reported over ACP. A subagent's retry shows only while it works inside the parent's turn |
+| Native CLI in **Terminal** | Yes | No. Terminal says so and keeps **Runtime log** |
+
+On 2.x, Overdeck answers each permission request with **Allow once**, because 2.x saves an
+**Always allow** answer as a permanent rule for your project. The request and the answer
+appear in the conversation. 2.x has no `OPENCODE_PERMISSION` variable, so your own `deny`
+rules in `opencode.jsonc` apply.
+
+Overdeck runs `opencode --version` and `opencode acp --help` once per installed binary and
+keeps the answer in `~/.overdeck/cache/opencode-cli.json` until the binary changes or a
+launch fails.
+
 #### Permission deadlock protection
 
-OpenCode can lose a permission request from a Task subagent before ACP sends it
+This section applies to OpenCode 1.x. It can lose a permission request from a Task subagent before ACP sends it
 to Overdeck. Overdeck prevents that request from blocking the parent turn by
 setting this launch-time policy:
 
@@ -882,7 +902,7 @@ the user's `opencode.jsonc`, so an explicit deny for these three keys is also
 overridden. This narrow override prevents an unobservable subagent ask from
 deadlocking the complete conversation.
 
-Each OpenCode ACP host also reserves a loopback HTTP port and records it in
+Each OpenCode 1.x ACP host also reserves a loopback HTTP port and records it in
 `~/.overdeck/agents/<conversation>/opencode-port`. The server on that port accepts
 only requests with the conversation's own password, which Overdeck generates at each
 launch, sends for you and keeps in `~/.overdeck/agent-tokens/opencode-server/<conversation>`
@@ -913,7 +933,8 @@ loopback port owned by that conversation's `opencode acp` process.
 
 The same port file and `acp-session-id` drive the native CLI in Terminal. A
 conversation without `opencode-port` shows a restart-required message there;
-stop and resume it to record the port.
+stop and resume it to record the port. On 2.x there is no port file; the host records
+`opencode-version` instead.
 
 #### Stalled turn detection
 
@@ -921,7 +942,8 @@ OpenCode retries a provider error such as a `429 Rate limit exceeded`
 internally, so the ACP prompt call does not return and nothing reaches the
 transcript. While a prompt is running and no ACP runtime event has arrived for
 30 seconds, the host polls `GET /session/status` on the same loopback port
-every 30 seconds. When a session reports `{"type":"retry"}`, the host writes one
+every 30 seconds. On 2.x it checks the last retry OpenCode reported over ACP instead.
+When a session is retrying, the host writes one
 `prompt_stalled` entry to `acp-session.jsonl` with OpenCode's retry message
 (for example `opencode is retrying the turn (attempt 4): Rate limit exceeded.`)
 and prints it in the pane. The conversation feed shows it as a red **Prompt
