@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6258",
   "created": "2026-12-22T02:22:36.896Z",
-  "updated": "2026-12-22T03:15:08.886Z",
+  "updated": "2026-12-22T03:16:08.299Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -89,6 +89,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6258",
       "claimedAt": "2026-12-22T03:15:08.886Z"
+    },
+    "docs-conv-prefix-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6258",
+      "claimedAt": "2026-12-22T03:16:08.298Z"
     }
   }
 }
