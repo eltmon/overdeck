@@ -1,0 +1,490 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T00:34:51Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6255: Local CLIProxy sidecar: per-install client key and tighter CORS",
+    "updated": "2026-12-22T01:00:28.785Z"
+  },
+  "plan": {
+    "id": "pan-6255",
+    "title": "Local CLIProxy sidecar: per-install client key and tighter CORS",
+    "status": "proposed",
+    "uid": "5592291a-81f8-4975-ad8b-58fa6aaee3d4",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-22T00:34:51Z",
+    "updated": "2026-12-22T01:00:28.785Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6255",
+        "label": "PAN-6255",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6231",
+        "label": "PAN-6231",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6255.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "security",
+      "cliproxy",
+      "credentials"
+    ],
+    "narratives": {
+      "Problem": "The CLIProxy sidecar on 127.0.0.1:8317 holds the operator's model credentials. Its client key is the constant 'overdeck-local-cliproxy-key', compiled into src/lib/cliproxy.ts:60 and shared by every install. CLIProxy hard-codes Access-Control-Allow-Origin: * (corsMiddleware at v8.0.71, with no config setting), so a web page that knows the key can send authenticated requests to it.",
+      "Proposal": "Overdeck creates a random per-install client key in ~/.overdeck/cliproxy/client-key (mode 0600, 32 random bytes as base64url). Only writeCliproxyConfig creates it (atomic temp file plus link), and the generated config.yaml lists only that key. The legacy constant is stripped even when config.extra.yaml lists it, and the generated config pins ws-auth: true. A new async ensureCliproxyClientKey() returns the key and makes sure config.yaml accepts it, writing the config when the binary is the pin and calling startCliproxy otherwise. getCliproxyClientEnv (now async), the memory extraction provider and the evals Responses helper all use it. The constant is deleted. CORS stays as CLIProxy ships it: with an unknowable key, a cross-origin page cannot authenticate, and fronting the proxy is out of scope. Docs, the cliproxy skill, audit row S-9 and changelog.d/pan-6255.md describe the key file, its rotation and the one-time agent restart.",
+      "NonGoals": "- Fronting CLIProxy with an Overdeck reverse proxy, or patching CLIProxy, to restrict CORS.\n- Filing or proposing a CORS setting upstream in CLIProxyAPI (an external post needs operator approval).\n- Any change to the management key, its file or its rotation.\n- A grace window, flag, environment variable or setting that keeps or re-enables the legacy key 'overdeck-local-cliproxy-key'.\n- Rewriting launcher.sh files of stopped agents (they regenerate on spawn, resume or recovery).\n- Editing historical audit evidence under docs/audit-2026-05-24/ and docs/audits/pan-3367/evidence/.\n- Removing the unused getProviderTmuxFlags export (note it in the PR body only).\n- Changing file modes of config.extra.yaml or auth/ under ~/.overdeck/cliproxy/.\n- Logging, printing or returning the key value in any error message."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Hard cutover: the generated config accepts only the per-install key; no grace window for the legacy key.",
+        "rationale": "The legacy key is public, so any window that still accepts it leaves the reported gap open. Resume and recovery rebuild provider env via getProviderEnvForModel, so restarting a 401'd agent fixes it. The changelog tells the operator to restart once."
+      },
+      {
+        "summary": "Strip the legacy key from access.api-keys even when config.extra.yaml lists it, with a warning that names no key.",
+        "rationale": "No install may accept a public key. Operator-added keys other than the legacy one stay, which preserves the 'extra wins' design."
+      },
+      {
+        "summary": "Only writeCliproxyConfig creates the key; readers go through ensureCliproxyClientKey, which triggers a config write (binary is the pin) or startCliproxy (it is not).",
+        "rationale": "A reader that minted the key without writing the config would leave the proxy expecting a different key. This is the same guard bridgeGeminiAuthToCliproxy already uses (src/lib/cliproxy.ts:369-370)."
+      },
+      {
+        "summary": "Do not front CLIProxy to restrict CORS; document the residual risk as a non-goal.",
+        "rationale": "CLIProxy v8.0.71 hard-codes the CORS header (server_middleware.go corsMiddleware), and its config.go has no CORS key. A reverse proxy would have to carry SSE and WebSocket traffic, and would either tie agent model traffic to dashboard restarts or add another supervised sidecar. The issue says only 'consider'. With the per-install key, a cross-origin page cannot authenticate."
+      },
+      {
+        "summary": "Pin ws-auth: true in the generated config; config.extra.yaml may still override it.",
+        "rationale": "WebSockets are not subject to CORS. A planning probe on v8.0.71 showed that ws-auth: false lets /v1/ws accept a connection with no key, while unset or true requires one. Pinning it guards against an upstream default change, at the cost of one line."
+      },
+      {
+        "summary": "getCliproxyClientEnv becomes async with no sync twin.",
+        "rationale": "Both callers are inside async getProviderEnvForModel. The repo rule allows one variant per operation in src/lib."
+      }
+    ],
+    "items": [
+      {
+        "id": "client-key-file-helpers",
+        "title": "Client key file helpers: atomic key creation and config check",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:34:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6255",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "client-key-lifecycle",
+            "consumers-switch-and-constant-removal"
+          ],
+          "files_scope": [
+            "src/lib/cliproxy-config-files.ts",
+            "tests/lib/cliproxy-config-files.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/cliproxy-config-files.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cliproxy-config-files.test.ts passes, including the concurrent ensureClientKeyFile test",
+            "typecheck completes with no errors",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 in src/lib/cliproxy-config-files.ts. This item only adds functions; no existing signature changes. (1) Add generateClientKey(), returning randomBytes(32).toString('base64url'). (2) Add EmptyClientKeyError, a Data.TaggedError with { path }. (3) Add readClientKeyFile(path): returns null on ENOENT; throws EmptyClientKeyError for empty or whitespace-only content; otherwise chmods the file to 0600 when its mode differs (skip on win32) and returns the trimmed key. (4) Add ensureClientKeyFile(path). It returns readClientKeyFile's key when there is one, and lets EmptyClientKeyError propagate (an empty file is NEVER repaired in place). Otherwise it opens `${path}.${process.pid}.${randomUUID()}.tmp` with flag 'wx' and mode 0600, writes the key, calls handle.sync() and closes it, then calls fs.promises.link(tmp, path). On EEXIST it returns readClientKeyFile(path), the winner's complete key. If link fails with EPERM or ENOTSUP, it falls back to writeFile(path, key, { flag: 'wx', mode: 0o600 }) with the same EEXIST handling. It always removes the tmp file in a finally. (5) Add configAcceptsClientKey(configPath, key): true only when the parsed access['api-keys'] array includes the key; false for a missing file, invalid YAML or any other shape. (6) Update the module header. Do NOT change WriteCliproxyConfigOptions here; client-key-lifecycle does that together with its caller. This module must not import cliproxy.ts (lint:circular). Never log the key. Tests build key values at runtime and use the per-test temp dir."
+        },
+        "items": [
+          {
+            "id": "client-key-file-helpers.ac1",
+            "title": "Given no client-key file, when ensureClientKeyFile runs, then it creates a file whose trimmed content matches /^[A-Za-z0-9_-]{43}$/ with mode 0600, and a second call returns the same key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-key-file-helpers.ac2",
+            "title": "Given 8 concurrent ensureClientKeyFile calls on a missing file, when they settle, then all 8 return one identical key that equals the file content, and no *.tmp file remains in the directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-key-file-helpers.ac3",
+            "title": "Given an existing key file with mode 0644, readClientKeyFile returns its key and the file mode becomes 0600; given a missing file, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-key-file-helpers.ac4",
+            "title": "Given an empty or whitespace-only client-key file, readClientKeyFile and ensureClientKeyFile reject with EmptyClientKeyError, and the file content stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-key-file-helpers.ac5",
+            "title": "configAcceptsClientKey returns true only when config.yaml's access.api-keys lists the key, and returns false for an unlisted key, a missing file and invalid YAML",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "config-builder-legacy-strip-ws-auth",
+        "title": "Config builder hardening: legacy client key strip, ws-auth pin",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:34:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6255",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cliproxy-config.ts",
+            "tests/lib/cliproxy-config-v8.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/cliproxy-config-v8.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cliproxy-config-v8.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 in src/lib/cliproxy-config.ts. (1) Export LEGACY_CLIPROXY_CLIENT_KEY = 'overdeck-local-cliproxy-key' with a comment saying it is retired and never accepted (PAN-6255). (2) Add 'ws-auth': true to the base config, right after 'config-version': 8. (3) After the existing block that keeps clientToken in access['api-keys'] (the comment starts \"Overdeck's own clients authenticate with clientToken\"), filter LEGACY_CLIPROXY_CLIENT_KEY out of the array. If an entry was removed, push the warning 'config.extra.yaml lists the retired shared client key; it is no longer accepted', with no key value in it. (4) Update the module header. In tests/lib/cliproxy-config-v8.test.ts, change the CLIENT_TOKEN fixture on line 5 to a runtime-built value such as ['test','client','key'].join('-'); otherwise the base-config test would lose its token to the strip. Add the ws-auth and legacy-strip tests named in the PRD."
+        },
+        "items": [
+          {
+            "id": "config-builder-legacy-strip-ws-auth.ac1",
+            "title": "buildCliproxyConfigV8 with empty extra produces a config whose top-level ws-auth is true, and extra { 'ws-auth': false } produces ws-auth false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-builder-legacy-strip-ws-auth.ac2",
+            "title": "Given extra access.api-keys [LEGACY_CLIPROXY_CLIENT_KEY, 'operator-key'], the built access.api-keys equals ['operator-key', CLIENT_TOKEN], and warnings contains the retired-key warning exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-builder-legacy-strip-ws-auth.ac3",
+            "title": "Given a legacy v7 list-shaped root api-keys [LEGACY_CLIPROXY_CLIENT_KEY] in extra, the built access.api-keys equals [CLIENT_TOKEN]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "client-key-lifecycle",
+        "title": "ensureCliproxyClientKey and async getCliproxyClientEnv read the per-install key",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:34:51Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6255",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "consumers-switch-and-constant-removal"
+          ],
+          "files_scope": [
+            "src/lib/cliproxy-config-files.ts",
+            "tests/lib/cliproxy-config-files.test.ts",
+            "src/lib/cliproxy.ts",
+            "src/lib/agents/provider-env.ts",
+            "tests/lib/agents-auth-routing.test.ts",
+            "tests/lib/cliproxy-client-key.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/cliproxy-client-key.test.ts tests/lib/cliproxy-config-files.test.ts tests/lib/agents-auth-routing.test.ts tests/lib/cliproxy-bridge.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cliproxy-client-key.test.ts, cliproxy-config-files.test.ts, agents-auth-routing.test.ts and cliproxy-bridge.test.ts pass",
+            "typecheck completes with no errors",
+            "lint:changed exits 0 (including lint:circular)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its file overlaps (cliproxy-config-files.ts and its test with client-key-file-helpers; cliproxy.ts with consumers-switch-and-constant-removal) are already serialized by blocks edges. It shares no file with config-builder-legacy-strip-ws-auth or docs-client-key."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3; this is the cutover commit. (1) In src/lib/cliproxy-config-files.ts, replace clientToken with clientKeyPath in WriteCliproxyConfigOptions. writeCliproxyConfig calls ensureClientKeyFile(opts.clientKeyPath) first, passes the result as clientToken to buildCliproxyConfigV8, and returns { wrote, activeManagementKey, activeClientKey }. (2) In src/lib/cliproxy.ts, add getCliproxyClientKeyPath() = join(getCliproxyDir(), 'client-key'), next to getCliproxyManagementKeyPath. (3) In ensureConfigFileAsync, replace clientToken: CLIPROXY_AUTH_TOKEN with clientKeyPath: getCliproxyClientKeyPath(). (4) Add the exported interface CliproxyClientKeyDeps { binaryCurrent, writeConfig } and export async function ensureCliproxyClientKey(deps = { binaryCurrent: isCliproxyUpToDateTask, writeConfig: () => ensureConfigFileAsync() }). An EmptyClientKeyError anywhere in the body becomes CliproxyError({ operation: 'ensureCliproxyClientKey', message: 'CLIProxy client-key file is empty; delete ~/.overdeck/cliproxy/client-key and run pan restart --cliproxy', cause }). Fast path: readClientKeyFile (which resets the mode to 0600) returns a key and configAcceptsClientKey(getCliproxyConfigPath(), key) is true, so return it without calling any dep. If !(await deps.binaryCurrent()), throw CliproxyError({ operation: 'ensureCliproxyClientKey', message: 'CLIProxy is not installed at the pinned version; run pan restart --cliproxy' }). NEVER call startCliproxy from here: BIN_DIR is under OVERDECK_HOME, so a home without the binary still sees the operator's live proxy on 8317, and startCliproxy would kill it (upgrade-running plus fuser -k). Then await deps.writeConfig(); if it rejects, throw CliproxyError({ operation: 'ensureCliproxyClientKey', message: 'could not write the CLIProxy config; run pan restart --cliproxy', cause }), and never return a key after a failed write. Read the key again with readClientKeyFile and return it only when it is non-null AND configAcceptsClientKey is true; else throw CliproxyError({ operation: 'ensureCliproxyClientKey', message: 'CLIProxy client key is unavailable; run pan restart --cliproxy' }). (5) Make getCliproxyClientEnv async; it returns ANTHROPIC_AUTH_TOKEN: await ensureCliproxyClientKey(). (6) In src/lib/agents/provider-env.ts, lines 79 and 88 become `return await getCliproxyClientEnv();`. (7) Keep the CLIPROXY_AUTH_TOKEN export with a @deprecated JSDoc; consumers-switch-and-constant-removal deletes it. (8) Add a client-key paragraph to the cliproxy.ts module header. Tests: the new tests/lib/cliproxy-client-key.test.ts seeds files under process.env.OVERDECK_HOME + '/cliproxy' (tests/setup/overdeck-home.ts points it at a temp dir, and no-real-home-writes.ts blocks real-home writes), removes that dir in beforeEach, and passes stub deps in every test except the fast-path env test. In tests/lib/cliproxy-config-files.test.ts, change the opts() fixture near line 86 to clientKeyPath: join(dir, 'client-key') and add the writeCliproxyConfig key test. In tests/lib/agents-auth-routing.test.ts, make the getCliproxyClientEnv mock (lines 44-46) async with a runtime-built key, and change the expectations at lines 116, 165 and 274 to that key. Add the PRD's tests for a rejecting writeConfig, a writeConfig that leaves config.yaml without the key, the fast path resetting a 0644 file, and an empty client-key. No execSync and no new *Sync function."
+        },
+        "items": [
+          {
+            "id": "client-key-lifecycle.ac1",
+            "title": "Given a client-key file with mode 0644 and a config.yaml whose access.api-keys lists it, ensureCliproxyClientKey returns that key without calling binaryCurrent or writeConfig, and the file mode becomes 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-key-lifecycle.ac2",
+            "title": "Given no client-key file and binaryCurrent resolving true, ensureCliproxyClientKey calls writeConfig once and returns the key that the written config.yaml lists; with binaryCurrent resolving false it rejects with a CliproxyError naming `pan restart --cliproxy`, and writeConfig is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-key-lifecycle.ac3",
+            "title": "Given a seeded client-key, ensureCliproxyClientKey rejects with CliproxyError when writeConfig rejects, and when writeConfig leaves config.yaml listing a different key; no rejection message contains the key value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-key-lifecycle.ac4",
+            "title": "getCliproxyClientEnv returns a Promise that resolves to { ANTHROPIC_BASE_URL: 'http://127.0.0.1:8317', ANTHROPIC_AUTH_TOKEN: <client-key file content> }, and agents-auth-routing.test.ts expects that runtime-built key on both the GPT and Gemini routes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-key-lifecycle.ac5",
+            "title": "When writeCliproxyConfig runs with clientKeyPath, then the written config.yaml parses with access.api-keys containing the client-key file's content, and the result carries activeClientKey equal to it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "consumers-switch-and-constant-removal",
+        "title": "Memory provider and evals helper send the per-install key; CLIPROXY_AUTH_TOKEN deleted",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:34:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6255",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/memory/providers/cliproxy.ts",
+            "evals/lib/openai-responses.ts",
+            "src/lib/cliproxy.ts",
+            "tests/lib/memory/providers.test.ts",
+            "tests/unit/evals/lib/openai-responses.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/memory/providers.test.ts tests/unit/evals/lib/openai-responses.test.ts",
+            "git grep -n CLIPROXY_AUTH_TOKEN -- src evals tests",
+            "git grep -n overdeck-local-cliproxy-key -- src evals/lib",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "providers.test.ts and openai-responses.test.ts pass",
+            "git grep for CLIPROXY_AUTH_TOKEN prints nothing",
+            "git grep for the legacy literal prints exactly one line, in src/lib/cliproxy-config.ts",
+            "typecheck completes with no errors",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "acJustification": "Deleting the exported constant breaks both importers at compile time, so the two consumer switches and the deletion must land in one commit.",
+          "traces": [
+            "FR-3",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 as one atomic commit. (1) CliproxyExtractionProvider (src/lib/memory/providers/cliproxy.ts) gets a third constructor parameter `private readonly readKey: () => Promise<string> = ensureCliproxyClientKey`. extract awaits readKey() before fetch and sends 'x-api-key': key. If readKey rejects, throw new ExtractionProviderAuthError(this.name, 'CLIProxy client key is unavailable'). (2) callOpenAIResponses (evals/lib/openai-responses.ts) gets a fifth parameter `readCliproxyKey: () => Promise<string> = ensureCliproxyClientKey`; on the cliproxy branch the token is `await readCliproxyKey()`. (3) Delete `export const CLIPROXY_AUTH_TOKEN` from src/lib/cliproxy.ts. (4) In tests/lib/memory/providers.test.ts, pass a runtime-built stub readKey to every new CliproxyExtractionProvider(...) and assert the x-api-key header equals it. Add a test where readKey rejects and extract rejects with ExtractionProviderAuthError. (5) In tests/unit/evals/lib/openai-responses.test.ts, the cliproxy case passes a stub reader and asserts `Bearer <stub>`."
+        },
+        "items": [
+          {
+            "id": "consumers-switch-and-constant-removal.ac1",
+            "title": "Given a CliproxyExtractionProvider built with a stub readKey resolving K, when extract runs, then the fetch request's x-api-key header equals K",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "consumers-switch-and-constant-removal.ac2",
+            "title": "Given a readKey that rejects, when extract runs, then it rejects with ExtractionProviderAuthError and fetch is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "consumers-switch-and-constant-removal.ac3",
+            "title": "Given openaiVia 'cliproxy' and a stub key reader resolving K, callOpenAIResponses posts to http://127.0.0.1:8317/v1/responses with Authorization 'Bearer K'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "consumers-switch-and-constant-removal.ac4",
+            "title": "`git grep -n CLIPROXY_AUTH_TOKEN -- src evals tests` prints nothing, and `git grep -n overdeck-local-cliproxy-key -- src evals/lib` prints exactly one line, in src/lib/cliproxy-config.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-client-key",
+        "title": "Docs, cliproxy skill, audit row S-9 and changelog describe the per-install client key",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:34:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6255",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONFIGURATION.md",
+            "sync-sources/skills/cliproxy/SKILL.md",
+            "configuration/harnesses.mdx",
+            "docs/SECURITY-AUDIT-2026-12-06.md",
+            "changelog.d/pan-6255.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed",
+            "git grep -n client-key -- docs/CONFIGURATION.md sync-sources/skills/cliproxy/SKILL.md configuration/harnesses.mdx",
+            "git grep -n overdeck-local-cliproxy-key -- sync-sources docs/CONFIGURATION.md configuration"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0",
+            "git grep finds client-key in all three files",
+            "git grep for the retired literal over those doc paths prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. (1) docs/CONFIGURATION.md, section 'CLIProxy configuration (v8)': reword the 'Your additions' bullet so the client key comes from ~/.overdeck/cliproxy/client-key and the retired shared key is removed if listed. Never write the retired key's literal in any doc. Add a 'Client key' bullet (random per install, mode 0600, created on first use, sent by Overdeck's agents and memory extraction) and a 'WebSocket auth' bullet (generated config sets ws-auth: true; false lets /v1/ws accept connections without a key). Change the curl example to `curl -s -H \"Authorization: Bearer $(cat ~/.overdeck/cliproxy/client-key)\" http://127.0.0.1:8317/v1/models`. Add 'Rotating the client key': delete client-key, run pan restart --cliproxy, then restart agents that route through CLIProxy. (2) sync-sources/skills/cliproxy/SKILL.md: add a client-key row to the paths table. In the sample config, replace '- overdeck-local-cliproxy-key' with '- <from client-key>' and add 'ws-auth: true'. (3) configuration/harnesses.mdx, under 'Multi-provider via pi/ohmypi vs CLIProxy': add one paragraph on the loopback-only listener, the per-install key file and the one-time restart of running CLIProxy agents after the update. (4) docs/SECURITY-AUDIT-2026-12-06.md: the S-9 Status cell becomes 'Fixed: per-install client key, [#6255](https://github.com/eltmon/overdeck/issues/6255)', plus one sentence in the paragraph that starts 'S-9, S-10 and S-16 to S-20'. (5) Create changelog.d/pan-6255.md with the '#### Fixed' bullet given verbatim in the PRD. Do not edit changelog.mdx or historical audit evidence. Keep the public text free of reproduction steps."
+        },
+        "items": [
+          {
+            "id": "docs-client-key.ac1",
+            "title": "docs/CONFIGURATION.md shows the curl example reading `$(cat ~/.overdeck/cliproxy/client-key)`, and has a 'Rotating the client key' paragraph that names `pan restart --cliproxy` and restarting agents that route through CLIProxy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-client-key.ac2",
+            "title": "sync-sources/skills/cliproxy/SKILL.md lists ~/.overdeck/cliproxy/client-key in its paths table, its sample config shows '- <from client-key>' and 'ws-auth: true', and `git grep -n overdeck-local-cliproxy-key -- sync-sources docs/CONFIGURATION.md configuration` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-client-key.ac3",
+            "title": "The S-9 row in docs/SECURITY-AUDIT-2026-12-06.md shows status 'Fixed: per-install client key' linking #6255, and configuration/harnesses.mdx mentions ~/.overdeck/cliproxy/client-key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-client-key.ac4",
+            "title": "changelog.d/pan-6255.md exists with a single '#### Fixed' section whose bullet names ~/.overdeck/cliproxy/client-key and the one-time agent restart, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "client-key-file-helpers",
+        "to": "client-key-lifecycle",
+        "type": "blocks"
+      },
+      {
+        "from": "client-key-lifecycle",
+        "to": "consumers-switch-and-constant-removal",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One security fix that cannot ship in parts. The proxy-side change (generated config lists only the per-install key) and the client-side changes (agent env, memory provider, evals helper) must land together, or GPT and Gemini agents and memory extraction get 401 on main. The docs and changelog describe that same cutover and the one-time agent restart, so they ship with it. The 9 'subsystems' are directories of one feature (src/lib, src/lib/agents, src/lib/memory/providers, evals/lib, their tests, docs, configuration, sync-sources skill, changelog.d), touching 16 files in total.",
+      "canonicalFilename": "2026-12-22-PAN-6255-local-cliproxy-sidecar-per-install-client-key-and-tighter-cors.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
