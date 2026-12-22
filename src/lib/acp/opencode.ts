@@ -6,6 +6,7 @@ import * as ChildProcessSpawner from "effect/unstable/process/ChildProcessSpawne
 import type * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/schema";
 
+import { openCodeServerEnv, type OpenCodeServerAccess } from "./opencode-server-auth.js";
 import {
   AcpSessionRuntime,
   layer as acpSessionRuntimeLayer,
@@ -17,7 +18,7 @@ export interface OpenCodeAcpRuntimeInput extends Omit<AcpSessionRuntimeOptions, 
   readonly childProcessSpawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
   readonly binaryPath?: string;
   readonly environment?: NodeJS.ProcessEnv;
-  readonly port?: number;
+  readonly openCodeServer?: OpenCodeServerAccess;
 }
 
 export const OPENCODE_PRE_ALLOWED_PERMISSION = JSON.stringify({
@@ -29,15 +30,16 @@ export const OPENCODE_PRE_ALLOWED_PERMISSION = JSON.stringify({
 export function buildOpenCodeAcpSpawnInput(
   settings: { readonly binaryPath?: string } | null | undefined,
   cwd: string,
-  port: number,
+  server: OpenCodeServerAccess,
   environment?: NodeJS.ProcessEnv,
 ): AcpSpawnInput {
   return {
     command: settings?.binaryPath || "opencode",
-    args: ["acp", "--hostname", "127.0.0.1", "--port", String(port)],
+    args: ["acp", "--hostname", "127.0.0.1", "--port", String(server.port)],
     cwd,
     env: {
       ...environment,
+      ...openCodeServerEnv(server.password),
       OPENCODE_PERMISSION: OPENCODE_PRE_ALLOWED_PERMISSION,
     },
   };
@@ -61,14 +63,14 @@ export const makeOpenCodeAcpRuntime = (
   input: OpenCodeAcpRuntimeInput,
 ): Effect.Effect<AcpSessionRuntime["Service"], EffectAcpErrors.AcpError, Crypto.Crypto | Scope.Scope> =>
   Effect.gen(function* () {
-    const { childProcessSpawner, binaryPath, environment, port, ...runtimeOptions } = input;
-    if (port === undefined) {
-      throw new Error("OpenCode ACP requires a reserved HTTP server port");
+    const { childProcessSpawner, binaryPath, environment, openCodeServer, ...runtimeOptions } = input;
+    if (openCodeServer === undefined) {
+      throw new Error("OpenCode ACP requires a reserved HTTP server port and password");
     }
     const context = yield* Layer.build(
       acpSessionRuntimeLayer({
         ...runtimeOptions,
-        spawn: buildOpenCodeAcpSpawnInput({ binaryPath }, input.cwd, port, environment),
+        spawn: buildOpenCodeAcpSpawnInput({ binaryPath }, input.cwd, openCodeServer, environment),
         authMethodId: resolveOpenCodeAuthMethodId,
       }).pipe(Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, childProcessSpawner))),
     );

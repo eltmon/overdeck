@@ -812,7 +812,9 @@ cost parsing (`src/lib/cost-parsers/kimi-parser.ts`).
 ### OpenCode with Go and Zen
 
 Overdeck supports the OpenCode harness with OpenCode Go and OpenCode Zen.
-The integration was verified against OpenCode **1.18.31**. Install or update the
+The integration was verified against OpenCode **1.18.31**, and its server password
+against **1.19.6**. OpenCode 2.x does not start under Overdeck yet: its `acp`
+command no longer takes the port options Overdeck passes. Install or update the
 CLI with `npm install -g opencode-ai@latest`, then check `opencode --version`.
 The official release feed is [anomalyco/opencode](https://github.com/anomalyco/opencode/releases).
 
@@ -880,7 +882,10 @@ overridden. This narrow override prevents an unobservable subagent ask from
 deadlocking the complete conversation.
 
 Each OpenCode ACP host also reserves a loopback HTTP port and records it in
-`~/.overdeck/agents/<conversation>/opencode-port`. While a prompt is running,
+`~/.overdeck/agents/<conversation>/opencode-port`. The server on that port accepts
+only requests with the conversation's own password, which Overdeck generates at each
+launch, sends for you and keeps in `~/.overdeck/agent-tokens/opencode-server/<conversation>`
+(readable by your user only, and hidden from isolated agents). While a prompt is running,
 the host checks once per minute. After 180 seconds without an ACP runtime event,
 it lists pending permissions and replies `always` to each one. A recovered ask
 is recorded in `acp-session.jsonl` with `"source":"watchdog"`.
@@ -890,12 +895,17 @@ If an older host is already stuck, inspect and answer its pending request:
 ```bash
 CONVERSATION=conv-YYYYMMDD-NNNN
 OPENCODE_PORT=$(cat "$HOME/.overdeck/agents/$CONVERSATION/opencode-port")
-curl -sS "http://127.0.0.1:$OPENCODE_PORT/permission"
-curl -sS -X POST \
+opencode_auth() { printf 'user = "opencode:%s"\n' "$(cat "$HOME/.overdeck/agent-tokens/opencode-server/$CONVERSATION")"; }
+curl -sS -K <(opencode_auth) "http://127.0.0.1:$OPENCODE_PORT/permission"
+curl -sS -K <(opencode_auth) -X POST \
   "http://127.0.0.1:$OPENCODE_PORT/permission/<permission-id>/reply" \
   -H 'content-type: application/json' \
   -d '{"reply":"always"}'
 ```
+
+A conversation that has been running since before Overdeck set a password has no
+password file, and its server takes the same requests without `-K <(opencode_auth)`.
+Stop and resume the conversation to give it a password.
 
 For hosts created before the port file existed, use `ss -ltnp` to find the
 loopback port owned by that conversation's `opencode acp` process.

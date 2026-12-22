@@ -25,6 +25,14 @@ import type * as EffectAcpSchema from "effect-acp/schema";
 import { BRIDGE_TOKEN_HEADER } from "../bridge-token.js";
 import { INPUT_PURGE_MAX_CHARS } from "../channels/injection-budget.js";
 import { resolveKimiNativeEffort } from "../kimi-effort.js";
+import { getOverdeckHome } from "../paths.js";
+import {
+  createOpenCodeServerPassword,
+  fetchOpenCodeServer,
+  OPENCODE_PASSWORD_REDACTED,
+  openCodePasswordRedactor,
+  type OpenCodeServerAccess,
+} from "./opencode-server-auth.js";
 import { renderAcpHostEvent, stripAcpPaneControl } from "./host-render.js";
 import { readAcpMcpServers } from "./mcp-config.js";
 import {
@@ -86,7 +94,8 @@ export interface AcpHostOptions {
   readonly runtime: AcpHostRuntime;
   readonly stdout?: Writable;
   readonly disposeRuntime?: () => Promise<void>;
-  readonly openCodePort?: number;
+  /** Port and password of this agent's OpenCode control server (PAN-6256). */
+  readonly openCodeServer?: OpenCodeServerAccess;
   readonly fetch?: typeof fetch;
   /** Turn inactivity timeout in ms; 0 disables it. Defaults to DEFAULT_ACP_TURN_STALL_TIMEOUT_MS. */
   readonly turnStallTimeoutMs?: number;
@@ -102,6 +111,7 @@ interface HostOpResult {
 export class AcpHost {
   private readonly overdeckHome: string;
   private readonly transcript: AcpTranscriptWriter;
+  private readonly redact: (text: string) => string;
   private server: Server | undefined;
   private token: string | undefined;
   private sessionId: string | undefined;
@@ -121,7 +131,8 @@ export class AcpHost {
   constructor(private readonly options: AcpHostOptions) {
     this.overdeckHome =
       options.overdeckHome ?? process.env.OVERDECK_HOME ?? join(homedir(), ".overdeck");
-    this.transcript = new AcpTranscriptWriter(this.transcriptPath());
+    this.redact = openCodePasswordRedactor(options.openCodeServer?.password);
+    this.transcript = new AcpTranscriptWriter(this.transcriptPath(), this.redact);
     this.contextPending = options.resumeSessionId ? undefined : options.context?.trim() || undefined;
   }
 
@@ -136,8 +147,8 @@ export class AcpHost {
     this.token = randomUUID();
     await writeFile(this.tokenPath(), `${this.token}\n`, { mode: FILE_MODE });
     await chmod(this.tokenPath(), FILE_MODE);
-    if (this.options.openCodePort !== undefined) {
-      await writeFile(this.openCodePortPath(), `${this.options.openCodePort}\n`, { mode: FILE_MODE });
+    if (this.options.openCodeServer) {
+      await writeFile(this.openCodePortPath(), `${this.options.openCodeServer.port}\n`, { mode: FILE_MODE });
       await chmod(this.openCodePortPath(), FILE_MODE);
     }
 
@@ -215,13 +226,13 @@ export class AcpHost {
         path: this.transcriptPath(),
       });
     } catch (error) {
-      const launchError = this.options.provider === "kimi" && isAuthenticationFailure(error)
+      const launchError = this.redact(this.options.provider === "kimi" && isAuthenticationFailure(error)
         ? "Kimi authentication is required. Run `kimi`, then /login, and retry."
         : this.options.provider === "grok" && isAuthenticationFailure(error)
           ? "Grok sign-in is required. Run grok login, then retry."
           : this.options.provider === "antigravity" && !(error instanceof AntigravityModelNotServedError) && isAuthenticationFailure(error)
             ? ANTIGRAVITY_AUTH_REQUIRED
-            : errorMessage(error);
+            : errorMessage(error));
       this.writePaneLine(`[error] ${launchError}`);
       await writeFile(this.errorPath(), `${launchError}\n`, { mode: FILE_MODE });
       await chmod(this.errorPath(), FILE_MODE);
@@ -521,7 +532,7 @@ export class AcpHost {
   private startPermissionWatchdog(): ReturnType<typeof setInterval> | undefined {
     if (
       (this.options.provider !== "opencode" && this.options.provider !== "opencode-go")
-      || this.options.openCodePort === undefined
+      || this.options.openCodeServer === undefined
     ) {
       return undefined;
     }
@@ -590,14 +601,13 @@ export class AcpHost {
   private async readOpenCodeRetryStatus(): Promise<{ attempt: number; message: string } | undefined> {
     if (
       (this.options.provider !== "opencode" && this.options.provider !== "opencode-go")
-      || this.options.openCodePort === undefined
+      || this.options.openCodeServer === undefined
     ) {
       return undefined;
     }
-    const fetchImpl = this.options.fetch ?? globalThis.fetch;
     let payload: JsonRecord;
     try {
-      const response = await fetchImpl(`http://127.0.0.1:${this.options.openCodePort}/session/status`);
+      const response = await fetchOpenCodeServer(this.options.openCodeServer, "/session/status", {}, this.options.fetch);
       if (!response.ok) throw new Error(`GET /session/status returned HTTP ${response.status}`);
       payload = asRecord(await response.json());
     } catch (error) {
@@ -616,25 +626,26 @@ export class AcpHost {
   }
 
   private async resolvePendingOpenCodePermissions(): Promise<void> {
-    if (this.permissionWatchdogRunning || this.options.openCodePort === undefined) return;
+    const server = this.options.openCodeServer;
+    if (this.permissionWatchdogRunning || server === undefined) return;
     this.permissionWatchdogRunning = true;
-    const fetchImpl = this.options.fetch ?? globalThis.fetch;
-    const baseUrl = `http://127.0.0.1:${this.options.openCodePort}`;
     try {
-      const response = await fetchImpl(`${baseUrl}/permission`);
+      const response = await fetchOpenCodeServer(server, "/permission", {}, this.options.fetch);
       if (!response.ok) throw new Error(`GET /permission returned HTTP ${response.status}`);
       const payload: unknown = await response.json();
       if (!Array.isArray(payload)) throw new Error("GET /permission returned a non-array response");
       for (const rawEntry of payload) {
         const entry = asRecord(rawEntry);
         if (typeof entry.id !== "string") continue;
-        const reply = await fetchImpl(
-          `${baseUrl}/permission/${encodeURIComponent(entry.id)}/reply`,
+        const reply = await fetchOpenCodeServer(
+          server,
+          `/permission/${encodeURIComponent(entry.id)}/reply`,
           {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ reply: "always" }),
           },
+          this.options.fetch,
         );
         if (reply.status === 404) continue;
         if (!reply.ok) {
@@ -658,7 +669,7 @@ export class AcpHost {
   }
 
   private writePaneLine(line: string): void {
-    this.options.stdout?.write(`${stripAcpPaneControl(line)}\n`);
+    this.options.stdout?.write(`${this.redact(stripAcpPaneControl(line))}\n`);
   }
 
   private async listen(): Promise<void> {
@@ -889,9 +900,16 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   const args = parseAcpHostArgs(argv);
   const support = resolveAcpProviderSupport(args.provider);
   const isOpenCode = args.provider === "opencode" || args.provider === "opencode-go";
-  const openCodePort = isOpenCode ? await reserveOpenCodePort() : undefined;
+  const openCodeServer = isOpenCode ? {
+    port: await reserveOpenCodePort(),
+    password: await createOpenCodeServerPassword(getOverdeckHome(), args.agentId),
+  } : undefined;
   const scope = await Effect.runPromise(Scope.make());
-  const capture = protocolCaptureFromEnv(process.env, { harness: "acp", scrub: defaultScrubContext({ cwd: args.workspace, overdeckHome: process.env.OVERDECK_HOME, home: homedir() }) });
+  const scrub = defaultScrubContext({ cwd: args.workspace, overdeckHome: process.env.OVERDECK_HOME, home: homedir() });
+  const capture = protocolCaptureFromEnv(process.env, {
+    harness: "acp",
+    scrub: openCodeServer ? { paths: [...scrub.paths, { value: openCodeServer.password, placeholder: OPENCODE_PASSWORD_REDACTED }] } : scrub,
+  });
   capture?.setHeader({ provider: args.provider });
   let scopeClosed = false;
   const closeScope = async () => {
@@ -919,7 +937,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
             version: process.env.npm_package_version ?? "development",
           },
           environment: process.env,
-          ...(openCodePort === undefined ? {} : { port: openCodePort }),
+          ...(openCodeServer ? { openCodeServer } : {}),
           ...(capture ? { protocolLogging: acpCaptureProtocolLogging(capture) } : {}),
           ...(mcpServers.length > 0 ? { mcpServers } : {}),
           ...(credential ? { credential } : {}),
@@ -943,7 +961,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       runtime,
       stdout: process.stdout,
       disposeRuntime: closeScope,
-      openCodePort,
+      openCodeServer,
       turnStallTimeoutMs: parseTurnStallTimeoutMs(process.env.OVERDECK_ACP_TURN_STALL_MS),
       usageAccountKey: credential ? accountKeyForAntigravityMethod(credential.method) : undefined,
     });
