@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7024",
   "created": "2026-12-22T04:51:17.774Z",
-  "updated": "2026-12-22T04:58:03.806Z",
+  "updated": "2026-12-22T04:58:09.270Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "admission-setup.ac5": {
       "status": "completed",
       "doneAt": "2026-12-22T04:58:03.806Z"
+    },
+    "hold-limit": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7024",
+      "claimedAt": "2026-12-22T04:58:09.270Z"
     }
   }
 }
