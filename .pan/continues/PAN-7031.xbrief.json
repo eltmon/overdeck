@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7031",
   "created": "2026-12-22T07:05:30.560Z",
-  "updated": "2026-12-22T09:34:28.261Z",
+  "updated": "2026-12-22T09:44:09.563Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -406,9 +406,26 @@
       "doneAt": "2026-12-22T09:34:24.546Z"
     },
     "tts-control-6650": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7031",
-      "claimedAt": "2026-12-22T09:34:28.261Z"
+      "claimedAt": "2026-12-22T09:34:28.261Z",
+      "doneAt": "2026-12-22T09:44:09.562Z"
+    },
+    "tts-control-6650.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:44:09.562Z"
+    },
+    "tts-control-6650.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:44:09.562Z"
+    },
+    "tts-control-6650.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:44:09.562Z"
+    },
+    "tts-control-6650.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:44:09.562Z"
     }
   }
 }
