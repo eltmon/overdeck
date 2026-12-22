@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  backgroundTaskWireStatus,
   createBackgroundTaskScanner,
   startBackgroundTaskPolling,
   _resetSharedBackgroundPollersForTests,
@@ -318,7 +319,17 @@ describe('startBackgroundTaskPolling', () => {
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith({
       kind: 'backgroundTasks',
-      tasks: [{ toolUseId: 'toolu_a', taskId: 'task_a', status: 'running', tail: 'line-1', outputBytes: 6, truncated: false }],
+      tasks: [
+        {
+          toolUseId: 'toolu_a',
+          taskId: 'task_a',
+          status: 'running',
+          launchedAt: '2026-12-10T00:00:00.000Z',
+          tail: 'line-1',
+          outputBytes: 6,
+          truncated: false,
+        },
+      ],
     });
 
     poller.stop();
@@ -347,7 +358,15 @@ describe('startBackgroundTaskPolling', () => {
     expect(emit).toHaveBeenLastCalledWith({
       kind: 'backgroundTasks',
       tasks: [
-        { toolUseId: 'toolu_b', taskId: 'task_b', status: 'running', tail: 'line-1\nline-2', outputBytes: 13, truncated: false },
+        {
+          toolUseId: 'toolu_b',
+          taskId: 'task_b',
+          status: 'running',
+          launchedAt: '2026-12-10T00:00:00.000Z',
+          tail: 'line-1\nline-2',
+          outputBytes: 13,
+          truncated: false,
+        },
       ],
     });
 
@@ -388,7 +407,16 @@ describe('startBackgroundTaskPolling', () => {
     expect(emit).toHaveBeenLastCalledWith({
       kind: 'backgroundTasks',
       tasks: [
-        { toolUseId: 'toolu_c', taskId: 'task_c', status: 'failed', exitCode: 1, tail: 'line-1', outputBytes: 6, truncated: false },
+        {
+          toolUseId: 'toolu_c',
+          taskId: 'task_c',
+          status: 'failed',
+          launchedAt: '2026-12-10T00:00:00.000Z',
+          exitCode: 1,
+          tail: 'line-1',
+          outputBytes: 6,
+          truncated: false,
+        },
       ],
     });
 
@@ -463,7 +491,17 @@ describe('startBackgroundTaskPolling', () => {
     expect(emit).toHaveBeenLastCalledWith({
       kind: 'backgroundTasks',
       tasks: [
-        { toolUseId: 'toolu_missing', taskId: 'task_missing', status: 'completed', exitCode: 0, tail: '', outputBytes: 0, truncated: false, unavailable: 'missing' },
+        {
+          toolUseId: 'toolu_missing',
+          taskId: 'task_missing',
+          status: 'completed',
+          launchedAt: '2026-12-10T00:00:00.000Z',
+          exitCode: 0,
+          tail: '',
+          outputBytes: 0,
+          truncated: false,
+          unavailable: 'missing',
+        },
       ],
     });
 
@@ -515,7 +553,17 @@ describe('startBackgroundTaskPolling', () => {
     expect(emit).toHaveBeenCalledTimes(2);
     expect(emit).toHaveBeenLastCalledWith({
       kind: 'backgroundTasks',
-      tasks: [{ toolUseId: 'toolu_x', taskId: 'task_x', status: 'running', tail: 'x', outputBytes: 1, truncated: false }],
+      tasks: [
+        {
+          toolUseId: 'toolu_x',
+          taskId: 'task_x',
+          status: 'running',
+          launchedAt: '2026-12-10T00:00:00.000Z',
+          tail: 'x',
+          outputBytes: 1,
+          truncated: false,
+        },
+      ],
     });
 
     poller.stop();
@@ -625,5 +673,33 @@ describe('startBackgroundTaskPolling', () => {
       pa.stop();
       pb.stop();
     });
+  });
+});
+
+describe('backgroundTaskWireStatus', () => {
+  const launchedAt = Date.parse('2026-12-10T00:00:00.000Z');
+
+  it('reads running for a running task quiet 29 minutes', () => {
+    const now = launchedAt + 29 * 60_000;
+    expect(backgroundTaskWireStatus({ status: 'running', launchedAt }, -1, now)).toBe('running');
+  });
+
+  it('reads unknown for a running task quiet 31 minutes', () => {
+    const now = launchedAt + 31 * 60_000;
+    expect(backgroundTaskWireStatus({ status: 'running', launchedAt }, -1, now)).toBe('unknown');
+  });
+
+  it('reads running when the output mtime is recent though the launch is old', () => {
+    const mtimeMs = launchedAt + 40 * 60_000;
+    const now = mtimeMs + 5 * 60_000;
+    expect(backgroundTaskWireStatus({ status: 'running', launchedAt }, mtimeMs, now)).toBe('running');
+  });
+
+  it('reads unknown for unknown-status regardless of timing', () => {
+    expect(backgroundTaskWireStatus({ status: 'unknown-status', launchedAt }, -1, launchedAt)).toBe('unknown');
+  });
+
+  it.each(['completed', 'failed', 'killed'] as const)('passes %s through unchanged', (status) => {
+    expect(backgroundTaskWireStatus({ status, launchedAt }, -1, launchedAt + 999 * 60_000)).toBe(status);
   });
 });
