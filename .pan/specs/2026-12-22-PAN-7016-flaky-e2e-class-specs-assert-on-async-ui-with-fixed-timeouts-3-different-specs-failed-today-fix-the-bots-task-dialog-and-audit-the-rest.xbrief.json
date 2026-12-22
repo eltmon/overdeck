@@ -1,0 +1,1155 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-22T00:02:51Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7016: Flaky e2e class: specs assert on async UI with fixed timeouts (3 different specs failed today); fix the Bots task dialog and audit the rest",
+    "updated": "2026-12-22T00:15:58.388Z"
+  },
+  "plan": {
+    "id": "pan-7016",
+    "title": "Flaky e2e class: specs assert on async UI with fixed timeouts (3 different specs failed today); fix the Bots task dialog and audit the rest",
+    "status": "proposed",
+    "uid": "88edb876-f860-4fda-af91-6f0cafde7d25",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-22T00:02:51Z",
+    "updated": "2026-12-22T00:15:58.388Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7016",
+        "label": "PAN-7016",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "e2e",
+      "playwright",
+      "flaky-tests",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "Three CI Playwright specs failed on 2026-12-21 in unrelated changes, each passing on re-run, because each asserted on async UI (data load, restore after reload, a dialog closing after a request) bounded only by a fixed timeout. pan-6365-bot-tasks.spec.ts:79 waited 10 s for the Send-a-task dialog to close, which happens only after POST /api/bot-tasks answers 201 (the server's send() awaits a full sweep first); a slow answer, a refusal and a missing submit all look the same in that spec. An audit of the 56 CI specs found 6 more high and 12 medium findings of the same class that a ready signal fixes without a new budget.",
+      "Proposal": "Add a tests/fixtures/next-response.ts fixture that waits for the answer to a matching request with Request.response() (no timeout of its own, unlike waitForRequest/waitForResponse which inherit the 10 s actionTimeout), skips failed requests, and takes an accept predicate so a poll answer carrying old data does not count. Rewrite the Bots spec to assert the send's 201 (body as message) and to wait for list reads whose body holds the task as queued and then done. Fix each other high/medium audit finding in its own item by waiting on a ready signal (nextResponse, a component marker, a loaded element, a route handler or fake-server deferred, expect.poll), never a longer budget. Document the rule in docs/TESTING.md and the codebase map, file one follow-up issue for deferred findings, and post the 56-spec audit table on PAN-7016.",
+      "NonGoals": "- Auditing or changing the 76 specs that opt out of CI (`// playwright-ci: exclude`)\n- Fixing the deferred findings listed in the PRD (pan-2355 settle, pan-5208 first-test timer wait, pan-6558 rotation wait, pan-5759 waits and every low-severity finding); they go to the follow-up issue\n- Seeding pan-snapshot-cache-v1 in specs that close /ws/rpc (PAN-7000's follow-up mechanism)\n- The isolated server that stops listening under load (PAN-7008)\n- Any change to playwright.config.ts (timeout, actionTimeout, retries, workers)\n- Any product code change, including the Bots page and POST /api/bot-tasks\n- Adding or raising any `timeout:` value, `retries`, `.skip`, `.only`, `skipIf`, or a settle waitForTimeout in a spec\n- Running two repeat runs in parallel\n- Making CI upload the Playwright report on failure"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Audit scope is the 56 CI-selected specs, not all 132 files under tests/",
+        "rationale": "The 76 opted-out specs never run on CI, so they cannot cause CI flakes, and most need local setup a 20x repeat run cannot reproduce; the narrowing is listed in the PRD and NonGoals."
+      },
+      {
+        "summary": "Fix the 6 high and 12 medium findings (12 specs) that a ready signal fixes without a new budget; defer pan-2355 (high, can only pass early), pan-6558 and pan-5208:211 (medium, timer- or log-bound) and every low finding to one follow-up issue",
+        "rationale": "The deferred items need a fake clock, a polled log, a load budget or a product signal the issue's no-raised-timeout rule does not settle; about 35 findings each needing a 20x run would also exceed the 25-file plan limit."
+      },
+      {
+        "summary": "Network waits use a nextResponse fixture built on Request.response(), not waitForResponse with timeout 0",
+        "rationale": "Playwright's runner gives waitForRequest/waitForResponse the 10 s actionTimeout (verified in playwright@1.63.0), and Request.response() uses kNoTimeout, so the wait lasts as long as the server needs without writing a new timeout value into any spec."
+      },
+      {
+        "summary": "No product change for the Bots page",
+        "rationale": "BotTaskList mounts only after the send, so a list-read wait registered before the Send click cannot match an earlier read; the spec alone tells a slow send, a refusal and a missing submit apart."
+      },
+      {
+        "summary": "The 56-spec audit table goes in a comment on PAN-7016 (and into the PR description after pan done), not in a committed file",
+        "rationale": "pan done opens the PR only after every checklist item is done, so a PR-description criterion cannot gate an item; an issue comment is checkable with gh before pan done and keeps the repo free of a one-off report file."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-22-PAN-7016-flaky-e2e-class-specs-assert-on-async-ui-with-fixed-timeouts-3-different-specs-failed-today-fix-the-bots-task-dialog-and-audit-the-rest.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "next-response-helper",
+        "title": "Add the nextResponse fixture and its spec",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/next-response.ts",
+            "src/dashboard/frontend/tests/next-response.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/next-response.spec.ts --reporter=list",
+            "grep -cE \"waitFor(Request|Response)\\(|timeout:\" src/dashboard/frontend/tests/fixtures/next-response.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "next-response.spec.ts passes 4 tests",
+            "the grep prints 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "bots-spec",
+            "recovery-5803",
+            "recovery-6884",
+            "successors-6611",
+            "docs"
+          ],
+          "acJustification": "Four behaviors of the fixture (after-call matching, unbounded wait, failure skip, accept skip) plus the no-timeout grep; each is one test or one command."
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/tests/fixtures/next-response.ts exporting nextResponse(page, match, accept?) exactly as PRD WI-1 shows: it listens to page.on('request'); for each request sent after the call that match accepts it awaits request.response() (no timeout of its own); it skips a null response (failed or aborted request) and a response that accept rejects; it resolves with the first response that passes and then removes its listener. Never call page.waitForRequest or page.waitForResponse in it and pass no timeout option. Create src/dashboard/frontend/tests/next-response.spec.ts with the four tests PRD WI-1 step 2 names, against a page.route'd fake origin http://next-response.test/, with page.unrouteAll({ behavior: 'ignoreErrors' }) in afterEach."
+        },
+        "items": [
+          {
+            "id": "next-response-helper.ac1",
+            "title": "Given a request to /a sent before the call and /a then /b sent after it, when nextResponse(page, path === '/b') resolves, then it returns the /b response with status 201",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-response-helper.ac2",
+            "title": "Given a routed /slow request the test holds open, when nextResponse is raced against a page round trip before release, then the race returns 'pending', and after release it resolves with the response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-response-helper.ac3",
+            "title": "Given a /flaky route that aborts its first request and answers 200 to the second, when nextResponse matches /flaky, then it skips the failed request and resolves with status 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-response-helper.ac4",
+            "title": "Given a /poll route answering { n: 1 } then { n: 2 }, when nextResponse is given an accept predicate requiring n === 2, then it resolves with the second response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-response-helper.ac5",
+            "title": "Given the fixture file, when `grep -cE \"waitFor(Request|Response)\\(|timeout:\"` runs on it, then it prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bots-spec",
+        "title": "Bots spec waits on the send answer and the list reads that carry the task",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6365-bot-tasks.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6365-bot-tasks.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6365-bot-tasks.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit src/dashboard/frontend/tests/pan-6365-bot-tasks.spec.ts per PRD WI-3: import nextResponse and add the listReadWith(page, status) helper (GET /api/bot-tasks whose body holds TASK_TEXT with that status). Before the Send click create sendAnswer (POST /api/bot-tasks) and queuedRead; after the click assert the send answered 201 with its body text as the message, expect the dialog toHaveCount(0) with the default timeout, await queuedRead and expect the queued row with the default timeout. Create doneRead right before the /mcp report fetch, then replace the Done wait with await doneRead and a default-timeout toBeVisible. Remove all three { timeout: 10_000 }. Add the header sentence. Run the uncommitted 12 s POST-delay probe on the old spec (scratch tests/pan-7016-probe-old.spec.ts from origin/main) and the new spec, record both outcomes, then delete the scratch file and the probe. Depends on next-response-helper. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "bots-spec.ac1",
+            "title": "Given a refused send, when the spec reads the POST /api/bot-tasks answer, then it fails with the answer body as the message, because the 201 status check runs before the dialog check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-spec.ac2",
+            "title": "Given the edited spec, when the Queued and Done rows are asserted, then each follows an awaited list read whose body holds TASK_TEXT with that status, and neither assertion passes a timeout option",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-spec.ac3",
+            "title": "Given the uncommitted 12 s POST-delay probe, when the old spec text and the new spec each run once, then the commit body records `probe-old:` and `probe-new: passed`, and `git status` shows no tests/pan-7016-probe-old.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-spec.ac4",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-6365-bot-tasks.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-spec.ac5",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6365-bot-tasks.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "acceptance-6515",
+        "title": "pan-6515 waits for the acceptance toggle before reading the panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6515-acceptance.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6515-acceptance.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts per PRD WI-4: after each panel wait (`await expect(panel).toBeVisible({ timeout: 30_000 })`) that is followed by reads of loaded acceptance data (the deep-link test after line 157, the keyboard test after line 170 before searchBefore and the Tab loop, and any other test reading criteria, statuses or the summary), add `await expect(panel.getByTestId('acceptance-toggle')).toBeVisible();`. Leave the loading-state test unchanged. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "acceptance-6515.ac1",
+            "title": "Given the keyboard test, when the spec reaches the Tab loop, then an `acceptance-toggle` visibility wait runs before `searchBefore` is read and before the first Tab press",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-6515.ac2",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-6515-acceptance.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-6515.ac3",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mobile-pipeline-4661",
+        "title": "pan-4661 closes its baseline after /m has loaded",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-4661-mobile-pipeline.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-4661-mobile-pipeline.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-4661-mobile-pipeline.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit src/dashboard/frontend/tests/pan-4661-mobile-pipeline.spec.ts per PRD WI-5: replace `await page.waitForTimeout(1_000);` at line 157 with a wait for Needs-you's loaded content (`section[aria-label=\"Needs you\"]` showing 'Nothing needs you.' or an li[data-subject-id] row, via locator.or) and then `await page.waitForLoadState('networkidle')`. Implementation checkpoint: if networkidle times out in the repeat run drop only that line; if the Needs-you section never appears on /m keep only networkidle; record the outcome in the commit body as baseline-wait: <choice> with the reason. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "mobile-pipeline-4661.ac1",
+            "title": "Given the baseline context, when the spec closes the baseline /api/ set, then it first waits for Needs-you's loaded content or an idle network, and the file contains no `waitForTimeout(1_000)`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-pipeline-4661.ac2",
+            "title": "Given the implementation checkpoint, when the item commit lands, then its body records `baseline-wait:` followed by needs-you+networkidle, needs-you or networkidle, and the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-pipeline-4661.ac3",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-4661-mobile-pipeline.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-pipeline-4661.ac4",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-4661-mobile-pipeline.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sting-5208",
+        "title": "pan-5208 reduced-motion test counts sting animate calls",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5208-mobile-screens.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5208-mobile-screens.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-5208-mobile-screens.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit the 'reduced motion shows no sting animation' test in src/dashboard/frontend/tests/pan-5208-mobile-screens.spec.ts per PRD WI-6: add the addInitScript that counts Element.prototype.animate calls inside [data-component=\"logo-sting\"] into window.__stingAnimateCalls; remove the one-shot probe and its overlayPresent/stingAnimations expects; keep the visible wait and the existing toHaveCount(0, { timeout: 2_000 }) line unchanged; then assert the counter is 0. Leave the first test's line 212 unchanged. Run once uncommitted with reducedMotion 'no-preference' to prove the counter sees real animations, and record the count. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "sting-5208.ac1",
+            "title": "Given the reduced-motion test, when the sting has unmounted, then the spec asserts window.__stingAnimateCalls is 0, and the test no longer reads overlayPresent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sting-5208.ac2",
+            "title": "Given an uncommitted run with reducedMotion 'no-preference', when the test runs, then it fails because the counter is above 0, and the commit body records `counter-check: <n> calls under no-preference`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sting-5208.ac3",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-5208-mobile-screens.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sting-5208.ac4",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-5208-mobile-screens.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reconnect-5767",
+        "title": "pan-5767 waits on its fake server's accepts and request log",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5767-silent-reconnect.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5767-silent-reconnect.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-5767-silent-reconnect.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit src/dashboard/frontend/tests/pan-5767-silent-reconnect.spec.ts per PRD WI-7: add the waiters list with until(), wake(), connected(n) and untilSent(conn, tag, count) to FakeRpcServer, and call wake() at the end of accept() and right after the requests.push in the message handler; replace both `expect.poll(() => server.conn, { timeout: 20_000 })` waits with `await server.connected(2)`; in 'resubscribes exactly once after a server-side close' await untilSent for subscribeConversationMessages (liveOnOne) and subscribeDomainEvents (1) before the existing 6_000 negative window, then re-assert the exact counts. Leave lines 273-274, 293 and 332 unchanged. Run the repeat run in the background; it takes over an hour. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "reconnect-5767.ac1",
+            "title": "Given the spec, when `grep -n \"server.conn, { timeout: 20_000 }\"` runs on it, then it prints nothing, and dropConnectionOne awaits server.connected(2)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconnect-5767.ac2",
+            "title": "Given 'resubscribes exactly once after a server-side close', when it runs, then untilSent resolves for both subscriptions on connection 2 before the 6 s negative window, and the exact counts are re-asserted after it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconnect-5767.ac3",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-5767-silent-reconnect.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconnect-5767.ac4",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-5767-silent-reconnect.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recovery-5803",
+        "title": "pan-5803 waits for a dialog read that carries the finished run",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5803-restart-recovery-dialog.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-5803-restart-recovery-dialog.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts per PRD WI-8: import nextResponse; create doneRead = nextResponse(page, GET /api/backend-restart-recovery, accept: body run.state === 'done') right before the Resume click at line 305; keep the server-side expect.poll at lines 307-311; replace line 312's `toBeVisible({ timeout: 15_000 })` on 'Resumed' with `await doneRead;` and a default-timeout toBeVisible. Depends on next-response-helper. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "recovery-5803.ac1",
+            "title": "Given the unclean-restart test, when the run finishes on the server, then the spec awaits a page read of /api/backend-restart-recovery whose body has run.state 'done' before it expects 'Resumed', and that expect passes no timeout option",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-5803.ac2",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-5803-restart-recovery-dialog.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-5803.ac3",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recovery-6884",
+        "title": "pan-6884 waits for a dialog read that carries the finished run",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6884-shutdown-idle-offer.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6884-shutdown-idle-offer.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6884-shutdown-idle-offer.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit src/dashboard/frontend/tests/pan-6884-shutdown-idle-offer.spec.ts per PRD WI-9: import nextResponse; create doneRead = nextResponse(page, GET /api/backend-restart-recovery, accept: body run.state === 'done') right before the Resume click at line 142 (the existing `posted` waitForRequest at line 141 stays); replace line 149's `toBeVisible({ timeout: 15_000 })` on 'Resumed' with `await doneRead;` and a default-timeout toBeVisible. Depends on next-response-helper. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "recovery-6884.ac1",
+            "title": "Given the idle-offer test, when the run finishes on the server, then the spec awaits a page read of /api/backend-restart-recovery whose body has run.state 'done' before it expects 'Resumed', and that expect passes no timeout option",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-6884.ac2",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-6884-shutdown-idle-offer.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-6884.ac3",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6884-shutdown-idle-offer.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "team-social-6521",
+        "title": "pan-6521 waits for the route's first 503 before the unreachable status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6521-team-social.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6521-team-social.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6521-team-social.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit src/dashboard/frontend/tests/pan-6521-team-social.spec.ts per PRD WI-10: give readHandler an optional onFirstFailure callback called once right before it fulfills the first 503; openMemberPage returns unreachable = Promise.all of the notes and inbox first-failure promises, openDrawerTeamTab returns the notes one; expectMemberState and expectDrawerState take an unreachable promise and await it in their 'unreachable' branches; drop `{ timeout: 25_000 }` from lines 200, 201 and 273; update every call site. Both queries set retry: false, so the first 503 is final. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "team-social-6521.ac1",
+            "title": "Given state 'unreachable', when the member page or the drawer Team tab is checked, then the spec awaits the route's first 503 before asserting 'The host is unreachable.', and `grep -c \"timeout: 25_000\"` on the spec prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-social-6521.ac2",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-6521-team-social.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-social-6521.ac3",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6521-team-social.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "successors-6611",
+        "title": "pan-6611 waits on the conversation list reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6611-successors.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6611-successors.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6611-successors.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit src/dashboard/frontend/tests/pan-6611-successors.spec.ts per PRD WI-11: import nextResponse and add isListRead for GET /api/conversations. For the three detach paths (lines 153-156, 167-171, 283-286) create nextResponse(page, isListRead) immediately after awaiting the PATCH response and before any other await, then assert it answers 200 before the focus and scroll checks. Before page.reload() at line 163 and before the goto at line 311, create nextResponse(page, isListRead), and assert 200 before the row assertions. Depends on next-response-helper. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "successors-6611.ac1",
+            "title": "Given a detach, when the PATCH answers, then the spec awaits a GET /api/conversations answer registered right after the PATCH answer and before `toBeFocused()`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successors-6611.ac2",
+            "title": "Given the reload at line 163 and the new page at line 311, when the row is asserted, then the spec has already awaited a GET /api/conversations answer registered before the navigation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successors-6611.ac3",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-6611-successors.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successors-6611.ac4",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6611-successors.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tts-6650",
+        "title": "pan-6650 polls the recorded mute PUT",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6650-tts-control.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6650-tts-control.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6650-tts-control.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit src/dashboard/frontend/tests/pan-6650-tts-control.spec.ts per PRD WI-12: replace the one-shot `expect(mock.puts).toEqual([{ muted: true }]);` at line 175 with `await expect.poll(() => mock.puts).toEqual([{ muted: true }]);`, because the mute is optimistic and the UI changes before the PUT reaches the route. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "tts-6650.ac1",
+            "title": "Given the mute test, when the mute button is clicked, then the spec polls mock.puts until it equals [{ muted: true }] instead of reading it once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-6650.ac2",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-6650-tts-control.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-6650.ac3",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6650-tts-control.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "composer-divider-6670",
+        "title": "pan-6670 reads the divider value and scroll with retry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6670-composer-divider.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6670-composer-divider.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6670-composer-divider.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit src/dashboard/frontend/tests/pan-6670-composer-divider.spec.ts per PRD WI-13: replace the one-shot aria-valuenow read at lines 111-112 with an expect.poll on |valuenow - afterDrag| <= 1; replace line 115's one-shot distanceFromBottom read with an expect.poll; in 'keyboard steps and double-click reset' wait for composer-resize-frame to have data-composer-height-restored '' before line 155 reads `auto`. Keep every tolerance value. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "composer-divider-6670.ac1",
+            "title": "Given the drag test, when the drag ends, then the spec polls aria-valuenow against afterDrag and polls distanceFromBottom, and contains no `Number(await divider.getAttribute('aria-valuenow'))` one-shot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-divider-6670.ac2",
+            "title": "Given the keyboard test, when it reads the auto height, then it has first waited for data-composer-height-restored on composer-resize-frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-divider-6670.ac3",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-6670-composer-divider.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-divider-6670.ac4",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6670-composer-divider.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "harness-card-6906",
+        "title": "pan-6906 waits for the failures list before scrolling",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6906-harness-update-card.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6906-harness-update-card.spec.ts --repeat-each=20 --reporter=list",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6906-harness-update-card.spec.ts passes 20/20 in the repeat run (after the one-time npm run build, one repeat run at a time)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit src/dashboard/frontend/tests/pan-6906-harness-update-card.spec.ts per PRD WI-14: swap lines 116 and 117 so `await expect(list).toBeVisible({ timeout: 60_000 });` runs first, and call `await list.scrollIntoViewIfNeeded();` with no timeout after it, so the existing 60 s visibility wait covers the cold Settings load. Run its repeat run only when no other repeat run is in progress."
+        },
+        "items": [
+          {
+            "id": "harness-card-6906.ac1",
+            "title": "Given the Settings failed-updates test, when it opens /settings, then the 60 s visibility wait runs before scrollIntoViewIfNeeded, and the scroll call passes no timeout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harness-card-6906.ac2",
+            "title": "Given the one-time `npm run build` and no other repeat run in progress, when `npx playwright test tests/pan-6906-harness-update-card.spec.ts --repeat-each=20` runs from src/dashboard/frontend, then every test passes 20/20 and the item commit body records `repeat: 20/20`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harness-card-6906.ac3",
+            "title": "Given the item's diff, when `git diff -U0 origin/main -- src/dashboard/frontend/tests/pan-6906-harness-update-card.spec.ts` is read, then it shows no added `timeout:` value that the file's removed lines did not have, and no added `retries`, `.skip(`, `.only(` or `skipIf`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the ready-signal rule for e2e specs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c \"### Writing e2e specs (PAN-7016)\" docs/TESTING.md",
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "the grep prints 1",
+            "lint:docs exits 0",
+            "lint:last-verified exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Add the subsection `### Writing e2e specs (PAN-7016)` to docs/TESTING.md under `## Dashboard UI Testing`, after the data-testid Convention subsection (including its Playwright patterns block) and before `### Browser specs (tests/e2e/browser/)`, with the eight points PRD WI-15 lists: ready-signal rule, signal kinds, the vacuous placeholder wait, the actionTimeout trap, when to call nextResponse and its accept predicate, status-with-body assertion, negative window only, no new timeout values. Add the one conventions.md bullet PRD WI-15 step 2 gives, keeping the single last-verified line at the end unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/TESTING.md, when the new subsection is read, then it contains the strings `nextResponse`, `actionTimeout`, `accept` and `negative window`, and names tests/fixtures/next-response.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/TESTING.md, when the new subsection is read, then it warns that a toHaveCount(0) on a loading skeleton passes before the skeleton mounts, and tells the reader to wait for a loaded element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given .overdeck/context/codebase/conventions.md, when grepped for `tests/fixtures/next-response.ts`, then it contains one bullet saying page.waitForRequest/Response inherit the 10 s actionTimeout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given both files, when `npm run lint:docs` and `npm run lint:last-verified` run, then both exit 0 and conventions.md still has exactly one `<!-- last-verified:` line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "audit-report",
+        "title": "File the follow-up issue and post the audit table on PAN-7016",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-22T00:02:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7016",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/drafts/PAN-7016.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "gh issue view 7016 --repo eltmon/overdeck --comments --json comments --jq '.comments[].body' | grep -c 'Audit (PAN-7016)'"
+          ],
+          "expected_outputs": [
+            "the grep prints 1 or more",
+            "the follow-up issue URL is in the item commit body"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "After every spec item is done, file one GitHub issue with `gh issue create --repo eltmon/overdeck` titled 'Flaky e2e follow-up: async waits the PAN-7016 audit deferred (fixed-delay settles, timer-driven UI, low-severity loads)', whose body starts with the PRD pointer and lists every entry from the PRD's 'Deferred to the follow-up issue' section with line numbers re-checked against main, plus any WI-5 checkpoint fallback and the snapshot-cache mechanism note. Then post the `## Audit (PAN-7016)` comment on PAN-7016 (`gh issue comment 7016 --repo eltmon/overdeck --body-file <scratchpad file>`): a 56-row table (spec, verdict fixed/deferred/clean, what changed, repeat-run result) and the follow-up issue link. Make an empty commit with the Item trailers recording both URLs. The PRD at .pan/drafts/PAN-7016.md is this item's read-only source; the item edits no repo file."
+        },
+        "items": [
+          {
+            "id": "audit-report.ac1",
+            "title": "Given the filed follow-up issue, when its body is read, then it contains every spec named in the PRD's deferred list, each with a line number re-checked against main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-report.ac2",
+            "title": "Given PAN-7016's comments, when they are read, then one contains `## Audit (PAN-7016)` and a table of 56 CI specs, each with a verdict of fixed, deferred or clean, and a repeat-run result for every fixed spec",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-report.ac3",
+            "title": "Given the item's empty commit, when `git log -1` is read, then its body records the follow-up issue URL and the audit comment URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "next-response-helper",
+        "to": "bots-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "next-response-helper",
+        "to": "recovery-5803",
+        "type": "blocks"
+      },
+      {
+        "from": "next-response-helper",
+        "to": "recovery-6884",
+        "type": "blocks"
+      },
+      {
+        "from": "next-response-helper",
+        "to": "successors-6611",
+        "type": "blocks"
+      },
+      {
+        "from": "next-response-helper",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "bots-spec",
+        "to": "audit-report",
+        "type": "blocks"
+      },
+      {
+        "from": "acceptance-6515",
+        "to": "audit-report",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-pipeline-4661",
+        "to": "audit-report",
+        "type": "blocks"
+      },
+      {
+        "from": "sting-5208",
+        "to": "audit-report",
+        "type": "blocks"
+      },
+      {
+        "from": "reconnect-5767",
+        "to": "audit-report",
+        "type": "blocks"
+      },
+      {
+        "from": "recovery-5803",
+        "to": "audit-report",
+        "type": "blocks"
+      },
+      {
+        "from": "recovery-6884",
+        "to": "audit-report",
+        "type": "blocks"
+      },
+      {
+        "from": "team-social-6521",
+        "to": "audit-report",
+        "type": "blocks"
+      },
+      {
+        "from": "successors-6611",
+        "to": "audit-report",
+        "type": "blocks"
+      },
+      {
+        "from": "tts-6650",
+        "to": "audit-report",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-divider-6670",
+        "to": "audit-report",
+        "type": "blocks"
+      },
+      {
+        "from": "harness-card-6906",
+        "to": "audit-report",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
