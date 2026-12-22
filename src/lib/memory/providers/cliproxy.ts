@@ -1,4 +1,4 @@
-import { CLIPROXY_AUTH_TOKEN, CLIPROXY_BASE_URL } from '../../cliproxy.js';
+import { CLIPROXY_BASE_URL, ensureCliproxyClientKey } from '../../cliproxy.js';
 import { modelSupportsSamplingParams } from '../../model-capabilities.js';
 import {
   buildJsonExtractionPrompt,
@@ -34,6 +34,7 @@ export class CliproxyExtractionProvider implements ExtractionProvider {
   constructor(
     private readonly baseUrl = CLIPROXY_BASE_URL,
     private readonly fetchFn: FetchFn = fetch,
+    private readonly readKey: () => Promise<string> = ensureCliproxyClientKey,
   ) {}
 
   async extract<T>(
@@ -42,12 +43,19 @@ export class CliproxyExtractionProvider implements ExtractionProvider {
     options: ExtractionProviderOptions = {},
   ): Promise<ExtractionProviderResult<T>> {
     const model = options.model ?? this.defaultModel;
+    let key: string;
+    try {
+      key = await this.readKey();
+    } catch (cause) {
+      // A missing per-install key (PAN-6255) is handled like a 401.
+      throw new ExtractionProviderAuthError(this.name, 'CLIProxy client key is unavailable', { cause });
+    }
     const response = await this.fetchFn(`${this.baseUrl}/v1/messages`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         'anthropic-version': '2023-06-01',
-        'x-api-key': CLIPROXY_AUTH_TOKEN,
+        'x-api-key': key,
       },
       body: JSON.stringify({
         model,

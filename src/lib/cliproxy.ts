@@ -70,8 +70,6 @@ export class CliproxyError extends Data.TaggedError('CliproxyError')<{
 }> {}
 
 export { CLIPROXY_PORT, CLIPROXY_BASE_URL } from './cliproxy-endpoint.js';
-/** @deprecated Retired shared key, never accepted (PAN-6255); use `ensureCliproxyClientKey()`. */
-export const CLIPROXY_AUTH_TOKEN = 'overdeck-local-cliproxy-key';
 
 // v7.2.113 (PAN-1862 cache follow-up): derives the Codex prompt_cache_key
 // deterministically from the X-Claude-Code-Session-Id request header instead of
