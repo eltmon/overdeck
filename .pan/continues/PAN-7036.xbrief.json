@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7036",
   "created": "2026-12-22T05:15:51.974Z",
-  "updated": "2026-12-22T05:47:50.948Z",
+  "updated": "2026-12-22T05:47:57.816Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "composer-unchanged.ac2": {
       "status": "completed",
       "doneAt": "2026-12-22T05:47:50.948Z"
+    },
+    "reload-green": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7036",
+      "claimedAt": "2026-12-22T05:47:57.815Z"
     }
   }
 }
