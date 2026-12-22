@@ -220,7 +220,7 @@ function noticeCopy(state: Exclude<CompanionPhase, { phase: 'attached' | 'openin
         message: state.message,
         // Restarting, upgrading, or a harness without a companion cannot be
         // fixed by retrying the attach. Everything else can be retried.
-        canOpen: state.reason !== 'restart-required' && state.reason !== 'unsupported' && state.reason !== 'cli-unsupported',
+        canOpen: !['restart-required', 'unsupported', 'cli-unsupported', 'cli-cannot-attach'].includes(state.reason),
       };
   }
 }

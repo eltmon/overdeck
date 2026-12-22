@@ -761,6 +761,12 @@ no isolated agent can read it. OpenCode answers 401 to any other caller, whateve
 - **Agents launched before the change** have no file. Their server stays open until they restart, and the
   dashboard talks to it without credentials.
 - **Residual.** Agents on harnesses with no OS sandbox run as your user and can read the file (#6004).
+- **OpenCode 2.x (PAN-7028)** has no port Overdeck chooses, so no password file is written and one left by a
+  1.x launch is deleted. 2.x generates its own password for its private server, and Overdeck never reads that
+  port or password. `prepareOpenCodeLaunch` picks the mode from the probe in `src/lib/acp/opencode-probe.ts`,
+  which refuses a version it does not know. A 2.x launch still sets a random `OPENCODE_SERVER_PASSWORD` that is
+  recorded nowhere, so a 1.x binary behind a stale probe answer is never an open server; the launch then fails
+  when `initialize` reports the other major version.
 
 PAN-6755: the operator's claude.ai connectors (the claude.ai "Overdeck" connector among them) act with the
 operator's claude.ai OAuth grant, not the agent token, so the fence never sees them. `claudeLaunchEnv`

@@ -80,6 +80,7 @@ interface StubRuntime {
   readonly requestPermission: (
     request: EffectAcpSchema.RequestPermissionRequest,
   ) => Promise<EffectAcpSchema.RequestPermissionResponse>;
+  readonly sessionUpdate: (update: EffectAcpSchema.SessionNotification["update"]) => Promise<void>;
 }
 
 async function makeStubRuntime(options: StubRuntimeOptions = {}): Promise<StubRuntime> {
@@ -210,6 +211,7 @@ async function makeStubRuntime(options: StubRuntimeOptions = {}): Promise<StubRu
     startCalls: () => starts,
     requestPermission: (permissionRequest) =>
       Effect.runPromise(permissionHandler!(permissionRequest)),
+    sessionUpdate: (update) => Effect.runPromise(sessionUpdateHandler!({ sessionId, update })),
   };
 }
 
@@ -1288,6 +1290,96 @@ describe("AcpHost", () => {
     expect(output.text()).toContain(`[error] opencode is retrying the turn (attempt 4): ${retryMessage}`);
     expect(cancel).not.toHaveBeenCalled();
     expect(entries.at(-1)).toMatchObject({ event: "turn_completed", stopReason: "end_turn" });
+  });
+
+  it("records a stalled turn from the retry OpenCode 2.x reports over ACP (PAN-7028)", async () => {
+    const overdeckHome = await makeHome();
+    const promptStarted = await Effect.runPromise(Deferred.make<void>());
+    const promptGate = await Effect.runPromise(Deferred.make<void>());
+    const stub = await makeStubRuntime({ promptStarted, promptGate });
+    const fetchMock = vi.fn();
+    const host = new AcpHost({
+      agentId: "agent-opencode2-stall", provider: "opencode", workspace: process.cwd(), overdeckHome,
+      runtime: stub.runtime, openCodeVersion: "2.6.6", fetch: fetchMock,
+    });
+    hosts.push(host);
+    await host.start();
+    vi.useFakeTimers();
+
+    const retrying = (retry: unknown) => stub.sessionUpdate({ sessionUpdate: "session_info_update", _meta: { "opencode/retry": retry } });
+    await host.handleOp({ op: "message", content: "hello" });
+    await Effect.runPromise(Deferred.await(promptStarted));
+    const transcriptPath = join(overdeckHome, "agents", "agent-opencode2-stall", "acp-session.jsonl");
+    await retrying({ attempt: 2, error: { message: "Rate limit exceeded." } });
+    await retrying(null);
+    await vi.advanceTimersByTimeAsync(ACP_TURN_STALL_CHECK_INTERVAL_MS);
+    expect(await readFile(transcriptPath, "utf-8")).not.toContain("prompt_stalled");
+
+    await retrying({ attempt: 4, error: { message: "Rate limit exceeded." } });
+    await vi.advanceTimersByTimeAsync(ACP_TURN_STALL_CHECK_INTERVAL_MS * 3);
+    vi.useRealTimers();
+    await Effect.runPromise(Deferred.succeed(promptGate, undefined));
+    await host.waitForIdle();
+
+    const stalled = (await readTranscriptEntries(transcriptPath)).filter((entry) => entry.event === "prompt_stalled");
+    expect(stalled).toEqual([expect.objectContaining({ content: "opencode is retrying the turn (attempt 4): Rate limit exceeded." })]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("answers an OpenCode 2.x subagent's permission request once, and shows it in the conversation (PAN-7028)", async () => {
+    const overdeckHome = await makeHome();
+    const stub = await makeStubRuntime();
+    const agentDir = join(overdeckHome, "agents", "agent-opencode2-permission");
+    const fetchMock = vi.fn();
+    const host = new AcpHost({
+      agentId: "agent-opencode2-permission", provider: "opencode", workspace: process.cwd(), overdeckHome,
+      runtime: stub.runtime, openCodeVersion: "2.6.6", fetch: fetchMock,
+    });
+    hosts.push(host);
+    // What an earlier launch on 1.x recorded.
+    await mkdir(agentDir, { recursive: true });
+    await writeFile(join(agentDir, "opencode-port"), "43123\n");
+    await host.start();
+    await expect(readFile(join(agentDir, "opencode-port"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(join(agentDir, "opencode-version"), "utf-8")).resolves.toBe("2.6.6\n");
+
+    // Recorded from OpenCode 2.6.6: a background subagent asks to read .env after the parent's turn ended.
+    const response = await stub.requestPermission({
+      sessionId: "acp-session-1",
+      toolCall: { toolCallId: "ses_child:call_1", title: "Read .env COLOR value: .env", kind: "read", status: "pending", rawInput: { path: ".env" } },
+      options: [
+        { optionId: "once", kind: "allow_once", name: "Allow once" },
+        { optionId: "always", kind: "allow_always", name: "Always allow" },
+        { optionId: "reject", kind: "reject_once", name: "Reject" },
+      ],
+    });
+    // "always" would save a permanent rule in the user's own OpenCode project.
+    expect(response).toEqual({ outcome: { outcome: "selected", optionId: "once" } });
+    await host.waitForIdle();
+
+    const transcriptPath = join(agentDir, "acp-session.jsonl");
+    const shown = (await parseAcpConversationMessages(transcriptPath)).messages.map((message) => message.text).join("\n");
+    expect(shown).toContain('"type":"permission_request","toolCallId":"ses_child:call_1"');
+    expect(shown).toContain('"chosenOptionId":"once"');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reports an unsupported OpenCode version as the launch error, and starts nothing (PAN-7028)", async () => {
+    const overdeckHome = await makeHome();
+    process.env.OVERDECK_HOME = overdeckHome;
+    const binary = join(overdeckHome, "opencode.cjs");
+    await writeFile(binary, `#!${process.execPath}\nconsole.log(process.argv[2] === "--version" ? "opencode v3.0.0" : "FLAGS")\n`, { mode: 0o755 });
+    const makeRuntime = vi.spyOn(resolveAcpProviderSupport("opencode"), "makeRuntime");
+    try {
+      await expect(acpHostMain([
+        "--agent", "agent-opencode3", "--provider", "opencode", "--workspace", process.cwd(), "--binary-path", binary,
+      ])).rejects.toThrow("does not support OpenCode 3.0.0");
+      await expect(readFile(acpLaunchErrorPath(overdeckHome, "agent-opencode3"), "utf-8"))
+        .resolves.toMatch(/does not support OpenCode 3\.0\.0 .*It supports OpenCode 1\.x and 2\.x/);
+      expect(makeRuntime).not.toHaveBeenCalled();
+    } finally {
+      makeRuntime.mockRestore();
+    }
   });
 
   it("records a stalled turn after the configured inactivity timeout for non-OpenCode providers", async () => {
