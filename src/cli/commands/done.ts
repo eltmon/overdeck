@@ -17,8 +17,7 @@
  */
 
 import { execFile } from 'child_process';
-import { existsSync, readFileSync } from 'fs';
-import { homedir } from 'os';
+import { existsSync } from 'fs';
 import { join } from 'path';
 import { promisify } from 'util';
 
@@ -38,6 +37,7 @@ import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../../lib/git/trusted-git-env.js';
 import { resolveProjectReposForIssue } from '../../lib/project-repos.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
+import { readOverdeckEnvText } from '../../lib/env-loader.js';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
 import { hasRegisteredMembers } from '../../lib/workspace-manager/issue-members.js';
 import { runPreflightChecks } from '../../lib/work/done-preflight.js';
@@ -93,9 +93,8 @@ async function updateLinearToInReview(apiKey: string, issueIdentifier: string, c
 }
 
 function getGitHubConfig(): { token: string; repos: { owner: string; repo: string; prefix: string }[] } | null {
-  const envFile = join(homedir(), '.overdeck.env');
-  if (!existsSync(envFile)) return null;
-  const content = readFileSync(envFile, 'utf-8');
+  const content = readOverdeckEnvText();
+  if (content === null) return null;
   const tokenMatch = content.match(/GITHUB_TOKEN=(.+)/);
   if (!tokenMatch) return null;
   const reposMatch = content.match(/GITHUB_REPOS=(.+)/);

@@ -36,8 +36,8 @@ if (existsSync(OVERDECK_ENV_FILE)) {
       }
     }
   } catch (error) {
-    // Non-fatal: warn but continue
-    console.warn('Warning: Failed to load ~/.overdeck.env:', (error as Error).message);
+    // Non-fatal: warn but continue. An isolated agent's sandbox denies the file on purpose (PAN-7023).
+    if (process.env.OVERDECK_ISOLATED !== '1') console.warn('Warning: Failed to load ~/.overdeck.env:', (error as Error).message);
   }
 }
 

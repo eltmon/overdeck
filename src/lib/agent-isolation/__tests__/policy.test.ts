@@ -33,6 +33,9 @@ function input(overrides: Partial<IsolationPolicyInput> = {}): IsolationPolicyIn
     homeSecretPaths: [],
     overdeckSecretPaths: [],
     homeAllowReadPaths: [],
+    homeTranscriptPaths: [],
+    claudeProjectsDir: '/home/op/.claude/projects',
+    ownClaudeProjectDirs: ['/home/op/.claude/projects/-r-ws'],
     projectConfigPaths: [],
     ...overrides,
   };
@@ -47,7 +50,7 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
     const policy = buildIsolationPolicy(input());
     expect(policy.denyRead).toContain(`${OD}/internal-token`);
     expect(policy.denyWrite).toContain(`${OD}/internal-token`);
-    expect(policy.allowRead).toEqual([`${OD}/agent-tokens/agent/agent-pan-1`]);
+    expect(policy.allowRead).toEqual([`${OD}/agent-tokens/agent/agent-pan-1`, '/home/op/.claude/projects/-r-ws']);
     expect(policy.denyRead).toContain(`${OD}/agent-tokens`);
     expect(policy.denyRead.some((path) => path.includes('agent-pan-2'))).toBe(false);
     for (const secret of ['access-tokens.json', 'machine-key.json', 'credentials', 'browser-profiles', 'vault', 'cliproxy']) {
@@ -384,6 +387,57 @@ describe('resolveIsolationPolicyInput', () => {
       const barePolicy = buildIsolationPolicy(bare);
       for (const entry of homeEntries) expect(barePolicy.denyRead, entry).not.toContain(join(emptyHome, entry));
       for (const entry of overdeckEntries) expect(barePolicy.denyRead, entry).not.toContain(join(emptyOverdeckHome, entry));
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  it('read-denies the env file and every harness transcript store, and re-allows only the own project directory (PAN-7023)', async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'pan-7023-home-')));
+    const home = join(dir, 'home');
+    const overdeckHome = join(dir, 'overdeck');
+    const workspace = join(dir, 'project', 'workspaces', 'feature-pan-1');
+    const link = join(dir, 'link');
+    await mkdir(workspace, { recursive: true });
+    await symlink(workspace, link);
+    const encode = (path: string) => path.replace(/[^a-zA-Z0-9-]/g, '-');
+    const projects = join(home, '.claude', 'projects');
+    const other = join(projects, encode(join(dir, 'project', 'workspaces', 'feature-pan-2')));
+    const stores = [
+      '.claude/history.jsonl', '.pi/agent/sessions', '.omp/agent/history.db-wal', '.kimi-code/sessions', '.grok/sessions',
+      '.local/share/opencode', '.gemini/antigravity-cli',
+    ];
+    const secrets = ['.overdeck.env', '.overdeck.env.bak', '.codex'];
+    const overdeckStores = ['conversations/embeddings.db', 'archived-transcripts', 'antigravity'];
+    // What an agent still needs beside them: its settings, skills and tools, and the CLI's own files.
+    const kept = ['.claude/settings.json', '.claude/skills', '.grok/bin', '.pi/agent/settings.json', '.overdeck-notes'];
+    const overdeckKept = ['conversations/conv-1', 'config.yaml'];
+    for (const [root, entries] of [[home, [...stores, ...secrets, ...kept]], [overdeckHome, [...overdeckStores, ...overdeckKept]]] as const) {
+      for (const entry of entries) {
+        await mkdir(join(root, entry, '..'), { recursive: true });
+        await writeFile(join(root, entry), 'x');
+      }
+    }
+    const previous = { HOME: process.env.HOME, OVERDECK_HOME: process.env.OVERDECK_HOME };
+    try {
+      process.env.HOME = home;
+      process.env.OVERDECK_HOME = overdeckHome;
+      const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, link, {}));
+      const readable = (path: string) => policy.allowRead.some((root) => under(path, root)) || !policy.denyRead.some((root) => under(path, root));
+      expect(readable(join(other, 'session.jsonl'))).toBe(false);
+      for (const entry of [...stores, ...secrets]) expect(readable(join(home, entry)), entry).toBe(false);
+      for (const entry of overdeckStores) expect(readable(join(overdeckHome, entry)), entry).toBe(false);
+      for (const entry of kept) expect(readable(join(home, entry)), entry).toBe(true);
+      for (const entry of overdeckKept) expect(readable(join(overdeckHome, entry)), entry).toBe(true);
+      // Claude Code may name the directory after the path it was given or after the real one.
+      for (const cwd of [link, workspace]) expect(readable(join(projects, encode(cwd), 'session', 'tool-results', 'a.txt')), cwd).toBe(true);
+      expect(policy.claudeProjects).toEqual({ root: projects, own: [link, workspace].map((cwd) => join(projects, encode(cwd))) });
+      // Readable is not writable, and the root exists before the deny is applied.
+      expect(writable(policy, join(projects, encode(workspace), 'session.jsonl'))).toBe(false);
+      expect(policy.mkdirBeforeLaunch).toContain(projects);
     } finally {
       for (const [key, value] of Object.entries(previous)) {
         if (value === undefined) delete process.env[key];

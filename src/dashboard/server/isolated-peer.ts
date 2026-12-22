@@ -212,6 +212,11 @@ export function markIsolatedPeer(socket: object & PeerSocket, fs: ProcFs = realP
   return verdict;
 }
 
+/** PAN-7023: record that `socket` is an isolated agent's, for a connection on the agent socket. */
+export function markSocketIsolated(socket: object): void {
+  settled.set(socket, true);
+}
+
 /** True when `socket` was resolved as owned by an isolated process tree. */
 export function isSocketMarkedIsolated(socket: unknown): boolean {
   return typeof socket === 'object' && socket !== null && settled.get(socket) === true;

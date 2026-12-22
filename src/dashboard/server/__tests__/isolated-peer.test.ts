@@ -151,9 +151,9 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
     });
   }
 
-  function get(path: string, agent: HttpAgent | false = false, targetPort = port): Promise<{ status: number; body: string }> {
+  function get(path: string, agent: HttpAgent | false = false, targetPort = port, headers: Record<string, string> = {}): Promise<{ status: number; body: string }> {
     return new Promise((resolve, reject) => {
-      const req = httpRequest({ host: '127.0.0.1', port: targetPort, path, method: 'GET', agent }, (res) => {
+      const req = httpRequest({ host: '127.0.0.1', port: targetPort, path, method: 'GET', agent, headers }, (res) => {
         let body = '';
         res.setEncoding('utf8');
         res.on('data', (chunk: string) => { body += chunk; });
@@ -181,6 +181,7 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
       dashboardSessionRouteLayer,
       HttpRouter.add('POST', '/api/agents/:id/lifecycle', Effect.succeed(jsonResponse({ reached: true }))),
       HttpRouter.add('GET', '/api/health', Effect.succeed(jsonResponse({ status: 'ok' }))),
+      HttpRouter.add('GET', '/events/stream', Effect.succeed(jsonResponse({ stream: true }))),
     );
     const serverLayer = (await import('@effect/platform-node/NodeHttpServer')).layer(() => createServer(), { host: '127.0.0.1', port: 0 });
     scope = await Effect.runPromise(Scope.make());
@@ -221,6 +222,24 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
       setIsolationEnabled(true);
     }
     expect(await post('/api/dashboard/session')).toBe(401);
+  });
+
+  it('fences the event stream for a registered isolated tree that presents the shared events token (PAN-7023)', async () => {
+    const before = process.env.OVERDECK_EVENTS_TOKEN;
+    const shared = ['shared', 'events', 'token'].join('-');
+    process.env.OVERDECK_EVENTS_TOKEN = shared;
+    const stream = () => get('/events/stream', false, port, { authorization: `Bearer ${shared}` });
+    try {
+      const refused = await stream();
+      expect(refused.status).toBe(403);
+      expect(JSON.parse(refused.body)).toMatchObject({ code: 'isolated-fenced' });
+      setIsolationEnabled(false);
+      expect((await stream()).status).toBe(200);
+    } finally {
+      setIsolationEnabled(true);
+      if (before === undefined) delete process.env.OVERDECK_EVENTS_TOKEN;
+      else process.env.OVERDECK_EVENTS_TOKEN = before;
+    }
   });
 
   it('refuses the mint on a keep-alive connection that first called the health probe', async () => {

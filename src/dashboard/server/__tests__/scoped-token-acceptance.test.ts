@@ -42,6 +42,8 @@ const { closeOverdeckDatabase } = await import('../../../lib/overdeck/infra.js')
 const { _resetDashboardSessionTokenForTests } = await import('../routes/dashboard-auth.js');
 const { _deviceConnectionCountForTests } = await import('../device-connections.js');
 const { initEventStore } = await import('../event-store.js');
+const { markSocketIsolated } = await import('../isolated-peer.js');
+const { _setAgentIsolationEnabledForTests } = await import('../../../lib/agent-isolation/config.js');
 const { remoteRequestGateLayer } = await import('../remote-request-gate.js');
 const { WS_TERMINAL_SCOPE } = await import('../route-scopes.js');
 const { accessTokensRouteLayer } = await import('../routes/access-tokens.js');
@@ -159,6 +161,36 @@ describe('scoped token acceptance (PAN-2351)', () => {
       await Effect.runPromise(Fiber.interrupt(fiber));
     }
     expect((await send('GET', STREAM_PATH, bearer(narrow.token))).status).toBe(403);
+  });
+});
+
+describe('the events route judges who the caller is before the shared token (PAN-7023)', () => {
+  /** The route alone, without the gate that fences the same callers first. */
+  async function routeStatus(headers: Record<string, string>, socket?: object): Promise<number> {
+    const request = HttpServerRequest.fromWeb(Object.assign(new Request(`http://dashboard.test${STREAM_PATH}`, { headers }), { socket }));
+    const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+      HttpRouter.toHttpEffect(eventsRouteLayer),
+      (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+    )));
+    return response.status;
+  }
+
+  beforeEach(() => _setAgentIsolationEnabledForTests(true));
+  afterEach(() => _setAgentIsolationEnabledForTests(null));
+
+  it('refuses an isolated agent token whether or not the shared token is set', async () => {
+    const agent = await createAccessToken({ name: 'agent:work:agent-pan-1', scopes: ['read:events'], kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' });
+    expect(await routeStatus(bearer(agent.token))).toBe(401);
+    process.env.OVERDECK_EVENTS_TOKEN = 'events-secret';
+    expect(await routeStatus(bearer(agent.token))).toBe(401);
+  });
+
+  it('refuses the shared token on a connection an isolated agent owns, and accepts it on any other', async () => {
+    process.env.OVERDECK_EVENTS_TOKEN = 'events-secret';
+    const isolated = {};
+    markSocketIsolated(isolated);
+    expect(await routeStatus(bearer('events-secret'), isolated)).toBe(401);
+    expect(await routeStatus(bearer('events-secret'), {})).toBe(200);
   });
 });
 

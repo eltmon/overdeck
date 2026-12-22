@@ -14,6 +14,7 @@ import { dirname } from 'node:path';
 
 import { agentApiSocketPath } from '../../lib/agent-isolation/paths.js';
 import { deliverHttpSocket } from './channel-listener.js';
+import { markSocketIsolated } from './isolated-peer.js';
 
 /** True when something already accepts connections on `path` (another live dashboard). */
 function socketIsLive(path: string): Promise<boolean> {
@@ -47,6 +48,8 @@ export async function installAgentApiSocket(path: string = agentApiSocketPath())
   await unlinkIfPresent(path);
 
   const server: Server = createServer((socket) => {
+    // Only isolated agents are given this socket, so the shared events token does not work on it (PAN-7023).
+    markSocketIsolated(socket);
     if (!deliverHttpSocket(socket)) socket.destroy();
   });
   await new Promise<void>((resolve, reject) => {
