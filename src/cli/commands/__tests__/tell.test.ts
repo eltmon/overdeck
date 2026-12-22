@@ -319,6 +319,25 @@ describe('tellCommand --steer (PAN-4292)', () => {
   });
 });
 
+describe('tellCommand from the Flywheel conversation (PAN-6286)', () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([['a work agent', 'agent-pan-7'], ['another conversation', 'conv-20261222-1']])('delivers to %s', async (_who, target) => {
+    vi.clearAllMocks();
+    vi.stubEnv('OVERDECK_AGENT_ID', 'conv-flywheel');
+    agentMocks.messageAgent.mockResolvedValue({ delivered: true, queuedToMail: false });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { tellCommand } = await import('../tell.js');
+    const { exitCli } = await import('../../exit.js');
+
+    await tellCommand(target, 'status?');
+
+    expect(agentMocks.messageAgent).toHaveBeenCalledWith(target, 'status?', 'pan-tell', { owesRework: false });
+    expect(exitCli).toHaveBeenCalledWith(0);
+    log.mockRestore();
+  });
+});
+
 describe('tellCommand closes an open operator decision (PAN-4383)', () => {
   beforeEach(() => {
     vi.clearAllMocks();

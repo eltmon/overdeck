@@ -128,7 +128,7 @@ describe('handleConversationMessage sender (PAN-6286)', () => {
 });
 
 describe('handleConversationMessage steer delivery (PAN-4292)', () => {
-  async function sendAs(harness: 'claude-code' | 'codex' | 'ohmypi', body: Record<string, unknown>, result: DeliveryResult = { ok: true, path: 'tmux', steered: true }) {
+  async function sendAs(harness: 'claude-code' | 'codex' | 'ohmypi', body: Record<string, unknown>, result: DeliveryResult = { ok: true, path: 'tmux', steered: true }, sender?: PromptSender) {
     const { createConversation } = await import('../conversations.js');
     const { handleConversationMessage } = await import('../conversation-message.js');
     createConversation({
@@ -147,6 +147,7 @@ describe('handleConversationMessage steer delivery (PAN-4292)', () => {
       ensureMainInputTarget: async () => ({ ok: true, inputTarget: 'main' }),
       conversationPendingPermission: async () => null,
       deliverAgentMessage: deliver,
+      ...(sender ? { sender } : {}),
     })) as unknown as { status: number; body: Record<string, unknown> };
     return { response, deliver };
   }
@@ -194,6 +195,15 @@ describe('handleConversationMessage steer delivery (PAN-4292)', () => {
     expect(response.status).toBe(422);
     expect(response.body).toMatchObject({ code: 'steer-unsupported', error: 'Claude Code has no follow-up delivery' });
     expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the operator', { id: 'conv-operator-1' }, 'operator'],
+    ['the Flywheel conversation', { id: 'conv-flywheel' }, 'orchestrator'],
+  ])('PAN-6286: a Pi message from %s is delivered and labelled with its source', async (_who, sender, source) => {
+    const { response } = await sendAs('ohmypi', { deliverAs: 'steer' }, undefined, sender);
+    expect(response.status).toBe(200);
+    expect(controlChannelMock).toHaveBeenCalledWith(expect.anything(), 'change course now', { source, deliverAs: 'steer' });
   });
 
   it('a Pi steer still goes over the control channel', async () => {

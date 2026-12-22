@@ -46,7 +46,7 @@ describe('messageCallerFromCredential', () => {
     ['the dashboard session', { kind: 'root-session' }, true],
     ['a paired device', { kind: 'device', deviceId: 'd', scopes: ['tell'] }, true],
     ['a paired phone', { kind: 'phone', tokenId: 't', clientId: 'c', phoneKey: 'k', scopes: ['tell'] }, true],
-    ['an admin token', { kind: 'token', tokenId: 't', scopes: ['admin'] }, true],
+    ['an admin token', { kind: 'token', tokenId: 't', scopes: ['admin'] }, false],
     ['the operator on a linked machine', { kind: 'machine', tokenId: 't', environmentId: 'e', scopes: ['tell'], actor: 'operator', access: 'operate' as never }, false],
   ])('%s is the operator, who may write to any pane', (_name, credential, closesDecision) => {
     const caller = callerOf(credential);

@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
     message: 'Started command. Watch activity activity-42 for progress.',
   })),
   closeDecision: vi.fn(() => false),
+  /** A connection the peer rule resolved as owned by an isolated agent. */
+  isolatedSocket: {},
   runComposerReload: vi.fn(async () => ({
     kind: 'activity' as const,
     status: 'accepted' as const,
@@ -52,6 +54,15 @@ vi.mock('../../../../lib/cloister/operator-decision.js', async (importOriginal) 
   ...(await importOriginal<typeof import('../../../../lib/cloister/operator-decision.js')>()),
   closeOpenDecisionOnOperatorMessage: mocks.closeDecision,
 }));
+
+vi.mock('../../isolated-peer.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../isolated-peer.js')>();
+  return {
+    ...actual,
+    markIsolatedPeer: async (socket: unknown) => socket === mocks.isolatedSocket,
+    isSocketMarkedIsolated: (socket: unknown) => socket === mocks.isolatedSocket,
+  };
+});
 
 const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'OVERDECK_TRUSTED_ORIGINS'] as const;
 const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
@@ -88,12 +99,13 @@ const ROUTES = [
   `/api/conversations/${CONVERSATION}/message`,
 ] as const;
 
-async function post(path: string, headers: Record<string, string>, message: string): Promise<{ status: number; json: unknown }> {
-  const request = HttpServerRequest.fromWeb(new Request(`http://dashboard.test${path}`, {
+async function post(path: string, headers: Record<string, string>, message: string, peer: { address: string; socket?: object } = { address: LAN_PEER }): Promise<{ status: number; json: unknown }> {
+  const web = new Request(`http://dashboard.test${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify({ message }),
-  })).modify({ remoteAddress: Option.some(LAN_PEER) });
+  });
+  const request = HttpServerRequest.fromWeb(peer.socket ? Object.assign(web, { socket: peer.socket }) : web).modify({ remoteAddress: Option.some(peer.address) });
   const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
     HttpRouter.toHttpEffect(app),
     (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
@@ -256,6 +268,16 @@ describe('who a message is from (PAN-6286)', () => {
       expect(mocks.messageAgent).toHaveBeenLastCalledWith(AGENT_ID, 'yes, rotate it', 'dashboard:agent-message', { sender: { id, issue: 'PAN-42', role } });
     }
     expect(mocks.closeDecision).not.toHaveBeenCalled();
+  });
+
+  it('takes a local caller with no credential for the operator, but not one an isolated agent owns', async () => {
+    const path = `/api/agents/${AGENT_ID}/message`;
+    expect(await post(path, { origin: ORIGIN }, 'hi', { address: '127.0.0.1' })).toEqual(DELIVERED);
+    expect(mocks.messageAgent.mock.calls[0]?.[3]).toEqual({ sender: { id: expect.stringMatching(/^conv-operator-/) } });
+
+    mocks.messageAgent.mockClear();
+    expect((await post(path, { origin: ORIGIN }, 'hi', { address: '127.0.0.1', socket: mocks.isolatedSocket })).status).toBe(401);
+    expect(mocks.messageAgent).not.toHaveBeenCalled();
   });
 
   it('ignores a sender header', async () => {
