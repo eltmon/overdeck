@@ -211,7 +211,7 @@ Overdeck copies `.pan/skills/<name>/` into `<workspace>/.claude/skills/<name>/` 
 
 A target directory that already exists is never overwritten, and bundled skills are copied first, so a project skill with the same name as a bundled skill is skipped and the bundled skill wins.
 
-Only Claude Code sessions whose working directory is the issue workspace see project skills: work agents, and a `pan handoff --issue` successor. Codex and Pi agents do not receive project skills, and a conversation started outside the issue workspace does not see them either.
+Only Claude Code sessions whose working directory is the issue workspace see project skills: work agents, and a `pan handoff --issue` successor. Codex and Pi agents do not receive project skills, and a conversation started outside the issue workspace does not see them either. With [agent isolation](/configuration/agent-isolation#what-an-isolated-agent-loads-from-the-project) on, pipeline agents do not see them: an isolated agent loads no skills from its workspace, because an agent can commit those files. Put a skill those agents need in `~/.overdeck/skills/`.
 
 ### Syncing Skills
 

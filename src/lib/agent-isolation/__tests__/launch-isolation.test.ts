@@ -68,7 +68,7 @@ describe('generateLauncherScript with isolation (PAN-5754 WI-6)', () => {
   it('adds --settings, the exports, the unset and the root registration before cd', () => {
     const script = generateLauncherScript({ ...WORK, isolation: ISOLATION });
     expect(script).toContain(`PAN_ISO_SETTINGS='${ISOLATION.settingsFile}'`);
-    expect(script.split('\n').find((line) => line.includes('--session-id'))).toContain('--settings "$PAN_ISO_SETTINGS"');
+    expect(script.split('\n').find((line) => line.includes('--session-id'))).toContain('--settings "$PAN_ISO_SETTINGS" --setting-sources user');
     expect(script).toContain(`export OVERDECK_AGENT_TOKEN_FILE='${ISOLATION.env.OVERDECK_AGENT_TOKEN_FILE}'`);
     expect(script).toContain('unset OVERDECK_INTERNAL_TOKEN');
     expect(script).toContain("mkdir -p -m 700 '/tmp/tmux-1000'");
@@ -78,13 +78,14 @@ describe('generateLauncherScript with isolation (PAN-5754 WI-6)', () => {
 
   it('adds --settings to a conversation-mode claude command too', () => {
     const script = generateLauncherScript({ ...WORK, spawnMode: 'conversation', isolation: ISOLATION });
-    expect(script).toContain('--settings "$PAN_ISO_SETTINGS"');
+    expect(script).toContain('--settings "$PAN_ISO_SETTINGS" --setting-sources user');
   });
 
   it('leaves a launch without isolation unchanged', () => {
     const plain = generateLauncherScript(WORK);
     expect(generateLauncherScript({ ...WORK, isolation: undefined })).toBe(plain);
     expect(plain).not.toContain("--settings '");
+    expect(plain).not.toContain('--setting-sources');
     expect(plain).not.toContain('OVERDECK_AGENT_TOKEN_FILE');
     expect(plain).not.toContain('isolation/roots');
   });
@@ -142,7 +143,7 @@ describe('skill settings merge (PAN-5754 WI-6)', () => {
 
   it('keeps the isolation settings alone when the skill JSON cannot merge', () => {
     const { stdout } = runLines('{not json');
-    expect(stdout).toContain(`ARG: --settings ${join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json')}`);
+    expect(stdout).toContain(`ARG: --settings ${join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json')} --setting-sources user`);
   });
 });
 

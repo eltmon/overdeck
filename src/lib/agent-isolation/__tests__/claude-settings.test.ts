@@ -23,6 +23,7 @@ function policy(overdeckHome = '/home/op/.overdeck', allowDocker = false, found:
     homeSecretPaths: found.home ?? [],
     overdeckSecretPaths: found.overdeck ?? [],
     homeAllowReadPaths: [],
+    projectConfigPaths: [],
   });
 }
 
@@ -68,6 +69,29 @@ describe('renderIsolationClaudeSettings (PAN-5754 WI-4)', () => {
     expect(settings.sandbox.network.allowAllUnixSockets).toBe(false);
     const docker = renderIsolationClaudeSettings(policy('/home/op/.overdeck', true), '/g', '/p') as unknown as Settings;
     expect(docker.sandbox.network.allowAllUnixSockets).toBe(true);
+  });
+
+  it('denies the file tools .claude and .mcp.json in every directory of every writable root (PAN-6284)', () => {
+    const p = policy();
+    const { deny } = (renderIsolationClaudeSettings(p, '/g', '/p') as unknown as Settings).permissions;
+    expect(p.allowWrite).toContain('/r/ws');
+    for (const root of p.allowWrite) {
+      expect(deny).toContain(`Edit(/${root}/**/.claude/**)`);
+      expect(deny).toContain(`Edit(/${root}/**/.mcp.json)`);
+    }
+    // The Linux sandbox ignores a pattern, so none may stand in for a literal path there.
+    for (const path of (renderIsolationClaudeSettings(p, '/g', '/p') as unknown as Settings).sandbox.filesystem.denyWrite!) expect(path).not.toContain('*');
+  });
+
+  it("adds Overdeck's own hooks and deny rules beside the write guard (PAN-6284)", () => {
+    const entry = (command: string) => ({ hooks: [{ type: 'command', command }] });
+    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p', {
+      hooks: { Stop: [entry('memory')], PreToolUse: [entry('extra')] },
+      deny: ['Bash(tmux send-keys:*)'],
+    }) as unknown as Settings & { hooks: { Stop: unknown[] } };
+    expect(settings.hooks.Stop).toEqual([entry('memory')]);
+    expect(settings.hooks.PreToolUse.map((hook) => hook.hooks[0]!.command)).toEqual(['extra', "OVERDECK_ISOLATION_POLICY='/p' '/g'"]);
+    expect(settings.permissions.deny).toContain('Bash(tmux send-keys:*)');
   });
 
   it('wires the write guard hook with the policy file', () => {
