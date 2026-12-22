@@ -55,6 +55,7 @@ beforeAll(async () => {
     // An allowlisted stub (PAN-6231): used to prove an agent token is served, since /api/agents is
     // now fenced off an isolated token by deny-by-default.
     HttpRouter.add('GET', '/api/plan-usage', Effect.succeed(jsonResponse({ ok: true }))),
+    HttpRouter.add('GET', '/events/stream', Effect.succeed(jsonResponse({ stream: true }))),
   );
   const serverLayer = (await import('@effect/platform-node/NodeHttpServer')).layer(() => {
     const nodeServer: Server = createServer();
@@ -107,6 +108,20 @@ describe('agent socket (PAN-5754 D-6)', () => {
     const response = await get({ socketPath }, '/api/plan-usage', { authorization: `Bearer ${token}` });
     expect(response.status).toBe(200);
     expect(JSON.parse(response.body)).toEqual({ ok: true });
+  });
+
+  it('does not accept the shared events token, which works over TCP (PAN-7023)', async () => {
+    const before = process.env.OVERDECK_EVENTS_TOKEN;
+    const shared = ['shared', 'events', 'token'].join('-');
+    process.env.OVERDECK_EVENTS_TOKEN = shared;
+    const headers = { authorization: `Bearer ${shared}` };
+    try {
+      expect((await get({ socketPath }, '/events/stream', headers)).status).toBe(403);
+      expect((await get({ port }, '/events/stream', headers)).status).toBe(200);
+    } finally {
+      if (before === undefined) delete process.env.OVERDECK_EVENTS_TOKEN;
+      else process.env.OVERDECK_EVENTS_TOKEN = before;
+    }
   });
 
   it('does not take over a socket another process already serves', async () => {

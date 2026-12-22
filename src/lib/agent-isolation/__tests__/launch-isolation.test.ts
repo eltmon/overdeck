@@ -274,8 +274,57 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
       expect(sourced).toContain(`${key}=${join(cache, sub!)}\n`);
     }
     expect(isolation?.mkdirs).toContain(cache);
-    expect(isolation?.unsetEnv).toEqual(['OVERDECK_INTERNAL_TOKEN']);
+    expect(isolation?.unsetEnv).toEqual(['OVERDECK_INTERNAL_TOKEN', 'OVERDECK_EVENTS_TOKEN']);
     expect(isolation?.rootFile).toBe(join(home, 'isolation', 'roots', 'agent-pan-1.json'));
+  });
+
+  describe('with a ~/.overdeck.env and other conversations (PAN-7023)', () => {
+    const secret = ['env', 'file', 'marker'].join('-');
+    const originalUserHome = process.env.HOME;
+    let userHome: string;
+
+    beforeEach(() => {
+      userHome = homeOutsideTmp();
+      process.env.HOME = userHome;
+      mkdirSync(join(userHome, '.claude', 'projects', '-other'), { recursive: true });
+      writeFileSync(join(userHome, '.overdeck.env'), `GITHUB_REPOS=o/r:AB\nSHADOW_MODE=true\nLINEAR_API_KEY=${secret}\nGITHUB_TOKEN=${secret}\nOVERDECK_EVENTS_TOKEN=${secret}\n`);
+    });
+
+    afterEach(() => {
+      if (originalUserHome === undefined) delete process.env.HOME;
+      else process.env.HOME = originalUserHome;
+      removeDir(userHome);
+    });
+
+    it('denies both to an isolated launch, and hands over only the settings pan needs, by name', async () => {
+      const { isolation } = await prepareAgentIsolation(owner(), present());
+      const text = readFileSync(isolation!.settingsFile!, 'utf8');
+      const settings = JSON.parse(text) as { sandbox: { filesystem: { denyRead: string[]; allowRead: string[] } }; permissions: { deny: string[] } };
+      expect(settings.sandbox.filesystem.denyRead).toEqual(expect.arrayContaining([join(userHome, '.overdeck.env'), join(userHome, '.claude', 'projects')]));
+      expect(settings.sandbox.filesystem.allowRead).toContain(join(userHome, '.claude', 'projects', workspace.replace(/[^a-zA-Z0-9-]/g, '-')));
+      expect(settings.permissions.deny).toContain(`Read(/${join(userHome, '.overdeck.env')})`);
+
+      const bashEnv = isolation!.env.CLAUDE_ENV_FILE!;
+      const sourced = spawnSync('bash', ['-c', `. '${bashEnv}'; printf '%s|%s|%s' "$GITHUB_REPOS" "$SHADOW_MODE" "$LINEAR_API_KEY$GITHUB_TOKEN$OVERDECK_EVENTS_TOKEN"`], { encoding: 'utf8', env: { PATH: process.env.PATH } }).stdout;
+      expect(sourced).toBe('o/r:AB|true|');
+      for (const written of [text, readFileSync(bashEnv, 'utf8'), generateLauncherScript({ ...WORK, isolation })]) expect(written).not.toContain(secret);
+    });
+
+    it('changes nothing for a launch that is not isolated', async () => {
+      const off = { ...present(), config: { agents: { isolation: { enabled: false } } } };
+      const launches = [
+        await prepareAgentIsolation(owner({ role: 'conversation', agentKind: 'conversation', agentId: 'c1' }), present()),
+        await prepareAgentIsolation(owner(), off),
+      ];
+      for (const launch of launches) {
+        expect(launch).toEqual({});
+        const script = generateLauncherScript({ ...WORK, ...launch });
+        expect(script).toBe(generateLauncherScript(WORK));
+        expect(script).not.toContain('OVERDECK_EVENTS_TOKEN');
+      }
+      expect(existsSync(join(home, 'isolation', 'agent', 'agent-pan-1'))).toBe(false);
+      expect(existsSync(join(home, 'isolation', 'conversation', 'c1'))).toBe(false);
+    });
   });
 
   it('refuses a launch, before any mint, when the shared git dir holds a commondir that is not the placeholder', async () => {

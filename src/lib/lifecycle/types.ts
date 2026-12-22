@@ -165,7 +165,8 @@ export async function getLinearApiKey(): Promise<string | null> {
   if (process.env.LINEAR_API_KEY) return process.env.LINEAR_API_KEY;
   const envFile = join(homedir(), '.overdeck.env');
   if (existsSync(envFile)) {
-    const content = await readFile(envFile, 'utf-8');
+    // Unreadable counts as absent: an isolated agent's sandbox denies the file (PAN-7023).
+    const content = await readFile(envFile, 'utf-8').catch(() => '');
     const match = content.match(/LINEAR_API_KEY=(.+)/);
     if (match) return match[1].trim();
   }
