@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7044",
   "created": "2026-12-22T07:26:47.876Z",
-  "updated": "2026-12-22T07:32:55.512Z",
+  "updated": "2026-12-22T07:33:12.909Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "immediate-default.ac5": {
       "status": "completed",
       "doneAt": "2026-12-22T07:32:55.511Z"
+    },
+    "bot-task-send-race": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7044",
+      "claimedAt": "2026-12-22T07:33:12.908Z"
     }
   }
 }
