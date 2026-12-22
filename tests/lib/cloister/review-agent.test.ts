@@ -1807,7 +1807,7 @@ describe('dispatch failure reviewStatus regression', () => {
       'utf-8',
     );
     const requestReviewMatch = routeSrc.match(
-      /export async function startRequestReviewPipeline[\s\S]*?registerRequestReviewStarter\(startRequestReviewPipeline\)/,
+      /export async function startRequestReviewPipeline[\s\S]*?registerRequestReviewStarter\(withWebhookBreaker\(startRequestReviewPipeline\)\)/,
     );
     expect(requestReviewMatch).not.toBeNull();
     const requestReviewBlock = requestReviewMatch![0];
@@ -1830,7 +1830,7 @@ describe('dispatch failure reviewStatus regression', () => {
       'utf-8',
     );
     const requestReviewMatch = routeSrc.match(
-      /export async function startRequestReviewPipeline[\s\S]*?registerRequestReviewStarter\(startRequestReviewPipeline\)/,
+      /export async function startRequestReviewPipeline[\s\S]*?registerRequestReviewStarter\(withWebhookBreaker\(startRequestReviewPipeline\)\)/,
     );
     expect(requestReviewMatch).not.toBeNull();
     const requestReviewBlock = requestReviewMatch![0];

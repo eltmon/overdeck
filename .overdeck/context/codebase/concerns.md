@@ -319,6 +319,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `resolveWorkspaceForCwd` does not skip archived rows. Every inject call appends a
   `rag-decision` line to `rag-runs/<date>.jsonl`, so the logs show whether a
   conversation is reached.
+- **The memory hook routes pick identity from the body** (found planning PAN-6287,
+  which fixes it) — `/api/memory/{inject,session/start,turn}` (`routes/hooks.ts`)
+  authorize one body-named session, then read `identity`, `agentId`, `agent_id` and
+  `conversation` for the memory scope. PAN-6287 derives both identity and transcript
+  path from the agent token (`routes/memory-hook-subject.ts`); an internal token
+  keeps the body rules. Route tests can drive `hooksRouteLayer` through
+  `HttpRouter.toWebHandler`, but a 204 answer never settles there.
 - **`pan memory` reads and writes different fact stores from a workspace** (found
   planning PAN-4940) — `add`/`edit`/`retire` write the cwd checkout, but `show`,
   `list` and the facts `search` prints read the primary checkout unless `--here`

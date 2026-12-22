@@ -82,9 +82,10 @@ describe('runtime-event routes accept a self agent token (heartbeat, work-comple
 });
 
 describe('session-keyed hook routes (user-prompt-submit, turn-complete, memory, permission-event)', () => {
-  const owners: Record<string, string> = { 'session-a': 'agent-pan-1', 'session-b': 'agent-pan-2' };
+  const owners: Record<string, string> = { 'session-a': 'agent-pan-1', 'session-b': 'agent-pan-2', 'session-f': 'agent-pan-1' };
   const resolve = async (sessionId: string) => owners[sessionId] ?? null;
-  const deps = { conversationTmuxSession: () => null, conversationNameForSession: (s: string) => (s === 'session-c' ? 'lane-c1' : null) };
+  const conversationOwners: Record<string, string> = { 'session-c': 'lane-c1', 'session-d': 'agent-pan-1', 'session-f': 'lane-c1' };
+  const deps = { conversationTmuxSession: () => null, conversationNameForSession: (s: string) => conversationOwners[s] ?? null };
 
   it("passes A's token with A's own session", async () => {
     const headers = await agentToken('agent-pan-1', 'work');
@@ -117,8 +118,37 @@ describe('session-keyed hook routes (user-prompt-submit, turn-complete, memory, 
     expect(await status(await authorizeInternalOrSessionOwner(request(headers), 'session-c', resolve, null, deps))).toBe('ok');
   });
 
-  it('keeps the internal token for any session and answers 401 with no credential', async () => {
+  it("refuses an unsafe session id (path traversal) even when the body claims the token's own agent (PAN-6287)", async () => {
+    const headers = await agentToken('agent-pan-1', 'work');
+    expect(await status(await authorizeInternalOrSessionOwner(request(headers), '../x/victim', resolve, 'agent-pan-1', deps))).toMatchObject({
+      status: 403,
+      body: { code: 'not-self' },
+    });
+  });
+
+  it("refuses an agent token whose session is recorded only for a conversation of the other kind (PAN-6287)", async () => {
+    const headers = await agentToken('agent-pan-1', 'work');
+    expect(await status(await authorizeInternalOrSessionOwner(request(headers), 'session-c', resolve, null, deps))).toMatchObject({ status: 403 });
+  });
+
+  it("refuses a conversation token whose session is recorded only for an agent (PAN-6287)", async () => {
+    const headers = await agentToken('lane-c1', 'worker', 'conversation');
+    expect(await status(await authorizeInternalOrSessionOwner(request(headers), 'session-a', resolve, null, deps))).toMatchObject({ status: 403 });
+  });
+
+  it("refuses an agent token whose session is recorded for its own agent and also for another conversation (PAN-6287)", async () => {
+    const headers = await agentToken('agent-pan-1', 'work');
+    expect(await status(await authorizeInternalOrSessionOwner(request(headers), 'session-f', resolve, null, deps))).toMatchObject({ status: 403 });
+  });
+
+  it("accepts an agent token whose session is recorded only for a conversation named as the agent (PAN-6287)", async () => {
+    const headers = await agentToken('agent-pan-1', 'work');
+    expect(await status(await authorizeInternalOrSessionOwner(request(headers), 'session-d', resolve, null, deps))).toBe('ok');
+  });
+
+  it('keeps the internal token for any session, including an unsafe one, and answers 401 with no credential', async () => {
     expect(await status(await authorizeInternalOrSessionOwner(request({ 'x-overdeck-internal-token': INTERNAL }), 'session-z', resolve, null, deps))).toBe('ok');
+    expect(await status(await authorizeInternalOrSessionOwner(request({ 'x-overdeck-internal-token': INTERNAL }), '../x/victim', resolve, null, deps))).toBe('ok');
     expect(await status(await authorizeInternalOrSessionOwner(request(), 'session-a', resolve, null, deps))).toMatchObject({ status: 401 });
   });
 });

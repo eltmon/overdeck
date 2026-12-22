@@ -126,7 +126,9 @@ per request — a stdio server serves one caller for its whole life.
   credential.
 - **Self routes for hooks.** `routes/self-or-internal.ts`: hook and self-report routes accept the internal token or
   an agent token for its own subject (path `:id`, or the owner of the body's `session_id`); anything else for another
-  agent is 403 `not-self`. Their `tell`/`operate` rows are in `route-scopes.ts`.
+  agent is 403 `not-self`. Their `tell`/`operate` rows are in `route-scopes.ts`. For an agent token, the three memory
+  hook routes take the memory identity and trusted transcript path from the token alone
+  (`routes/memory-hook-subject.ts`, PAN-6287), never from the body's `identity`, `agent_id` or `conversation`.
 - **Forwarded verbs.** `POST /api/self/cli` (`routes/self-cli.ts`) runs a forwarded `pan` verb as a self job. The
   CLI calls `maybeForwardIsolatedVerb` (`src/cli/isolated-forward.ts`) before parsing. It never forwards a help
   request (`--help` or `-h` before any `--`, `isHelpRequest`): Commander prints the help locally, so no verb row
