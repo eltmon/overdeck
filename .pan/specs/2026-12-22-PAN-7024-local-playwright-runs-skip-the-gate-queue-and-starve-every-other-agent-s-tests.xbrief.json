@@ -4,17 +4,17 @@
     "created": "2026-12-22T04:40:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7024: Local Playwright runs skip the gate queue and starve every other agent's tests",
-    "updated": "2026-12-22T04:49:03.672Z"
+    "updated": "2026-12-22T04:49:42.922Z"
   },
   "plan": {
     "id": "pan-7024",
     "title": "Local Playwright runs skip the gate queue and starve every other agent's tests",
-    "status": "proposed",
+    "status": "running",
     "uid": "3f459ee5-f6ac-40d7-ae23-f7aea4966601",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-22T04:40:00Z",
-    "updated": "2026-12-22T04:49:03.672Z",
+    "updated": "2026-12-22T04:49:42.922Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7024",
@@ -402,5 +402,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
