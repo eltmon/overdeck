@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6991",
+  "created": "2026-12-23T04:49:08.322Z",
+  "updated": "2026-12-23T04:49:08.322Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "finalize-target-resolver": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6991",
+      "claimedAt": "2026-12-23T04:49:08.322Z"
+    }
+  }
+}
