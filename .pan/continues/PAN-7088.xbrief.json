@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7088",
+  "created": "2026-12-23T16:59:22.979Z",
+  "updated": "2026-12-23T16:59:22.980Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "user-doc-email-retention": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7088",
+      "claimedAt": "2026-12-23T16:59:22.979Z"
+    }
+  }
+}
