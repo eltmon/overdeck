@@ -1,0 +1,459 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T04:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6993: Changes dock uncommitted diff for a local folder that is not a registered project",
+    "updated": "2026-12-23T04:50:05.700Z"
+  },
+  "plan": {
+    "id": "pan-6993",
+    "title": "Changes dock: uncommitted diff says 'Open this conversation's folder on this machine' when the folder is local but not a registered project",
+    "status": "proposed",
+    "uid": "9a8ae778-a6fb-4f56-a5d4-55d679515bd1",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T04:45:00Z",
+    "updated": "2026-12-23T04:50:05.700Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6993",
+        "label": "PAN-6993",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "dock",
+      "diff",
+      "conversation-changes"
+    ],
+    "narratives": {
+      "Problem": "The dock lists a local conversation's uncommitted files but refuses to diff them when the folder is not in a registered project, because the diff reads both versions through an explorer root that does not exist there. The message it shows is false.",
+      "Proposal": "Add GET /api/conversations/:name/changes/file, which returns the HEAD and working text of a file in the conversation's uncommitted list. The dock uses it when there is no explorer root or the file is outside the root. Linked conversations keep the current message.",
+      "NonGoals": "- No explorer root, Files tab, Search, Open beside or Reveal in files for a folder outside every project\n- No diff for a linked conversation\n- No change to committed-file diffs, including the existing REPO_NOT_ALLOWED refusal when the cwd is a subfolder of an unregistered repo\n- No live refresh of an open diff in an unregistered folder\n- No route-scopes.ts row for the new route\n- No feature flag or setting"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Add a conversation-scoped route that returns both versions of one uncommitted file",
+        "rationale": "The issue offers a file root or a server endpoint. The endpoint opens only the listed files; the server derives the repo, so the browser sends no directory."
+      },
+      {
+        "summary": "Reject an explorer root for the conversation's cwd",
+        "rationale": "It would make any conversation folder, including the home directory, browsable, searchable and watched, and the docs state that such a folder has no files in the dock."
+      },
+      {
+        "summary": "Return both texts instead of a git patch",
+        "rationale": "git diff HEAD prints nothing for an untracked file, which is the reported case, and the client already diffs two texts."
+      },
+      {
+        "summary": "Serve only files in the conversation's uncommitted list, at admin scope",
+        "rationale": "The route must not become a general file read. The explorer reads it replaces already need admin."
+      },
+      {
+        "summary": "Also use the route when the file is outside the dock's root",
+        "rationale": "The same line of code reads the wrong file there today; one extra condition fixes it."
+      },
+      {
+        "summary": "Keep the current sentence for linked conversations",
+        "rationale": "The issue asks for it only when the conversation runs on another machine."
+      },
+      {
+        "summary": "Reword the no-root Markdown preview message",
+        "rationale": "It makes the same false claim, and the shared constant has callers that cannot tell local from linked."
+      }
+    ],
+    "items": [
+      {
+        "id": "file-versions-route",
+        "title": "Add GET /api/conversations/:name/changes/file for one uncommitted file",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T04:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6993",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/conversation-changes.ts",
+            "packages/contracts/src/__tests__/conversation-changes.test.ts",
+            "src/dashboard/server/services/conversation-file-versions.ts",
+            "src/dashboard/server/services/__tests__/conversation-file-versions.test.ts",
+            "src/dashboard/server/routes/conversation-diffs.ts",
+            "tests/unit/dashboard/server/routes/changes-routes.test.ts",
+            "tests/unit/dashboard/server/routes/conversations-no-loss.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-file-versions.test.ts tests/unit/dashboard/server/routes/changes-routes.test.ts tests/unit/dashboard/server/routes/conversations-no-loss.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts packages/contracts/src/__tests__/conversation-changes.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "build:contracts exits 0",
+            "All five named test files pass",
+            "The http-route-lists gate passes",
+            "The dashboard-route-guards gate passes",
+            "lint:changed exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "dock-uncommitted-diff",
+            "dock-markdown-preview"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. Add the ConversationFileVersions type, the service getConversationFileVersions that reads HEAD and working text through the explorer readFile on a realpath'd in-process root, and the route beside changes/lines. Serve only paths in the conversation's uncommitted list. Add the two no-loss rows and no route-scopes.ts row."
+        },
+        "items": [
+          {
+            "id": "file-versions-route.ac1",
+            "title": "Given a modified file and an untracked file in the conversation's uncommitted list, the service returns kind 'text' with the HEAD text (an empty string for the untracked file) and the working text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-versions-route.ac2",
+            "title": "Given a listed file deleted on disk, the service returns work null; given a listed binary file, it returns kind 'unsupported'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-versions-route.ac3",
+            "title": "Given an untracked .env that is not in the uncommitted list, the service returns 404 and the response contains none of its text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-versions-route.ac4",
+            "title": "Given a listed symlink whose target is outside the repo, the read rejects with code PATH_OUTSIDE_ROOT and the route maps it to 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-versions-route.ac5",
+            "title": "The route returns 400 for a missing file parameter and 404 for an unknown conversation, and requiredScopeFor returns 'admin' for its path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dock-uncommitted-diff",
+        "title": "Render uncommitted dock diffs through the conversation route when the explorer cannot read the file",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T04:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6993",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/dock/changes/conversationFileDiff.ts",
+            "src/dashboard/frontend/src/components/dock/changes/DockDiffView.tsx",
+            "src/dashboard/frontend/src/components/dock/__tests__/DockDiffView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/dock/__tests__/DockDiffView.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DockDiffView.test.tsx passes",
+            "The React Compiler check reports no new skip",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Add conversationFileDiff.ts with conversationFileSource and loadConversationFileDiff, then call them in the DockDiffView query above the null-root message. Add the source's name and file to the dock-diff query key. Add no useMemo or useCallback, and do not import DockDiffView from the new module."
+        },
+        "items": [
+          {
+            "id": "dock-uncommitted-diff.ac1",
+            "title": "Given a local conversation with a null rootId, when an uncommitted file is selected, the view requests /api/conversations/c1/changes/file with the repo path and renders the file diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-uncommitted-diff.ac2",
+            "title": "Given a linked conversation with a null rootId, the view shows NO_FOLDER_SENTENCE and sends no changes/file request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-uncommitted-diff.ac3",
+            "title": "Given a non-null rootId, a target with outsideRoot true renders from the changes/file route, and a target inside the root still renders from the explorer readFile calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-uncommitted-diff.ac4",
+            "title": "Given an 'unsupported' answer the view shows TOO_LARGE_SENTENCE, and given a 404 it shows \"Couldn't load this diff:\" followed by the server's error text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dock-markdown-preview",
+        "title": "Preview Markdown files that the dock loaded through the conversation route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6993",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/dock/changes/dockDiffPreview.ts",
+            "src/dashboard/frontend/src/components/dock/changes/conversationFileDiff.ts",
+            "src/dashboard/frontend/src/components/diff/markdownPreviewSource.ts",
+            "src/dashboard/frontend/src/components/dock/__tests__/dockDiffPreview.test.ts",
+            "src/dashboard/frontend/src/components/dock/__tests__/DockDiffView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/dock/__tests__/dockDiffPreview.test.ts src/components/dock/__tests__/DockDiffView.test.tsx src/components/diff/__tests__/markdownPreviewSource.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Add workText to the files variant of DockDiffBody, set it in loadConversationFileDiff, return it from dockMarkdownPreview as a text source, and change the NO_ROOT_PREVIEW constant to the sentence in the PRD."
+        },
+        "items": [
+          {
+            "id": "dock-markdown-preview.ac1",
+            "title": "Given an uncommitted .md file and a null rootId, when Preview is clicked, the view renders the working text and calls no explorer readFile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-markdown-preview.ac2",
+            "title": "Given a files body with workText and a target with outsideRoot true, dockMarkdownPreview returns that text instead of OUTSIDE_ROOT_PREVIEW",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-markdown-preview.ac3",
+            "title": "Given a commit-modified .md file and a null rootId, Preview shows 'This file can be previewed only when its folder is in a registered project on this machine.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-spec",
+        "title": "Prove the unregistered-folder diff in a browser against an isolated dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6993",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6993-unregistered-folder-diff.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/seed-unregistered-folder.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6993-unregistered-folder-diff.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "build exits 0",
+            "The Playwright spec passes",
+            "run-playwright-ci.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Add a seeder that creates an unregistered git folder with an untracked notes.html, a conversation in it and a transcript with the Write record, then add a Playwright spec modelled on pan-5289-work-dock.spec.ts that opens the file's diff on an isolated dashboard."
+        },
+        "items": [
+          {
+            "id": "browser-spec.ac1",
+            "title": "Given the seeded conversation in a git folder that is not in projects.yaml, when notes.html is clicked under Not committed yet, the browser shows the diff with the text 'hello from the unregistered folder' and not the linked-machine sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac2",
+            "title": "The spec runs on startIsolatedDashboard with a temporary OVERDECK_HOME and HOME, and the seeder refuses to run when OVERDECK_HOME is unset or is the real home",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the changes/file route and the unregistered-folder diff",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6993",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/file-explorer.mdx",
+            "changelog.d/pan-6993.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'changes/file' docs/DASHBOARD-ARCHITECTURE.md",
+            "! grep -q 'to preview this file' features/file-explorer.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints a line in the Routes section and one in the Data sources table",
+            "The negated grep exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Describe the new route in the Conversation changes Routes list and the Data sources table, describe the unregistered-folder behavior in the file explorer page, replace the quoted preview sentence there, and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "The Routes list in docs/DASHBOARD-ARCHITECTURE.md contains the changes/file route with its response shape, uncommitted-list rule, 400 and 404 cases and admin scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "The Data sources table shows the changes/file route as the uncommitted source when the root is null or the file is outside it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "features/file-explorer.mdx contains the new preview sentence, no longer contains the old one, and says that Open beside and Reveal in files need a registered project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac4",
+            "title": "changelog.d/pan-6993.md contains one Fixed entry that links issue 6993, and lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "file-versions-route",
+        "to": "dock-uncommitted-diff",
+        "type": "blocks"
+      },
+      {
+        "from": "dock-uncommitted-diff",
+        "to": "dock-markdown-preview",
+        "type": "blocks"
+      },
+      {
+        "from": "dock-uncommitted-diff",
+        "to": "browser-spec",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-6993-changes-dock-uncommitted-diff-says-open-this-conversation-s-folder-on-this-machine-when-the-folder-is-local-but-not-a-registered-project.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
