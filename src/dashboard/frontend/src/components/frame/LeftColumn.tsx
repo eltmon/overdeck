@@ -148,7 +148,7 @@ export function LeftColumn({
   const convStyle: CSSProperties = !hasLower
     ? { flex: '1 1 0' }
     : splitShown && split !== null
-      ? { flex: `0 0 ${split}%` }
+      ? { flex: `0 1 ${split}%` } // PAN-6977: may shrink, so the lower pane is never pushed out of the column
       : { flex: '0 1 auto', maxHeight: lowerNatural === null ? '60%' : `max(60%, calc(100% - ${lowerNatural}px))` };
 
   return (
@@ -244,7 +244,7 @@ export function LeftColumn({
             )}
             {/* PAN-5343 H-D4: issues and workspaces belong to one project, so the All projects deck has no lower pane. */}
             {hasLower && (
-              <div className="min-h-0 overflow-y-auto" data-testid="left-column-lower" style={{ flex: '1 1 0' }}>
+              <div className="min-h-0 overflow-y-auto has-[[data-membership-alert]]:min-h-[min(190px,65%)]" data-testid="left-column-lower" style={{ flex: '1 1 0' }}>
                 <div ref={lowerContentRef}>
                   <IssuesSection selectedProject={selectedProject} />
                   <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} />
