@@ -66,6 +66,16 @@ interface DoneOptions {
 
 // ─── Tracker ─────────────────────────────────────────────────────────────────
 
+/** PAN-7108 (done-gate.ac3): the Step 3 tracker-status line, factored out so it's testable without running doneCommand end to end. */
+export function trackerStatusLine(issueId: string, trackerUpdated: boolean, kept: boolean): string {
+  return trackerUpdated ? `Updated ${issueId} to In Review` : kept ? 'Ticket status left to the tracker' : 'Tracker not updated';
+}
+
+/** PAN-7108 (done-gate.ac3): the Summary "Tracker:" line's text, factored out for the same reason. */
+export function trackerSummaryLine(trackerUpdated: boolean, kept: boolean): string {
+  return trackerUpdated ? 'In Review' : kept ? 'Left to the tracker' : 'Not updated';
+}
+
 export async function updateLinearToInReview(apiKey: string, issueIdentifier: string, comment?: string): Promise<boolean> {
   try {
     const { LinearClient } = await import('@linear/sdk');
@@ -516,11 +526,9 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
         return apiKey ? updateLinearToInReview(apiKey, issueId, options.comment) : false;
       })();
     const kept = trackerOwnsStatus(issueId);
-    console.log(trackerUpdated
-      ? chalk.green(`  ✓ Updated ${issueId} to In Review`)
-      : kept
-      ? chalk.green('  ✓ Ticket status left to the tracker')
-      : chalk.yellow('  ⚠ Tracker not updated'));
+    console.log((trackerUpdated || kept ? chalk.green : chalk.yellow)(
+      `  ${trackerUpdated || kept ? '✓' : '⚠'} ${trackerStatusLine(issueId, trackerUpdated, kept)}`,
+    ));
 
     // Step 4: ask the dashboard to start verification and the review convoy —
     // the same request `pan review request` makes. Without it `pan done` left
@@ -556,7 +564,7 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     console.log(chalk.bold('Summary:'));
     console.log(`  Issue:   ${chalk.cyan(issueId)}`);
     console.log(`  PR:      ${chalk.cyan(opened.map((pr) => pr.url).filter(Boolean).join(', ') || 'unknown')}`);
-    console.log(`  Tracker: ${trackerUpdated ? chalk.green('In Review') : kept ? chalk.dim('Left to the tracker') : chalk.dim('Not updated')}`);
+    console.log(`  Tracker: ${trackerUpdated ? chalk.green(trackerSummaryLine(trackerUpdated, kept)) : chalk.dim(trackerSummaryLine(trackerUpdated, kept))}`);
     console.log(`  Review:  ${reviewStarted.started
       ? chalk.green('verification started')
       : chalk.yellow(`not started — run pan review request ${issueId}`)}`);

@@ -36,7 +36,7 @@ vi.mock('@linear/sdk', () => ({
   }),
 }));
 
-import { augmentCommentWithWaiver, commitPendingIssueArtifacts, recordTestWaiver, updateLinearToInReview } from '../done.js';
+import { augmentCommentWithWaiver, commitPendingIssueArtifacts, recordTestWaiver, trackerStatusLine, trackerSummaryLine, updateLinearToInReview } from '../done.js';
 import { verifyStrikeBranchMergedIntoMain } from '../strike-merge-verification.js';
 import { readContinueState } from '../../../lib/xbrief/continue-state.js';
 
@@ -114,6 +114,23 @@ describe('updateLinearToInReview (PAN-7108, done-gate.ac2)', () => {
 
     expect(linearMocks.issueUpdate).toHaveBeenCalledWith({ stateId: 'state-in-review' });
     expect(linearMocks.createComment).toHaveBeenCalled();
+  });
+});
+
+describe('trackerStatusLine / trackerSummaryLine (PAN-7108, done-gate.ac3)', () => {
+  it('prints "left to the tracker", never "not updated", for a kept ticket', () => {
+    expect(trackerStatusLine('MIN-1', false, true)).toBe('Ticket status left to the tracker');
+    expect(trackerSummaryLine(false, true)).toBe('Left to the tracker');
+  });
+
+  it('prints "not updated" for an unset ticket whose tracker write failed', () => {
+    expect(trackerStatusLine('MIN-1', false, false)).toBe('Tracker not updated');
+    expect(trackerSummaryLine(false, false)).toBe('Not updated');
+  });
+
+  it('prints the issue id and "In Review" when the tracker write succeeded', () => {
+    expect(trackerStatusLine('MIN-1', true, false)).toBe('Updated MIN-1 to In Review');
+    expect(trackerSummaryLine(true, false)).toBe('In Review');
   });
 });
 
