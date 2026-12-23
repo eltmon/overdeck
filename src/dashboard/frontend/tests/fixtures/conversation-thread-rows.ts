@@ -233,3 +233,13 @@ export function manyRows(count: number): ConversationPayload[] {
   }
   return toPayload(specs.slice(0, count), 1000, Date.now());
 }
+
+/** The mockup's two archived children of `views0`, as `GET /api/conversations/views0/archived-children` returns them. */
+export function threadArchivedRows(): ConversationPayload[] {
+  const now = Date.now();
+  const parentId = THREAD_SPECS.findIndex((spec) => spec.name === 'views0') + 1;
+  return toPayload([
+    { name: 'viewsX', title: 'Review the saved views requirements (first try)', model: 'fable', state: 'ended', ago: 2 * D + 30, parent: 'views0', cost: 0.31, tokens: 190_000 },
+    { name: 'viewsY', title: 'Review the saved views requirements (wrong branch)', model: 'opus', state: 'ended', ago: 2 * D + 20, parent: 'views0', cost: 0.44, tokens: 250_000 },
+  ], 900, now).map((row) => ({ ...row, parentConversationId: parentId, parentConversationName: 'views0', archivedAt: new Date(now - D * 60_000).toISOString() }));
+}
