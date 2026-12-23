@@ -1,0 +1,53 @@
+{
+  "version": "1",
+  "issueId": "PAN-7012",
+  "created": "2026-12-23T02:30:57.233Z",
+  "updated": "2026-12-23T02:41:10.497Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "reject-stale-save": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7012",
+      "claimedAt": "2026-12-23T02:30:57.233Z",
+      "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "reject-stale-save.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "reject-stale-save.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "reject-stale-save.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "reject-stale-save.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "reject-stale-save.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "docs-unsaved-edit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7012",
+      "claimedAt": "2026-12-23T02:40:22.554Z",
+      "doneAt": "2026-12-23T02:41:10.496Z"
+    },
+    "docs-unsaved-edit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:41:10.496Z"
+    },
+    "docs-unsaved-edit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:41:10.496Z"
+    }
+  }
+}
