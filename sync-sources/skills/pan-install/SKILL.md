@@ -216,16 +216,14 @@ Should show all green checkmarks. If not, address any remaining issues.
 
 **Solutions:**
 ```bash
-# Option 1: Install globally
-cd /path/to/overdeck
-npm install -g .
+# Option 1: adds pan to your shell PATH, then open a new terminal
+npx @overdeck/core install
 
-# Option 2: Add to PATH in ~/.bashrc or ~/.zshrc
-export PATH="$PATH:/path/to/overdeck/node_modules/.bin"
-source ~/.bashrc  # or ~/.zshrc
+# Option 2: install globally
+npm install -g @overdeck/core
 
-# Option 3: Use npx
-npx pan --help
+# Check what pan doctor sees
+npx @overdeck/core doctor
 ```
 
 ### Docker permission denied

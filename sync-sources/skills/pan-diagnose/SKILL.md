@@ -61,28 +61,28 @@ Flags: `--harness <claude-code|codex>`, `--describe <text>`, `--bundle-only`, `-
 ### "pan: command not found"
 
 ```bash
+# Adds pan to your shell PATH, then open a new terminal
+npx @overdeck/core install
+
 # Check if installed
-npm list -g overdeck
+npm list -g @overdeck/core
 
-# Install globally
-npm install -g overdeck
+# Or install globally
+npm install -g @overdeck/core
 
-# Or use npx
-npx overdeck doctor
-
-# Check PATH
-echo $PATH | tr ':' '\n' | grep npm
+# Check what pan doctor sees
+npx @overdeck/core doctor
 ```
 
 ### "Cannot find module" errors
 
 ```bash
 # Reinstall dependencies
-npm install -g overdeck --force
+npm install -g @overdeck/core --force
 
 # Clear npm cache if needed
 npm cache clean --force
-npm install -g overdeck
+npm install -g @overdeck/core
 ```
 
 ### Node.js version issues
