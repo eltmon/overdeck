@@ -35,7 +35,7 @@ import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { overdeckClosedOut } from './ticket-close-out.js';
 import { readForgeMergeVerdict, readRepoLandingEvidence } from './dod-forge-merge.js';
-import { appendPipelineEntry } from '../cloister/pipeline-journal.js';
+import { appendPipelineEntry, readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { clearAgentOperatorGatesForIssue, getIssuePause } from '../agents/agent-state.js';
 import { evaluateDodGate, readCompletedCloseOut } from './dod-gate.js';
 import { closeResidueConventionPrs, extractGitHubCoordinates, extractGitLabProject } from './pr-residue.js';
@@ -415,20 +415,31 @@ export function closeOut(
     // PAN-7108: close_out.remove_workspace: false keeps the workspace, so the
     // journal entry — not its absence — is what the next run (and overdeckClosedOut) read.
     const kept = trackerOwnsStatus(ctx.issueId);
+    // CodeRabbit (thread 5039870502): appendPipelineEntry never throws and
+    // never reports its own write failure, so a kept close-out must read the
+    // journal back and fail the step rather than claim a completion that was
+    // never persisted — the next run would otherwise find nothing and repeat
+    // the whole ceremony.
+    let completionPersisted = true;
     if (kept) {
       const workspace = findWorkspacePath(ctx.projectPath, ctx.issueId.toLowerCase());
-      if (workspace) appendPipelineEntry(workspace, { type: 'close-out.completed', issueId: ctx.issueId, source: 'close-out' });
+      if (workspace) {
+        const stamped = appendPipelineEntry(workspace, { type: 'close-out.completed', issueId: ctx.issueId, source: 'close-out' });
+        completionPersisted = readPipelineJournal(workspace).some((entry) => entry.type === 'close-out.completed' && entry.at === stamped.at);
+      }
     }
 
     // 8. The tracker close IS the terminal marker; the audit went out with it.
     // One rule (kept, from trackerOwnsStatus) covers both a per-project
     // status_owner: tracker setting and a ticket gathered from existing PRs
     // (PAN-6979), so this never re-derives it from the step list.
-    const markTerminal = stepOk('close-out:mark-pipeline-terminal', [
-      kept
-        ? 'Closed out in Overdeck; the ticket stays open until the tracker closes it'
-        : 'Tracker issue closed and labelled — the tracker owns terminal state',
-    ]);
+    const markTerminal = kept && !completionPersisted
+      ? stepFailed('close-out:mark-pipeline-terminal', 'The close-out.completed journal entry did not persist; run close-out again')
+      : stepOk('close-out:mark-pipeline-terminal', [
+          kept
+            ? 'Closed out in Overdeck; the ticket stays open until the tracker closes it'
+            : 'Tracker issue closed and labelled — the tracker owns terminal state',
+        ]);
     allSteps.push(markTerminal);
     {
       // PAN-3727: clear operator-gate residue (stoppedByUser/paused/troubled)

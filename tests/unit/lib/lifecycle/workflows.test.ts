@@ -2084,6 +2084,25 @@ describe('workflows', () => {
         const { overdeckClosedOut } = await import('../../../../src/lib/lifecycle/ticket-close-out.js');
         expect(overdeckClosedOut(testDir, 'PAN-100')).toBe(true);
       });
+
+      // CodeRabbit (thread 5039870502): appendPipelineEntry never throws or
+      // reports a write failure — the step itself must fail instead of
+      // reporting terminal success when the entry never reaches disk.
+      it('fails close-out:mark-pipeline-terminal when the completion entry cannot be persisted', async () => {
+        const configFile = join(OVERDECK_HOME, 'cloister.toml');
+        await writeCloseOutSetting('remove_workspace', false, configFile);
+        const wsPath = join(testDir, 'workspaces', 'feature-pan-100');
+        mkdirSync(wsPath, { recursive: true });
+        // A file in place of .overdeck/ makes mkdirSync(dirname(path)) throw inside
+        // appendPipelineEntry, so the write is silently skipped (its own contract).
+        writeFileSync(join(wsPath, '.overdeck'), 'not a directory');
+
+        const result = await closeOut({ issueId: 'PAN-100', projectPath: testDir });
+
+        expect(result.success).toBe(false);
+        const terminal = result.steps.find(step => step.step === 'close-out:mark-pipeline-terminal');
+        expect(terminal).toMatchObject({ success: false });
+      });
     });
 
     it('records no close-out.completed entry and still closes the ticket when the setting is unset (ac5)', async () => {
