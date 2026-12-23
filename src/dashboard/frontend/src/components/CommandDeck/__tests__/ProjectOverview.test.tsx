@@ -302,7 +302,10 @@ describe('ProjectOverview', () => {
       />,
     );
 
-    expect(screen.getByTestId('pipeline-summary')).toHaveTextContent('1 building · 1 stalled · 1 parent tickets');
+    // PAN-6977: exact text, because toHaveTextContent with a string also matches the plural.
+    expect(screen.getByTestId('pipeline-summary').textContent).toBe('1 building · 1 stalled · 1 parent ticket');
+    expect(screen.getByRole('button', { name: 'Open in Work' })).toHaveClass('shrink-0', 'whitespace-nowrap');
+    expect(screen.getByRole('button', { name: 'Open in Work' }).parentElement).toHaveClass('ml-auto', 'flex-wrap');
     expect(screen.getAllByTestId('pipeline-row')).toHaveLength(3);
     expect(rowFor('PAN-3')).toHaveAttribute('data-lane', 'parents');
   });

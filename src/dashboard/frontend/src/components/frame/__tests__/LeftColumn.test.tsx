@@ -343,6 +343,9 @@ describe('conversation list divider (PAN-6600)', () => {
     const pane = screen.getByTestId('left-column-conversations');
     fireEvent.keyDown(divider, { key: 'ArrowUp' });
     expect(pane.style.flexBasis).toBe('55%');
+    // PAN-6977: a saved split may shrink, so it never pushes the lower pane out of the column.
+    expect(pane.style.flexShrink).toBe('1');
+    expect(screen.getByTestId('left-column-lower')).toHaveClass('has-[[data-membership-alert]]:min-h-[min(190px,65%)]');
     expect(localStorage.getItem(LEFT_COLUMN_LISTS_SPLIT_KEY)).toBe('55');
     fireEvent.keyDown(divider, { key: 'ArrowDown' });
     expect(pane.style.flexBasis).toBe('60%');

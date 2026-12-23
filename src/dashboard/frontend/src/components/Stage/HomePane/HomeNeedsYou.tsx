@@ -1,6 +1,7 @@
 import { forwardRef } from 'react'
 import type { NeedsYouItem, NeedsYouKind } from '../../../lib/selectors/needsYou'
 import { targetHostLabel } from '../../../lib/needsYouTarget'
+import styles from './home.module.css'
 
 const TAG: Record<NeedsYouKind, string> = {
   'pending-input': 'waiting on you',
@@ -46,18 +47,18 @@ export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function 
             key={item.key}
             data-testid="needs-you-row"
             data-kind={item.kind}
-            className="grid items-center gap-3 border-b border-border px-3.5 py-2 last:border-b-0"
-            style={{ gridTemplateColumns: '92px minmax(0,1fr) 130px minmax(0,240px) 170px' }}
+            // PAN-6977: home.module.css lays the row out, so the action button shows in full at every pane width.
+            className={`${styles.needsRow} border-b border-border last:border-b-0`}
           >
-            <span className="truncate font-mono text-[12px] text-muted-foreground">{itemId(item)}</span>
-            <span className="truncate text-[13px] text-foreground" title={item.title}>{item.title}</span>
-            <span className="min-w-0">
+            <span className={`${styles.needsId} truncate font-mono text-[12px] text-muted-foreground`}>{itemId(item)}</span>
+            <span className={`${styles.needsTitle} text-[13px] text-foreground`} title={item.title}>{item.title}</span>
+            <span className={styles.needsTag}>
               <span className="inline-block max-w-full truncate rounded-md border badge-bg-state-needs-you badge-border-state-needs-you px-2 py-0.5 text-[11px] text-state-needs-you">
                 {TAG[item.kind]}
               </span>
             </span>
-            <span className="truncate text-[12px] text-muted-foreground" title={item.ask}>{item.ask}</span>
-            <span className="flex items-center justify-end gap-2">
+            <span className={`${styles.needsAsk} text-[12px] text-muted-foreground`} title={item.ask}>{item.ask}</span>
+            <span className={styles.needsAct}>
               {item.target && (
                 <a
                   href={item.target}
@@ -73,7 +74,7 @@ export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function 
               <button
                 type="button"
                 onClick={() => (onOpen ? onOpen(item) : item.open())}
-                className="inline-flex h-7 items-center rounded-md border border-border bg-card px-2.5 text-[12px] text-foreground hover:bg-accent"
+                className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12px] text-foreground hover:bg-accent"
               >
                 {ACTION[item.kind]}
               </button>

@@ -7,6 +7,9 @@ import {
   SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY,
 } from '../RightColumn';
 import { ALL_PROJECTS_KEY, NO_PROJECT_KEY } from '../../CommandDeck/projectsData';
+import {
+  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY, fitSidePanel, savedLeftColumnWidth,
+} from '../sidePanelFit';
 
 vi.mock('../../sessionFeed/SessionFeedSidebar', () => ({
   SessionFeedSidebar: (props: { selectedProjectKey: string | null; onClose: () => void }) => (
@@ -163,5 +166,81 @@ describe('RightColumn', () => {
     setNarrow(true);
     expect(readSessionFeedSidebarOpen()).toBe(false);
     vi.restoreAllMocks();
+  });
+});
+
+describe('fitSidePanel (PAN-6977)', () => {
+  it.each([
+    [0, 320, false, 320],
+    [760, 320, false, 280],
+    [719, 320, true, 320],
+    [720, 320, false, 240],
+    [300, 640, true, 300],
+  ] as const)('host=%s saved=%s -> overlay=%s width=%s', (host, saved, overlay, width) => {
+    expect(fitSidePanel({ host, saved, min: 240, neighbourMin: 480 })).toEqual({ overlay, width });
+  });
+});
+
+describe('savedLeftColumnWidth (PAN-6977)', () => {
+  afterEach(() => {
+    localStorage.removeItem(LEFT_COLUMN_WIDTH_KEY);
+    localStorage.removeItem(LEFT_COLUMN_COLLAPSED_KEY);
+  });
+
+  it('returns the collapsed width when the column is collapsed', () => {
+    localStorage.setItem(LEFT_COLUMN_COLLAPSED_KEY, 'true');
+    localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, '640');
+    expect(savedLeftColumnWidth()).toBe(48);
+  });
+
+  it('leaves the page 480 px of the window', () => {
+    vi.stubGlobal('innerWidth', 900);
+    localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, '640');
+    expect(savedLeftColumnWidth()).toBe(420);
+  });
+});
+
+describe('RightColumn page floor (PAN-6977)', () => {
+  function renderInHost(hostWidth: number) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = this.dataset.testid === 'page-host' ? hostWidth : 0;
+      return { width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    return render(<div data-testid="page-host"><RightColumn selectedProjectKey={null} onClose={vi.fn()} /></div>);
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shrinks inline to leave the page 480 px of a 760 px host', () => {
+    renderInHost(760);
+    expect(screen.getByTestId('right-column')).toHaveClass('relative');
+    expect(screen.getByTestId('right-column')).toHaveStyle({ width: '280px' });
+    expect(screen.queryByTestId('right-column-overlay')).toBeNull();
+  });
+
+  it('becomes a fixed drawer with its overlay in a 600 px host of a wide window', () => {
+    renderInHost(600);
+    expect(screen.getByTestId('right-column')).toHaveClass('fixed', 'right-0', 'z-50');
+    expect(screen.getByTestId('right-column')).toHaveStyle({ width: '320px' });
+    expect(screen.getByTestId('right-column-overlay')).toBeInTheDocument();
+    expect(screen.queryByTestId('right-column-resize')).toBeNull();
+  });
+
+  it('saves the dragged width between 240 and 640 px in a wide host', () => {
+    renderInHost(1400);
+    drag(500, 400);
+    expect(screen.getByTestId('right-column')).toHaveStyle({ width: '420px' });
+    expect(localStorage.getItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY)).toBe('420');
+    drag(500, -500);
+    expect(screen.getByTestId('right-column')).toHaveStyle({ width: '640px' });
+    expect(localStorage.getItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY)).toBe('640');
+    drag(500, 1500);
+    expect(localStorage.getItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY)).toBe('240');
+  });
+
+  it('starts closed with no saved value where the page would get less than 480 px', () => {
+    vi.stubGlobal('innerWidth', 960);
+    expect(readSessionFeedSidebarOpen()).toBe(false);
+    vi.stubGlobal('innerWidth', 1024);
+    expect(readSessionFeedSidebarOpen()).toBe(true);
   });
 });

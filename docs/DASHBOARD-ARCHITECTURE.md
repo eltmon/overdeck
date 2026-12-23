@@ -2533,7 +2533,7 @@ is replaced. The transcript link is appended with the async `appendSessionIdToHi
 
 ## Activity feed
 
-The feed renders in the desktop frame's right activity panel and on the **Feed** half of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (a saved `true` or `false` wins at every width; with no saved value, or an unrecognized one, `readSessionFeedSidebarOpen()` in `RightColumn.tsx` starts it closed below 900 px and open at 900 px and wider, PAN-6648; the default is read once at load and never written). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together.
+The feed renders in the desktop frame's right activity panel and on the **Feed** half of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (a saved `true` or `false` wins at every width; with no saved value, or an unrecognized one, `readSessionFeedSidebarOpen()` in `RightColumn.tsx` starts it closed below 900 px and open at 900 px and wider, PAN-6648; the default is read once at load and never written). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. PAN-6977: `App.tsx` wraps `<main>` and the feed in one `page-host` element, and the feed sizes itself against it with `fitSidePanel` (`components/frame/sidePanelFit.ts`): it shrinks to leave the page at least 480 px (`PAGE_MIN_WIDTH`), and when its own 240 px minimum no longer fits (a page host under 720 px) it opens as the same overlay drawer in a wide window too. With no saved value, `readSessionFeedSidebarOpen()` also starts it closed where it would be an overlay: where the window minus the saved left column width leaves less than 720 px. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together.
 
 **Audience (PAN-6732).** Every `activity.entry` row carries `audience`, set where it
 is emitted (`EmitActivityOptions.audience` is required, so the typechecker refuses a
@@ -3404,7 +3404,8 @@ opens Home (`/`). After the brand, left to right, the bar holds:
 6. **Exception chips**, each rendered only while its condition is true:
    **Auto-resume frozen** (`DeaconFrozenChip`, while Deacon is paused; click to
    resume), **N stopped** (`StoppedAgentsBanner variant="pill"`), **Low-cost
-   mode** (`LowCostModePill`, while cheap mode is on), **Build behind main**
+   mode** (`LowCostModePill`, while cheap mode is on, which is the default; below
+   1280 px it shows only its icons, so the crumb keeps its room, PAN-6977), **Build behind main**
    (`StaleBuildChip`, while the server build misses build-input commits on
    origin/main; its title names `pan reload`), **Old account · N**
    (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are still
@@ -3916,7 +3917,10 @@ root pads `env(safe-area-inset-top)`.
 
 - **Width.** 264 px by default. Dragging the right edge resizes it between 240
   and 640 px. The width persists in `localStorage` key
-  `overdeck.ui.leftColumnWidth`.
+  `overdeck.ui.leftColumnWidth`. The column never takes the page below 480 px
+  (PAN-6977): its `max-width` is `calc(100vw - 480px)`, and as a drawer
+  `calc(100vw - 48px)`, so a strip of scrim stays to tap. Its width constants
+  and readers live in `components/frame/sidePanelFit.ts`.
 - **Navigation height.** Drag the top divider to resize the navigation menu
   and New conversation button together. They scroll below the fixed project
   switcher. `overdeck.ui.leftColumnTopHeight` stores a maximum height in pixels,
@@ -4922,9 +4926,27 @@ WebSocket subscriber, and wrote derived activity to SQLite twice. PRD:
 
 ## Work dock (PAN-5289)
 
-The work dock is the right column of the Stage: `.stage` is a row of
+The work dock sits at the right of the Stage: `.stage` is a row of
 `.stageMain` (PaneBar, pane area, terminal drawer) and `<WorkDock>`
-(`components/dock/WorkDock.tsx`), full Stage height. It has the tabs Files,
+(`components/dock/WorkDock.tsx`), full Stage height.
+
+**Inline or overlay (PAN-6977).** The dock shares the Stage with the pane by
+the side-panel rule in `components/frame/sidePanelFit.ts`:
+`room = Stage width − 400 px` (`PANE_MIN_WIDTH`). If `room` is at least the
+dock's 260 px minimum, the dock is inline at `min(saved width, room)`, so the
+pane never gets less than 400 px. Otherwise, in a Stage under 660 px, the dock
+is an overlay at `min(saved width, Stage width)`, drawn over the pane with a
+scrim that closes it. The rule reads the Stage's width, measured from both the
+closed 0-width element and the open aside, which a mode switch does not
+change, so it cannot flicker. Only a drag saves a width. A dock nobody asked
+for never covers the page: a dock restored open from storage (`openSeq` 0), or
+one that was inline, closes when the Stage gets too narrow for it, and
+widening the window does not reopen it. A dock opened while the Stage is
+narrow (a new `openDock`) shows as an overlay. In an overlay, a pick (the
+active tab or the layout changes without a new `openDock`) closes it, so the
+opened file is visible.
+
+It has the tabs Files,
 Changes, Search and Live; Live renders only when it has items. Closed, it is a
 0-width element, so its shortcuts and Go to file still work. `dock/*` never
 imports `Stage/index.tsx`; it reaches the deck through `useStageDeck()`, and
@@ -5426,14 +5448,16 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 
 | Pane width, at most | What changes |
 | --- | --- |
-| 1080 px | Main checkout and New workspace move into More; the checkout path hides (it stays in the title tooltip); fact captions may wrap; Browser and Explore stack. |
+| 1080 px | Main checkout and New workspace move into More; the checkout path hides (it stays in the title tooltip); Browser and Explore stack. |
 | 900 px | "on main", "Open in", "Team" and "Settings" drop from the tool labels. |
 | 800 px | Smaller tile and title; five equal fact columns; New conversation drops the model name; Recent changes drops the author. |
 | 680 px | The primary actions move under the title; three fact columns; tool icons hide, except on More, Team and Settings. |
 | 560 px | Browser and Open in &lt;editor&gt; move into More. The no-project deck has no More and keeps Browser. |
-| 480 px | The primary actions stack; two fact columns. |
+| 900 px | (also) A Needs you row puts its title and its ask on their own lines, up to two lines each. |
+| 480 px | The primary actions stack; two fact columns, and the fifth fact fills its row; a Needs you row puts its action on its own line. |
+| 279 px | One fact column (a split layout can make a pane this narrow). |
 
-At 620 px and 480 px the page's side padding also shrinks. `tests/pan-6898-project-home-header.spec.ts` sweeps pane widths from 300 to 1300 px.
+At 620 px and 480 px the page's side padding also shrinks; only `padding-inline` changes, so the body keeps its 26 px top padding. At every width the title takes up to two lines before any of it is cut; it breaks at its spaces and hyphens whenever that fits in two lines. Only when it would need a third line (for example `t2o-structured-editor` in the 183 px title box at a 700 px pane) does `HomeHeader` set `data-break-anywhere`, which lets it break inside a word; a `ResizeObserver` and the font load re-measure it. Each fact caption shows up to two lines; the fact's tooltip holds all of it (PAN-6977). `tests/pan-6898-project-home-header.spec.ts` sweeps pane widths from 300 to 1300 px. `tests/pan-6977-responsive.spec.ts` checks Home in a matrix of window widths 375, 768, 1024, 1280, 1440, 1920 and 2560 px × left column open or collapsed × no right panel, the Activity feed or the work dock, and sweeps pane widths from 240 to 1300 px with a long title and a worst-case Needs you row.
 
 **Colour.** A CSS-module class and a Tailwind utility have equal specificity, and the module stylesheet comes later, so a module class that sets `color` beats a utility on the same element. `.metaButton` once had `color: inherit`, which rendered a failing CI run grey. So `.metaItem` and `.metaButton` set no colour, and only `.toneBad` and `.toneLive` do. Vitest applies no module CSS, so the Playwright spec proves the colour.
 
