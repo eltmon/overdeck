@@ -657,6 +657,10 @@ describe('channel bridge delivery', () => {
     try {
       await expect(deliverAgentMessage(agentId, '1. first', 'caller-prompted', 'supervisor')).rejects.toThrow('permission-prompt');
       await expect(deliverAgentMessage(agentId, '1. first', 'caller-prompted', undefined, { dedupKey: 'k' })).rejects.toThrow('permission prompt is on screen');
+      const { sendKeysDedup } = await import('../tmux-dedup.js');
+      vi.mocked(sendKeysDedup).mockClear();
+      await expect(deliverAgentMessage(agentId, '1. first', 'caller-prompted', 'tmux', { dedupKey: 'k' })).rejects.toThrow('permission prompt is on screen');
+      expect(vi.mocked(sendKeysDedup)).not.toHaveBeenCalled();
       expect(capture.lastBody).toBeUndefined();
     } finally {
       vi.mocked(capturePane).mockResolvedValue('');

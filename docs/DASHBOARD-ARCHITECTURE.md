@@ -2039,9 +2039,10 @@ nothing in a bare conversation. The wait excludes the tool's own `duration_ms`. 
 
 **Nothing but an answer may press Enter on a prompt.** `paneHasBlockingChoiceMenu` also asks
 `parsePermissionPrompt`, because a prompt with a long or wrapped "always allow" row is not a numbered menu to the menu
-parser, and the highlighted row is "Yes" (PAN-7057). tmux `sendKeys` checks for a prompt before short texts too, the
-PTY supervisor tier is skipped while one is on screen because it types a message's characters straight in, and a
-plan action is refused while a permission prompt is on screen, because its digit would pick a row.
+parser, and the highlighted row is "Yes" (PAN-7057). tmux `sendKeys` looks before it pastes, whatever the text, and types
+nothing onto a menu or prompt: a pasted digit can pick a row, and an earlier copy of the message on screen makes the
+paste look verified. It looks again before Enter and before resending it. Keyed delivery and the PTY supervisor tier
+check first for the same reason, and a plan action is refused while a permission prompt is on screen, because its digit would pick a row.
 
 **Held dialogs.** A question or plan answer is keystrokes, and Enter would land on a permission
 menu, so `usePendingInputDialogs` keeps a subject's question and plan dialogs closed while its

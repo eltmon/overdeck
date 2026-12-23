@@ -185,6 +185,8 @@ describe('what the finished call\'s hook reveals', () => {
 
   it('tells the agent about a confirmed late approval without recording it twice', async () => {
     await answer('allow-once', 22 * HOUR, { confirmedSince: ASKED });
+    // A parallel Bash call that finishes first does not take the note.
+    expect(finished(at(22 * HOUR), 'git status')).toBeNull();
     expect(finished(at(22 * HOUR))).toContain('waited 22 h');
     expect(recorded()).toHaveLength(1);
   });

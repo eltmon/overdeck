@@ -57,4 +57,15 @@ describe('approval waits in the conversation list', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect((await withApprovalWaits(rows))[0]).toMatchObject({ approvalWaitingSince: SINCE, pendingInputKinds: ['permissionRequest'] });
   });
+
+  it('forgets the last good waits after a minute of failed reads', async () => {
+    mocks.getConversationsPendingInputFeed.mockResolvedValueOnce({ body: [{ name: 'claude', pendingPermission: { since: SINCE } }] });
+    const rows = list('claude');
+    expect((await withApprovalWaits(rows))[0]).toMatchObject({ approvalWaitingSince: SINCE });
+    mocks.getConversationsPendingInputFeed.mockResolvedValue({ body: { error: 'down' }, status: 503 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await withApprovalWaits(rows))[0]).toMatchObject({ approvalWaitingSince: SINCE });
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await withApprovalWaits(rows)).toBe(rows);
+  });
 });

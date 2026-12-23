@@ -76,7 +76,7 @@ const MENU_BURIED_UNDER_OUTPUT = [
 const PAYLOAD = 'CONVERSATION RESUME:\nverify-line-payload';
 const VERIFY_LINE = 'verify-line-payload';
 
-type Scenario = 'menu' | 'composer' | 'verified' | 'menu-buried-after-paste' | 'permission';
+type Scenario = 'permission-with-copy' | 'permission-after-paste' | 'permission-after-submit' | 'menu' | 'composer' | 'verified' | 'menu-buried-after-paste' | 'permission';
 
 function installTmuxScenario(scenario: Scenario): void {
   let submitted = false;
@@ -96,6 +96,10 @@ function installTmuxScenario(scenario: Scenario): void {
       if (subcommand === 'capture-pane') {
         if (scenario === 'menu') stdout = RESUME_GATE_MENU;
         if (scenario === 'permission') stdout = PERMISSION_PROMPT;
+        // An earlier copy of the message, still in the scrollback above the prompt.
+        if (scenario === 'permission-with-copy') stdout = `❯ ${VERIFY_LINE}\n\n${PERMISSION_PROMPT}`;
+        if (scenario === 'permission-after-paste') stdout = pasted ? `❯ ${VERIFY_LINE}\n\n${PERMISSION_PROMPT}` : CLEAR_COMPOSER;
+        if (scenario === 'permission-after-submit') stdout = submitted ? `❯ ${VERIFY_LINE}\n\n${PERMISSION_PROMPT}` : `${CLEAR_COMPOSER}\n${VERIFY_LINE}`;
         if (scenario === 'composer') stdout = CLEAR_COMPOSER;
         if (scenario === 'verified') stdout = submitted ? CLEAR_COMPOSER : `${CLEAR_COMPOSER}\n${VERIFY_LINE}`;
         if (scenario === 'menu-buried-after-paste') stdout = pasted ? MENU_BURIED_UNDER_OUTPUT : RESUME_GATE_MENU;
@@ -128,12 +132,11 @@ describe('sendKeys blocking-menu guard', () => {
     vi.useRealTimers();
   });
 
-  it('rejects without pressing Enter when a blocking menu swallowed the paste', async () => {
+  it('rejects without typing when a blocking menu is on screen', async () => {
     installTmuxScenario('menu');
     const { MessageDeliveryFailed, sendKeys } = await import('../../src/lib/tmux.js');
 
     const delivery = Effect.runPromise(sendKeys('conv-test', PAYLOAD));
-    await vi.advanceTimersByTimeAsync(0);
     const rejection = expect(delivery).rejects.toBeInstanceOf(MessageDeliveryFailed);
     await vi.advanceTimersByTimeAsync(3_500);
 
@@ -141,16 +144,35 @@ describe('sendKeys blocking-menu guard', () => {
     expect(enterCalls()).toHaveLength(0);
   });
 
-  it('never presses Enter on a permission prompt, however short the text (PAN-7057)', async () => {
-    installTmuxScenario('permission');
+  it.each(['permission', 'permission-with-copy'] as const)('types nothing at all into a permission prompt: %s (PAN-7057)', async (scenario) => {
+    installTmuxScenario(scenario);
     const { MessageDeliveryFailed, sendKeys } = await import('../../src/lib/tmux.js');
 
-    for (const text of ['ok', PAYLOAD]) {
+    for (const text of ['1', 'ok', PAYLOAD]) {
       const rejection = expect(Effect.runPromise(sendKeys('conv-test', text))).rejects.toBeInstanceOf(MessageDeliveryFailed);
       await vi.advanceTimersByTimeAsync(4_000);
       await rejection;
     }
+    const typed = execFileMock.mock.calls.filter(([, args]) => ['paste-buffer', 'send-keys'].includes((args as string[])[0]!));
+    expect(typed).toEqual([]);
+  });
+
+  it('withholds Enter from a prompt that comes up while the paste settles (PAN-7057)', async () => {
+    installTmuxScenario('permission-after-paste');
+    const { MessageDeliveryFailed, sendKeys } = await import('../../src/lib/tmux.js');
+    const rejection = expect(Effect.runPromise(sendKeys('conv-test', PAYLOAD))).rejects.toBeInstanceOf(MessageDeliveryFailed);
+    await vi.advanceTimersByTimeAsync(4_000);
+    await rejection;
     expect(enterCalls()).toHaveLength(0);
+  });
+
+  it('does not resend Enter onto a prompt that the submitted message led to (PAN-7057)', async () => {
+    installTmuxScenario('permission-after-submit');
+    const { sendKeys } = await import('../../src/lib/tmux.js');
+    const delivery = Effect.runPromise(sendKeys('conv-test', PAYLOAD));
+    await vi.advanceTimersByTimeAsync(5_000);
+    await delivery;
+    expect(enterCalls()).toHaveLength(1);
   });
 
   it('rejects when the menu was live before the paste but output has since buried it (PAN-3261)', async () => {
@@ -158,7 +180,6 @@ describe('sendKeys blocking-menu guard', () => {
     const { MessageDeliveryFailed, sendKeys } = await import('../../src/lib/tmux.js');
 
     const delivery = Effect.runPromise(sendKeys('conv-test', PAYLOAD));
-    await vi.advanceTimersByTimeAsync(0);
     const rejection = expect(delivery).rejects.toBeInstanceOf(MessageDeliveryFailed);
     await vi.advanceTimersByTimeAsync(3_500);
 

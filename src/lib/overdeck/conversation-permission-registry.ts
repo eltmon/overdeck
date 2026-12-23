@@ -35,6 +35,8 @@ export interface ReleasedPermission {
 /** An allow Overdeck is delivering or has delivered. */
 export interface OverdeckAllow {
   readonly toolName: string | null;
+  /** The allowed call's input preview; null when no hook or transcript named the call. */
+  readonly inputPreview: string | null;
   readonly since: string;
   readonly answeredAt: string;
 }

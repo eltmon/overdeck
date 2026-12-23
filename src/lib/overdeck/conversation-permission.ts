@@ -313,7 +313,7 @@ export async function guardConversationPermissionAnswer(
   const agentKey = entry?.agentKey ?? (prompt.fromAgent === null && !prompt.clipped ? 'main' : null);
   const toolName = entry?.toolName || prompt.header;
   const answeredAt = new Date(now()).toISOString();
-  if (agentKey && choice !== 'deny') noteOverdeckAllow(conv.name, agentKey, { toolName, since, answeredAt });
+  if (agentKey && choice !== 'deny') noteOverdeckAllow(conv.name, agentKey, { toolName, inputPreview: entry?.toolInputPreview || null, since, answeredAt });
   return {
     refusal: null,
     answered: () => {

@@ -83,14 +83,16 @@ export async function handlePostAgentPaneChoice(
   const agentState = await readAgentState(agentId);
   if (!agentState) return { body: { error: `Agent ${agentId} not found` }, status: 404 };
 
+  let isPermission = false; // PAN-7057: the guard records a permission answer itself.
   const answer = deps.answerSessionPaneChoice ?? ((name: string, choice: Record<string, unknown>) => answerSessionPaneChoice(name, choice, {
-    permissionGuard: (session, prompt, picked, confirmedSince) => guardSessionPermissionAnswer(session, prompt, picked, confirmedSince, {
-      via: deps.via ?? 'Overdeck', issueId: agentState.issueId,
-    }),
+    permissionGuard: (session, prompt, picked, confirmedSince) => {
+      isPermission = true;
+      return guardSessionPermissionAnswer(session, prompt, picked, confirmedSince, { via: deps.via ?? 'Overdeck', issueId: agentState.issueId });
+    },
   }));
   const result = await answer(agentId, body);
   const answeredLabel = result.body['answeredLabel'];
-  if (result.status === undefined && result.body['ok'] === true && typeof answeredLabel === 'string') {
+  if (!isPermission && result.status === undefined && result.body['ok'] === true && typeof answeredLabel === 'string') {
     (deps.emitActivityEntry ?? emitActivityEntry)({
       source: 'dashboard',
       level: 'info',

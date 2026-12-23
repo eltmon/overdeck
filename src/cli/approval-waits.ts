@@ -10,7 +10,7 @@ import { callDashboard } from './commands/dashboard-call.js';
 const TIMEOUT_MS = 3_000;
 
 interface NeedsYouBody {
-  conversations?: Array<{ name?: string; pendingPermission?: { since?: string } }>;
+  conversations?: Array<{ name?: string; pendingPermission?: { since?: string }; pendingAskUserQuestion?: { toolUseId?: string; askedAt?: string } }>;
   agents?: Array<{ id?: string; pendingInputKinds?: string[]; approvalWaitingSince?: string; permissionRequests?: Array<{ createdAt?: string }> }>;
 }
 
@@ -27,7 +27,10 @@ export async function readApprovalWaits(call: typeof callDashboard = callDashboa
   }
   const label = (since: string | undefined) => permissionWaitLabel(since, nowMs).toLowerCase();
   for (const row of body.conversations ?? []) {
+    const codex = row.pendingAskUserQuestion;
     if (row.name && row.pendingPermission) waits.set(row.name, label(row.pendingPermission.since));
+    // The same Codex approvals the server's list marks; a hooks review holds no call.
+    else if (row.name && codex?.toolUseId?.startsWith('codex-approval:') && !codex.toolUseId.includes(':hooks-review:')) waits.set(row.name, label(codex.askedAt));
   }
   for (const row of body.agents ?? []) {
     if (row.id && row.pendingInputKinds?.includes('permissionRequest')) {

@@ -56,11 +56,13 @@ describe('withApprovalWaits', () => {
 describe('readApprovalWaits (the CLI listings)', () => {
   it('labels conversations and agents, and is empty with the dashboard down', async () => {
     const body = {
-      conversations: [{ name: 'child', pendingPermission: { since: SINCE } }, { name: 'asks' }],
+      conversations: [{ name: 'child', pendingPermission: { since: SINCE } }, { name: 'asks', pendingAskUserQuestion: { toolUseId: 'toolu_1', askedAt: SINCE } },
+        { name: 'codex', pendingAskUserQuestion: { toolUseId: 'codex-approval:conv-codex:7', askedAt: SINCE } },
+        { name: 'hooks', pendingAskUserQuestion: { toolUseId: 'codex-approval:conv-hooks:hooks-review:1', askedAt: SINCE } }],
       agents: [{ id: 'agent-w1', pendingInputKinds: ['permissionRequest'], approvalWaitingSince: SINCE }, { id: 'agent-w2', pendingInputKinds: ['askUserQuestion'] }],
     };
     const waits = await readApprovalWaits(async () => new Response(JSON.stringify(body)), Date.parse(SINCE) + 3 * HOUR);
-    expect([...waits]).toEqual([['child', 'waiting for approval, 3 h'], ['agent-w1', 'waiting for approval, 3 h']]);
+    expect([...waits]).toEqual([['child', 'waiting for approval, 3 h'], ['codex', 'waiting for approval, 3 h'], ['agent-w1', 'waiting for approval, 3 h']]);
     expect((await readApprovalWaits(async () => { throw new Error('down'); })).size).toBe(0);
   });
 });

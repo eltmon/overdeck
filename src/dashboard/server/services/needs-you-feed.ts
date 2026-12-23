@@ -81,6 +81,8 @@ async function pendingConversations(): Promise<unknown[]> {
 /** The longest a conversation list waits for the pane sweep behind the feed (PAN-5805). */
 const APPROVAL_WAITS_MAX_WAIT_MS = 500;
 const APPROVAL_WAITS_FRESH_MS = 15_000;
+/** Past this, a feed that keeps failing says nothing about who waits now. */
+const APPROVAL_WAITS_MAX_AGE_MS = 60_000;
 
 /**
  * PAN-7057: conversation name → when its tool call began waiting for approval,
@@ -99,6 +101,7 @@ export async function conversationApprovalWaits(): Promise<ReadonlyMap<string, s
     clearTimeout(timer);
   }
   const waits = new Map<string, string>();
+  if (Date.now() - lastGoodAt > APPROVAL_WAITS_MAX_AGE_MS) return waits;
   for (const row of lastGoodConversations as Array<{ name: string; pendingPermission?: { since: string }; pendingAskUserQuestion?: { toolUseId?: string; askedAt?: string } }>) {
     const codex = row.pendingAskUserQuestion;
     const since = row.pendingPermission?.since

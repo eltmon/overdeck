@@ -714,6 +714,8 @@ async function deliverKeyedAgentMessage(
   if (unkeyedOnly) {
     throw new Error(`MessageDeliveryFailed: keyed delivery failed for ${normalizedId} (${caller}): the ${unkeyedOnly} tier cannot enforce a dedup key`);
   }
+  // PAN-7057: both keyed tiers type before they look, and a retry of the key must stay with its tier, so refuse first.
+  if (await tmuxPermissionPromptOnScreen(normalizedId)) throw new Error(`MessageDeliveryFailed: a permission prompt is on screen for ${normalizedId} (${caller})`);
   if (resolvedMethod === 'tmux') {
     return deliverKeyedViaTmux(normalizedId, message, caller, dedupKey);
   }
@@ -723,8 +725,6 @@ async function deliverKeyedAgentMessage(
   const ptyToken = await readPtyToken(normalizedId);
   supervisorFailure = !existsSync(supervisorSocketPath) ? 'socket-missing' : !ptyToken ? 'pty-token-missing' : undefined;
   if (ptyToken && !supervisorFailure) {
-    // PAN-7057: refuse, never cross tiers: an earlier try of this key may already have landed at the supervisor.
-    if (await tmuxPermissionPromptOnScreen(normalizedId)) throw new Error(`MessageDeliveryFailed: a permission prompt is on screen for ${normalizedId} (${caller})`);
     try {
       // The client deadline must remain above the supervisor's payload-aware
       // worst-case injection budget. Abandoning the POST mid-injection would

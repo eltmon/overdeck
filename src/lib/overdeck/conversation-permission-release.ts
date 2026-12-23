@@ -75,7 +75,7 @@ export function settlePermissionOnHook(
   if (waiting && (entry === waiting || !permissionSeenOnPane(conv.name, agentKey))) clearPermissionRequest(conv.name, agentKey);
   if (entry === released && entry) takeReleasedPermission(conv.name, agentKey);
 
-  if (allow && allow.toolName === outcome.toolName) {
+  if (allow && allow.toolName === outcome.toolName && (!allow.inputPreview || !outcome.inputPreview || allow.inputPreview === outcome.inputPreview)) {
     forgetOverdeckAllow(conv.name, agentKey);
     const waitedMs = Date.parse(allow.answeredAt) - Date.parse(allow.since);
     return waitedMs > LATE_PERMISSION_ANSWER_MS ? lateCallNote(outcome.toolName, allow.since, waitedMs) : null;
