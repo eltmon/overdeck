@@ -223,8 +223,8 @@ describe('GET /api/issues/:id/members (PAN-6944)', () => {
         issueId: 'WEB-1',
         home: 'web',
         members: [
-          { key: 'web', isHome: true, path: '/repos/web/workspaces/feature-web-1', branch: 'feature/web-1', defaultBranch: 'main', targetBranch: 'main', baseSha: 'base-web', head: 'head-web', state: 'ready', prUrl: 'https://github.com/acme/web/pull/7' },
-          { key: 'service', isHome: false, path: '/repos/web/workspaces/.members/service/feature-web-1', branch: 'feature/web-1', defaultBranch: 'main', targetBranch: 'main', baseSha: null, head: null, state: 'preparing', prUrl: null },
+          { key: 'web', isHome: true, path: '/repos/web/workspaces/feature-web-1', branch: 'feature/web-1', defaultBranch: 'main', targetBranch: 'main', baseSha: 'base-web', head: 'head-web', state: 'ready', prUrl: 'https://github.com/acme/web/pull/7', adopted: false },
+          { key: 'service', isHome: false, path: '/repos/web/workspaces/.members/service/feature-web-1', branch: 'feature/web-1', defaultBranch: 'main', targetBranch: 'main', baseSha: null, head: null, state: 'preparing', prUrl: null, adopted: false },
         ],
       },
     });

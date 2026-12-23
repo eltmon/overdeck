@@ -9,6 +9,7 @@ import type { RoleEffort } from '../config-yaml.js';
 import { createTrackerFromConfig, createTracker } from '../tracker/factory.js';
 import type { IssueState } from '../tracker/interface.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
+import { trackerOwnsStatusMessage, trackerOwnsTicketStatus } from '../tracker/ticket-status-owner.js';
 import { trackerStateToJiraTarget } from '../tracker/jira-status.js';
 import { findProjectByPath, getIssuePrefix, resolveProjectFromIssueSync } from '../projects.js';
 import { generateLauncherScript } from '../launcher-generator.js';
@@ -575,6 +576,12 @@ async function transitionIssueState(issueId: string, state: IssueState, workspac
       `issue IDs must include a project prefix (e.g. PAN-${issueId}). ` +
       `This workspace was likely created before the pan- prefix convention.`
     );
+    return;
+  }
+
+  // PAN-6979: a ticket gathered from existing PRs on Jira, Linear or Rally keeps its own workflow's status.
+  if (trackerOwnsTicketStatus(issueId)) {
+    console.log(`[agents] ${trackerOwnsStatusMessage(issueId)} (wanted ${state})`);
     return;
   }
 

@@ -397,8 +397,12 @@ export function closeOut(
     }
 
     // 8. The tracker close IS the terminal marker; the audit went out with it.
+    // PAN-6979: a gathered Jira, Linear or Rally ticket's transition is skipped, so say what really happened.
+    const transitionSkipped = closeSteps.some((step) => step.step === 'close-issue:transition' && step.skipped);
     const markTerminal = stepOk('close-out:mark-pipeline-terminal', [
-      'Tracker issue closed and labelled — the tracker owns terminal state',
+      transitionSkipped
+        ? 'Tracker status left unchanged — the tracker\'s own workflow owns this ticket\'s status, so no close or audit comment was posted'
+        : 'Tracker issue closed and labelled — the tracker owns terminal state',
     ]);
     allSteps.push(markTerminal);
     {
