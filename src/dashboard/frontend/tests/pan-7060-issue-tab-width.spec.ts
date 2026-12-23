@@ -26,8 +26,11 @@ async function useLongAgentFacts(page: Page): Promise<void> {
     if (!meta) return;
     const idSpan = meta.querySelector<HTMLElement>('.font-mono-ui');
     if (idSpan) idSpan.textContent = agentId;
+    // AgentMetaRow wraps each fact (and its trailing separator) in its own span; a leaf span
+    // (no element children) is the fact's own text, not that wrapper — overwriting the wrapper
+    // would also delete its separator.
     const modelSpan = [...meta.querySelectorAll<HTMLElement>('span')]
-      .find((span) => span !== idSpan && /claude|opus|sonnet/i.test(span.textContent ?? ''));
+      .find((span) => span !== idSpan && span.children.length === 0 && /claude|opus|sonnet/i.test(span.textContent ?? ''));
     if (modelSpan) modelSpan.textContent = model;
   }, { agentId: LONG_AGENT_ID, model: LONG_MODEL });
 }
@@ -36,11 +39,12 @@ async function openIssueTab(page: Page, baseUrl: string, tab: 'conversation' | '
   await openSeededHome(page, baseUrl, { theme: 'light', needsYou: false });
   await page.goto(`${baseUrl}/command-deck/${PROJECT_KEY}/PAN-101?tab=${tab}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('drawer-tabs')).toBeVisible({ timeout: 30_000 });
-  // Checkpoint (WI-11): the pane may read a different route before the seeded agent's meta row
-  // appears. If this ever times out, answer that route from the same seeded agent — never change
-  // product code for the test.
-  await expect(page.getByTestId('drawer-agent-meta')).toBeVisible({ timeout: 30_000 });
-  await useLongAgentFacts(page);
+  // Only the session entry (conversation/terminal) renders DrawerAgentSession and its
+  // drawer-agent-meta row; ?tab=overview renders IssueDrawerDetails instead, which has none.
+  if (tab === 'conversation') {
+    await expect(page.getByTestId('drawer-agent-meta')).toBeVisible({ timeout: 30_000 });
+    await useLongAgentFacts(page);
+  }
 }
 
 let dashboard: IsolatedDashboard;
@@ -113,6 +117,9 @@ test('the tabs and the pipeline steps take one line at 1656px', async ({ page })
 
 test('the issue drawer: one line at 1600px, clean sweep of the drawer at 375px', async ({ page }) => {
   await openSeededHome(page, dashboard.baseUrl, { theme: 'light', needsYou: false });
+  // A fresh isolated profile has no overdeck:last-tab footprint, so it defaults to simple mode,
+  // where /issues/:id opens the simple issue page instead of the drawer (lib/simple/uiMode.ts).
+  await page.addInitScript(() => localStorage.setItem('overdeck:ui-mode', 'advanced'));
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(`${dashboard.baseUrl}/issues/PAN-101`, { waitUntil: 'domcontentloaded' });
   const drawer = page.getByTestId('issue-drawer');

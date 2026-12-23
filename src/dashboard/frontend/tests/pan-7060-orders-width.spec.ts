@@ -163,6 +163,13 @@ function rowHoverProblems({ issue }: RowProblemsArgs): string[] {
   const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
   const actionButtons = [...row.querySelectorAll('button')]
     .filter((button) => /^(Run (one at a time|in parallel)|Options|Remove):/.test(button.getAttribute('aria-label') ?? ''));
+  if (actionButtons.length !== 3) found.push(`${issue} shows ${actionButtons.length} actions, expected 3`);
+  const actionsWrapper = actionButtons[0]?.parentElement ?? null;
+  if (actionsWrapper) {
+    const style = getComputedStyle(actionsWrapper);
+    if (Number(style.opacity) < 0.99) found.push(`the actions for ${issue} are not visible after hover (opacity ${style.opacity})`);
+    if (style.pointerEvents === 'none') found.push(`the actions for ${issue} cannot be clicked after hover`);
+  }
   for (const button of actionButtons) {
     const box = button.getBoundingClientRect();
     if (!within(box)) found.push(`"${button.getAttribute('aria-label')}" ends outside the lane card`);
@@ -182,6 +189,13 @@ for (const width of HOVER_WIDTHS) {
       const row = page.locator(`[data-issue="${issue}"]`);
       const before = await row.boundingBox();
       await row.hover();
+      // The reveal is a CSS opacity transition: wait for it to finish, not a fixed delay, before
+      // reading the actions' final, settled state.
+      await page.waitForFunction((id) => {
+        const target = document.querySelector(`[data-issue="${id}"] button[aria-label^="Options:"]`);
+        const wrapper = target?.parentElement;
+        return wrapper ? Number(getComputedStyle(wrapper).opacity) > 0.99 : false;
+      }, issue, { timeout: 2000 });
       const problems = await page.evaluate(rowHoverProblems, { issue });
       expect(problems).toEqual([]);
       const after = await row.boundingBox();
