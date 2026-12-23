@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T18:33:22.392Z",
+  "updated": "2026-12-23T18:33:28.724Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -358,6 +358,11 @@
     "close-out-action-copy.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T18:33:22.392Z"
+    },
+    "status-owner-control": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T18:33:28.724Z"
     }
   }
 }
