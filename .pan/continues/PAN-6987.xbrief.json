@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6987",
+  "created": "2026-12-23T03:43:33.514Z",
+  "updated": "2026-12-23T03:43:33.514Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "own-branch-trailer-range": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6987",
+      "claimedAt": "2026-12-23T03:43:33.514Z"
+    }
+  }
+}
