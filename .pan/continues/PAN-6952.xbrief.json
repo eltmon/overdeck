@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6952",
+  "created": "2026-12-23T05:55:23.307Z",
+  "updated": "2026-12-23T05:55:23.308Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "paused-prompt-click": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6952",
+      "claimedAt": "2026-12-23T05:55:23.307Z"
+    }
+  }
+}
