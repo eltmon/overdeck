@@ -28,6 +28,7 @@ vi.mock('../edit-workspace-http', async (importOriginal) => ({
 vi.mock('../../watch/explorer-watch-hub', () => ({ subscribeExplorerWatch: () => () => {} }))
 
 import { draftKey, useCodeDrafts } from '../../code/code-drafts'
+import { usePlanDrafts } from '../../../xbrief/planDrafts'
 import { PR_STATUS_REFETCH_MS, shouldPollPr } from '../edit-workspace-http'
 import { usePanesStore } from '../../../../lib/panesStore'
 import {
@@ -246,6 +247,17 @@ describe('EditorBar on an edit workspace without a PR', () => {
     stubServer({ body: status() }, { body: { error: 'Workspace w1 not found.', code: 'ROOT_NOT_FOUND' }, status: 404 })
     renderWorkspaceBar({ onStale })
     await waitFor(() => expect(onStale).toHaveBeenCalled())
+  })
+
+  it('waits for unsaved plan edits, which are not being saved (PAN-7058)', async () => {
+    stubServer({ body: status() })
+    usePlanDrafts.getState().keep(draftKey('workspace:w1', 'a.xbrief.json'), { doc: { edited: 1 }, base: {}, text: '{}', signature: 's' })
+    renderWorkspaceBar()
+    await waitFor(() => expect(sentence()).toContain('· Unsaved plan edits'))
+    fireEvent.click(screen.getByRole('button', { name: 'Create PR' }))
+    expect(mocks.toast.error).toHaveBeenCalledWith('Save or discard your unsaved edits first: a.xbrief.json.')
+    act(() => usePlanDrafts.setState({ drafts: {} }))
+    expect(sentence()).toContain('· All edits saved')
   })
 
   it('refuses to open Create PR while a draft is unsaved', async () => {

@@ -22,6 +22,7 @@ vi.mock('../../explorer-rpc', async (importOriginal) => ({
 
 import { selectPanesForWorkspace, usePanesStore } from '../../../../lib/panesStore'
 import { draftKey, useCodeDrafts } from '../../code/code-drafts'
+import { usePlanDrafts } from '../../../xbrief/planDrafts'
 import { codeSaveQueue } from '../../code/useCodePaneSave'
 import { useEditWorkspaceStore } from '../../edit/edit-workspace-store'
 import { useExplorerStore } from '../../explorerStore'
@@ -68,6 +69,7 @@ beforeEach(() => {
   rpc.restoreEntry.mockResolvedValue({ path: '' })
   useExplorerStore.setState({ roots: {} })
   useCodeDrafts.setState({ drafts: {} })
+  usePlanDrafts.setState({ drafts: {} })
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
   usePanesStore.getState().ensureHome(DECK_A)
   usePanesStore.getState().ensureHome(DECK_B)
@@ -130,6 +132,13 @@ describe('rename', () => {
     expect(useExplorerStore.getState().roots[ROOT].expanded).toEqual(['lib', 'lib/deep'])
     expect(deps.reloadDirs).toHaveBeenCalledWith([''])
     expect(deps.refreshGit).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves unsaved plan edits with a renamed folder (PAN-7058)', async () => {
+    const draft = { doc: { edited: 1 }, base: {}, text: '{}', signature: 's' }
+    usePlanDrafts.getState().keep(draftKey(ROOT, 'plans/a.xbrief.json'), draft)
+    await createExplorerActions(makeDeps()).rename('plans', 'specs')
+    expect(usePlanDrafts.getState().drafts).toEqual({ [draftKey(ROOT, 'specs/a.xbrief.json')]: draft })
   })
 
   it('undo renames back', async () => {

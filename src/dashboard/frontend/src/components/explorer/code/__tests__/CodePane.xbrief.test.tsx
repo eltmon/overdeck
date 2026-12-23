@@ -26,10 +26,13 @@ vi.mock('../MonacoCodeEditor', () => ({
   MonacoCodeEditor: (props: { value: string }) => <textarea data-testid="monaco" value={props.value} readOnly />,
 }))
 
+// Load the lazy chunks up front, so the first test does not wait for them on a busy machine.
+await import('../../../xbrief/PlanPane')
 const { CodePane } = await import('../CodePane')
 const { draftKey, useCodeDrafts } = await import('../code-drafts')
 const { usePlanDrafts } = await import('../../../xbrief/planDrafts')
-const { isPaneDirty } = await import('../../../Stage/paneWindows/dirtyPanes')
+const { paneHasUnsavedText } = await import('../../../Stage/paneWindows/openPaneWindow')
+const { CodeTabDirtyDot } = await import('../CodeTabDirtyDot')
 
 const planText = (title: string) =>
   JSON.stringify({ xBRIEFInfo: { version: '0.8' }, plan: { title, status: 'draft', items: [], 'x-team/keep': [null, 0] } }, null, 2) + '\n'
@@ -106,7 +109,9 @@ describe('CodePane with an xBRIEF plan', () => {
     mocks.writeFile.mockResolvedValue({ signature: 'sig:new', mtimeMs: 2 })
     show()
     const plan = await retitle('After')
-    expect(isPaneDirty('p1')).toBe(true)
+    expect(paneHasUnsavedText(paneFor())).toBe(true)
+    render(<CodeTabDirtyDot rootId="issue:PAN-1" path="plans/a b.xbrief.json" />)
+    expect(screen.getByLabelText('Unsaved changes')).toBeInTheDocument()
     expect(mocks.writeFile).not.toHaveBeenCalled()
     await saveIn(plan)
     expect(mocks.writeFile).toHaveBeenCalledTimes(1)
@@ -115,7 +120,8 @@ describe('CodePane with an xBRIEF plan', () => {
     })
     const key = draftKey('issue:PAN-1', 'plans/a b.xbrief.json')
     expect(useCodeDrafts.getState().drafts[key]).toEqual({ text: planText('After'), baseText: planText('After'), baseSignature: 'sig:new' })
-    expect(isPaneDirty('p1')).toBe(false)
+    expect(paneHasUnsavedText(paneFor())).toBe(false)
+    expect(screen.queryByLabelText('Unsaved changes')).toBeNull()
     // A second save builds on the first.
     await saveIn(await retitle('Again'))
     expect(mocks.writeFile).toHaveBeenLastCalledWith(expect.objectContaining({ text: planText('Again'), expectedSignature: 'sig:new' }))
@@ -164,7 +170,7 @@ describe('CodePane with an xBRIEF plan', () => {
       expectedSignature: read(planText('Before')).signature, allowMissing: true,
     })
     expect(mocks.writeFile.mock.invocationCallOrder[0]!).toBeLessThan(mocks.ensureEditRoot.mock.invocationCallOrder[0]!)
-    expect(isPaneDirty('p1')).toBe(false)
+    expect(paneHasUnsavedText(paneFor({ explorerRootId: 'project:demo' }))).toBe(false)
   })
 
   it('keeps the tab and the draft when the edit workspace has another version', async () => {
@@ -175,6 +181,6 @@ describe('CodePane with an xBRIEF plan', () => {
     await saveIn(plan)
     expect(await plan.findByRole('alert')).toHaveTextContent('The edit workspace has a different version of this file.')
     expect(mocks.ensureEditRoot).not.toHaveBeenCalled()
-    expect(isPaneDirty('p1')).toBe(true)
+    expect(paneHasUnsavedText(paneFor({ explorerRootId: 'project:demo' }))).toBe(true)
   })
 })

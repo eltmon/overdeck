@@ -6,9 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ readFileAtPath: vi.fn(), writeFileAtPath: vi.fn(), openInPreferredEditor: vi.fn() }));
 vi.mock('../../lib/fileAtPath', () => mocks);
 vi.mock('../../lib/openInEditor', () => mocks);
+const toastMock = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: toastMock }));
 
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
+import { usePlanDrafts } from './planDrafts';
 import { XBriefFileHost } from './XBriefFileHost';
+
+// Load the lazy chunks up front, so the first test does not wait for them on a busy machine.
+await import('./XBriefFile');
 
 const path = '/home/me/a plan.json';
 const planText = (title: string) =>
@@ -25,6 +31,8 @@ async function viewer() {
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.readFileAtPath.mockResolvedValue(file());
+  toastMock.mockReset();
+  usePlanDrafts.setState({ drafts: {} });
   useXbriefFileStore.getState().close();
   render(<XBriefFileHost />);
 });
@@ -47,6 +55,32 @@ describe('XBriefFile', () => {
     await save('Again');
     expect(mocks.writeFileAtPath).toHaveBeenLastCalledWith(path, planText('Again'), 20);
     expect(plan.getByRole('alert')).toHaveTextContent('The file changed on disk. Export a copy to preserve your draft.');
+  });
+
+  it('keeps the edits when another plan takes its place, and still refuses a stale save', async () => {
+    open();
+    const plan = await viewer();
+    fireEvent.click(plan.getByRole('button', { name: 'Edit plan details' }));
+    fireEvent.change(plan.getByLabelText('Title'), { target: { value: 'Mine' } });
+    fireEvent.click(plan.getByRole('button', { name: 'Apply changes' }));
+    act(() => useXbriefFileStore.getState().open({ path: '/home/me/other.json' }));
+    expect(toastMock).toHaveBeenCalledWith(`Your unsaved edits to ${path} are kept. Open it again to continue.`);
+    await screen.findByRole('dialog', { name: 'other.json xBRIEF viewer' });
+
+    // The file changed while the other plan was open.
+    mocks.readFileAtPath.mockResolvedValue(file({ text: planText('Theirs'), mtimeMs: 99 }));
+    mocks.writeFileAtPath.mockRejectedValue(new PanRpcError({ message: 'x', code: 'WRITE_CONFLICT' }));
+    open();
+    const again = await viewer();
+    expect(again.getByRole('heading', { level: 1 })).toHaveTextContent('Mine');
+    fireEvent.click(again.getByRole('button', { name: 'Review & save' }));
+    await act(async () => { fireEvent.click(again.getByRole('button', { name: 'Save to file' })); });
+    expect(mocks.writeFileAtPath).toHaveBeenCalledWith(path, planText('Mine'), 10);
+
+    vi.stubGlobal('confirm', () => true);
+    fireEvent.click(again.getByRole('button', { name: 'Close document' }));
+    vi.unstubAllGlobals();
+    expect(usePlanDrafts.getState().drafts).toEqual({});
   });
 
   it('opens a plan outside the write roots read-only, and closes', async () => {

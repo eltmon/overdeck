@@ -6162,7 +6162,10 @@ recognition live in `packages/xbrief/model.mjs` for every host.
   Monaco as `edit` (**JSON**). `PlanPane` saves through `explorerWriteFile` with
   the signature of the text it loaded, so a changed file is refused; on a
   `project:` root the save moves to an edit workspace. Unsaved edits are in
-  `planDrafts.ts`, keyed like the code drafts.
+  `planDrafts.ts`, keyed like the code drafts, so a file has two draft stores.
+  Code that asks whether a file has unsaved edits, or that moves or drops a
+  file's drafts, must handle both: `switchRoot` and `leaveEditWorkspace`, rename,
+  delete, the editor bar, the tab dot and the new-window check do.
 - **By absolute path:** a chat link outside the conversation's root, `pan open`
   and `/open` for a file with no explorer root use `XBriefFile.tsx` and the
   file-at-path door (`docs/MARKDOWN-EDITOR-PANE.md`). `POST /api/ui/open` never

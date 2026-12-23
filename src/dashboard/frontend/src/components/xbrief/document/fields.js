@@ -24,7 +24,7 @@ function put(obj, path, value) {
   // Some historical plans carry both spellings of the same child list.
   // Keep them in step only when editing inside an existing mirrored pair.
   if (
-    rest.length &&
+    (rest.length || Array.isArray(value)) &&
     (k === 'items' || k === 'subItems') &&
     Array.isArray(obj?.items) &&
     Array.isArray(obj?.subItems) &&

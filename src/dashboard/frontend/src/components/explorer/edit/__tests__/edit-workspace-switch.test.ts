@@ -14,6 +14,7 @@ vi.mock('sonner', () => ({ toast: { warning: mocks.warning, error: mocks.error }
 
 import { selectPanesForWorkspace, usePanesStore } from '../../../../lib/panesStore'
 import { draftKey, isDraftDirty, useCodeDrafts } from '../../code/code-drafts'
+import { usePlanDrafts } from '../../../xbrief/planDrafts'
 import { useExplorerStore } from '../../explorerStore'
 import { useEditWorkspaceStore } from '../edit-workspace-store'
 import { ensureEditRoot, leaveEditWorkspace, openNewEditWorkspace, switchRoot } from '../edit-workspace-switch'
@@ -51,6 +52,7 @@ beforeEach(() => {
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
   usePanesStore.getState().ensureHome(DECK)
   useCodeDrafts.setState({ drafts: {} })
+  usePlanDrafts.setState({ drafts: {} })
   useExplorerStore.setState({ roots: {} })
   useEditWorkspaceStore.setState({ creating: {}, active: {}, pending: {} })
   useWorkDockStore.setState({ byDeck: {} })
@@ -186,6 +188,36 @@ describe('ensureEditRoot', () => {
     expect(await ensureEditRoot(PROJECT, { forceNew: true })).toBe('workspace:w2')
     expect(mocks.beginEdit).toHaveBeenCalledWith('p', true)
     expect(panes().find((p) => p.paneId === files)?.explorerRootId).toBe(PROJECT)
+  })
+})
+
+describe('unsaved plan edits (PAN-7058)', () => {
+  const plan = (n: number) => ({ doc: { n }, base: {}, text: '{}', signature: 's' })
+  const drafts = () => usePlanDrafts.getState().drafts
+
+  it('move with their file and wait for their own save', () => {
+    usePlanDrafts.getState().keep(draftKey(PROJECT, 'a.xbrief.json'), plan(1))
+    usePlanDrafts.getState().keep(draftKey('project:other', 'a.xbrief.json'), plan(2))
+    switchRoot(PROJECT, EDIT)
+    expect(drafts()).toEqual({ [draftKey(EDIT, 'a.xbrief.json')]: plan(1), [draftKey('project:other', 'a.xbrief.json')]: plan(2) })
+    expect(useEditWorkspaceStore.getState().pending).toEqual({})
+    expect(mocks.warning).not.toHaveBeenCalled()
+  })
+
+  it('never replace edits the edit workspace already holds', () => {
+    usePlanDrafts.getState().keep(draftKey(PROJECT, 'a.xbrief.json'), plan(1))
+    usePlanDrafts.getState().keep(draftKey(EDIT, 'a.xbrief.json'), plan(2))
+    switchRoot(PROJECT, EDIT, { name: 'edit-1' })
+    expect(drafts()[draftKey(EDIT, 'a.xbrief.json')]).toEqual(plan(2))
+    expect(drafts()[draftKey(PROJECT, 'a.xbrief.json')]).toEqual(plan(1))
+    expect(mocks.warning).toHaveBeenCalledWith(expect.stringContaining('Edit workspace edit-1 already has unsaved plan edits to a.xbrief.json.'))
+  })
+
+  it('go with the edit workspace, like its code drafts', () => {
+    usePlanDrafts.getState().keep(draftKey(EDIT, 'a.xbrief.json'), plan(1))
+    usePlanDrafts.getState().keep(draftKey(PROJECT, 'a.xbrief.json'), plan(2))
+    leaveEditWorkspace(EDIT, 'p')
+    expect(drafts()).toEqual({ [draftKey(PROJECT, 'a.xbrief.json')]: plan(2) })
   })
 })
 

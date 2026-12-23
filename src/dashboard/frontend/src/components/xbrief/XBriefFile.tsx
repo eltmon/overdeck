@@ -14,6 +14,7 @@ import { buttonClass } from '../project/new/ProjectCreateForm';
 import { Modal } from '../shared/Modal';
 import { DocumentViewer } from './document/DocumentViewer.jsx';
 import { PlanFrame } from './document/PlanFrame';
+import { pathDraftKey, usePlanDrafts } from './planDrafts';
 import { invalidPlanMessage, PLAN_CHANGED_MESSAGE, planText } from './planText';
 
 type LoadState =
@@ -38,13 +39,17 @@ export default function XBriefFile({ target, onClose }: { target: XbriefFileTarg
   const name = path.split(/[\\/]/).pop() || path;
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const mtime = useRef(0);
+  // Edits kept when another plan took this one's place. They save against the version they started from.
+  const key = pathDraftKey(path);
+  const [kept] = useState(() => usePlanDrafts.getState().drafts[key]);
+  const base = useRef<unknown>(kept?.base);
 
   useEffect(() => {
     let cancelled = false;
     readFileAtPath(path)
       .then(({ text, mtimeMs, writable }) => {
         if (cancelled) return;
-        mtime.current = mtimeMs;
+        mtime.current = kept ? Number(kept.signature) : mtimeMs;
         setLoad({ status: 'ready', text, writable, ...(recognize(path, text) ?? { reason: 'it is another kind of file' }) });
       })
       .catch((error: unknown) => {
@@ -53,27 +58,43 @@ export default function XBriefFile({ target, onClose }: { target: XbriefFileTarg
     return () => {
       cancelled = true;
     };
-  }, [path]);
+  }, [path, kept]);
 
   const save = async (doc: unknown) => {
     try {
       mtime.current = (await writeFileAtPath(path, planText(doc), mtime.current)).mtimeMs;
+      base.current = doc;
     } catch (error) {
       if (error instanceof PanRpcError && error.code === 'WRITE_CONFLICT') throw new Error(PLAN_CHANGED_MESSAGE);
       throw error;
     }
   };
 
+  const onDraft = (doc: unknown | null) => {
+    const drafts = usePlanDrafts.getState();
+    if (!doc) drafts.drop(key);
+    else if (load.status === 'ready') {
+      drafts.keep(key, { doc, base: base.current ?? load.plan, text: load.text, signature: String(mtime.current) });
+    }
+  };
+  const close = () => {
+    // The viewer asked before it closed, so the edits are discarded.
+    if (!json) usePlanDrafts.getState().drop(key);
+    onClose();
+  };
+
   if (load.status === 'ready' && load.plan && !json) {
     return (
       <PlanFrame overlay label={`${name} xBRIEF viewer`}>
         <DocumentViewer
-          initial={load.plan}
+          initial={kept?.base ?? load.plan}
+          draft={kept?.doc}
           filename={name}
           modeLabel={(load.writable ? 'Editing · ' : 'Read only · ') + name}
           readOnly={!load.writable}
           onSave={load.writable ? save : undefined}
-          onClose={onClose}
+          onDraft={onDraft}
+          onClose={close}
         />
       </PlanFrame>
     );

@@ -67,6 +67,11 @@ test('preserves mirrored child lists when editing a nested field', () => {
   const changed = put(d, ['plan', 'items', '0', 'items', '0', 'title'], 'Edited');
   assert.equal(parse(JSON.stringify(changed)).plan.items[0].subItems[0].title, 'Edited');
   assert.equal(d.plan.items[0].items[0].title, 'Child');
+  // Adding, removing or reordering children edits the list itself.
+  const list = put(d, ['plan', 'items', '0', 'items'], [{ id: 'n', title: 'New', status: 'draft' }, ...children]);
+  assert.deepEqual(list.plan.items[0].subItems, list.plan.items[0].items);
+  // Removing one spelling removes only that one.
+  assert.deepEqual(put(d, ['plan', 'items', '0', 'subItems'], undefined).plan.items[0].items, children);
 });
 
 test('an unknown version can be read and never saved', () => {
@@ -99,6 +104,9 @@ test('recognizes a plan by its name or its content', () => {
     assert.deepEqual(recognize(name, text), { plan: sample() }, name);
   assert.equal(recognize('package.json', '{"name":"x"}'), null);
   assert.equal(recognize('notes.md', text), null);
+  // Overdeck's item status files share the name and are not plans.
+  for (const name of ['.pan/continues/PAN-1.xbrief.json', '/repo/.pan/continues/PAN-1.xbrief.json'])
+    assert.equal(recognize(name, '{"version":"1"}'), null, name);
   // A mention of the header is not a header.
   assert.equal(recognize('other.json', '{"a":{"xBRIEFInfo":1}}'), null);
   assert.equal(recognize('broken.json', '{"xBRIEFInfo":'), null);

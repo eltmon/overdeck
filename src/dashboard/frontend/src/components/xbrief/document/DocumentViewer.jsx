@@ -167,9 +167,11 @@ export function DocumentViewer({
         menu(true);
         search.current.focus();
       }
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && (drawer || onClose)) {
+        // Handled here, so the page behind the viewer must not close as well.
+        e.stopPropagation();
         if (drawer) menu(false);
-        else if (onClose && (!modified || confirm('Discard draft edits?'))) onClose();
+        else if (!modified || confirm('Discard draft edits?')) onClose();
       }
     }
     // In the dashboard, keys pressed outside the viewer belong to other panes.

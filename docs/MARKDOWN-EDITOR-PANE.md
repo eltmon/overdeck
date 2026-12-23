@@ -102,7 +102,8 @@ The door also answers a `.json` file that is an xBRIEF document, under the
 same roots and size limit. `recognize` (`packages/xbrief/model.mjs`) decides
 from the **real** path and the content: a file named `*.xbrief.json` or
 `*.vbrief.json`, or one whose top level has an `xBRIEFInfo` or `vBRIEFInfo`
-header. Every other `.json` file rejects with `UNSUPPORTED_FILE_TYPE`, so the
+header. The item status files under `.pan/continues/` share the name and are not
+plans. Every other `.json` file rejects with `UNSUPPORTED_FILE_TYPE`, so the
 door never returns a settings or credentials file, also not through a link
 named like a plan. An invalid file with a plan's name is answered, because the
 viewer shows its JSON with the reason.

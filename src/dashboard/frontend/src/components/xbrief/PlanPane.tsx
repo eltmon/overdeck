@@ -5,13 +5,12 @@
  * since is never overwritten. On a project root the save goes to an edit workspace
  * and the tab follows it; the primary checkout is not written.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { draftKey, useCodeDrafts } from '../explorer/code/code-drafts';
 import { recordSelfWrite } from '../explorer/code/self-write-registry';
 import { codeSaveQueue } from '../explorer/code/useCodePaneSave';
 import { ensureEditRoot } from '../explorer/edit/edit-workspace-switch';
 import { beginEdit, explorerErrorCode, explorerErrorMessage, parseRootId, writeFile } from '../explorer/explorer-rpc';
-import { setPaneDirty } from '../Stage/paneWindows/dirtyPanes';
 import { DocumentViewer } from './document/DocumentViewer.jsx';
 import { PlanFrame } from './document/PlanFrame';
 import { usePlanDrafts } from './planDrafts';
@@ -23,11 +22,12 @@ const EDIT_WORKSPACE_DIFFERS =
 export interface PlanPaneProps {
   rootId: string;
   path: string;
-  paneId: string;
   /** The parsed document and the exact text it came from. */
   plan: unknown;
   text: string;
   writable: boolean;
+  /** The file is gone, or not in this root yet: a save creates it, then calls `onCreated`. */
+  onCreated?: () => void;
 }
 
 interface Loaded {
@@ -38,7 +38,7 @@ interface Loaded {
   frame: number;
 }
 
-export default function PlanPane({ rootId, path, paneId, plan, text, writable }: PlanPaneProps) {
+export default function PlanPane({ rootId, path, plan, text, writable, onCreated }: PlanPaneProps) {
   const key = draftKey(rootId, path);
   const name = path.slice(path.lastIndexOf('/') + 1);
   const draft = usePlanDrafts((s) => s.drafts[key]);
@@ -56,10 +56,6 @@ export default function PlanPane({ rootId, path, paneId, plan, text, writable }:
   }, [loaded]);
 
   const hasDraft = draft !== undefined;
-  useEffect(() => {
-    setPaneDirty(paneId, hasDraft);
-    return () => setPaneDirty(paneId, false);
-  }, [paneId, hasDraft]);
 
   // Follow the file: the same text may have a newer signature, and new text
   // replaces the viewer's document unless it holds unsaved edits.
@@ -98,10 +94,14 @@ export default function PlanPane({ rootId, path, paneId, plan, text, writable }:
       return;
     }
     try {
-      const result = await writeFile({ rootId, path, text: next, expectedSignature, allowMissing: false });
+      const result = await writeFile({ rootId, path, text: next, expectedSignature, allowMissing: onCreated !== undefined });
       recordSelfWrite(key, result.signature);
       setLoaded((was) => ({ ...was, plan: doc, text: next, signature: result.signature }));
       useCodeDrafts.getState().reset(key, next, result.signature);
+      if (onCreated) {
+        usePlanDrafts.getState().drop(key);
+        onCreated();
+      }
     } catch (error) {
       throw new Error(explorerErrorCode(error) === 'DISK_CONFLICT' ? PLAN_CHANGED_MESSAGE : explorerErrorMessage(error));
     }
