@@ -249,6 +249,12 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
       return `${data.kind ?? 'verdict'} follow-up filed: #${data.issueNumber ?? '?'}`;
     case 'feedback.followup_failed':
       return `${data.kind ?? 'verdict'} follow-up not filed — ${data.reason ?? 'unknown'}`;
+    case 'operator.push-requested': {
+      const count = Array.isArray(data.repos) ? data.repos.length : 0;
+      return count > 0 ? `waiting for your push in ${count} repo(s)` : 'nothing to push';
+    }
+    case 'operator.push-observed':
+      return `your push arrived${Array.isArray(data.repos) ? ` in ${data.repos.length} repo(s)` : ''}`;
     case 'merge.attempted':
       return typeof data.kind === 'string' ? data.kind : '';
     case 'merge.completed':

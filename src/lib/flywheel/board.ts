@@ -85,6 +85,8 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'operator.decision-requested': 'asked you a question',
   'operator.decision-answered': 'your answer received',
   'operator.decision-withdrawn': 'question withdrawn',
+  'operator.push-requested': 'waiting for your push',
+  'operator.push-observed': 'your push arrived',
   'stack.reclaimed': 'stack stopped to free memory',
   'stack.restored': 'stack started again',
   'stack.evicted': 'stack brought down to free a network',

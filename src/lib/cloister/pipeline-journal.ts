@@ -51,6 +51,7 @@ export type PipelineJournalEntryType =
   | 'workspace.adopted' | 'workspace.adoption-failed' | 'workspace.synced-to-pr-head'
   | 'members.adopted'
   | 'operator.decision-requested' | 'operator.decision-answered' | 'operator.decision-withdrawn'
+  | 'operator.push-requested' | 'operator.push-observed'
   | 'stack.reclaimed' | 'stack.restored' | 'stack.evicted'
   | 'close-out.deploy-observed'
   | 'release.accepted';
