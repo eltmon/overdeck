@@ -259,9 +259,10 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   };
   for (const status of pickupById.values()) pickupCounts[status.key] += 1;
 
-  // PAN-1999: keyed by the picked project (synchronous from ?project=), not data.project —
-  // it is known before the fetch resolves and matches what BacklogProjectPicker shows.
-  const [sort, setSort] = useStoredBacklogSort(project);
+  // PAN-7002: keyed by the project the picker shows. Without ?project= that is the response's
+  // project, so until it loads the key is undefined: default sort, nothing stored.
+  const sortProject = project ?? (data ? data.project ?? null : undefined);
+  const [sort, setSort] = useStoredBacklogSort(sortProject);
   const onHeaderSort = (key: BacklogSortKey) => setSort(nextSort(sort, key));
   const sortedListNodes = sortBacklogNodes(filteredNodes, sort);
   const [contextIssueId, setContextIssueId] = useState<string | null>(null);
@@ -467,7 +468,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           Filters {filteredNodes.length !== allNodes.length && `(${filteredNodes.length})`}
         </button>
 
-        {view === 'list' && <BacklogSortControl sort={sort} onChange={setSort} />}
+        {view === 'list' && <BacklogSortControl sort={sort} onChange={setSort} disabled={sortProject === undefined} />}
 
         {/* Stale toggle */}
         {staleNodes.length > 0 && (
@@ -649,7 +650,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs text-muted-foreground">
             <b className="text-foreground font-medium font-mono">{allNodes.length}</b> open issues
           </span>
-          {unrankedCount > 0 && (
+          {(unrankedCount > 0 || unrankedOnly) && (
             <button
               type="button"
               data-testid="backlog-unranked-filter"
