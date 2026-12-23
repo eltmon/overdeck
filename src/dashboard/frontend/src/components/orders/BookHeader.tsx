@@ -148,7 +148,7 @@ export function BookHeader({ book, project, onBookChange, onError, activeBookNam
   return (
     <header className="grid gap-2" data-section="OrderBookHeader">
       <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[min(100%,240px)] flex-1">
           {renaming ? (
             <input
               aria-label="Book name"
@@ -189,7 +189,9 @@ export function BookHeader({ book, project, onBookChange, onError, activeBookNam
                   aria-label="Book actions"
                   onClose={() => setMenuOpen(false)}
                   returnFocusRef={menuTrigger}
-                  className="absolute right-0 top-full z-[1000] mt-1 w-[220px]"
+                  anchorRef={menuTrigger}
+                  anchorSide="bottom-end"
+                  className="fixed z-[1000] w-[220px]"
                 >
                   <MenuItemButton onClick={startRename}>Rename</MenuItemButton>
                   <MenuItemButton
