@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import { memoryFeedLevel, patrolMemoryPressure, __resetMemoryPressurePatrolState, MemoryFeedLevel, type MemoryPressurePatrolDeps } from '../../../../src/lib/cloister/memory-pressure-patrol.js';
 import type { MemoryVerdict, MemoryPressureBand } from '../../../../src/lib/cloister/memory-governor.js';
+import { eventually } from '../../../helpers/eventually.js';
 import { logDeaconEvent } from '../../../../src/lib/persistent-logger.js';
 
 vi.mock('../../../../src/lib/persistent-logger.js', async (importOriginal) => {
@@ -648,7 +649,7 @@ describe('memory-pressure-patrol', () => {
         recordPressure: async (_reading, table) => { await table; },
         readNewKernelJournal: () => new Promise((resolve) => { answerJournal = resolve; }),
       }));
-      await vi.waitFor(() => expect(answerJournal).toBeDefined());
+      await eventually(() => expect(answerJournal).toBeDefined());
       await new Promise((resolve) => setImmediate(resolve));
       expect(census).not.toHaveBeenCalled();
 
