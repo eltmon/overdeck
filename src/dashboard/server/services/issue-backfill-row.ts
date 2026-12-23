@@ -39,9 +39,10 @@ export function formatBackfilledIssue(issue: TrackerIssue, identifier: string) {
     status: displayStatusForCanonical(canonicalStatus),
     // PAN-7108 (honest-tracker-rows): the tracker's own status name, when the
     // backfill lookup has it (Jira, Rally and now Linear all set rawState).
-    // Without it, getTrackerIssue's fallback would read `status` above —
-    // Overdeck's own synthesized label, not what the tracker reported.
-    ...(issue.rawState ? { rawTrackerState: issue.rawState } : {}),
+    // Without it, getTrackerIssue must not read `status` above instead — it is
+    // Overdeck's own synthesized label, not what the tracker reported, and
+    // statusIsSynthesized (CodeRabbit thread 5039870488) tells it so.
+    ...(issue.rawState ? { rawTrackerState: issue.rawState } : { statusIsSynthesized: true as const }),
     canonicalStatus,
     state: canonicalStatus,
     priority: issue.priority ?? (

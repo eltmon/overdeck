@@ -33,9 +33,18 @@ describe('formatBackfilledIssue', () => {
     expect(row.rawTrackerState).toBe('Defined');
   });
 
-  it('omits rawTrackerState entirely when the lookup carries no state name', () => {
+  it('omits rawTrackerState and marks statusIsSynthesized when the lookup carries no state name', () => {
     const row = formatBackfilledIssue(trackerIssue({ tracker: 'linear' }), 'LIN-10');
     expect(row).not.toHaveProperty('rawTrackerState');
+    expect(row.statusIsSynthesized).toBe(true);
+  });
+
+  // CodeRabbit (thread 5039870488): an empty reported name is as unknown as a
+  // missing one — it must not be treated as "the tracker reported this".
+  it('marks statusIsSynthesized for an empty reported state name too', () => {
+    const row = formatBackfilledIssue(trackerIssue({ tracker: 'jira', rawState: '' }), 'JIR-8');
+    expect(row).not.toHaveProperty('rawTrackerState');
+    expect(row.statusIsSynthesized).toBe(true);
   });
 
   it('omits rawTrackerState for GitHub, which never uses the tracker-status-owner feature', () => {

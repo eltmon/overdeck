@@ -884,6 +884,18 @@ describe('IssueDataService.patchIssue and getTrackerIssue for a kept ticket (PAN
     expect(row).toMatchObject({ status: 'QA', canonicalStatus: 'in_review', state: 'in_review', labels: ['bug'] });
   });
 
+  // CodeRabbit (thread 5039870480): close-out's cache patch for a kept ticket
+  // strips every field it sent, but ticket.closedOut still needs a refresh.
+  it('schedules a derived-state refresh even when the filtered patch is empty', () => {
+    mockTrackerOwnsStatus.mockReturnValue(true);
+    const svc = makeService();
+    (svc as any).trackers.jira.lastFetchedIssues = [{ identifier: 'PAN-7', status: 'QA' }];
+
+    svc.patchIssue('PAN-7', { status: 'Done', canonicalStatus: 'done' });
+
+    expect(svc.scheduleDerivedStateRefreshForIssues).toHaveBeenCalledWith([{ identifier: 'PAN-7' }]);
+  });
+
   it('patchIssue still applies a non-status field for a kept ticket', () => {
     mockTrackerOwnsStatus.mockReturnValue(true);
     const svc = makeService();
@@ -940,7 +952,9 @@ describe('IssueDataService.patchIssue and getTrackerIssue for a kept ticket (PAN
     expect(svc.getTrackerIssue('LIN-9')).toMatchObject({ status: 'QA' });
   });
 
-  it('a backfilled row with no tracker state name at all falls back to Overdeck\'s own synthesized label', async () => {
+  // CodeRabbit (thread 5039870488): a backfilled row with no reported name must
+  // not expose Overdeck's own synthesized label as if the tracker had reported it.
+  it('a backfilled row with no tracker state name at all reports no status, not Overdeck\'s synthesized label', async () => {
     const svc = makeService();
     mockResolveMissingIssue.mockResolvedValueOnce({
       id: 'lin-2', ref: 'LIN-10', title: 't', description: '', state: 'in_progress',
@@ -949,6 +963,18 @@ describe('IssueDataService.patchIssue and getTrackerIssue for a kept ticket (PAN
 
     await svc.backfillIssue('LIN-10');
 
-    expect(svc.getTrackerIssue('LIN-10')).toMatchObject({ status: 'In Progress' });
+    expect(svc.getTrackerIssue('LIN-10')).not.toHaveProperty('status');
+  });
+
+  it('a backfilled row with an empty tracker state name reports no status either', async () => {
+    const svc = makeService();
+    mockResolveMissingIssue.mockResolvedValueOnce({
+      id: 'jir-2', ref: 'JIR-11', title: 't', description: '', state: 'in_progress',
+      rawState: '', labels: [], tracker: 'jira', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    } as any);
+
+    await svc.backfillIssue('JIR-11');
+
+    expect(svc.getTrackerIssue('JIR-11')).not.toHaveProperty('status');
   });
 });
