@@ -1,8 +1,7 @@
 import { existsSync } from 'fs';
 import { Effect } from 'effect';
 import { emitActivityEntry, emitFinalFailure, emitFinalRecovery } from '../activity-logger.js';
-import { recordDockerContainerLifecycleSnapshot } from '../docker-stats.js';
-import { collectDockerContainerLifecycleSnapshot, getWorkspaceStackHealth, type DockerContainerLifecycle } from '../workspace/stack-health.js';
+import { getWorkspaceStackHealth, listDockerContainersSince, type DockerContainerLifecycle } from '../workspace/stack-health.js';
 import { ensureUiContainersRunning, restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
 import { resolveIssueStackDiskHold } from '../workspace/disk-cost.js';
 import {
@@ -43,9 +42,7 @@ async function startUiForTestSpawn(
     }
     if (result.kind !== 'started') return restored;
     try {
-      const containers = await Effect.runPromise(collectDockerContainerLifecycleSnapshot());
-      recordDockerContainerLifecycleSnapshot(containers);
-      return containers;
+      return (await listDockerContainersSince(Date.now())).containers;
     } catch {
       return undefined;
     }

@@ -554,7 +554,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
             () => undefined,
             (err: unknown) => stackSpawnRefusalDetail(err),
           ));
-        stackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath });
+        // PAN-7059: the rebuild just changed the containers, so an older listing cannot decide this start.
+        stackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath, listedSince: Date.now() });
       }
       if (!stackHealth.healthy) {
         yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.start_blocked_stack_unhealthy', {
@@ -938,7 +939,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
 
       const output = String(error?.output ?? error?.message ?? '');
       if (output.includes(`Workspace docker stack for ${issueId}`) && output.includes('is not healthy')) {
-        const failedStackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath });
+        const failedStackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath, listedSince: Date.now() });
         const spawnRefusal = stackSpawnRefusalDetail(error);
         emitStartAgentPhase(issueId, 'stackHealthGate', 'failure', failedStackHealth.reasons.length > 0 ? failedStackHealth.reasons.join('; ') : output.trim(), {
           workspacePath,
