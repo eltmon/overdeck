@@ -145,7 +145,9 @@ for (const look of ['broadsheet', 'ledger'] as const) {
     // Select mode (WI-11): every row moves together, so the thread keeps one mark x and one title edge.
     await setColumn(page, 320);
     // Shift+click with no anchor adds the row to the selection (the Select menu item is unit-tested).
-    await row(page, 'guide').getByTestId('conversation-title').click({ modifiers: ['Shift'] });
+    // The chain's own root is picked: the list is virtual, and with 21 lanes open a row further down
+    // (for example `guide`) may not be mounted, while the chain measured below must be.
+    await row(page, 'exp0').getByTestId('conversation-title').click({ modifiers: ['Shift'] });
     await expect(page.getByText('1 selected')).toBeVisible();
     const picked = await boxesInOneFrame(page, Object.fromEntries(chain.flatMap((name) => [
       [`${name}-mark`, row(page, name).locator('[data-status-kind]').locator('xpath=..')],
@@ -155,7 +157,7 @@ for (const look of ['broadsheet', 'ledger'] as const) {
       expect(Math.abs(picked[`${name}-mark`]!.x - picked['exp0-mark']!.x), `${name} mark while selecting`).toBeLessThan(0.5);
       expect(Math.abs(picked[`${name}-title`]!.x - picked['exp0-title']!.x), `${name} title while selecting`).toBeLessThan(0.5);
     }
-    await expect(row(page, 'exp0').getByRole('checkbox', { name: /^Select / })).toBeVisible();
+    await expect(row(page, 'exp0').getByRole('checkbox', { name: /^Select / })).toBeChecked();
     await expect(row(page, 'exp1').getByRole('checkbox', { name: /^Select / })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(page.getByText('1 selected')).toHaveCount(0);
