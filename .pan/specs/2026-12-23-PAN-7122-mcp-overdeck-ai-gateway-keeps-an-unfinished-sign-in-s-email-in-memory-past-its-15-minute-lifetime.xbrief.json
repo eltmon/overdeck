@@ -4,17 +4,17 @@
     "created": "2026-12-23T19:42:32.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7122: mcp.overdeck.ai gateway keeps an unfinished sign-in's email in memory past its 15-minute lifetime",
-    "updated": "2026-12-23T19:46:26.892Z"
+    "updated": "2026-12-23T19:47:28.685Z"
   },
   "plan": {
     "id": "pan-7122",
     "title": "mcp.overdeck.ai gateway keeps an unfinished sign-in's email in memory past its 15-minute lifetime",
-    "status": "proposed",
+    "status": "running",
     "uid": "4071574e-68db-48e4-8cc4-0a7bc264c499",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T19:42:32.000Z",
-    "updated": "2026-12-23T19:46:26.892Z",
+    "updated": "2026-12-23T19:47:28.685Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7122",
@@ -319,5 +319,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
