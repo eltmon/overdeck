@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7089",
   "created": "2026-12-23T07:58:32.732Z",
-  "updated": "2026-12-23T08:15:02.906Z",
+  "updated": "2026-12-23T08:17:43.522Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7089",
       "claimedAt": "2026-12-23T08:15:02.906Z"
+    },
+    "release-workflow": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7089",
+      "claimedAt": "2026-12-23T08:17:43.522Z"
     }
   }
 }
