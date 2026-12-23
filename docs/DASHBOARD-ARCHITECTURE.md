@@ -1817,7 +1817,8 @@ time of the last `GET /api/resources` or `POST /api/resources/actions/preview`; 
 and the disk breakdown collector both import it, so neither imports the other. While a viewer came in
 the last 90 s (`RESOURCES_VIEWER_TTL_MS`), the service runs a full build every 3 s
 (`RESOURCES_SNAPSHOT_INTERVAL_MS`). Otherwise it runs a light tick every 30 s
-(`RESOURCES_IDLE_INTERVAL_MS`): it reads only the host vitals, records one history sample and feeds the
+(`RESOURCES_IDLE_INTERVAL_MS`): it reads only the host vitals, records one history sample (all metrics
+except memory and swap, see below) and feeds the
 host-process burst retention, and runs no process census, Herdr shell-pid probe or idle-age read: it
 reads agent cost only when a live agent pane exists, for the history's cost-per-hour series (PAN-6484),
 with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
@@ -1831,6 +1832,22 @@ state through it too. A `.venv` delete re-checks its issue through `getDerivedIs
 `rm` and refuses unless the issue is merged or closed; its preview refuses while the disk collector's
 closed-issue answers are older than 10 minutes. `forecast.ts` reads `resource-forecast-peaks.json`
 once and keeps it in memory; `saveForecastStore()` updates the copy.
+
+**Host memory in the resource history (PAN-7055).** Memory and swap do not come from the snapshot tick. A
+tick records only after its Docker, terminal-backend and cost reads settle, and it reads the health
+sampler's accepted snapshot, which keeps old metrics while a state change waits for three samples or a
+collection times out. So on a paging host the history could stop or stay flat. `system-health-service.ts` now hands
+every host reading to `recordHostMemorySample()` (`routes/resources/history.ts`) as soon as it completes
+(`setHostSampleObserver`), with no extra child process. It records `mem` and `swap` (percent) and
+`memAvailable` and `swapUsed` (GiB); `memAvailable` buckets also carry `min`, because an average and a
+maximum both hide a dip. On macOS available memory is `unusedMemoryBytes`, Activity Monitor's sum from
+`vm_stat`: `memory_pressure`'s percentage counts active and inactive pages, so app memory, as free. The
+vitals strip and the memory governor still use `memory_pressure`. The open 5-minute bucket is appended
+to `resources-history.jsonl` about once a minute and fsynced; the loader keeps the last line of a slot, and a restart
+inside a slot continues it. Lines without the new keys still load. An idle tick waits at most 10 s
+(`RESOURCES_READ_DEADLINE_MS`) for the agent cost job and for `statfs`, then records the other metrics
+without them. A full build for a viewer has no such limit, so CPU, disk, agents and cost can still pause
+there; memory and swap do not.
 
 **Resources agent stats (PAN-5843).** On Herdr, an agent row's root pid comes from
 `readPaneShellPid` (`pane.process_info`), not a tmux session lookup. `agents-stats.ts` caches

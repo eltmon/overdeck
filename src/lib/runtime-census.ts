@@ -14,6 +14,8 @@ const KEEPALIVE_FOREGROUND_COMMANDS = new Set(['sleep', 'bash', 'sh', 'dash', 'z
 export interface RuntimeProcessRecord {
   pid: number;
   ppid: number;
+  /** PAN-7055: process group id; the memory-pressure record groups by it. */
+  pgid: number;
   cpuPercent: number;
   rssBytes: number;
   comm: string;
@@ -49,20 +51,22 @@ export interface RuntimeCensusService {
 
 export function parseRuntimeProcessTable(output: string): RuntimeProcessRecord[] {
   return output.split('\n').flatMap((line) => {
-    const match = line.trim().match(/^(\d+)\s+(\d+)\s+([0-9.]+)\s+(\d+)\s+(\S+)(?:\s+(.*))?$/);
+    const match = line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+([0-9.]+)\s+(\d+)\s+(\S+)(?:\s+(.*))?$/);
     if (!match) return [];
     const pid = Number(match[1]);
     const ppid = Number(match[2]);
-    const cpuPercent = Number(match[3]);
-    const rssKb = Number(match[4]);
-    if (![pid, ppid, cpuPercent, rssKb].every(Number.isFinite)) return [];
+    const pgid = Number(match[3]);
+    const cpuPercent = Number(match[4]);
+    const rssKb = Number(match[5]);
+    if (![pid, ppid, pgid, cpuPercent, rssKb].every(Number.isFinite)) return [];
     return [{
       pid,
       ppid,
+      pgid,
       cpuPercent,
       rssBytes: rssKb * 1024,
-      comm: match[5] ?? '',
-      command: match[6] ?? match[5] ?? '',
+      comm: match[6] ?? '',
+      command: match[7] ?? match[6] ?? '',
     }];
   });
 }
@@ -70,7 +74,7 @@ export function parseRuntimeProcessTable(output: string): RuntimeProcessRecord[]
 async function readRuntimeProcessTable(): Promise<RuntimeProcessRecord[]> {
   const { stdout } = await execFileAsync(
     'ps',
-    ['-eo', 'pid=,ppid=,pcpu=,rss=,comm=,args='],
+    ['-eo', 'pid=,ppid=,pgid=,pcpu=,rss=,comm=,args='],
     // PAN-6476: SIGKILL, because procps ps catches SIGTERM; a ps that outlived its
     // timeout would keep the census single-flight pending.
     { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' },

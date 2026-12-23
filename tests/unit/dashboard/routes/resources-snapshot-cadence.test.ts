@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
 import type { BackendPane } from '@overdeck/contracts';
 
+import { eventually } from '../../../helpers/eventually.js';
+
 /**
  * PAN-6438 FR-2: the Resources snapshot service runs a full build every 3 s
  * only while someone views /api/resources. With no viewer it records one
@@ -102,6 +104,7 @@ const {
   refreshResourcesSnapshot,
   resetResourcesSnapshotForTests,
   RESOURCES_IDLE_INTERVAL_MS,
+  RESOURCES_READ_DEADLINE_MS,
   RESOURCES_SNAPSHOT_INTERVAL_MS,
   RESOURCES_VIEWER_TTL_MS,
   settleResourcesSnapshotForTests,
@@ -208,25 +211,39 @@ describe('resources snapshot viewer cadence (PAN-6438)', () => {
   });
 
   it('a tick that outlives a stop/start schedules nothing, so ticks never overlap', async () => {
-    type Disk = { usedBytes: number; freeBytes: number };
-    const pending: Array<(disk: Disk) => void> = [];
-    readHostDiskUsage.mockImplementation(() => new Promise<Disk>((resolve) => { pending.push(resolve); }));
+    const pending: Array<(panes: unknown[]) => void> = [];
+    getBackendPanes.mockImplementation(() => new Promise<unknown[]>((resolve) => { pending.push(resolve); }));
     startResourcesSnapshotService();
     stopResourcesSnapshotService();
     startResourcesSnapshotService();
-    await vi.waitFor(() => expect(readHostDiskUsage).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(getBackendPanes).toHaveBeenCalledTimes(2));
 
     // The first run's tick settles while the second run's tick still waits.
-    pending[0]!({ usedBytes: 300, freeBytes: 700 });
+    pending[0]!([]);
     await vi.advanceTimersByTimeAsync(RESOURCES_IDLE_INTERVAL_MS * 2);
-    expect(readHostDiskUsage).toHaveBeenCalledTimes(2);
+    expect(getBackendPanes).toHaveBeenCalledTimes(2);
 
     // The second run's tick settles and schedules the next one, 30 s later.
-    readHostDiskUsage.mockResolvedValue({ usedBytes: 300, freeBytes: 700 });
-    pending[1]!({ usedBytes: 300, freeBytes: 700 });
+    getBackendPanes.mockResolvedValue([]);
+    pending[1]!([]);
     await settleResourcesSnapshotForTests();
     await advance(RESOURCES_IDLE_INTERVAL_MS);
-    expect(readHostDiskUsage).toHaveBeenCalledTimes(3);
+    expect(getBackendPanes).toHaveBeenCalledTimes(3);
+  });
+
+  it('idle ticks go on when the cost job and statfs hang, with one statfs outstanding (PAN-7055)', async () => {
+    getBackendPanes.mockResolvedValue([{ id: 'w1:p1', agentId: 'agent-pan-1', role: 'work', state: 'working', issue: 'PAN-1', harness: 'claude-code', model: 'm' }]);
+    getAgentCostStatsSnapshot.mockImplementation(() => new Promise(() => {}));
+    readHostDiskUsage.mockImplementation(() => new Promise(() => {}));
+
+    startResourcesSnapshotService();
+    await eventually(() => expect(recordResourceHistorySample).toHaveBeenCalledTimes(1), { intervalMs: RESOURCES_READ_DEADLINE_MS });
+    await eventually(() => expect(recordResourceHistorySample).toHaveBeenCalledTimes(2), { intervalMs: RESOURCES_READ_DEADLINE_MS });
+
+    expect(recordResourceHistorySample).toHaveBeenLastCalledWith(expect.objectContaining({
+      cpuPercent: 20, runningAgents: 1, diskPercent: null, costUsdPerHour: null,
+    }));
+    expect(readHostDiskUsage).toHaveBeenCalledTimes(1);
   });
 
   it('an idle light tick feeds the host-process burst retention', async () => {

@@ -56,6 +56,33 @@ but simpler: `min(4, totalGb / 8)` and `min(2, totalGb / 16)`:
 Both tables come from `src/lib/config-yaml/governor-reserves.ts`
 (`computeGovernorReserveDefaultsGb`, `computeSpawnMemoryThresholdDefaultsGb`).
 
+## When memory is critical
+
+Below the hard reserve, or when macOS reports critical memory pressure, the governor
+enters its `shedding` level. **Overdeck stops nothing at this level**; you have to free
+memory. Overdeck does three things:
+
+- **It tells you.** The activity feed pins a row to Needs you that opens with the memory
+  available now. The first one also raises a desktop notification, if a dashboard tab or
+  the desktop app is open, allowed to show notifications, and not paused. You get one notification until memory recovers;
+  the next time it runs out, you get another.
+- **It logs it.** `~/.overdeck/logs/deacon.log` gets a line when the level starts, and a
+  `shed nothing` line with the available memory once a minute while it lasts.
+- **It keeps a record.** `~/.overdeck/metrics/memory-pressure.jsonl` holds the last 20
+  times this happened, each with the 10 process groups that used the most memory. It is
+  written to disk at once, so you can read it after a freeze and a hard reset:
+
+  ```bash
+  tail -n 1 ~/.overdeck/metrics/memory-pressure.jsonl | jq .
+  ```
+
+  A record holds process names and agent or conversation ids, never command-line
+  arguments. `"groups": null` means the host froze, or the process list failed, before the
+  groups could be read. Sizes are resident memory, so swapped-out or compressed memory is not counted.
+
+The [Resources page](/features/dashboard-views#resources) history shows the host's available
+memory and swap leading up to it.
+
 ## Normalizing a user-set config
 
 If a `config.yaml` override breaks the reserves' ordering invariants,
@@ -85,6 +112,9 @@ shared by the header collector and the governor's reader
 it prefers `memory_pressure -Q`'s free percentage of total RAM, falling back
 to the Activity Monitor `vm_stat` formula (`total - (anonymous - purgeable +
 wired + compressor) × page size`) when `memory_pressure` is unavailable.
+`memory_pressure` counts the pages apps are using as free, so its figure can be much higher
+than Activity Monitor's. The history chart on the Resources page always uses the Activity
+Monitor formula.
 
 macOS also allocates swap on demand, so a low free-swap share is not
 pressure there; the governor ignores swap runway on darwin
