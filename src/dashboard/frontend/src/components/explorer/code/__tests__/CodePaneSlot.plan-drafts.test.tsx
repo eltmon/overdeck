@@ -222,6 +222,59 @@ it('shows the saved plan when the newer edits are reset', async () => {
   await waitFor(async () => expect(await heading('a.xbrief.json')).toBe('First'))
 })
 
+it('refuses a save started after a reset once an earlier save on the same issue-root file lands', async () => {
+  mocks.files['issue:PAN-1/a.xbrief.json'] = planText('A')
+  usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
+  localStorage.clear()
+  usePanesStore.getState().ensureHome(DECK)
+  usePanesStore.getState().addPane(DECK, { paneType: 'code', label: 'a.xbrief.json', explorerRootId: 'issue:PAN-1', explorerPath: 'a.xbrief.json' })
+  let finish = () => {}
+  mocks.beforeWrite = new Promise<void>((done) => { finish = done })
+  const { unmount } = render(<Deck />)
+  await retitle('a.xbrief.json', 'First')
+  await save('a.xbrief.json')
+  unmount()
+  render(<Deck />)
+  const plan = await viewer('a.xbrief.json')
+  fireEvent.click(plan.getByRole('button', { name: 'Review & save' }))
+  await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Reset draft' })) })
+  await retitle('a.xbrief.json', 'Second')
+  mocks.beforeWrite = null
+  await act(async () => { finish() })
+  await waitFor(() => expect(mocks.writes).toEqual(['issue:PAN-1/a.xbrief.json']))
+
+  await save('a.xbrief.json')
+  expect(mocks.files['issue:PAN-1/a.xbrief.json']).toBe(planText('First'))
+  const again = await viewer('a.xbrief.json')
+  expect(again.getByRole('alert')).toHaveTextContent('The file changed on disk. Export a copy to preserve your draft.')
+})
+
+it('refuses a project-root save started after a reset once an earlier save on the same file lands', async () => {
+  mocks.files['workspace:w1/a.xbrief.json'] = planText('A')
+  let finish = () => {}
+  mocks.beforeWrite = new Promise<void>((done) => { finish = done })
+  const { unmount } = render(<Deck />)
+  await retitle('a.xbrief.json', 'First')
+  await save('a.xbrief.json')
+  expect(mocks.writes).toEqual([])
+  unmount()
+  render(<Deck />)
+  const plan = await viewer('a.xbrief.json')
+  fireEvent.click(plan.getByRole('button', { name: 'Review & save' }))
+  await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Reset draft' })) })
+  await retitle('a.xbrief.json', 'Second')
+  mocks.beforeWrite = null
+  await act(async () => { finish() })
+  await waitFor(() => expect(mocks.writes).toEqual(['workspace:w1/a.xbrief.json']))
+  // The reset-then-edited draft was never rebased, so it still expects the pre-"First" version;
+  // the move already retargeted the tab to the edit workspace root, so this retry is a plain
+  // writable-root save, refused the same way a changed file always is.
+  await save('a.xbrief.json')
+  expect(mocks.files['workspace:w1/a.xbrief.json']).toBe(planText('First'))
+  const again = await viewer('a.xbrief.json')
+  expect(again.getByRole('alert')).toHaveTextContent('The file changed on disk. Export a copy to preserve your draft.')
+})
+
 it('moves edits made during a project save with the tab, and can save them', async () => {
   mocks.files['workspace:w1/a.xbrief.json'] = planText('A')
   let finish = () => {}

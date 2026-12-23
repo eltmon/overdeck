@@ -10,6 +10,7 @@
  */
 import { create } from 'zustand';
 import type { PlanCopy } from './document/DocumentViewer.jsx';
+import { planText } from './planText';
 
 export interface PlanDraft {
   /** The edited document, and the saved one it started from. */
@@ -32,7 +33,13 @@ interface PlanDraftsState {
   dropSaved(key: string, doc: unknown): PlanDraft | undefined;
   /** This page wrote `signature` over the version the draft started from, so the draft now saves against it. */
   rebase(key: string, signature: string): void;
+  /** Like `rebase`, but also moves `base` (and `text`) to `doc`: for a viewer with no live follow-the-file fallback. */
+  advance(key: string, doc: unknown, signature: string): void;
+  /** Rises whenever `key`'s draft is dropped, so a save in flight can tell whether a reset started a new lineage while it waited. */
+  epoch(key: string): number;
 }
+
+const epochs: Record<string, number> = {};
 
 export const usePlanDrafts = create<PlanDraftsState>((set, get) => ({
   drafts: {},
@@ -46,6 +53,7 @@ export const usePlanDrafts = create<PlanDraftsState>((set, get) => ({
   drop: (key) =>
     set((s) => {
       if (!(key in s.drafts)) return s;
+      epochs[key] = (epochs[key] ?? 0) + 1;
       const { [key]: _dropped, ...rest } = s.drafts;
       return { drafts: rest };
     }),
@@ -59,6 +67,11 @@ export const usePlanDrafts = create<PlanDraftsState>((set, get) => ({
     const draft = get().drafts[key];
     if (draft) get().keep(key, { ...draft, signature });
   },
+  advance: (key, doc, signature) => {
+    const draft = get().drafts[key];
+    if (draft) get().keep(key, { ...draft, base: doc, text: planText(doc), signature });
+  },
+  epoch: (key) => epochs[key] ?? 0,
   rekey: (fromKey, toKey) => {
     const draft = get().drafts[fromKey];
     if (!draft || fromKey === toKey) return true;

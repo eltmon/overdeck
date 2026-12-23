@@ -88,6 +88,9 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
     await codeSaveQueue.whenIdle(key);
     const project = parseRootId(rootId);
     const { signature: expectedSignature } = current.current;
+    // Captured before any write, so a reset that drops and re-creates the draft while
+    // this save is in flight is never mistaken for the edits this save is continuing.
+    const startEpoch = usePlanDrafts.getState().epoch(key);
     if (project?.kind === 'project') {
       // Write first and move the tab after, so a refused save leaves the draft in view.
       // The workspace starts from the default branch on origin, which may not have the file yet.
@@ -110,8 +113,11 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
         if (saved && !hasPlanDraft(key)) drafts.keep(key, saved);
         throw error;
       }
-      // Edits made during the save moved with the tab. A draft the edit workspace already had did not start from this save.
-      if (!other) drafts.rebase(editKey, written);
+      // Edits made during the save moved with the tab, unless a reset started a new, unrelated
+      // lineage at the project key (then the move leaves nothing of this save's own at the project
+      // key either, so `!hasPlanDraft(key)` alone cannot tell the two apart). A draft the edit
+      // workspace already had did not start from this save.
+      if (!other && drafts.epoch(key) === startEpoch && !hasPlanDraft(key)) drafts.rebase(editKey, written);
       return;
     }
     try {
@@ -120,8 +126,11 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
       setLoaded((was) => ({ ...was, plan: doc, text: next, signature: result.signature }));
       useCodeDrafts.getState().reset(key, next, result.signature);
       // Here and not only through the viewer, which is gone when the tab was switched during the save.
-      usePlanDrafts.getState().dropSaved(key, doc);
-      usePlanDrafts.getState().rebase(key, result.signature);
+      const drafts = usePlanDrafts.getState();
+      const saved = drafts.dropSaved(key, doc);
+      // A draft started after a reset that happened while this save was running keeps its own,
+      // now-stale version, so its own save is correctly refused as a conflict.
+      if (!saved && drafts.epoch(key) === startEpoch) drafts.rebase(key, result.signature);
       onCreated?.();
     } catch (error) {
       throw new Error(explorerErrorCode(error) === 'DISK_CONFLICT' ? PLAN_CHANGED_MESSAGE : explorerErrorMessage(error));

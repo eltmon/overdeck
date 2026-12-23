@@ -64,11 +64,17 @@ export default function XBriefFile({ target, onClose }: { target: XbriefFileTarg
     try {
       // A save that ended after this viewer opened moved the draft to the version it wrote.
       const expected = usePlanDrafts.getState().drafts[key]?.signature ?? mtime.current;
+      // Captured before the write, so a reset that drops and re-creates the draft while this
+      // save is in flight is never mistaken for the edits this save is continuing (PAN-7074).
+      const startEpoch = usePlanDrafts.getState().epoch(key);
       mtime.current = (await writeFileAtPath(path, planText(doc), Number(expected))).mtimeMs;
       base.current = doc;
       // Here and not only through the viewer, which is gone when another plan opened during the save.
-      usePlanDrafts.getState().dropSaved(key, doc);
-      usePlanDrafts.getState().rebase(key, String(mtime.current));
+      const drafts = usePlanDrafts.getState();
+      const saved = drafts.dropSaved(key, doc);
+      // A draft started after a reset keeps its own, now-stale base and version, so a viewer
+      // reopened on it shows the plan it was reset to, and its own save is refused as a conflict.
+      if (!saved && drafts.epoch(key) === startEpoch) drafts.advance(key, doc, String(mtime.current));
     } catch (error) {
       if (error instanceof PanRpcError && error.code === 'WRITE_CONFLICT') throw new Error(PLAN_CHANGED_MESSAGE);
       throw error;
@@ -77,10 +83,17 @@ export default function XBriefFile({ target, onClose }: { target: XbriefFileTarg
 
   const onDraft = (doc: unknown | null, copy?: PlanCopy) => {
     const drafts = usePlanDrafts.getState();
+    const current = drafts.drafts[key];
     if (!doc) drafts.drop(key);
     else {
       const text = load.status === 'ready' ? load.text : (kept?.text ?? '');
-      drafts.keep(key, { doc, base: base.current ?? (load.status === 'ready' ? load.plan : undefined), text, signature: drafts.drafts[key]?.signature ?? String(mtime.current), copy });
+      drafts.keep(key, {
+        doc,
+        base: current?.base ?? base.current ?? (load.status === 'ready' ? load.plan : undefined),
+        text: current?.text ?? text,
+        signature: current?.signature ?? String(mtime.current),
+        copy,
+      });
     }
   };
   const close = () => {

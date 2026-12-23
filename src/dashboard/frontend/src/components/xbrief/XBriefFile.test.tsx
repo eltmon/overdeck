@@ -116,6 +116,89 @@ describe('XBriefFile', () => {
     expect(usePlanDrafts.getState().drafts).toEqual({});
   });
 
+  /** A fake server that refuses a write whose expected mtime does not match the disk it tracks. */
+  function statefulWriteFile(initialMtime: number, initialText: string) {
+    let mtime = initialMtime;
+    let text = initialText;
+    let firstCall = true;
+    let resolveFirst: (value: { mtimeMs: number }) => void = () => {};
+    mocks.writeFileAtPath.mockImplementation((_path: string, nextText: string, expectedMtimeMs: number) => {
+      if (firstCall) {
+        firstCall = false;
+        return new Promise<{ mtimeMs: number }>((resolve) => {
+          resolveFirst = () => {
+            mtime += 10;
+            text = nextText;
+            resolve({ mtimeMs: mtime });
+          };
+        });
+      }
+      if (expectedMtimeMs !== mtime) return Promise.reject(new PanRpcError({ message: 'x', code: 'WRITE_CONFLICT' }));
+      mtime += 10;
+      text = nextText;
+      return Promise.resolve({ mtimeMs: mtime });
+    });
+    return { finishFirst: () => resolveFirst(), diskText: () => text };
+  }
+
+  it('advances a kept draft to the saved plan, so Reset draft and a later save see it, not the plan before it', async () => {
+    const disk = statefulWriteFile(10, planText('Before'));
+    open();
+    let plan = await viewer();
+    await retitle(plan, 'First');
+    fireEvent.click(plan.getByRole('button', { name: 'Review & save' }));
+    await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Save to file' })); });
+
+    act(() => useXbriefFileStore.getState().open({ path: '/home/me/other.json' }));
+    await screen.findByRole('dialog', { name: 'other.json xBRIEF viewer' });
+    open();
+    plan = await viewer();
+    await retitle(plan, 'Second');
+    await act(async () => { disk.finishFirst(); });
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Second');
+
+    act(() => useXbriefFileStore.getState().open({ path: '/home/me/other.json' }));
+    await screen.findByRole('dialog', { name: 'other.json xBRIEF viewer' });
+    open();
+    plan = await viewer();
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Second');
+    fireEvent.click(plan.getByRole('button', { name: 'Review & save' }));
+    await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Reset draft' })); });
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('First');
+
+    await retitle(plan, 'Third');
+    fireEvent.click(plan.getByRole('button', { name: 'Review & save' }));
+    await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Save to file' })); });
+    expect(mocks.writeFileAtPath).toHaveBeenLastCalledWith(path, planText('Third'), 20);
+    expect(disk.diskText()).toBe(planText('Third'));
+    expect(usePlanDrafts.getState().drafts).toEqual({});
+  });
+
+  it('refuses a save started after a reset once an earlier save on the same file lands', async () => {
+    const disk = statefulWriteFile(10, planText('Before'));
+    open();
+    let plan = await viewer();
+    await retitle(plan, 'First');
+    fireEvent.click(plan.getByRole('button', { name: 'Review & save' }));
+    await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Save to file' })); });
+
+    act(() => useXbriefFileStore.getState().open({ path: '/home/me/other.json' }));
+    await screen.findByRole('dialog', { name: 'other.json xBRIEF viewer' });
+    open();
+    plan = await viewer();
+    fireEvent.click(plan.getByRole('button', { name: 'Review & save' }));
+    await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Reset draft' })); });
+    await retitle(plan, 'Second');
+
+    await act(async () => { disk.finishFirst(); });
+    expect(disk.diskText()).toBe(planText('First'));
+
+    fireEvent.click(plan.getByRole('button', { name: 'Review & save' }));
+    await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Save to file' })); });
+    expect(plan.getByRole('alert')).toHaveTextContent('The file changed on disk. Export a copy to preserve your draft.');
+    expect(disk.diskText()).toBe(planText('First'));
+  });
+
   async function retitle(plan: Awaited<ReturnType<typeof viewer>>, title: string) {
     fireEvent.click(plan.getByRole('button', { name: 'Edit plan details' }));
     fireEvent.change(plan.getByLabelText('Title'), { target: { value: title } });
