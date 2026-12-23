@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7099",
+  "created": "2026-12-23T14:45:38.852Z",
+  "updated": "2026-12-23T14:45:38.852Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "silent-reader-under-vitest": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7099",
+      "claimedAt": "2026-12-23T14:45:38.851Z"
+    }
+  }
+}
