@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7105",
+  "created": "2026-12-23T11:56:26.913Z",
+  "updated": "2026-12-23T11:56:26.913Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wait-for-dialog-focus": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7105",
+      "claimedAt": "2026-12-23T11:56:26.913Z"
+    }
+  }
+}
