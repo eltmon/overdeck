@@ -504,9 +504,9 @@ export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, 
               type="button"
               data-component="pipeline-search-trigger"
               onClick={onSearchOpen}
-              className="flex h-[32px] w-full min-w-[280px] items-center gap-[8px] rounded-[var(--radius-lg)] border border-border bg-card px-[10px] text-[12px] text-muted-foreground hover:border-primary/40 hover:text-foreground"
+              className="flex h-[32px] w-full min-w-0 items-center gap-[8px] rounded-[var(--radius-lg)] border border-border bg-card px-[10px] text-[12px] text-muted-foreground hover:border-primary/40 hover:text-foreground"
             >
-              Search issues, agents, branches…
+              <span className="truncate">Search issues, agents, branches…</span>
             </button>
           ) : undefined
         }
