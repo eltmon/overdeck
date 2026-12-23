@@ -3,7 +3,7 @@
  * kept ticket, derived from the workspace and its journal — never stored
  * anywhere else — plus the ticket facts a merged issue's derived state carries.
  */
-import { findWorkspacePath } from './archive-planning.js';
+import { findWorkspacePath } from './workspace-lookup.js';
 import { readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { statusOwnerTracker, trackerOwnsStatus, type StatusOwnerTracker } from '../tracker/status-owner.js';
 import { resolveTrackerType } from '../tracker-utils.js';
