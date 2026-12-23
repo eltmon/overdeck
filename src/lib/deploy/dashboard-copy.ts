@@ -34,7 +34,7 @@ import {
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { isNpxCacheRoot, isRuntimePackageRoot } from '../anywhere/runtime-paths.js';
+import { isNpxCacheRoot, isRuntimePackageRoot, runtimePackageRoot } from '../anywhere/runtime-paths.js';
 import { getOverdeckHome, packageRoot } from '../paths.js';
 import { dashboardServerBootFailure } from './dashboard-bundle-integrity.js';
 
@@ -161,6 +161,24 @@ export function dashboardCopyWorkingDirectory(
   home: string = getOverdeckHome(),
 ): string | null {
   return readDashboardCopy(root, home) === null ? null : canonicalPath(home);
+}
+
+/**
+ * The OVERDECK_HOME whose connect runtime an update of `root` installs into,
+ * or null for the global prefix (PAN-7119 D-12). A copy of an npx or runtime
+ * install updates into the connect runtime, which needs no sudo.
+ */
+export function updateRuntimeHome(root: string = packageRoot, home: string = getOverdeckHome()): string | null {
+  if (isRuntimePackageRoot(root, home)) return home;
+  const kind = readDashboardCopy(root, home)?.record.sourceKind;
+  return kind === 'npx' || kind === 'runtime' ? home : null;
+}
+
+/** The package root that holds the new version after that update; `root` itself when it is not a copy. */
+export function updatedPackageRoot(root: string = packageRoot, home: string = getOverdeckHome()): string {
+  if (updateRuntimeHome(root, home) !== null) return runtimePackageRoot(home);
+  const copy = readDashboardCopy(root, home);
+  return copy?.record.sourceKind === 'npm-global' ? copy.record.sourceRoot : root;
 }
 
 async function fingerprintOf(root: string): Promise<string> {

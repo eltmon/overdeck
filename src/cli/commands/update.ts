@@ -6,9 +6,9 @@ import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { isRuntimePackageRoot } from '../../lib/anywhere/connect-runtime.js';
 import { loadConfigSync } from '../../lib/config.js';
-import { getOverdeckHome, packageRoot } from '../../lib/paths.js';
+import { readDashboardCopy, updatedPackageRoot, updateRuntimeHome } from '../../lib/deploy/dashboard-copy.js';
+import { packageRoot } from '../../lib/paths.js';
 import { syncCommand } from './sync.js';
 import { installOverdeckPackage, UpdateManager } from '../../lib/update-manager.js';
 
@@ -67,7 +67,8 @@ export async function updateCommand(options: {
   // Perform the update
   console.log(chalk.dim('\nUpdating Overdeck...'));
 
-  const runtimeHome = isRuntimePackageRoot(packageRoot, getOverdeckHome()) ? getOverdeckHome() : null;
+  // PAN-7119 D-12: a dashboard copy updates the install it was copied from.
+  const runtimeHome = updateRuntimeHome();
 
   try {
     await installOverdeckPackage(latestVersion, runtimeHome);
@@ -83,7 +84,9 @@ export async function updateCommand(options: {
       await syncCommand({});
     }
 
-    if (runtimeHome) {
+    if (readDashboardCopy() !== null) {
+      console.log(chalk.dim(`\nRestart the dashboard to run it: ${process.execPath} ${join(updatedPackageRoot(), 'dist', 'cli', 'index.js')} restart --dashboard`));
+    } else if (runtimeHome) {
       console.log(chalk.dim(`\nRestart the dashboard to run it: ${join(runtimeHome, 'runtime', 'node_modules', '.bin', 'pan')} restart --dashboard --now`));
     } else {
       console.log(chalk.dim('\nRestart any running agents to use the new version.'));

@@ -26,6 +26,8 @@ import {
   ensureDashboardCopy,
   installKindOf,
   readDashboardCopy,
+  updatedPackageRoot,
+  updateRuntimeHome,
 } from '../../../../src/lib/deploy/dashboard-copy.js';
 
 let tmp: string;
@@ -241,5 +243,48 @@ describe('ensureDashboardCopy', () => {
 
     expect(await get(copyPort, '/lazy')).toEqual({ status: 200, body: 'v1' });
     expect(await get(inPlacePort, '/lazy')).toEqual({ status: 500, body: 'ERR_MODULE_NOT_FOUND' });
+  });
+});
+
+describe('update roots of a copy (PAN-7119 D-12)', () => {
+  function recordedCopy(kind: 'npx' | 'runtime' | 'npm-global', sourceRoot: string): string {
+    const dir = join(dashboardCopiesDir(home), `1.0.0-${kind === 'npm-global' ? 'cccccccccccc' : 'aaaaaaaaaaaa'}`);
+    const root = join(dir, 'node_modules', '@overdeck', 'core');
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(dir, 'copy.json'), JSON.stringify({
+      version: '1.0.0', fingerprint: 'aaaaaaaaaaaa', sourceRoot, sourceKind: kind, createdAt: new Date().toISOString(),
+    }));
+    return root;
+  }
+
+  it.each(['npx', 'runtime'] as const)('updates a %s copy into the connect runtime', (kind) => {
+    const root = recordedCopy(kind, npxRoot);
+
+    expect(updateRuntimeHome(root, home)).toBe(home);
+    expect(updatedPackageRoot(root, home)).toBe(join(home, 'runtime', 'node_modules', '@overdeck', 'core'));
+  });
+
+  it('updates an npm-global copy into the global install it came from', () => {
+    const globalRoot = join(tmp, 'usr', 'lib', 'node_modules', '@overdeck', 'core');
+    const root = recordedCopy('npm-global', globalRoot);
+
+    expect(updateRuntimeHome(root, home)).toBeNull();
+    expect(updatedPackageRoot(root, home)).toBe(globalRoot);
+  });
+
+  it('keeps a root that is not a copy', () => {
+    const globalRoot = join(tmp, 'usr', 'lib', 'node_modules', '@overdeck', 'core');
+
+    expect(updateRuntimeHome(globalRoot, home)).toBeNull();
+    expect(updatedPackageRoot(globalRoot, home)).toBe(globalRoot);
+    expect(updatedPackageRoot(npxRoot, home)).toBe(npxRoot);
+  });
+
+  it('updates the connect runtime itself in place', () => {
+    const runtimeRoot = join(home, 'runtime', 'node_modules', '@overdeck', 'core');
+    mkdirSync(runtimeRoot, { recursive: true });
+
+    expect(updateRuntimeHome(runtimeRoot, home)).toBe(home);
+    expect(updatedPackageRoot(runtimeRoot, home)).toBe(runtimeRoot);
   });
 });
