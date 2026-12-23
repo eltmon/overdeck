@@ -43,6 +43,14 @@ function copyOptionalStrings(args: Record<string, unknown>, fields: readonly str
   return { ok: true, value: null };
 }
 
+const CONVERSATION_PROPERTY = {
+  type: 'string',
+  description: 'The conversation name, its numeric id (shown in a /conv/<id> dashboard link), or @<machine>/<name> for one on a linked machine.',
+} as const;
+
+/** PAN-6948: the forms send_message's `conversation` argument accepts, repeated in the hint a lookup-miss adds. */
+const SEND_MESSAGE_FORMS = 'conversation accepts a stored name, its numeric id (from a /conv/<id> dashboard link), or @<machine>/<name> for one on a linked machine.';
+
 const sendMessage: OverdeckTool = {
   name: 'send_message',
   title: 'Send message to conversation',
@@ -52,7 +60,7 @@ const sendMessage: OverdeckTool = {
   inputSchema: {
     type: 'object',
     properties: {
-      conversation: { type: 'string', description: 'The conversation name or id; @<machine>/<name> for one on a linked machine.' },
+      conversation: CONVERSATION_PROPERTY,
       message: { type: 'string', description: 'The text to send.' },
     },
     required: ['conversation', 'message'],
@@ -63,7 +71,15 @@ const sendMessage: OverdeckTool = {
     const message = requiredString(args, 'message');
     if (!message.ok) return message.error;
     const path = `/api/conversations/${encodeURIComponent(conversation.value)}/message`;
-    return routeResult(await ctx.api.request('POST', path, { message: message.value }));
+    const response = await ctx.api.request('POST', path, { message: message.value });
+    // PAN-6948: the message route also answers 404 for an unknown /pan command, so only
+    // the exact "Conversation not found" body earns the lookup hint; everything else goes
+    // through routeResult unchanged.
+    const body = response.json && typeof response.json === 'object' ? (response.json as Record<string, unknown>) : {};
+    if (response.status === 404 && body['error'] === 'Conversation not found') {
+      return errorResult(`HTTP 404: Conversation not found (looked up "${conversation.value}"). ${SEND_MESSAGE_FORMS}`);
+    }
+    return routeResult(response);
   },
 };
 
@@ -177,11 +193,6 @@ const startIssue: OverdeckTool = {
     return routeResult(response);
   },
 };
-
-const CONVERSATION_PROPERTY = {
-  type: 'string',
-  description: 'The conversation name or id; @<machine>/<name> for one on a linked machine.',
-} as const;
 
 /** A tool that posts `{}` to `/api/conversations/<conversation>/<action>`. */
 function conversationControlTool(
