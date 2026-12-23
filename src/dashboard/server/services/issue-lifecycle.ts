@@ -24,6 +24,7 @@ import { TrackerNotConfigured, TrackerApiError, IssueNotFound, RateLimited } fro
 import { EventStoreService } from './domain-services.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { transitionJiraIssue } from '../../../lib/tracker/jira-lifecycle.js';
+import { trackerOwnsStatusMessage, trackerOwnsTicketStatus } from '../../../lib/tracker/ticket-status-owner.js';
 import type { JiraTransitionTarget } from '../../../lib/tracker/jira-status.js';
 
 // ─── Event emission helper ────────────────────────────────────────────────────
@@ -211,6 +212,11 @@ export const IssueLifecycleLive = Layer.effect(
       transitionTo: (issueId, state) =>
         Effect.gen(function* () {
           const trackerType = resolveTrackerType(issueId);
+          // PAN-6979: the tracker's own workflow moves a gathered ticket; nothing changed, so no cache patch or event.
+          if (trackerOwnsTicketStatus(issueId)) {
+            console.log(`[issue-lifecycle] ${trackerOwnsStatusMessage(issueId)} (wanted ${state})`);
+            return;
+          }
 
           if (trackerType === 'github') {
             // GitHub state is managed via labels
@@ -285,6 +291,10 @@ export const IssueLifecycleLive = Layer.effect(
       close: (issueId) =>
         Effect.gen(function* () {
           const trackerType = resolveTrackerType(issueId);
+          if (trackerOwnsTicketStatus(issueId)) {
+            console.log(`[issue-lifecycle] ${trackerOwnsStatusMessage(issueId)} (wanted closed)`);
+            return;
+          }
 
           if (trackerType === 'github') {
             const ghInfo = resolveGitHubIssue(issueId);

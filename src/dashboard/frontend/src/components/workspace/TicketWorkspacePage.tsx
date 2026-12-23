@@ -33,7 +33,7 @@ import { SIGNAL_DOT_CLASSES } from '../frame/ticketWorkspaces';
 import { GatherTicketWork } from './GatherTicketWork';
 import { TicketConversationsPanel } from './TicketConversationsPanel';
 import { TicketRepositoryTable } from './TicketRepositoryTable';
-import { attentionRows, homeOnlyMembers, memberMergeState, trackerName, type AttentionRow, type HomePrFacts } from './ticketWorkspaceText';
+import { attentionRows, homeOnlyMembers, memberMergeState, mergeFootnote, trackerName, trackerOwnsStatus, type AttentionRow, type HomePrFacts } from './ticketWorkspaceText';
 
 export interface TicketWorkspaceInfo {
   id: string;
@@ -92,9 +92,13 @@ function AttentionItem({ row }: { row: AttentionRow }) {
   );
 }
 
-function MergeStatusPanel({ issueId, tracker, members, landed, required, response }: {
+function MergeStatusPanel({ issueId, tracker, trackerStatus, ownsStatus, members, landed, required, response }: {
   issueId: string;
   tracker: string;
+  /** The ticket's status as its tracker names it. */
+  trackerStatus: string | undefined;
+  /** PAN-6979: the tracker's own workflow owns the status, so the panel shows it beside the merge facts. */
+  ownsStatus: boolean;
   members: readonly MemberChangesRow[];
   landed: number;
   required: number;
@@ -110,16 +114,19 @@ function MergeStatusPanel({ issueId, tracker, members, landed, required, respons
         <h2 data-testid="ticket-merge-summary" className="text-[14px] font-medium text-foreground">
           {allMerged ? `All ${required} PRs merged.` : `${landed} of ${required} PRs merged`}
         </h2>
+        {ownsStatus ? (
+          <span data-testid="ticket-tracker-status" className="ml-auto text-[12px] text-muted-foreground">
+            {tracker} status: <span className="text-foreground">{trackerStatus ?? 'unknown'}</span>
+          </span>
+        ) : null}
       </div>
       <div aria-hidden className="mt-2 flex gap-1">
         {Array.from({ length: Math.max(required, 1) }, (_, index) => (
           <span key={index} className={cn('h-[3px] flex-1 rounded-sm', index < Math.max(landed, merged) ? 'bg-success' : 'bg-border')} />
         ))}
       </div>
-      <p className="mt-2 pb-2 text-[12px] text-muted-foreground">
-        {allMerged
-          ? 'This workspace moved to Finished.'
-          : `Each PR merges on its own. Overdeck closes ${issueId} in ${tracker} when the last one merges.`}
+      <p data-testid="ticket-merge-footnote" className="mt-2 pb-2 text-[12px] text-muted-foreground">
+        {mergeFootnote({ issueId, tracker, allMerged, ownsStatus })}
       </p>
       {rows.length > 0 ? <ul>{rows.map((row) => <AttentionItem key={row.key} row={row} />)}</ul> : null}
     </section>
@@ -208,7 +215,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
           <div className="min-w-0 space-y-6">
             {isPending ? <p className="text-[13px] text-muted-foreground">Loading repositories…</p> : null}
             {!isPending && prCount > 0 ? (
-              <MergeStatusPanel issueId={issueId} tracker={tracker} members={members} landed={landed} required={required} response={response} />
+              <MergeStatusPanel issueId={issueId} tracker={tracker} trackerStatus={issue?.status} ownsStatus={trackerOwnsStatus(issue?.source, members)} members={members} landed={landed} required={required} response={response} />
             ) : null}
             {!isPending ? (
               <section aria-label="Repositories" className="space-y-2">

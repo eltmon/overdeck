@@ -963,6 +963,25 @@ second confirmation sends the same picks without `dryRun`. The adopt door
 ("Adopting existing PRs", PAN-6983) decides the rest, and a refusal shows
 its message as the server sent it. Gathered PRs keep their own branch.
 
+**The tracker's own workflow keeps the status.** On Jira, Linear and
+Rally, a team's deploy pipeline moves the ticket and QA closes it. So once a
+ticket was gathered from existing PRs (its membership record has an adopted
+member), Overdeck never writes that ticket's status: not at adoption, not
+when a member PR merges, not when the last one merges, not in `pan done`,
+at an agent spawn or at close-out, and it posts no "Closed by Overdeck"
+comment. One predicate, `trackerOwnsTicketStatus` in
+`src/lib/tracker/ticket-status-owner.ts`, guards every writer:
+`IssueLifecycle.transitionTo` and `close`
+(`src/dashboard/server/services/issue-lifecycle.ts`), `closeIssue`
+(`src/lib/lifecycle/close-issue.ts`), the `pan done` tracker step and the
+spawn-time transition (`src/lib/agents/spawn-prep.ts`). An unreadable
+membership record counts as gathered, so Overdeck leaves the tracker alone
+when it cannot tell. Close-out still runs its other steps. The merge-status
+panel shows that the PRs merged and the tracker's own status beside it. GitHub
+and GitLab issues still close when the last PR merges. A per-project setting
+for every ticket is separate work
+([PAN-7108](https://github.com/eltmon/overdeck/issues/7108)).
+
 **The Workspaces section.** The left column's Workspaces section
 (`components/frame/WorkspacesSection.tsx`, `TicketWorkspacesList.tsx`)
 shows in All-projects mode, in one-project mode and with no project, above

@@ -22,6 +22,7 @@ import { resolveTrackerType } from '../tracker-utils.js';
 import { commentOnJiraIssue, linkJiraPullRequest, transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
+import { trackerOwnsStatusMessage, trackerOwnsTicketStatus } from '../tracker/ticket-status-owner.js';
 
 const CLOSED_OUT_LABEL = 'closed-out';
 const CLOSED_OUT_COLOR = '1d4ed8';
@@ -75,6 +76,16 @@ export function closeIssue(
   return Effect.gen(function* () {
     const results: StepResult[] = [];
     const { applyLabel = true, labelOnly = false, comment } = opts;
+
+    // PAN-6979: a ticket gathered from existing PRs on Jira, Linear or Rally
+    // keeps the status its own workflow gives it: no transition, no close
+    // comment and no labels. The work agent still stops.
+    if (!ctx.github && trackerOwnsTicketStatus(ctx.issueId)) {
+      yield* Effect.promise(() => markWorkAgentStoppedForIssue(ctx.issueId));
+      const message = trackerOwnsStatusMessage(ctx.issueId);
+      console.log(`[close-issue] ${message}`);
+      return [stepSkipped('close-issue:transition', [message])];
+    }
 
     // Step 1: Transition to closed (unless labelOnly)
     if (!labelOnly) {

@@ -14,6 +14,29 @@ export function trackerName(source: IssueSource | undefined): string {
   return source ? TRACKER_NAMES[source] : 'the tracker';
 }
 
+/**
+ * PAN-6979: the trackers with their own workflow. A ticket gathered from
+ * existing PRs on one of them keeps the status that workflow gives it:
+ * Overdeck never moves or closes it (the server's `trackerOwnsTicketStatus`).
+ */
+const WORKFLOW_TRACKERS: ReadonlySet<IssueSource> = new Set(['jira', 'linear', 'rally']);
+
+export function trackerOwnsStatus(source: IssueSource | undefined, members: readonly Pick<MemberChangesRow, 'adopted'>[]): boolean {
+  return source !== undefined && WORKFLOW_TRACKERS.has(source) && members.some((member) => member.adopted === true);
+}
+
+/** The line under the merge meter: what happens to the ticket when its PRs merge. */
+export function mergeFootnote({ issueId, tracker, allMerged, ownsStatus }: { issueId: string; tracker: string; allMerged: boolean; ownsStatus: boolean }): string {
+  if (ownsStatus) {
+    return allMerged
+      ? `Overdeck does not close ${issueId}: ${tracker}'s own workflow moves it.`
+      : `Each PR merges on its own. Overdeck leaves ${issueId}'s status to ${tracker}'s own workflow.`;
+  }
+  return allMerged
+    ? 'This workspace moved to Finished.'
+    : `Each PR merges on its own. Overdeck closes ${issueId} in ${tracker} when the last one merges.`;
+}
+
 export function forgeName(prUrl: string): string {
   if (/gitlab/i.test(prUrl)) return 'GitLab';
   if (/github\.com/i.test(prUrl)) return 'GitHub';

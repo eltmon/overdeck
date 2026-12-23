@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../lib/store';
 import type { Issue } from '../../types';
 import { TicketWorkspacePage } from './TicketWorkspacePage';
-import { attentionRows, memberMergeState, mergeabilityText } from './ticketWorkspaceText';
+import { attentionRows, memberMergeState, mergeabilityText, mergeFootnote, trackerOwnsStatus } from './ticketWorkspaceText';
 import type { MemberChangesRow } from '../issue-detail/MemberChanges';
 
 const HOME = '/w/api/workspaces/feature-abc-123';
@@ -152,6 +152,31 @@ describe('TicketWorkspacePage (PAN-6979 W4)', () => {
     expect(screen.getByTestId('ticket-merge-summary')).toHaveTextContent('0 of 1 PRs merged');
     expect(screen.getByTestId('ticket-workspace-summary')).toHaveTextContent('1 repository · 0 of 1 PRs merged');
     expect(screen.queryByTestId('ticket-workspace-empty')).toBeNull();
+  });
+
+  it('shows all PRs merged beside the Jira status for a gathered ticket, and never says Overdeck closes it', async () => {
+    const merged = { state: 'merged', checks: 'passing', review: 'approved', mergeable: null } as const;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/issues/ABC-123/members') {
+        return Response.json({ ...MEMBERS, landedCount: 3, members: MEMBERS.members.map((row) => ({ ...row, blockers: [], pr: { ...row.pr!, ...merged } })) });
+      }
+      return Response.json(url === '/api/conversations' ? [] : {});
+    });
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('ticket-merge-summary')).toHaveTextContent('All 3 PRs merged.'));
+    expect(screen.getByTestId('ticket-tracker-status')).toHaveTextContent('Jira status: In Progress');
+    expect(screen.getByTestId('ticket-merge-footnote')).toHaveTextContent("Overdeck does not close ABC-123: Jira's own workflow moves it.");
+  });
+
+  it('keeps the close promise only where Overdeck closes the ticket', () => {
+    expect(trackerOwnsStatus('jira', [{ adopted: true }])).toBe(true);
+    expect(trackerOwnsStatus('linear', [{ adopted: true }])).toBe(true);
+    expect(trackerOwnsStatus('rally', [{ adopted: true }])).toBe(true);
+    expect(trackerOwnsStatus('jira', [{ adopted: false }, {}])).toBe(false);
+    expect(trackerOwnsStatus('github', [{ adopted: true }])).toBe(false);
+    expect(mergeFootnote({ issueId: 'PAN-1', tracker: 'GitHub', allMerged: false, ownsStatus: false })).toBe('Each PR merges on its own. Overdeck closes PAN-1 in GitHub when the last one merges.');
+    expect(mergeFootnote({ issueId: 'ABC-1', tracker: 'Jira', allMerged: false, ownsStatus: true })).toBe("Each PR merges on its own. Overdeck leaves ABC-1's status to Jira's own workflow.");
   });
 
   it('shows the ticket facts with the cost in the money column', async () => {
