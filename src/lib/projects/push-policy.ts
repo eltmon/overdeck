@@ -12,8 +12,8 @@
  * agent shims match against, like `commit-trailers.ts`.
  */
 import { isAbsolute, join } from 'node:path';
-import type { ProjectsConfig } from '../projects.js';
-import { loadProjectsConfigSync, resolveProjectFromIssueSync } from '../projects.js';
+import type { ProjectConfig, ProjectsConfig } from '../projects.js';
+import { getProjectSync, loadProjectsConfigSync, resolveProjectFromIssueSync } from '../projects.js';
 import { readIssueMembersSync } from '../workspace-manager/issue-members.js';
 import { canonicalPath } from './path-containment.js';
 
@@ -42,31 +42,26 @@ export interface PushPolicyDeps {
   readMembers?: typeof readIssueMembersSync;
 }
 
-/** 'operator' when the home project or any member project says so, or when projects.yaml cannot be read. */
+/**
+ * 'operator' when the home project or any member project says so, or when projects.yaml cannot be read.
+ * Reads through `resolveProjectFromIssueSync` and `getProjectSync`, which load projects.yaml and throw
+ * when it does not parse; `deps.load` replaces that file with a fixed config (tests).
+ */
 export function issuePushPolicy(issueId: string, deps: PushPolicyDeps = {}): PushPolicy {
-  let config: ProjectsConfig;
   try {
-    config = (deps.load ?? loadProjectsConfigSync)();
+    const config = deps.load?.();
+    const home = config ? resolveProjectFromIssueSync(issueId, [], config) : resolveProjectFromIssueSync(issueId);
+    if (!home) return 'agent';
+    const project = (key: string): ProjectConfig | null => (config ? config.projects?.[key] ?? null : getProjectSync(key));
+    if (parsePushPolicy(project(home.projectKey)?.push_policy, home.projectKey) === 'operator') return 'operator';
+    const memberKeys = ((deps.readMembers ?? readIssueMembersSync)(issueId)?.members ?? []).map((member) => member.key);
+    return memberKeys.some((key) => parsePushPolicy(project(key)?.push_policy, key) === 'operator') ? 'operator' : 'agent';
   } catch (error) {
     console.warn(
-      `PAN-7128: failed to load projects.yaml, treating ${issueId} as push_policy operator: ${error instanceof Error ? error.message : String(error)}`,
+      `PAN-7128: could not read the push policy of ${issueId} (projects.yaml or its member projects), treating it as push_policy operator: ${error instanceof Error ? error.message : String(error)}`,
     );
     return 'operator';
   }
-  const projects = config.projects ?? {};
-  const home = resolveProjectFromIssueSync(issueId, [], config);
-  if (!home) return 'agent';
-  if (parsePushPolicy(projects[home.projectKey]?.push_policy, home.projectKey) === 'operator') return 'operator';
-  let memberKeys: string[];
-  try {
-    memberKeys = ((deps.readMembers ?? readIssueMembersSync)(issueId)?.members ?? []).map((member) => member.key);
-  } catch (error) {
-    console.warn(
-      `PAN-7128: could not read the member projects of ${issueId}, treating it as push_policy operator: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return 'operator';
-  }
-  return memberKeys.some((key) => parsePushPolicy(projects[key]?.push_policy, key) === 'operator') ? 'operator' : 'agent';
 }
 
 /** The one refusal sentence every push door uses, or null when Overdeck may push. */
