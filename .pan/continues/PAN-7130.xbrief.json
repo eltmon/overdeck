@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-23T22:32:48.123Z",
+  "updated": "2026-12-23T22:40:48.160Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,9 +136,26 @@
       "doneAt": "2026-12-23T22:32:40.359Z"
     },
     "registry-row-facts": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7130",
-      "claimedAt": "2026-12-23T22:32:48.123Z"
+      "claimedAt": "2026-12-23T22:32:48.123Z",
+      "doneAt": "2026-12-23T22:40:48.160Z"
+    },
+    "registry-row-facts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:40:48.160Z"
+    },
+    "registry-row-facts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:40:48.160Z"
+    },
+    "registry-row-facts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:40:48.160Z"
+    },
+    "registry-row-facts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:40:48.160Z"
     }
   },
   "agentModel": "claude-sonnet-5"
