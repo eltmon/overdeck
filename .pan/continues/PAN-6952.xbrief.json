@@ -2,12 +2,23 @@
   "version": "1",
   "issueId": "PAN-6952",
   "created": "2026-12-23T05:55:23.307Z",
-  "updated": "2026-12-23T06:59:58.473Z",
+  "updated": "2026-12-23T07:15:07.097Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T07:13Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-23T07:13:55.855Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T07:15Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2026-12-23T07:15:07.097Z"
+    }
+  ],
   "items": {
     "paused-prompt-click": {
       "status": "completed",
@@ -97,5 +108,21 @@
       "status": "completed",
       "doneAt": "2026-12-23T06:59:58.472Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T07:13:55Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6952\n\nPull request: https://github.com/eltmon/overdeck/pull/7084 (head `07b1ec78`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4) [INHERITED FROM MAIN — also failing on main]\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158378032164/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51271774504/job/158378032164  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T07:15:07Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6952 (attempt 1/3):\n\nFailed check: test\n\nVerification FAILED at test (0ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6952/.overdeck/verification/2026-12-23T07-02-31-025Z-07b1ec78.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6952/.overdeck/verification/2026-12-23T07-02-31-025Z-07b1ec78.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-6952 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-6952 -m \"Fixed test\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    }
+  ]
 }
