@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7119",
   "created": "2026-12-23T20:47:10.486Z",
-  "updated": "2026-12-23T22:42:10.120Z",
+  "updated": "2026-12-23T22:42:11.394Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -182,6 +182,11 @@
     "copy-cleanup.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T22:42:10.120Z"
+    },
+    "cleanup-service": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:42:11.394Z"
     }
   },
   "agentModel": "claude-opus-5-5"
