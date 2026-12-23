@@ -217,7 +217,9 @@ For an issue that is still in progress, use `pan review restart` or `pan start` 
 
 ## pan review request
 
-Request re-review after fixing feedback.
+Request review, or re-review after fixing feedback. With `--workspace <path>` it
+reviews a git worktree that `pan start` did not create; see
+[Review commands](/cli/review-commands#review-a-branch-built-outside-pan-start).
 
 ```bash
 pan review request min-123 -m "Fixed: added tests and removed duplication"

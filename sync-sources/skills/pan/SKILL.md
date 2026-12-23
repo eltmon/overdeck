@@ -51,7 +51,7 @@ OBSERVATION
   pan review-branch <repo> <head>  Review a local branch as a pull request would show it
 
 REVIEW
-  pan review request <id>   Request re-review after fixing feedback
+  pan review request <id>   Request review, or re-review after fixing feedback
   pan review abort <id>     Abort the current review run
   pan review restart <id>   Re-dispatch reviewers missing a report
   gh pr list                Work awaiting review (open PRs)

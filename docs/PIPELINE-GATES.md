@@ -4201,6 +4201,53 @@ window can merge `origin/main` into the workspace, moving its head and making
 adoption refuse with `workspace-head-mismatch`. Adoption's head check stays
 exact.
 
+#### A worktree `pan start` did not create (PAN-7003)
+
+Adoption moves a `feature/<issue>` branch into a pipeline workspace. Work built
+in an ordinary worktree, on a branch named by the team's convention
+(`<KEY>-<n>-<slug>`), stays where it is instead:
+`pan review request <id> --workspace <abs-path> [--branch <name>]` records the
+worktree, and every later review of the issue reads it.
+
+- **The record.** The home entry of the issue's membership record
+  (`<OVERDECK_HOME>/issue-members/<issue>.json`) gets `branch` and
+  `reviewWorktree`. It stores no status. `external-review-worktree.ts` checks
+  and writes it; `externalReviewCheckout` and `reviewBranchFor`
+  (`issue-members.ts`) read it. `resolveProjectReposForIssue` answers with the
+  recorded branch, so verification, push, merge set and forge lookups follow.
+- **Two paths, on purpose.** The review path asks `getReviewWorkspacePath`,
+  `resolveReviewTarget` or the route's `reviewWorkspaceInfo`. Everything that
+  merges, cleans or deletes keeps asking `getIssueWorkspacePath` and never sees
+  the external folder. `spawnReviewRoleForIssue`, the one door every dispatcher
+  passes, replaces the workspace and branch its caller derived from the issue id.
+- **The checks** run on every request and every dispatch, against
+  `git worktree list` of the registered checkout, never against the folder's own
+  `.git`: absolute path, existing folder, a worktree of the registered
+  repository, not the primary checkout, not under a project's `workspaces/`, on
+  a plain branch that is not the target branch or another issue's. A refusal
+  answers 409 with `error`, `hint` and `reason`.
+- **Who may name one.** `workspace` and `branch` in the request body need a
+  credential of the operator or of an operator conversation. An agent token and
+  an agent-fenced machine link get 403, and the forwarded `review request` verb
+  does not pass the flags.
+- **Overdeck does not own the folder.** Verification runs with
+  `syncTargetBranch: false` (no merge of the target branch, no reset to the PR
+  head), skips the plan checklist, which `pan task` cannot tick there, and
+  installs packages without writing a lockfile. The conflict gate names the fix
+  and starts no resolver. `isExternalReviewWorktree` guards
+  `findAllWorkspacePaths` (teardown), `removeWorkspaceDirectory`, the handoff
+  worktree cleanup, `pan hygiene` and `pan lane reap`. `isAdoptedBranch` keeps the
+  recorded branch and the issue's own `feature/<issue>`. Work agents are refused
+  through `adoptedBranchWorkRefusal`.
+- **The pull request.** After the push, the request finds or opens the branch's
+  PR, because nobody ran `pan done`. With no PR the reviewer is not dispatched.
+- **Merge is refused** (`externalMergeRefusal`) in `evaluateIssueMergeGate`,
+  `evaluateConflictRepairGate` and `isAutoMergeEligible`: the merge doors write in
+  the pipeline workspace. The PR is merged on the forge (follow-up: #7097).
+- **Webhooks** match a PR to an issue by its pipeline branch name, so a push to
+  such a branch starts no re-review. Deacon-lite's stalled and undispatched
+  review recovery does walk the recorded worktrees.
+
 Command Deck groups the attention into Needs you with the subline
 "review never started — <fix>" and the state badge "Review never started",
 whose tooltip is the fix. `pan show <id>` prints the fix on a `fix` line, and

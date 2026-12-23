@@ -12,7 +12,7 @@ running dashboard, so start it first with `pan up`; without it they exit 1
 (`request` prints `Dashboard not running`).
 
 ```bash
-pan review request <id> [-m <text>]
+pan review request <id> [-m <text>] [--workspace <path>] [--branch <name>]
 pan review restart <id> [--model <model>] [--role <role>]
 pan review abort <id>
 pan review waive-test-removal <id> --reason <text>
@@ -40,6 +40,10 @@ pan review request PAN-123 -m "Handled the null session case and added a test"
 
 **Options:**
 - `-m, --message <text>`: describes the fixes, and is recorded with the request
+- `--workspace <path>`: reviews an existing git worktree that `pan start` did
+  not create (see [Review a branch built outside pan start](#review-a-branch-built-outside-pan-start))
+- `--branch <name>`: the branch you expect in `--workspace`; the default is the
+  one checked out there
 
 This calls `POST /api/review/:issueId/request`, the same call `pan done` makes.
 The dashboard first runs verification on the branch and dispatches review once
@@ -70,6 +74,53 @@ If the pull request lookup fails, Overdeck skips the workspace check. A push
 from another clone can also go undetected while GitHub still reports the old
 commit on both reads. In either case, the command may report that review
 already passed or re-queue only the tests.
+
+### Review a branch built outside pan start
+
+If you built an issue in your own git worktree, on a branch named by your
+team's convention, point review at it:
+
+```bash
+pan review request PROJ-42 --workspace /home/me/work/PROJ-42-add-login
+```
+
+Overdeck runs the project's quality gates in that folder, pushes the branch
+without force, finds or opens its pull request, and posts the verdict there.
+It remembers the worktree and branch, so later requests need only
+`pan review request PROJ-42`.
+
+The folder must be a git worktree of the repository registered for the issue's
+project, and it must be on a branch. Overdeck refuses, and says why:
+
+- a relative path, or a folder that does not exist;
+- the project's primary checkout;
+- a separate clone, or a folder that is not the top of a worktree;
+- a detached HEAD;
+- a worktree on another branch than `--branch` names, or on the branch the work
+  would merge into;
+- a folder inside a `workspaces/` directory that Overdeck manages, or one that
+  belongs to another issue;
+- a polyrepo project, an issue with member projects, or an issue whose work
+  agent is running.
+
+If the folder later moves, is deleted, or changes branch, the next request is
+refused until you pass `--workspace` again.
+
+**The folder stays yours.** Overdeck never commits, merges, resets, switches the
+branch or deletes anything of yours there, also when the issue closes. It does
+not bring your branch up to date with the target branch, so do that yourself.
+It writes its own untracked files (`.overdeck/`, `.pan/review/` and
+`.pan/feedback/`), which it hides from `git status`, and it runs the package
+install without changing your lockfile. `pan start` refuses the issue while the
+worktree is recorded. To go back to a pipeline workspace, pass that
+workspace's own path as `--workspace`.
+
+**You merge it.** Overdeck does not merge such a pull request, by hand or
+automatically. Merge it on GitHub or GitLab. A push does not start a new review
+either, so run `pan review request <id>` after you push a fix.
+
+Only you, or a conversation that acts for you, can pass `--workspace`. An agent
+cannot.
 
 ### Follow-up work on a merged issue
 
