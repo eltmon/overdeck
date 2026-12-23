@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 
 import { HttpServerResponse } from 'effect/unstable/http';
 
+import { startFailureMessage } from '../deploy/deployment-coherence.js';
 import { hostGitEnv } from '../git/folder-git.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { loadConfigSync } from '../config-yaml.js';
@@ -343,7 +344,8 @@ export async function injectForkSummary(conv: Conversation, summary: string, cal
 
 export function handleForkPipelineFailure(name: string, err: unknown): void {
   console.error(`[fork-pipeline] Failed for ${name}:`, err);
-  const msg = err instanceof Error ? err.message : String(err);
+  // PAN-7119 FR-8: a missing own chunk stores the cause and the fix.
+  const msg = startFailureMessage(err);
   updateForkStatus(name, 'failed', msg);
   markConversationEnded(name);
 }
