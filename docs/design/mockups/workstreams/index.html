@@ -187,7 +187,7 @@ function scenario(){D=seed();const g=D.prs['seat-gateway #318'];
 scenario();
 
 /* ── Everything below is worked out from the data, never stored ── */
-const kids=()=>D.tickets;
+const kids=()=>D.tickets;const tk=k=>[...D.tickets,...D.extra].find(t=>t.key===k);
 const convsHere=()=>[...D.convs,...D.more].filter(c=>c.k||D.attached.includes(c.id));
 const waitDone=w=>{const p=D.prs[w.pr];return w.until==='merged'?p.state==='merged':!!p.deployed};
 const openWaits=n=>(D.prs[n]?.waits||[]).filter(w=>!waitDone(w));
@@ -202,7 +202,7 @@ function stateOf(x){const p=x.pr&&D.prs[x.pr];
  if(p.state==='draft')return{g:'prog',tone:D.convs.some(c=>c.k===x.key&&c.s==='live')?'live':'',text:D.convs.some(c=>c.k===x.key&&c.s==='live')?'Agent working':'Draft'};
  return{g:'prog',tone:'',text:'In review'}}
 const items=()=>[...kids().map(t=>({...t})),...D.loose.map(n=>({loose:1,pr:n,title:D.prs[n].title,key:null})),...D.extra];
-const needed=()=>D.tickets.filter(t=>!t.optional&&!t.replaced);
+const needed=()=>[...D.tickets,...D.extra].filter(t=>!t.optional&&!t.replaced);
 function counts(){const n=needed(),s=n.map(stateOf);const all=items().map(stateOf);const asks=convsHere().filter(c=>c.s==='needs').length;
  return{n:n.length,fin:s.filter(x=>x.g==='fin').length,mer:s.filter(x=>x.g==='merged').length,you:all.filter(x=>x.g==='you').length+asks,blocked:all.filter(x=>x.g==='blocked').length}}
 const rootSig=()=>{const c=counts();return S.done?['done','Finished']:c.you?['needs',c.you===1?'1 waits for you':c.you+' wait for you']:c.fin===c.n?['done','Work finished']:c.blocked?['',c.blocked+' blocked']:['','In progress']};
@@ -244,8 +244,8 @@ function item(x,inTicket){const s=stateOf(x),p=x.pr&&D.prs[x.pr],id=x.key||x.pr,
  const prl=p?`<a href="#" class="mono" data-a="say" data-k="Opens ${x.pr} on GitHub">${x.pr}</a><span>${p.state==='merged'?'Merged '+p.when:p.state==='closed'?'Closed, not merged':(p.state==='draft'?'Draft · ':'')+p.review+(p.ok?' · checks pass':'')}</span>${open?`<button class="lk" data-a="waits" data-k="${x.pr}">${I('plus')}Waits for…</button>`:''}`:`<span class="mono">${x.repo}</span><span>No pull request yet</span>`;
  const act=s.g==='you'?`<button class="btn" data-a="merge" data-k="${x.pr}">Merge ${I('ext')}</button>`:'';
  const title=x.loose?`<span class="tt"><span class="n">${esc(x.title)}</span><span class="tag">No ticket</span></span>`:`<button class="tt" data-a="open" data-k="${x.key}"><span class="k">${x.key}</span><span class="n">${esc(x.title)}</span>${x.optional?'<span class="tag">Optional</span>':''}</button>`;
- const menu=S.pop===id?`<div class="pop">${x.loose?`<button data-a="dropPr" data-k="${x.pr}">Detach</button>`:x.replaced?`<button data-a="unreplace" data-k="${x.key}">Not replaced after all</button>`:`<button data-a="optional" data-k="${x.key}">${x.optional?'Mark as needed':'Mark as optional'}</button><button data-a="replace" data-k="${x.key}">Replaced by another ticket…</button>`}</div>`:'';
- const rep=S.panel==='replace:'+x.key?`<div class="card panel"><div class="ph"><div><h3>Which ticket replaces ${x.key}?</h3><p class="lead">${x.key} then stops counting as needed work. Its status in Jira stays as it is.</p></div><button class="ib" data-a="close" aria-label="Close">${I('x')}</button></div>${D.tickets.filter(t=>t.key!==x.key&&!t.replaced).map(t=>`<button class="opt" data-a="setrep" data-k="${x.key}|${t.key}"><span class="mono muted">${t.key}</span><span class="w">${t.title}</span></button>`).join('')}</div>`:'';
+ const menu=S.pop===id?`<div class="pop">${x.loose?`<button data-a="dropPr" data-k="${x.pr}">Detach</button>`:x.replaced?`<button data-a="unreplace" data-k="${x.key}">Not replaced after all</button>`:`<button data-a="optional" data-k="${x.key}">${x.optional?'Mark as needed':'Mark as optional'}</button><button data-a="replace" data-k="${x.key}">Replaced by another ticket…</button>${D.extra.includes(tk(x.key))?`<button data-a="dropT" data-k="${x.key}">Detach</button>`:''}`}</div>`:'';
+ const rep=S.panel==='replace:'+x.key?`<div class="card panel"><div class="ph"><div><h3>Which ticket replaces ${x.key}?</h3><p class="lead">${x.key} then stops counting as needed work. Its status in Jira stays as it is.</p></div><button class="ib" data-a="close" aria-label="Close">${I('x')}</button></div>${[...D.tickets,...D.extra].filter(t=>t.key!==x.key&&!t.replaced).map(t=>`<button class="opt" data-a="setrep" data-k="${x.key}|${t.key}"><span class="mono muted">${t.key}</span><span class="w">${t.title}</span></button>`).join('')}</div>`:'';
  return`<div class="it"><div class="mn">${title}<div class="pr">${prl}</div></div><div class="st ${s.tone&&s.tone!=='ring'?'t-'+s.tone:'muted'}"><span class="dot ${s.tone}"></span>${s.text}</div><div class="ac">${act}</div><div class="rel mo">${inTicket?'':`<button class="ib" data-a="pop" data-k="${id}" aria-label="More for ${id}" aria-expanded="${S.pop===id}">${I('more')}</button>${menu}`}</div>${open?(p.waits||[]).map((w,i)=>waitRow(x.pr,w,i)).join(''):''}${S.panel==='waits:'+x.pr?waitsPanel(x.pr):''}${rep}</div>`}
 function waitsPanel(n){const reach=(a,b)=>a===b||(D.prs[a]?.waits||[]).some(w=>reach(w.pr,b));
  const c=[...items().filter(x=>x.pr&&x.pr!==n&&['open','draft'].includes(D.prs[x.pr].state)).map(x=>x.pr),'seat-gateway #325'].filter(p=>!(D.prs[n].waits||[]).some(w=>w.pr===p));
@@ -271,7 +271,7 @@ function attachPanel(cv){const tgt=S.a==='a'?EPIC:'this workstream';const tab=cv
  return`<section class="card panel" aria-label="Attach"><div class="ph"><div><h3>${cv?'Attach a conversation':tab==='pr'?'Attach a pull request':'Attach a ticket or epic'}</h3></div><button class="ib" data-a="close" aria-label="Close">${I('x')}</button></div>${tabs.length?`<div class="seg" style="margin:6px 0 8px">${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" data-a="tab" data-k="${k}">${l}</button>`).join('')}</div>`:''}<p class="lead">${lead}</p><input class="in" placeholder="${ph}" aria-label="${ph}" data-i="afilter"><div id="aopts" style="margin-top:8px">${list.join('')||'<p class="lead">Nothing left to attach in this example.</p>'}</div></section>`}
 
 /* ── Pages ── */
-function group(){const c=counts(),n=next(),cs=convsHere(),A=S.a==='a';const repos=new Set([...D.tickets.map(t=>t.pr?t.pr.split(' ')[0]:t.repo),...D.loose.map(x=>x.split(' ')[0])]).size;const [,sig]=rootSig();
+function group(){const c=counts(),n=next(),cs=convsHere(),A=S.a==='a';const repos=new Set([...[...D.tickets,...D.extra].map(t=>t.pr?t.pr.split(' ')[0]:t.repo),...D.loose.map(x=>x.split(' ')[0])]).size;const [,sig]=rootSig();
  const segs=[...Array(c.fin).fill('f'),...Array(c.mer).fill('m'),...Array(Math.max(0,c.n-c.fin-c.mer)).fill('')];
  const h=A?`<h1>${EPIC_TITLE}</h1>`:S.rename?`<div class="name"><input class="in" id="nm" style="font-size:18px;height:38px;max-width:420px" value="${esc(S.name)}" aria-label="Workstream name" data-i="name"><button class="btn" data-a="named">Save</button></div>`:`<div class="name"><h1>${esc(S.name)}</h1><button class="ib" data-a="rename" aria-label="Rename" title="Rename">${I('pen')}</button></div>`;
  const m=A?`<span class="mono">${EPIC}</span><span>Epic in Jira</span><span>·</span><span>In progress</span>`:`<span>Workstream</span><span>·</span><span>${S.done?'Finished by you':'Active'}</span><span>·</span><span>holds epic <span class="mono">${EPIC}</span></span>`;
@@ -282,7 +282,7 @@ function group(){const c=counts(),n=next(),cs=convsHere(),A=S.a==='a';const repo
  <div class="sec"><h2>Work</h2><div class="r"><button class="btn dashed" data-a="panel" data-k="attach">${I('plus')}${A?'Attach pull request…':'Attach…'}</button></div></div>${S.panel==='attach'?attachPanel():''}${work()}</div>
  <div style="min-width:0"><div class="sec" style="margin-top:0"><h2>Conversations</h2><span class="muted mono">${cs.length}</span><div class="r"><button class="btn dashed" data-a="panel" data-k="conv">${I('link')}Attach…</button></div></div>${S.panel==='conv'?attachPanel(1):''}<div class="card" style="overflow:hidden">${cs.map(conv).join('')}</div>
  <div class="sec"><h2>${A?'Epic':'What it holds'}</h2></div><div class="card">${A?`<div class="fact"><span>Tickets</span><span>Read from Jira</span></div>`:`<div class="fact"><span class="mono">${EPIC}</span><span>7 tickets, follows Jira</span></div>${D.extra.map(x=>`<div class="fact"><span class="mono">${x.key}</span><span>Added by you</span></div>`).join('')}`}<div class="fact"><span>Attached by you</span><span>${D.attached.length} conversation${D.attached.length===1?'':'s'}, ${D.loose.length} pull request${D.loose.length===1?'':'s'}</span></div><div class="fact"><span>Cost so far</span><span class="mono" style="color:var(--cost)">$41.70</span></div></div></div></div></div>`}
-function ticket(){const t=D.tickets.find(x=>x.key===S.t)||D.tickets[0],p=t.pr&&D.prs[t.pr],cs=convsHere().filter(c=>c.k===t.key);
+function ticket(){const t=tk(S.t)||D.tickets[0],p=t.pr&&D.prs[t.pr],cs=convsHere().filter(c=>c.k===t.key);
  return`<div class="page"><button class="lk" data-a="group">${I('left')}${S.a==='a'?EPIC+' '+EPIC_TITLE:esc(S.name)}</button><div class="head" style="margin-top:8px"><div><div class="meta"><span class="mono">${t.key}</span><span>Jira</span><span>·</span><span>${t.st}</span></div><h1>${t.title}</h1></div><a href="#" class="btn" data-a="say" data-k="Opens ${t.key} in Jira">Open in Jira ${I('ext')}</a></div>
  <div class="cols"><div style="min-width:0"><div class="card work"><h3 class="gh" style="margin:0">Repositories <span class="n">1</span></h3>${item(t,1)}</div><p class="muted" style="font-size:12px;margin-top:10px">This is the ticket workspace from PAN-6979, shortened here. The group adds one thing to it: the "waits for" line.</p></div>
  <div style="min-width:0"><div class="sec" style="margin-top:0"><h2>Conversations</h2><span class="muted mono">${cs.length}</span></div>${cs.length?`<div class="card" style="overflow:hidden">${cs.map(conv).join('')}</div>`:'<p class="muted">None yet.</p>'}</div></div></div>`}
@@ -313,6 +313,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
  case'attach':S.ask=null;S.panel=null;if(D.prs[k])D.loose.push(k);else if(k==='QUAY-70')D.extra.push({key:k,title:'Seat map colours for groups',st:'To do',repo:'seat-gateway'});else D.attached.push(k);return say('Attached');
  case'detach':S.undo=()=>D.attached.push(k);D.attached=D.attached.filter(x=>x!==k);return say('Detached. The conversation itself is unchanged.',1);
  case'dropPr':S.undo=()=>D.loose.push(k);D.loose=D.loose.filter(x=>x!==k);return say('Detached. The pull request itself is unchanged.',1);
+ case'dropT':{const t=tk(k);S.undo=()=>D.extra.push(t);D.extra=D.extra.filter(x=>x!==t);return say('Detached. The ticket itself is unchanged.',1)}
  case'undo':S.undo?.();S.undo=null;S.toast=null;break;
  case'waits':S.panel=S.panel==='waits:'+k?null:'waits:'+k;S.wpr=null;S.wun='merged';S.ref='';break;case'wpick':S.wpr=k;break;case'wun':S.wun=k;break;
  case'wadd':(D.prs[k].waits??=[]).push({pr:S.wpr,until:S.wun});S.panel=null;return say(`${k} now waits for ${S.wpr}`);
@@ -320,9 +321,9 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
  case'deployed':D.prs[k].deployed='you, just now';return say(`${k} marked as deployed by you`);
  case'merge':D.prs[k].state='merged';D.prs[k].when='just now';return say(`${k} merged on GitHub. The ticket's status in Jira is unchanged.`);
  case'answer':{const c=[...D.convs,...D.more].find(c=>c.id===k);c.s='live';delete c.ask;return say('Opens the conversation. Here it counts as answered.')}
- case'optional':{const t=D.tickets.find(t=>t.key===k);t.optional=!t.optional;break}
- case'replace':S.panel='replace:'+k;break;case'setrep':{const[x,y]=k.split('|');D.tickets.find(t=>t.key===x).replaced=y;S.panel=null;return say(`${x} is marked as replaced by ${y}`)}
- case'unreplace':delete D.tickets.find(t=>t.key===k).replaced;break;
+ case'optional':{const t=tk(k);t.optional=!t.optional;break}
+ case'replace':S.panel='replace:'+k;break;case'setrep':{const[x,y]=k.split('|');tk(x).replaced=y;S.panel=null;return say(`${x} is marked as replaced by ${y}`)}
+ case'unreplace':delete tk(k).replaced;break;
  case'rename':S.rename=true;render();document.getElementById('nm').select();return;case'named':S.rename=false;S.name=S.name.trim()||'Group bookings launch';break;
  case'finish':S.done=!S.done;return say(S.done?`Finished here. ${EPIC} is unchanged in Jira.`:'Reopened');
  case'new':S.view='new';S.panel=null;S.drawer=false;top=true;break;case'pick':S.pick=k;break;
