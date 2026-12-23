@@ -1,27 +1,20 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { useDashboardStore } from '../../lib/store';
-import { Columns2, Archive, Copy, Check, X, Pencil, Sparkles, Star, Loader2, GitBranch, GitBranchPlus, GitFork, AlertCircle, Info, TriangleAlert, FileText, FileX, ExternalLink, Share2, MoreVertical, FolderInput, MonitorSmartphone, CheckSquare, Square, CalendarClock } from 'lucide-react';
+import { Columns2, Archive, X, Star, Loader2, GitBranch, GitFork, AlertCircle, Info, TriangleAlert, FileX, MoreVertical, MonitorSmartphone, CheckSquare, Square, CalendarClock } from 'lucide-react';
 import { useConfirm } from '../DialogProvider';
-import { continueTargetOf, openContinueOnDevice } from '../chat/continueOnDevice/continueOnDeviceStore';
-import { VaultRowSyncMenuItem } from './VaultRowSyncMenuItem';
 import { useNow } from '../../hooks/useNow';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
-import type { Conversation } from './ConversationList';
+import type { Conversation } from './conversation-types';
 import type { ConversationMutations } from './useConversationMutations';
 import type { RegisteredProject } from './UnknownProjectState';
-import { NO_PROJECT_KEY, resolveEffectiveProjectKey } from './projectsData';
+import { NO_PROJECT_KEY } from './projectsData';
 import { ProjectMark } from '../frame/ProjectMark';
 import { currentPlatform } from '../../lib/shortcuts/keys';
 import { CONVERSATION_DRAG_TYPE, useConversationDragStore } from '../Stage/conversationDragStore';
 import { fallbackBadgeTone } from './fallbackBadge';
-import { isScrollInsideMenu, MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
-import { chipMachineLabel, isOfflineLinked, LinkedMachineChip, LinkedOfflineMeta, LinkedRowMenuItems } from './LinkedConversationRow';
+import { isScrollInsideMenu } from '../shared/ContextMenu';
+import { chipMachineLabel, isOfflineLinked, LinkedMachineChip, LinkedOfflineMeta } from './LinkedConversationRow';
 import { isLinkedConversation } from '../../lib/linkedConversation';
-import { PullRequestMenuItems } from './PullRequestMenuItems';
-import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
-import { LinkIssueMenuItem } from '../chat/LinkIssueDialog';
-import { TriageMenuItems } from './TriageMenuItems';
 import { formatLocalWhen, formatSnoozeWake, isSnoozed } from './conversation-triage';
 import { PullRequestBadge } from '../primitives/PullRequestBadge';
 import { conversationMetaSlots } from './conversationMeta';
@@ -31,6 +24,7 @@ import styles from './styles/command-deck.module.css';
 import successorStyles from './styles/conversation-successors.module.css';
 import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { ConversationStatusSlot } from './ConversationStatusSlot';
+import { ConversationRowMenu } from './ConversationRowMenu';
 import { ConversationProviderTag } from './ConversationProviderTag';
 import { resolveConversationStatus } from './conversationStatus';
 
@@ -726,167 +720,27 @@ export function ConversationRow({
 
     {/* Overflow menu — portaled to body so it isn't nested inside the row
         button and doesn't clip against the scrolling conversation list. */}
-    {menuOpen && menuPos && createPortal(
-      <>
-        <MenuOverlay onClick={() => setMenuOpen(false)} />
-        <MenuSurface
-          aria-label={`Actions for ${conv.title ?? conv.name}`}
-          onClose={() => setMenuOpen(false)}
-          returnFocusRef={menuOpenerRef.current === 'row' ? rowRef : menuBtnRef}
-          className="fixed z-[1000] min-w-[220px]"
-          style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, right: 'auto' }}
-        >
-          {onOpenBeside && (
-            <MenuItemButton onClick={(e) => { e.stopPropagation(); setMenuOpen(false); onOpenBeside(conv.name); }}>
-              <Columns2 size={14} />
-              Open beside
-            </MenuItemButton>
-          )}
-          {onOpenInProject && (
-            <MenuItemButton onClick={(e) => { e.stopPropagation(); setMenuOpen(false); onOpenInProject(conv.name); }}>
-              <FolderInput size={14} />
-              Open in its project
-            </MenuItemButton>
-          )}
-          {(onOpenBeside || onOpenInProject) && <MenuSeparator />}
-          {conv.origin === 'linked' ? <LinkedRowMenuItems conv={conv} onCopyLink={handleCopyLink} onClose={() => setMenuOpen(false)} onArchive={() => { setMenuOpen(false); void handleArchiveClick(); }} archivePending={archivePending} /> : <>
-          {conv.parentConversationId != null && !conv.laneKey && conv.origin !== 'vault' && !conv.releasedTo && (
-            <MenuItemButton
-              disabled={mutations.isDetachPending(conv.name)}
-              onClick={() => { setMenuOpen(false); mutations.detach(conv.name); }}
-            >
-              <FolderInput size={14} />Move to main list
-            </MenuItemButton>
-          )}
-          {(conv.directSuccessorCount ?? 0) > 0 && conv.origin !== 'vault' && !conv.releasedTo && (
-            <MenuItemButton
-              aria-description="Move direct successors, including archived conversations, to the main list."
-              disabled={mutations.isDetachPending(conv.name)}
-              onClick={() => { setMenuOpen(false); mutations.detach(conv.name, 'detach-successors'); }}
-            >
-              <FolderInput size={14} />Detach all successors
-            </MenuItemButton>
-          )}
-          <MenuItemButton
-            onClick={() => { beginRename(); setMenuOpen(false); }}
-          >
-            <Pencil size={14} />
-            Rename
-          </MenuItemButton>
-          <MenuItemButton
-            onClick={() => { mutations.retitle(conv.name); setMenuOpen(false); }}
-            disabled={mutations.isRetitlePending(conv.name)}
-          >
-            {mutations.isRetitlePending(conv.name)
-              ? <Loader2 size={14} className={styles.conversationWorkingSpinner} />
-              : <Sparkles size={14} />}
-            Regenerate title
-          </MenuItemButton>
-          {registeredProjects.length > 0 && (
-            <span style={{ position: 'relative', display: 'block' }}>
-              <MenuItemButton
-                aria-haspopup="menu"
-                aria-expanded={moveSubmenuOpen}
-                onClick={() => setMoveSubmenuOpen((open) => !open)}
-              >
-                <FolderInput size={14} />
-                Move
-              </MenuItemButton>
-              {moveSubmenuOpen && (
-                <>
-                  <MenuOverlay onClick={() => setMoveSubmenuOpen(false)} />
-                  <MenuSurface
-                    aria-label="Move conversation"
-                    onClose={() => setMoveSubmenuOpen(false)}
-                    className="absolute left-full top-0 z-[1001] ml-1 min-w-[180px]"
-                  >
-                    {registeredProjects.map((project) => {
-                      const isCurrent = resolveEffectiveProjectKey(conv, registeredProjects) === project.key;
-                      const projectName = project.name ?? project.key;
-                      return (
-                        <MenuItemButton
-                          key={project.key}
-                          disabled={isCurrent}
-                          onClick={() => {
-                            if (isCurrent) return;
-                            mutations.move({ name: conv.name, projectKey: project.key, projectName });
-                            setMoveSubmenuOpen(false);
-                            setMenuOpen(false);
-                          }}
-                        >
-                          {projectName}
-                          {isCurrent && <Check size={14} className="ml-auto text-primary" />}
-                        </MenuItemButton>
-                      );
-                    })}
-                  </MenuSurface>
-                </>
-              )}
-            </span>
-          )}
-          {!isNested && <TriageMenuItems conversation={conv} mutations={mutations} onClose={() => setMenuOpen(false)} />}
-          <PullRequestMenuItems conversation={conv} mutations={mutations} onClose={() => setMenuOpen(false)} />
-          <ScheduleMenuItem conversation={conv} onClose={() => setMenuOpen(false)} />
-          <LinkIssueMenuItem conversation={conv} onClose={() => setMenuOpen(false)} />
-          {conv.claudeSessionId && !conv.forkStatus && (
-            <MenuItemButton
-              onClick={() => { mutations.openForkModal(conv, { mode: 'handoff' }); setMenuOpen(false); }}
-            >
-              <Share2 size={14} />
-              Hand off to new conversation
-            </MenuItemButton>
-          )}
-          {conv.claudeSessionId && !conv.forkStatus && (
-            <MenuItemButton
-              onClick={() => { mutations.openForkModal(conv); setMenuOpen(false); }}
-            >
-              <GitBranchPlus size={14} />
-              Create summary fork
-            </MenuItemButton>
-          )}
-          {conv.handoffDocPath && (
-            <MenuItemButton
-              onClick={(e) => { openHandoffDoc(e); setMenuOpen(false); }}
-            >
-              <FileText size={14} />
-              Open handoff doc
-            </MenuItemButton>
-          )}
-          {conv.handoffTargetConvId && (
-            <MenuItemButton
-              onClick={(e) => { openHandoffTarget(e); setMenuOpen(false); }}
-            >
-              <ExternalLink size={14} />
-              Open handoff target
-            </MenuItemButton>
-          )}
-          <MenuSeparator />
-          {conv.origin === 'vault' && <VaultRowSyncMenuItem onDone={() => setMenuOpen(false)} />}
-          {conv.origin !== 'vault' && (
-            <MenuItemButton onClick={(e) => { e.stopPropagation(); openContinueOnDevice(continueTargetOf(conv)); setMenuOpen(false); }}>
-              <MonitorSmartphone size={14} />
-              Continue on another device
-            </MenuItemButton>
-          )}
-          <MenuItemButton
-            onClick={(e) => { handleCopyLink(e); setMenuOpen(false); }}
-          >
-            {copiedId ? <Check size={14} /> : <Copy size={14} />}
-            Copy link
-          </MenuItemButton>
-          <MenuSeparator />
-          <MenuItemButton
-            destructive
-            disabled={archivePending}
-            onClick={() => { setMenuOpen(false); void handleArchiveClick(); }}
-          >
-            {archivePending ? <Loader2 size={14} className={styles.conversationWorkingSpinner} /> : <Archive size={14} />}
-            {archivePending ? 'Archiving…' : 'Archive'}
-          </MenuItemButton>
-          </>}
-        </MenuSurface>
-      </>,
-      document.body,
+    {menuOpen && menuPos && (
+      <ConversationRowMenu
+        conv={conv}
+        mutations={mutations}
+        registeredProjects={registeredProjects}
+        isNested={isNested}
+        menuPos={menuPos}
+        returnFocusRef={menuOpenerRef.current === 'row' ? rowRef : menuBtnRef}
+        onClose={() => setMenuOpen(false)}
+        moveSubmenuOpen={moveSubmenuOpen}
+        onMoveSubmenuOpenChange={setMoveSubmenuOpen}
+        onOpenBeside={onOpenBeside}
+        onOpenInProject={onOpenInProject}
+        onCopyLink={handleCopyLink}
+        copied={copiedId}
+        onArchive={handleArchiveClick}
+        archivePending={archivePending}
+        onRename={beginRename}
+        onOpenHandoffDoc={openHandoffDoc}
+        onOpenHandoffTarget={openHandoffTarget}
+      />
     )}
     </>
   );
