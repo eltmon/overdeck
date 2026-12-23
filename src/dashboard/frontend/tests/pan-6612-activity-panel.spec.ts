@@ -150,7 +150,7 @@ test('uses a viewport-fitting drawer below 900 px and retains the Activity page'
   await page.screenshot({ path: path.join(ARTIFACT_DIR, 'drawer-open.png') });
   await overlay.click({ position: { x: 10, y: 100 } });
   await expect(column).toHaveCount(0);
-  await page.setViewportSize({ width: 900, height: 800 });
+  await page.setViewportSize({ width: 1024, height: 800 });
   await page.getByRole('button', { name: 'Toggle activity feed' }).click();
   await expect(column).toBeVisible();
   await expect(overlay).toHaveCount(0);

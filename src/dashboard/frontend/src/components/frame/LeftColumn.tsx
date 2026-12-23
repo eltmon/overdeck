@@ -36,7 +36,7 @@ import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 import { ColumnDivider, useColumnDividers } from './columnDividers';
 
 import {
-  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_COLLAPSED_WIDTH, LEFT_COLUMN_WIDTH_KEY,
+  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_COLLAPSED_WIDTH, LEFT_COLUMN_WIDTH_KEY, PAGE_MIN_WIDTH,
   clampLeftColumnWidth as clampWidth, readLeftColumnCollapsed as readCollapsed, readLeftColumnWidth as readWidth,
 } from './sidePanelFit';
 
@@ -111,9 +111,11 @@ export function LeftColumn({
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const widthRef = useRef(width);
   widthRef.current = width;
-  const handleResizeStart = useCallback((event: ReactMouseEvent) => {
+  const handleResizeStart = useCallback((event: ReactMouseEvent<HTMLElement>) => {
     event.preventDefault();
-    dragRef.current = { startX: event.clientX, startWidth: widthRef.current };
+    // PAN-6977: start from the rendered width, which the page's 480 px may hold below the saved one.
+    const startWidth = event.currentTarget.parentElement?.getBoundingClientRect().width || widthRef.current;
+    dragRef.current = { startX: event.clientX, startWidth };
     const onMove = (move: MouseEvent) => {
       if (!dragRef.current) return;
       setWidth(clampWidth(dragRef.current.startWidth + move.clientX - dragRef.current.startX));
@@ -161,7 +163,8 @@ export function LeftColumn({
         data-collapsed={collapsed ? 'true' : undefined}
         aria-label="Navigation"
         aria-hidden={hidden || undefined}
-        style={{ width: shownWidth, minWidth: shownWidth }}
+        // PAN-6977: the page keeps 480 px; the drawer keeps a strip of scrim to tap. shrink-0 holds the width.
+        style={{ width: shownWidth, maxWidth: collapsed ? undefined : isDrawer ? 'calc(100vw - 48px)' : `calc(100vw - ${PAGE_MIN_WIDTH}px)` }}
         // A display class, not the hidden attribute: Tailwind's `flex` would override [hidden].
         className={`${hidden ? 'hidden' : 'flex'} h-full shrink-0 flex-col border-r border-border bg-card ${isDrawer ? 'fixed inset-y-0 left-0 z-50 shadow-overlay' : 'relative'}`}
       >

@@ -598,6 +598,7 @@ function DesktopApp() {
           onSelectWorkspace={onSelectWorkspace}
           onOpenShortcuts={openShortcutsSheet}
         />
+        <div className="relative flex min-w-0 flex-1" data-testid="page-host">
         <main
           data-drawer-open={drawerOpen ? 'true' : undefined}
           className="relative min-w-0 flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
@@ -634,6 +635,7 @@ function DesktopApp() {
           </ConversationLinkOpenerProvider>
         </main>
         {isSessionFeedSidebarOpen && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
+        </div>
         <UiCommandsHost />
         <OpenPathHost />
         <ArchMapLinkHost />
