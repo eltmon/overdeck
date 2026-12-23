@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7099",
   "created": "2026-12-23T14:45:38.852Z",
-  "updated": "2026-12-23T15:19:53.367Z",
+  "updated": "2026-12-23T15:19:58.297Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,6 +58,11 @@
     "orders-test-fixed-reader.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T15:19:53.367Z"
+    },
+    "testing-doc-plan-usage": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7099",
+      "claimedAt": "2026-12-23T15:19:58.297Z"
     }
   }
 }
