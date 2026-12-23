@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T16:35:51.451Z",
+  "updated": "2026-12-23T16:35:57.664Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,6 +124,11 @@
     "reset-cancel-label-gate.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T16:35:51.451Z"
+    },
+    "done-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:35:57.664Z"
     }
   }
 }
