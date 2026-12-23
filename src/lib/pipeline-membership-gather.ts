@@ -894,8 +894,12 @@ async function gatherProjectLensSignalsMetered(
     explicitlyReady: labelsByIssue.get(id)?.includes('ready') ?? false,
     ...(hasEpicLabel(labelsByIssue.get(id)) ? { isEpic: true } : {}),
     // PAN-7108: the one status-owner policy, never this file's own trackerType (D-3).
+    // CodeRabbit (thread 5039870514): a historical merged PR must not count as
+    // closed out when the branch now carries new, genuinely unmerged commits —
+    // !unmergedBranchIssues guards both disjuncts, not only the branch-work one.
     ...(trackerOwnsStatus(id)
-      && (mergedPrIssues.has(id) || (mergedBranchWorkIssues.has(id) && !unmergedBranchIssues.has(id)))
+      && !unmergedBranchIssues.has(id)
+      && (mergedPrIssues.has(id) || mergedBranchWorkIssues.has(id))
       && overdeckClosedOut(project.path, id)
       ? { ticketClosedOut: true }
       : {}),
