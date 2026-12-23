@@ -1,0 +1,93 @@
+{
+  "id": "2026-12-22-faster-ci-tests-and-dashboard",
+  "name": "Faster CI, tests and dashboard",
+  "status": "draft",
+  "settings": {
+    "laneAConcurrency": 1,
+    "posture": "open"
+  },
+  "items": [
+    {
+      "issue": "PAN-6112",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-22T07:39:43.541Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6111",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-22T07:39:43.541Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6115",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-22T07:39:43.541Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6116",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-22T07:39:43.541Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6114",
+      "lane": "A",
+      "order": 5,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-22T07:39:43.541Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6128",
+      "lane": "A",
+      "order": 6,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-22T07:39:43.541Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-4544",
+      "lane": "A",
+      "order": 7,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-22T07:39:43.541Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-5972",
+      "lane": "A",
+      "order": 8,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-22T07:39:43.541Z",
+      "addedBy": "conv-flywheel"
+    }
+  ],
+  "createdAt": "2026-12-22T07:39:39.604Z",
+  "updatedAt": "2026-12-22T07:39:43.541Z"
+}

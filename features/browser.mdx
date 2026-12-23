@@ -228,6 +228,10 @@ Only one person or agent sends input to a tab at a time. The first pane that ope
 control. Another pane on the same tab watches: it sees the page but its clicks and keys are not
 sent. **Take control** in any pane moves control to that pane; **Release control** gives it up.
 
+A click, tap or key on a page you only watch shows why it did nothing, with **Take control**
+beside it when you may use it. The ignored input is not sent later. **Dismiss** or Escape keeps
+you watching. With the keyboard, Tab to the page and press Enter.
+
 If the pane in control closes or loses its connection, the tab waits five seconds for it to come
 back. Then, if one other pane that can operate the tab is still open, that pane gets control. With
 several such panes open, nobody gets it until you press **Take control** in one of them.
@@ -687,7 +691,7 @@ touches, so a dev server on the machine's `localhost` works from the phone.
 machine it says "<machine> is offline. The page comes back when it reconnects." and reconnects by
 itself. Back, Forward, Reload and the address field are at the bottom; type a URL or words to search
 with the engine set in **Settings → Browser**. **Take control** appears when someone else controls the
-tab.
+tab. A tap on the page also says why nothing happened.
 
 **Touch.** A tap clicks, a double tap double-clicks, a press and hold opens the page's context menu
 (copy, paste, links, images, Back, Forward, Reload), and a one-finger drag scrolls. Pinch zoom is not

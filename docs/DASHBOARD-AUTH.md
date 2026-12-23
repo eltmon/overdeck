@@ -718,6 +718,13 @@ containers on the stack's networks are therefore still trusted by that stack's
 dashboard; this is a known gap tracked in PAN-5810, and it does not affect the
 host dashboard.
 
+The MCP sign-in card does not use that wider rule (PAN-7030). On a dashboard in
+a container, `signInOriginOf` (`src/dashboard/server/routes/mcp-oauth.ts`)
+records a peer on an attached network as another device with no address
+(`peerIsOnContainerNetwork`), because the peer may forward for a client on any
+machine. The operator's own browser therefore also shows as another device on a
+dev or UAT stack.
+
 The Traefik peer must also forward a local client (PAN-4299): Traefik connects
 from its own address for every client it forwards, LAN clients and other
 containers included, so the rightmost `X-Forwarded-For` entry must be loopback

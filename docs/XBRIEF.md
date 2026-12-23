@@ -394,7 +394,12 @@ These extensions are NOT part of the xBRIEF core spec. We've opened a feature re
 
 ## `pan scope` Commands
 
-Manual lifecycle transition overrides for xBRIEFs. All commands resolve the project from the issue ID and update the status field in `.pan/specs/`.
+Manual lifecycle transition overrides for xBRIEFs. Every command updates the status field in
+`.pan/specs/`. `--project <key|path>` picks the project: a registered key wins, otherwise the
+value must be an existing directory; without it, the project is resolved from the issue's
+prefix. `pan scope` always reads and changes the first spec file by filename for the issue, and
+prints a warning on stderr naming every other spec file when `.pan/specs/` holds more than one
+for it — it never changes which one is selected.
 
 | Command | Effect |
 |---------|--------|

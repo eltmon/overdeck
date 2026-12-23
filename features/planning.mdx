@@ -417,6 +417,13 @@ pan scope restore <issueId>    # Restore from completed or cancelled to active
 
 `pan scope --help` describes these as moving the xBRIEF between directories. That text is stale: the code rewrites the status fields of the spec in place and never moves any file. `restore` refuses for a merged issue, because its spec on `main` is already `active`.
 
+Every subcommand takes `--project <key|path>`: a registered project key, or a directory. Without
+it, the project is resolved from the issue's prefix — pass `--project` for an issue key from a
+tracker that no registered project claims (for example a shared tracker another team's project
+owns). If `.pan/specs/` holds more than one spec file for the issue, `pan scope` prints a warning
+on stderr listing them before it shows or changes the one it always picks (the first by
+filename).
+
 ## Configuration
 
 ```yaml

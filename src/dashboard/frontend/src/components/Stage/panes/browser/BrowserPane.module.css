@@ -126,6 +126,12 @@
   pointer-events: none;
 }
 
+/* PAN-6952: a watcher's focus on the page, since the key field itself is invisible. */
+.stream:has(> .keyInput:read-only:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
 .stalled {
   position: absolute;
   inset: auto 12px 12px 12px;

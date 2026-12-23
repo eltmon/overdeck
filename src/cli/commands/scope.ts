@@ -11,11 +11,12 @@ import { Command } from 'commander';
 import chalk from 'chalk';
 import { Effect } from 'effect';
 import { existsSync, readdirSync, statSync } from 'fs';
-import { join } from 'path';
+import { basename, join, resolve } from 'path';
 import {
-  findXBriefByIssueSync,
+  listXBriefsByIssueSync,
   resolveIssueWorkspacePlanHome,
   transitionIssueXBrief,
+  type FoundXBrief,
   type XBriefTransitionResult,
 } from '../../lib/xbrief/lifecycle-io.js';
 import { findPlanSync, readPlanSync } from '../../lib/xbrief/io.js';
@@ -23,24 +24,13 @@ import { getIssueWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { readContinueState } from '../../lib/xbrief/continue-state.js';
 import { listXBriefs, readXBriefDocument } from '../../lib/xbrief/xbrief-index.js';
-import { resolveProjectFromIssueSync, extractTeamPrefix, findProjectByTeam, listProjectsSync } from '../../lib/projects.js';
+import { listProjectsSync } from '../../lib/projects.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-artifact-commit.js';
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
 import { decideProjectArtifactCommit, keptLocalMessage } from '../../lib/overdeck/project-artifact-policy.js';
 import { subItemsOf, type XBriefDocument } from '../../lib/xbrief/types.js';
-
-function getProjectPath(issueId: string): string {
-  const resolved = resolveProjectFromIssueSync(issueId);
-  if (resolved?.projectPath) {
-    return resolved.projectPath;
-  }
-  const teamPrefix = extractTeamPrefix(issueId);
-  const project = teamPrefix ? findProjectByTeam(teamPrefix) : null;
-  if (project?.path) {
-    return project.path;
-  }
-  throw new Error(`Could not resolve project path for ${issueId}. Add the project to projects.yaml or pass --project.`);
-}
+import { resolveScopeProjectOption, resolveScopeProjectPath } from './scope-project.js';
+import { duplicateSpecWarning } from './scope-duplicates.js';
 
 export interface ScopeTransitionTarget {
   /** Where the transition writes: the issue's base workspace, or the primary checkout. */
@@ -196,23 +186,51 @@ function collectInFlightRows(projectKey: string, projectPath: string): ScopeRow[
 
 function dedupeRows(rows: ScopeRow[]): ScopeRow[] {
   // Prefer lifecycle copy over workspace duplicate when the same issue appears
-  // in both. The lifecycle copy is the canonical one.
+  // in both. The lifecycle copy is the canonical one. Between two lifecycle
+  // rows for the same issue, keep the one whose filename sorts first — the
+  // same rule listXBriefsByIssueSync uses — regardless of their status
+  // values (PAN-7051).
   const byKey = new Map<string, ScopeRow>();
-  const lifecycleRank: Record<string, number> = {
-    proposed: 0,
-    active: 1,
-    completed: 2,
-    cancelled: 3,
-    workspace: 4,
-  };
   for (const r of rows) {
     const key = `${r.projectKey}::${r.issueId}`;
     const existing = byKey.get(key);
-    if (!existing || (lifecycleRank[r.lifecycle] ?? 99) < (lifecycleRank[existing.lifecycle] ?? 99)) {
+    if (!existing) {
+      byKey.set(key, r);
+      continue;
+    }
+    const rIsWorkspace = r.lifecycle === 'workspace';
+    const existingIsWorkspace = existing.lifecycle === 'workspace';
+    if (rIsWorkspace !== existingIsWorkspace) {
+      if (existingIsWorkspace) byKey.set(key, r);
+      continue;
+    }
+    if (!rIsWorkspace && basename(r.path) < basename(existing.path)) {
       byKey.set(key, r);
     }
   }
   return Array.from(byKey.values());
+}
+
+/** Warns on stderr, once per issue, when `.pan/specs/` held more than one lifecycle row for it (PAN-7051). */
+function printListDuplicateWarnings(rows: ScopeRow[]): void {
+  const groups = new Map<string, ScopeRow[]>();
+  for (const r of rows) {
+    if (r.lifecycle === 'workspace') continue;
+    const key = `${r.projectKey}::${r.issueId}`;
+    const group = groups.get(key);
+    if (group) group.push(r);
+    else groups.set(key, [r]);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const sorted = [...group].sort((a, b) => (basename(a.path) < basename(b.path) ? -1 : basename(a.path) > basename(b.path) ? 1 : 0));
+    const selected = sorted[0];
+    console.error(
+      chalk.yellow(
+        `⚠ ${group.length} specs found for ${selected.issueId} (${selected.projectKey}); the table shows ${basename(selected.path)}`,
+      ),
+    );
+  }
 }
 
 function pad(s: string, w: number): string {
@@ -286,11 +304,11 @@ function printRowsTable(rows: ScopeRow[]): void {
 }
 
 async function listCommand(options: { project?: string }): Promise<void> {
+  const resolvedProject = options.project ? resolveScopeProjectOption(options.project) : null;
   const allRows = await Effect.runPromise(Effect.gen(function* () {
     const rows: ScopeRow[] = [];
-    if (options.project) {
-      const path = options.project;
-      const key = path.split('/').filter(Boolean).pop() ?? path;
+    if (resolvedProject) {
+      const { key, path } = resolvedProject;
       rows.push(...yield* collectLifecycleRows(key, path));
       rows.push(...collectInFlightRows(key, path));
     } else {
@@ -298,7 +316,7 @@ async function listCommand(options: { project?: string }): Promise<void> {
       const projects = listProjectsSync();
       if (projects.length === 0) {
         console.log(
-          chalk.yellow('No projects registered in projects.yaml. Pass --project <path> or add a project first.'),
+          chalk.yellow('No projects registered in projects.yaml. Pass --project <key|path> or add a project first.'),
         );
         return rows;
       }
@@ -313,15 +331,23 @@ async function listCommand(options: { project?: string }): Promise<void> {
 
   const deduped = dedupeRows(allRows);
   printRowsTable(deduped);
+  printListDuplicateWarnings(allRows);
+}
+
+/** The issue's specs in `planHome`; warns on stderr when there is more than one. */
+function listScopeSpecs(planHome: string, issueId: string, verb: 'showing' | 'changing'): FoundXBrief[] {
+  const specs = listXBriefsByIssueSync(planHome, issueId);
+  const warning = duplicateSpecWarning(issueId, specs, verb);
+  if (warning) console.error(chalk.yellow(`⚠ ${warning}`));
+  return specs;
 }
 
 async function showCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const upperId = issueId.toUpperCase();
-  const found = findXBriefByIssueSync(projectPath, upperId);
+  const [found] = listScopeSpecs(projectPath, upperId, 'showing');
   if (!found) {
-    console.log(chalk.red(`No xBRIEF found for ${upperId} in ${projectPath}`));
-    return exitCli(1);
+    throw new Error(`No xBRIEF found for ${upperId} in ${resolve(projectPath)}`);
   }
 
   const plan = found.document.plan;
@@ -443,52 +469,68 @@ async function printScopeWarning(target: ScopeTransitionTarget, specPath: string
 }
 
 async function proposeCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
+  listScopeSpecs(target.planHome, issueId, 'changing');
   const result = await transitionIssueXBrief(target.planHome, issueId, 'proposed', 'proposed');
   console.log(formatTransition(result, issueId));
   await printScopeWarning(target, result.toPath, `scope: propose ${issueId.toUpperCase()} xBRIEF`);
 }
 
 async function approveCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
+  listScopeSpecs(target.planHome, issueId, 'changing');
   const result = await transitionIssueXBrief(target.planHome, issueId, 'active', 'approved');
   console.log(formatTransition(result, issueId));
   await printScopeWarning(target, result.toPath, `scope: approve ${issueId.toUpperCase()} xBRIEF`);
 }
 
 async function completeCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
+  listScopeSpecs(target.planHome, issueId, 'changing');
   const result = await transitionIssueXBrief(target.planHome, issueId, 'completed', 'completed');
   console.log(formatTransition(result, issueId));
   await printScopeWarning(target, result.toPath, `scope: complete ${issueId.toUpperCase()} xBRIEF`);
 }
 
 async function cancelCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
+  listScopeSpecs(target.planHome, issueId, 'changing');
   const result = await transitionIssueXBrief(target.planHome, issueId, 'cancelled', 'cancelled');
   console.log(formatTransition(result, issueId));
   await printScopeWarning(target, result.toPath, `scope: cancel ${issueId.toUpperCase()} xBRIEF`);
 }
 
 async function restoreCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
-  const found = findXBriefByIssueSync(target.planHome, issueId);
+  const [found] = listScopeSpecs(target.planHome, issueId, 'changing');
   if (!found) {
-    console.log(chalk.red(`No xBRIEF found for ${issueId}`));
-    return exitCli(1);
+    throw new Error(`No xBRIEF found for ${issueId.toUpperCase()} in ${resolve(target.planHome)}`);
   }
   if (found.lifecycleDir !== 'completed' && found.lifecycleDir !== 'cancelled') {
-    console.log(chalk.yellow(`xBRIEF is in ${found.lifecycleDir} — restore only works from completed/ or cancelled/`));
-    return exitCli(1);
+    throw new Error(`xBRIEF is in ${found.lifecycleDir} — restore only works from completed/ or cancelled/`);
   }
   const result = await transitionIssueXBrief(target.planHome, issueId, 'active', 'approved');
   console.log(formatTransition(result, issueId));
   await printScopeWarning(target, result.toPath, `scope: restore ${issueId.toUpperCase()} xBRIEF`);
+}
+
+/** Reports a failure as one line, not as an uncaught exception with a stack trace (PAN-7051). */
+function scopeAction<A extends unknown[]>(
+  run: (...args: A) => Promise<void>,
+): (...args: A) => Promise<void> {
+  return async (...args) => {
+    try {
+      await run(...args);
+    } catch (error) {
+      console.error(chalk.red(`Error: ${error instanceof Error ? error.message : String(error)}`));
+      await exitCli(1);
+    }
+  };
 }
 
 export function registerScopeCommands(program: Command): void {
@@ -497,42 +539,42 @@ export function registerScopeCommands(program: Command): void {
   scope
     .command('list')
     .description('List all scope xBRIEFs across registered projects (lifecycle dirs + in-flight worktrees)')
-    .option('--project <path>', 'Limit to a single project path (defaults to all registered projects)')
-    .action(listCommand);
+    .option('--project <key|path>', 'Limit to one project: a registered key or a directory (defaults to all registered projects)')
+    .action(scopeAction(listCommand));
 
   scope
     .command('show <issueId>')
     .description('Display xBRIEF plan + items + continue-state summary')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(showCommand);
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
+    .action(scopeAction(showCommand));
 
   scope
     .command('propose <issueId>')
     .description('Move xBRIEF to proposed/')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(proposeCommand);
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
+    .action(scopeAction(proposeCommand));
 
   scope
     .command('approve <issueId>')
     .description('Move xBRIEF to active/ and set status approved')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(approveCommand);
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
+    .action(scopeAction(approveCommand));
 
   scope
     .command('complete <issueId>')
     .description('Move xBRIEF to completed/')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(completeCommand);
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
+    .action(scopeAction(completeCommand));
 
   scope
     .command('cancel <issueId>')
     .description('Move xBRIEF to cancelled/')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(cancelCommand);
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
+    .action(scopeAction(cancelCommand));
 
   scope
     .command('restore <issueId>')
     .description('Restore xBRIEF from completed/ or cancelled/ to active/')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(restoreCommand);
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
+    .action(scopeAction(restoreCommand));
 }
