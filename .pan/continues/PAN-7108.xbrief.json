@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T16:08:15.707Z",
+  "updated": "2026-12-23T16:08:24.209Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "status-owner-policy.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T16:08:15.707Z"
+    },
+    "jira-seam-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:08:24.209Z"
     }
   }
 }
