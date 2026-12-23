@@ -663,7 +663,7 @@ async function runRestart(options: RestartOptions, scope: 'dashboard' | 'cliprox
     }
   }
 
-  const herdrFailure = scope === 'full' ? await ensureHerdrForFullRestart(options) : null;
+  let herdrFailure = scope === 'full' ? await ensureHerdrForFullRestart(options) : null;
 
   const lockInherited = process.env.OVERDECK_RESTART_LOCK_HELD === '1';
   const needsRestartLock = (scope === 'dashboard' || scope === 'full') && !lockInherited;
@@ -760,6 +760,8 @@ async function runRestart(options: RestartOptions, scope: 'dashboard' | 'cliprox
       }
       case 'full': {
         await runFullRestart(config, { healthTimeoutMs, bootGateOptions: options });
+        // It may have come back since, during the approval wait or with the new dashboard.
+        if (herdrFailure !== null) herdrFailure = await ensureHerdrForFullRestart(options);
         await recordRestartStatus(startedAt, herdrFailure === null, herdrFailure === null ? undefined : `[herdr] ${herdrFailure}`);
         if (herdrFailure !== null) {
           console.error(chalk.red(`✗ [herdr] ${herdrFailure}`));

@@ -2,7 +2,10 @@
  * PAN-7054: `pan restart --full` brings a dead Herdr back, prints its stages,
  * ends within its limits and always leaves a restart event. The event log is
  * real (a temp OVERDECK_HOME); the gate, the lock, Herdr and every lifecycle
- * step are mocked, so nothing on the host is touched.
+ * step are mocked. Vitest gives `child_process` and `node:child_process` one id,
+ * so mock it only once: a second, pass-through mock can win and run the real
+ * `systemd-run`. The platform is not linux here, so the restart never tries
+ * systemd at all, and `afterEach` checks that.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,14 +23,13 @@ const mocks = vi.hoisted(() => ({
   waitForDashboardHealth: vi.fn(),
   exitCli: vi.fn(),
   spawn: vi.fn(),
+  execFileSync: vi.fn(),
 }));
 
 vi.mock('../../exit.js', () => ({ exitCli: mocks.exitCli }));
-vi.mock('node:child_process', async (importActual) => ({ ...(await importActual<typeof import('node:child_process')>()) }));
 vi.mock('child_process', async (importActual) => ({
   ...(await importActual<typeof import('child_process')>()),
-  // systemd-run "fails", so the dashboard spawn takes the detached path into the fake below.
-  execFileSync: () => { throw new Error('no systemd in this test'); },
+  execFileSync: mocks.execFileSync,
   spawn: mocks.spawn,
 }));
 vi.mock('../../../lib/restart-gate-client.js', async (importActual) => ({
@@ -79,6 +81,7 @@ beforeEach(() => {
   vi.stubEnv('OVERDECK_RESTART_LOCK_HELD', undefined);
   vi.stubEnv('OVERDECK_RESTART_GATE_CLAIMED', undefined);
   vi.spyOn(process, 'cwd').mockReturnValue(home);
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin');
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -92,6 +95,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  expect(mocks.execFileSync).not.toHaveBeenCalled();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -121,16 +125,29 @@ describe('pan restart --full', () => {
 
     await restartCommand({ full: true });
 
+    expect(mocks.ensureHerdr).toHaveBeenCalledTimes(2);
     expect(mocks.waitForDashboardHealth).toHaveBeenCalled();
     expect((await readRestartEvents()).at(-1)).toMatchObject({ success: false, phase: 'failed', error: expect.stringContaining('[herdr] Herdr session server not running') });
     expect(printed()).toContain('pan doctor');
     expect(process.exitCode).toBe(1);
   });
 
+  it('records success when Herdr came back during the run', async () => {
+    mocks.ensureHerdr
+      .mockResolvedValueOnce(herdr({ running: false, reason: 'slow' }))
+      .mockResolvedValueOnce(herdr({ running: true }));
+    await restartCommand({ full: true });
+    expect((await readRestartEvents()).at(-1)).toMatchObject({ success: true, phase: 'healthy' });
+    expect(process.exitCode).toBeUndefined();
+  });
+
   it('does not call a Herdr that is still to be installed a success', async () => {
     mocks.ensureHerdr.mockResolvedValue({ ...herdr({ running: false }), binary: { action: 'missing' } });
+    // Everything the automatic install asks for, whoever runs the tests.
     vi.stubEnv('CI', '');
     vi.stubEnv('VITEST', '');
+    vi.stubEnv('OVERDECK_DISABLE_DEACON', undefined);
+    vi.spyOn(process, 'getuid').mockReturnValue(1000);
     await restartCommand({ full: true });
     expect((await readRestartEvents()).at(-1)).toMatchObject({ success: false, error: '[herdr] Herdr is not installed yet; the dashboard installs it when it starts' });
     expect(process.exitCode).toBe(1);

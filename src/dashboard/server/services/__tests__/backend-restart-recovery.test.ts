@@ -1143,9 +1143,22 @@ describe('the unclean-restart offer (PAN-5803)', () => {
     expect(snapshot.conversations.map((c) => c.name)).toEqual(['a']);
     expect(snapshot.agents).toEqual([]);
 
-    w.liveAgents = new Set(['agent-pan-1']);
+    // Still hidden after a dashboard restart, although the conversations are settled by now.
+    const saved = w.saved.at(-1);
+    expect(saved).toMatchObject({ settled: true, agentsUnverified: true });
+    _resetBackendRestartRecoveryForTests();
+    const next = world([row('a')]);
+    next.agentStates = w.agentStates;
+    next.liveAgents = null;
+    next.persisted = saved ?? null;
+    next.verdict = { unclean: false, reason: 'clean-exit' };
+    await boot(next);
+    expect((await getBackendRestartRecoverySnapshot()).agents).toEqual([]);
+
+    next.liveAgents = new Set(['agent-pan-1']);
     snapshot = await getBackendRestartRecoverySnapshot();
     expect(snapshot.agents.map((agent) => agent.id)).toEqual(['agent-pan-2']);
+    expect(next.saved.at(-1)).not.toHaveProperty('agentsUnverified');
   });
 
   it('keeps the offer when the dashboard restarts before the backend answers (PAN-7052)', async () => {

@@ -18,7 +18,7 @@
  * lifecycle checks cannot block its request loop.
  */
 
-import { spawn, exec } from 'child_process';
+import { spawn, exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { existsSync, mkdirSync, openSync, readFileSync } from 'fs';
 import { open as openFile, stat } from 'fs/promises';
@@ -29,6 +29,11 @@ import { readDevSupervisorMarker } from './dev-supervisor.js';
 import { writeDashboardStopIntent } from './dashboard-stop-intent.js';
 
 const execAsync = promisify(exec);
+
+/** Without a shell, so a time limit stops `docker` itself. */
+async function dockerCompose(args: readonly string[], cwd: string, limitMs?: number): Promise<void> {
+  await promisify(execFile)('docker', ['compose', ...args], { cwd, timeout: limitMs });
+}
 
 /**
  * Minimum health-wait budget: a dashboard cold boot cannot bind + answer
@@ -563,7 +568,7 @@ async function startTraefikBody(config: PlatformConfig, limitMs?: number): Promi
     console.warn(`[platform-lifecycle] Traefik compose migration failed: ${err instanceof Error ? err.message : String(err)}`);
   }
   try {
-    await execAsync('docker compose up -d', { cwd: config.traefikDir, timeout: limitMs });
+    await dockerCompose(['up', '-d'], config.traefikDir, limitMs);
   } catch (err: any) {
     throw new StageError({
       stage: 'traefik',
@@ -578,9 +583,10 @@ async function startTraefikBody(config: PlatformConfig, limitMs?: number): Promi
 export async function stopTraefik(config: PlatformConfig, limitMs?: number): Promise<void> {
   if (!existsSync(config.traefikDir)) return;
   try {
-    await execAsync('docker compose down', { cwd: config.traefikDir, timeout: limitMs });
-  } catch {
+    await dockerCompose(['down'], config.traefikDir, limitMs);
+  } catch (err: any) {
     // non-fatal: traefik may already be down
+    if (err?.killed) console.warn(`[traefik] docker compose down did not finish within ${(limitMs ?? 0) / 1000}s and was stopped`);
   }
 }
 

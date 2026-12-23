@@ -169,7 +169,9 @@ async function appendRestartEvent(entry: RestartStatus): Promise<void> {
 
 /** Trim the persisted journal to MAX_JOURNAL_ENTRIES using an atomic temp-file
  *  rename. The shared mkdir lock serializes compaction with appends so no
- *  appended event is overwritten between read and rename. */
+ *  appended event is overwritten between read and rename. An append that gave up
+ *  on the lock (LOCK_WAIT_LIMIT_MS) shows as a grown file: then this pass keeps
+ *  the file, and the next write compacts it. */
 async function compactRestartEvents(): Promise<void> {
   const locked = await acquireRestartEventsLock();
   if (!locked) return; // Another process holds the lock; let it compact.
@@ -182,6 +184,10 @@ async function compactRestartEvents(): Promise<void> {
     const trimmed = lines.slice(-MAX_JOURNAL_ENTRIES);
     const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
     await writeFile(tmp, `${trimmed.join('\n')}\n`, 'utf8');
+    if ((await stat(path)).size !== Buffer.byteLength(content)) {
+      await rm(tmp, { force: true });
+      return;
+    }
     await rename(tmp, path);
   } catch (error) {
     if (isErrnoException(error) && error.code === 'ENOENT') return;
