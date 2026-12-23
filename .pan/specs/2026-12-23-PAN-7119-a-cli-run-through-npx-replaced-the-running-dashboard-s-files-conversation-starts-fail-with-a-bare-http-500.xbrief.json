@@ -4,17 +4,17 @@
     "created": "2026-12-23T20:36:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7119: A CLI run through npx replaced the running dashboard's files; conversation starts fail with a bare HTTP 500",
-    "updated": "2026-12-23T20:45:54.161Z"
+    "updated": "2026-12-23T20:46:47.989Z"
   },
   "plan": {
     "id": "pan-7119",
     "title": "A CLI run through npx replaced the running dashboard's files; conversation starts fail with a bare HTTP 500",
-    "status": "proposed",
+    "status": "running",
     "uid": "2caf2ddf-9f64-4a71-96e5-60b870902651",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T20:36:00Z",
-    "updated": "2026-12-23T20:45:54.161Z",
+    "updated": "2026-12-23T20:46:47.989Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7119",
@@ -1546,5 +1546,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
