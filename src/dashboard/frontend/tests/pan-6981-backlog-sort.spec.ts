@@ -43,7 +43,7 @@ const SEQUENCE_RESPONSE = {
   nodes: [rankedNode('PAN-6900', 1), rankedNode('PAN-6905', 2), rankedNode('PAN-6908', 3)],
   edges: [],
   unranked: [unrankedIssue('PAN-6980'), unrankedIssue('PAN-6950')],
-  projectKey: 'overdeck',
+  project: 'overdeck',
   autoPickupBacklog: false,
 };
 
