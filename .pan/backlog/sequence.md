@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-23T22:21:52.000Z · model: claude-opus-5-6 · open: 789_
+_Last sequenced: 2026-12-23T22:52:43.000Z · model: claude-opus-5-6 · open: 789_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -132,7 +132,7 @@ _Last sequenced: 2026-12-23T22:21:52.000Z · model: claude-opus-5-6 · open: 789
 | 125 | PAN-7112 | M | medium | ok |  | PAN-7060 | backlog-sequencer (0.75) | Backlog, Work Loop, Conversations, Usage and Home clip or scroll sideways when narrow. Needs the PAN-7060 sweep helper. |
 | 126 | PAN-7133 | S | medium | ok |  | PAN-7060 | order-books (0.90) | On touch, a tap on an order-book issue title can fire Remove with no confirmation. The markup comes from PAN-7060, so fix after it. |
 | 127 | PAN-7070 | S | medium | ok |  |  |  | Top bar exception chips keep full text at 768-1279 px and squeeze the crumb to 0-11 px; make them compact. Now unblocked. |
-| 128 | PAN-7135 | M | medium | ok |  | PAN-7110 | conversation-list (0.90) | Mark conversations with something new since you last opened them; server-stored. Start after PAN-7110 rebuilds the list. |
+| 128 | PAN-7135 | M | medium | ok |  |  | conversation-list (0.90) | Mark conversations with something new since you last opened them; server-stored. PAN-7110's rebuilt list is on main. |
 | 129 | PAN-5193 | XS | high | ok |  |  | xbrief-planning (0.50) | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
 | 130 | PAN-2940 | M | critical | ok |  |  | ci-workflows (0.50) | Three red-mains in one day from direct-push series bypassing PR CI |
 | 131 | PAN-6193 | M | high | ok |  |  | deft-sageox (0.50) | 11 CodeRabbit findings (7 Major) on merged PAN-4593 Semgrep Platform: token leaks to child envs, secret-redaction YAML gaps. |
@@ -482,269 +482,269 @@ _Last sequenced: 2026-12-23T22:21:52.000Z · model: claude-opus-5-6 · open: 789
 | 475 | PAN-6216 | XS | medium | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
 | 476 | PAN-7098 | XS | medium | ok |  |  | ci-workflows (0.60) | 2 Minor CodeRabbit findings on merged PAN-7089 PR #7095: mixed stdout/stderr in retry classification, guard misses bun options. |
 | 477 | PAN-7126 | XS | medium | ok |  |  |  | 3 Minor CodeRabbit findings on merged PAN-7061 PR #7120: Enter key on the board column button, drag wording in docs, a scroll test. |
-| 478 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
-| 479 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
-| 480 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
-| 481 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
-| 482 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
-| 483 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
-| 484 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
-| 485 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
-| 486 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
-| 487 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
-| 488 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
-| 489 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
-| 490 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
-| 491 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
-| 492 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
-| 493 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
-| 494 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
-| 495 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
-| 496 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
-| 497 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
-| 498 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), left-column (0.70), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
-| 499 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
-| 500 | PAN-5174 | XS | medium | ok |  |  | github-api (0.50) | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
-| 501 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
-| 502 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
-| 503 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
-| 504 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
-| 505 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
-| 506 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
-| 507 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
-| 508 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
-| 509 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
-| 510 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
-| 511 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
-| 512 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
-| 513 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
-| 514 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
-| 515 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
-| 516 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
-| 517 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
-| 518 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
-| 519 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
-| 520 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
-| 521 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
-| 522 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
-| 523 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
-| 524 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
-| 525 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
-| 526 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
-| 527 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
-| 528 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
-| 529 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
-| 530 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
-| 531 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
-| 532 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
-| 533 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
-| 534 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
-| 535 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
-| 536 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
-| 537 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
-| 538 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
-| 539 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
-| 540 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
-| 541 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
-| 542 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
-| 543 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
-| 544 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
-| 545 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
-| 546 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
-| 547 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
-| 548 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
-| 549 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
-| 550 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
-| 551 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
-| 552 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
-| 553 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
-| 554 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
-| 555 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
-| 556 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
-| 557 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
-| 558 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
-| 559 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
-| 560 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
-| 561 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
-| 562 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
-| 563 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
-| 564 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
-| 565 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
-| 566 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
-| 567 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
-| 568 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
-| 569 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
-| 570 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
-| 571 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
-| 572 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
-| 573 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
-| 574 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
-| 575 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
-| 576 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
-| 577 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
-| 578 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
-| 579 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
-| 580 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
-| 581 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
-| 582 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
-| 583 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
-| 584 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
-| 585 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
-| 586 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
-| 587 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
-| 588 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
-| 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
-| 590 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
-| 591 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
-| 592 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
-| 593 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
-| 594 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
-| 595 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 596 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
-| 597 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
-| 598 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
-| 599 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
-| 600 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
-| 601 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
-| 602 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
-| 603 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
-| 604 | PAN-7075 | S | low | needs-refinement |  |  | host-memory (0.30) | Warn on very large or old conversations; the threshold is undecided and needs a few real records from memory-pressure.jsonl. |
-| 605 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
-| 606 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
-| 607 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
-| 608 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
-| 609 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
-| 610 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
-| 611 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
-| 612 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
-| 613 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
-| 614 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
-| 615 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
-| 616 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
-| 617 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
-| 618 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
-| 619 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
-| 620 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
-| 621 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
-| 622 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
-| 623 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
-| 624 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
-| 625 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
-| 626 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
-| 627 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
-| 628 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
-| 629 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
-| 630 | PAN-531 | XS | medium | ok |  |  | desktop-app (0.50) | PAN: Windows Electron support (WSL2 required) |
-| 631 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
-| 632 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
-| 633 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
-| 634 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
-| 635 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
-| 636 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
-| 637 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
-| 638 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
-| 639 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
-| 640 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
-| 641 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
-| 642 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
-| 643 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
-| 644 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
-| 645 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
-| 646 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
-| 647 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
-| 648 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
-| 649 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
-| 650 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
-| 651 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
-| 652 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
-| 653 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
-| 654 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
-| 655 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
-| 656 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
-| 657 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
-| 658 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
-| 659 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
-| 660 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
-| 661 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
-| 662 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
-| 663 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
-| 664 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
-| 665 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
-| 666 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
-| 667 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
-| 668 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
-| 669 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
-| 670 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
-| 671 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
-| 672 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
-| 673 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
-| 674 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
-| 675 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
-| 676 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
-| 677 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
-| 678 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
-| 679 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
-| 680 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
-| 681 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
-| 682 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
-| 683 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
-| 684 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
-| 685 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
-| 686 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
-| 687 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
-| 688 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
-| 689 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
-| 690 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
-| 691 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
-| 692 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
-| 693 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
-| 694 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
-| 695 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
-| 696 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
-| 697 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
-| 698 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
-| 699 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
-| 700 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
-| 701 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
-| 702 | PAN-7136 | XS | low | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6953 PR #7113, both in the conversation-tree mockup source, not product code. |
-| 703 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
-| 704 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
-| 705 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
-| 706 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
-| 707 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
-| 708 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
-| 709 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
-| 710 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
-| 711 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
-| 712 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
-| 713 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
-| 714 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
-| 715 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
-| 716 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
-| 717 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
-| 718 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
-| 719 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
-| 720 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
-| 721 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
-| 722 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
-| 723 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
-| 724 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
-| 725 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
-| 726 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
-| 727 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
-| 728 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
-| 729 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
-| 730 | PAN-564 | M | low | needs-refinement |  |  | composer-chat (0.50) | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
-| 731 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
-| 732 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
-| 733 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
-| 734 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
-| 735 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
-| 736 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
-| 737 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
-| 738 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
-| 739 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
-| 740 | PAN-6953 | M | low | ok |  |  |  | Design exploration (xBRIEF-style theme, clearer conversation tree); the issue asks to wait for an operator design pass. |
+| 478 | PAN-7147 | XS | medium | ok |  |  | conversation-list (0.60) | 1 Minor CodeRabbit finding on merged PAN-7110 PR #7127: phone thread list treats an empty summary as archived-only children. |
+| 479 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
+| 480 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
+| 481 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
+| 482 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
+| 483 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
+| 484 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
+| 485 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
+| 486 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
+| 487 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
+| 488 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
+| 489 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
+| 490 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
+| 491 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
+| 492 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
+| 493 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
+| 494 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
+| 495 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
+| 496 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
+| 497 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
+| 498 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
+| 499 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), left-column (0.70), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
+| 500 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
+| 501 | PAN-5174 | XS | medium | ok |  |  | github-api (0.50) | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
+| 502 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
+| 503 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
+| 504 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
+| 505 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
+| 506 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
+| 507 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
+| 508 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
+| 509 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
+| 510 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
+| 511 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
+| 512 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
+| 513 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
+| 514 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
+| 515 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
+| 516 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
+| 517 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
+| 518 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
+| 519 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
+| 520 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
+| 521 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
+| 522 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
+| 523 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
+| 524 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
+| 525 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
+| 526 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
+| 527 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
+| 528 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
+| 529 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
+| 530 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
+| 531 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
+| 532 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
+| 533 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
+| 534 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
+| 535 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
+| 536 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
+| 537 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
+| 538 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
+| 539 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
+| 540 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
+| 541 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
+| 542 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
+| 543 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
+| 544 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
+| 545 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
+| 546 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
+| 547 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
+| 548 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
+| 549 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
+| 550 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
+| 551 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
+| 552 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
+| 553 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
+| 554 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
+| 555 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
+| 556 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
+| 557 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
+| 558 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
+| 559 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
+| 560 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
+| 561 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
+| 562 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
+| 563 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
+| 564 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
+| 565 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
+| 566 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
+| 567 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
+| 568 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
+| 569 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
+| 570 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
+| 571 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
+| 572 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
+| 573 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
+| 574 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
+| 575 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
+| 576 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
+| 577 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
+| 578 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
+| 579 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
+| 580 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
+| 581 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
+| 582 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
+| 583 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
+| 584 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
+| 585 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
+| 586 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
+| 587 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
+| 588 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
+| 589 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
+| 590 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
+| 591 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
+| 592 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
+| 593 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
+| 594 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
+| 595 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
+| 596 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
+| 597 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
+| 598 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
+| 599 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
+| 600 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
+| 601 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
+| 602 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
+| 603 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
+| 604 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
+| 605 | PAN-7075 | S | low | needs-refinement |  |  | host-memory (0.30) | Warn on very large or old conversations; the threshold is undecided and needs a few real records from memory-pressure.jsonl. |
+| 606 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
+| 607 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
+| 608 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
+| 609 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
+| 610 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
+| 611 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
+| 612 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
+| 613 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
+| 614 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
+| 615 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
+| 616 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
+| 617 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
+| 618 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
+| 619 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
+| 620 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
+| 621 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
+| 622 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
+| 623 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
+| 624 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
+| 625 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
+| 626 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
+| 627 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
+| 628 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
+| 629 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
+| 630 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
+| 631 | PAN-531 | XS | medium | ok |  |  | desktop-app (0.50) | PAN: Windows Electron support (WSL2 required) |
+| 632 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
+| 633 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
+| 634 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
+| 635 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
+| 636 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
+| 637 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
+| 638 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
+| 639 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
+| 640 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
+| 641 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
+| 642 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
+| 643 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
+| 644 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
+| 645 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
+| 646 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
+| 647 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
+| 648 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
+| 649 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
+| 650 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
+| 651 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
+| 652 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
+| 653 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
+| 654 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
+| 655 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
+| 656 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
+| 657 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
+| 658 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
+| 659 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
+| 660 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
+| 661 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
+| 662 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
+| 663 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
+| 664 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
+| 665 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
+| 666 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
+| 667 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
+| 668 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
+| 669 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
+| 670 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
+| 671 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
+| 672 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
+| 673 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
+| 674 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
+| 675 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
+| 676 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
+| 677 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
+| 678 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
+| 679 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
+| 680 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
+| 681 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
+| 682 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
+| 683 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
+| 684 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
+| 685 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
+| 686 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
+| 687 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
+| 688 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
+| 689 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
+| 690 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
+| 691 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
+| 692 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
+| 693 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
+| 694 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
+| 695 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
+| 696 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
+| 697 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
+| 698 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
+| 699 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
+| 700 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
+| 701 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
+| 702 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
+| 703 | PAN-7136 | XS | low | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6953 PR #7113, both in the conversation-tree mockup source, not product code. |
+| 704 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
+| 705 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
+| 706 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
+| 707 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
+| 708 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
+| 709 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
+| 710 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
+| 711 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
+| 712 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
+| 713 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
+| 714 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
+| 715 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
+| 716 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
+| 717 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
+| 718 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
+| 719 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
+| 720 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
+| 721 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
+| 722 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
+| 723 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
+| 724 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
+| 725 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
+| 726 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
+| 727 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
+| 728 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
+| 729 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
+| 730 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
+| 731 | PAN-564 | M | low | needs-refinement |  |  | composer-chat (0.50) | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
+| 732 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
+| 733 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
+| 734 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
+| 735 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
+| 736 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
+| 737 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
+| 738 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
+| 739 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
+| 740 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
 | 741 | PAN-1683 | XS | low | ok |  |  | swarm-strike (0.50) | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
 | 742 | PAN-1474 | M | low | ok |  |  |  | Add ACKNOWLEDGEMENTS doc |
 | 743 | PAN-1469 | M | low | ok |  |  | review-pipeline (0.50) | End-to-end review and consolidation of all project documentation |
@@ -1124,7 +1124,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-23T22:21:52.000Z",
+  "generatedAt": "2026-12-23T22:52:43.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 789,
@@ -4386,9 +4386,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-7110"
-      ],
+      "dependsOn": [],
       "zones": [
         {
           "zone": "conversation-list",
@@ -4396,8 +4394,8 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
           "confidence": 0.9
         }
       ],
-      "why": "Mark conversations with something new since you last opened them; server-stored. Start after PAN-7110 rebuilds the list.",
-      "rationale": "New this pass: the operator approved the unread mark on 2026-12-23 and the rules and proof are specific. The body says to start after PAN-7110 is on main, because that issue rebuilds the rows that carry the mark.",
+      "why": "Mark conversations with something new since you last opened them; server-stored. PAN-7110's rebuilt list is on main.",
+      "rationale": "Rank held: the body says to start after PAN-7110 is on main, and PR #7127 has merged, so the dependency is dropped. The operator approved the unread mark and the rules and proof are specific.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11501,8 +11499,28 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
       "planning": "auto"
     },
     {
-      "issue": "PAN-6323",
+      "issue": "PAN-7147",
       "rank": 478,
+      "size": "XS",
+      "importance": "medium",
+      "score": 45,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "conversation-list",
+          "source": "ai-inferred",
+          "confidence": 0.6
+        }
+      ],
+      "why": "1 Minor CodeRabbit finding on merged PAN-7110 PR #7127: phone thread list treats an empty summary as archived-only children.",
+      "rationale": "New this pass: one Minor finding on the merged phone conversation list, ranked with the other Minor-only follow-ups such as PAN-7126. The fix may be a small change or a closing reason.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6323",
+      "rank": 479,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11516,7 +11534,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5565",
-      "rank": 479,
+      "rank": 480,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -11529,7 +11547,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5903",
-      "rank": 480,
+      "rank": 481,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -11549,7 +11567,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5560",
-      "rank": 481,
+      "rank": 482,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11563,7 +11581,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2976",
-      "rank": 482,
+      "rank": 483,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -11582,7 +11600,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1444",
-      "rank": 483,
+      "rank": 484,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -11601,7 +11619,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5981",
-      "rank": 484,
+      "rank": 485,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11631,7 +11649,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2469",
-      "rank": 485,
+      "rank": 486,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -11661,7 +11679,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5905",
-      "rank": 486,
+      "rank": 487,
       "size": "S",
       "importance": "medium",
       "score": 47,
@@ -11686,7 +11704,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1433",
-      "rank": 487,
+      "rank": 488,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -11699,7 +11717,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5906",
-      "rank": 488,
+      "rank": 489,
       "size": "L",
       "importance": "medium",
       "score": 50,
@@ -11722,7 +11740,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1416",
-      "rank": 489,
+      "rank": 490,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -11735,7 +11753,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5904",
-      "rank": 490,
+      "rank": 491,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -11755,7 +11773,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5946",
-      "rank": 491,
+      "rank": 492,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -11769,7 +11787,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5582",
-      "rank": 492,
+      "rank": 493,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -11789,7 +11807,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4151",
-      "rank": 493,
+      "rank": 494,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -11814,7 +11832,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1330",
-      "rank": 494,
+      "rank": 495,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -11838,7 +11856,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1173",
-      "rank": 495,
+      "rank": 496,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -11851,7 +11869,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3354",
-      "rank": 496,
+      "rank": 497,
       "size": "XS",
       "importance": "medium",
       "score": 52,
@@ -11870,7 +11888,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3178",
-      "rank": 497,
+      "rank": 498,
       "size": "XL",
       "importance": "medium",
       "score": 52,
@@ -11884,7 +11902,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5571",
-      "rank": 498,
+      "rank": 499,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -11914,7 +11932,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3017",
-      "rank": 499,
+      "rank": 500,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -11933,7 +11951,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5174",
-      "rank": 500,
+      "rank": 501,
       "size": "XS",
       "importance": "medium",
       "score": 56,
@@ -11952,7 +11970,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3873",
-      "rank": 501,
+      "rank": 502,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -11972,7 +11990,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5346",
-      "rank": 502,
+      "rank": 503,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -11992,7 +12010,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1150",
-      "rank": 503,
+      "rank": 504,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12011,7 +12029,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1149",
-      "rank": 504,
+      "rank": 505,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12030,7 +12048,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1129",
-      "rank": 505,
+      "rank": 506,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12049,7 +12067,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1128",
-      "rank": 506,
+      "rank": 507,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12068,7 +12086,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1113",
-      "rank": 507,
+      "rank": 508,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12092,7 +12110,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1068",
-      "rank": 508,
+      "rank": 509,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12105,7 +12123,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3938",
-      "rank": 509,
+      "rank": 510,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -12130,7 +12148,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-932",
-      "rank": 510,
+      "rank": 511,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12149,7 +12167,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-927",
-      "rank": 511,
+      "rank": 512,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12168,7 +12186,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5497",
-      "rank": 512,
+      "rank": 513,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -12188,7 +12206,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5894",
-      "rank": 513,
+      "rank": 514,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -12213,7 +12231,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5895",
-      "rank": 514,
+      "rank": 515,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -12238,7 +12256,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3732",
-      "rank": 515,
+      "rank": 516,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12262,7 +12280,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3700",
-      "rank": 516,
+      "rank": 517,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12281,7 +12299,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5907",
-      "rank": 517,
+      "rank": 518,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -12307,7 +12325,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3132",
-      "rank": 518,
+      "rank": 519,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12331,7 +12349,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3290",
-      "rank": 519,
+      "rank": 520,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -12350,7 +12368,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3909",
-      "rank": 520,
+      "rank": 521,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12370,7 +12388,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2659",
-      "rank": 521,
+      "rank": 522,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -12390,7 +12408,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3831",
-      "rank": 522,
+      "rank": 523,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12410,7 +12428,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-538",
-      "rank": 523,
+      "rank": 524,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -12429,7 +12447,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1164",
-      "rank": 524,
+      "rank": 525,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12442,7 +12460,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3563",
-      "rank": 525,
+      "rank": 526,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12462,7 +12480,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1041",
-      "rank": 526,
+      "rank": 527,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12475,7 +12493,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-924",
-      "rank": 527,
+      "rank": 528,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -12488,7 +12506,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4568",
-      "rank": 528,
+      "rank": 529,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -12508,7 +12526,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3530",
-      "rank": 529,
+      "rank": 530,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -12521,7 +12539,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3131",
-      "rank": 530,
+      "rank": 531,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -12540,7 +12558,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3057",
-      "rank": 531,
+      "rank": 532,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -12560,7 +12578,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3892",
-      "rank": 532,
+      "rank": 533,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12580,7 +12598,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-863",
-      "rank": 533,
+      "rank": 534,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -12599,7 +12617,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-817",
-      "rank": 534,
+      "rank": 535,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -12618,7 +12636,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-646",
-      "rank": 535,
+      "rank": 536,
       "size": "XS",
       "importance": "medium",
       "score": 47,
@@ -12638,7 +12656,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-532",
-      "rank": 536,
+      "rank": 537,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -12657,7 +12675,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2626",
-      "rank": 537,
+      "rank": 538,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12686,7 +12704,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5231",
-      "rank": 538,
+      "rank": 539,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12699,7 +12717,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5575",
-      "rank": 539,
+      "rank": 540,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -12719,7 +12737,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5574",
-      "rank": 540,
+      "rank": 541,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -12739,7 +12757,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2625",
-      "rank": 541,
+      "rank": 542,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -12758,7 +12776,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5577",
-      "rank": 542,
+      "rank": 543,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -12778,7 +12796,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2582",
-      "rank": 543,
+      "rank": 544,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12807,7 +12825,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2566",
-      "rank": 544,
+      "rank": 545,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -12822,7 +12840,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2565",
-      "rank": 545,
+      "rank": 546,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12836,7 +12854,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3735",
-      "rank": 546,
+      "rank": 547,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12855,7 +12873,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3054",
-      "rank": 547,
+      "rank": 548,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12874,7 +12892,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2977",
-      "rank": 548,
+      "rank": 549,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12900,7 +12918,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2557",
-      "rank": 549,
+      "rank": 550,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -12929,7 +12947,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3772",
-      "rank": 550,
+      "rank": 551,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -12948,7 +12966,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3853",
-      "rank": 551,
+      "rank": 552,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -12968,7 +12986,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3830",
-      "rank": 552,
+      "rank": 553,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -12988,7 +13006,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4924",
-      "rank": 553,
+      "rank": 554,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13008,7 +13026,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4367",
-      "rank": 554,
+      "rank": 555,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -13027,7 +13045,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2443",
-      "rank": 555,
+      "rank": 556,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13046,7 +13064,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2442",
-      "rank": 556,
+      "rank": 557,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13075,7 +13093,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2409",
-      "rank": 557,
+      "rank": 558,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13088,7 +13106,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5145",
-      "rank": 558,
+      "rank": 559,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13112,7 +13130,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5201",
-      "rank": 559,
+      "rank": 560,
       "size": "XL",
       "importance": "medium",
       "score": 44,
@@ -13131,7 +13149,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2392",
-      "rank": 560,
+      "rank": 561,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13151,7 +13169,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2335",
-      "rank": 561,
+      "rank": 562,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -13175,7 +13193,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3767",
-      "rank": 562,
+      "rank": 563,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13194,7 +13212,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3615",
-      "rank": 563,
+      "rank": 564,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13213,7 +13231,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3558",
-      "rank": 564,
+      "rank": 565,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13232,7 +13250,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3058",
-      "rank": 565,
+      "rank": 566,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13245,7 +13263,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2288",
-      "rank": 566,
+      "rank": 567,
       "size": "L",
       "importance": "medium",
       "score": 43,
@@ -13269,7 +13287,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4366",
-      "rank": 567,
+      "rank": 568,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13288,7 +13306,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5314",
-      "rank": 568,
+      "rank": 569,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -13307,7 +13325,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5267",
-      "rank": 569,
+      "rank": 570,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -13320,7 +13338,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2004",
-      "rank": 570,
+      "rank": 571,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -13339,7 +13357,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5896",
-      "rank": 571,
+      "rank": 572,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -13364,7 +13382,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5910",
-      "rank": 572,
+      "rank": 573,
       "size": "L",
       "importance": "medium",
       "score": 40,
@@ -13384,7 +13402,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5912",
-      "rank": 573,
+      "rank": 574,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -13404,7 +13422,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1967",
-      "rank": 574,
+      "rank": 575,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13424,7 +13442,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1965",
-      "rank": 575,
+      "rank": 576,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13443,7 +13461,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1937",
-      "rank": 576,
+      "rank": 577,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13462,7 +13480,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1926",
-      "rank": 577,
+      "rank": 578,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13481,7 +13499,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1916",
-      "rank": 578,
+      "rank": 579,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13494,7 +13512,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1854",
-      "rank": 579,
+      "rank": 580,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13513,7 +13531,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1853",
-      "rank": 580,
+      "rank": 581,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13533,7 +13551,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1852",
-      "rank": 581,
+      "rank": 582,
       "size": "XS",
       "importance": "medium",
       "score": 40,
@@ -13552,7 +13570,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1844",
-      "rank": 582,
+      "rank": 583,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13571,7 +13589,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5202",
-      "rank": 583,
+      "rank": 584,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -13592,7 +13610,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5141",
-      "rank": 584,
+      "rank": 585,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13621,7 +13639,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1839",
-      "rank": 585,
+      "rank": 586,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13634,7 +13652,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1776",
-      "rank": 586,
+      "rank": 587,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13653,7 +13671,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4409",
-      "rank": 587,
+      "rank": 588,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13673,7 +13691,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4410",
-      "rank": 588,
+      "rank": 589,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -13695,7 +13713,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2978",
-      "rank": 589,
+      "rank": 590,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -13722,7 +13740,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4878",
-      "rank": 590,
+      "rank": 591,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -13736,7 +13754,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1754",
-      "rank": 591,
+      "rank": 592,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -13755,7 +13773,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1750",
-      "rank": 592,
+      "rank": 593,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -13779,7 +13797,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1748",
-      "rank": 593,
+      "rank": 594,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -13798,7 +13816,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1685",
-      "rank": 594,
+      "rank": 595,
       "size": "XS",
       "importance": "medium",
       "score": 39,
@@ -13817,7 +13835,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1657",
-      "rank": 595,
+      "rank": 596,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -13836,7 +13854,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1656",
-      "rank": 596,
+      "rank": 597,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -13860,7 +13878,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-6420",
-      "rank": 597,
+      "rank": 598,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -13885,7 +13903,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1655",
-      "rank": 598,
+      "rank": 599,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -13909,7 +13927,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-6424",
-      "rank": 599,
+      "rank": 600,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -13939,7 +13957,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1654",
-      "rank": 600,
+      "rank": 601,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -13958,7 +13976,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1653",
-      "rank": 601,
+      "rank": 602,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -13971,7 +13989,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5309",
-      "rank": 602,
+      "rank": 603,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -13990,7 +14008,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5308",
-      "rank": 603,
+      "rank": 604,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -14009,7 +14027,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-7075",
-      "rank": 604,
+      "rank": 605,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -14029,7 +14047,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1545",
-      "rank": 605,
+      "rank": 606,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -14048,7 +14066,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1542",
-      "rank": 606,
+      "rank": 607,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -14061,7 +14079,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5578",
-      "rank": 607,
+      "rank": 608,
       "size": "XS",
       "importance": "low",
       "score": 38,
@@ -14086,7 +14104,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1485",
-      "rank": 608,
+      "rank": 609,
       "size": "S",
       "importance": "medium",
       "score": 32,
@@ -14106,7 +14124,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1443",
-      "rank": 609,
+      "rank": 610,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -14126,7 +14144,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1442",
-      "rank": 610,
+      "rank": 611,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -14145,7 +14163,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1223",
-      "rank": 611,
+      "rank": 612,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -14164,7 +14182,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1165",
-      "rank": 612,
+      "rank": 613,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -14183,7 +14201,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1151",
-      "rank": 613,
+      "rank": 614,
       "size": "XS",
       "importance": "medium",
       "score": 35,
@@ -14196,7 +14214,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4360",
-      "rank": 614,
+      "rank": 615,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -14215,7 +14233,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5911",
-      "rank": 615,
+      "rank": 616,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -14235,7 +14253,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1037",
-      "rank": 616,
+      "rank": 617,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -14259,7 +14277,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3157",
-      "rank": 617,
+      "rank": 618,
       "size": "XS",
       "importance": "medium",
       "score": 42,
@@ -14284,7 +14302,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5067",
-      "rank": 618,
+      "rank": 619,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -14303,7 +14321,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4908",
-      "rank": 619,
+      "rank": 620,
       "size": "S",
       "importance": "low",
       "score": 34,
@@ -14317,7 +14335,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5130",
-      "rank": 620,
+      "rank": 621,
       "size": "S",
       "importance": "medium",
       "score": 36,
@@ -14331,7 +14349,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-947",
-      "rank": 621,
+      "rank": 622,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -14350,7 +14368,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-903",
-      "rank": 622,
+      "rank": 623,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -14363,7 +14381,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-901",
-      "rank": 623,
+      "rank": 624,
       "size": "XS",
       "importance": "medium",
       "score": 34,
@@ -14376,7 +14394,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4308",
-      "rank": 624,
+      "rank": 625,
       "size": "S",
       "importance": "medium",
       "score": 38,
@@ -14406,7 +14424,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-675",
-      "rank": 625,
+      "rank": 626,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -14436,7 +14454,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-654",
-      "rank": 626,
+      "rank": 627,
       "size": "L",
       "importance": "medium",
       "score": 33,
@@ -14455,7 +14473,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-649",
-      "rank": 627,
+      "rank": 628,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -14468,7 +14486,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-637",
-      "rank": 628,
+      "rank": 629,
       "size": "XS",
       "importance": "medium",
       "score": 33,
@@ -14487,7 +14505,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-613",
-      "rank": 629,
+      "rank": 630,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -14500,7 +14518,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-531",
-      "rank": 630,
+      "rank": 631,
       "size": "XS",
       "importance": "medium",
       "score": 32,
@@ -14519,7 +14537,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-452",
-      "rank": 631,
+      "rank": 632,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -14532,7 +14550,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-450",
-      "rank": 632,
+      "rank": 633,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -14545,7 +14563,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5154",
-      "rank": 633,
+      "rank": 634,
       "size": "L",
       "importance": "low",
       "score": 30,
@@ -14564,7 +14582,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1066",
-      "rank": 634,
+      "rank": 635,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -14577,7 +14595,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2936",
-      "rank": 635,
+      "rank": 636,
       "size": "M",
       "importance": "low",
       "score": 29,
@@ -14590,7 +14608,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4373",
-      "rank": 636,
+      "rank": 637,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14609,7 +14627,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2868",
-      "rank": 637,
+      "rank": 638,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14628,7 +14646,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2767",
-      "rank": 638,
+      "rank": 639,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14647,7 +14665,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2679",
-      "rank": 639,
+      "rank": 640,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14676,7 +14694,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2662",
-      "rank": 640,
+      "rank": 641,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14695,7 +14713,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2645",
-      "rank": 641,
+      "rank": 642,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14714,7 +14732,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2635",
-      "rank": 642,
+      "rank": 643,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -14727,7 +14745,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5066",
-      "rank": 643,
+      "rank": 644,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -14751,7 +14769,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4350",
-      "rank": 644,
+      "rank": 645,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14770,7 +14788,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4003",
-      "rank": 645,
+      "rank": 646,
       "size": "L",
       "importance": "medium",
       "score": 30,
@@ -14784,7 +14802,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4368",
-      "rank": 646,
+      "rank": 647,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -14803,7 +14821,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2622",
-      "rank": 647,
+      "rank": 648,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -14816,7 +14834,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2600",
-      "rank": 648,
+      "rank": 649,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -14835,7 +14853,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2533",
-      "rank": 649,
+      "rank": 650,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -14854,7 +14872,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2514",
-      "rank": 650,
+      "rank": 651,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -14867,7 +14885,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2449",
-      "rank": 651,
+      "rank": 652,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -14891,7 +14909,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5608",
-      "rank": 652,
+      "rank": 653,
       "size": "S",
       "importance": "low",
       "score": 35,
@@ -14911,7 +14929,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3940",
-      "rank": 653,
+      "rank": 654,
       "size": "XL",
       "importance": "low",
       "score": 30,
@@ -14926,7 +14944,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2406",
-      "rank": 654,
+      "rank": 655,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -14946,7 +14964,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4823",
-      "rank": 655,
+      "rank": 656,
       "size": "XL",
       "importance": "medium",
       "score": 32,
@@ -14961,7 +14979,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2353",
-      "rank": 656,
+      "rank": 657,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -14986,7 +15004,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5518",
-      "rank": 657,
+      "rank": 658,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -15000,7 +15018,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3133",
-      "rank": 658,
+      "rank": 659,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -15019,7 +15037,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5082",
-      "rank": 659,
+      "rank": 660,
       "size": "XL",
       "importance": "medium",
       "score": 50,
@@ -15038,7 +15056,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2282",
-      "rank": 660,
+      "rank": 661,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15062,7 +15080,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2091",
-      "rank": 661,
+      "rank": 662,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -15075,7 +15093,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2085",
-      "rank": 662,
+      "rank": 663,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15094,7 +15112,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2083",
-      "rank": 663,
+      "rank": 664,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15121,7 +15139,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2074",
-      "rank": 664,
+      "rank": 665,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -15134,7 +15152,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-6976",
-      "rank": 665,
+      "rank": 666,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -15149,7 +15167,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5487",
-      "rank": 666,
+      "rank": 667,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -15169,7 +15187,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2006",
-      "rank": 667,
+      "rank": 668,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15188,7 +15206,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5550",
-      "rank": 668,
+      "rank": 669,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -15208,7 +15226,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2005",
-      "rank": 669,
+      "rank": 670,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -15237,7 +15255,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2002",
-      "rank": 670,
+      "rank": 671,
       "size": "XS",
       "importance": "low",
       "score": 24,
@@ -15256,7 +15274,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1958",
-      "rank": 671,
+      "rank": 672,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -15269,7 +15287,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1907",
-      "rank": 672,
+      "rank": 673,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -15282,7 +15300,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1782",
-      "rank": 673,
+      "rank": 674,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -15301,7 +15319,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1646",
-      "rank": 674,
+      "rank": 675,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -15314,7 +15332,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1643",
-      "rank": 675,
+      "rank": 676,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15343,7 +15361,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1592",
-      "rank": 676,
+      "rank": 677,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15372,7 +15390,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1581",
-      "rank": 677,
+      "rank": 678,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15401,7 +15419,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1533",
-      "rank": 678,
+      "rank": 679,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15414,7 +15432,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1483",
-      "rank": 679,
+      "rank": 680,
       "size": "XS",
       "importance": "low",
       "score": 22,
@@ -15433,7 +15451,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1482",
-      "rank": 680,
+      "rank": 681,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15446,7 +15464,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1481",
-      "rank": 681,
+      "rank": 682,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15465,7 +15483,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1356",
-      "rank": 682,
+      "rank": 683,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15484,7 +15502,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1242",
-      "rank": 683,
+      "rank": 684,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15497,7 +15515,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1222",
-      "rank": 684,
+      "rank": 685,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15510,7 +15528,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1208",
-      "rank": 685,
+      "rank": 686,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15529,7 +15547,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4298",
-      "rank": 686,
+      "rank": 687,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -15554,7 +15572,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1152",
-      "rank": 687,
+      "rank": 688,
       "size": "XS",
       "importance": "low",
       "score": 21,
@@ -15573,7 +15591,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1123",
-      "rank": 688,
+      "rank": 689,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -15586,7 +15604,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1121",
-      "rank": 689,
+      "rank": 690,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -15599,7 +15617,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4248",
-      "rank": 690,
+      "rank": 691,
       "size": "L",
       "importance": "medium",
       "score": 24,
@@ -15619,7 +15637,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1117",
-      "rank": 691,
+      "rank": 692,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -15638,7 +15656,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1116",
-      "rank": 692,
+      "rank": 693,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -15657,7 +15675,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1065",
-      "rank": 693,
+      "rank": 694,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -15670,7 +15688,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-6563",
-      "rank": 694,
+      "rank": 695,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15690,7 +15708,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3971",
-      "rank": 695,
+      "rank": 696,
       "size": "L",
       "importance": "low",
       "score": 20,
@@ -15709,7 +15727,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-3823",
-      "rank": 696,
+      "rank": 697,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -15723,7 +15741,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1049",
-      "rank": 697,
+      "rank": 698,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -15742,7 +15760,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-984",
-      "rank": 698,
+      "rank": 699,
       "size": "XS",
       "importance": "low",
       "score": 19,
@@ -15761,7 +15779,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5431",
-      "rank": 699,
+      "rank": 700,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -15775,7 +15793,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5629",
-      "rank": 700,
+      "rank": 701,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -15795,7 +15813,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-6188",
-      "rank": 701,
+      "rank": 702,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -15815,7 +15833,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-7136",
-      "rank": 702,
+      "rank": 703,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -15829,7 +15847,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-6408",
-      "rank": 703,
+      "rank": 704,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -15843,7 +15861,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-962",
-      "rank": 704,
+      "rank": 705,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -15863,7 +15881,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-5365",
-      "rank": 705,
+      "rank": 706,
       "size": "S",
       "importance": "low",
       "score": 40,
@@ -15883,7 +15901,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-908",
-      "rank": 706,
+      "rank": 707,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -15896,7 +15914,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-898",
-      "rank": 707,
+      "rank": 708,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -15909,7 +15927,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-853",
-      "rank": 708,
+      "rank": 709,
       "size": "L",
       "importance": "low",
       "score": 19,
@@ -15922,7 +15940,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4347",
-      "rank": 709,
+      "rank": 710,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -15935,7 +15953,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-797",
-      "rank": 710,
+      "rank": 711,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -15954,7 +15972,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-6568",
-      "rank": 711,
+      "rank": 712,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -15974,7 +15992,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4275",
-      "rank": 712,
+      "rank": 713,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -15994,7 +16012,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2836",
-      "rank": 713,
+      "rank": 714,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -16014,7 +16032,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-790",
-      "rank": 714,
+      "rank": 715,
       "size": "L",
       "importance": "low",
       "score": 18,
@@ -16027,7 +16045,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-786",
-      "rank": 715,
+      "rank": 716,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -16046,7 +16064,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-773",
-      "rank": 716,
+      "rank": 717,
       "size": "XS",
       "importance": "low",
       "score": 17,
@@ -16059,7 +16077,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-772",
-      "rank": 717,
+      "rank": 718,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -16079,7 +16097,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-769",
-      "rank": 718,
+      "rank": 719,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -16101,7 +16119,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-765",
-      "rank": 719,
+      "rank": 720,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -16120,7 +16138,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-4425",
-      "rank": 720,
+      "rank": 721,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -16139,7 +16157,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-750",
-      "rank": 721,
+      "rank": 722,
       "size": "L",
       "importance": "low",
       "score": 16,
@@ -16153,7 +16171,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-735",
-      "rank": 722,
+      "rank": 723,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -16172,7 +16190,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-730",
-      "rank": 723,
+      "rank": 724,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -16185,7 +16203,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-701",
-      "rank": 724,
+      "rank": 725,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -16204,7 +16222,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-663",
-      "rank": 725,
+      "rank": 726,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -16223,7 +16241,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-622",
-      "rank": 726,
+      "rank": 727,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -16236,7 +16254,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-623",
-      "rank": 727,
+      "rank": 728,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -16260,7 +16278,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-591",
-      "rank": 728,
+      "rank": 729,
       "size": "XS",
       "importance": "low",
       "score": 14,
@@ -16273,7 +16291,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-568",
-      "rank": 729,
+      "rank": 730,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -16292,7 +16310,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-564",
-      "rank": 730,
+      "rank": 731,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -16312,7 +16330,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-461",
-      "rank": 731,
+      "rank": 732,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -16331,7 +16349,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2346",
-      "rank": 732,
+      "rank": 733,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16345,7 +16363,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2345",
-      "rank": 733,
+      "rank": 734,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16359,7 +16377,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2344",
-      "rank": 734,
+      "rank": 735,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16373,7 +16391,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2343",
-      "rank": 735,
+      "rank": 736,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16387,7 +16405,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2071",
-      "rank": 736,
+      "rank": 737,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16406,7 +16424,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2068",
-      "rank": 737,
+      "rank": 738,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16419,7 +16437,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-2067",
-      "rank": 738,
+      "rank": 739,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16432,7 +16450,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
     },
     {
       "issue": "PAN-1684",
-      "rank": 739,
+      "rank": 740,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16440,20 +16458,6 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
       "dependsOn": [],
       "zones": [],
       "why": "build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6953",
-      "rank": 740,
-      "size": "M",
-      "importance": "low",
-      "score": 22,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [],
-      "why": "Design exploration (xBRIEF-style theme, clearer conversation tree); the issue asks to wait for an operator design pass.",
-      "rationale": "Rank held; PAN-6949 has closed, but the issue asks to stay parked until the operator requests a design pass.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -17816,13 +17820,6 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-7110",
-      "to": "PAN-7135",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.95
     },
     {
       "from": "PAN-7119",
