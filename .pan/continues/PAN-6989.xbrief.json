@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6989",
   "created": "2026-12-23T05:15:24.538Z",
-  "updated": "2026-12-23T05:26:36.530Z",
+  "updated": "2026-12-23T05:42:13.459Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,22 @@
       "doneAt": "2026-12-23T05:26:29.581Z"
     },
     "mcp-refusal": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6989",
-      "claimedAt": "2026-12-23T05:26:36.530Z"
+      "claimedAt": "2026-12-23T05:26:36.530Z",
+      "doneAt": "2026-12-23T05:42:13.459Z"
+    },
+    "mcp-refusal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:42:13.459Z"
+    },
+    "mcp-refusal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:42:13.459Z"
+    },
+    "mcp-refusal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:42:13.459Z"
     }
   }
 }
