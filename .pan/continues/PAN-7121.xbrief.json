@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7121",
   "created": "2026-12-23T20:42:26.366Z",
-  "updated": "2026-12-23T21:29:51.544Z",
+  "updated": "2026-12-23T21:30:01.755Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "discard-failed-handoff.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T21:29:51.544Z"
+    },
+    "dialog-author-model": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7121",
+      "claimedAt": "2026-12-23T21:30:01.754Z"
     }
   }
 }
