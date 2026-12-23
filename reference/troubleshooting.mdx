@@ -65,17 +65,41 @@ To recover:
 
 ## pan: command not found
 
-A fresh source checkout has no npm-managed bin link for `pan`/`overdeck`: `npm install -g` and `npm link` are the only things that normally create one, and neither runs on its own. Bootstrap with the CLI bundle directly:
+`pan install`, `pan sync`, `pan up` and `npx @overdeck/core` (which runs `pan serve`) each write a `pan`/`overdeck` exec shim to `~/.overdeck/cli-bin`, then add that directory to your shell's own PATH by appending one guarded line to a startup file. A terminal that was already open when this ran still has the old PATH — open a new terminal, or run `pan doctor` to check what it found instead of guessing.
 
-```bash
-node <your-checkout>/dist/cli/index.js doctor
+The startup file depends on your shell:
+
+| Shell | File it appends to |
+| --- | --- |
+| zsh | `~/.zshenv` |
+| bash | `~/.bashrc`, and `~/.bash_profile` (or `~/.bash_login` or `~/.profile`, whichever already exists; `~/.profile` if none do) |
+| fish | `~/.config/fish/conf.d/overdeck.fish` |
+
+The appended block looks like this (`fish` gets the equivalent `contains`/`set -gx` form):
+
+```sh
+
+# Overdeck CLI: finds pan and overdeck. To opt out, comment out the next line and keep it here.
+case ":$PATH:" in *":$HOME/.overdeck/cli-bin:"*) ;; *) export PATH="$PATH:$HOME/.overdeck/cli-bin" ;; esac
 ```
 
-`pan doctor`'s "pan on PATH" row reports whether your shell resolves `pan` at all: `ok` with the resolved path (appending `(Overdeck shim)` when it's Overdeck's own copy), or `warn` when nothing on PATH matches. The warning isn't fatal: agents launched by Overdeck get `pan` from `~/.overdeck/cli-bin` regardless, since every non-remote launcher writes that shim at spawn time (PAN-2630). But your own shell still can't run `pan` directly. Three remedies, in the order the warning lists them:
+**To opt out**, comment out that `case`/`export` (or `contains`/`set -gx`) line and leave the comment above it in place — Overdeck sees any mention of `/cli-bin` in the file, active or commented, and never writes to that file again.
 
-1. `npm install -g @overdeck/core`
-2. `npm link` inside your Overdeck checkout, after `npm run build`
-3. Add `export PATH="$HOME/.overdeck/cli-bin:$PATH"` to your shell profile. `pan install` and `pan sync` both write that shim
+Overdeck does **not** touch your startup files, and instead prints the line to add by hand, when:
+
+- Your platform is Windows.
+- `OVERDECK_HOME` points somewhere other than the default `~/.overdeck` (a test or peer home).
+- The process is running under `sudo`.
+- Your shell isn't zsh, bash or fish.
+- The append itself fails (a read-only file, for example).
+
+In each of those cases the command prints something like:
+
+```text
+pan is not on your PATH (running under sudo). Add this to your shell's startup file: export PATH="$PATH:/home/you/.overdeck/cli-bin"
+```
+
+`pan doctor`'s "pan on PATH" row reports what your shell can actually run right now, ignoring any temporary `node_modules/.bin` entry that `npx`/`npm run` add only to that one process. `ok` means a persistent directory resolves `pan` (naming the Overdeck shim and the startup file that was changed, plus a note to open a new terminal if this process's own PATH hasn't picked it up yet) or another installed copy. `warn` means nothing persistent resolves it yet — the message names a temporary `npx` copy when that's all this run found, and its fix leads with `npx @overdeck/core install`.
 
 ## WSL2 Stability Issues (Windows Users)
 

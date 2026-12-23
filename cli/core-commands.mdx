@@ -25,6 +25,7 @@ This command:
 - Installs ttyd (web terminal)
 - Installs and verifies Herdr, the default terminal backend (`--skip-herdr` on tmux-only hosts)
 - Installs jq when none is installed: a checksum-verified binary in `~/.overdeck/cli-bin`, which every agent launch puts on PATH (never sudo)
+- Writes the `pan`/`overdeck` shim and, when your shell doesn't already resolve it, adds `~/.overdeck/cli-bin` to your shell's own PATH by appending a line to its startup file — see [pan: command not found](/reference/troubleshooting#pan-command-not-found)
 - Installs the tools Overdeck needs for managed workspaces
 - Optionally sets up Traefik and mkcert for HTTPS
 - Creates necessary configuration directories
@@ -45,6 +46,7 @@ pan sync --dry-run   # show what would be synced
 `--force` overwrites files you modified since Overdeck installed them; `--diff` shows those changes.
 
 This command:
+- Writes the `pan`/`overdeck` shim and, when your shell doesn't already resolve it, adds `~/.overdeck/cli-bin` to your shell's own PATH the same way `pan install` does — see [pan: command not found](/reference/troubleshooting#pan-command-not-found)
 - Copies skills from `~/.overdeck/skills/` to AI tool directories
 - Updates Claude Code skills in `~/.claude/skills/`
 - Prunes managed cache and target files when their bundled source is removed
@@ -420,7 +422,7 @@ pan up --skip-traefik
 pan up --detach
 ```
 
-`pan up` runs in the foreground by default.
+`pan up` runs in the foreground by default. Before the other sidecars start, it writes the `pan`/`overdeck` shim and, when your shell doesn't already resolve it, adds `~/.overdeck/cli-bin` to your shell's own PATH — see [pan: command not found](/reference/troubleshooting#pan-command-not-found).
 
 Starts:
 - **Dashboard** - the React dashboard and its API, served by one Node server (default: http://localhost:3011)
