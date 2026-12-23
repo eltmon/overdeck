@@ -14,6 +14,7 @@
  * the set of expanded project keys lives in localStorage under
  * `pan-mobile-expanded-projects`.
  */
+import { permissionWaitLabel } from '@overdeck/contracts';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Plus } from 'lucide-react';
@@ -155,6 +156,9 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
                         <span className="min-w-0">
                           <span className={MOBILE_ROW_TITLE_CLASS}>{c.title?.trim() || c.name}</span>
                           {c.issueId ? <span className={MOBILE_ROW_META_CLASS}>{c.issueId}</span> : null}
+                          {c.approvalWaitingSince ? (
+                            <span className="block text-xs text-[color:var(--state-needs-you-foreground)]">{permissionWaitLabel(c.approvalWaitingSince, now.getTime())}</span>
+                          ) : null}
                         </span>
                         <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(recencyAt(c), now)}</span>
                       </button>

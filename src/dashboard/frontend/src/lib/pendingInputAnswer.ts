@@ -19,7 +19,7 @@
  * endpoints, bodies and headers stay identical across surfaces.
  */
 import { getHarnessBehavior, type HarnessName } from '@overdeck/contracts';
-import { fetchWithTimeout } from './apiFetch';
+import { postPermissionAnswer } from './latePermission';
 
 export type PendingAnswerTarget = {
   kind: 'agent' | 'conv';
@@ -86,11 +86,8 @@ export async function postPendingAnswer(request: PendingAnswerRequest, failureLa
   // fetchWithTimeout: a plain fetch that never resolves (e.g. server restart
   // mid-request) leaves isPending stuck true and every dialog button disabled
   // until a page refresh.
-  const res = await fetchWithTimeout(request.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(request.body),
-  });
+  // PAN-7057: a Codex approval that waited over an hour asks for a second confirmation.
+  const res = await postPermissionAnswer(request.url, request.body);
   if (!res.ok) {
     let message = `${failureLabel} (${res.status})`;
     try { const body = await res.json() as { error?: string }; if (body?.error) message = body.error; } catch { /* ignore */ }

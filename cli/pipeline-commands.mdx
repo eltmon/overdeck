@@ -229,6 +229,10 @@ of three outcomes: the menu, a confirmation that option `n` was selected, or an 
 menu is gone, the menu changed (run `pan answer` again), or delivery is unconfirmed (check the
 terminal).
 
+A numbered permission prompt is answered through the dashboard, which checks its age and records the answer, so the
+dashboard must be running. If the prompt has waited more than 1 hour, `pan answer` refuses and prints the command to
+allow it anyway, with `--confirm-wait <since>`. A denial needs no confirmation.
+
 ## pan close
 
 Verify an issue's Definition of Done, clean up its workspace residue, and close the issue on the

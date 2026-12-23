@@ -12,6 +12,8 @@
  * Imports no React and no store: callers pass the store flags in.
  */
 
+import { permissionWaitLabel } from '@overdeck/contracts';
+
 import { getPhaseLabel, toolNameToPhase } from '../../lib/workingPhase';
 
 export type ConversationStatusKind =
@@ -49,10 +51,15 @@ export interface ConversationStatusInput {
   currentTool?: string | null;
   sessionAlive?: boolean | null;
   pendingInputCount?: number | null;
+  pendingAskUserQuestion?: { toolUseId: string } | null;
   /** PAN-7006: the first message was delivered but never started a turn. */
   firstMessageUnsent?: boolean | null;
   /** PAN-7020: background Bash tasks still running after the turn ended. */
   runningBackgroundTaskCount?: number | null;
+  /** PAN-7057: a tool call has waited for permission since then. */
+  approvalWaitingSince?: string | null;
+  /** For the wait's age. */
+  nowMs?: number;
   /** Store flag: the session waits on a permission prompt. */
   isAwaitingPermission: boolean;
   /** Store flag: the session is compacting its history. */
@@ -73,6 +80,8 @@ export interface ConversationStatus {
   pulse: boolean;
   /** The meta line's ACTIVITY word; null means show the relative time. */
   activityWord: string | null;
+  /** PAN-7057: "Waiting for approval, 22 h", which the row shows in place of its meta line; null otherwise. */
+  approvalWait: string | null;
 }
 
 const ACTIVITY_WORD: Partial<Record<ConversationStatusKind, string>> = {
@@ -81,8 +90,13 @@ const ACTIVITY_WORD: Partial<Record<ConversationStatusKind, string>> = {
   limited: 'Limited',
 };
 
+function approvalStatus(variant: 'permission' | 'pending-input', input: ConversationStatusInput): ConversationStatus {
+  const label = permissionWaitLabel(input.approvalWaitingSince, input.nowMs ?? Date.now());
+  return { ...status('needs-you', variant, label, true), approvalWait: label };
+}
+
 function status(kind: ConversationStatusKind, variant: ConversationStatusVariant, label: string, pulse = false): ConversationStatus {
-  return { kind, variant, label, pulse, activityWord: ACTIVITY_WORD[kind] ?? null };
+  return { kind, variant, label, pulse, activityWord: ACTIVITY_WORD[kind] ?? null, approvalWait: null };
 }
 
 /** Resolves a row's status, highest priority first (PRD §4.3). */
@@ -93,8 +107,11 @@ export function resolveConversationStatus(input: ConversationStatusInput): Conve
   if (input.forkStatus && input.forkStatus !== 'failed') return status('live', 'forking', 'Forking');
   if (input.spawnError) return status('error', 'spawn-failed', 'Spawn failed');
   if (input.forkStatus === 'failed') return status('error', 'fork-failed', 'Fork failed');
-  if (input.isAwaitingPermission) return status('needs-you', 'permission', 'Waiting for your permission', true);
+  // A Codex approval keeps the pending-input glyph: its dialog opens from there.
+  const codexApproval = input.pendingAskUserQuestion?.toolUseId.startsWith('codex-approval:') ?? false;
+  if (input.isAwaitingPermission || (input.approvalWaitingSince && !codexApproval)) return approvalStatus('permission', input);
   if (input.usageLimited) return status('limited', 'usage-limit', 'Blocked on usage limit');
+  if (input.approvalWaitingSince) return approvalStatus('pending-input', input);
   if ((input.pendingInputCount ?? 0) > 0) return status('needs-you', 'pending-input', 'Needs your input', true);
   if (input.firstMessageUnsent && input.sessionAlive) {
     return status('needs-you', 'unsent', 'First message not sent: open the terminal', true);
@@ -113,6 +130,7 @@ export function resolveConversationStatus(input: ConversationStatusInput): Conve
       label: `Waiting on ${waiting} background ${waiting === 1 ? 'task' : 'tasks'}`,
       pulse: false,
       activityWord: 'Waiting',
+      approvalWait: null,
     };
   }
   if (input.offlineLinked) return status('offline', 'offline', 'Offline');

@@ -570,7 +570,7 @@ export async function getConversationRead(
       pendingInputKinds,
       pendingAskUserQuestion,
       ...(pendingPaneChoice ? { pendingPaneChoice } : {}),
-      ...(pendingPermission ? { pendingPermission } : {}),
+      ...(pendingPermission ? { pendingPermission, approvalWaitingSince: pendingPermission.since } : {}),
       transcriptMissing: conversationTranscriptMissing(conv, sessionAlive, convSf),
       needsTerminal,
       firstMessageUnsent,

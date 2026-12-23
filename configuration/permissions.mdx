@@ -147,6 +147,27 @@ Waiting prompts, questions and plans appear under **Needs you** on the Activity 
 permission row opens that conversation, in terminal mode when the prompt needs it. An agent's permission row opens
 the agent's session in the issue drawer, on its **Terminal** view.
 
+### Prompts that have waited a long time
+
+A conversation whose tool call waits for approval shows how long it has waited, for example "Waiting for approval,
+22 h", on its row, in its header and in the card. The conversation or agent that started it sees the same: in
+`pan conversations tree`, `pan worker list` and `pan lane status`, and in the `approvalWaitingSince` and
+`approvalWait` fields of the [MCP tools](/configuration/mcp).
+
+Once a prompt is more than 1 hour old, allowing it takes two steps. Overdeck shows its age, says that the workspace
+may have changed since the agent asked, and allows it only after you choose **Allow anyway**. The server makes this
+check, so it holds for the dashboard, the phone, `pan answer`, linked machines and MCP clients. Denying is always one
+step, and Overdeck never allows or denies a prompt by itself.
+
+An answer you type in the terminal goes straight to Claude Code, so Overdeck cannot ask you to confirm it. In both
+cases a Claude Code agent whose call waited more than 1 hour is told how long it waited and that files may have
+changed. The note arrives with the tool's result.
+
+The activity timeline records each answered prompt: the conversation, the tool, the wait, the answer, the path it
+came through and the time. It never records the command, because a command can hold secrets. An answer typed in the
+terminal is recorded when the call finishes or the turn ends. If the call did not run, it reads "denied or
+interrupted", because Claude Code does not say which.
+
 Permission prompts can also reach your phone; see [Push notifications](/configuration/push-notifications). An MCP
 client with the `approve` scope can answer a conversation's permission prompt with the `answer_permission` tool; see
 [MCP](/configuration/mcp).

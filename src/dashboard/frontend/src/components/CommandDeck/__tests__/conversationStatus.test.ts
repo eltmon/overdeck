@@ -18,7 +18,9 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     ['1 forking (handoff)', { forkStatus: 'handoff' }, 'live', 'Forking', 'Working'],
     ['2 spawn failed', { spawnError: 'boom' }, 'error', 'Spawn failed', null],
     ['2 fork failed', { forkStatus: 'failed' }, 'error', 'Fork failed', null],
-    ['3 awaiting permission', { isAwaitingPermission: true }, 'needs-you', 'Waiting for your permission', 'Needs you'],
+    ['3 awaiting permission', { isAwaitingPermission: true }, 'needs-you', 'Waiting for approval', 'Needs you'],
+    ['3 waiting call from the list (PAN-7057)', { approvalWaitingSince: '2026-12-21T14:56:09Z', nowMs: Date.parse('2026-12-22T13:27:20Z'), isWorking: true, sessionAlive: true, pendingInputCount: 1 },
+      'needs-you', 'Waiting for approval, 22 h', 'Needs you'],
     ['4 usage limited', { usageLimited: true }, 'limited', 'Blocked on usage limit', 'Limited'],
     ['5 pending input', { pendingInputCount: 2 }, 'needs-you', 'Needs your input', 'Needs you'],
     // PAN-7006: a live, idle-looking session whose first message never started a turn.
@@ -49,11 +51,20 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     expect(resolveConversationStatus({ ...base, sessionAlive: true }).pulse).toBe(false);
   });
 
+  it('gives the row the wait to show, for a waiting call only (PAN-7057)', () => {
+    const waiting = { approvalWaitingSince: '2026-12-21T14:56:09Z', nowMs: Date.parse('2026-12-22T13:27:20Z') };
+    expect(resolveConversationStatus({ ...base, ...waiting }).approvalWait).toBe('Waiting for approval, 22 h');
+    expect(resolveConversationStatus({ ...base, pendingInputCount: 1 }).approvalWait).toBeNull();
+  });
+
   it('names the glyph by variant, independent of the label copy', () => {
     expect(resolveConversationStatus({ ...base, forkStatus: 'handoff' }).variant).toBe('forking');
     expect(resolveConversationStatus({ ...base, isCompacting: true }).variant).toBe('compacting');
     expect(resolveConversationStatus({ ...base, isAwaitingPermission: true }).variant).toBe('permission');
     expect(resolveConversationStatus({ ...base, pendingInputCount: 1 }).variant).toBe('pending-input');
+    // A Codex approval opens its dialog from the pending-input glyph.
+    const codex = { approvalWaitingSince: '2026-12-21T14:56:09Z', pendingInputCount: 1, pendingAskUserQuestion: { toolUseId: 'codex-approval:conv-x:1' } };
+    expect(resolveConversationStatus({ ...base, ...codex }).variant).toBe('pending-input');
     expect(resolveConversationStatus({ ...base, firstMessageUnsent: true, sessionAlive: true }).variant).toBe('unsent');
     // An ended row never asks for the terminal, even with a stale flag (CodeRabbit 5006852492).
     expect(resolveConversationStatus({ ...base, firstMessageUnsent: true }).variant).toBe('ended');
@@ -74,7 +85,7 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
 
     it('isAwaitingPermission beats pendingInputCount', () => {
       expect(resolveConversationStatus({ ...base, isAwaitingPermission: true, pendingInputCount: 1 }).label)
-        .toBe('Waiting for your permission');
+        .toBe('Waiting for approval');
     });
 
     it('usageLimited beats pendingInputCount', () => {
