@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-23T05:01:10.000Z · model: claude-opus-5-6 · open: 796_
+_Last sequenced: 2026-12-23T05:06:06.000Z · model: claude-opus-5-6 · open: 796_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -28,7 +28,7 @@ _Last sequenced: 2026-12-23T05:01:10.000Z · model: claude-opus-5-6 · open: 796
 | 21 | PAN-5381 | S | high | ok |  |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 22 | PAN-7053 | M | high | needs-refinement |  |  | conversation-runtime (0.60), terminal-delivery (0.60) | Fixed on main by the PAN-7052 merge (#7062): no tmux fallback, dead rows end with Resume; verify and close. |
 | 23 | PAN-5913 | S | high | needs-refinement |  |  | merge-door (0.50), pipeline-state (0.50), spanning-members (0.50) | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
-| 24 | PAN-6423 | S | high | needs-refinement |  |  | xbrief-planning (0.90) | Same hasTrailerCommit fix as PAN-6987, which is in progress; when that merges, verify and close this as a duplicate. |
+| 24 | PAN-6423 | S | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
 | 25 | PAN-6009 | S | high | ok |  |  | merge-door (0.50) | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
 | 26 | PAN-5899 | S | high | ok |  |  | connect-integrations (0.50), pipeline-state (0.50), review-pipeline (0.50) | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 27 | PAN-4544 | S | high | ok |  |  | costs (0.50) | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
@@ -119,7 +119,7 @@ _Last sequenced: 2026-12-23T05:01:10.000Z · model: claude-opus-5-6 · open: 796
 | 112 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
 | 113 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
 | 114 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
-| 115 | PAN-4392 | XS | high | needs-refinement |  |  | xbrief-planning (0.90) | Same hasTrailerCommit fix as PAN-6987, which is in progress; when that merges, verify and close this as a duplicate. |
+| 115 | PAN-4392 | XS | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
 | 116 | PAN-6987 | XS | medium | ok |  |  | xbrief-planning (0.90) | Duplicate of PAN-4392 and PAN-6423 (Item: trailer on main satisfies pan task done); fold into one of them. |
 | 117 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
 | 118 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
@@ -898,7 +898,7 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
 
 ### PAN-6423 (rank 24)
 
-Rank unchanged; the condition moved to needs-refinement because PAN-6987 entered the pipeline with the same fix to the same function, so separate work here would be duplicate.
+Rank held; PAN-6987 merged as #7069 and limits hasTrailerCommit to HEAD minus origin/<target branch>, which is the fix this issue asks for, so only a check on main and close-out remain.
 
 ### PAN-6009 (rank 25)
 
@@ -1131,7 +1131,7 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-23T05:01:10.000Z",
+  "generatedAt": "2026-12-23T05:06:06.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 796,
@@ -2122,8 +2122,8 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
           "confidence": 0.9
         }
       ],
-      "why": "Same hasTrailerCommit fix as PAN-6987, which is in progress; when that merges, verify and close this as a duplicate.",
-      "rationale": "Rank unchanged; the condition moved to needs-refinement because PAN-6987 entered the pipeline with the same fix to the same function, so separate work here would be duplicate.",
+      "why": "Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close.",
+      "rationale": "Rank held; PAN-6987 merged as #7069 and limits hasTrailerCommit to HEAD minus origin/<target branch>, which is the fix this issue asks for, so only a check on main and close-out remain.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4127,8 +4127,8 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
           "confidence": 0.9
         }
       ],
-      "why": "Same hasTrailerCommit fix as PAN-6987, which is in progress; when that merges, verify and close this as a duplicate.",
-      "rationale": "Rank unchanged; the condition moved to needs-refinement because PAN-6987 entered the pipeline with the same fix to the same function, so separate work here would be duplicate.",
+      "why": "Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close.",
+      "rationale": "Rank held; PAN-6987 merged as #7069 and limits hasTrailerCommit to HEAD minus origin/<target branch>, which is the fix this issue asks for, so only a check on main and close-out remain.",
       "gate": "auto",
       "planning": "auto"
     },
