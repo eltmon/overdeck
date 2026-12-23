@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7089",
   "created": "2026-12-23T07:58:32.732Z",
-  "updated": "2026-12-23T08:04:55.274Z",
+  "updated": "2026-12-23T08:05:03.636Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "install-script.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "ci-workflow": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7089",
+      "claimedAt": "2026-12-23T08:05:03.636Z"
     }
   }
 }
