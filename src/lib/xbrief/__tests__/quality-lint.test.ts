@@ -487,6 +487,58 @@ describe('lintPlanQuality requirement traces', () => {
 
     expect(issues.map(issue => issue.rule)).not.toContain('trace-uncovered');
   });
+
+  it.each([
+    '- **FR-3** Retired 2026-12-21 (revision item 11: no enable flag).',
+    '- **FR-3** — *Retired in revision 2.* It added a flag.',
+    '- **FR-3 (retired in revision 4).** It added a flag.',
+    '- FR-3. *(Retired here, moved to PAN-1.)*',
+    '- NFR-3 _Retired_: no longer measured.',
+  ])('does not warn on a retired requirement: %s', (line) => {
+    const issues = lintPlanQuality(doc([item()]), {
+      prdText: ['## Requirements', line].join('\n'),
+    });
+
+    expect(issues.map(issue => issue.rule)).not.toContain('trace-uncovered');
+  });
+
+  it.each([
+    '- **FR-3** Lists every retired id in the report',
+    '- **FR-3** Retired-hook entries are pruned at sync',
+    '- **FR-3** *(Revised. The navigation clause is retired.)* The roster works with the keyboard',
+  ])('still warns on a live requirement: %s', (line) => {
+    const issues = lintPlanQuality(doc([item()]), {
+      prdText: ['## Requirements', line].join('\n'),
+    });
+
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: 'trace-uncovered', message: expect.stringContaining('FR-3') }),
+    ]));
+  });
+
+  it('warns only on the live requirement when a PRD also has a retired one', () => {
+    const issues = lintPlanQuality(doc([item()]), {
+      prdText: [
+        '- FR-1 The command returns success',
+        '- FR-2 Retired 2026-12-21: dropped',
+      ].join('\n'),
+    });
+
+    const traceIssues = issues.filter(issue => issue.rule === 'trace-uncovered');
+    expect(traceIssues).toHaveLength(1);
+    expect(traceIssues[0].message).toContain('FR-1');
+  });
+
+  it('keeps a requirement retired when a later line repeats its ID without the marker', () => {
+    const issues = lintPlanQuality(doc([item()]), {
+      prdText: [
+        '- **FR-2** — retired (critique round 1).',
+        '- FR-2 (upper-median estimate) is gone, and its work item is removed.',
+      ].join('\n'),
+    });
+
+    expect(issues.map(issue => issue.rule)).not.toContain('trace-uncovered');
+  });
 });
 
 describe('lintPlanQuality observable-term tuning (PAN-1796)', () => {
