@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7002",
   "created": "2026-12-23T07:52:26.214Z",
-  "updated": "2026-12-23T08:01:20.254Z",
+  "updated": "2026-12-23T08:01:25.788Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,6 +58,11 @@
     "rally-issue-number-order.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T08:01:20.253Z"
+    },
+    "changelog-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7002",
+      "claimedAt": "2026-12-23T08:01:25.787Z"
     }
   }
 }
