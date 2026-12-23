@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T18:05:43.238Z",
+  "updated": "2026-12-23T18:05:53.265Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -274,6 +274,11 @@
     "derived-ticket-facts.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T18:05:43.238Z"
+    },
+    "status-owner-verb": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T18:05:53.265Z"
     }
   }
 }
