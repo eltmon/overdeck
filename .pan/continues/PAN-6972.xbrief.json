@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6972",
   "created": "2026-12-23T07:44:16.671Z",
-  "updated": "2026-12-23T07:57:38.863Z",
+  "updated": "2026-12-23T07:57:43.625Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "linear-stage-assertion.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T07:57:38.863Z"
+    },
+    "docs-cookie-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6972",
+      "claimedAt": "2026-12-23T07:57:43.624Z"
     }
   }
 }
