@@ -94,7 +94,7 @@ test.setTimeout(120_000);
 test.beforeAll(async () => { dashboard = await startIsolatedDashboard(); });
 test.afterAll(async () => { await dashboard?.stop(); });
 
-async function openPage(browser: Browser, theme: 'light' | 'dark', width: number): Promise<Page> {
+async function openPage(browser: Browser, theme: 'light' | 'dark', width: number, membersJson: unknown = members): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } });
   const page = await context.newPage();
   await page.addInitScript((t) => {
@@ -112,7 +112,7 @@ async function openPage(browser: Browser, theme: 'light' | 'dark', width: number
     const row = registry.find((entry) => entry.id === id)!;
     return route.fulfill({ json: id === 'ws-acme' ? detail : { ...detail, id, issueId: row.issueId, title: row.title, projectId: row.projectId, branchName: `feature/${row.issueId.toLowerCase()}`, parentBranch: 'main' } });
   });
-  await page.route('**/api/issues/ABC-123/members', (route) => route.fulfill({ json: members }));
+  await page.route('**/api/issues/ABC-123/members', (route) => route.fulfill({ json: membersJson }));
   await page.route(/\/api\/issues\/ABC-1(18|30)\/members$/, (route) => route.fulfill({ json: { issueId: 'ABC-118', home: 'api', members: [] } }));
   await page.route('**/api/tickets/ABC-123/work', (route) => route.fulfill({ json: ticketWork }));
   await page.route('**/api/issues/ABC-123/costs', (route) => route.fulfill({ json: { issueId: 'ABC-123', totalCost: 18.42, totalTokens: 0, sessions: [], byModel: {}, conversations: [] } }));
@@ -240,5 +240,17 @@ test('the All workspaces page at 390 px (dark)', async ({ browser }) => {
   const overflow = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
   expect(overflow).toBe(0);
   await page.screenshot({ path: shotPath('all-workspaces-390-dark.png') });
+  await page.context().close();
+});
+
+test('a gathered ticket whose tracker runs its own workflow shows its status beside the merged PRs (dark, 1440 px)', async ({ browser }) => {
+  const merged = { ...members, landedCount: 3, trackerOwnsStatus: true, members: members.members.map((row) => ({ ...row, blockers: [], merge: 'merged', pr: { ...row.pr, state: 'merged', checks: 'passing' } })) };
+  const page = await openPage(browser, 'dark', 1440, merged);
+  const closeFeed = page.getByRole('button', { name: 'Close activity feed' });
+  if (await closeFeed.isVisible()) await closeFeed.click();
+  await expect(page.getByTestId('ticket-merge-summary')).toHaveText('All 3 PRs merged.');
+  await expect(page.getByTestId('ticket-tracker-status')).toContainText('status:');
+  await expect(page.getByTestId('ticket-merge-footnote')).toContainText('Overdeck does not close ABC-123');
+  await page.getByTestId('ticket-merge-status').screenshot({ path: shotPath('tracker-owns-status-1440-dark.png') });
   await page.context().close();
 });

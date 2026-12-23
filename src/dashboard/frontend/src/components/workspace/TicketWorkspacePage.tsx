@@ -116,7 +116,7 @@ function MergeStatusPanel({ issueId, tracker, trackerStatus, ownsStatus, members
         </h2>
         {ownsStatus ? (
           <span data-testid="ticket-tracker-status" className="ml-auto text-[12px] text-muted-foreground">
-            {tracker} status: <span className="text-foreground">{trackerStatus ?? 'unknown'}</span>
+            {tracker === 'the tracker' ? 'Tracker' : tracker} status: <span className="text-foreground">{trackerStatus ?? 'unknown'}</span>
           </span>
         ) : null}
       </div>
