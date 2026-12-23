@@ -6,6 +6,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 
 const screenshots = fileURLToPath(new URL('../test-results/pan-7057/', import.meta.url));
 const project = { key: 'overdeck', name: 'Overdeck', path: '/workspaces/overdeck' };
@@ -38,6 +39,7 @@ test.afterAll(async () => { await dashboard?.stop(); });
 async function serve(page: Page): Promise<Array<Record<string, unknown>>> {
   const answers: Array<Record<string, unknown>> = [];
   await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [project] }));
