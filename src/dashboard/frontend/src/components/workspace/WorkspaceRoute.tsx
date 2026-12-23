@@ -46,13 +46,24 @@ function TicketKeyRoute({ issueId, ...props }: WorkspaceRouteProps & { issueId: 
     return <div className="p-6 text-sm text-muted-foreground" data-testid="workspace-view-loading">Loading workspace…</div>;
   }
   const row = data?.find((entry) => entry.kind === 'issue' && !entry.isArchived && entry.issueId?.toUpperCase() === issueId);
-  return row
-    ? <WorkspaceIdRoute {...props} workspaceId={row.id} gather />
+  return <TicketKeyPage {...props} issueId={issueId} rowId={row?.id ?? null} />;
+}
+
+/**
+ * Gathering creates the workspace row while this page is open. The page it
+ * opened with stays, so the finished panel does not open again and an error
+ * in it is not lost; the row's own page opens from the Workspaces section.
+ */
+function TicketKeyPage({ issueId, rowId, ...props }: WorkspaceRouteProps & { issueId: string; rowId: string | null }) {
+  const [openedRowId] = useState(rowId);
+  return openedRowId
+    ? <WorkspaceIdRoute {...props} workspaceId={openedRowId} gather />
     : <TicketWorkspacePage workspace={{ id: props.workspaceId, issueId, title: null }} onBack={props.onOpenAllWorkspaces} gather />;
 }
 
-function WorkspaceIdRoute({ workspaceId, onBack, onOpenAllWorkspaces, gather = false }: WorkspaceRouteProps & { gather?: boolean }) {
+function WorkspaceIdRoute({ workspaceId, onBack, onOpenAllWorkspaces, gather: gatherOnOpen = false }: WorkspaceRouteProps & { gather?: boolean }) {
   const [view, setView] = useState<RouteView>(viewFromUrl);
+  const [gather, setGather] = useState(gatherOnOpen);
   const { data: workspace } = useQuery({ queryKey: ['workspace-registry', workspaceId], queryFn: () => fetchWorkspaceDetail(workspaceId) });
 
   // Browser Back and Forward move between the ticket page and the tools view.
@@ -64,6 +75,7 @@ function WorkspaceIdRoute({ workspaceId, onBack, onOpenAllWorkspaces, gather = f
 
   const show = (next: RouteView) => {
     setView(next);
+    setGather(false); // only the first visit opens the gather panel
     const path = `/workspace/${encodeURIComponent(workspaceId)}${next === 'tools' ? '?view=tools' : ''}`;
     if (`${window.location.pathname}${window.location.search}` !== path) window.history.pushState({ tab: 'workspace' }, '', path);
   };
