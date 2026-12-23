@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7122",
+  "created": "2026-12-23T19:48:03.209Z",
+  "updated": "2026-12-23T19:48:03.209Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "flow-store-sweep": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7122",
+      "claimedAt": "2026-12-23T19:48:03.209Z"
+    }
+  }
+}
