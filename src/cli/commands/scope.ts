@@ -13,9 +13,10 @@ import { Effect } from 'effect';
 import { existsSync, readdirSync, statSync } from 'fs';
 import { join, resolve } from 'path';
 import {
-  findXBriefByIssueSync,
+  listXBriefsByIssueSync,
   resolveIssueWorkspacePlanHome,
   transitionIssueXBrief,
+  type FoundXBrief,
   type XBriefTransitionResult,
 } from '../../lib/xbrief/lifecycle-io.js';
 import { findPlanSync, readPlanSync } from '../../lib/xbrief/io.js';
@@ -28,6 +29,7 @@ import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
 import { subItemsOf, type XBriefDocument } from '../../lib/xbrief/types.js';
 import { resolveScopeProjectOption, resolveScopeProjectPath } from './scope-project.js';
+import { duplicateSpecWarning } from './scope-duplicates.js';
 
 export interface ScopeTransitionTarget {
   /** Where the transition writes: the issue's base workspace, or the primary checkout. */
@@ -297,10 +299,18 @@ async function listCommand(options: { project?: string }): Promise<void> {
   printRowsTable(deduped);
 }
 
+/** The issue's specs in `planHome`; warns on stderr when there is more than one. */
+function listScopeSpecs(planHome: string, issueId: string, verb: 'showing' | 'changing'): FoundXBrief[] {
+  const specs = listXBriefsByIssueSync(planHome, issueId);
+  const warning = duplicateSpecWarning(issueId, specs, verb);
+  if (warning) console.error(chalk.yellow(`⚠ ${warning}`));
+  return specs;
+}
+
 async function showCommand(issueId: string, options: { project?: string }): Promise<void> {
   const projectPath = resolveScopeProjectPath(issueId, options.project);
   const upperId = issueId.toUpperCase();
-  const found = findXBriefByIssueSync(projectPath, upperId);
+  const [found] = listScopeSpecs(projectPath, upperId, 'showing');
   if (!found) {
     throw new Error(`No xBRIEF found for ${upperId} in ${resolve(projectPath)}`);
   }
@@ -426,6 +436,7 @@ async function printScopeWarning(target: ScopeTransitionTarget, specPath: string
 async function proposeCommand(issueId: string, options: { project?: string }): Promise<void> {
   const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
+  listScopeSpecs(target.planHome, issueId, 'changing');
   const result = await transitionIssueXBrief(target.planHome, issueId, 'proposed', 'proposed');
   console.log(formatTransition(result, issueId));
   await printScopeWarning(target, result.toPath, `scope: propose ${issueId.toUpperCase()} xBRIEF`);
@@ -434,6 +445,7 @@ async function proposeCommand(issueId: string, options: { project?: string }): P
 async function approveCommand(issueId: string, options: { project?: string }): Promise<void> {
   const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
+  listScopeSpecs(target.planHome, issueId, 'changing');
   const result = await transitionIssueXBrief(target.planHome, issueId, 'active', 'approved');
   console.log(formatTransition(result, issueId));
   await printScopeWarning(target, result.toPath, `scope: approve ${issueId.toUpperCase()} xBRIEF`);
@@ -442,6 +454,7 @@ async function approveCommand(issueId: string, options: { project?: string }): P
 async function completeCommand(issueId: string, options: { project?: string }): Promise<void> {
   const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
+  listScopeSpecs(target.planHome, issueId, 'changing');
   const result = await transitionIssueXBrief(target.planHome, issueId, 'completed', 'completed');
   console.log(formatTransition(result, issueId));
   await printScopeWarning(target, result.toPath, `scope: complete ${issueId.toUpperCase()} xBRIEF`);
@@ -450,6 +463,7 @@ async function completeCommand(issueId: string, options: { project?: string }): 
 async function cancelCommand(issueId: string, options: { project?: string }): Promise<void> {
   const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
+  listScopeSpecs(target.planHome, issueId, 'changing');
   const result = await transitionIssueXBrief(target.planHome, issueId, 'cancelled', 'cancelled');
   console.log(formatTransition(result, issueId));
   await printScopeWarning(target, result.toPath, `scope: cancel ${issueId.toUpperCase()} xBRIEF`);
@@ -458,7 +472,7 @@ async function cancelCommand(issueId: string, options: { project?: string }): Pr
 async function restoreCommand(issueId: string, options: { project?: string }): Promise<void> {
   const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
-  const found = findXBriefByIssueSync(target.planHome, issueId);
+  const [found] = listScopeSpecs(target.planHome, issueId, 'changing');
   if (!found) {
     throw new Error(`No xBRIEF found for ${issueId.toUpperCase()} in ${resolve(target.planHome)}`);
   }
