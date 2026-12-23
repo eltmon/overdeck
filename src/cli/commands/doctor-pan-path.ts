@@ -1,15 +1,17 @@
 /**
- * PAN-2630: `pan install`/`pan sync` and every non-remote launcher (re)write
- * a `pan`/`overdeck` exec shim to `<OVERDECK_HOME>/cli-bin`, but nothing
- * previously told the operator whether their own shell actually resolves
- * `pan` at all. A warn-only presence check: agents no longer depend on it
- * (the launcher writes its own copy), so a missing shell PATH entry is
- * advisory, not a doctor failure.
+ * PAN-2630/PAN-7056: `pan install`/`pan sync`/`pan up`/`pan serve` (re)write a
+ * `pan`/`overdeck` exec shim to `<OVERDECK_HOME>/cli-bin` and append a
+ * guarded PATH line to a startup file (`../../lib/pan-shell-path.js`). This
+ * check reads both: it ignores a temporary `npx`/npm-run `node_modules/.bin`
+ * PATH entry, and treats a startup line as the fix even before the current
+ * shell has re-sourced it. A missing shell PATH entry is advisory, not a
+ * doctor failure — agents get `pan` from the launcher's own shim write.
  */
 
 import { join } from 'node:path';
 
 import { findExecutableOnPath, panCliShimDir } from '../../lib/pan-cli-shim.js';
+import { findPanPathLine, manualPathLine, persistentPathEnv } from '../../lib/pan-shell-path.js';
 
 // Structurally identical to doctor.ts's CheckResult; re-declared (like
 // doctor-cli-generation.ts) because importing it would create a module cycle.
@@ -20,29 +22,45 @@ interface CheckResult {
   fix?: string;
 }
 
-export function checkPanOnPath(deps: {
+export async function checkPanOnPath(deps: {
   pathEnv?: string;
   find?: typeof findExecutableOnPath;
   shimDir?: string;
-} = {}): CheckResult {
+  findLine?: typeof findPanPathLine;
+} = {}): Promise<CheckResult> {
   const pathEnv = deps.pathEnv ?? process.env.PATH;
   const find = deps.find ?? findExecutableOnPath;
   const shimDir = deps.shimDir ?? panCliShimDir();
+  const findLine = deps.findLine ?? findPanPathLine;
+  const shimPath = join(shimDir, 'pan');
 
-  const resolved = find('pan', pathEnv);
-  if (resolved !== null) {
-    const isShim = resolved === join(shimDir, 'pan');
-    return {
-      name: 'pan on PATH',
-      status: 'ok',
-      message: isShim ? `${resolved} (Overdeck shim)` : resolved,
-    };
+  const resolved = find('pan', persistentPathEnv(pathEnv));
+  if (resolved !== null && resolved !== shimPath) {
+    return { name: 'pan on PATH', status: 'ok', message: resolved };
   }
 
+  if (find('pan', shimDir) !== null) {
+    const line = await findLine();
+    if (line !== null && line.active) {
+      const suffix = resolved === null ? '; open a new terminal to use it' : '';
+      return {
+        name: 'pan on PATH',
+        status: 'ok',
+        message: `${shimPath} (Overdeck shim, added to PATH in ${line.file})${suffix}`,
+      };
+    }
+  }
+
+  if (resolved === shimPath) {
+    return { name: 'pan on PATH', status: 'ok', message: `${shimPath} (Overdeck shim)` };
+  }
+
+  const temporary = find('pan', pathEnv);
+  const temporarySuffix = temporary !== null ? `; this run found only the temporary copy at ${temporary}` : '';
   return {
     name: 'pan on PATH',
     status: 'warn',
-    message: `pan is not on PATH in this shell (agents get it from ${shimDir})`,
-    fix: `Run npm install -g @overdeck/core, or npm link inside your Overdeck checkout after npm run build, or add export PATH="${shimDir}:$PATH" to your shell profile (pan sync writes that shim)`,
+    message: `pan is not on PATH in your shell (agents get it from ${shimDir})${temporarySuffix}`,
+    fix: `Run npx @overdeck/core install, which adds it, or npm install -g @overdeck/core, or npm link inside your Overdeck checkout after npm run build, or add ${manualPathLine(shimDir)} to your shell's startup file`,
   };
 }
