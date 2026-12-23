@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6961",
   "created": "2026-12-23T09:24:55.770Z",
-  "updated": "2026-12-23T09:40:06.746Z",
+  "updated": "2026-12-23T09:40:10.893Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "orders-owner-project.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T09:40:06.746Z"
+    },
+    "backlog-owner-project": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6961",
+      "claimedAt": "2026-12-23T09:40:10.893Z"
     }
   }
 }
