@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6977",
   "created": "2026-12-23T02:43:31.858Z",
-  "updated": "2026-12-23T02:50:51.707Z",
+  "updated": "2026-12-23T02:57:08.558Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -35,6 +35,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6977",
       "claimedAt": "2026-12-23T02:50:51.707Z"
+    },
+    "dock-overlay": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6977",
+      "claimedAt": "2026-12-23T02:57:08.558Z"
     }
   }
 }
