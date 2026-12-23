@@ -3,7 +3,8 @@
     "version": "0.8",
     "created": "2026-12-23T14:34:37.437Z",
     "author": "overdeck/0.0.0",
-    "description": "Plan for PAN-7099: orders.test.ts reads the machine's real Claude usage and fails above 90%"
+    "description": "Plan for PAN-7099: orders.test.ts reads the machine's real Claude usage and fails above 90%",
+    "updated": "2026-12-23T14:44:04.327Z"
   },
   "plan": {
     "id": "pan-7099",
@@ -11,9 +12,9 @@
     "status": "proposed",
     "uid": "d1fce942-1641-4af7-a676-08b14a7e5dac",
     "author": "agent:claude-opus-5-6",
-    "sequence": 1,
+    "sequence": 2,
     "created": "2026-12-23T14:34:37.437Z",
-    "updated": "2026-12-23T14:34:37.437Z",
+    "updated": "2026-12-23T14:44:04.327Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7099",
@@ -72,7 +73,7 @@
             "npm run lint:changed"
           ],
           "expected_outputs": [
-            "headroom.test.ts reports 6 passed tests",
+            "headroom.test.ts reports 7 passed tests",
             "lint:changed exits 0"
           ],
           "readiness": "ready",
@@ -84,7 +85,7 @@
           ]
         },
         "narrative": {
-          "Action": "Follow PRD WI-1. In src/lib/plan-usage/headroom.ts add an optional `fetchImpl?: typeof fetch` parameter to fetchSnapshotForCli, return null first when `!fetchImpl && process.env.VITEST`, and call `(fetchImpl ?? fetch)(...)` with the existing arguments. In cliHeadroomWarnings await the snapshot first, return [] when it is null, then resolve models and config. Add the two fetchSnapshotForCli tests from the PRD to headroom.test.ts."
+          "Action": "Follow PRD WI-1. In src/lib/plan-usage/headroom.ts add an optional `fetchImpl?: typeof fetch` parameter to fetchSnapshotForCli, return null first when `!fetchImpl && process.env.VITEST`, and call `(fetchImpl ?? fetch)(...)` with the existing arguments. In cliHeadroomWarnings await the snapshot first, return [] when it is null, then resolve models and config. Add the recovery.js mock, the two fetchSnapshotForCli tests and the cliHeadroomWarnings test from the PRD to headroom.test.ts."
         },
         "items": [
           {
@@ -105,7 +106,7 @@
           },
           {
             "id": "silent-reader-under-vitest.ac3",
-            "title": "When the snapshot is null, cliHeadroomWarnings returns [] before it calls routedModels",
+            "title": "When the snapshot is null, cliHeadroomWarnings('swarm', { issueId }) returns [] and the mocked resolveRoutedSpawnModel has zero calls",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -280,7 +281,11 @@
         "to": "orders-start-95-proof",
         "type": "blocks"
       }
-    ]
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7099-orders-test-ts-reads-the-machine-s-real-claude-usage-and-fails-above-90.xbrief.json",
+      "promotionIntent": "automatic"
+    }
   },
   "status": "proposed"
 }
