@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6978",
   "created": "2026-12-23T09:27:16.408Z",
-  "updated": "2026-12-23T10:16:17.089Z",
+  "updated": "2026-12-23T10:16:22.321Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "integrations-panel-person.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T10:16:17.088Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6978",
+      "claimedAt": "2026-12-23T10:16:22.321Z"
     }
   }
 }
