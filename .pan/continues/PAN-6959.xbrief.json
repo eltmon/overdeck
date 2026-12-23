@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6959",
+  "created": "2026-12-23T06:36:43.156Z",
+  "updated": "2026-12-23T06:36:43.157Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "reset-stores-per-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6959",
+      "claimedAt": "2026-12-23T06:36:43.156Z"
+    }
+  }
+}
