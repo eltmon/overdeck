@@ -48,6 +48,10 @@ export { commitPendingIssueArtifacts };
 import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/conversation-pull-requests.js';
 import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../lib/review-artifact-title.js';
 import { refuseIfJiraIssueClosed, updateJiraToInReview } from './done-jira.js';
+import { finishForOperatorPush } from './done-operator-push.js';
+import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
+import { issuePushPolicy } from '../../lib/projects/push-policy.js';
+import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -315,6 +319,8 @@ export async function recordTestWaiver(
       { id: 'D-test-waived', summary: `Test gate waived: ${reason}`, recordedAt: new Date().toISOString() },
     ],
   }));
+  // PAN-7128: an operator-push issue keeps the decision in its local plan store; nothing is committed.
+  if (hasLocalPlan(issueId)) return;
   // PAN-6702: a polyrepo wrapper plan home keeps the decision uncommitted; no git runs there.
   const git = await gitEnvForWorkspaceDir(planHome, workspacePath, gitRoots);
   if (!git.run) return;
@@ -427,6 +433,14 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     return exitCli(1);
   }
 
+  // PAN-7128: the preflight reads item status, which an operator-push issue keeps in its local plan store.
+  try {
+    await prepareLocalPlan({ issueId, workspacePath });
+  } catch (error) {
+    console.error(chalk.red(`\n✖ ${(error as Error).message}\n`));
+    return exitCli(1);
+  }
+
   if (!options.force) {
     const failures = await runPreflightChecks(workspacePath, issueId, options.testWaived, gitRoots);
     if (failures.length > 0) {
@@ -448,6 +462,11 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
       await recordTestWaiver(workspacePath, options.testWaived, gitRoots);
       options.comment = augmentCommentWithWaiver(options.comment, options.testWaived);
     }
+  }
+
+  // PAN-7128: only the operator pushes this branch; record what waits for the push and stop.
+  if (issuePushPolicy(issueId) === 'operator') {
+    return exitCli(await finishForOperatorPush(issueId, workspacePath, gitRoots, options.comment, { startReview: startReviewPipeline }));
   }
 
   const spinner = ora('Marking work as done...').start();
