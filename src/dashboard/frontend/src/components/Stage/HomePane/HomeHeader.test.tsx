@@ -22,6 +22,14 @@ describe('HomeHeader (PAN-5294 G-D2)', () => {
     expect(screen.getByTestId('meta-slot')).toBeInTheDocument()
   })
 
+  it('wraps a long title in its own span, so it can take two lines, and keeps the full name in the tooltip (PAN-6977)', () => {
+    render(<HomeHeader title="t2o-structured-editor" path="/home/u/Projects/t2o" />)
+    const heading = screen.getByRole('heading', { name: 't2o-structured-editor' })
+    expect(heading.firstElementChild?.tagName).toBe('SPAN')
+    expect(heading.firstElementChild).toHaveTextContent(/^t2o-structured-editor$/)
+    expect(heading.getAttribute('title')).toMatch(/^t2o-structured-editor · /)
+  })
+
   it('holds the tile, title and every slot inside one header', () => {
     render(
       <HomeHeader

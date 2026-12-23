@@ -56,7 +56,8 @@ export function HomeHeader({ title, path, rename, projectKey, actions, meta, com
                     disabled={rename.pending}
                   />
                 ) : (
-                  title
+                  // PAN-6977: a long name takes a second line before any of it is cut.
+                  <span className={styles.titleText}>{title}</span>
                 )}
               </h2>
               {rename && !rename.editing && (

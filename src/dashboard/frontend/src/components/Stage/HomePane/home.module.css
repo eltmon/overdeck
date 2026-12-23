@@ -58,10 +58,16 @@
 .title {
   margin: 0;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--foreground);
+}
+
+/* PAN-6977: a long name takes a second line before any of it is cut. */
+.titleText {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 :global([data-theme='broadsheet']) .title {
@@ -189,13 +195,15 @@
 }
 
 .factSub {
-  display: block;
+  /* PAN-6977: up to two caption lines at every width; the fact's tooltip holds all of it. */
+  display: -webkit-box;
   margin-top: 2px;
   font-size: 12px;
   color: var(--muted-foreground);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* A quiet project's facts, as one sentence. */
@@ -389,10 +397,6 @@
     display: none;
   }
 
-  .factSub {
-    white-space: normal;
-  }
-
   .pair {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -482,7 +486,7 @@
 
 @container project-home (max-width: 620px) {
   .col {
-    padding: 0 20px;
+    padding-inline: 20px;
   }
 }
 
@@ -500,7 +504,7 @@
 
 @container project-home (max-width: 480px) {
   .col {
-    padding: 0 16px;
+    padding-inline: 16px;
   }
 
   .actions {
@@ -510,6 +514,11 @@
 
   .facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* PAN-6977: the fifth fact fills its row. */
+  .fact:last-child {
+    grid-column: 1 / -1;
   }
 
   .tool {
@@ -528,5 +537,12 @@
 
   :global([data-theme='broadsheet']) .title {
     --display-lg-size: 24px;
+  }
+}
+
+/* PAN-6977: a split layout can make a pane this narrow. */
+@container project-home (max-width: 279px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
