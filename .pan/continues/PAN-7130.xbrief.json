@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-23T21:25:48.632Z",
+  "updated": "2026-12-23T21:25:50.551Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,9 @@
       "doneAt": "2026-12-23T21:22:25.894Z"
     },
     "new-conversation-own-row": {
+      "status": "cancelled"
+    },
+    "left-column-fit-spec": {
       "status": "cancelled"
     }
   }
