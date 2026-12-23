@@ -22,6 +22,7 @@ import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { ConversationStatusSlot } from './ConversationStatusSlot';
 import { ConversationRowMenu } from './ConversationRowMenu';
 import { ConversationRowContent } from './ConversationRowContent';
+import { detailsHoverEnd, detailsHoverStart, toggleDetailsCard } from './ConversationDetailsCard';
 import { resolveConversationStatus } from './conversationStatus';
 
 // WorkingSpinner moved to ConversationStatusSlot.tsx (PAN-6564); re-exported for existing importers.
@@ -263,6 +264,8 @@ export function ConversationRow({
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(e); }
+        // PAN-7110 WI-9: `i` opens or closes the details card.
+        if (e.key === 'i' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleDetailsCard(conv.name, rowRef.current); }
       }}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -351,6 +354,7 @@ export function ConversationRow({
           }
         }}
         onToggle={toggle}
+        onTitleHover={(resting) => (resting ? detailsHoverStart(conv.name, rowRef.current) : detailsHoverEnd())}
       />
 
       {/* D-15: the hover group floats over the title's right end, so the text never moves on hover. */}
@@ -449,6 +453,7 @@ export function ConversationRow({
         onRename={beginRename}
         onOpenHandoffDoc={openHandoffDoc}
         onOpenHandoffTarget={openHandoffTarget}
+        onShowDetails={() => toggleDetailsCard(conv.name, rowRef.current)}
       />
     )}
     </>

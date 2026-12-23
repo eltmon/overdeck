@@ -48,6 +48,8 @@ export interface ConversationRowContentProps {
   onOpenSource?: (event: MouseEvent<HTMLAnchorElement>, parentId: number) => void;
   /** The summary button opens or closes the member. */
   onToggle?: () => void;
+  /** PAN-7110 WI-9: a mouse came to rest on, or left, the title or lane key (the details card). */
+  onTitleHover?: (resting: boolean) => void;
 }
 
 function hhmm(iso: string | null | undefined): string | null {
@@ -160,7 +162,13 @@ export function ConversationRowContent({
   paneSlot,
   onOpenSource,
   onToggle,
+  onTitleHover,
 }: ConversationRowContentProps) {
+  // Mouse only: a tap on a phone never opens the hover card.
+  const hover = onTitleHover ? {
+    onPointerEnter: (event: React.PointerEvent) => { if (event.pointerType === 'mouse') onTitleHover(true); },
+    onPointerLeave: () => onTitleHover(false),
+  } : {};
   const { conv } = row;
   const title = conv.title ?? conv.name;
   const leavingItems = leaving ? (
@@ -174,7 +182,7 @@ export function ConversationRowContent({
     return (
       <span className={css.main} data-component="conversation-row-content" data-kind="lane" data-density={density}>
         <span className={css.laneLine}>
-          <span className={css.key} title={title} data-testid="lane-key">{conv.laneKey ?? title}</span>
+          <span className={css.key} data-testid="lane-key" {...hover}>{conv.laneKey ?? title}</span>
           {roleAndIteration(conv) && <span className={css.role} data-testid="lane-role">{roleAndIteration(conv)}</span>}
           <LaneBadge conv={conv} />
           <span className={css.model}>{leavingItems ?? <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />}</span>
@@ -242,7 +250,7 @@ export function ConversationRowContent({
     >
       <span className={css.line1}>
         {projectMark}
-        {titleSlot ?? <span className={`${css.title} ${titleClassName ?? ''}`} data-testid="conversation-title">{title}</span>}
+        {titleSlot ?? <span className={`${css.title} ${titleClassName ?? ''}`} data-testid="conversation-title" {...hover}>{title}</span>}
         {conv.isFavorited && <span className={css.fav} aria-label="Favorite" data-testid="favorite-star"><Star size={11} fill="currentColor" /></span>}
         {paneSlot}
       </span>

@@ -212,3 +212,26 @@
 @media (prefers-reduced-motion: reduce) {
   .row *, .row *::before, .row *::after { animation: none; }
 }
+
+/* PAN-7110 WI-9: the details card (mockup .details). */
+.details {
+  z-index: 1000;
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--foreground);
+  background: var(--popover);
+  border: 1px solid color-mix(in srgb, var(--foreground) 16%, var(--card));
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-floating, 0 4px 16px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.1));
+}
+.details strong { display: block; font-size: 13px; font-weight: var(--thread-strong-weight, 500); overflow-wrap: anywhere; }
+.path { list-style: none; margin: 8px 0 0; padding: 0; color: var(--body-foreground); }
+.path li { padding: 1px 0 1px 10px; border-left: 1.5px solid color-mix(in srgb, var(--foreground) 36%, var(--card)); }
+.pathMe { color: var(--muted-foreground); }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 9px 0 0; }
+.facts > div { display: contents; }
+.facts dt { color: var(--muted-foreground); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }

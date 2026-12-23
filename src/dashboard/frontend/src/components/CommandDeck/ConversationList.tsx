@@ -7,6 +7,7 @@ import { HiddenMachinesFooter } from './LinkedConversationRow';
 import { buildConversationTree, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
 import { layoutThread, type ThreadRow } from './conversation-thread';
 import { useArchivedChildren } from './useArchivedChildren';
+import { ConversationDetailsCard } from './ConversationDetailsCard';
 import { useThreadOpenState } from './useThreadOpenState';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
@@ -662,6 +663,8 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
           pendingFocus={focusSectionToExpand ? null : pendingFocus} onFocusHandled={() => setPendingFocus(null)} />
       )}
       <HiddenMachinesFooter />
+      {/* PAN-7110 WI-9: one details card for the whole list; archived children it shows are included. */}
+      <ConversationDetailsCard conversations={[...conversations, ...[...archived.children.values()].flatMap((entry) => entry.rows)]} />
 
       {mutations.forkTarget && (
         <ForkModal

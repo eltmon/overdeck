@@ -5,7 +5,7 @@
  */
 import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, Check, Columns2, Copy, ExternalLink, FileText, FolderInput, GitBranchPlus, Loader2, MonitorSmartphone, Pencil, Share2, Sparkles } from 'lucide-react';
+import { Archive, Check, Columns2, Info, Copy, ExternalLink, FileText, FolderInput, GitBranchPlus, Loader2, MonitorSmartphone, Pencil, Share2, Sparkles } from 'lucide-react';
 import { continueTargetOf, openContinueOnDevice } from '../chat/continueOnDevice/continueOnDeviceStore';
 import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
 import { LinkIssueMenuItem } from '../chat/LinkIssueDialog';
@@ -39,6 +39,8 @@ export interface ConversationRowMenuProps {
   onRename: () => void;
   onOpenHandoffDoc: (e: React.MouseEvent) => void;
   onOpenHandoffTarget: (e: React.MouseEvent) => void;
+  /** PAN-7110 WI-9: open the details card, pinned. */
+  onShowDetails?: () => void;
 }
 
 export function ConversationRowMenu({
@@ -60,6 +62,7 @@ export function ConversationRowMenu({
   onRename,
   onOpenHandoffDoc,
   onOpenHandoffTarget,
+  onShowDetails,
 }: ConversationRowMenuProps) {
   return createPortal(
     <>
@@ -71,6 +74,12 @@ export function ConversationRowMenu({
         className="fixed z-[1000] min-w-[220px]"
         style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, right: 'auto' }}
       >
+        {onShowDetails && conv.origin !== 'linked' && (
+          <MenuItemButton onClick={(e) => { e.stopPropagation(); onClose(); onShowDetails(); }}>
+            <Info size={14} />
+            Full name and details
+          </MenuItemButton>
+        )}
         {onOpenBeside && (
           <MenuItemButton onClick={(e) => { e.stopPropagation(); onClose(); onOpenBeside(conv.name); }}>
             <Columns2 size={14} />

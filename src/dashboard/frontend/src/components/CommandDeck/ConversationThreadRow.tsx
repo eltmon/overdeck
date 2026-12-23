@@ -10,7 +10,7 @@
  * would leave a stale line after a poll. The archived handlers reach only the
  * row kind that uses them, so a new handler identity never re-renders the rest.
  */
-import type { ComponentProps, CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useRef, type ComponentProps, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Archive, ChevronDown, ChevronRight } from 'lucide-react';
 import type { Conversation } from './conversation-types';
 import type { ThreadRow } from './conversation-thread';
@@ -19,6 +19,7 @@ import { ConversationRow } from './ConversationRow';
 import { ConversationRowContent } from './ConversationRowContent';
 import { resolveConversationStatus } from './conversationStatus';
 import { useNow } from '../../hooks/useNow';
+import { detailsHoverEnd, detailsHoverStart, toggleDetailsCard } from './ConversationDetailsCard';
 import css from './styles/conversation-thread.module.css';
 
 type RowProps = ComponentProps<typeof ConversationRow>;
@@ -93,6 +94,7 @@ function ArchiveState({ row, onRetry }: { row: ThreadRow<Conversation>; onRetry?
 
 function ArchivedRow({ row, isSelected, onOpen }: { row: ThreadRow<Conversation>; isSelected: boolean; onOpen?: (conv: Conversation) => void }) {
   const now = useNow(60_000);
+  const rowRef = useRef<HTMLDivElement>(null);
   const status = resolveConversationStatus({ ...row.conv, isAwaitingPermission: false, isCompacting: false, usageLimited: false, offlineLinked: false, nowMs: now.getTime() });
   const open = () => {
     if (onOpen) onOpen(row.conv);
@@ -105,19 +107,24 @@ function ArchivedRow({ row, isSelected, onOpen }: { row: ThreadRow<Conversation>
       aria-level={row.level}
       aria-selected={isSelected}
       aria-label={row.conv.title ?? row.conv.name}
+      ref={rowRef}
       data-row-kind="archived"
       data-conversation-name={row.conv.name}
       className={`${childClasses(row)} ${isSelected ? css.selected : ''}`}
       style={{ '--indent': row.indent } as CSSProperties}
       onClick={open}
-      onKeyDown={onActivateKey(open)}
+      onKeyDown={(event) => {
+        onActivateKey(open)(event);
+        if (event.target === event.currentTarget && event.key === 'i') toggleDetailsCard(row.conv.name, rowRef.current);
+      }}
     >
       <i className={css.bar} aria-hidden="true" />
       <span className={css.mark}>
         <Archive size={11} aria-hidden="true" data-testid="archived-mark" />
         <span className="sr-only">Archived</span>
       </span>
-      <ConversationRowContent row={row} status={status} now={now} />
+      <ConversationRowContent row={row} status={status} now={now}
+        onTitleHover={(resting) => (resting ? detailsHoverStart(row.conv.name, rowRef.current) : detailsHoverEnd())} />
     </div>
   );
 }
