@@ -340,13 +340,15 @@ describe('Linear install flow (PAN-6140 WI-9)', () => {
     const t = setup();
     const { state, nonce } = await t.newState();
     if (step === 'callback') await t.get(`/i/linear/identify?code=${USER_CODE}&state=${state}`);
+    const stage = step === 'callback' ? 'identified' : 'new';
+    expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), stage)).toBe('ok');
     const before = t.linear.tokenForms.length;
     const res = await t.get(`/i/linear/${step}?code=${step === 'identify' ? USER_CODE : APP_CODE}&state=${state}`, null);
     expect(res.status).toBe(403);
     expect(res.text).toContain('Finish this sign-in in the browser where you opened the link.');
     expect(t.linear.tokenForms.length).toBe(before);
     expect(res.headers.get('set-cookie')).toBeNull();
-    expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), 'new')).toBe('unknown');
+    expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), stage)).toBe('unknown');
     expect(t.installCalls).toEqual([]);
   });
 
