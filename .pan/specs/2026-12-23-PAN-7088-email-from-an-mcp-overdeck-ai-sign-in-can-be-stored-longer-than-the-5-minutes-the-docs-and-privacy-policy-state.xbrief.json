@@ -1,0 +1,260 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T16:57:45.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7088: Email from an mcp.overdeck.ai sign-in can be stored longer than the 5 minutes the docs and privacy policy state",
+    "updated": "2026-12-23T16:57:56.348Z"
+  },
+  "plan": {
+    "id": "pan-7088",
+    "title": "Email from an mcp.overdeck.ai sign-in can be stored longer than the 5 minutes the docs and privacy policy state",
+    "status": "proposed",
+    "uid": "e8286d85-c621-4840-97a7-849f0e4c888d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T16:57:45.000Z",
+    "updated": "2026-12-23T16:57:56.348Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7088",
+        "label": "PAN-7088",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7122",
+        "label": "PAN-7122",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "docs",
+      "privacy",
+      "account-service"
+    ],
+    "narratives": {
+      "Problem": "The MCP user documentation and the privacy policy text say the account service keeps the email of an mcp.overdeck.ai sign-in for at most 5 minutes. That is how long the sign-in code works. An abandoned sign-in's row stays until the hourly cleanup, up to about 65 minutes after it was written, and Cloudflare's restore history can recover any deleted row for 7 to 30 days.",
+      "Proposal": "Correct the text and leave the code alone. The user documentation and the policy separate the code's validity from the row's retention, name the hourly cleanup, and state the restore history. The account service documentation records the restore history, and one test guards the policy text.",
+      "NonGoals": "- No change to any file under services/: not the cleanup schedule, the code's validity, or what the row stores\n- No encryption of the email in the gateway code row\n- No sweep of expired flows in gateway memory (tracked as #7122)\n- No edit to the applied migration 0011_gateway_codes.sql or to old drafts under .pan/drafts/\n- No publication of the policy page in eltmon/overdeck-landing; the operator publishes it"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Reword the documentation and policy text; leave the deletion code as it is",
+        "rationale": "No schedule makes 'at most 5 minutes' true: cron runs at most once a minute, and D1's always-on restore history keeps deleted rows for 7 to 30 days. The policy page is not published (404 on 2026-12-23), so nothing public is retracted."
+      },
+      {
+        "summary": "State the restore history as 'up to 30 days' in the user documentation and the policy",
+        "rationale": "The corrected text would still be false without it. 30 days is Cloudflare's documented maximum over both Workers plans, so it holds whichever plan the account uses."
+      },
+      {
+        "summary": "Also correct the policy's 'held only inside the sealed tokens' and 'Sign-in codes: 5 minutes'",
+        "rationale": "Both are the same kind of wrong claim in the same text: the gateway holds the email in memory during a sign-in, and device-flow codes last 15 minutes."
+      },
+      {
+        "summary": "Track the gateway's in-memory retention separately as #7122",
+        "rationale": "It is a code defect in another service and needs a relay deploy. The policy gives no duration for memory, so this text stays true before and after that fix."
+      }
+    ],
+    "items": [
+      {
+        "id": "user-doc-email-retention",
+        "title": "Correct the email retention paragraph in the MCP user documentation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T16:57:45.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7088",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "changelog.d/pan-7088.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'an hourly cleanup deletes them' configuration/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. In configuration/mcp.mdx, find 'at most five minutes' and replace that whole paragraph with the PRD's 'After' text. Create changelog.d/pan-7088.md with exactly the PRD's entry. Change no other text in either place, and do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "user-doc-email-retention.ac1",
+            "title": "When a reader opens the shared-address section of configuration/mcp.mdx, it shows that the code works for five minutes, that using it deletes the code and the email, and that an hourly cleanup deletes both after an unfinished sign-in",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-doc-email-retention.ac2",
+            "title": "The same paragraph shows that Cloudflare's restore history can recover a deleted row for up to 30 days",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-doc-email-retention.ac3",
+            "title": "`grep -c 'at most five minutes' configuration/mcp.mdx` prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-doc-email-retention.ac4",
+            "title": "`npm run lint:docs` exits 0 with changelog.d/pan-7088.md present, and that file contains one bullet under '#### Fixed' that links #7088",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "policy-email-retention",
+        "title": "Correct the retention statements in the privacy policy text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T16:57:45.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7088",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/chatgpt/SUBMISSION.md",
+            "tests/unit/integrations/chatgpt-submission.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/chatgpt-submission.test.ts"
+          ],
+          "expected_outputs": [
+            "chatgpt-submission.test.ts passes, including the new PAN-7088 test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. First add the PRD's test to tests/unit/integrations/chatgpt-submission.test.ts and see it fail on the old text. Then, in integrations/chatgpt/SUBMISSION.md, replace the email bullet under 'What overdeck.ai stores' and the 'Sign-in codes: 5 minutes.' line under 'How long we keep it' with the PRD's exact text. Add no email address to the file."
+        },
+        "items": [
+          {
+            "id": "policy-email-retention.ac1",
+            "title": "Given the old policy text, when the new test runs, then it fails; given the new text, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-email-retention.ac2",
+            "title": "The email bullet shows the 5-minute code validity, deletion on use, the hourly cleanup for an unfinished sign-in, and that the shared address holds the email in memory and never on disk",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-email-retention.ac3",
+            "title": "The 'How long we keep it' section shows that each sign-in code expires within 15 minutes and that Cloudflare's restore history can recover a deleted row for up to 30 days",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-email-retention.ac4",
+            "title": "`grep -c -E 'at most 5 minutes|Sign-in codes: 5 minutes' integrations/chatgpt/SUBMISSION.md` prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-doc-restore-history",
+        "title": "Record the D1 restore history in the account service documentation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T16:57:45.000Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7088",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'Restore history' docs/ACCOUNT-SERVICE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In docs/ACCOUNT-SERVICE.md, find the paragraph that starts 'The hourly cron (`0 * * * *`) also purges' and add the PRD's 'Restore history.' paragraph after it, separated by a blank line. Change no existing sentence."
+        },
+        "items": [
+          {
+            "id": "service-doc-restore-history.ac1",
+            "title": "The paragraph after the hourly cron paragraph shows the Time Travel window of 7 days on Workers Free and 30 days on Workers Paid, with a link to Cloudflare's page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-doc-restore-history.ac2",
+            "title": "`grep -c 'Restore history' docs/ACCOUNT-SERVICE.md` prints 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7088-email-from-an-mcp-overdeck-ai-sign-in-can-be-stored-longer-than-the-5-minutes-the-docs-and-privacy-policy-state.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
