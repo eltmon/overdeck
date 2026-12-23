@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7049",
   "created": "2026-12-23T06:11:04.789Z",
-  "updated": "2026-12-23T06:20:16.511Z",
+  "updated": "2026-12-23T06:26:24.192Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-23T06:20:09.824Z"
     },
     "seed-home-deck-specs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7049",
-      "claimedAt": "2026-12-23T06:20:16.511Z"
+      "claimedAt": "2026-12-23T06:20:16.511Z",
+      "doneAt": "2026-12-23T06:26:24.191Z"
+    },
+    "seed-home-deck-specs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:26:24.191Z"
+    },
+    "seed-home-deck-specs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:26:24.191Z"
+    },
+    "seed-home-deck-specs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:26:24.191Z"
     }
   }
 }
