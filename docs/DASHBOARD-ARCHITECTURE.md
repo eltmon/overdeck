@@ -2449,10 +2449,11 @@ naming its real parent (`↳ continued from #<id>` or `lane of #<id> · <run>`),
 parent is not in the list renders at top level with the same kind of marker. A top-level group
 ranks where its best member would sit in the flat active-then-inactive order, so an ended
 predecessor with a live successor ranks with the successor. Only top-level rows carry a collapse
-toggle, which lists the group's non-zero counts. A group defaults to collapsed unless a descendant
-has pending input (PAN-5335); a collapsed group still shows the selected conversation's row. The
-viewer's collapsed groups persist in localStorage under `commandDeck.groups.collapsed` (a JSON
-array of top-level conversation names).
+toggle, which lists the group's non-zero counts. A group with at least one successor starts open;
+a group with lanes only starts collapsed unless a lane needs you (`groupStartsOpen`, PAN-7107,
+PAN-5335). A collapsed group still shows the selected conversation's row. The viewer's collapsed
+groups persist in localStorage under `commandDeck.groups.collapsed` (a JSON array of top-level
+conversation names).
 
 **Reasons.** `live-model.ts` classifies each row on the client from the entry plus real-time store
 facts: the issue's derived state, the agent snapshot's pending inputs, and the runtime snapshot.
