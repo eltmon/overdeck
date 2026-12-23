@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6951",
   "created": "2026-12-23T02:34:35.550Z",
-  "updated": "2026-12-23T03:05:03.375Z",
+  "updated": "2026-12-23T03:15:33.629Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,22 @@
       "doneAt": "2026-12-23T03:04:54.743Z"
     },
     "real-chromium-click-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6951",
-      "claimedAt": "2026-12-23T03:05:03.375Z"
+      "claimedAt": "2026-12-23T03:05:03.375Z",
+      "doneAt": "2026-12-23T03:15:33.628Z"
+    },
+    "real-chromium-click-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:15:33.628Z"
+    },
+    "real-chromium-click-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:15:33.628Z"
+    },
+    "real-chromium-click-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:15:33.628Z"
     }
   }
 }
