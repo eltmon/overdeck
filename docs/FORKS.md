@@ -80,6 +80,19 @@ A **handoff fork** asks the live source agent to write the seed text itself, the
 - Timeout, validation failure, source-ended state, or source-in-workspace-devcontainer detection automatically falls back to a summary fork.
 - Fallback keeps the command useful: the target conversation still starts, but its title is `Summary Fork: ...` instead of `Handoff: ...`.
 
+**Author model (PAN-7121):** `src/lib/conversations/handoff-author-model.ts` holds the one rule for which model writes an external handoff document. The server decides it in `handleConversationSummaryFork`, before the successor row exists.
+- Order: the request's `handoffAuthorModel` (`--author-model`, or a model picked in the dashboard dialog), then `conversations.handoff_author_model`, then the source conversation's own model. There is no literal default. The CLI, the dialog and the MCP tool send a model only when a person picked one.
+- Only the source-model fallback is checked. It is refused when Claude Code cannot run it (`opencode/*`, `grok/*`, Muse, `kimi-code/*`), when its provider is turned off in Settings → Providers, when its sign-in or API key is missing, or when the model is unknown. A requested or configured model is not checked: if it fails while authoring, the handoff falls back to a summary as before.
+- A row with no model reads one from the source transcript (`extractModelFromSessionFile`); none found is a refusal. Retired ids go through `resolveModelId`.
+- The check starts and probes nothing: it never calls `getProviderEnvForModel` or `applyFallback`.
+- A refusal answers 400 with code `handoff-author-unavailable`, names the model, the reason, `--author-model` and the setting, and creates no row. A success answers `handoffAuthorModel: { model, from }` (`from` is `request`, `setting` or `source-conversation`), which `pan handoff` prints as `Author model:`. The resolved model is persisted in the fork request, so restart recovery never chooses again.
+- `--fresh` and `handoffAuthor: "source"` resolve no author.
+
+**Failed handoffs (PAN-7121):** when a later step of a handoff fails, `src/lib/overdeck/handoff-discard.ts` removes the row the request created if it has no live session, no non-empty transcript, no held kickoff, no scheduled message or schedule, and no conversation linked under it. It restores the source's earlier handoff link and deletes no file: the handoff document and the launch folder stay on disk. Any doubt, including a liveness check that fails, keeps the row marked failed.
+- This applies only to `forkMode: 'handoff'` (fresh starts included) and only from the request that created the row. Summary forks, exact copies, Session Vault "Continue here" and restart recovery (`recoverStuckForks`, which also sees rows an older version created) keep today's failed row.
+- The reason is kept in memory by `src/lib/overdeck/removed-handoffs.ts` (last 100). `GET /api/conversations/:key` then answers 410 with `{ error, code: 'handoff-failed' }`; after a dashboard restart it answers 404.
+- Poll by name. A conversation's numeric id is its SQLite `rowid`, and the table has no AUTOINCREMENT, so the next conversation can reuse a removed id. `pan handoff` and the dashboard watcher (`src/dashboard/frontend/src/lib/handoffOutcome.ts`) both read the new conversation by name.
+
 **Caveats:**
 - Workspace devcontainer sources cannot write to the host `${OVERDECK_HOME}/handoffs/` in v1, so Overdeck falls back to summary fork when the source cwd is a workspace path and that workspace stack is up.
 - Handoff seed text is portable Markdown, so Pi targets consume it the same way they consume summary forks. Plain forks remain Claude-Code-only because Pi cannot resume Claude JSONL history.

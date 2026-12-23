@@ -616,6 +616,68 @@ describe('handoffCommand', () => {
     expect(output).toContain('Issue: PAN-9004 (from --issue)');
   });
 
+  describe('Author model line (PAN-7121)', () => {
+    beforeEach(() => {
+      conversationMocks.getConversationByName.mockReturnValue({
+        id: 7, name: 'src', title: 'Source', cwd: '/workspace', claudeSessionId: 'session-id',
+      });
+    });
+
+    async function authorLine(from: 'request' | 'setting' | 'source-conversation', forkStatus: string | null = null): Promise<string> {
+      forkMocks.forkConversationViaServer.mockResolvedValue({
+        id: 9, name: 'n', tmuxSession: 'conv-n', forkStatus,
+        ...(forkStatus === 'failed' ? { forkError: 'spawn failed' } : {}),
+        handoffAuthorModel: { model: 'claude-opus-5-5', from },
+      });
+      const { handoffCommand } = await import('../handoff.js');
+      await handoffCommand('src', ['carry', 'on'], {}).catch(() => undefined);
+      const output = logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+      return output.split('\n').find((line) => line.includes('Author model:')) ?? '';
+    }
+
+    it('names the source conversation model and how to change it', async () => {
+      expect(await authorLine('source-conversation')).toContain(
+        "Author model: claude-opus-5-5 (the source conversation's model; set conversations.handoff_author_model or pass --author-model to change it)",
+      );
+    });
+
+    it('names --author-model for a requested model', async () => {
+      expect(await authorLine('request')).toContain('Author model: claude-opus-5-5 (--author-model)');
+    });
+
+    it('names the setting for a configured model', async () => {
+      expect(await authorLine('setting')).toContain('Author model: claude-opus-5-5 (conversations.handoff_author_model)');
+    });
+
+    it('still prints the line when the handoff failed after it was accepted', async () => {
+      expect(await authorLine('source-conversation', 'failed')).toContain('Author model: claude-opus-5-5');
+      const output = logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+      expect(output).toContain('Handoff failed: spawn failed');
+      expect(exitSpy).toHaveBeenCalledWith(1);
+    });
+
+    it('says no conversation was kept when the server removed the row', async () => {
+      forkMocks.forkConversationViaServer.mockResolvedValue({
+        id: 9, name: 'n', tmuxSession: 'conv-n', forkStatus: 'failed', forkError: 'spawn failed', removed: true,
+      });
+      const { handoffCommand } = await import('../handoff.js');
+      await expect(handoffCommand('src', ['carry', 'on'], {})).rejects.toThrow('process.exit');
+      const output = logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+      expect(output).toContain('Handoff failed: spawn failed');
+      expect(output).toContain('No conversation was kept.');
+      expect(output).not.toContain('Conv ID:');
+      expect(exitSpy).toHaveBeenCalledWith(1);
+    });
+
+    it('prints no line for --fresh', async () => {
+      forkMocks.forkConversationViaServer.mockResolvedValue({ id: 9, name: 'n', tmuxSession: 'conv-n', forkStatus: null });
+      const { handoffCommand } = await import('../handoff.js');
+      await handoffCommand('src', ['start', 'a', 'fort'], { fresh: true });
+      const output = logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+      expect(output).not.toContain('Author model:');
+    });
+  });
+
   describe('--fresh (PAN-4565)', () => {
     beforeEach(() => {
       conversationMocks.getConversationByName.mockReturnValue({

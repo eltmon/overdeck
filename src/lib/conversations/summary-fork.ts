@@ -28,6 +28,7 @@ import type { LegacyConversation as Conversation } from '../overdeck/conversatio
 import { packageRoot } from '../paths.js';
 import { encodeClaudeProjectDir, sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { loadConfigSync } from '../config-yaml.js';
+import { resolveHandoffAuthorModel } from './handoff-author-model.js';
 import { deliverAgentMessage } from '../agents.js';
 import { runModelSummary } from './smart-compaction.js';
 import { getTranscriptAdapter } from './transcript-adapter.js';
@@ -137,22 +138,6 @@ async function waitForHandoffDoc(paths: HandoffPaths, timeoutMs: number, pollInt
 
 const HANDOFF_AUTHOR_TIMEOUT_MS = 300_000;
 
-/**
- * PAN-3860: thrown when no handoff authoring model is available — neither a
- * per-call override (`--author-model`) nor `conversations.handoff_author_model`
- * in config.yaml. There is deliberately no hardcoded fallback model (repo
- * rule: never hardcode a model fallback). This is a distinct error type so
- * callers can distinguish "operator hasn't configured this" from a
- * transient authoring failure: the former must fail the whole pipeline
- * loudly, never silently degrade to a plain summary fork.
- */
-export class HandoffAuthorModelNotConfiguredError extends Error {
-  constructor() {
-    super('no handoff author model configured: set conversations.handoff_author_model in ~/.overdeck/config.yaml');
-    this.name = 'HandoffAuthorModelNotConfiguredError';
-  }
-}
-
 // When the raw transcript exceeds this many characters, pre-compact it via
 // generateSmartSummary (which chunks internally) before sending to the
 // handoff authoring model. Threshold chosen to keep the final prompt
@@ -192,8 +177,9 @@ export async function authorHandoffExternal(
   const timestamp = (options.now ?? new Date()).toISOString();
   const paths = createHandoffPaths(sourceConv.name, timestamp);
 
-  const effectiveModel = model ?? loadConfigSync().config.conversations.handoffAuthorModel;
-  if (!effectiveModel) throw new HandoffAuthorModelNotConfiguredError();
+  // New handoffs arrive with the model resolved; only a request persisted before PAN-7121 has none.
+  const effectiveModel = model
+    || (await resolveHandoffAuthorModel({ sourceModel: async () => sourceConv.model })).model;
   const effectiveHarness: RuntimeName = harness ?? 'claude-code';
 
   // The authoring harness decides the prompt template: Claude Code's `Write`
