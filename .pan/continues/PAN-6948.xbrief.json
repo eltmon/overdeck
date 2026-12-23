@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6948",
   "created": "2026-12-23T02:31:37.759Z",
-  "updated": "2026-12-23T03:13:23.030Z",
+  "updated": "2026-12-23T03:13:26.990Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "fences-refuse-numeric-id.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T03:13:23.030Z"
+    },
+    "docs-numeric-id": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6948",
+      "claimedAt": "2026-12-23T03:13:26.989Z"
     }
   }
 }
