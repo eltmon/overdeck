@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7099",
   "created": "2026-12-23T14:45:38.852Z",
-  "updated": "2026-12-23T15:13:51.612Z",
+  "updated": "2026-12-23T15:13:57.722Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "orders-start-95-proof.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T15:13:51.611Z"
+    },
+    "orders-test-fixed-reader": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7099",
+      "claimedAt": "2026-12-23T15:13:57.721Z"
     }
   }
 }
