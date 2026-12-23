@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7051",
   "created": "2026-12-23T06:05:51.359Z",
-  "updated": "2026-12-23T07:00:28.545Z",
+  "updated": "2026-12-23T07:00:36.860Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,18 @@
     "warn-duplicates-issue-verbs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T07:00:28.544Z"
+    },
+    "warn-duplicates-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:36.859Z"
+    },
+    "warn-duplicates-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:36.859Z"
+    },
+    "warn-duplicates-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:36.859Z"
     }
   }
 }
