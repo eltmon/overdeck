@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7060",
   "created": "2026-12-23T15:06:37.146Z",
-  "updated": "2026-12-23T18:21:24.403Z",
+  "updated": "2026-12-23T18:21:28.611Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -186,6 +186,11 @@
     "pipeline-steps-compact.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T18:21:24.403Z"
+    },
+    "issue-title-row-narrow": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7060",
+      "claimedAt": "2026-12-23T18:21:28.611Z"
     }
   }
 }
