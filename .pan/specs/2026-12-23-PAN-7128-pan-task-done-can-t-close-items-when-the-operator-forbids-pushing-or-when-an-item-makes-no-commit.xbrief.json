@@ -1,0 +1,2372 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T21:04:23Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7128: pan task done can't close items when the operator forbids pushing, or when an item makes no commit",
+    "updated": "2026-12-23T21:10:52.174Z"
+  },
+  "plan": {
+    "id": "pan-7128",
+    "title": "pan task done can't close items when the operator forbids pushing, or when an item makes no commit",
+    "status": "proposed",
+    "uid": "5e4d464e-1fc0-4fd3-8662-32e7c80ff56c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T21:04:23Z",
+    "updated": "2026-12-23T21:10:52.174Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7128",
+        "label": "PAN-7128",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "pan-task",
+      "pan-done",
+      "push-policy",
+      "pipeline"
+    ],
+    "narratives": {
+      "Problem": "pan task done closes an item only when its Item: commit is on a pushed branch. Where the operator pushes one squashed commit after review, or where an item makes no commit, no item can close, so progress is invisible and pan done refuses. On the same path, plan finalize pushes the branch before work starts, a squash that leaves out .pan/ deletes the item status, and verification refuses the squashed head as diverged.",
+      "Proposal": "Add push_policy: operator to a project. In such a project item status, evidence and the approved plan live in Overdeck's own home, pan task done accepts a local commit, every push door refuses, and pan done stops at 'ready, waiting for your push', which shows on the issue page and in Needs you. When the operator's push arrives, Overdeck aligns the workspace, links the pull request and starts review. Add the item kinds research and decision, which close with a file or a written result. Ordinary projects do not change. The PRD .pan/drafts/PAN-7128.md holds the exact signatures, texts and tables; read the work item each task names.",
+      "NonGoals": "- A Settings page or CLI verb that writes push_policy\n- Watching a branch name other than the issue's own feature/<issue>\n- Running the full verification gate before the operator's push\n- Limiting pushes from an operator's own conversation, gauntlet lanes, or the SageOx, Semgrep and Explorer branches\n- Changing pan verbs that push planning files on the plan home's branch (commit_project_artifacts governs those)\n- Copying the local plan store into the main checkout after a merge, or to another machine\n- Changing how spike items close\n- Weakening the pushed-commit rule for ordinary projects\n- PAN-6133 (sandboxed agents and upstreams)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "push_policy is read only from projects.yaml; no Settings field or CLI verb writes it.",
+        "rationale": "The issue says only the operator sets it, and an isolated agent cannot write that file."
+      },
+      {
+        "summary": "An unknown push_policy value or an unreadable projects.yaml means operator.",
+        "rationale": "A typo must fail towards not pushing to a repository whose owner forbids it."
+      },
+      {
+        "summary": "Item status and the approved plan of an operator-push issue live in <OVERDECK_HOME>/local-plans/<ISSUE>, not in the repository.",
+        "rationale": "A squash without .pan/ deletes a tracked continue file and would reopen every item. The store survives squash, reset, rebase and workspace removal, and all readers already go through continueStatePath."
+      },
+      {
+        "summary": "The new commitless kinds are research and decision; spike still needs a commit.",
+        "rationale": "Existing plans use spike with commits, so changing it would weaken the gate for them."
+      },
+      {
+        "summary": "The kind is read from the approved plan (the store, else the git reference of the plan-integrity gate), never from the workspace copy.",
+        "rationale": "The workspace spec is agent-writable, and the issue says an agent cannot set the kind while closing."
+      },
+      {
+        "summary": "Overdeck does not open the pull request in an operator project; after the push the state asks for it.",
+        "rationale": "The decision comment says pan done opens no pull request and that Overdeck links the pull request."
+      },
+      {
+        "summary": "A push is observed when the remote tip changes from the one recorded at pan done; no content is compared.",
+        "rationale": "It holds for a squash, a rebase and a force-push."
+      },
+      {
+        "summary": "When the push is observed and the agent made no newer commit, the workspace is reset to the pushed commit and the old head is kept under refs/overdeck/local.",
+        "rationale": "Verification refuses a diverged workspace, and reviewers see the pushed commit. The ref keeps the per-item commits."
+      },
+      {
+        "summary": "After review feedback the agent commits locally and runs pan done again, which opens a new push wait.",
+        "rationale": "The operator's rule applies to every push, not only the first."
+      },
+      {
+        "summary": "Overdeck may merge such a pull request but never rebases or force-pushes its branch.",
+        "rationale": "Merging is the operator's action; rewriting the branch is a push."
+      },
+      {
+        "summary": "Remote starts, pan swarm and pan strike are refused in operator projects.",
+        "rationale": "All three depend on pushing branches."
+      },
+      {
+        "summary": "A spanning issue is operator-push when any of its projects is.",
+        "rationale": "A half-pushed issue has no clear state."
+      },
+      {
+        "summary": "pan done succeeds with 'nothing to push' when every item is commitless and no repository changed.",
+        "rationale": "Otherwise a pure research issue could never finish."
+      },
+      {
+        "summary": "Keep one issue of 28 items instead of splitting it, although it exceeds the size limits.",
+        "rationale": "A project setting that forbids pushing is unsafe while one push door ignores it, and the issue asks for both fixes together."
+      }
+    ],
+    "items": [
+      {
+        "id": "push-policy",
+        "title": "Add the push_policy project setting and its resolver",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/projects/push-policy.ts",
+            "src/lib/projects.ts",
+            "src/lib/projects/__tests__/push-policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/push-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "push-policy.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ],
+          "foundationFor": [
+            "local-plan-prepare",
+            "task-done-operator",
+            "issue-branch-push-doors",
+            "agent-shims",
+            "done-push-wait"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/projects/push-policy.ts with parsePushPolicy, issuePushPolicy, operatorPushRefusal and resolveOperatorPushRepos, modelled on src/lib/projects/commit-trailers.ts, with the signatures and the refusal sentence in the PRD. Add `push_policy?: unknown` to ProjectConfig below commit_project_artifacts in src/lib/projects.ts. undefined, null and 'agent' mean agent; every other value means operator with one console warning; an unreadable projects.yaml means operator (or 'all'). One operator member project makes a spanning issue operator. An issue that resolves to no project is agent."
+        },
+        "items": [
+          {
+            "id": "push-policy.ac1",
+            "title": "Given push_policy is absent, null or 'agent', when issuePushPolicy runs, then it returns 'agent' and operatorPushRefusal returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-policy.ac2",
+            "title": "Given push_policy is 'Operator' or any other unknown value, when issuePushPolicy runs, then it returns 'operator' and logs one warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-policy.ac3",
+            "title": "Given projects.yaml does not parse, when the resolvers run, then issuePushPolicy returns 'operator' and resolveOperatorPushRepos returns 'all'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-policy.ac4",
+            "title": "Given an issue that spans two projects and only a member sets operator, when issuePushPolicy runs, then it returns 'operator'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "local-plan-store",
+        "title": "Store item status and the approved plan outside the repository",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/xbrief/local-plan-store.ts",
+            "src/lib/xbrief/continue-state.ts",
+            "src/lib/xbrief/io.ts",
+            "src/lib/xbrief/__tests__/local-plan-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/local-plan-store.test.ts src/lib/xbrief/__tests__/continue-state.test.ts src/lib/xbrief/__tests__/io.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "io.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "local-plan-prepare",
+            "done-evidence",
+            "approved-plan",
+            "squash-e2e"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/lib/xbrief/local-plan-store.ts (localPlanDir, hasLocalPlan, localPlanSpecPath, localPlanContinuePath, writeLocalPlanSpec, removeLocalPlan) under <OVERDECK_HOME>/local-plans/<ISSUE>, validating the id with parseIssueId. In src/lib/xbrief/continue-state.ts make continueStatePath return the store's continue file when hasLocalPlan(issueId). In src/lib/xbrief/io.ts make findPlanSync and findPlan fall back to the store's spec after the workspace and main lookups and before the workspace draft."
+        },
+        "items": [
+          {
+            "id": "local-plan-store.ac1",
+            "title": "Given a store directory for the issue and a deleted workspace .pan folder, when readItemStatuses runs, then it returns the statuses recorded in the store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-plan-store.ac2",
+            "title": "Given no store directory, when continueStatePath runs, then it returns <planHome>/.pan/continues/<ISSUE>.xbrief.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-plan-store.ac3",
+            "title": "Given no spec in the workspace or main checkout, when findPlanSync and findPlan run, then both return the store's spec path before any workspace draft",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-plan-store.ac4",
+            "title": "Given an id that does not parse as an issue id, when writeLocalPlanSpec or removeLocalPlan is called, then it throws and touches no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "item-kinds",
+        "title": "Add the item kinds research and decision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/types.ts",
+            "src/lib/xbrief/quality-lint.ts",
+            "src/lib/agents/tier-table-types.ts",
+            "src/dashboard/frontend/src/components/Settings/types.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/TieredExecutionSection.tsx",
+            "src/lib/xbrief/__tests__/types.test.ts",
+            "src/lib/xbrief/__tests__/quality-lint.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/types.test.ts src/lib/xbrief/__tests__/quality-lint.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "quality-lint.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add 'research' and 'decision' to XBriefItemKind in src/lib/xbrief/types.ts, export COMMITLESS_ITEM_KINDS and isCommitlessTask(plan, taskId), which resolves a sub-item to its parent as repoForTaskId does. Add both to TIERED_EXECUTION_ITEM_KINDS, the frontend XBriefItemKind and ITEM_KINDS. In quality-lint.ts allow files_scope: [] for a commitless item; a missing or non-array value still fails."
+        },
+        "items": [
+          {
+            "id": "item-kinds.ac1",
+            "title": "Given a research item with sub-item <item>.ac1, when isCommitlessTask is called for either id, then it returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "item-kinds.ac2",
+            "title": "Given a spike item or an id that is not in the plan, when isCommitlessTask is called, then it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "item-kinds.ac3",
+            "title": "Given a decision item with files_scope [], when the quality lint runs, then it returns no files-scope-missing issue, and a backend item with [] still fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "item-kinds.ac4",
+            "title": "Given tiered_execution.by_kind names research, when the tier table loads, then it accepts the kind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "approved-plan",
+        "title": "Read the approved plan from a source the agent cannot edit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/approved-plan.ts",
+            "src/lib/cloister/plan-integrity-run.ts",
+            "src/lib/xbrief/__tests__/approved-plan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/approved-plan.test.ts tests/unit/lib/cloister/plan-integrity-run.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "plan-integrity-run.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Create src/lib/xbrief/approved-plan.ts with readApprovedPlan({ issueId, planHome, targetBranch }): the local plan store's spec, else the spec blob at resolvePlanReference, else throw ApprovedPlanUnavailableError. In src/lib/cloister/plan-integrity-run.ts let resolvePlanReference take baseRef: string | null; null uses the range HEAD and skips the merge-base step. Pass null only when refs/remotes/origin/<target> does not exist. Existing callers stay as they are."
+        },
+        "items": [
+          {
+            "id": "approved-plan.ac1",
+            "title": "Given a workspace spec edited to kind research after finalize, committed or not, when readApprovedPlan runs, then it returns the kind from the finalized spec",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approved-plan.ac2",
+            "title": "Given a local plan store, when readApprovedPlan runs, then it returns the store's spec and starts no git process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approved-plan.ac3",
+            "title": "Given a plan home with no origin remote, when readApprovedPlan runs, then it returns the spec at the newest Plan-Finalized commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approved-plan.ac4",
+            "title": "Given no reference can be found, when readApprovedPlan runs, then it throws ApprovedPlanUnavailableError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "local-plan-prepare",
+        "title": "Prepare the store and hide plan files from git",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/local-plan-prepare.ts",
+            "src/lib/git/worktree-exclude.ts",
+            "src/lib/lifecycle/workflows.ts",
+            "src/lib/overdeck/__tests__/local-plan-prepare.test.ts",
+            "tests/unit/lib/lifecycle/workflows-local-plan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/local-plan-prepare.test.ts tests/unit/lib/lifecycle/workflows-local-plan.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workflows-local-plan.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create src/lib/overdeck/local-plan-prepare.ts with prepareLocalPlan({ issueId, workspacePath, specPath? }). Build the store in <dir>.<pid>.tmp and rename it into place: spec from specPath, else from readApprovedPlan; continue file copied from the plan home when it exists. A rename that finds a directory already there discards the temporary one. When the store already exists and specPath is given, overwrite its spec only. Write the exclude block '/.pan/' and '/.overdeck/' with ensureOwnedExcludeBlock(root, 'plan', …) for each repo root and the workspace root; add 'plan' to ExcludeOwner. Return at once for an ordinary issue with no store. In destructiveResetWorkflow (src/lib/lifecycle/workflows.ts) call removeLocalPlan when deleteBranches is true."
+        },
+        "items": [
+          {
+            "id": "local-plan-prepare.ac1",
+            "title": "Given an operator-push workspace after prepareLocalPlan, when git add -A runs there, then the index contains no path under .pan/ or .overdeck/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-plan-prepare.ac2",
+            "title": "Given an issue planned before the setting with two completed items in its tracked continue file, when prepareLocalPlan runs, then the store records both as completed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-plan-prepare.ac3",
+            "title": "Given two processes that prepare the same issue at once, when both finish, then one complete store exists and neither call throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-plan-prepare.ac4",
+            "title": "Given an ordinary issue, when prepareLocalPlan runs, then it creates no directory and starts no git process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-plan-prepare.ac5",
+            "title": "Given an issue with a store, when a deep wipe with deleteBranches runs, then the store directory is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finalize-no-push",
+        "title": "Stop plan finalize from committing or pushing in operator projects",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/overdeck/planning-workspace-git.ts",
+            "src/lib/overdeck/feature-branch-push.ts",
+            "src/lib/overdeck/__tests__/feature-branch-push-policy.test.ts",
+            "tests/unit/lib/overdeck/planning-operator-push.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/feature-branch-push-policy.test.ts tests/unit/lib/overdeck/planning-operator-push.test.ts tests/unit/lib/overdeck/planning-workspace-git-polyrepo.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "planning-workspace-git-polyrepo.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/lib/overdeck/planning-promotion.ts call prepareLocalPlan with specPath before commitCompletePlanningWorkspaceGit for an operator-push issue. Run commitCompletePlanningWorkspaceGit then only when the workspace root is a polyrepo wrapper (gitAccess.repoDirs does not contain it), with a new option skipSpecRepoCommit in planning-workspace-git.ts. Skip commitWorkspacePlanArtifacts. In feature-branch-push.ts return { pushed: false, reason } from operatorPushRefusal before any git runs, taking the issue from the branch name with a local regex. Report the branchPush phase as skipped. planning-promotion.ts is near its size cap: call helpers, do not add logic."
+        },
+        "items": [
+          {
+            "id": "finalize-no-push.ac1",
+            "title": "Given an operator project, when planning completes, then the feature branch has no new commit and the bare remote contains no such branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-no-push.ac2",
+            "title": "Given an operator project, when planning completes, then the store contains the promoted spec byte for byte",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-no-push.ac3",
+            "title": "Given a polyrepo operator project, when planning completes, then the wrapper repository commits its scaffold and the member that holds the spec gets no commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-no-push.ac4",
+            "title": "Given an ordinary project, when planning completes, then the plan commit and the push of feature/<issue> happen as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "done-evidence",
+        "title": "Record evidence when items are marked done",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/continue-state.ts",
+            "src/lib/xbrief/__tests__/continue-state-evidence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/continue-state-evidence.test.ts src/lib/xbrief/__tests__/continue-state.test.ts tests/unit/lib/xbrief/continue-state.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "continue-state.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-8",
+            "FR-10",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In src/lib/xbrief/continue-state.ts add ContinueItemEvidence, ContinueItemState.evidence, and the MarkItemsDoneOptions localBranchByRoot and commitless exactly as typed in the PRD. commitless ids skip git. With localBranchByRoot the trailer search stays HEAD ^origin/<target>, the pushed check is not applied, HEAD must be on the root's issue branch (new failure kind 'wrong-branch'), and an id already completed with evidence succeeds and keeps it. hasTrailerCommit returns the sha or null. setItemStatus to pending drops evidence and doneAt when evidence is present."
+        },
+        "items": [
+          {
+            "id": "done-evidence.ac1",
+            "title": "Given a local trailer commit that is not pushed and localBranchByRoot, when markItemsDone runs, then it records completed with evidence { kind: commit, sha, pushed: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-evidence.ac2",
+            "title": "Given localBranchByRoot and a detached HEAD, when markItemsDone runs, then it throws a wrong-branch failure and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-evidence.ac3",
+            "title": "Given an id completed with evidence whose commit no longer exists, when markItemsDone runs with localBranchByRoot, then it returns the stored state unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-evidence.ac4",
+            "title": "Given neither new option, when markItemsDone runs on a pushed trailer commit, then the written item state contains no evidence key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-evidence.ac5",
+            "title": "Given an unpushed trailer commit and neither new option, when markItemsDone runs, then it rejects with the unpushed failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-done-operator",
+        "title": "Close items on local commits in operator projects",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/task.ts",
+            "src/cli/commands/__tests__/task-operator-push.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/task-operator-push.test.ts src/cli/commands/__tests__/task.test.ts tests/unit/lib/member-task-evidence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "member-task-evidence.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In src/cli/commands/task.ts add prepareTaskState(ctx), which awaits prepareLocalPlan, and call it first in runTaskClaim, runTaskDone, runTaskStatus and runTaskBlock. commitContinue returns at once when hasLocalPlan(issueId). runTaskDone passes localBranchByRoot (each root's source branch) when issuePushPolicy(issueId) is operator, and prints 'done, not pushed' as a third column in that mode."
+        },
+        "items": [
+          {
+            "id": "task-done-operator.ac1",
+            "title": "Given an operator project and an unpushed trailer commit, when pan task done runs, then it exits 0 and prints 'done, not pushed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-done-operator.ac2",
+            "title": "Given an operator project, when pan task claim, done, block or cancel runs, then the branch HEAD does not move and the store records the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-done-operator.ac3",
+            "title": "Given an ordinary project and an unpushed trailer commit, when pan task done runs, then it exits 1 and nothing is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-done-evidence",
+        "title": "Close research and decision items with --evidence or --result",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/task.ts",
+            "src/cli/commands/__tests__/task-evidence.test.ts",
+            "sync-sources/skills/pan-task/SKILL.md",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/task-evidence.test.ts src/cli/commands/__tests__/task.test.ts",
+            "npm run lint:skills",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "task.test.ts passes",
+            "npm run lint:skills passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Add --evidence <path> and --result <text> to pan task done; both together is an error. Split ids with isCommitlessTask on readApprovedPlan, and read the approved plan only when a flag was passed or the workspace plan marks an id commitless. Use the refusal texts in the PRD, including the extra last sentence for a normal id without a commit. --evidence must be a regular file larger than 0 bytes, resolved against the current directory and then the workspace, stored absolute. --result is trimmed, 1 to 4000 characters. Update sync-sources/skills/pan-task/SKILL.md and regenerate packages/contracts/src/composer-commands.generated.ts in the same commit."
+        },
+        "items": [
+          {
+            "id": "task-done-evidence.ac1",
+            "title": "Given a research item and an existing non-empty file, when pan task done runs with --evidence, then the item and its acceptance criteria are completed and the continue file records the absolute path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-done-evidence.ac2",
+            "title": "Given --evidence names a missing, empty or non-regular file, when pan task done runs, then it exits 1 and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-done-evidence.ac3",
+            "title": "Given an item whose approved kind is backend and a workspace spec edited to research, when pan task done runs with --result, then it refuses and names the approved kind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-done-evidence.ac4",
+            "title": "Given a normal item without a commit, when pan task done runs without flags, then the refusal shows both the research/decision kinds and push_policy: operator",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-done-evidence.ac5",
+            "title": "Given one call with a research id, a committed id and --evidence, when both checks pass, then both are recorded, and when either fails nothing is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-done-mcp",
+        "title": "Pass evidence and result through the task_done tool and isolated agents",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-self.ts",
+            "src/dashboard/server/routes/self-workflow.ts",
+            "src/dashboard/server/services/self-cli-verbs/core.ts",
+            "src/dashboard/server/__tests__/self-workflow.test.ts",
+            "tests/unit/lib/mcp/tools-self.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/self-workflow.test.ts tests/unit/lib/mcp/tools-self.test.ts src/dashboard/server/__tests__/self-cli-coverage.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "self-cli-coverage.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add optional string arguments evidence and result to taskDone in src/lib/mcp/tools-self.ts, refuse both together, and describe the three ways an item closes. In handleSelfTaskDone (src/dashboard/server/routes/self-workflow.ts) validate them (4096 and 4000 characters) and pass them as flag pieces. In self-cli-verbs/core.ts add evidence: 'value' and result: 'value' to the task done row."
+        },
+        "items": [
+          {
+            "id": "task-done-mcp.ac1",
+            "title": "Given task_done with itemIds and evidence, when the route runs, then the job argv contains --evidence=<path> as one element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-done-mcp.ac2",
+            "title": "Given both evidence and result, when task_done or the route is called, then it rejects the call and starts no job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-done-mcp.ac3",
+            "title": "Given an isolated work agent runs pan task done with --result, when the CLI forwards it, then the server accepts the flag",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "push-wait-journal",
+        "title": "Journal the push wait and derive it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/pipeline-journal.ts",
+            "src/lib/cloister/operator-push-wait.ts",
+            "src/lib/cloister/__tests__/operator-push-wait.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/operator-push-wait.test.ts src/lib/cloister/__tests__/pipeline-journal.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pipeline-journal.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "done-push-wait",
+            "push-observe",
+            "derived-push-state"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Add the entry types operator.push-requested and operator.push-observed to src/lib/cloister/pipeline-journal.ts. Create src/lib/cloister/operator-push-wait.ts with OperatorPushRepo, OperatorPushWait, deriveOperatorPushWait (pure), readOperatorPushWait (never throws) and operatorPushFix, with the rules and texts in the PRD. Neither type joins the run-in-flight sets."
+        },
+        "items": [
+          {
+            "id": "push-wait-journal.ac1",
+            "title": "Given a push-requested entry for two repositories and a push-observed entry for one, when the wait is derived, then it returns status push with the other repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-wait-journal.ac2",
+            "title": "Given every repository observed, when the wait is derived, then it returns status pull-request, and a later review.requested returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-wait-journal.ac3",
+            "title": "Given an open push wait followed by review.requested, when the wait is derived, then it still returns status push",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-wait-journal.ac4",
+            "title": "Given a push-requested entry with no repositories, when the wait is derived, then it returns status nothing-to-push",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-wait-journal.ac5",
+            "title": "Given a second push-requested entry after review feedback, when the wait is derived, then it returns the newer entry's repositories",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "done-push-wait",
+        "title": "Stop pan done at \"ready, waiting for your push\"",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/done.ts",
+            "src/cli/commands/done-operator-push.ts",
+            "src/cli/commands/__tests__/done-operator-push.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/done-operator-push.test.ts src/cli/commands/__tests__/done.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "done.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Create src/cli/commands/done-operator-push.ts with finishForOperatorPush. In doneCommand call prepareLocalPlan before the preflight block, and after it call finishForOperatorPush and return for an operator-push issue. recordTestWaiver skips its commit when hasLocalPlan. Include a repository when it differs from the target outside .pan and .overdeck and HEAD is not the remote tip; read the tip with git ls-remote, falling back to the tracking ref. Follow the four outcomes in the PRD. Make no gh or glab call and no tracker write."
+        },
+        "items": [
+          {
+            "id": "done-push-wait.ac1",
+            "title": "Given an operator project with closed items and local commits, when pan done runs, then it exits 0, journals the branch and commits, and prints 'Ready, waiting for your push'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-push-wait.ac2",
+            "title": "Given an operator project, when pan done runs, then the bare remote is unchanged and no gh or glab process is started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-push-wait.ac3",
+            "title": "Given an open item or an uncommitted file, when pan done runs in an operator project, then it exits 1 with the preflight failure and journals nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-push-wait.ac4",
+            "title": "Given every active item is research or decision and no repository changed, when pan done runs in an operator project, then it exits 0 and records a wait with no repositories",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-push-wait.ac5",
+            "title": "Given an ordinary project, when pan done runs, then it rebases, pushes and opens the pull request as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "push-observe",
+        "title": "Observe the push and align the workspace with it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/operator-push-observe.ts",
+            "src/lib/cloister/__tests__/operator-push-observe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/operator-push-observe.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "operator-push-observe.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Creates a new module and touches no shared file."
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Create src/lib/cloister/operator-push-observe.ts with settleOperatorPush(issueId, workspacePath). A push is observed when the remote tip exists and differs from the recorded one. When HEAD is the recorded head and the tracked tree is clean, save it under refs/overdeck/local/<issue-lower>/<head> with git update-ref and reset --hard to the remote tip; when HEAD is newer, change nothing and answer waiting with the message in the PRD. Without a wait, a missing remote branch or commits the remote lacks is waiting. A failed remote read is waiting, never settled. All git runs with the roots' trusted environments."
+        },
+        "items": [
+          {
+            "id": "push-observe.ac1",
+            "title": "Given two local item commits and one squashed commit pushed from another clone, when settleOperatorPush runs, then HEAD is the pushed commit and refs/overdeck/local/<issue>/<old head> resolves to the old head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-observe.ac2",
+            "title": "Given the agent committed after pan done, when settleOperatorPush runs, then HEAD does not move and it returns waiting with the merge instruction",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-observe.ac3",
+            "title": "Given the remote cannot be read, when settleOperatorPush runs, then it returns waiting with the git error and journals nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-observe.ac4",
+            "title": "Given two repositories and one pushed, when settleOperatorPush runs, then it returns waiting and records only the pushed one as observed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review-on-pushed-work",
+        "title": "Start review only on work the operator pushed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/review-pipeline.ts",
+            "src/dashboard/server/routes/workspaces/review-guarded-response.ts",
+            "src/dashboard/server/routes/agents/lifecycle-stop.ts",
+            "src/lib/cloister/request-review-pipeline.ts",
+            "src/lib/cloister/review-branch-push.ts",
+            "src/lib/cloister/verification-member.ts",
+            "src/lib/cloister/conflict-repair.ts",
+            "tests/unit/dashboard/server/review-pipeline-operator-push.test.ts",
+            "src/lib/cloister/__tests__/review-branch-push-policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/review-pipeline-operator-push.test.ts src/lib/cloister/__tests__/review-branch-push-policy.test.ts tests/unit/lib/cloister/review-branch-push.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "review-branch-push.test.ts passes",
+            "npm run typecheck passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. In startRequestReviewPipeline call settleOperatorPush for an operator-push issue after the workspace check and before the dirty check; waiting returns { started: false, reason: 'awaiting-push', error }. Add the reason to StartRequestReviewOutcome and GuardedReviewRequestOutcome, the mapping in review-pipeline.ts, review-guarded-response.ts (409), lifecycle-stop.ts and OPERATOR_REFUSALS in conflict-repair.ts. pushLocalReviewBranches returns before any git. In syncRootsToTargetBranch (verification-member.ts) never merge the target into an operator-push workspace: skip a clean merge at any distance and fail with the PRD's text on a conflict. Add 'operator-push' to RequestReviewSource."
+        },
+        "items": [
+          {
+            "id": "review-on-pushed-work.ac1",
+            "title": "Given an open push wait, when a review is requested, then the route returns 409 with code awaiting-push and no verification starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-on-pushed-work.ac2",
+            "title": "Given the operator pushed, when the pull_request opened webhook arrives, then verification starts on the pushed head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-on-pushed-work.ac3",
+            "title": "Given an operator project, when verification passes, then pushLocalReviewBranches starts no git process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-on-pushed-work.ac4",
+            "title": "Given the target branch is 500 commits ahead and merges cleanly, when verification syncs an operator workspace, then HEAD does not move",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "push-patrol",
+        "title": "Watch for the push and the pull request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/operator-push-tick.ts",
+            "src/dashboard/server/services/operator-push-patrol.ts",
+            "src/dashboard/server/main.ts",
+            "src/lib/cloister/__tests__/operator-push-tick.test.ts",
+            "src/dashboard/server/services/__tests__/operator-push-patrol.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/operator-push-tick.test.ts src/dashboard/server/services/__tests__/operator-push-patrol.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "operator-push-patrol.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. Create src/lib/cloister/operator-push-tick.ts and its host src/dashboard/server/services/operator-push-patrol.ts, shaped like blocker-wake-patrol.ts, and start and stop it beside startBlockerWakePatrol in main.ts. Every 60 s, for each open wait of an unpaused issue: compare local tracking refs, and read the remote at most once per 3 minutes per issue. A push wait calls settleOperatorPush. A pull-request wait calls discoverArtifact, then linkCreatedPullRequestToIssueConversations and the registered review starter with source operator-push, unless the PR is a draft."
+        },
+        "items": [
+          {
+            "id": "push-patrol.ac1",
+            "title": "Given an open push wait and ten ticks in ten minutes under fake timers, when the tick runs, then the remote is read at most four times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-patrol.ac2",
+            "title": "Given the pushed branch has an open non-draft pull request, when the tick runs, then it links the pull request and calls the review starter once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-patrol.ac3",
+            "title": "Given the pushed branch has a draft or no pull request, when the tick runs, then it starts no review and the wait stays pull-request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-patrol.ac4",
+            "title": "Given a workspace without a wait, a paused issue or a peer dashboard, when the tick runs, then it starts no git process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-branch-push-doors",
+        "title": "Refuse pushes and PR creation in the pre-review doors",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/work/branch-push.ts",
+            "src/lib/rebase-helper.ts",
+            "src/lib/review-artifacts.ts",
+            "src/lib/work/__tests__/branch-push-policy.test.ts",
+            "src/lib/__tests__/review-artifacts-policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/work/__tests__/branch-push-policy.test.ts src/lib/__tests__/review-artifacts-policy.test.ts src/lib/work/__tests__/branch-push.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "branch-push.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16, first three rows. pushIssueBranches in src/lib/work/branch-push.ts returns ok: false with operatorPushRefusal for every repo. rebaseAndPushRepos in src/lib/rebase-helper.ts returns blocked with the refusal for every repo. createReviewArtifactsForIssue in src/lib/review-artifacts.ts uses discoverArtifact for an operator-push issue and never createReviewArtifact."
+        },
+        "items": [
+          {
+            "id": "issue-branch-push-doors.ac1",
+            "title": "Given an operator project, when pan task push runs, then it exits 1, prints the refusal and the bare remote is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-branch-push-doors.ac2",
+            "title": "Given an operator project, when rebaseAndPushRepos runs, then every repo result is blocked and HEAD does not move",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-branch-push-doors.ac3",
+            "title": "Given an operator project with an open pull request, when createReviewArtifactsForIssue runs, then it returns that pull request, and without one it creates none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-side-push-doors",
+        "title": "Refuse branch rewrites and pushes on the merge side",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/merge-rebase.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/lib/cloister/merge-train-deps.ts",
+            "src/lib/cloister/uat-generation-deps.ts",
+            "src/lib/cloister/deacon-swarm-gc.ts",
+            "src/lib/cloister/reap-issue-residue.ts",
+            "src/lib/lifecycle/teardown-workspace.ts",
+            "src/lib/cloister/__tests__/merge-doors-push-policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-doors-push-policy.test.ts src/lib/cloister/__tests__/merge-rebase-pinned.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "merge-rebase-pinned.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16, remaining rows. rebaseHeadAndPush in merge-rebase.ts fetches the base, then answers success without a push when the branch is not behind, else refuses with the PRD's sentence. merge-ops.ts: refuse the .planning strip, skip the approve-route push. merge-train-deps.ts rebaseSibling throws before fetch. uat-generation-deps.ts push throws when the batch holds an operator-push issue or the project root is in resolveOperatorPushRepos. deacon-swarm-gc.ts mergeNestedSlotBranches skips its push. reap-issue-residue.ts and teardown-workspace.ts keep the remote branch."
+        },
+        "items": [
+          {
+            "id": "merge-side-push-doors.ac1",
+            "title": "Given an operator project and a branch 2 commits behind, when a merge asks for the rebase, then it returns success false and names the 2 commits, and the remote branch is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-side-push-doors.ac2",
+            "title": "Given an operator project and a branch that is not behind, when a merge asks for the rebase, then it returns success with the current head and pushes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-side-push-doors.ac3",
+            "title": "Given an operator-push issue in a merge train or a UAT batch, when the push step runs, then it throws the refusal and starts no git push",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-side-push-doors.ac4",
+            "title": "Given a merged operator-push issue, when its residue is reaped, then the local branch is deleted and the remote branch stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "refuse-push-workflows",
+        "title": "Refuse remote starts, swarm and strikes in operator projects",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/start-remote.ts",
+            "src/dashboard/server/routes/remote-work-agents.ts",
+            "src/cli/commands/swarm.ts",
+            "src/cli/commands/swarm-gates.ts",
+            "src/cli/commands/strike.ts",
+            "src/cli/commands/__tests__/operator-push-refusals.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/operator-push-refusals.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "operator-push-refusals.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17. Refuse before any push, worktree or machine is made: start-remote.ts before pushBranch, POST /api/remote/work-agents with 409, swarmCommand and swarmResetCommand in swarm.ts, swarmDispatchCommand in swarm-gates.ts, and strikeCommand in strike.ts. The message is operatorPushRefusal plus 'Start it with pan start <ISSUE> on this machine.' swarm status, stop and freeze still work."
+        },
+        "items": [
+          {
+            "id": "refuse-push-workflows.ac1",
+            "title": "Given an operator project, when pan start --remote runs, then it exits non-zero with the refusal and creates no machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-push-workflows.ac2",
+            "title": "Given an operator project, when POST /api/remote/work-agents is called, then it returns 409 with the refusal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-push-workflows.ac3",
+            "title": "Given an operator project, when pan swarm, pan swarm dispatch, pan swarm reset or pan strike runs, then it exits non-zero and creates no worktree or branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-shims",
+        "title": "Refuse git push and gh pr create in the agent shims",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/launcher-git-guard-operator-push.ts",
+            "src/lib/launcher-git-guard.ts",
+            "src/lib/__tests__/launcher-git-guard-operator-push.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/launcher-git-guard-operator-push.test.ts src/lib/__tests__/launcher-git-guard-destructive.test.ts src/lib/__tests__/launcher-generator.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "launcher-generator.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18. Create src/lib/launcher-git-guard-operator-push.ts with operatorPushShimLines and operatorPrShimLines, matching the target repository by common git dir as the trailer opt-out does. buildGitGuardLines in launcher-git-guard.ts calls resolveOperatorPushRepos itself, so launcher-generator.ts does not change. 'all' refuses in every repository. Conversation shims are not changed."
+        },
+        "items": [
+          {
+            "id": "agent-shims.ac1",
+            "title": "Given a worktree of an operator repository, when an agent runs git push or gh pr create through the shims, then the command exits 1 and prints the refusal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-shims.ac2",
+            "title": "Given a repository of an ordinary project, when an agent runs git push of its own branch, then the shim passes it to git",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-shims.ac3",
+            "title": "Given a polyrepo operator project, when an agent pushes from a member worktree or with git -C, then the shim refuses it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "derived-push-state",
+        "title": "Derive the awaiting-push attention",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/overdeck/derived-operator-push.ts",
+            "tests/unit/lib/overdeck/derived-operator-push.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/derived-operator-push.test.ts tests/unit/lib/overdeck/derived-issue-state.test.ts tests/unit/lib/overdeck/derived-issue-state-batch.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "derived-issue-state-batch.test.ts passes",
+            "npm run typecheck passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-19. In packages/contracts/src/derived-issue-state.ts add awaiting-push to IssueAttention and ISSUE_ATTENTIONS, DerivedOperatorPush, and the optional DerivedIssueState.operatorPush. Create src/lib/overdeck/derived-operator-push.ts, which reads the wait and the policy, and call it from both loaders in derived-issue-state.ts. Drop a pull-request wait when a PR exists, and any wait when the PR merged or the issue closed. awaiting-push ranks after the blocked-pane rule and before api-error; stuck is never derived for an operator-push issue. specExistsFor and specExistsInWorkspace also answer true for a spec in the local plan store. Keep derived-issue-state.ts under 1000 lines. Rebuild packages/contracts."
+        },
+        "items": [
+          {
+            "id": "derived-push-state.ac1",
+            "title": "Given an open push wait, when the single and the batch loader run, then both return attention awaiting-push and operatorPush with branch, commits and fix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "derived-push-state.ac2",
+            "title": "Given an operator-push issue with an idle pane and unpushed commits, when the state is derived, then attention is not stuck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "derived-push-state.ac3",
+            "title": "Given an open push wait and an open pull request after review feedback, when the state is derived, then it returns both pr and awaiting-push",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "derived-push-state.ac4",
+            "title": "Given a merged pull request or a closed issue, when the state is derived, then it returns no operatorPush",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-nudges",
+        "title": "Leave a waiting agent alone and fix the feedback texts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/stuck-work-nudge.ts",
+            "src/lib/parked/resolver.ts",
+            "src/lib/cloister/verification-feedback.ts",
+            "src/lib/cloister/verification-runner.ts",
+            "src/lib/cloister/conflict-repair.ts",
+            "src/lib/cloister/__tests__/stuck-work-nudge-operator-push.test.ts",
+            "tests/unit/lib/cloister/verification-feedback.test.ts",
+            "src/lib/parked/__tests__/resolver.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/stuck-work-nudge-operator-push.test.ts tests/unit/lib/cloister/verification-feedback.test.ts src/lib/parked/__tests__/resolver.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "resolver.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20. stuck-work-nudge.ts skips an agent whose workspace has an open push wait, and skips the unpushed-commits trigger for an operator-push issue. parked/resolver.ts adds an operator-gate row with gate operator-push. verification-feedback.ts, the incomplete-items sentence in verification-runner.ts and step 5 in conflict-repair.ts say 'commit locally' and 'run pan done <ISSUE>' for an operator-push issue instead of push and pan review request."
+        },
+        "items": [
+          {
+            "id": "no-nudges.ac1",
+            "title": "Given an agent idle for an hour with an open push wait, when the nudge patrol runs, then it sends no message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-nudges.ac2",
+            "title": "Given an operator-push agent idle with unpushed commits and an open item, when the patrol runs, then the message names the next item and does not contain the word push",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-nudges.ac3",
+            "title": "Given an open push wait, when parked issues are classified, then it returns an operator-gate row and no idle-running row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-nudges.ac4",
+            "title": "Given an operator-push issue fails verification, when the feedback is built, then it contains pan done and no pan review request step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-row",
+        "title": "Show the push wait in Needs you",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/operatorPush.ts",
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/lib/pendingInput.ts",
+            "src/dashboard/frontend/src/components/OperatorPushCard.tsx",
+            "src/dashboard/frontend/src/components/DecisionCard.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/__tests__/OperatorPushCard.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/operatorPush.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/OperatorPushCard.test.tsx src/lib/__tests__/operatorPush.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "operatorPush.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21. Create lib/operatorPush.ts (operatorPushDecisions) and components/OperatorPushCard.tsx in src/dashboard/frontend/src. useDecisions.ts reads derivedIssueStateByIssueId and adds one blocking row per waiting issue; pendingInput.ts gains the kind awaitingPush, label 'Waiting for your push'. DecisionCard.tsx renders the card: the fix text, then per repository the branch, commits and a copy button for the push command. MobileNeedsYou.tsx shows the fix text. Follow pan-style-guide; no useMemo, useCallback or memo. Add both test files to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "needs-you-row.ac1",
+            "title": "Given an issue with a push wait in the store, when Needs you renders, then it shows one row labelled 'Waiting for your push' with the issue, branch and commit subjects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-row.ac2",
+            "title": "Given the card is open, when the copy button is pressed, then the clipboard receives the git push command for that repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-row.ac3",
+            "title": "Given the wait is pull-request or nothing-to-push, when the card renders, then it shows that status's text and no push command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-row.ac4",
+            "title": "Given the wait closes, when the store updates, then the row is removed without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-page-state",
+        "title": "Show the push wait on the issue page and in pan show",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "src/lib/flywheel/board.ts",
+            "packages/contracts/src/flywheel-derived.ts",
+            "src/cli/commands/show.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts",
+            "src/cli/commands/__tests__/show-operator-push.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/show-operator-push.test.ts tests/unit/lib/flywheel/board.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts src/components/Stage/cockpit/StatusNarrative.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "board.test.ts passes",
+            "StatusNarrative.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22. featureStateBadge.ts gains the badge awaiting-push. pipeline-helpers.ts counts it as Needs you with fix as the reason. StatusNarrative.tsx gets the three headlines in the PRD. IssueHeaderFacts.tsx and FeatureItem.tsx pass operatorPush. flywheel/board.ts and contracts flywheel-derived.ts gain a needs-you reason awaiting-push and the two journal labels. show.ts prints push, fix and commits, adds operatorPush to its JSON, and summarizePipelineEntry covers the two entry types."
+        },
+        "items": [
+          {
+            "id": "issue-page-state.ac1",
+            "title": "Given a push wait, when the issue page renders, then its headline shows 'Ready, waiting for your push' and the next line shows the branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-state.ac2",
+            "title": "Given a push wait, when the project tree renders the issue, then the badge shows 'Waiting for your push' and the issue counts under Needs you",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-state.ac3",
+            "title": "Given a push wait, when pan show runs, then it prints the branch, each commit and the push command, and --json contains operatorPush",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-state.ac4",
+            "title": "Given the push arrived without a pull request, when the issue page renders, then the headline shows 'Pushed, waiting for the pull request'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-not-pushed-mark",
+        "title": "Mark closed items that are not pushed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/issue-reads.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/TasksRail.tsx",
+            "src/cli/commands/task.ts",
+            "tests/unit/lib/overdeck/issue-reads-evidence.test.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/TasksRail.evidence.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/issue-reads-evidence.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/cockpit/TasksRail.evidence.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issue-reads-evidence.test.ts passes",
+            "TasksRail.evidence.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23. getIssueTasks in src/lib/overdeck/issue-reads.ts adds evidence when recorded, and notPushed: true when the evidence is a commit and no operator.push-observed entry is newer than doneAt. TasksRail.tsx shows muted text 'not pushed', or 'evidence: <file name>' or 'result recorded' for a commitless item. pan task show adds evidence to its output."
+        },
+        "items": [
+          {
+            "id": "task-not-pushed-mark.ac1",
+            "title": "Given an item closed on a local commit, when the tasks route answers, then the task contains notPushed true and the rail shows 'not pushed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-not-pushed-mark.ac2",
+            "title": "Given a later operator.push-observed entry, when the tasks route answers, then the task contains no notPushed field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-not-pushed-mark.ac3",
+            "title": "Given a research item closed with a file, when the rail renders, then it shows the file name as evidence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-not-pushed-mark.ac4",
+            "title": "Given an ordinary closed item, when the tasks route answers, then the task contains neither evidence nor notPushed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-instructions",
+        "title": "Teach work agents both closing paths",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/work-agent-prompt.ts",
+            "src/lib/cloister/prompts/work.md",
+            "roles/work.md",
+            "sync-sources/agents/pan-work-agent.md",
+            "sync-sources/skills/pan-done/SKILL.md",
+            "sync-sources/skills/pan-foreman/SKILL.md",
+            "src/lib/mcp/agent-instructions.ts",
+            "src/lib/cloister/__tests__/work-agent-prompt-operator-push.test.ts",
+            "tests/unit/lib/mcp/agent-instructions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/work-agent-prompt-operator-push.test.ts src/lib/__tests__/role-definitions.test.ts tests/unit/lib/mcp/agent-instructions.test.ts",
+            "npm run lint:skills",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "agent-instructions.test.ts passes",
+            "npm run lint:skills passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-24. Add OPERATOR_PUSH to work-agent-prompt.ts and prompts/work.md; wrap every push step in the inverted section and give the operator text in the normal one, plus one paragraph on research and decision items. Add the same two exceptions, in one or two sentences each, to roles/work.md, sync-sources/agents/pan-work-agent.md, the pan-done and pan-foreman skills and both checklist lines in agent-instructions.ts. The commit needs a Prompt-Change: trailer."
+        },
+        "items": [
+          {
+            "id": "work-instructions.ac1",
+            "title": "Given an operator-push issue, when the work prompt is rendered, then it contains no pan task push or git push step and says to finish with pan done after local commits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-instructions.ac2",
+            "title": "Given an ordinary issue, when the work prompt is rendered, then its push steps match the text before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-instructions.ac3",
+            "title": "Given either issue, when the work prompt is rendered, then it says research and decision items close with --evidence or --result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "planner-instructions",
+        "title": "Teach planners the new kinds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/prompts/planning.md",
+            "roles/plan.md",
+            "sync-sources/skills/write-xbrief/SKILL.md",
+            "src/lib/cloister/__tests__/prompts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/prompts.test.ts src/lib/__tests__/role-definitions.test.ts",
+            "npm run lint:skills",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "role-definitions.test.ts passes",
+            "npm run lint:skills passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-25. In src/lib/cloister/prompts/planning.md, roles/plan.md and sync-sources/skills/write-xbrief/SKILL.md add research and decision to the kind lists, say how each closes and that files_scope may be [], and add the sentence that forbids telling a work agent to skip pan task done. The commit needs a Prompt-Change: trailer."
+        },
+        "items": [
+          {
+            "id": "planner-instructions.ac1",
+            "title": "Given the planning prompt is rendered, when a planner reads the kind list, then it contains research and decision and how each closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planner-instructions.ac2",
+            "title": "Given the planning prompt is rendered, when it is searched, then it contains 'Never tell the work agent to skip' and names push_policy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "squash-e2e",
+        "title": "Prove a squash after closing reopens nothing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/operator-push-squash.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/operator-push-squash.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "operator-push-squash.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-10",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-26. Create tests/integration/operator-push-squash.test.ts with real git, a bare remote and a temporary OVERDECK_HOME. Run the exported functions in pipeline order: prepare, two trailer commits, close, pan done's finish step, a squash with no trailers, .pan or .overdeck pushed from a second clone, settleOperatorPush, syncWorkspaceToPrHead, checkIncompletePlanItems. Add the variants in the PRD: a squash inside the workspace, an issue with .pan commits from before the setting, and an ordinary project."
+        },
+        "items": [
+          {
+            "id": "squash-e2e.ac1",
+            "title": "Given two closed items and a squash pushed from a second clone, when the pipeline steps run, then syncWorkspaceToPrHead returns at-pr-head and checkIncompletePlanItems returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "squash-e2e.ac2",
+            "title": "Given the squash is made in the workspace with git reset --soft, when the steps run, then the pushed commit contains no .pan or .overdeck path and both items stay completed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "squash-e2e.ac3",
+            "title": "Given .pan commits from before the setting, when the squash leaves them out, then both items stay completed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "squash-e2e.ac4",
+            "title": "Given an ordinary project, when an item is closed before the push, then it is refused, and after the push the continue file contains no evidence key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document push_policy and the commitless kinds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T21:04:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7128",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/projects.mdx",
+            "configuration/mcp.mdx",
+            "features/issue-pipeline.mdx",
+            "features/planning.mdx",
+            "docs/XBRIEF.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/FOREMAN.md",
+            "docs/ROLES.md",
+            "changelog.d/pan-7128.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-27. Edit the files in the PRD list: the push_policy row and the section 'When you do the pushing' in configuration/projects.mdx, the pipeline and planning feature pages, docs/XBRIEF.md, a section 'Operator push (PAN-7128)' in docs/PIPELINE-GATES.md, the sentences that say every item must be pushed, and changelog.d/pan-7128.md with two entries under New."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given a reader opens configuration/projects.mdx, when they look up push_policy, then it shows both values, the default, when it takes effect and what is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given a reader opens 'When you do the pushing', when they follow it, then it shows the squash and push commands and the steps for an issue that is already planned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given a reader opens docs/PIPELINE-GATES.md, when they reach 'Operator push (PAN-7128)', then it contains the table of push doors and the two journal entries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given a reader opens features/planning.mdx, when they reach the item kinds, then it shows how research and decision items close",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "local-plan-store",
+        "to": "approved-plan",
+        "type": "blocks"
+      },
+      {
+        "from": "push-policy",
+        "to": "local-plan-prepare",
+        "type": "blocks"
+      },
+      {
+        "from": "local-plan-store",
+        "to": "local-plan-prepare",
+        "type": "blocks"
+      },
+      {
+        "from": "approved-plan",
+        "to": "local-plan-prepare",
+        "type": "blocks"
+      },
+      {
+        "from": "local-plan-prepare",
+        "to": "finalize-no-push",
+        "type": "blocks"
+      },
+      {
+        "from": "local-plan-store",
+        "to": "done-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "local-plan-prepare",
+        "to": "task-done-operator",
+        "type": "blocks"
+      },
+      {
+        "from": "done-evidence",
+        "to": "task-done-operator",
+        "type": "blocks"
+      },
+      {
+        "from": "task-done-operator",
+        "to": "task-done-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "approved-plan",
+        "to": "task-done-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "item-kinds",
+        "to": "task-done-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "task-done-evidence",
+        "to": "task-done-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "push-policy",
+        "to": "done-push-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "local-plan-prepare",
+        "to": "done-push-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "push-wait-journal",
+        "to": "done-push-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "item-kinds",
+        "to": "done-push-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "push-wait-journal",
+        "to": "push-observe",
+        "type": "blocks"
+      },
+      {
+        "from": "push-policy",
+        "to": "push-observe",
+        "type": "blocks"
+      },
+      {
+        "from": "push-observe",
+        "to": "review-on-pushed-work",
+        "type": "blocks"
+      },
+      {
+        "from": "review-on-pushed-work",
+        "to": "push-patrol",
+        "type": "blocks"
+      },
+      {
+        "from": "push-policy",
+        "to": "issue-branch-push-doors",
+        "type": "blocks"
+      },
+      {
+        "from": "push-policy",
+        "to": "merge-side-push-doors",
+        "type": "blocks"
+      },
+      {
+        "from": "push-policy",
+        "to": "refuse-push-workflows",
+        "type": "blocks"
+      },
+      {
+        "from": "push-policy",
+        "to": "agent-shims",
+        "type": "blocks"
+      },
+      {
+        "from": "push-wait-journal",
+        "to": "derived-push-state",
+        "type": "blocks"
+      },
+      {
+        "from": "push-policy",
+        "to": "derived-push-state",
+        "type": "blocks"
+      },
+      {
+        "from": "local-plan-store",
+        "to": "derived-push-state",
+        "type": "blocks"
+      },
+      {
+        "from": "push-wait-journal",
+        "to": "no-nudges",
+        "type": "blocks"
+      },
+      {
+        "from": "push-policy",
+        "to": "no-nudges",
+        "type": "blocks"
+      },
+      {
+        "from": "review-on-pushed-work",
+        "to": "no-nudges",
+        "type": "blocks"
+      },
+      {
+        "from": "derived-push-state",
+        "to": "needs-you-row",
+        "type": "blocks"
+      },
+      {
+        "from": "derived-push-state",
+        "to": "issue-page-state",
+        "type": "blocks"
+      },
+      {
+        "from": "task-done-evidence",
+        "to": "task-not-pushed-mark",
+        "type": "blocks"
+      },
+      {
+        "from": "push-wait-journal",
+        "to": "task-not-pushed-mark",
+        "type": "blocks"
+      },
+      {
+        "from": "push-policy",
+        "to": "work-instructions",
+        "type": "blocks"
+      },
+      {
+        "from": "task-done-evidence",
+        "to": "work-instructions",
+        "type": "blocks"
+      },
+      {
+        "from": "done-push-wait",
+        "to": "work-instructions",
+        "type": "blocks"
+      },
+      {
+        "from": "item-kinds",
+        "to": "planner-instructions",
+        "type": "blocks"
+      },
+      {
+        "from": "task-done-operator",
+        "to": "squash-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "done-push-wait",
+        "to": "squash-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "push-observe",
+        "to": "squash-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "finalize-no-push",
+        "to": "squash-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "task-done-mcp",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "push-patrol",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-side-push-doors",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "refuse-push-workflows",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-shims",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "task-done-operator",
+        "to": "task-not-pushed-mark",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "push_policy: operator promises that neither Overdeck nor an agent pushes the issue's branch. That promise is false while any one push door still pushes, so the setting cannot ship before the doors, the local item state, the push wait and its display. About half of the touched files are guards of a few lines at an existing push site, tests, or instruction and documentation text. The research and decision kinds share task.ts, continue-state.ts and the same refusal text, and the issue's decision comment asks for both fixes in this plan. Every item is one commit with its own tests.",
+      "canonicalFilename": "2026-12-23-PAN-7128-pan-task-done-can-t-close-items-when-the-operator-forbids-pushing-or-when-an-item-makes-no-commit.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
