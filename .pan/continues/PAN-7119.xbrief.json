@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7119",
   "created": "2026-12-23T20:47:10.486Z",
-  "updated": "2026-12-23T23:08:04.243Z",
+  "updated": "2026-12-23T23:08:09.075Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -338,6 +338,11 @@
     "background-failures.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T23:08:04.242Z"
+    },
+    "smoke-script": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T23:08:09.075Z"
     }
   },
   "agentModel": "claude-opus-5-5"
