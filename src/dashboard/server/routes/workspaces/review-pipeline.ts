@@ -72,6 +72,8 @@ import { hasInternalToken, type HeaderMap } from '../origin-validation.js';
 import { httpHandler } from '../http-handler.js';
 import { postReviewVerdictRecordRoute } from './review-verdict-record.js';
 import { applyExternalWorktreeRequest, externalWorkspaceInfo, externalWorktreeRefusal } from './review-external-worktree.js';
+import { settleOperatorPush } from '../../../../lib/cloister/operator-push-observe.js';
+import { issuePushPolicy } from '../../../../lib/projects/push-policy.js';
 import { getReleaseSetRoute } from './release-read.js';
 import { guardedReviewResponse } from './review-guarded-response.js';
 import { requeueTestsForApprovedPr } from './review-requeue-tests.js';
@@ -212,6 +214,12 @@ export async function startRequestReviewPipeline(
 
   // PAN-5932: a metadata-only dir is no workspace; adoption or `pan workspace create` stages it.
   if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
+
+  // PAN-7128: an operator-push issue is reviewed only after the operator's push lands; this aligns the workspace with it.
+  if (issuePushPolicy(canonicalIssueId) === 'operator') {
+    const push = await settleOperatorPush(canonicalIssueId, workspacePath);
+    if (push.kind === 'waiting') return { started: false, reason: 'awaiting-push', error: push.message };
+  }
 
   // PAN-4622: a resumed request was accepted already; its tree is checked at dispatch.
   // PAN-5925: Overdeck's own request skips only the issue's continue file.
@@ -673,6 +681,7 @@ export async function requestReviewGuarded(
   if (!outcome.started) {
     if (outcome.reason === 'external-worktree') return { kind: 'external-worktree', error: outcome.error };
     if (outcome.reason === 'dirty-workspace') return { kind: 'dirty-workspace', error: outcome.error };
+    if (outcome.reason === 'awaiting-push') return { kind: 'awaiting-push', error: outcome.error };
     if (outcome.reason === 'no-project') return { kind: 'no-project', autoRequeueCount: currentCount };
     return { kind: outcome.reason };
   }

@@ -52,7 +52,16 @@ export function issuePushPolicy(issueId: string, deps: PushPolicyDeps = {}): Pus
     const config = deps.load?.();
     const home = config ? resolveProjectFromIssueSync(issueId, [], config) : resolveProjectFromIssueSync(issueId);
     if (!home) return 'agent';
-    const project = (key: string): ProjectConfig | null => (config ? config.projects?.[key] ?? null : getProjectSync(key));
+    // resolveProjectFromIssueSync has just loaded projects.yaml (an unreadable file throws there, above), and
+    // getProjectSync reads that same cached copy, so a lookup that throws here names no readable project.
+    const project = (key: string): ProjectConfig | null => {
+      if (config) return config.projects?.[key] ?? null;
+      try {
+        return getProjectSync(key);
+      } catch {
+        return null;
+      }
+    };
     if (parsePushPolicy(project(home.projectKey)?.push_policy, home.projectKey) === 'operator') return 'operator';
     const memberKeys = ((deps.readMembers ?? readIssueMembersSync)(issueId)?.members ?? []).map((member) => member.key);
     return memberKeys.some((key) => parsePushPolicy(project(key)?.push_policy, key) === 'operator') ? 'operator' : 'agent';
