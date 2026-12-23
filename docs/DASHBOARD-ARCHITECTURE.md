@@ -1836,7 +1836,7 @@ once and keeps it in memory; `saveForecastStore()` updates the copy.
 **Host memory in the resource history (PAN-7055).** Memory and swap do not come from the snapshot tick. A
 tick records only after its Docker, terminal-backend and cost reads settle, and it reads the health
 sampler's accepted snapshot, which keeps old metrics while a state change waits for three samples or a
-collection times out. On a paging host the history therefore stopped or stayed flat. `system-health-service.ts` now hands
+collection times out. So on a paging host the history could stop or stay flat. `system-health-service.ts` now hands
 every host reading to `recordHostMemorySample()` (`routes/resources/history.ts`) as soon as it completes
 (`setHostSampleObserver`), with no extra child process. It records `mem` and `swap` (percent) and
 `memAvailable` and `swapUsed` (GiB); `memAvailable` buckets also carry `min`, because an average and a
@@ -1844,7 +1844,10 @@ maximum both hide a dip. On macOS available memory is `unusedMemoryBytes`, Activ
 `vm_stat`: `memory_pressure`'s percentage counts active and inactive pages, so app memory, as free. The
 vitals strip and the memory governor still use `memory_pressure`. The open 5-minute bucket is appended
 to `resources-history.jsonl` about once a minute and fsynced; the loader keeps the last line of a slot, and a restart
-inside a slot continues it. Lines without the new keys still load.
+inside a slot continues it. Lines without the new keys still load. An idle tick waits at most 10 s
+(`RESOURCES_READ_DEADLINE_MS`) for the agent cost job and for `statfs`, then records the other metrics
+without them. A full build for a viewer has no such limit, so CPU, disk, agents and cost can still pause
+there; memory and swap do not.
 
 **Resources agent stats (PAN-5843).** On Herdr, an agent row's root pid comes from
 `readPaneShellPid` (`pane.process_info`), not a tmux session lookup. `agents-stats.ts` caches

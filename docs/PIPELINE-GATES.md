@@ -3207,8 +3207,8 @@ Auto-resume is intentionally suppressible:
   nothing, because `shed()` has no caller. On entry the patrol does this, in
   order: (1) it writes two deacon log lines, `shedding-level (…)` and `shed
   nothing (…)`, and repeats the second once a minute while the level lasts;
-  (2) it starts the durable record; (3) it waits at most 5 s for the runtime
-  census and emits the feed row, which opens with the available memory and says
+  (2) it starts the durable record; (3) after the kernel journal read it waits
+  at most 5 s for the runtime census and emits the feed row, which opens with the available memory and says
   that Overdeck stopped nothing. Only the first shedding row of an episode has
   `desktop: true`. An episode ends when the governor releases its hold, and a
   Deacon restart also starts a new one. The dashboard skips a desktop

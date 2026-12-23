@@ -341,8 +341,12 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
   let censusRead: Promise<RuntimeCensus | null> | null = null;
   const readCensus = (): Promise<RuntimeCensus | null> => (censusRead ??= d.census().catch(() => null));
   let recording: Promise<void> | null = null;
+  // WI-4: Read new kernel journal entries (runs even if level unchanged)
+  const readJournal = (): Promise<string> => d.readNewKernelJournal();
+  let journalRead: Promise<string> | null = null;
 
-  // PAN-7055: the log lines and the record come first, before the journal and census reads.
+  // PAN-7055: the log lines and the record's first write come before the journal and census
+  // reads. The census waits for the journal, so their child processes never overlap.
   if (level === 'shedding') {
     if (key !== previousKey) {
       const action = `memory-pressure-patrol: shedding-level (${formatGib(verdict.availableBytes)} available)`;
@@ -350,6 +354,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
       logDeaconEvent(`[deacon] ${action}`);
       if (episode && (episode.recordedAtMs == null || nowMs - episode.recordedAtMs >= RECORD_INTERVAL_MS)) {
         episode.recordedAtMs = nowMs;
+        journalRead = Promise.resolve().then(readJournal);
         recording = d.recordPressure({
           at: new Date(nowMs).toISOString(),
           availableBytes: verdict.availableBytes,
@@ -357,7 +362,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
           swapFreeBytes: verdict.swapFreeBytes ?? null,
           swapTotalBytes: verdict.swapTotalBytes ?? null,
           trigger: verdict.trigger?.kind ?? null,
-        }, readCensus());
+        }, journalRead.then(readCensus, readCensus));
       }
     }
     if (lastNothingShedLogMs == null || nowMs - lastNothingShedLogMs >= NOTHING_SHED_LOG_INTERVAL_MS) {
@@ -368,8 +373,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
     lastNothingShedLogMs = null;
   }
 
-  // WI-4: Check for new OOM kills in the journal (runs even if level unchanged)
-  const journalText = await d.readNewKernelJournal();
+  const journalText = await (journalRead ?? readJournal());
   const oomKills = parseOomKills(journalText);
 
   // Emit OOM kills with backpressure: aggregate burst into one event per level

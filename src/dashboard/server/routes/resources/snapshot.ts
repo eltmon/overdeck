@@ -94,6 +94,28 @@ function readConversationForPane(agentId: string): { id: number; name: string; t
   }
 }
 
+/** PAN-7055: how long an idle tick waits for one read that has no bound of its own. */
+export const RESOURCES_READ_DEADLINE_MS = 10_000;
+
+/** `read`, or null when it fails or has not settled in time, so a hung read cannot stop the sampling. */
+async function readWithinDeadline<T>(read: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((done) => { timer = setTimeout(() => done(null), RESOURCES_READ_DEADLINE_MS); });
+  try {
+    return await Promise.race([read.catch(() => null), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let diskReadInFlight: ReturnType<typeof readHostDiskUsage> | null = null;
+
+/** One `statfs` at a time: a hung one holds a file-system thread, and a second would hold another. */
+function readHostDiskOnce(): ReturnType<typeof readHostDiskUsage> {
+  diskReadInFlight ??= readHostDiskUsage(getOverdeckHome()).finally(() => { diskReadInFlight = null; });
+  return diskReadInFlight;
+}
+
 /** PAN-6438 / PAN-6484: the inputs both the full build and the idle light tick need. */
 function buildHostVitalsInputsEffect(options: { includeAgentStats: boolean }) {
   return Effect.gen(function* () {
@@ -117,6 +139,7 @@ function buildHostVitalsInputsEffect(options: { includeAgentStats: boolean }) {
       lastActivity: pane.stateSince === undefined ? undefined : new Date(pane.stateSince).toISOString(),
     }));
     let agentStats: AgentStatsSnapshot | null = null;
+    let fleetCostKnown = true;
     let agentFleet: HostVitalsAgentFleet = { burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 0 };
     if (options.includeAgentStats) {
       const minimalAgents = panes.map(minimalAgentFromPane);
@@ -125,11 +148,12 @@ function buildHostVitalsInputsEffect(options: { includeAgentStats: boolean }) {
     } else if (panes.length > 0) {
       // PAN-6484 D2: an idle tick runs no ps census, Herdr shell-pid probe or
       // idle-age read; it reads only the fleet cost the history sample needs.
-      const costStats = yield* Effect.promise(() => getAgentCostStatsSnapshot(panes.map(paneAgentKey)));
-      agentFleet = sumFleetCosts(costStats.map(([, stat]) => stat));
+      const costStats = yield* Effect.promise(() => readWithinDeadline(getAgentCostStatsSnapshot(panes.map(paneAgentKey))));
+      fleetCostKnown = costStats !== null;
+      agentFleet = sumFleetCosts((costStats ?? []).map(([, stat]) => stat));
     }
     // PAN-5839: a failed statfs leaves the disk unknown (zeros) for this tick.
-    const disk = yield* Effect.promise(() => readHostDiskUsage(getOverdeckHome()).catch(() => undefined));
+    const disk = (yield* Effect.promise(() => readWithinDeadline(readHostDiskOnce()))) ?? undefined;
     const baseHostVitals = buildHostVitalsSnapshot({
       hostMetrics: healthEvidence.accepted?.host.metrics,
       containers,
@@ -138,7 +162,7 @@ function buildHostVitalsInputsEffect(options: { includeAgentStats: boolean }) {
       agents: agents.map((agent) => ({ id: agent.id, state: agent.state })),
       agentFleet,
     });
-    return { containers, agentStats, healthEvidence, allPanes, panes, agents, baseHostVitals };
+    return { containers, agentStats, healthEvidence, allPanes, panes, agents, baseHostVitals, fleetCostKnown };
   });
 }
 
@@ -256,10 +280,10 @@ export function refreshResourcesSnapshot(): Promise<void> {
 /** PAN-6438 D1: idle mode — one history sample, no full build, no serialization. */
 export function recordIdleResourcesSample(): Promise<void> {
   return Effect.runPromise(buildHostVitalsInputsEffect({ includeAgentStats: false }))
-    .then(({ baseHostVitals }) => {
+    .then(({ baseHostVitals, fleetCostKnown }) => {
       // Fact 18: keep the host-process burst retention fed while nobody looks (pure, no I/O).
       getHostProcessesSnapshot(getRunawaySnapshot());
-      return recordHistorySample(baseHostVitals);
+      return recordHistorySample(baseHostVitals, fleetCostKnown);
     });
 }
 
@@ -290,7 +314,7 @@ export function resetComputeCostCacheForTests(): void {
  * swap are not in it: `recordHostMemorySample` takes them from each host health
  * reading, because the reads before this one stall on a paging host (PAN-7055).
  */
-async function recordHistorySample(hostVitals: HostVitalsSnapshot): Promise<void> {
+async function recordHistorySample(hostVitals: HostVitalsSnapshot, fleetCostKnown = true): Promise<void> {
   const cpuPercent = hostVitals.cpu.percent;
   if (cpuPercent == null) return;
   const psi = await readCpuPsi();
@@ -305,7 +329,7 @@ async function recordHistorySample(hostVitals: HostVitalsSnapshot): Promise<void
     dockerContainers: isDockerStatsKnown() && !hostVitals.docker.stale ? hostVitals.docker.running : null,
     psiCpuSomeAvg10: psi.someAvg10,
     psiCpuSomeAvg60: psi.someAvg60,
-    costUsdPerHour: computeUsd === null
+    costUsdPerHour: computeUsd === null || !fleetCostKnown
       ? null
       : Math.round((hostVitals.agents.burnUsdPerHour + computeUsd) * 100) / 100,
   });
@@ -447,6 +471,7 @@ export function resetResourcesSnapshotForTests(): void {
   resourcesSnapshotRefresh = null;
   resourcesTickInFlight = null;
   lastSnapshotBuiltAtMs = null;
+  diskReadInFlight = null;
   resetResourcesViewerActivityForTests();
   resetPaidResourcesForTests();
   resetComputeCostCacheForTests();

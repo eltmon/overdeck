@@ -639,6 +639,24 @@ describe('memory-pressure-patrol', () => {
       }
     });
 
+    it('starts no process census until the journal read has settled', async () => {
+      let answerJournal!: (text: string) => void;
+      const census = vi.fn(async () => ({ processAvailable: false }) as any);
+      const pass = patrolMemoryPressure(hermeticDeps({
+        assess: async () => critical,
+        census,
+        recordPressure: async (_reading, table) => { await table; },
+        readNewKernelJournal: () => new Promise((resolve) => { answerJournal = resolve; }),
+      }));
+      await vi.waitFor(() => expect(answerJournal).toBeDefined());
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(census).not.toHaveBeenCalled();
+
+      answerJournal('');
+      await pass;
+      expect(census).toHaveBeenCalledTimes(1);
+    });
+
     it('survives a census that rejects', async () => {
       const emitted: any[] = [];
       await patrolMemoryPressure(hermeticDeps({

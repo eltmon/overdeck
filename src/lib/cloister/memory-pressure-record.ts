@@ -76,7 +76,7 @@ export function memoryPressurePath(): string {
 
 const OWNER_ID = /^(?:agent|conv|planning|strike|lane)-[A-Za-z0-9][A-Za-z0-9-]{0,80}$/;
 const LAUNCHER_PATH = /\/(?:agents|conversations)\/([A-Za-z0-9-]+)\/launcher\.sh(?:\s|$)/;
-/** The app bundle at the start of a macOS command, e.g. `Google Chrome` (`ps` splits its path at the space). */
+/** The app bundle at the start of a macOS command, e.g. `Google Chrome`. */
 const MAC_APP_PATH = /^\/(?:System\/)?Applications\/(?:Utilities\/)?([^/]+)\.app\//;
 
 /**
@@ -105,9 +105,15 @@ export function createProcessOwnerLookup(census: RuntimeCensus): (pid: number) =
   };
 }
 
+/**
+ * macOS `ps` prints `comm` as the executable's path, cut to 16 characters because
+ * it is not the last column, so there the name comes from the first word of the
+ * command line: the same path in full, before any argument.
+ */
 function processName(process: ProcessRow): string {
   const app = process.command ? MAC_APP_PATH.exec(process.command)?.[1] : undefined;
-  const name = app ?? process.comm.slice(process.comm.lastIndexOf('/') + 1);
+  const path = process.comm.startsWith('/') && process.command ? process.command.split(/\s/, 1)[0]! : process.comm;
+  const name = app ?? path.slice(path.lastIndexOf('/') + 1);
   return name.replace(/[^\w .+@()-]/g, '_').trim().slice(0, MAX_NAME_LENGTH) || 'unknown';
 }
 

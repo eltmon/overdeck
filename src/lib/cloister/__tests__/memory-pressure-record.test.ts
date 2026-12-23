@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { RuntimeCensus } from '../../runtime-census.js';
+import { parseRuntimeProcessTable, type RuntimeCensus } from '../../runtime-census.js';
 import {
   appendMemoryPressureRecord,
   createProcessOwnerLookup,
@@ -70,12 +70,17 @@ describe('topMemoryGroups', () => {
     expect(groups.map((group) => group.owner)).toEqual(['agent-pan-7055', null]);
   });
 
-  it('shortens a macOS executable path to the app or file name', () => {
-    const groups = groupsOf(census([
-      { pid: 1000, ppid: 1, pgid: 1000, mib: 3000, comm: '/Applications/Google', command: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --profile=hunter2' },
-      { pid: 1001, ppid: 1, pgid: 1001, mib: 2000, comm: '/opt/homebrew/bin/node', command: '/opt/homebrew/bin/node /Applications/Secret.app/x' },
-    ]));
-    expect(groups.map((group) => group.names)).toEqual([['Google Chrome'], ['node']]);
+  it('names macOS processes, whose `comm` is a path cut to 16 characters', () => {
+    // The shape of `ps -eo pid=,ppid=,pgid=,pcpu=,rss=,comm=,args=` on macOS.
+    const rows = parseRuntimeProcessTable([
+      ' 1000     1  1000   1.0 3000000 /Applications/Go /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --profile=hunter2',
+      ' 1001     1  1001   0.5 2000000 /opt/homebrew/bi /opt/homebrew/bin/node /Applications/Secret.app/x --key hunter2',
+      ' 1002     1  1002   0.5 1000000 /Users/ed/.local /Users/ed/.local/bin/claude --settings hunter2',
+      ' 1003     1  1003   0.5  900000 claude           claude --settings hunter2',
+      ' 1004     1  1004   0.5  800000 /Library/Applica /Library/Application Support/Tool/helper --key hunter2',
+    ].join('\n'));
+    const groups = topMemoryGroups(rows, () => null);
+    expect(groups.map((group) => group.names)).toEqual([['Google Chrome'], ['node'], ['claude'], ['claude'], ['Application']]);
   });
 
   it('bounds the groups and the names, and skips processes with no resident memory', () => {
