@@ -47,6 +47,10 @@ interface ConversationRowProps {
   isMultiSelected?: boolean;
   /** Opens or closes a member (its chevron and summary button). */
   onToggle?: (row: ThreadRow<Conversation>) => void;
+  /** PAN-7110 WI-11: a selection exists, so this root shows its checkbox. */
+  picking?: boolean;
+  /** PAN-7110 WI-11: toggle this root in the selection (the checkbox and the Select menu item). Roots only. */
+  onPick?: (name: string) => void;
   mutations: ConversationMutations;
   /** Registered projects for the Move submenu (PAN-1577). Fetched once by the
    * list/container rather than per-row to avoid a duplicate request per row. */
@@ -71,6 +75,8 @@ export function ConversationRow({
   onRowClick,
   isMultiSelected = false,
   onToggle,
+  picking = false,
+  onPick,
   mutations,
   registeredProjects = [],
   markProjectKey,
@@ -242,6 +248,7 @@ export function ConversationRow({
     row.barEnd ? css.barEnd : '',
     isSelected ? css.selected : '',
     isMultiSelected ? css.multi : '',
+    picking ? css.picking : '',
     offlineLinked ? styles.linkedRowOffline : '',
     leavingKind ? styles.conversationRowLeaving : '',
   ].filter(Boolean).join(' ');
@@ -289,6 +296,18 @@ export function ConversationRow({
       aria-busy={leavingKind ? true : undefined}
     >
       {isChild && <i className={css.bar} aria-hidden="true" />}
+      {picking && onPick && (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={isMultiSelected}
+          className={css.pick}
+          aria-label={`Select ${title}`}
+          onClick={(e) => { e.stopPropagation(); onPick(conv.name); }}
+        >
+          {isMultiSelected ? <CheckSquare size={13} /> : <Square size={13} />}
+        </button>
+      )}
       {!isChild && (
         // A mouse target only: the keyboard uses the summary button and the arrow keys.
         <span
@@ -454,6 +473,7 @@ export function ConversationRow({
         onOpenHandoffDoc={openHandoffDoc}
         onOpenHandoffTarget={openHandoffTarget}
         onShowDetails={() => toggleDetailsCard(conv.name, rowRef.current)}
+        onPick={isRoot && onPick && !isMultiSelected ? () => onPick(conv.name) : undefined}
       />
     )}
     </>

@@ -235,3 +235,16 @@
 .facts > div { display: contents; }
 .facts dt { color: var(--muted-foreground); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* PAN-7110 WI-11: while a selection exists, roots show a checkbox at the left (mockup .picking). */
+.picking { --pad: 28px; }
+.pick {
+  position: absolute;
+  left: 8px;
+  top: 0;
+  height: calc(var(--cy) * 2);
+  display: flex;
+  align-items: center;
+  color: var(--muted-foreground);
+}
+.multi .pick { color: var(--primary); }

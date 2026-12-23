@@ -5,7 +5,7 @@
  */
 import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, Check, Columns2, Info, Copy, ExternalLink, FileText, FolderInput, GitBranchPlus, Loader2, MonitorSmartphone, Pencil, Share2, Sparkles } from 'lucide-react';
+import { Archive, Check, Columns2, Info, SquareCheck, Copy, ExternalLink, FileText, FolderInput, GitBranchPlus, Loader2, MonitorSmartphone, Pencil, Share2, Sparkles } from 'lucide-react';
 import { continueTargetOf, openContinueOnDevice } from '../chat/continueOnDevice/continueOnDeviceStore';
 import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
 import { LinkIssueMenuItem } from '../chat/LinkIssueDialog';
@@ -41,6 +41,8 @@ export interface ConversationRowMenuProps {
   onOpenHandoffTarget: (e: React.MouseEvent) => void;
   /** PAN-7110 WI-9: open the details card, pinned. */
   onShowDetails?: () => void;
+  /** PAN-7110 WI-11: add this root to the selection (the Select item, after Snooze). */
+  onPick?: () => void;
 }
 
 export function ConversationRowMenu({
@@ -63,6 +65,7 @@ export function ConversationRowMenu({
   onOpenHandoffDoc,
   onOpenHandoffTarget,
   onShowDetails,
+  onPick,
 }: ConversationRowMenuProps) {
   return createPortal(
     <>
@@ -169,6 +172,12 @@ export function ConversationRowMenu({
           </span>
         )}
         {!isNested && <TriageMenuItems conversation={conv} mutations={mutations} onClose={onClose} />}
+        {!isNested && onPick && (
+          <MenuItemButton onClick={() => { onClose(); onPick(); }}>
+            <SquareCheck size={14} />
+            Select
+          </MenuItemButton>
+        )}
         <PullRequestMenuItems conversation={conv} mutations={mutations} onClose={onClose} />
         <ScheduleMenuItem conversation={conv} onClose={onClose} />
         <LinkIssueMenuItem conversation={conv} onClose={onClose} />

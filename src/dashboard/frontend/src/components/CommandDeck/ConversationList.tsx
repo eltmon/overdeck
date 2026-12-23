@@ -371,6 +371,17 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const anchorRef = useRef<string | null>(null);
   const visibleTopLevelNamesRef = useRef<string[]>([]);
   const [bulkSnoozeOpen, setBulkSnoozeOpen] = useState(false);
+  // PAN-7110 WI-11: the row checkbox and the Select menu item toggle one root and set the anchor.
+  // Made once (setSelected is stable), so the memoized rows keep equal props.
+  const [togglePicked] = useState(() => (name: string) => {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+    anchorRef.current = name;
+  });
 
   const handleRowClick = useCallback((e: React.MouseEvent | React.KeyboardEvent, name: string) => {
     const names = visibleTopLevelNamesRef.current;
@@ -508,6 +519,8 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
             onSelectConversation={onSelectConversation}
             onRowClick={isRoot ? handleRowClick : undefined}
             isMultiSelected={isRoot && selected.has(node.conv.name)}
+            picking={isRoot && selected.size > 0}
+            onPick={isRoot ? togglePicked : undefined}
             onToggle={toggleThreadRow}
             mutations={mutations}
             registeredProjects={registeredProjects}
