@@ -4,17 +4,17 @@
     "created": "2026-12-23T04:24:52.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6955: xBRIEF quality lint rejects extensionless files in files_scope as too broad",
-    "updated": "2026-12-23T04:24:58.442Z"
+    "updated": "2026-12-23T04:26:00.345Z"
   },
   "plan": {
     "id": "pan-6955",
     "title": "xBRIEF quality lint rejects extensionless files (Makefile, Dockerfile) in files_scope as too broad",
-    "status": "proposed",
+    "status": "running",
     "uid": "36a5a033-56b0-4107-9350-dfbdde6a63e0",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T04:24:52.000Z",
-    "updated": "2026-12-23T04:24:58.442Z",
+    "updated": "2026-12-23T04:26:00.345Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6955",
@@ -490,5 +490,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
