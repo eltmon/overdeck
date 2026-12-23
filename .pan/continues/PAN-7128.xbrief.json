@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7128",
   "created": "2026-12-23T21:16:42.973Z",
-  "updated": "2026-12-23T21:32:57.685Z",
+  "updated": "2026-12-23T21:38:33.038Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "item-kinds.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T21:32:57.684Z"
+    },
+    "approved-plan": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7128",
+      "claimedAt": "2026-12-23T21:38:33.038Z"
     }
   }
 }
