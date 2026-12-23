@@ -168,6 +168,72 @@ describe('lintPlanQuality dispatch metadata', () => {
     ]);
   });
 
+  it('accepts known extensionless names without a scopeKind lookup (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['Makefile', 'docker/x/Dockerfile'] } }),
+    ]));
+
+    expect(issues.filter(issue => issue.rule === 'files-scope-broad')).toEqual([]);
+  });
+
+  it('accepts an unknown extensionless name when the lookup says file (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['hooks/stop-hook'] } }),
+    ]), { scopeKind: () => 'file' });
+
+    expect(issues.filter(issue => issue.rule === 'files-scope-broad')).toEqual([]);
+  });
+
+  it('errors when the lookup says directory, even for a known name (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['src', 'BUILD'] } }),
+    ]), { scopeKind: () => 'directory' });
+
+    expect(issues.filter(issue => issue.rule === 'files-scope-broad')).toEqual([
+      expect.objectContaining({ itemId: 'item-1', severity: 'error' }),
+      expect.objectContaining({ itemId: 'item-1', severity: 'error' }),
+    ]);
+  });
+
+  it('names the glob to write for a missing unknown-name entry (PAN-6955)', () => {
+    const nested = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['hooks/new-hook'] } }),
+    ]));
+    expect(nested.filter(issue => issue.rule === 'files-scope-broad')).toEqual([
+      expect.objectContaining({ itemId: 'item-1', message: expect.stringContaining('hooks/new-hook*') }),
+    ]);
+
+    const rootLevel = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['new-hook'] } }),
+    ]));
+    expect(rootLevel.filter(issue => issue.rule === 'files-scope-broad')).toEqual([
+      expect.objectContaining({ itemId: 'item-1', message: expect.stringContaining('./new-hook*') }),
+    ]);
+  });
+
+  it('passes the item repo to the scopeKind lookup (PAN-6955)', () => {
+    const calls: Array<[string, string | undefined]> = [];
+    const issues = lintPlanQuality(doc([
+      item({ repo: 'member-a', metadata: { files_scope: ['hooks/stop-hook'] } }),
+    ]), {
+      scopeKind: (scope, repo) => {
+        calls.push([scope, repo]);
+        return 'file';
+      },
+    });
+
+    expect(issues.filter(issue => issue.rule === 'files-scope-broad')).toEqual([]);
+    expect(calls).toEqual([['hooks/stop-hook', 'member-a']]);
+  });
+
+  it('still accepts a dotted directory and an existing-file glob without calling scopeKind (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['.husky', './Makefile*'] } }),
+    ]));
+
+    expect(issues.filter(issue => issue.rule === 'files-scope-broad')).toEqual([]);
+  });
+
   it('errors when readiness ready uses low confidence scope', () => {
     expect(lintPlanQuality(doc([
       item({ metadata: { readiness: 'ready', files_scope_confidence: 'low' } }),
