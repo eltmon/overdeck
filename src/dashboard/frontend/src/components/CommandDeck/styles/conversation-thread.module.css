@@ -196,15 +196,20 @@
   --py: 9px;
   --lh: 20px;
   --cy: 19px;
+  min-height: 44px;
   font-size: 14px;
-  padding-right: 40px;
+  /* D-17: no menu button on the phone, so the right edge needs only 12 px. */
+  padding-right: 12px;
 }
+.phone.phoneArchiveLine { --py: 12px; --cy: 22px; font-size: 13px; }
+/* A 44 px tap target that keeps the 14 px chevron column, so the spine stays put. */
+.phoneChevron { height: 44px; min-width: 44px; margin: calc((var(--lh) - 44px) / 2) -15px; }
 .phone .meta, .phone .items { height: 18px; line-height: 18px; font-size: 12px; }
 .phone .note { line-height: 18px; font-size: 12px; }
 .phone .note > svg { margin-top: 4px; }
 .phone .role { font-size: 11.5px; }
 .phone .key { font-size: 13px; }
-.phone .summary { font-size: 12px; line-height: 20px; }
+.phone .summary { font-size: 12px; line-height: 20px; padding: 12px 0; margin: -12px 0; }
 .phone .badge { font-size: 10px; line-height: 16px; }
 .phone.child { --py: 8px; --cy: 18px; }
 

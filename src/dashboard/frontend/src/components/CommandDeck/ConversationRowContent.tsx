@@ -223,6 +223,8 @@ export function ConversationRowContent({
     <>
       {roleAndIteration(conv) && <span data-meta="role">{roleAndIteration(conv)}</span>}
       {conv.laneKey && <LaneBadge conv={conv} />}
+      {/* The phone row has always named its issue. */}
+      {density === 'phone' && conv.issueId && <span data-meta="issue" className={css.data}>{conv.issueId}</span>}
       {row.latest && <span className={css.latestTag} data-meta="latest">Latest</span>}
       {lead}
       <span data-meta="activity" className={/\d/.test(slots.activity.text) ? css.data : undefined} title={slots.activity.title}>{slots.activity.text}</span>
