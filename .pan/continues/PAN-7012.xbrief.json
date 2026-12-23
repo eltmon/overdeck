@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7012",
   "created": "2026-12-23T02:30:57.233Z",
-  "updated": "2026-12-23T02:40:16.624Z",
+  "updated": "2026-12-23T02:40:22.554Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "reject-stale-save.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "docs-unsaved-edit": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7012",
+      "claimedAt": "2026-12-23T02:40:22.554Z"
     }
   }
 }
