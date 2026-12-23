@@ -27,6 +27,7 @@ import {
   type OrdersCommandDeps,
   panDirFor,
   requireBook,
+  resolveOrdersProject,
 } from './orders-shared.js';
 
 interface OrdersSetOptions {
@@ -89,9 +90,10 @@ function parseCandidatesLimit(value: string): number {
 }
 
 export async function runOrdersRename(bookId: string, name: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await renameBook(panDir, bookId, name);
-  await commitOrders(panDir, `chore(orders): rename order book ${bookId}`);
+  await commitOrders(resolved, `chore(orders): rename order book ${bookId}`);
   return book;
 }
 
@@ -109,7 +111,8 @@ export async function runOrdersSet(bookId: string, options: OrdersSetOptions, de
   if (typeof options.brief === 'string' && !options.brief.endsWith('.md')) {
     throw new Error('--brief must be a .md path');
   }
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const patch: Partial<OrderBook['settings']> = {};
   if (options.parallel !== undefined) patch.laneAConcurrency = options.parallel;
   if (options.brief !== undefined) patch.briefOverlay = options.brief === false ? '' : options.brief;
@@ -121,7 +124,7 @@ export async function runOrdersSet(bookId: string, options: OrdersSetOptions, de
     patch.budget = merged;
   }
   const book = await setSettings(panDir, bookId, patch);
-  await commitOrders(panDir, `chore(orders): update settings of ${bookId}`);
+  await commitOrders(resolved, `chore(orders): update settings of ${bookId}`);
   return book;
 }
 
@@ -133,7 +136,8 @@ async function runOrdersPosture(
   deps: OrdersCommandDeps,
   subject: string,
 ): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const postureSetAt = (deps.now ?? (() => new Date()))().toISOString();
   const book = await setSettings(panDir, bookId, {
     posture,
@@ -141,7 +145,7 @@ async function runOrdersPosture(
     postureSetAt,
     postureSetBy: 'cli',
   });
-  await commitOrders(panDir, subject);
+  await commitOrders(resolved, subject);
   return book;
 }
 
@@ -166,7 +170,8 @@ export async function runOrdersItem(
   ) {
     throw new Error('--prereqs, --reverify, --no-reverify, --plan-at-pickup or --no-plan-at-pickup is required (or --member-project or --wait-for-release)');
   }
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const requirements: {
     prereqs?: readonly string[];
     reVerify?: boolean;
@@ -199,7 +204,7 @@ export async function runOrdersItem(
     }
   }
   const book = await setItemRequirements(panDir, bookId, issueId, requirements);
-  await commitOrders(panDir, `chore(orders): update ${issueId.toUpperCase()} in ${bookId}`);
+  await commitOrders(resolved, `chore(orders): update ${issueId.toUpperCase()} in ${bookId}`);
   return book;
 }
 

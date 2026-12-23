@@ -24,7 +24,7 @@ import { getIssueWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { readContinueState } from '../../lib/xbrief/continue-state.js';
 import { listXBriefs, readXBriefDocument } from '../../lib/xbrief/xbrief-index.js';
-import { listProjectsSync } from '../../lib/projects.js';
+import { findProjectByPath, listProjectsSync, type ProjectConfig } from '../../lib/projects.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-artifact-commit.js';
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
 import { decideProjectArtifactCommit, keptLocalMessage } from '../../lib/overdeck/project-artifact-policy.js';
@@ -37,13 +37,15 @@ export interface ScopeTransitionTarget {
   planHome: string;
   /** True when `planHome` is the primary checkout — the base workspace is gone. */
   onMain: boolean;
+  /** The registered project that chose `planHome`; null when none contains it. Omit to look it up by path. */
+  project?: ProjectConfig | null;
 }
 
 /** The base workspace's plan home when it exists, else the primary checkout (PAN-4225). */
 export function resolveScopeTarget(projectPath: string, issueId: string): ScopeTransitionTarget {
   const workspaceHome = resolveIssueWorkspacePlanHome(projectPath, issueId);
   if (workspaceHome) return { planHome: workspaceHome, onMain: false };
-  return { planHome: resolvePlanHome(projectPath), onMain: true };
+  return { planHome: resolvePlanHome(projectPath), onMain: true, project: findProjectByPath(projectPath) };
 }
 
 /**
@@ -66,7 +68,7 @@ export async function finishScopeTransition(
 ): Promise<string | null> {
   if (!target.onMain) return null;
 
-  const decision = await decideProjectArtifactCommit(target.planHome);
+  const decision = await decideProjectArtifactCommit(target.planHome, { project: target.project });
   if (!decision.commit) return keptLocalMessage('xBRIEF spec', specPath, decision);
 
   const commit = await commitPlanArtifacts({

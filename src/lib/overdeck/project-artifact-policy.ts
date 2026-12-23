@@ -22,7 +22,12 @@ export type ProjectArtifactCommitDecision =
   | { readonly commit: false; readonly basis: 'config' | 'upstream'; readonly reason: string; readonly projectKey?: string };
 
 export interface ProjectArtifactCommitOptions {
-  /** The project that owns `planHome`. Omit to look it up by path; `null` means no registered project. */
+  /**
+   * The project the caller resolved; its setting decides. Pass it whenever it
+   * is known: a plan home can be registered as a project of its own
+   * (PAN-6961). Omit to look it up by path; `null` means no registered
+   * project.
+   */
   readonly project?: ProjectConfig | null;
 }
 
@@ -70,16 +75,20 @@ export async function decideProjectArtifactCommit(
   return { commit: true, basis: 'upstream', branch, upstream };
 }
 
-/** One line for a write that was kept local. */
+/** One line for a write (or, with `change: 'deleted'`, a file deletion) that was kept local. */
 export function keptLocalMessage(
   what: string,
   path: string,
   decision: Extract<ProjectArtifactCommitDecision, { commit: false }>,
+  change: 'saved' | 'deleted' = 'saved',
 ): string {
   const hint = decision.basis === 'config'
     ? ''
     : ` To commit and push these files, set commit_project_artifacts: true for project ${decision.projectKey ?? '<key>'} in ~/.overdeck/projects.yaml.`;
-  return `${what} saved in ${path}; not committed: ${decision.reason}.${hint}`;
+  const outcome = change === 'deleted'
+    ? `${what} cleared: ${path} deleted; deletion not committed`
+    : `${what} saved in ${path}; not committed`;
+  return `${outcome}: ${decision.reason}.${hint}`;
 }
 
 /** One line for a committed write; `pushedTo` only when the push landed. */

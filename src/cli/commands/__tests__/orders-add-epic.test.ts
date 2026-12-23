@@ -96,7 +96,10 @@ describe('runOrdersAddEpic', () => {
     expect(sentBody(fetch)).toEqual({ epic: 'PAN-6139', dryRun: false });
     expect(logs.join('\n')).toContain('Added 6 issues to B in the parallel lane.');
     expect(mocks.commitOrders).toHaveBeenCalledTimes(1);
-    expect(mocks.commitOrders).toHaveBeenCalledWith('/home/dev/project-p/.pan', 'chore(orders): add epic PAN-6139 to B');
+    expect(mocks.commitOrders).toHaveBeenCalledWith(
+      { panDir: '/home/dev/project-p/.pan', projectConfig: { path: '/home/dev/project-p' } },
+      'chore(orders): add epic PAN-6139 to B',
+    );
   });
 
   it('names the project that contains the cwd when --project is absent and commits its plan dir', async () => {
@@ -105,7 +108,10 @@ describe('runOrdersAddEpic', () => {
     expect(fetch.mock.calls[0]![0]).toBe('/api/orders/from-epic?project=project-p');
     expect(sentBody(fetch)).toEqual({ epic: 'PAN-6139', bookId: 'B', dryRun: false });
     expect(mocks.getProjectSync).toHaveBeenCalledWith('project-p');
-    expect(mocks.commitOrders).toHaveBeenCalledWith('/home/dev/project-p/.pan', 'chore(orders): add epic PAN-6139 to B');
+    expect(mocks.commitOrders).toHaveBeenCalledWith(
+      { panDir: '/home/dev/project-p/.pan', projectConfig: { path: '/home/dev/project-p' } },
+      'chore(orders): add epic PAN-6139 to B',
+    );
   });
 
   it('prints the pan up sentence and exits 1 when the fetch throws', async () => {

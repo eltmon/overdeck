@@ -83,7 +83,10 @@ describe('runOrdersAddEpic commits the route-written directory (PAN-7005)', () =
     expect(stateRoot).toBe(join(tmp, 'proj', '.pan'));
     expect(panDirFor({ projectKey: 'routed' })).not.toBe(stateRoot);
     expect(mocks.commitOrders).toHaveBeenCalledTimes(1);
-    expect(mocks.commitOrders).toHaveBeenCalledWith(stateRoot, 'chore(orders): add epic RTD-1 to B');
+    expect(mocks.commitOrders).toHaveBeenCalledWith(
+      expect.objectContaining({ panDir: stateRoot, projectConfig: expect.objectContaining({ name: 'Routed' }) }),
+      'chore(orders): add epic RTD-1 to B',
+    );
   });
 
   it('commits the project directory when no issue_routing is set', async () => {
@@ -93,6 +96,9 @@ describe('runOrdersAddEpic commits the route-written directory (PAN-7005)', () =
     await runOrdersAddEpic('RTD-1', { project: 'routed' }, { fetch });
 
     expect(mocks.commitOrders).toHaveBeenCalledTimes(1);
-    expect(mocks.commitOrders).toHaveBeenCalledWith(join(tmp, 'proj', '.pan'), 'chore(orders): add epic RTD-1 to B');
+    expect(mocks.commitOrders).toHaveBeenCalledWith(
+      expect.objectContaining({ panDir: join(tmp, 'proj', '.pan'), projectConfig: expect.objectContaining({ name: 'Routed' }) }),
+      'chore(orders): add epic RTD-1 to B',
+    );
   });
 });
