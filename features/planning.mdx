@@ -368,7 +368,7 @@ Finalize dispatches one read only worker to critique the draft and waits up to 9
 | `reopen <issue> <item>` | Reopen a completed item |
 | `cancel <issue> <item>` | Cancel an item |
 
-The loop is `pan task next`, `pan task claim <item>`, implement and push, then `pan task done <item>`. `pan task done` checks that a pushed commit carries the trailer `Item: <id>` for every id being completed; if any id lacks one, nothing is written. It accepts several ids at once, for example `pan task done PAN-123 my-item my-item.ac1 my-item.ac2`.
+The loop is `pan task next`, `pan task claim <item>`, implement and push, then `pan task done <item>`. `pan task done` checks that a pushed commit carries the trailer `Item: <id>` for every id being completed; the pushed commit must be one of the issue branch's own commits — commits already on the target branch do not count, even when they carry the same id. If any id lacks one, nothing is written. It accepts several ids at once, for example `pan task done PAN-123 my-item my-item.ac1 my-item.ac2`.
 
 `pan task claim` refuses when a running agent already holds the item, or holds another item whose `files_scope` overlaps it.
 
