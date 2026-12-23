@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6955",
   "created": "2026-12-23T04:27:03.542Z",
-  "updated": "2026-12-23T04:46:49.568Z",
+  "updated": "2026-12-23T04:46:57.478Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "scope-kind-resolver.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T04:46:49.567Z"
+    },
+    "finalize-scope-kinds": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6955",
+      "claimedAt": "2026-12-23T04:46:57.478Z"
     }
   }
 }
