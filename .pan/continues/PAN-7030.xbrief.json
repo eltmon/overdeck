@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7030",
   "created": "2026-12-23T06:58:50.658Z",
-  "updated": "2026-12-23T07:06:38.980Z",
+  "updated": "2026-12-23T07:07:02.990Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "container-peer-origin.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T07:06:38.979Z"
+    },
+    "origin-label-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7030",
+      "claimedAt": "2026-12-23T07:07:02.989Z"
     }
   }
 }
