@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7061",
+  "created": "2026-12-23T14:46:13.498Z",
+  "updated": "2026-12-23T14:46:13.499Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "board-column-minimum": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7061",
+      "claimedAt": "2026-12-23T14:46:13.498Z"
+    }
+  }
+}
