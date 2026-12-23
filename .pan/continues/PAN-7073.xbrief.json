@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7073",
   "created": "2026-12-23T06:47:18.619Z",
-  "updated": "2026-12-23T07:55:41.783Z",
+  "updated": "2026-12-23T07:55:46.772Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "browser-spec.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T07:55:41.783Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:55:46.772Z"
     }
   }
 }
