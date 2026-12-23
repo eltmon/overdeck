@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import { memoryFeedLevel, patrolMemoryPressure, __resetMemoryPressurePatrolState, MemoryFeedLevel, type MemoryPressurePatrolDeps } from '../../../../src/lib/cloister/memory-pressure-patrol.js';
 import type { MemoryVerdict, MemoryPressureBand } from '../../../../src/lib/cloister/memory-governor.js';
+import { logDeaconEvent } from '../../../../src/lib/persistent-logger.js';
 
 vi.mock('../../../../src/lib/persistent-logger.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/lib/persistent-logger.js')>();
@@ -34,6 +35,7 @@ function hermeticDeps(overrides: Partial<MemoryPressurePatrolDeps> = {}): Memory
     readCpuRecovery: () => ({ psiAvg60: 25, loadPerCore: 1 }),
     now: () => 0,
     logCalibration: () => {},
+    recordPressure: async () => {},
     ...overrides,
   };
 }
@@ -406,6 +408,7 @@ describe('memory-pressure-patrol', () => {
         readNewKernelJournal: async () => '',
         census: async () => ({ processAvailable: false }) as any,
         logCalibration: () => {},
+        recordPressure: async () => {},
         emit: (entry: any) => emitted.push(entry),
         ...extra,
       });
@@ -555,6 +558,95 @@ describe('memory-pressure-patrol', () => {
       };
       const top = topMemoryConsumers(mockCensus, 1);
       expect(top[0].sessionName).toBe('agent-test');
+    });
+  });
+
+  describe('entering shedding (PAN-7055)', () => {
+    const critical: MemoryVerdict = {
+      band: 'hard',
+      availableBytes: 0.7 * GIB,
+      thresholds: THRESHOLDS,
+      swapFreeBytes: 1 * GIB,
+      swapTotalBytes: 8 * GIB,
+      trigger: { kind: 'hard', readingBytes: 0.7 * GIB, thresholdBytes: 4 * GIB, at: 0 },
+    };
+    const logged = () => vi.mocked(logDeaconEvent).mock.calls.map(([line]) => line);
+
+    beforeEach(() => vi.mocked(logDeaconEvent).mockClear());
+
+    it('opens the message with the free memory and that nothing was stopped', async () => {
+      const emitted: any[] = [];
+      await patrolMemoryPressure(hermeticDeps({ assess: async () => critical, emit: (entry) => emitted.push(entry) }));
+
+      expect(emitted[0].message.startsWith(
+        'Memory is critical on this host: 0.7 GiB is available now. Overdeck stopped nothing,',
+      )).toBe(true);
+      expect(emitted[0].desktop).toBe(true);
+      expect(emitted[0].details).toContain('memory-pressure.jsonl');
+    });
+
+    it('logs that it shed nothing on entry and once a minute while the level lasts', async () => {
+      let now = 0;
+      const deps = hermeticDeps({ assess: async () => critical, now: () => now });
+      for (now = 0; now <= 75_000; now += 15_000) await patrolMemoryPressure(deps);
+
+      const lines = logged();
+      expect(lines.filter((line) => line.includes('shedding-level (0.7 GiB available)'))).toHaveLength(1);
+      expect(lines.filter((line) => line.includes('shed nothing (0.7 GiB available'))).toHaveLength(2);
+    });
+
+    it('starts the log lines and the record before the journal and census answer', async () => {
+      const order: string[] = [];
+      vi.mocked(logDeaconEvent).mockImplementation((line) => { order.push(line.includes('shedding-level') ? 'log' : 'other'); });
+      await patrolMemoryPressure(hermeticDeps({
+        assess: async () => critical,
+        recordPressure: async (reading) => {
+          order.push('record');
+          expect(reading).toMatchObject({
+            at: '1970-01-01T00:00:00.000Z', availableBytes: 0.7 * GIB, swapFreeBytes: GIB, swapTotalBytes: 8 * GIB, trigger: 'hard',
+          });
+        },
+        readNewKernelJournal: async () => { order.push('journal'); return ''; },
+        emit: () => { order.push('emit'); },
+      }));
+      vi.mocked(logDeaconEvent).mockReset();
+
+      expect(order.filter((step) => step !== 'other')).toEqual(['log', 'record', 'journal', 'emit']);
+    });
+
+    it('notifies without the consumers when the census hangs, and keeps patrolling when the record hangs', async () => {
+      vi.useFakeTimers();
+      try {
+        const emitted: any[] = [];
+        let finished = false;
+        const pass = patrolMemoryPressure(hermeticDeps({
+          assess: async () => critical,
+          census: () => new Promise(() => {}),
+          recordPressure: () => new Promise(() => {}),
+          emit: (entry) => emitted.push(entry),
+        })).then(() => { finished = true; });
+
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(emitted).toHaveLength(1);
+        expect(emitted[0].details).toContain('Top memory consumers: unavailable');
+        expect(finished).toBe(false);
+
+        await vi.advanceTimersByTimeAsync(30_000);
+        await pass;
+        expect(finished).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('survives a census that rejects', async () => {
+      const emitted: any[] = [];
+      await patrolMemoryPressure(hermeticDeps({
+        assess: async () => critical,
+        census: async () => { throw new Error('ps failed'); },
+        emit: (entry) => emitted.push(entry),
+      }));
+      expect(emitted).toHaveLength(1);
     });
   });
 
