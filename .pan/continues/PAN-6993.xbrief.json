@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6993",
   "created": "2026-12-23T04:52:03.190Z",
-  "updated": "2026-12-23T05:50:27.097Z",
+  "updated": "2026-12-23T05:50:31.917Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "browser-spec.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T05:50:27.097Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6993",
+      "claimedAt": "2026-12-23T05:50:31.917Z"
     }
   }
 }
