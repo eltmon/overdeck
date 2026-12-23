@@ -875,8 +875,8 @@ Merging the PRs on their forges by hand is proven by the existing merge path:
 each member's merged PR is looked up from its adopted branch, and after the
 last merge the post-merge lifecycle runs once and moves the issue to *merged,
 verifying on main*. Close-out then closes it (PAN-7123): when every member was
-adopted and Overdeck recorded no review verdict or finished verification of
-its own, DoD rows 1-3 settle on every member PR being merged on its forge.
+adopted, and Overdeck recorded no review or verification verdict against it,
+DoD rows 1-3 settle on every member PR being merged on its forge.
 They read `skip` with "merged by your team; Overdeck ran no review or tests",
 never a pass. A member that is open, closed unmerged or unreadable misses all
 three. One member that Overdeck built keeps the ordinary rows for the whole

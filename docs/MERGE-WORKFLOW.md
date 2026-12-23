@@ -1300,12 +1300,12 @@ one fact: each member's own PR is merged on its forge (`verifyEveryMemberPr`, th
 pipeline journal is never read). The rows are then `SKIP`, never `PASS`, with observed text
 `merged by your team; Overdeck ran no review or tests (N of N member PRs merged on their forges)`. A member
 PR that is open, closed unmerged or unreadable, or a membership record that cannot be read, makes all three
-rows `MISS`. An issue with even one member that Overdeck built keeps the ordinary rows. So does a gathered
-ticket that Overdeck did judge (a recorded review verdict, or a `passed` or `failed` verification artifact),
-so a negative verdict still blocks. The issue's PR is read by its adopted number, never from
+rows `MISS`. An issue with even one member that Overdeck built keeps the ordinary rows. If Overdeck did judge
+a gathered ticket (`pan review request`), a newest review verdict that requests changes or a `failed`
+verification makes the rows `MISS`, and a passed one is named in the text. The issue's PR is read by its adopted number, never from
 `feature/<issue>`. That gives row 6 the home PR's merge commit. Row 6 is `SKIP` for a gathered ticket only
-when the home repository has no CI at all: no required check, and no check run on the merge commit or on the
-target branch. Otherwise it is judged as for any issue. Only the home repository's checks are read.
+when no CI is found in the home repository: no required check, no check run or commit status on the merge
+commit or on the target branch, and no GitHub Actions run ever. Otherwise it is judged as for any issue. Only the home repository's checks are read.
 
 Row 1 passes on the forge's `reviewDecision: APPROVED`. When the forge reached no decision — the
 reviewer could not submit a formal GitHub review, so the review agent posted its verdict as a

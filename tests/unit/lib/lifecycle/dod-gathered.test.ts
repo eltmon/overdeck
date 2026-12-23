@@ -51,6 +51,7 @@ const { checkMainVerifyRow, checkReviewRow, checkTestsRow, checkVerificationRow,
 const { settleGatheredMainVerify } = await import('../../../../src/lib/lifecycle/dod-gathered.js');
 const { dodRowResult } = await import('../../../../src/lib/lifecycle/dod.js');
 const { productionAutoCloseOutDeps } = await import('../../../../src/lib/cloister/auto-close-out-deps.js');
+const { verificationArtifactPath } = await import('../../../../src/lib/cloister/verification-artifact.js');
 const { appendReviewRunRecord } = await import('../../../../src/lib/cloister/review-run-records.js');
 const { upsertMergeSet } = await import('../../../../src/lib/merge-set.js');
 const { bumpIssuePrTabCacheGeneration } = await import('../../../../src/dashboard/server/services/pr-tab-cache.js');
@@ -192,13 +193,30 @@ describe('DoD rows 1-3 of a gathered ticket (PAN-7123)', () => {
     expect((await gate()).misses).toEqual(['review', 'tests', 'verification']);
   });
 
-  it.each(['CHANGES_REQUESTED', 'APPROVED'] as const)('stay the ordinary rows once an Overdeck review recorded %s', async (verdict) => {
+  it('miss while the newest Overdeck review requests changes, and name a review that approved', async () => {
     seed();
     mergeBoth();
-    appendReviewRunRecord({ issueId: ISSUE, runId: 'r1', kind: 'verdict', verdict: verdict as never, source: 'test' });
-    const { misses, rows } = await gate();
-    expect(misses).toEqual(['review', 'tests', 'verification']);
-    expect(rows[0]!.observed).not.toContain('merged by your team');
+    appendReviewRunRecord({ issueId: ISSUE, runId: 'r1', kind: 'verdict', verdict: 'CHANGES_REQUESTED', source: 'verdict-route' });
+    const refused = await gate('approved');
+    expect(refused.misses).toEqual(['review', 'tests', 'verification']);
+    expect(refused.rows[0]!.observed).toBe('the newest Overdeck review requested changes');
+
+    appendReviewRunRecord({ issueId: ISSUE, runId: 'r2', kind: 'verdict', verdict: 'APPROVED', source: 'verdict-route' });
+    const approved = await gate();
+    expect(approved.misses).toEqual([]);
+    expect(approved.rows[0]!.observed).toContain('merged by your team; Overdeck ran only its review, which passed');
+  });
+
+  it.each([['failed', false], ['passed', true]] as const)('follow a %s Overdeck verification', async (outcome, settles) => {
+    seed();
+    mergeBoth();
+    const workspace = join(state.projects.web!.path, 'workspaces', 'feature-web-7');
+    const path = verificationArtifactPath(workspace);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify({ issueId: ISSUE, ranAt: '2026-12-23T10:00:00Z', outcome, gates: [] }));
+    const { passed, rows } = await gate();
+    expect(passed).toBe(settles);
+    expect(rows[2]!.observed).toContain(settles ? 'Overdeck ran only its verification, which passed' : 'the Overdeck verification failed');
   });
 });
 
@@ -206,7 +224,7 @@ describe('DoD row 6 of a gathered ticket (PAN-7123)', () => {
   const none = { total: 0, names: [], successful: [], failed: [], pending: [] };
   const red = { total: 1, names: ['ci'], successful: [], failed: ['ci'], pending: [] };
   const gathered = { merged: true, observed: '', targetBranch: 'main' };
-  const row6 = async (landing: typeof gathered | null, runs: Record<string, typeof none | typeof red>, required: string[] = []) => {
+  const row6 = async (landing: typeof gathered | null, runs: Record<string, typeof none | typeof red>, required: string[] = [], otherCi = 0) => {
     const deps = {
       readRequiredChecks: async () => required,
       readCheckRuns: async (_ctx: unknown, ref: string) => {
@@ -214,6 +232,7 @@ describe('DoD row 6 of a gathered ticket (PAN-7123)', () => {
         return runs[ref]!;
       },
       readContainingDefaultBranchCommits: async () => [],
+      readOtherCi: async () => otherCi,
     };
     return settleGatheredMainVerify(ctx, MERGE_COMMIT, landing, await checkMainVerifyRow(ctx, MERGE_COMMIT, deps), deps);
   };
@@ -222,6 +241,10 @@ describe('DoD row 6 of a gathered ticket (PAN-7123)', () => {
     const row = await row6(gathered, { [MERGE_COMMIT]: none, main: none });
     expect(row.status).toBe('skip');
     expect(row.observed).toContain('nothing was verified on main');
+  });
+
+  it('still misses when the repository has commit statuses or past Actions runs', async () => {
+    expect((await row6(gathered, { [MERGE_COMMIT]: none, main: none }, [], 1)).status).toBe('miss');
   });
 
   it.each([
