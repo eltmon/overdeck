@@ -302,15 +302,22 @@ describe('spawn-time transitions with status_owner: tracker', () => {
     expect(spawnPrepMocks.transitionJiraIssue).not.toHaveBeenCalled();
     expect(spawnPrepMocks.createTracker).not.toHaveBeenCalled();
     expect(spawnPrepMocks.createTrackerFromConfig).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('status not moved to in_progress'));
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('status not moved to in_review'));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('wanted in_progress'));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('wanted in_review'));
   });
 
-  it('still throws for a workspace with no registered project, kept or not', async () => {
+  // PAN-6979: trackerOwnsStatus (the one rule, status-owner.ts) is also true for a
+  // ticket gathered from existing PRs, which has no registered project either — so
+  // a kept ticket no longer requires one. Only an unkept ticket still throws.
+  it('a kept ticket needs no registered project; an unkept one still throws without one', async () => {
     spawnPrepMocks.trackerOwnsStatus.mockReturnValue(true);
     spawnPrepMocks.findProjectByPath.mockReturnValue(null);
     const { transitionIssueToInProgress } = await import('../../agents/spawn-prep.js');
 
+    await expect(transitionIssueToInProgress('ACME-5', '/home/user/acme/workspaces/feature-acme-5')).resolves.toBeUndefined();
+    expect(spawnPrepMocks.createTracker).not.toHaveBeenCalled();
+
+    spawnPrepMocks.trackerOwnsStatus.mockReturnValue(false);
     await expect(transitionIssueToInProgress('ACME-5', '/home/user/acme/workspaces/feature-acme-5'))
       .rejects.toThrow(/no project config found/);
   });

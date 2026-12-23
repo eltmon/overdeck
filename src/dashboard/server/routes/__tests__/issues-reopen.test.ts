@@ -270,6 +270,6 @@ describe('POST /api/issues/:id/reopen', () => {
     const result = await postReopen('PROJ-7');
 
     expect(result.status).toBe(200);
-    expect(result.body.message).toBe('Issue PROJ-7 re-entered the pipeline; its ticket status was left to the tracker');
+    expect(result.body.message).toBe("Issue PROJ-7 reopened in Overdeck. PROJ-7: the tracker owns this ticket's status (status_owner: tracker).");
   });
 });
