@@ -13,6 +13,8 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
+
 const { handleMessageMock, resurfaceMock, stopMock, abortMock, planActionMock } = vi.hoisted(() => ({
   handleMessageMock: vi.fn(),
   resurfaceMock: vi.fn(),
@@ -154,10 +156,10 @@ describe('POST /api/conversations/:name/message resolves a numeric id (PAN-6948)
     });
 
     const byId = postMessage(String(id), { message: 'dup', clientMessageId });
-    // Let the first POST reserve the receipt before the second arrives.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Wait on the condition itself, not an event-loop turn count: the first POST must
+    // have reserved the receipt (by actually calling the handler) before the second arrives.
+    await eventually(() => expect(handleMessageMock).toHaveBeenCalled());
     const byName = postMessage(NAME, { message: 'dup', clientMessageId });
-    await new Promise((resolve) => setTimeout(resolve, 0));
     resolveHandler?.();
 
     const [answerById, answerByName] = await Promise.all([byId, byName]);
