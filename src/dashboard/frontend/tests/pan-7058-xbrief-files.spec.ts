@@ -27,7 +27,6 @@ const PLAN = 'browser plan.xbrief.json';
 const REAL_PLAN = '.pan/specs/2026-12-05-PAN-6039-browser-p3-browser-chrome-tabs-omnibox-history-navigation-find-zoom-viewport-menus-downloads-pip.xbrief.json';
 
 test.setTimeout(180_000);
-test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1600, height: 950 } });
 
 let dashboard: IsolatedDashboard;
@@ -133,7 +132,7 @@ test('saving a plan of the main checkout writes an edit workspace, not the check
   await pane(page).getByRole('button', { name: 'Review & save' }).click();
   await shoot(page, 'review');
   await pane(page).getByRole('button', { name: 'Save to file' }).click();
-  // Every copy of the plan under the fixture, wherever the server keeps edit workspaces.
+  // The plan is not on origin, so the new edit workspace starts without it. Look for every copy.
   const saved = () =>
     readdirSync(tmp, { recursive: true, encoding: 'utf8' })
       .filter((name) => name.endsWith(PLAN))

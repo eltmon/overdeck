@@ -4,7 +4,7 @@ import { PanRpcError, type ExplorerReadFileResult } from '@overdeck/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspacePane } from '../../../../lib/panesStore'
 
-const mocks = vi.hoisted(() => ({ readFile: vi.fn(), writeFile: vi.fn(), ensureEditRoot: vi.fn() }))
+const mocks = vi.hoisted(() => ({ readFile: vi.fn(), writeFile: vi.fn(), beginEdit: vi.fn(), ensureEditRoot: vi.fn() }))
 
 vi.mock('../../rootForConversation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../rootForConversation')>()),
@@ -15,6 +15,7 @@ vi.mock('../../explorer-rpc', async (importOriginal) => ({
   subscribeWatchStream: () => () => {},
   readFile: mocks.readFile,
   writeFile: mocks.writeFile,
+  beginEdit: mocks.beginEdit,
 }))
 vi.mock('../../edit/edit-workspace-switch', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../edit/edit-workspace-switch')>()),
@@ -148,22 +149,32 @@ describe('CodePane with an xBRIEF plan', () => {
     await waitFor(async () => expect((await viewer()).getByRole('heading', { level: 1 })).toHaveTextContent('Newer'))
   })
 
-  it('saves a plan of the primary checkout through an edit workspace', async () => {
+  it('writes a plan of the primary checkout to an edit workspace, then moves the tab there', async () => {
     mocks.readFile.mockResolvedValue(read(planText('Before'), { writable: false }))
-    const from = draftKey('project:demo', 'plans/a b.xbrief.json')
-    const to = draftKey('workspace:edit', 'plans/a b.xbrief.json')
-    const { useEditWorkspaceStore } = await import('../../edit/edit-workspace-store')
-    mocks.ensureEditRoot.mockImplementation(async () => {
-      useCodeDrafts.getState().rekey(from, to)
-      useEditWorkspaceStore.getState().markPendingSave(to)
-      return 'workspace:edit'
-    })
+    mocks.beginEdit.mockResolvedValue({ rootId: 'workspace:edit', name: 'edit' })
     mocks.writeFile.mockResolvedValue({ signature: 'sig:new', mtimeMs: 2 })
+    mocks.ensureEditRoot.mockResolvedValue('workspace:edit')
     show({ explorerRootId: 'project:demo' })
     await saveIn(await retitle('After'))
-    await waitFor(() => expect(mocks.writeFile).toHaveBeenCalledTimes(1))
-    expect(mocks.writeFile).toHaveBeenCalledWith(expect.objectContaining({
-      rootId: 'workspace:edit', text: planText('After'), expectedSignature: read(planText('Before')).signature,
-    }))
+    await waitFor(() => expect(mocks.ensureEditRoot).toHaveBeenCalledWith('project:demo'))
+    expect(mocks.beginEdit).toHaveBeenCalledWith('demo', false)
+    // allowMissing: the plan may not be on origin yet, where the workspace starts from.
+    expect(mocks.writeFile).toHaveBeenCalledWith({
+      rootId: 'workspace:edit', path: 'plans/a b.xbrief.json', text: planText('After'),
+      expectedSignature: read(planText('Before')).signature, allowMissing: true,
+    })
+    expect(mocks.writeFile.mock.invocationCallOrder[0]!).toBeLessThan(mocks.ensureEditRoot.mock.invocationCallOrder[0]!)
+    expect(isPaneDirty('p1')).toBe(false)
+  })
+
+  it('keeps the tab and the draft when the edit workspace has another version', async () => {
+    mocks.beginEdit.mockResolvedValue({ rootId: 'workspace:edit', name: 'edit' })
+    mocks.writeFile.mockRejectedValue(new PanRpcError({ message: 'changed', code: 'DISK_CONFLICT' }))
+    show({ explorerRootId: 'project:demo' })
+    const plan = await retitle('Mine')
+    await saveIn(plan)
+    expect(await plan.findByRole('alert')).toHaveTextContent('The edit workspace has a different version of this file.')
+    expect(mocks.ensureEditRoot).not.toHaveBeenCalled()
+    expect(isPaneDirty('p1')).toBe(true)
   })
 })

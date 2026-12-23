@@ -2,20 +2,23 @@
  * The Plan view of a code pane (PAN-7058): the document viewer on one file of an
  * explorer root. It saves only from "Save to file", through the explorer's write
  * door, with the signature of the text the viewer loaded, so a file that changed
- * since is never overwritten. A project root saves like the JSON editor does: the
- * edit moves to an edit workspace and the primary checkout is not written.
+ * since is never overwritten. On a project root the save goes to an edit workspace
+ * and the tab follows it; the primary checkout is not written.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { draftKey, useCodeDrafts } from '../explorer/code/code-drafts';
 import { recordSelfWrite } from '../explorer/code/self-write-registry';
-import { codeSaveQueue, savePending } from '../explorer/code/useCodePaneSave';
+import { codeSaveQueue } from '../explorer/code/useCodePaneSave';
 import { ensureEditRoot } from '../explorer/edit/edit-workspace-switch';
-import { explorerErrorCode, explorerErrorMessage, parseRootId, writeFile } from '../explorer/explorer-rpc';
+import { beginEdit, explorerErrorCode, explorerErrorMessage, parseRootId, writeFile } from '../explorer/explorer-rpc';
 import { setPaneDirty } from '../Stage/paneWindows/dirtyPanes';
 import { DocumentViewer } from './document/DocumentViewer.jsx';
 import { PlanFrame } from './document/PlanFrame';
 import { usePlanDrafts } from './planDrafts';
 import { PLAN_CHANGED_MESSAGE, planText } from './planText';
+
+const EDIT_WORKSPACE_DIFFERS =
+  'The edit workspace has a different version of this file. Export a copy to preserve your draft.';
 
 export interface PlanPaneProps {
   rootId: string;
@@ -79,29 +82,26 @@ export default function PlanPane({ rootId, path, paneId, plan, text, writable }:
   const save = async (doc: unknown) => {
     const next = planText(doc);
     await codeSaveQueue.whenIdle(key);
-    const drafts = useCodeDrafts.getState();
-    if (parseRootId(rootId)?.kind === 'project') {
-      const { text, signature } = current.current;
-      if (drafts.drafts[key]?.baseSignature !== signature) throw new Error(PLAN_CHANGED_MESSAGE);
-      drafts.edited(key, next);
+    const project = parseRootId(rootId);
+    const { signature: expectedSignature } = current.current;
+    if (project?.kind === 'project') {
+      // Write first and move the tab after, so a refused save leaves the draft in view.
+      // The workspace starts from the default branch on origin, which may not have the file yet.
       try {
-        // The tab moves to the edit workspace, which saves the moved draft and
-        // shows the usual banner when its copy of the file differs.
-        const editKey = draftKey(await ensureEditRoot(rootId), path);
-        usePlanDrafts.getState().drop(key);
-        savePending(editKey);
-        await codeSaveQueue.whenIdle(editKey);
+        const target = await beginEdit(project.key, false);
+        await writeFile({ rootId: target.rootId, path, text: next, expectedSignature, allowMissing: true });
       } catch (error) {
-        useCodeDrafts.getState().reset(key, text, signature);
-        throw new Error(`Not saved: ${explorerErrorMessage(error)}`);
+        throw new Error(explorerErrorCode(error) === 'DISK_CONFLICT' ? EDIT_WORKSPACE_DIFFERS : explorerErrorMessage(error));
       }
+      usePlanDrafts.getState().drop(key);
+      await ensureEditRoot(rootId);
       return;
     }
     try {
-      const result = await writeFile({ rootId, path, text: next, expectedSignature: current.current.signature, allowMissing: false });
+      const result = await writeFile({ rootId, path, text: next, expectedSignature, allowMissing: false });
       recordSelfWrite(key, result.signature);
       setLoaded((was) => ({ ...was, plan: doc, text: next, signature: result.signature }));
-      drafts.reset(key, next, result.signature);
+      useCodeDrafts.getState().reset(key, next, result.signature);
     } catch (error) {
       throw new Error(explorerErrorCode(error) === 'DISK_CONFLICT' ? PLAN_CHANGED_MESSAGE : explorerErrorMessage(error));
     }
