@@ -36,6 +36,8 @@ import { formatSyncOutcome } from './memory-sync.js';
 
 const execFileAsync = promisify(execFile);
 const PROJECT_MEMORY_RELATIVE = '.overdeck/memory';
+/** A path that need not exist: ignored only when a rule covers all of `.overdeck/` (PAN-6989). */
+const OVERDECK_DIR_PROBE = '.overdeck/ignore-probe';
 
 /** D11: refuse writing into a gitignored project store; resolve means ignored. */
 export async function defaultCheckIgnored(root: string, relativePath: string): Promise<boolean> {
@@ -48,6 +50,29 @@ export async function defaultCheckIgnored(root: string, relativePath: string): P
     console.error(chalk.yellow(`warning: git check-ignore failed on ${root}; proceeding`));
     return false;
   }
+}
+
+/**
+ * PAN-6989: the refusal for a git-ignored project store. Git cannot re-include a path under an
+ * excluded directory, so a rule on `.overdeck/` itself needs the directory re-included first.
+ */
+async function ignoredStoreRefusal(
+  id: string,
+  root: string,
+  checkIgnored: (root: string, relativePath: string) => Promise<boolean>,
+): Promise<string> {
+  const wholeDirectory = await checkIgnored(root, OVERDECK_DIR_PROBE);
+  const exception = [
+    ...(wholeDirectory ? ['!.overdeck/', '.overdeck/*'] : []),
+    `!${PROJECT_MEMORY_RELATIVE}/`,
+    `!${PROJECT_MEMORY_RELATIVE}/*.md`,
+  ];
+  return [
+    `Not saved: ${PROJECT_MEMORY_RELATIVE}/${id}.md is git-ignored in ${root}, so no fact was written.`,
+    `If you own this repo, append these lines to the end of ${root}/.gitignore and run the command again:`,
+    ...exception.map((line) => `  ${line}`),
+    'If you do not, add --user (your store, for every project) or --machine (this machine only) to the command.',
+  ].join('\n');
 }
 
 export interface FactTargetFlags {
@@ -248,9 +273,7 @@ export async function memoryFactAddCommand(id: string, options: MemoryFactAddOpt
     const checkIgnored = options.checkIgnored ?? defaultCheckIgnored;
     const ignored = await checkIgnored(target.root as string, `${PROJECT_MEMORY_RELATIVE}/${id}.md`);
     if (ignored) {
-      console.error(chalk.red(
-        `${PROJECT_MEMORY_RELATIVE}/${id}.md is git-ignored; add "!${PROJECT_MEMORY_RELATIVE}/" to ${target.root}/.gitignore`,
-      ));
+      console.error(chalk.red(await ignoredStoreRefusal(id, target.root as string, checkIgnored)));
       return exitCli(1);
     }
   }
