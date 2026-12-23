@@ -4,17 +4,17 @@
     "created": "2026-12-23T14:39:26Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7074: Plan viewer: keep edits made during a running save, and fix the new-window message for a copy",
-    "updated": "2026-12-23T14:43:57.385Z"
+    "updated": "2026-12-23T14:45:28.413Z"
   },
   "plan": {
     "id": "pan-7074",
     "title": "Plan viewer: keep edits made during a running save, and fix the new-window message for a copy",
-    "status": "proposed",
+    "status": "running",
     "uid": "f50ba023-ceae-464a-8d0a-da8ab4991907",
     "author": "agent:claude-opus-5-6",
-    "sequence": 4,
+    "sequence": 7,
     "created": "2026-12-23T14:39:26Z",
-    "updated": "2026-12-23T14:43:57.385Z",
+    "updated": "2026-12-23T14:45:28.413Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7074",
@@ -364,5 +364,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
