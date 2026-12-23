@@ -62,6 +62,7 @@ import {
 import { loadConfigSync } from '../../lib/config-yaml/load.js';
 import { readActiveDashboardBundle, type ActiveDashboardBundle } from '../../lib/deploy/active-dashboard-bundle.js';
 import { dashboardServerBootFailure } from '../../lib/deploy/dashboard-bundle-integrity.js';
+import { dashboardCopyWorkingDirectory } from '../../lib/deploy/dashboard-copy.js';
 
 import {
   DASHBOARD_LOG_FILE,
@@ -230,7 +231,10 @@ export function resolveBundledServerPath(): string {
 export function resolvePrimaryDashboardIdentity(): { repoRoot: string; mode: 'primary' } {
   const activeBundle = usableActiveDashboardBundle();
   return {
-    repoRoot: activeBundle?.repoRoot ?? resolve(resolveBundledServerPath(), '..', '..', '..'),
+    // PAN-7119 D-5: every dashboard copy has one identity, whatever its version.
+    repoRoot: activeBundle?.repoRoot
+      ?? dashboardCopyWorkingDirectory()
+      ?? resolve(resolveBundledServerPath(), '..', '..', '..'),
     mode: 'primary',
   };
 }

@@ -27,10 +27,12 @@ function tokenFilePath(): string {
   return join(getOverdeckHome(), 'internal-token');
 }
 
-function fakeSpawn(): { spawn: typeof spawnType; calls: Array<{ command: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined }> } {
-  const calls: Array<{ command: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined }> = [];
-  const fake = (command: string, args: readonly string[], options: { env?: NodeJS.ProcessEnv }) => {
-    calls.push({ command, args, env: options.env });
+type SpawnCall = { command: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined; cwd: string | undefined };
+
+function fakeSpawn(): { spawn: typeof spawnType; calls: SpawnCall[] } {
+  const calls: SpawnCall[] = [];
+  const fake = (command: string, args: readonly string[], options: { env?: NodeJS.ProcessEnv; cwd?: string }) => {
+    calls.push({ command, args, env: options.env, cwd: options.cwd });
     return new EventEmitter();
   };
   return { spawn: fake as unknown as typeof spawnType, calls };
@@ -57,6 +59,29 @@ afterEach(() => {
 });
 
 describe('serveCommand', () => {
+  it('starts a server run from a dashboard copy in OVERDECK_HOME (PAN-7119)', async () => {
+    const { spawn, calls } = fakeSpawn();
+
+    const promise = serveCommand(
+      { port: '39100', open: false },
+      { spawn, ensurePanCommand: async () => {}, copyWorkingDirectory: () => '/home/u/.overdeck' },
+    );
+    await vi.advanceTimersByTimeAsync(1_500);
+    await promise;
+
+    expect(calls[0]?.cwd).toBe('/home/u/.overdeck');
+  });
+
+  it('keeps the inherited working directory when not run from a copy (PAN-7119)', async () => {
+    const { spawn, calls } = fakeSpawn();
+
+    const promise = serveCommand({ port: '39100', open: false }, { spawn, ensurePanCommand: async () => {} });
+    await vi.advanceTimersByTimeAsync(1_500);
+    await promise;
+
+    expect(calls[0]?.cwd).toBeUndefined();
+  });
+
   it('writes the token file and never puts the token in the child env when no env token is set', async () => {
     const { spawn, calls } = fakeSpawn();
     const openBrowser = vi.fn().mockResolvedValue(undefined);

@@ -34,7 +34,7 @@ import {
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { isNpxCacheRoot, isRuntimePackageRoot } from '../anywhere/connect-runtime.js';
+import { isNpxCacheRoot, isRuntimePackageRoot } from '../anywhere/runtime-paths.js';
 import { getOverdeckHome, packageRoot } from '../paths.js';
 import { dashboardServerBootFailure } from './dashboard-bundle-integrity.js';
 
