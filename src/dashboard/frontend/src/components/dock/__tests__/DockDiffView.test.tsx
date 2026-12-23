@@ -371,6 +371,15 @@ describe('DockDiffView conversation-scoped files (PAN-6993)', () => {
     renderView({ scope: conversationScope(null, 'local'), list: [{ path: 'gone.md', repoPath: 'gone.md' }] })
     expect(await screen.findByText("Couldn't load this diff: This file is no longer an uncommitted change of this conversation")).toBeInTheDocument()
   })
+
+  it('previews an uncommitted Markdown file with a null root as the working-tree text', async () => {
+    stubVersions({ path: 'docs/a.md', kind: 'text', head: '# Old\n', work: '# New\n' })
+    renderView({ scope: conversationScope(null, 'local'), list: [{ path: 'docs/a.md', repoPath: 'docs/a.md' }] })
+    expect(await screen.findByTestId('file-diff')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }))
+    expect(await screen.findByTestId('diff-markdown-preview')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'New' })).toBeInTheDocument()
+  })
 })
 
 describe('DockDiffView review notes (PAN-6041)', () => {

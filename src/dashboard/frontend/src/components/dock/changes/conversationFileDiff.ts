@@ -32,5 +32,6 @@ export async function loadConversationFileDiff(source: ConversationFileSource): 
     kind: 'files',
     files: [parseDiffFromFile({ name: source.file, contents: body.head }, { name: source.file, contents: body.work ?? '' })],
     deleted: body.work === null,
+    ...(body.work === null ? {} : { workText: body.work }),
   }
 }
