@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6949",
   "created": "2026-12-23T03:56:52.233Z",
-  "updated": "2026-12-23T03:56:52.234Z",
+  "updated": "2026-12-23T03:59:35.264Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,5 +22,107 @@
       "timestamp": "2026-12-23T03:56:52Z",
       "markdownBody": "VERIFICATION FAILED for PAN-6949 (attempt 1/3):\n\nFailed check: incomplete-plan-items\n\nChecklist completion check FAILED — 0 incomplete item(s) remain:\n\n  The required xBRIEF checklist is missing or unreadable; return the issue to planning before completion.\n\nGive every listed id its own `Item: <id>` body line on a pushed commit, then close them all in one call: `pan task done PAN-6949 `. Then resubmit the review request."
     }
-  ]
+  ],
+  "items": {
+    "model-server": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "model-server.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "model-server.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "model-server.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "model-server.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "viewer-editor": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "viewer-editor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "viewer-editor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "viewer-editor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "viewer-editor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "release-package": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "release-package.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "release-package.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "by-path-door": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "by-path-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "by-path-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "by-path-door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "entry-points": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "entry-points.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "entry-points.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "entry-points.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "entry-points.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    }
+  }
 }
