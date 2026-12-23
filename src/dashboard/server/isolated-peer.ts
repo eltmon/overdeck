@@ -21,6 +21,7 @@
  * resolve the rule for them and records no verdict on their socket.
  * Async file I/O only.
  */
+import { isIP, SocketAddress } from 'node:net';
 import { join } from 'node:path';
 
 import { descendantPids, readLiveRoots, realProcFs, socketInodesHeldBy, type ProcFs } from '../../lib/agent-isolation/roots.js';
@@ -61,6 +62,16 @@ export function isPeerRuleFreeSurface(method: string, url: string): boolean {
   return path !== null && PEER_RULE_FREE_SURFACES.has(`${method} ${path}`);
 }
 
+/**
+ * One spelling per address (PAN-7048): IPv6 as Node prints a peer (zero runs as `::`), without its
+ * zone (`%eth0`), and an IPv4-mapped address as IPv4. A string that is no address comes back unchanged.
+ */
+export function canonicalIp(address: string): string {
+  // SocketAddress throws for anything but IPv6 here.
+  const ip = isIP(address) === 6 ? new SocketAddress({ address, family: 'ipv6' }).address : address;
+  return ip.startsWith('::ffff:') && ip.includes('.') ? ip.slice('::ffff:'.length) : ip;
+}
+
 /** A /proc/net/tcp address (`0100007F:1F90`, or 32 hex digits for tcp6) as `ip`/`port`. */
 export function parseProcAddress(hex: string): { ip: string; port: number } | null {
   const [ipHex, portHex] = hex.split(':');
@@ -76,12 +87,7 @@ export function parseProcAddress(hex: string): { ip: string; port: number } | nu
   if (bytes.slice(0, 15).every((byte) => byte === 0) && bytes[15] === 1) return { ip: '::1', port };
   const groups: string[] = [];
   for (let index = 0; index < 16; index += 2) groups.push(((bytes[index]! << 8) | bytes[index + 1]!).toString(16));
-  return { ip: groups.join(':'), port };
-}
-
-function canonicalIp(address: string): string {
-  const lower = address.toLowerCase();
-  return lower.startsWith('::ffff:') && lower.includes('.') ? lower.slice('::ffff:'.length) : lower;
+  return { ip: canonicalIp(groups.join(':')), port };
 }
 
 /**

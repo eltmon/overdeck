@@ -19,7 +19,7 @@ const home = mkdtempSync(join(tmpdir(), 'pan-5754-peer-'));
 process.env.OVERDECK_HOME = home;
 
 const { procStartTime, readLiveRoots } = await import('../../../lib/agent-isolation/roots.js');
-const { findConnectionInode, isSocketMarkedIsolated, markIsolatedPeer, parseProcAddress, resolveIsolatedPeer } = await import('../isolated-peer.js');
+const { canonicalIp, findConnectionInode, isSocketMarkedIsolated, markIsolatedPeer, parseProcAddress, resolveIsolatedPeer } = await import('../isolated-peer.js');
 
 /** A fake /proc and roots dir held in a map; records every read. */
 function fakeFs(files: Record<string, string>, links: Record<string, string> = {}): ProcFs & { reads: string[]; unlinked: string[] } {
@@ -96,6 +96,33 @@ describe('peer rule (fake /proc)', () => {
   it('finds the client-side inode of a connection', async () => {
     expect(await findConnectionInode(CONN, procTree(300))).toBe('777');
     expect(await findConnectionInode({ ...CONN, remoteAddress: '::ffff:127.0.0.1' }, procTree(300))).toBe('777');
+  });
+
+  it('gives each IPv6 address one spelling (PAN-7048 F1)', () => {
+    expect(canonicalIp('fd00:0:0:0:0:0:0:1')).toBe('fd00::1');
+    expect(canonicalIp('fd00::1')).toBe('fd00::1');
+    expect(canonicalIp('fe80::1%eth0')).toBe('fe80::1');
+    expect(canonicalIp('::ffff:7f00:1')).toBe('127.0.0.1');
+    expect(canonicalIp('::ffff:127.0.0.1')).toBe('127.0.0.1');
+    expect(canonicalIp('127.0.0.1')).toBe('127.0.0.1');
+    expect(canonicalIp('not-an-ip')).toBe('not-an-ip');
+  });
+
+  it('finds the client-side inode of an IPv6 connection whatever spelling Node and /proc use (PAN-7048 F1)', async () => {
+    // Client port 40000 (9C40) -> server port 3011 (0BC3), the same address on both ends. This fails
+    // on the old code: its canonicalIp and parseProcAddress disagree on the spelling of every row here.
+    const row = (ipHex: string, inode: string) => `   0: ${ipHex}:9C40 ${ipHex}:0BC3 01 00000000:00000000 00:00000000 00000000  1000        0 ${inode} 1 0`;
+    const tcp6 = [
+      TCP.split('\n')[0]!,
+      row('000000FD000000000000000001000000', '811'), // fd00::1
+      row('B80D0120010000000000000001000000', '813'), // 2001:db8:0:1::1
+      row('000080FE00000000AD7BD29485637238', '815'), // fe80::94d2:7bad:3872:6385
+    ].join('\n');
+    const fs = fakeFs({ '/proc/net/tcp6': tcp6 });
+    const conn = (address: string) => ({ remoteAddress: address, remotePort: 40000, localAddress: address, localPort: 3011 });
+    expect(await findConnectionInode(conn('fd00::1'), fs)).toBe('811');
+    expect(await findConnectionInode(conn('2001:db8:0:1::1'), fs)).toBe('813');
+    expect(await findConnectionInode(conn('fe80::94d2:7bad:3872:6385%enp5s0'), fs)).toBe('815');
   });
 
   it('finds the owner when address translation rewrote the source address, and prefers an exact match (PAN-7023)', async () => {
