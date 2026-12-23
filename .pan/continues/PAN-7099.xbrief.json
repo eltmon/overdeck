@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7099",
   "created": "2026-12-23T14:45:38.852Z",
-  "updated": "2026-12-23T14:58:18.110Z",
+  "updated": "2026-12-23T14:58:42.952Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "silent-reader-under-vitest.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T14:58:18.109Z"
+    },
+    "orders-start-95-proof": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7099",
+      "claimedAt": "2026-12-23T14:58:42.951Z"
     }
   }
 }
