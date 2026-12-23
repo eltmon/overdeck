@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6989",
   "created": "2026-12-23T05:15:24.538Z",
-  "updated": "2026-12-23T05:42:13.459Z",
+  "updated": "2026-12-23T05:42:17.266Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "mcp-refusal.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T05:42:13.459Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6989",
+      "claimedAt": "2026-12-23T05:42:17.265Z"
     }
   }
 }
