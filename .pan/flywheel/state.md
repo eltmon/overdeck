@@ -1274,3 +1274,13 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Release 0.100.0 is complete: run 51346883981 green, all six packages at 0.100.0 (xbrief first published by hand), GitHub Release v0.100.0, and a clean install of @overdeck/core prints 0.100.0. The full test step took longer than for 0.99.0; about 110 minutes from tag to npm.
 - PAN-6953: the operator chose tree design B ("Thread") with the archive icon on archived children; the build is PAN-7110. Theme and unread mark: undecided. PAN-7109: I recommend the epic page (A) over a named group; undecided.
 - PAN-7108 (let the tracker own a ticket's status) matters for the operator's work machine; start it when a slot frees.
+
+## 2026-12-23 18:20 UTC
+
+- Deployed here: main ff1822961 (PAN-7107, 7074, 7076, 7099). Merged since, not deployed: PAN-7061, PAN-7088 (text only). Deploy them together with PAN-7110.
+- PAN-6979 live check: search, adopt, member merges and one merge.completed all worked; the GitHub ticket did not close. Causes and design are in PAN-7123: hand it to conv-20261221-5fed after PR #7125 merges. Keep the three overdeck-ticket-check-* test projects and OTC-1 until PAN-7123 is live-tested; then tell the operator the repo names, never delete them.
+- PAN-7108 overlaps PAN-6979 in close-out and status-write code: after PR #7125 merges, tell PAN-7108 to merge main and keep one owner rule.
+- PAN-7088 corrected the text instead of deleting sooner, so it needs no account-service deploy. PAN-7122 (abandoned sign-ins stay in relay memory) starts when a slot frees; its relay deploy needs the operator's yes.
+- PR #7113 (PAN-6953 mockups) is approved and held open on purpose until the operator decides on the theme and the unread mark.
+- Learning: with about 10 GB free, the 10 GB gate reserve makes tests run one at a time after a 5 minute wait. Agents should collect browser specs into one run and go on with other items meanwhile. Reading what a PR changes before calling it "the fix" would have avoided a wrong promise on PAN-7088.
+- Next release (0.101.0): ask the operator once PAN-7110, PAN-6979 and PAN-7108 are merged. The @overdeck/xbrief trusted publisher must be set just before the tag.

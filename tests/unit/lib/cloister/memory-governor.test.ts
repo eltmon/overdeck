@@ -86,7 +86,7 @@ vi.mock('node:os', async (importOriginal) => ({
   loadavg: (...args: unknown[]) => osMocks.loadavg(...args),
 }));
 
-import { assessMemoryPressure, classifyMemoryPressure, nextGovernorMode, nextGovernorModeWithRunway, resetGovernorModeForTests, getCachedMemoryVerdict, selectStackShedCandidates, selectAgentToPause, shed, type GovernorReserves, readGovernorReserves } from '../../../../src/lib/cloister/memory-governor.js';
+import { assessMemoryPressure, automaticResumeBand, classifyMemoryPressure, nextGovernorMode, nextGovernorModeWithRunway, resetGovernorModeForTests, getCachedMemoryVerdict, selectStackShedCandidates, selectAgentToPause, shed, type GovernorReserves, readGovernorReserves } from '../../../../src/lib/cloister/memory-governor.js';
 import {
   type ResourceStack,
   type StackContainerResource,
@@ -119,7 +119,7 @@ const GOVERNOR_RESOURCES = {
 };
 
 function procMemory(
-  memAvailable: number,
+  memAvailable: number | null,
   overrides: Partial<{
     swapTotal: number;
     swapFree: number;
@@ -667,6 +667,37 @@ describe('assessMemoryPressure', () => {
         readingBytes: 20 * GIB,
         thresholdBytes: 4 * GIB,
       },
+    });
+  });
+
+  describe('unknown available memory on macOS (PAN-7076)', () => {
+    const unknown = (macPressureLevel: 'normal' | 'warn' | 'critical' | null = 'normal') =>
+      procMemory(null, { psiFullAvg10: null, macPressureLevel, swapGrowsOnDemand: true });
+
+    it('neither starts a hold nor lets an automatic resume through', async () => {
+      readProcMemoryMock.mockResolvedValue(unknown());
+      const verdict = await assessMemoryPressure();
+      expect(verdict).toMatchObject({ band: 'ok', availableBytes: null, trigger: null });
+      expect(automaticResumeBand(verdict)).toBe('unknown');
+      expect(automaticResumeBand({ band: 'ok', availableBytes: 20 * GIB })).toBe('ok');
+    });
+
+    it('does not end a hold, and a reading below the recovery reserve still holds afterwards', async () => {
+      readProcMemoryMock.mockResolvedValueOnce(procMemory(7 * GIB, { psiFullAvg10: null, macPressureLevel: 'warn', swapGrowsOnDemand: true }));
+      expect((await assessMemoryPressure()).band).toBe('soft');
+      readProcMemoryMock.mockResolvedValueOnce(unknown());
+      expect(await assessMemoryPressure()).toMatchObject({ band: 'soft', trigger: { kind: 'soft-dip' } });
+      readProcMemoryMock.mockResolvedValueOnce(procMemory(10 * GIB, { psiFullAvg10: null, macPressureLevel: 'warn', swapGrowsOnDemand: true }));
+      expect((await assessMemoryPressure()).band).toBe('soft');
+    });
+
+    it('still sheds on the kernel critical level, without inventing a reading', async () => {
+      readProcMemoryMock.mockResolvedValue(unknown('critical'));
+      await expect(assessMemoryPressure()).resolves.toMatchObject({
+        band: 'hard',
+        availableBytes: null,
+        trigger: { kind: 'mac-pressure-critical', readingBytes: null },
+      });
     });
   });
 

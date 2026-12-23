@@ -315,8 +315,9 @@ export interface HostVitalsSnapshot {
     spark: number[];
   };
   mem: {
-    usedBytes: number;
-    availableBytes: number;
+    /** PAN-7076: null when the host gave no usable reading. */
+    usedBytes: number | null;
+    availableBytes: number | null;
     swapUsedBytes: number;
     swapTotalBytes: number;
   };
@@ -583,6 +584,8 @@ export interface HostProcessResource {
 export interface StartAgentGuardrailWarning {
   severity?: 'warning' | 'critical';
   code?: string;
+  /** PAN-7076: the start went ahead without asking; show the message. */
+  informational?: true;
   message: string;
 }
 

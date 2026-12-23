@@ -25,7 +25,7 @@ import { EventStoreService } from './domain-services.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { transitionJiraIssue } from '../../../lib/tracker/jira-lifecycle.js';
 import type { JiraTransitionTarget } from '../../../lib/tracker/jira-status.js';
-import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../../../lib/tracker/status-owner.js';
+import { ticketStatusKeptReason, trackerOwnsStatus } from '../../../lib/tracker/status-owner.js';
 
 // ─── Event emission helper ────────────────────────────────────────────────────
 
@@ -214,7 +214,13 @@ export const IssueLifecycleLive = Layer.effect(
           const trackerType = resolveTrackerType(issueId);
           const kept = trackerOwnsStatus(issueId);
 
-          if (trackerType === 'github') {
+          // PAN-7108/PAN-6979: one rule decides this, whether the tracker owns the
+          // status because of the project setting or because the ticket was gathered
+          // from existing PRs; only the tracker write is left out, the cache patch
+          // and the event still drive the pipeline either way.
+          if (kept) {
+            yield* Effect.sync(() => console.log(`[issue-lifecycle] ${ticketStatusKeptReason(issueId)} (wanted ${state})`));
+          } else if (trackerType === 'github') {
             // GitHub state is managed via labels
             const ghInfo = resolveGitHubIssue(issueId);
             if (!ghInfo.isGitHub) return;
@@ -238,8 +244,6 @@ export const IssueLifecycleLive = Layer.effect(
           } else if (trackerType === 'jira') {
             // The seam never rejects, so a Jira write cannot fail the merge handoff (D-8).
             yield* Effect.promise(() => transitionJiraIssue(issueId, dashboardStateToJiraTarget(state)));
-          } else if (kept) {
-            yield* Effect.sync(() => console.log(`[lifecycle] ${issueId}: status not moved to ${state}: ${TICKET_STATUS_KEPT}`));
           } else if (trackerType === 'rally') {
             const normalizedState =
               state === 'in_planning' || state === 'open' ? 'open'
@@ -291,7 +295,9 @@ export const IssueLifecycleLive = Layer.effect(
           const trackerType = resolveTrackerType(issueId);
           const kept = trackerOwnsStatus(issueId);
 
-          if (trackerType === 'github') {
+          if (kept) {
+            yield* Effect.sync(() => console.log(`[issue-lifecycle] ${ticketStatusKeptReason(issueId)} (wanted closed)`));
+          } else if (trackerType === 'github') {
             const ghInfo = resolveGitHubIssue(issueId);
             if (!ghInfo.isGitHub) return;
             // Remove workflow labels then close
@@ -301,8 +307,6 @@ export const IssueLifecycleLive = Layer.effect(
             yield* github.closeIssue(ghInfo.owner, ghInfo.repo, ghInfo.number);
           } else if (trackerType === 'jira') {
             yield* Effect.promise(() => transitionJiraIssue(issueId, 'done'));
-          } else if (kept) {
-            yield* Effect.sync(() => console.log(`[lifecycle] ${issueId}: status not moved to closed: ${TICKET_STATUS_KEPT}`));
           } else if (trackerType === 'rally') {
             yield* rally.updateState(issueId, 'closed');
           } else {

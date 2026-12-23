@@ -13,7 +13,7 @@ import { getGitHubConfig, getRallyConfig } from '../../dashboard/server/services
 import { saveAgentStateAndEmitEvent, saveAgentStateAndEmitEventProgram } from '../../dashboard/server/services/agent-projection.js';
 import { extractTeamPrefix, findProjectByTeam, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
-import { trackerOwnsStatus } from '../tracker/status-owner.js';
+import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { getAgentState } from '../agents.js';
 import { extractPrefix } from '../issue-id.js';
 import { reopenWorkspaceState } from '../reopen.js';
@@ -555,6 +555,10 @@ export function reopenIssueTransition(options: {
     let newState = reopenToVerifying ? 'Verifying on Main' : 'In Progress';
     let issueIdentifier = id;
 
+    // PAN-7108/PAN-6979: decided once, before the lifecycle runs, by the one rule (trackerOwnsStatus)
+    // that covers both a per-project status_owner: tracker setting and a ticket gathered from
+    // existing PRs, so neither the cache nor the answer may claim a tracker move.
+    const trackerKept = trackerOwnsStatus(id);
     yield* lifecycle.transitionTo(id, targetState).pipe(Effect.catch(() => Effect.void));
 
     if (issueSource === 'jira') {
@@ -643,15 +647,17 @@ export function reopenIssueTransition(options: {
     yield* eventStore.append({
       type: 'issue.statusChanged',
       timestamp: new Date().toISOString(),
-      payload: { issueId: issueIdentifier, status: newState, canonicalStatus: targetCanonicalStatus },
+      payload: { issueId: issueIdentifier, ...(trackerKept ? {} : { status: newState }), canonicalStatus: targetCanonicalStatus },
     });
-    try { getIssueDataService().patchIssue(issueIdentifier, { status: newState, canonicalStatus: targetCanonicalStatus }); } catch { /* non-fatal */ }
+    // The tracker's own status name is not touched for a kept ticket: the page shows it as the tracker's status.
+    try { getIssueDataService().patchIssue(issueIdentifier, trackerKept ? { canonicalStatus: targetCanonicalStatus } : { status: newState, canonicalStatus: targetCanonicalStatus }); } catch { /* non-fatal */ }
 
     return jsonResponse({
       success: true,
-      message: trackerOwnsStatus(id)
-        ? `Issue ${id} re-entered the pipeline; its ticket status was left to the tracker`
+      message: trackerKept
+        ? `Issue ${id} reopened in Overdeck. ${ticketStatusKeptReason(issueIdentifier)}.`
         : `Issue ${id} reopened and moved to ${newState}`,
+      trackerStatusKept: trackerKept,
       issueId: issueIdentifier,
       newState,
       resetSummary: null,

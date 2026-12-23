@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import {
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
   defaultDropAnimationSideEffects,
   useSensor,
   useSensors,
@@ -18,8 +18,9 @@ export function useDragDrop(issues: Issue[]) {
   const [activeOverId, setActiveOverId] = useState<string | null>(null);
   const [columnOrderOverrides, setColumnOrderOverrides] = useState<Record<string, string[]>>({});
 
+  // Mouse only: a touch swipe over a card must scroll the board (PAN-7061).
   const sensors = useSensors(
-    useSensor(PointerSensor, {
+    useSensor(MouseSensor, {
       activationConstraint: {
         distance: 8,
       },

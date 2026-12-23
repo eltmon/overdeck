@@ -203,6 +203,7 @@ src/components/frame/deck/__tests__/useDeckProjects.test.tsx
 src/components/frame/deck/__tests__/useIssueSessionActions.test.tsx
 src/components/frame/deck/__tests__/useOpenConversation.test.tsx
 src/components/frame/deck/__tests__/useProjectScope.test.ts
+src/components/frame/TicketWorkspacesList.test.tsx
 src/components/home/__tests__/GetSetUpCard.test.tsx
 src/components/home/__tests__/SetupStrip.test.tsx
 src/components/home/__tests__/SkillOffWarning.test.tsx
@@ -276,6 +277,7 @@ src/components/IssueActionMenu/__tests__/IssueActionInlineBody.test.tsx
 src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx
 src/components/KanbanBoard.test.tsx
 src/components/KanbanBoard/NeedsYouStrip.test.tsx
+src/components/KanbanBoard/__tests__/BoardColumnNav.test.tsx
 src/components/KanbanBoard/__tests__/board-review.test.tsx
 src/components/KanbanBoard/__tests__/factory-answers.test.tsx
 src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx
@@ -930,6 +932,11 @@ src/components/wiki/standalone/__tests__/viewerDocHost.test.ts
 src/components/wiki/standalone/__tests__/viewerLocation.test.ts
 src/components/workspace-rail-filter.test.tsx
 src/components/workspace/__tests__/WorkspaceView.test.tsx
+src/components/workspace/GatherTicketWork.test.tsx
+src/components/workspace/LinkConversationPanel.test.tsx
+src/components/workspace/TicketWorkspacePage.test.tsx
+src/components/workspace/TicketWorkspacesPage.test.tsx
+src/components/workspace/WorkspaceRoute.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts
 src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
 src/components/xbrief/XBriefFullscreen.test.tsx

@@ -125,7 +125,8 @@ function round1(value: number): number {
 async function buildMemoryReport(deps: PrerequisitesReportDeps): Promise<MemoryReport | null> {
   try {
     const health = await deps.getHealth();
-    if (health.freshness.status !== 'fresh') return null;
+    // PAN-7076: the summary turns an unknown reading into 0, which would read as low memory.
+    if (health.freshness.status !== 'fresh' || health.admission.availableMemoryBytes === null) return null;
     const availableGb = round1(health.summary.availableMemoryBytes / 2 ** 30);
     const warnGb = round1(health.thresholds.memoryAvailableWarningBytes / 2 ** 30);
     return {

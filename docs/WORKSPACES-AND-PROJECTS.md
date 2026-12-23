@@ -797,7 +797,10 @@ for every new worktree before the first one is added.
 **What attach refuses.** Before any worktree exists, attach refuses a remote
 or Docker workspace, a `workspace.docker.compose_template` or Traefik
 container runtime, `workspace_command`, a polyrepo member, a project that
-merges through the merge train or holds merges for UAT batch promotion, a
+merges through the merge train (the refusal names the fix: set
+`merge_train: disabled` under the project in `~/.overdeck/projects.yaml`;
+with the merge train on globally, every project joins it until it opts out)
+or holds merges for UAT batch promotion, a
 caller without permission for either project, and insufficient disk. The set
 freezes on the first claimed task or the first member PR. Attaching after the
 plan finished marks it `draft`, so `pan plan finalize` must run again.
@@ -868,9 +871,16 @@ their own branches; Overdeck agents do not work on them."
 
 **Review and merge.** Adoption runs no review and no verification. An
 automatic merge of the set still needs a review run (`pan review request`).
-Merging the PRs on their forges by hand is proven by the existing closure path:
-each member's merged PR is looked up from its adopted branch, and the last
-merge closes the issue once.
+Merging the PRs on their forges by hand is proven by the existing merge path:
+each member's merged PR is looked up from its adopted branch, and after the
+last merge the post-merge lifecycle runs once and moves the issue to *merged,
+verifying on main*. Close-out does not close it yet. The automatic close-out
+reads the issue's PR from `feature/<id>` only, so it never sees the adopted
+PRs, and DoD rows 1-3 find no Overdeck review, tests or verification. So
+for now the operator closes a gathered ticket by hand with `pan close <id>
+--accept-review --accept-tests --accept-verification` ([PAN-7123](https://github.com/eltmon/overdeck/issues/7123)). On Jira,
+Linear and Rally Overdeck writes no status for such a ticket (PAN-6979, "One
+ticket, many repos" below).
 
 **Open question kept at its default.** Whether a home may deliver no PR is
 undecided; adoption keeps today's rule that every member, the home included,
@@ -942,6 +952,112 @@ this case is out of scope.
 **It writes nothing.** No fetch, no file, no database row, no tracker or
 membership change, and nothing is attached. #6979 builds the ticket page and
 gather dialog on top of this read.
+
+## One ticket, many repos (PAN-6979)
+
+One ticket's work often already exists as pull requests opened by hand in
+several repositories. PAN-6979 gathers them, and the conversations that
+worked on them, into one **ticket workspace**: the issue row
+(`kind='issue'`) of the ticket's home project. The approved design is
+[the PAN-6979 design comment](https://github.com/eltmon/overdeck/issues/6979#issuecomment-7931554125);
+its mockup is in `docs/design/ticket-workspaces/`.
+
+**Gather, confirm, adopt.** The workspace page's **Gather PRs by key**
+panel (`components/workspace/GatherTicketWork.tsx`) runs the read-only
+search `GET /api/tickets/:key/work` ("Finding a ticket's work", PAN-6984).
+It lists each project's candidate PRs with what matched, its branches
+without a PR and its search error. Nothing is preselected, and each project
+allows one pick. **Attach** sends `POST /api/issues/:id/members` with
+`intent: 'adopt'` and `dryRun: true` and shows the returned plan; only the
+second confirmation sends the same picks without `dryRun`. The adopt door
+("Adopting existing PRs", PAN-6983) decides the rest, and a refusal shows
+its message as the server sent it. Gathered PRs keep their own branch.
+
+**The tracker's own workflow keeps the status.** On Jira, Linear and
+Rally, a team's deploy pipeline moves the ticket and QA closes it. So once a
+ticket was gathered from existing PRs (its membership record has an adopted
+member), Overdeck writes no status for that ticket on its own: not at
+adoption, not when a member PR merges, not when the last one merges, not in
+`pan done`, at an agent spawn or at close-out, and it posts no "Closed by
+Overdeck" comment. One predicate, `trackerOwnsTicketStatus` in
+`src/lib/tracker/ticket-status-owner.ts`, guards these writers:
+`IssueLifecycle.transitionTo` and `close`
+(`src/dashboard/server/services/issue-lifecycle.ts`), `closeIssue`
+(`src/lib/lifecycle/close-issue.ts`), the `pan done` tracker step and the
+spawn-time transition (`src/lib/agents/spawn-prep.ts`). Dashboard actions
+that move an issue go through `IssueLifecycle`, so they skip the tracker
+write too: reopen, a board move with tracker sync, and planning start. The
+dashboard reopen then answers that the tracker status was left unchanged
+(`trackerStatusKept: true`) and keeps the tracker's own status name in the
+cache. The commands and dashboard actions whose job is to set tracker state
+by hand still write it, because the operator asks for them on purpose: the
+dashboard's **Reset**, **Cancel** and **Stop planning** (`/api/issues/:id/reset`,
+`/cancel` and `/abort-planning`, through `src/lib/lifecycle/workflows.ts` and
+`abortPlanningForIssue` in `src/lib/overdeck/planning-sessions.ts`), `pan
+reopen` and `pan admin tracker`. Close-out reports "Tracker status left
+unchanged" for such a ticket, and no Definition-of-Done comment is posted. An unreadable
+membership record counts as gathered, so Overdeck leaves the tracker alone
+when it cannot tell. Close-out still runs its other steps. The merge-status
+panel shows that the PRs merged and the tracker's own status beside it. A
+gathered GitHub or GitLab ticket stops at *merged, verifying on main* and is
+closed by hand for now, and the panel says so ([PAN-7123](https://github.com/eltmon/overdeck/issues/7123)). A per-project setting
+for every ticket is separate work
+([PAN-7108](https://github.com/eltmon/overdeck/issues/7108)).
+
+**The Workspaces section.** The left column's Workspaces section
+(`components/frame/WorkspacesSection.tsx`, `TicketWorkspacesList.tsx`)
+shows in All-projects mode, in one-project mode and with no project, above
+Conversations. A ticket row shows the key, the title, "N repos · L of N
+merged" and one signal: red for failing checks or a stuck agent, amber when
+a human must act (needs you, changes requested, ready to merge), blue while
+an agent works, emerald once merged, otherwise a neutral rest state. The
+section lists the four most recent active tickets and the newest finished
+one; **All workspaces · N active** opens `/workspaces`
+(`components/workspace/TicketWorkspacesPage.tsx`) with Active and Finished
+tabs and a filter. In one-project mode it lists only the tickets that
+include that project. A ticket is Finished when every member PR merged or
+the issue is merged or closed. The rules are in
+`components/frame/ticketWorkspaces.ts`.
+
+The section reads `GET /api/workspace-registry` only. Each issue row carries
+`memberProjects` (the membership record's keys, home first) and its
+`pipeline` badge carries `landedCount`, `requiredCount` and the primary PR's
+`checks`, `reviewState`, `mergeable` and `merged`, all from the derived
+issue state, so the list makes no per-row members read.
+
+**The workspace page.** `/workspace/:id` for a ticket workspace opens
+`components/workspace/TicketWorkspacePage.tsx` (`WorkspaceRoute.tsx`
+decides). It shows the merge-status panel (merged count, one row per member
+blocker with its action, one row per PR that can merge now, and one primary
+action), the repository table (branch → target, PR, checks, review,
+mergeability, merge; a row opens to its files and diffs through
+`MemberDiff`), the Conversations panel and the ticket facts. Merging happens
+on the forge ("Merge on GitHub"); the closure path sees the merge.
+**Terminal and plan** opens the earlier workspace view (terminal, xBRIEF,
+gates, memory, Timelapse) at `/workspace/:id?view=tools`.
+
+Its data: `GET /api/issues/:id/members` (each member PR's `review` and
+`mergeable` since PAN-6979, and `adopted` for a gathered member), the
+conversations list, the issue's cost record and the tracker issue. The
+page sends no local path except the members response's `repo`.
+
+**The ticket's conversations.** `ticketConversations`
+(`components/issue-detail/useIssueConversations.ts`) gathers them from
+`GET /api/conversations`, one row each, by the first rule that matches:
+
+1. the conversation's issue link equals the ticket key, in any letter case
+   and from any origin (`matchedBy: 'issue'`);
+2. a local or vault conversation whose cwd is a member worktree path or
+   inside one (`member-cwd`); a sibling path that only shares the prefix
+   does not match;
+3. the issue's cost record names the conversation's session (`cost`);
+4. a linked machine's conversation counts through rule 1 or rule 3 only:
+   it is never matched by cwd, because its cwd is a path on another
+   machine, and it is `readOnly`.
+
+Lane conversations are left out. A linked machine's row opens a read-only
+peek; the page never writes to it. **Link a conversation** links a local
+conversation through `PATCH /api/conversations/:name/issue` (PAN-6985).
 
 ## Disk floor and in-flight reservations (PAN-4961)
 
@@ -1029,15 +1145,14 @@ and stay — they own the memory homes — but the user-facing surfaces default 
 what the operator made:
 
 - The Workspaces rail is the left column's Workspaces section
-  (`components/frame/WorkspacesSection.tsx`, PAN-5293). It is project-scoped:
-  it lists only rows whose `projectId` is the selected project's registered
-  key, active rows first (favorites, then most recent), then an
-  **Archived (N)** expander. The rules below filter the active rows only; the
-  expander lists every archived row of the project. The section renders
-  nothing when the project has no rows.
-  Other projects' workspaces stay reachable from Cmd-K and by switching
-  project.
-- The Workspaces section and the Cmd-K `workspaces` scope list
+  (`components/frame/WorkspacesSection.tsx`, PAN-5293). Since PAN-6979 it
+  shows in every mode, above Conversations, and lists ticket workspaces first
+  (every origin; see "One ticket, many repos" below). With a project
+  selected, the project's other rows follow: active rows (favorites, then
+  most recent), then an **Archived (N)** expander. The rules below filter
+  those non-issue active rows only; the expander lists every archived row of
+  the project.
+- The Workspaces section's non-issue rows and the Cmd-K `workspaces` scope list
   `origin === 'operator' || isFavorite`, sharing one exported predicate
   (`isUserFacingWorkspace`) so the two cannot drift. The row type and the
   helpers (`WorkspaceRegistryRow`, `isUserFacingWorkspace`, `isRailWorkspace`,

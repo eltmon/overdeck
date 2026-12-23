@@ -127,14 +127,12 @@ function signalValue(signal: HostMetricSignal<number> | undefined): number | nul
 }
 
 /**
- * PAN-7055: host-wide memory and swap from one host health reading. On macOS
- * available memory is Activity Monitor's sum, because `memory_pressure` counts
- * the pages apps are using as free. A reading without available memory adds nothing
- * for it, never 0.
+ * PAN-7055: host-wide memory and swap from one host health reading. A reading
+ * without available memory adds nothing for it, never 0.
  */
 export function recordHostMemorySample(sample: HostMetricSample): void {
   const total = signalValue(sample.totalMemoryBytes);
-  const available = signalValue(sample.platform === 'darwin' ? sample.unusedMemoryBytes : sample.availableMemoryBytes);
+  const available = signalValue(sample.availableMemoryBytes);
   const swapTotal = signalValue(sample.swapTotalBytes);
   const swapUsed = signalValue(sample.swapUsedBytes);
   if (available === null && swapUsed === null) return;

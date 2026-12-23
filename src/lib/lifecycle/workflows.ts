@@ -421,6 +421,9 @@ export function closeOut(
     }
 
     // 8. The tracker close IS the terminal marker; the audit went out with it.
+    // One rule (kept, from trackerOwnsStatus) covers both a per-project
+    // status_owner: tracker setting and a ticket gathered from existing PRs
+    // (PAN-6979), so this never re-derives it from the step list.
     const markTerminal = stepOk('close-out:mark-pipeline-terminal', [
       kept
         ? 'Closed out in Overdeck; the ticket stays open until the tracker closes it'

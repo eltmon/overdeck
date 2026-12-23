@@ -1,0 +1,688 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T14:16:31Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6979: One ticket, many repos: gather existing PRs, changes and conversations for a ticket key into one issue page",
+    "updated": "2026-12-21T14:21:34.953Z"
+  },
+  "plan": {
+    "id": "pan-6979",
+    "title": "One ticket, many repos: gather existing PRs, changes and conversations for a ticket key into one issue page",
+    "status": "proposed",
+    "uid": "771396e4-40bc-4ab5-9263-fb96e15154bf",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-21T14:16:31Z",
+    "updated": "2026-12-21T14:21:34.953Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6979",
+        "label": "PAN-6979",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6983",
+        "label": "PAN-6983 adopt existing PRs (blocker)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6984",
+        "label": "PAN-6984 ticket-key search (blocker)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6985",
+        "label": "PAN-6985 link a conversation (sibling)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6980",
+        "label": "PAN-6980 removes OVERDECK_REGISTERED_MEMBERS",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "spanning-issues",
+      "dashboard",
+      "workspaces",
+      "conversations"
+    ],
+    "narratives": {
+      "Problem": "An operator with one ticket and hand-opened PRs in several repos cannot see them together. PAN-6944 members are created by Overdeck, PR facts drop review and mergeable state, conversations show only if linked at start, and there is no cross-project Workspaces list.",
+      "Proposal": "Split the outcome: PAN-6983 adopts existing PRs on any branch as members (pipeline machinery), PAN-6984 finds a ticket's work by key, PAN-6985 links a conversation after the fact. This issue adds review and mergeable to member PR status, gathers ticket conversations (issue link, member-worktree cwd, linked machines read-only), and builds the left-column Workspaces list, the ticket workspace page and the gather dialog from the approved mockup that conversation 20261221-3004 posts on PAN-6979. It finishes with Playwright screenshots, docs and a live three-repo check.",
+      "NonGoals": "- No feature flag, environment variable, capability check or default-off setting; nothing reads OVERDECK_REGISTERED_MEMBERS, registeredMembersEnabled() or capability.registeredMembers\n- No 'default on after live check' step (dropped by operator direction)\n- No layout invented ahead of the approved design comment from conversation 20261221-3004\n- No adoption, branch, worktree or membership-record logic here (PAN-6983 owns it); no ticket-key search logic or route (PAN-6984); no conversation relink route or menu action (PAN-6985)\n- No stubs or fakes of the PAN-6983/PAN-6984 routes in production code\n- No server work for linked-machine conversations; they are never matched by cwd and never written from this page\n- No new HTTP route unless the approved design needs data no existing response can carry\n- No local filesystem path sent from the UI other than the members response's repo path\n- No change to the merge-set gate, merge completeness or closure rules"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the issue into PAN-6983 (adopt), PAN-6984 (search), PAN-6985 (link conversation) and keep the UI plus end-to-end proof here",
+        "rationale": "The whole outcome is about 60 files across more than 6 subsystems, past the finalize size lint; the operator asked for the UI items in this plan; the adopt piece is TENET-10 machinery that benefits from its own supervised handoff."
+      },
+      {
+        "summary": "No feature flag and no default-on step",
+        "rationale": "Operator direction relayed by the Flywheel on 2026-12-21 and posted on PAN-6979; PAN-6980 removes OVERDECK_REGISTERED_MEMBERS. This supersedes the PAN-6944 PRD line 497 'flag end state'."
+      },
+      {
+        "summary": "UI items W3-W5 are implementation checkpoints that build the approved mockup comment; fallback is pan ask plus design-independent items first",
+        "rationale": "Operator direction: reference the comment, never invent a layout."
+      },
+      {
+        "summary": "Linked-machine conversations need no server change; match them by issueId only and mark them read-only",
+        "rationale": "GET /api/conversations already merges linked rows carrying the owner's issueId and cwd (linked-conversations-merge.ts lines 84-105); remote cwd paths cannot match local member worktrees."
+      },
+      {
+        "summary": "Home and adoption rules (home is the prefix owner and must deliver a PR, one PR per project, no push/rebase/delete of adopted branches, no agent work on adopted branches) are decided in PAN-6983's body; this UI shows server refusals verbatim",
+        "rationale": "Keeps the completion rule in one place and avoids two diffs that disagree on it."
+      }
+    ],
+    "items": [
+      {
+        "id": "w1-member-pr-review-mergeable",
+        "title": "Report review state and mergeability on each member PR",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:16:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6979",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/issue-members-status.ts",
+            "src/dashboard/server/routes/__tests__/issue-members-pr-view.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/MemberChanges.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner src/dashboard/server/routes/__tests__/issue-members-pr-view.test.ts src/dashboard/server/routes/__tests__/issue-members-blockers.test.ts src/dashboard/server/routes/__tests__/issue-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issue-members-pr-view.test.ts passes",
+            "issue-members-blockers.test.ts and issue-members.test.ts pass unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W1. In src/dashboard/server/routes/issue-members-status.ts add `review: 'approved'|'changes-requested'|'review-requested'|'commented'|'none'|'unknown'` and `mergeable: boolean | null` to `MemberPrView` (line ~94). In `prView` (line ~152) a listed PR maps `review: pr.reviewState, mergeable: pr.mergeable` (pr is a LoadedPr extending DerivedPrState from packages/contracts/src/derived-issue-state.ts); a merge-set-only URL maps `review: 'unknown', mergeable: null`. Update the module header's 'Mappings this module decides' list. Add optional `review?` and `mergeable?` to `MemberPr` in MemberChanges.tsx (type only; W4 renders). New test file issue-members-pr-view.test.ts with the two cases. Do not read any feature flag."
+        },
+        "items": [
+          {
+            "id": "w1-member-pr-review-mergeable.ac1",
+            "title": "Given a member whose PR facts carry reviewState 'approved' and mergeable true, when the members status is built, then the member's pr view returns review 'approved' and mergeable true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w1-member-pr-review-mergeable.ac2",
+            "title": "Given a member with only a merge-set artifact URL and no listed PR, when the status is built, then its pr view returns review 'unknown' and mergeable null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w1-member-pr-review-mergeable.ac3",
+            "title": "Given the existing issue-members.test.ts and issue-members-blockers.test.ts suites, when they run after this change, then every case passes with no assertion changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w2-ticket-conversations",
+        "title": "Gather ticket conversations by issue link, member-worktree cwd and linked machines",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:16:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6979",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/useIssueConversations.ts",
+            "src/dashboard/frontend/src/components/issue-detail/useIssueConversations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/useIssueConversations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useIssueConversations.test.ts passes, old and new cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W2. Add exported pure `ticketConversations(conversations, issueId, memberPaths, costSessions = [])` returning `TicketConversation` (Conversation plus `readOnly: boolean` and `matchedBy: 'issue'|'member-cwd'|'cost'`). Rules in order: (1) issueId matches case-insensitively, any origin -> 'issue'; (2) row not origin 'linked' and cwd equals a member path or starts with memberPath + '/' -> 'member-cwd'; (3) costSessions includes tmuxSession -> 'cost'. readOnly = origin === 'linked'. Drop lane rows (laneRole). One row per conversation, first matching rule wins. Sort: sessionAlive first, then matchedBy 'issue', then createdAt descending. Keep `linkedIssueConversations` and `useIssueConversations` unchanged. Add hook `useTicketConversations(issueId)` that reads member `path` values from `useIssueMembers(issueId)` (AddMemberRepository.tsx) and the conversations and costs queries already used by useIssueConversations. No server change: GET /api/conversations already merges linked-machine rows with issueId and cwd."
+        },
+        "items": [
+          {
+            "id": "w2-ticket-conversations.ac1",
+            "title": "Given a local conversation with no issueId whose cwd is inside a member worktree path, when ticketConversations runs, then it returns that row with matchedBy 'member-cwd'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w2-ticket-conversations.ac2",
+            "title": "Given member path /w/.members/api/feature-abc-123 and a conversation cwd /w/.members/api/feature-abc-1234, when ticketConversations runs, then that conversation is not returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w2-ticket-conversations.ac3",
+            "title": "Given a row with origin 'linked' and the ticket's issueId, when ticketConversations runs, then it is returned with readOnly true; a linked row whose cwd equals a member path but with another issueId is not returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w2-ticket-conversations.ac4",
+            "title": "Given a lane conversation with the ticket's issueId, when ticketConversations runs, then it is not returned; the existing linkedIssueConversations tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w4-ticket-workspace-page",
+        "title": "Build the ticket workspace page from the approved design",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:16:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6979",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/MemberChanges.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/MemberChanges.test.tsx",
+            "src/dashboard/frontend/src/App.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/workspace/TicketWorkspacePage.test.tsx src/components/issue-detail/MemberChanges.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "TicketWorkspacePage.test.tsx and MemberChanges.test.tsx pass",
+            "lint:changed exits 0 (file-size ratchet included)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "w3-workspaces-left-column",
+            "w5-gather-dialog",
+            "w6-playwright-screenshots"
+          ],
+          "parallelSafeReason": "Touches only its new page files, MemberChanges (after W1 via an edge) and App.tsx route wiring; no other item edits these files except W5, which waits on it."
+        },
+        "narrative": {
+          "Action": "IMPLEMENTATION CHECKPOINT: before writing code, read the approved design comment that conversation 20261221-3004 posts on PAN-6979 (`gh issue view 6979 --repo eltmon/overdeck --comments`) and build exactly that design; never invent a layout. Fallback when the comment is absent: run `pan ask PAN-6979 \"work: W3-W5 wait for the approved mockup from conversation 20261221-3004. How should this proceed?\" --option \"Wait for the design\" --option \"Build from the existing WorkspacesSection pattern\"`, do the design-independent items (W1, W2, the developer-doc part of W7) and wait for the answer. PRD W4. New page component under src/dashboard/frontend/src/components/workspace/ (name from the design; TicketWorkspacePage.tsx if the design names none). Reuse MemberChanges for per-member changes and diffs; do not copy it. App.tsx gains only route wiring next to onSelectWorkspace (~line 340); if the design reuses /workspace/:id, compose a child into WorkspaceView.tsx instead. Keep App.tsx and WorkspaceView.tsx within their origin/main line counts (extract, never raise an allowlist row). Each member PR shows state, checks, review (W1) and mergeable as text (true 'Mergeable', false 'Not mergeable', null 'Mergeability unknown') plus merge result, text beside every color. Conversations come from useTicketConversations (W2); readOnly rows show the linked machine name and no write actions. Diffs use only the members response's repo path. Follow /pan-style-guide. No flag or capability reads."
+        },
+        "items": [
+          {
+            "id": "w4-ticket-workspace-page.ac1",
+            "title": "Given a three-member fixture (home plus two members on ABC-123-* branches), when the page renders, then every member's PR state, checks, review and mergeable text is present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w4-ticket-workspace-page.ac2",
+            "title": "Given a member whose mergeable is null, when the page renders, then it shows 'Mergeability unknown'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w4-ticket-workspace-page.ac3",
+            "title": "Given a linked-machine conversation from useTicketConversations, when the page renders, then the row shows and offers no write action",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w4-ticket-workspace-page.ac4",
+            "title": "The page's layout matches the approved design comment on PAN-6979, and this item's commit message contains that comment's URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w3-workspaces-left-column",
+        "title": "Add the Workspaces list to the left column from the approved design",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:16:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6979",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.tsx",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/TicketWorkspacesList.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "TicketWorkspacesList.test.tsx passes",
+            "lint:changed exits 0 (file-size ratchet included)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "IMPLEMENTATION CHECKPOINT: before writing code, read the approved design comment that conversation 20261221-3004 posts on PAN-6979 (`gh issue view 6979 --repo eltmon/overdeck --comments`) and build exactly that design; never invent a layout. Fallback when the comment is absent: run `pan ask PAN-6979 \"work: W3-W5 wait for the approved mockup from conversation 20261221-3004. How should this proceed?\" --option \"Wait for the design\" --option \"Build from the existing WorkspacesSection pattern\"`, do the design-independent items (W1, W2, the developer-doc part of W7) and wait for the answer. PRD W3. New list component in its own file under src/dashboard/frontend/src/components/frame/ (name from the design; TicketWorkspacesList.tsx if none). LeftColumn.tsx only mounts it and stays within its origin/main count plus the mount lines. The list is separate from the project switcher, spans projects, and is not the per-project WorkspacesSection (leave that unchanged unless the design replaces it). Data: /api/workspace-registry rows and GET /api/issues/:id/members. If the design needs data no response returns, add fields to an existing response and record why in the PR description; add a new route only if no response can carry it, with its route-scopes.ts, no-loss-matrix.ts, packages/contracts telemetry and docs/TELEMETRY.md rows. Selecting a row opens the W4 page."
+        },
+        "items": [
+          {
+            "id": "w3-workspaces-left-column.ac1",
+            "title": "Given a fixture with workspaces in three registered projects, when the left column renders, then the Workspaces list shows the rows the approved design specifies, outside the project switcher",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w3-workspaces-left-column.ac2",
+            "title": "When the operator selects a row (click or Enter), then the dashboard navigates to that ticket's W4 page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w3-workspaces-left-column.ac3",
+            "title": "Given no ticket workspaces, when the list renders, then it shows the design's empty state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w5-gather-dialog",
+        "title": "Add the gather dialog: search a key, confirm picks, adopt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:16:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6979",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/workspace/GatherTicketWork.tsx",
+            "src/dashboard/frontend/src/components/workspace/GatherTicketWork.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/workspace/GatherTicketWork.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "GatherTicketWork.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "IMPLEMENTATION CHECKPOINT: before writing code, read the approved design comment that conversation 20261221-3004 posts on PAN-6979 (`gh issue view 6979 --repo eltmon/overdeck --comments`) and build exactly that design; never invent a layout. Fallback when the comment is absent: run `pan ask PAN-6979 \"work: W3-W5 wait for the approved mockup from conversation 20261221-3004. How should this proceed?\" --option \"Wait for the design\" --option \"Build from the existing WorkspacesSection pattern\"`, do the design-independent items (W1, W2, the developer-doc part of W7) and wait for the answer. Also needs PAN-6983 (adopt) and PAN-6984 (search) merged on main. If either is not merged, run `pan ask PAN-6979 \"work: W5 needs PAN-6983 and PAN-6984 merged. How should this proceed?\" --option \"Wait for both\" --option \"Ship W1-W4 first\"`, and never stub their routes. Mount the dialog's entry point in the W4 page (TicketWorkspacePage.tsx) unless the design places it elsewhere; if it does, add that file to this item's commit. PRD W5. Entry point and layout from the design. Flow: key -> GET /api/tickets/:key/work -> candidates per project (PR number, title, state, head branch, matchedBy), per-project errors, branches without a PR, and the home result -> nothing preselected, at most one pick per project -> Attach sends POST /api/issues/:id/members {intent:'adopt', picks, dryRun:true} and shows the returned plan -> a second confirmation sends it without dryRun -> refusals show the server message verbatim -> on success close and invalidate the members query."
+        },
+        "items": [
+          {
+            "id": "w5-gather-dialog.ac1",
+            "title": "Given search results with two PRs in one project, when the operator picks one, then the other in that project cannot also be picked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w5-gather-dialog.ac2",
+            "title": "When the operator presses Attach, then only a dryRun:true POST is sent, and the non-dry-run POST is sent only after the second confirmation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w5-gather-dialog.ac3",
+            "title": "Given the adopt POST returns 409 with an error message, when the dialog shows it, then the message text is rendered verbatim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w5-gather-dialog.ac4",
+            "title": "Given a fresh search, when results render, then no candidate is selected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w6-playwright-screenshots",
+        "title": "Capture the three-repo list and page in light and dark at 1440 and 390 px",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:16:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6979",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/ticket-workspace.spec.ts",
+            ".pan/notes/pan-6979-ui-evidence.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/ticket-workspace.spec.ts"
+          ],
+          "expected_outputs": [
+            "ticket-workspace.spec.ts passes and writes 8 PNGs (list and page x light/dark x 1440/390)",
+            ".pan/notes/pan-6979-ui-evidence.md is committed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W6. Playwright spec with mocked members, conversations, ticket-work and workspace-registry responses for a three-repo fixture (home api, members web and deploy; two on ABC-123-* branches; one merged, one open with failing checks, one open and approved). Own isolated browser context, no shared profile or storage state. Screenshot the W3 list and the W4 page in light and dark at 1440 and 390 px; inspect the PNGs yourself and commit .pan/notes/pan-6979-ui-evidence.md listing each screenshot's path, theme, width and what you checked in it. Do not commit the PNGs."
+        },
+        "items": [
+          {
+            "id": "w6-playwright-screenshots.ac1",
+            "title": "When the spec runs, then each member's PR state text is visible on the page in both themes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w6-playwright-screenshots.ac2",
+            "title": "Given a 390 px viewport, when the page renders, then the members stack vertically and document.scrollingElement.scrollWidth equals its clientWidth",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w6-playwright-screenshots.ac3",
+            "title": "The spec creates its own browser context and does not load a shared storage state file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w6-playwright-screenshots.ac4",
+            "title": "The committed .pan/notes/pan-6979-ui-evidence.md records all 8 screenshots with theme, width and the checks made on each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w7-docs",
+        "title": "Document gathering a ticket's work, the Workspaces list and the page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:16:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6979",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "features/workspaces.mdx",
+            "changelog.d/pan-6979.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "! git grep -n OVERDECK_REGISTERED_MEMBERS -- features/workspaces.mdx changelog.d/pan-6979.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "git grep prints no match",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W7. docs/WORKSPACES-AND-PROJECTS.md: new section 'One ticket, many repos (PAN-6979)' after 'Issues that span registered projects' covering search -> confirm -> adopt (link PAN-6984 and PAN-6983 for mechanics), the Workspaces list, the page and its data sources, and ticketConversations' rules. features/workspaces.mdx: user section 'Gather a ticket's work across repositories'. changelog.d/pan-6979.md: one user-facing entry per changelog.d/README.md. No flag text anywhere."
+        },
+        "items": [
+          {
+            "id": "w7-docs.ac1",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains a section titled 'One ticket, many repos (PAN-6979)' that names ticketConversations and states its four matching rules",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w7-docs.ac2",
+            "title": "features/workspaces.mdx contains a section 'Gather a ticket's work across repositories' that names the left-column Workspaces list and the confirm step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w7-docs.ac3",
+            "title": "Given this branch, when `git grep OVERDECK_REGISTERED_MEMBERS -- features/workspaces.mdx changelog.d/pan-6979.md` runs, then it prints nothing, and changelog.d/pan-6979.md contains one user-facing entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w8-live-three-repo-check",
+        "title": "Prove gather, adopt and close-once live against a three-repo ticket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:16:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6979",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/notes/pan-6979-live-check.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -s .pan/notes/pan-6979-live-check.md",
+            "git log -1 --format=%B -- .pan/notes/pan-6979-live-check.md"
+          ],
+          "expected_outputs": [
+            ".pan/notes/pan-6979-live-check.md is committed and non-empty",
+            "its commit carries Item: w8-live-three-repo-check"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ],
+          "parallelSafeReason": "Writes only .pan/notes/pan-6979-live-check.md; every other item precedes it by edges."
+        },
+        "narrative": {
+          "Action": "PRD W8. IMPLEMENTATION CHECKPOINT: runs after W1-W7 and after PAN-6983 and PAN-6984 are merged on main and deployed (the dashboard serves origin/main builds: confirm buildCommit contains both). Step 1: merging PRs is a real side effect, so run `pan ask PAN-6979 \"work: W8 live check needs a ticket key and three registered projects whose PRs I may merge. Which should I use?\" --option \"A real ticket I name\" --option \"Throwaway PRs in test repos I name\"` and use only what the operator names; never merge a PR the operator did not name. Step 2: against the deployed dashboard API (this branch's UI is not deployed yet; the UI is proven by W6 and the test role's browser UAT on the workspace stack): GET /api/tickets/<KEY>/work lists all three PRs with the state their forges report; POST /api/issues/<KEY>/members {intent:'adopt', picks, dryRun:true} then without dryRun; GET /api/issues/<KEY>/members shows three members. Step 3: merge the PRs on their forges one at a time; after each, GET /api/issues/<KEY>/members shows landedCount 1 then 2 of requiredCount 3 and the issue stays open; after the last, the issue closes exactly once (tracker state plus a single close event). Record the key, PR URLs, each response's relevant fields and the close event in the committed note .pan/notes/pan-6979-live-check.md. Fallback: if the operator's Jira tracker is not connected (PAN-6928), verify the close through the home project's own tracker. Never hand this check to a reviewer."
+        },
+        "items": [
+          {
+            "id": "w8-live-three-repo-check.ac1",
+            "title": "Given the operator-named ticket key, when GET /api/tickets/<KEY>/work runs on the deployed dashboard, then it returns all three PRs with the states their forges report, and the note records that response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w8-live-three-repo-check.ac2",
+            "title": "When the first and second PRs merge, then GET /api/issues/<KEY>/members returns landedCount 1 and then 2 of requiredCount 3 while the issue stays open, and the note records both reads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w8-live-three-repo-check.ac3",
+            "title": "When the last PR merges, then the issue closes exactly once, and the committed .pan/notes/pan-6979-live-check.md records the close event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "w1-member-pr-review-mergeable",
+        "to": "w4-ticket-workspace-page",
+        "type": "blocks"
+      },
+      {
+        "from": "w2-ticket-conversations",
+        "to": "w4-ticket-workspace-page",
+        "type": "blocks"
+      },
+      {
+        "from": "w4-ticket-workspace-page",
+        "to": "w3-workspaces-left-column",
+        "type": "blocks"
+      },
+      {
+        "from": "w4-ticket-workspace-page",
+        "to": "w5-gather-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "w3-workspaces-left-column",
+        "to": "w6-playwright-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "w4-ticket-workspace-page",
+        "to": "w6-playwright-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "w5-gather-dialog",
+        "to": "w6-playwright-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "w2-ticket-conversations",
+        "to": "w7-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "w3-workspaces-left-column",
+        "to": "w7-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "w4-ticket-workspace-page",
+        "to": "w7-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "w5-gather-dialog",
+        "to": "w7-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "w6-playwright-screenshots",
+        "to": "w8-live-three-repo-check",
+        "type": "blocks"
+      },
+      {
+        "from": "w7-docs",
+        "to": "w8-live-three-repo-check",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-21-PAN-6979-one-ticket-many-repos-gather-existing-prs-changes-and-conversations-for-a-ticket-key-into-one-issue-page.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

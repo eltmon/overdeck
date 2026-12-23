@@ -515,9 +515,20 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     }
 
     // Step 3: move the tracker to In Review.
+    // PAN-6979: a ticket gathered from existing PRs keeps its tracker's own workflow —
+    // Overdeck writes nothing for it at all, not even a PR link or comment. A project's
+    // own status_owner: tracker setting (PAN-7108) is milder: updateJiraToInReview and
+    // updateLinearToInReview still run and still link the PR / post the comment, because
+    // their own trackerOwnsStatus check (the same one, see status-owner.ts) only skips
+    // the state write itself (done-gate.ac3).
     spinner.text = 'Updating the tracker...';
     const { resolveTrackerType } = await import('../../lib/tracker-utils.js');
-    const trackerUpdated = resolveTrackerType(issueId) === 'jira'
+    const { trackerOwnsStatus } = await import('../../lib/tracker/status-owner.js');
+    const { trackerOwnsTicketStatus, trackerOwnsStatusMessage } = await import('../../lib/tracker/ticket-status-owner.js');
+    const gathered = trackerOwnsTicketStatus(issueId);
+    const trackerUpdated = gathered
+      ? false
+      : resolveTrackerType(issueId) === 'jira'
       ? await updateJiraToInReview(issueId, opened.flatMap((pr) => (pr.url ? [pr.url] : [])), options.comment)
       : issueId.startsWith('PAN-')
       ? await updateGitHubToInReview(issueId, options.comment)
@@ -526,9 +537,11 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
         return apiKey ? updateLinearToInReview(apiKey, issueId, options.comment) : false;
       })();
     const kept = trackerOwnsStatus(issueId);
-    console.log((trackerUpdated || kept ? chalk.green : chalk.yellow)(
-      `  ${trackerUpdated || kept ? '✓' : '⚠'} ${trackerStatusLine(issueId, trackerUpdated, kept)}`,
-    ));
+    console.log(gathered
+      ? chalk.dim(`  ${trackerOwnsStatusMessage(issueId)}`)
+      : (trackerUpdated || kept ? chalk.green : chalk.yellow)(
+          `  ${trackerUpdated || kept ? '✓' : '⚠'} ${trackerStatusLine(issueId, trackerUpdated, kept)}`,
+        ));
 
     // Step 4: ask the dashboard to start verification and the review convoy —
     // the same request `pan review request` makes. Without it `pan done` left

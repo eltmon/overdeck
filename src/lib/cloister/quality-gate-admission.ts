@@ -207,7 +207,7 @@ export interface QualityGateAdmissionDeps {
   tornGraceMs?: number
   slots?: number
   maxWaitMs?: number
-  sampleMemory?: () => Promise<QualityGateMemorySample | null>
+  sampleMemory?: () => Promise<QualityGateMemorySample | 'unknown' | null>
   readTreeRssBytes?: (pid: number) => Promise<number | null>
   softReserveBytes?: number
   /** PAN-5285: floor for a head admitted alone; defaults to `resources.governor_hard_reserve_gb`. */
@@ -393,18 +393,19 @@ async function resolveQualityGateSlots(): Promise<number> {
   }
 }
 
-async function sampleProcMemory(): Promise<QualityGateMemorySample | null> {
+async function sampleProcMemory(): Promise<QualityGateMemorySample | 'unknown' | null> {
   const { readProcMemory } = await import('../../dashboard/server/services/proc-memory.js')
   const { memAvailable, memTotal } = await readProcMemory()
-  return { memAvailableBytes: memAvailable, memTotalBytes: memTotal }
+  return memAvailable === null ? 'unknown' : { memAvailableBytes: memAvailable, memTotalBytes: memTotal }
 }
 
-/** NFR-2: an unreadable or zero MemAvailable skips the memory rule. */
+/** NFR-2: an unreadable or zero MemAvailable skips the memory rule. PAN-7076: `unknown` runs gates one at a time. */
 async function readMemory(
-  sample: () => Promise<QualityGateMemorySample | null>,
-): Promise<QualityGateMemorySample | null> {
+  sample: () => Promise<QualityGateMemorySample | 'unknown' | null>,
+): Promise<QualityGateMemorySample | 'unknown' | null> {
   try {
     const memory = await sample()
+    if (memory === 'unknown') return memory
     return memory && memory.memAvailableBytes > 0 ? memory : null
   } catch {
     return null
@@ -527,9 +528,10 @@ export async function readQualityGateQueue(deps: {
   }
 }
 
-/** The gate's own MemAvailable read; null when unreadable or zero. */
+/** The gate's own MemAvailable read; null when unknown, unreadable or zero. */
 export async function readQualityGateMemory(): Promise<QualityGateMemorySample | null> {
-  return readMemory(sampleProcMemory)
+  const memory = await readMemory(sampleProcMemory)
+  return memory === 'unknown' ? null : memory
 }
 
 function queueBlocker(ticket: AdmissionTicket): QualityGateQueueBlocker {
@@ -676,9 +678,9 @@ export async function acquireQualityGateAdmission(
     }
   }
 
-  const readPollMemory = async (owners: AdmissionOwner[]): Promise<PollMemory | null> => {
+  const readPollMemory = async (owners: AdmissionOwner[]): Promise<PollMemory | 'unknown' | null> => {
     const memory = await readMemory(sampleMemory)
-    if (!memory) return null
+    if (!memory || memory === 'unknown') return memory
     const { soft, hard } = await resolveReserves()
     const { reservationsBytes, drainableBytes } = await sumOwnerMemory(owners, readTreeRssBytes)
     return { memory, reservationsBytes, drainableBytes, softReserveBytes: soft, hardReserveBytes: hard }
@@ -824,7 +826,13 @@ export async function acquireQualityGateAdmission(
 
       // PAN-5285: re-read the estimate every poll, so a corrected footprint file unblocks a queued waiter.
       if (footprintKey) ticket.footprintBytes = await readFootprintEstimate(footprintKey)
-      const poll = footprintKey || position > 0 ? await readPollMemory(liveOwners) : null
+      const reading = footprintKey || position > 0 ? await readPollMemory(liveOwners) : null
+      if (reading === 'unknown' && taken.size > 0) {
+        await notifyWaiting({ kind: 'slots' }) // PAN-7076: neither none nor plenty, so not beside another gate
+        await sleep(pollMs)
+        continue
+      }
+      const poll = reading === 'unknown' ? null : reading
       const ownVerdict = footprintKey && poll ? verdictFor(poll, ticket.footprintBytes!) : null
       let alone = false
       // PAN-6448: the first waiter behind only hopeless waiters takes the head's role.
@@ -925,9 +933,10 @@ export async function acquireQualityGateAdmission(
         // failed, but re-checks the hard reserve with fresh memory and reserves, and gives
         // the slot back if that now fails or another gate joined it.
         const footprintBytes = owner.footprintBytes ?? 0
-        const settledPoll = await readPollMemory(others)
+        const settledReading = await readPollMemory(others)
+        const settledPoll = settledReading === 'unknown' ? null : settledReading
         const settledVerdict = settledPoll ? verdictFor(settledPoll, footprintBytes) : null
-        const failed = alone
+        const failed = alone || settledReading === 'unknown'
           ? others.length > 0 || (settledPoll != null && !fitsAlone(settledPoll, footprintBytes))
           : settledVerdict != null && !settledVerdict.ok
         if (failed) {
