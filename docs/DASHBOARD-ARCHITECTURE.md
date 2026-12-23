@@ -4992,9 +4992,12 @@ inside it already has it (D-4); when it closes the focus returns to its
 opener, unless the focus has already moved elsewhere (D-9). An open menu or
 dialog is detected in the DOM, in the capture phase, before any handler can
 remove it, because several popovers close on Escape without
-`preventDefault()` (D-5). The panels stack by level — the dock at level 0,
-the feed and the left column at level 1 — and only the top one takes Escape
-(D-6).
+`preventDefault()` (D-5). This sees only a `role="dialog"`/`"alertdialog"`
+or `role="menu"` element, so a full-screen overlay with its own Escape
+handler needs one of those roles or it closes together with the panel
+behind it; `SearchModal.tsx` and `PlanDialog.tsx` carry `role="dialog"` for
+this reason. The panels stack by level — the dock at level 0, the feed and
+the left column at level 1 — and only the top one takes Escape (D-6).
 
 It has the tabs Files,
 Changes, Search and Live; Live renders only when it has items. Closed, it is a

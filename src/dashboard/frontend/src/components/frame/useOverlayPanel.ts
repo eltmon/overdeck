@@ -7,8 +7,11 @@
  * fits; a panel that turns inline is still on screen, so the focus stays where it is
  * (D-4). An open menu or dialog is detected in the DOM in the capture phase, before any
  * handler can remove it, because several popovers close on Escape without
- * `preventDefault()` (D-5). Panels stack by level — the dock is level 0, the feed and
- * the left column are level 1 — and only the top one takes Escape (D-6).
+ * `preventDefault()` (D-5) — this only sees a dialog that carries
+ * `role="dialog"`/`"alertdialog"` or `role="menu"`, so a full-screen overlay with its own
+ * Escape handler (`SearchModal.tsx`, `PlanDialog.tsx`) needs one of those roles, or it and
+ * the panel behind it both close on one Escape. Panels stack by level — the dock is level
+ * 0, the feed and the left column are level 1 — and only the top one takes Escape (D-6).
  */
 import { useEffect, useEffectEvent, useState, type RefObject } from 'react';
 
