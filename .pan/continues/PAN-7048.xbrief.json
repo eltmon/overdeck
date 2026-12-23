@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7048",
+  "created": "2026-12-23T02:32:13.235Z",
+  "updated": "2026-12-23T02:32:13.235Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "canonical-peer-address": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7048",
+      "claimedAt": "2026-12-23T02:32:13.235Z"
+    }
+  }
+}
