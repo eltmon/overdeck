@@ -15,7 +15,7 @@ describe('computeGovernorReserveDefaultsGb', () => {
 
   for (const row of table) {
     it(`returns the exact PRD table values for ${row.totalGb} GB`, () => {
-      const result = computeGovernorReserveDefaultsGb(row.totalGb);
+      const result = computeGovernorReserveDefaultsGb(row.totalGb, 'linux');
       expect(result.hard).toBeCloseTo(row.hard, 5);
       expect(result.soft).toBeCloseTo(row.soft, 5);
       expect(result.watch).toBeCloseTo(row.watch, 5);
@@ -23,7 +23,7 @@ describe('computeGovernorReserveDefaultsGb', () => {
     });
 
     it(`respects the caps and ordering for ${row.totalGb} GB`, () => {
-      const result = computeGovernorReserveDefaultsGb(row.totalGb);
+      const result = computeGovernorReserveDefaultsGb(row.totalGb, 'linux');
       expect(result.hard).toBeLessThanOrEqual(0.10 * row.totalGb + 1e-9);
       expect(result.soft).toBeLessThanOrEqual(0.20 * row.totalGb + 1e-9);
       expect(result.watch).toBeLessThanOrEqual(0.25 * row.totalGb + 1e-9);
@@ -35,6 +35,20 @@ describe('computeGovernorReserveDefaultsGb', () => {
       expect(result.recovery).toBeLessThan(row.totalGb);
     });
   }
+});
+
+describe('computeGovernorReserveDefaultsGb on a Mac (PAN-7076)', () => {
+  it.each([8, 16, 24, 32, 36])('keeps 5, 10, 15 and 20 %% of RAM on a %i GB Mac', (totalGb) => {
+    const result = computeGovernorReserveDefaultsGb(totalGb, 'darwin');
+    expect(result.hard).toBeCloseTo(0.05 * totalGb, 5);
+    expect(result.soft).toBeCloseTo(0.10 * totalGb, 5);
+    expect(result.watch).toBeCloseTo(0.15 * totalGb, 5);
+    expect(result.recovery).toBeCloseTo(0.20 * totalGb, 5);
+  });
+
+  it.each([40, 48, 64, 128])('uses the same reserves as Linux on a %i GB Mac', (totalGb) => {
+    expect(computeGovernorReserveDefaultsGb(totalGb, 'darwin')).toEqual(computeGovernorReserveDefaultsGb(totalGb, 'linux'));
+  });
 });
 
 describe('computeSpawnMemoryThresholdDefaultsGb', () => {

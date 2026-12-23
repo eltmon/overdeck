@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
+import { toastStartWarnings } from '../lib/start-warnings';
 import { Play, X, AlertTriangle, Loader2, CheckCircle } from 'lucide-react';
 import { useDashboardStore, selectAgents, selectIssues } from '../lib/store';
 import { Agent, type BackendPane, type DerivedIssueStateName, type StartAgentResponse } from '../types';
@@ -191,9 +192,10 @@ export function StoppedAgentsBanner({ variant = 'banner' }: { variant?: 'banner'
           data = await res.json().catch(() => ({})) as StartAgentResponse;
         }
         if (res.ok) {
-          if (data.guardrails?.warnings?.length) {
-            toast.success(`${agent.issueId}: started after acknowledging system health warnings`, { duration: 8000 });
-          }
+          toastStartWarnings(data, {
+            issueId: agent.issueId,
+            acknowledgedMessage: `${agent.issueId}: started after acknowledging system health warnings`,
+          });
           restartResults.push({ issueId: agent.issueId, success: true });
         } else {
           if (isCodexBlockedResponse(res, data)) {

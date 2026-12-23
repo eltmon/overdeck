@@ -260,6 +260,57 @@ describe('evaluateSpawnGuardrails', () => {
     expect(decision.error).toContain('available memory');
   });
 
+  describe('available memory unknown on a Mac (PAN-7076)', () => {
+    const unknown = (overrides: DeepPartial<SystemHealthSnapshot> = {}) => createHealthSnapshot({
+      ...overrides,
+      admission: { availableMemoryBytes: null, ...overrides.admission },
+      summary: { availableMemoryBytes: 0 }, // the summary's placeholder must never read as no memory
+    });
+    const start = (evidence: Parameters<typeof evaluateSpawnGuardrails>[2], health = unknown()) =>
+      resolveSpawnGuardrailRefusal('PAN-1', health, parseSpawnGuardrailAcknowledgement({}), null, evidence);
+
+    it('starts at once with a plain warning when macOS reports normal pressure', () => {
+      const { decision, refusal } = start({ availableBytes: null, pressureLevel: 'normal' });
+      expect(refusal).toBeNull();
+      expect(decision).toMatchObject({ blocked: false, requiresAcknowledgement: false, status: 200 });
+      expect(decision.warnings).toEqual([expect.objectContaining({
+        severity: 'warning',
+        code: 'memory_unknown',
+        message: 'Available memory could not be read. macOS reports normal memory pressure, so the agent can start.',
+      })]);
+    });
+
+    it.each([['warn', 'high'], ['critical', 'critical']] as const)('refuses when macOS reports %s pressure', (pressureLevel, word) => {
+      const { refusal } = start({ availableBytes: null, pressureLevel });
+      expect(refusal).toMatchObject({
+        status: 429,
+        body: { blocked: true, error: `macOS reports ${word} memory pressure, and available memory could not be read.` },
+      });
+    });
+
+    it('starts with the warning when the pressure level is unknown too', () => {
+      const { decision, refusal } = start({ availableBytes: null, pressureLevel: null });
+      expect(refusal).toBeNull();
+      expect(decision.warnings).toEqual([expect.objectContaining({ code: 'memory_unknown', message: expect.stringContaining('could not be read') })]);
+    });
+
+    it('uses the normal thresholds when the new read succeeded', () => {
+      expect(start({ availableBytes: 16 * GIB, pressureLevel: 'normal' }).decision.warnings).toEqual([]);
+      expect(start({ availableBytes: 1 * GIB, pressureLevel: 'normal' }).refusal).toMatchObject({ status: 429 });
+    });
+
+    it('still asks for, and names, only the warnings that need an acknowledgement', () => {
+      const health = unknown({ leakedSpecialists: [{ name: 'review-1', currentIssue: 'PAN-2', reason: 'merged' }] });
+      const { refusal } = start({ availableBytes: null, pressureLevel: 'normal' }, health);
+      expect(refusal).toMatchObject({ status: 409, body: { unacknowledgedWarnings: [{ kind: 'leaked_specialists' }] } });
+    });
+
+    it('still refuses while the work-agent count is unmeasured', () => {
+      const { refusal } = start({ availableBytes: null, pressureLevel: 'normal' }, unknown({ admission: { admittedWorkAgentCount: null } }));
+      expect(refusal).toMatchObject({ status: 503, body: { error: 'System health could not measure the work-agent count in the last sample.' } });
+    });
+  });
+
   it('refuses with 503 when the work-agent count is unmeasured', () => {
     const decision = evaluateSpawnGuardrails(createHealthSnapshot({
       admission: { admittedWorkAgentCount: null },

@@ -93,7 +93,7 @@ import type {
 
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
-import { assessMemoryPressure, readGovernorReserves, type MemoryPressureBand } from '../../../lib/cloister/memory-governor.js';
+import { assessMemoryPressure, automaticResumeBand, readGovernorReserves, type MemoryPressureBand } from '../../../lib/cloister/memory-governor.js';
 import { readHeldKickoff } from '../../../lib/overdeck/conversation-kickoff-store.js';
 import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
@@ -140,7 +140,7 @@ export interface BackendRestartRecoveryDeps {
   stoppedSince: (name: string, sinceMs: number) => boolean;
   /** The names among these whose conversation is settled (PAN-6884). */
   settledNames: (names: readonly string[]) => ReadonlySet<string>;
-  pressureBand: () => Promise<MemoryPressureBand>;
+  pressureBand: () => Promise<MemoryPressureBand | 'unknown'>;
   /** `sendResumeMessage` false starts the session without the message that starts a turn. */
   resume: (name: string, resumeCause: ResumeCause, sendResumeMessage: boolean) => Promise<{ status: number; body: unknown }>;
   /** Agent ids whose pane runs now; null when the inventory could not be read. One read per pass. */
@@ -197,6 +197,7 @@ async function resumeFlywheelConversation(): Promise<{ status: number; body: unk
 async function readPressureNow(): Promise<BackendRestartPressure | null> {
   try {
     const availableBytes = (await readProcMemory()).memAvailable;
+    if (availableBytes === null) return null;
     const { softBytes, hardBytes } = readGovernorReserves();
     const band = availableBytes >= softBytes ? 'ok' : availableBytes >= hardBytes ? 'soft' : 'hard';
     return { band, availableBytes };
@@ -213,7 +214,7 @@ const defaultDeps: BackendRestartRecoveryDeps = {
   isHeld: (name) => readHeldKickoff(name) !== null,
   stoppedSince: conversationStoppedSince,
   settledNames: settledConversationNames,
-  pressureBand: async () => (await assessMemoryPressure()).band,
+  pressureBand: async () => automaticResumeBand(await assessMemoryPressure()),
   resume: async (name, resumeCause, sendResumeMessage) => (name === FLYWHEEL_CONVERSATION_SESSION
     ? resumeFlywheelConversation()
     : decodeDoorResponse(await handleConversationResume(name, sendResumeMessage ? {} : { sendResumeContract: false }, { resolveSessionFile, resumeCause }))),

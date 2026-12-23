@@ -53,7 +53,8 @@ export interface MemoryPressureGroup {
 export interface MemoryPressureReading {
   /** ISO time the host entered the level; identifies the record. */
   at: string;
-  availableBytes: number;
+  /** Null when macOS reported critical pressure but gave no usable reading (PAN-7076). */
+  availableBytes: number | null;
   totalBytes: number;
   swapFreeBytes: number | null;
   swapTotalBytes: number | null;

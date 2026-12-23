@@ -124,6 +124,31 @@ describe('memory-pressure-patrol episodes', () => {
     expect(recorded.at(-1)).toBe('2026-12-18T10:08:00.000Z');
   });
 
+  it('neither raises nor clears a row on an unknown reading (PAN-7076)', async () => {
+    const unknown = (verdict: MemoryVerdict): MemoryVerdict => ({ ...verdict, availableBytes: null });
+    await tick(unknown(CLEAR));
+    expect(emitted).toEqual([]);
+
+    await tick(CRITICAL);
+    await tick(unknown(CRITICAL));
+    await tick(CRITICAL);
+    expect(emitted).toHaveLength(1);
+    expect(feed()).toHaveLength(1);
+  });
+
+  it('says the amount is unknown when macOS reports critical pressure without a reading (PAN-7076)', async () => {
+    await tick({
+      ...CRITICAL,
+      availableBytes: null,
+      macPressureLevel: 'critical',
+      trigger: { kind: 'mac-pressure-critical', readingBytes: null, thresholdBytes: 4 * GIB, at: START },
+    });
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]!.message).toContain('Memory is critical on this host: an unknown amount is available now.');
+    expect(emitted[0]!.message).not.toContain('0.0 GiB is available');
+    expect(recorded).toHaveLength(1);
+  });
+
   it('pins the row to Needs you only while memory is critical', async () => {
     await tick(CRITICAL);
     expect(feed()[0]!.needsYou).toBe(true);

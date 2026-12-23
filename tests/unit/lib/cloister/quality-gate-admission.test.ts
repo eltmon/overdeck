@@ -685,6 +685,20 @@ describe('memory admission (PAN-5248)', () => {
     }
   })
 
+  it('runs a gate alone while available memory is unknown (PAN-7076)', async () => {
+    const rootDir = home()
+    writeOtherOwner(rootDir, {})
+    let otherRuns = true
+    const promise = acquireQualityGateAdmission(keyed, memDeps(rootDir, 1, () => 0, {
+      slots: 2, sampleMemory: async () => 'unknown', isProcessAlive: (pid) => pid === process.pid || (pid === OTHER_PID && otherRuns),
+    }))
+    const settled = settledFlag(promise)
+    for (let i = 0; i < 20; i++) await turn()
+    expect(settled()).toBe(false) // a slot is free, but another gate is running
+    otherRuns = false
+    await (await driveUntilResolved(promise)).release()
+  })
+
   it('counts nothing for an old-version owner without footprintBytes', async () => {
     const rootDir = home()
     writeFileSync(join(rootDir, 'owner.json'), ownerJson(OTHER_PID, 1))

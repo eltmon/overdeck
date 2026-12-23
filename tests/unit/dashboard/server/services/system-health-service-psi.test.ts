@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDarwinHostHealthCollector } from '../../../../../src/lib/system-health/darwin.js';
+import { MAC_16_BUSY, vmStatOutput as printVmStat } from '../../../../../src/lib/system-health/__tests__/fixtures/mac-memory-readings.js';
 
 const { execMock, platformMock, readFileMock } = vi.hoisted(() => ({
   execMock: vi.fn(),
@@ -90,12 +91,13 @@ describe('readProcMemory PSI fields', () => {
     });
   });
 
-  it('returns null PSI fields on Darwin', async () => {
+  it('reports unknown available memory, never os.freemem(), when every macOS command fails (PAN-7076)', async () => {
     platformMock.mockReturnValue('darwin');
 
     await expect(readProcMemory()).resolves.toMatchObject({
       memTotal: 16 * 1024 ** 3,
-      memAvailable: 8 * 1024 ** 3,
+      memAvailable: null,
+      macPressureLevel: null,
       psiSomeAvg10: null,
       psiFullAvg10: null,
     });
@@ -105,16 +107,7 @@ describe('readProcMemory PSI fields', () => {
     platformMock.mockReturnValue('darwin');
     const totalMemoryBytes = 16 * 1024 ** 3;
     const pressureOutput = 'System-wide memory free percentage: 42%';
-    const vmStatOutput = [
-      'Mach Virtual Memory Statistics: (page size of 4096 bytes)',
-      'Pages free:                              100000.',
-      'Pages inactive:                          150000.',
-      'Pages speculative:                        12144.',
-      'Anonymous pages:                        3000000.',
-      'Pages wired down:                         700000.',
-      'Pages purgeable:                          200000.',
-      'Pages occupied by compressor:              65160.',
-    ].join('\n');
+    const vmStatOutput = printVmStat(MAC_16_BUSY);
     const swapOutput = 'total = 4096.00M  used = 2048.00M  free = 2048.00M  (encrypted)';
 
     execMock.mockImplementation((
