@@ -3404,6 +3404,22 @@ Auto-resume is intentionally suppressible:
   or Docker still refuses. A rebuild failure after a stack was already brought
   down keeps its attempt and its cooldown, so retries cannot bring down stack
   after stack.
+- **The check after a rebuild reads a new container list (PAN-7059):** the
+  stack health gate reads the shared `docker ps` snapshot, which the Docker
+  collector refreshes every few seconds. After the spawn-time rebuild, the spawn
+  route instead requires a listing whose `docker ps` began after the rebuild
+  finished (`listedSince` on `getWorkspaceStackHealth`). Starts that need one at
+  the same moment share it (`listDockerContainersSince`,
+  `workspace/stack-health.ts`: at most one runs at a time). The snapshot carries
+  the time its `docker ps` began, and a listing that began before the cached one
+  never replaces it. Before PAN-7059 the collector held each `docker ps` result
+  until `docker stats` answered, about 2 s later, and stamped it with that later
+  time, so a poll from before the rebuild replaced the rebuilt stack's listing
+  and the start was refused with "No Docker containers found". A `docker ps` that
+  fails is refused with "Could not list Docker containers for workspace stack …",
+  still a retryable `'stack-unhealthy'` answer, and is never cached as an empty
+  list. Code that changes containers and then reads health passes `listedSince`;
+  display reads keep the snapshot.
 - **Host override on auto-start (PAN-5498):** `pan start <id> --plan auto
   --host` sends `host: true` with the confirmation phrase to start-planning,
   which records `hostOverride: true` on the auto-start consent record. A
