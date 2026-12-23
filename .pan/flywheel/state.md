@@ -1254,3 +1254,9 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - `/api/plan-usage` and `gh run list` each returned one stale answer tonight (67% used; commits from the day before). Read again before acting on a surprising value.
 - `pan ci wait --commit` needs the commit to exist in this checkout: run `git fetch` first. A dashboard restart ends the wait with exit 3.
 - WebKit had disappeared from the Playwright cache. `npx playwright install webkit`, then copy the libraries from `~/.local/webkit-libs`, brings it back; it found a real 360 px overflow in PAN-6977.
+
+## 2026-12-23 14:20 UTC — release 0.100.0 and the connect deploy
+
+- Operator said "go release" at about 13:40 UTC. Cut from ~/Projects/release-overdeck: commit b6baf9b8bcc, tag v0.100.0, release.yml run 51346883981. TODO when it ends: all six packages at 0.100.0, GitHub Release v0.100.0, clean-install check.
+- The operator published @overdeck/xbrief@0.100.0 by hand (first publish). Its Trusted Publisher is NOT set: npm wants one publish through a new one within 48 hours. Just before the next release tag, the operator runs `npm login`, then `npx --yes npm@latest trust github @overdeck/xbrief --file release.yml --repo eltmon/overdeck --allow-publish`. Without it that package is skipped with a warning; the release still goes ahead.
+- The operator approved deploying PAN-6972 only. connect.overdeck.ai runs Worker c57b04a6 from f24dc4cf276 (worktree ~/Projects/ops-connect-6972), which leaves PAN-6978 out. PAN-6978 waits for its own yes; it must be deployed before Jira sign-in is unpaused.
