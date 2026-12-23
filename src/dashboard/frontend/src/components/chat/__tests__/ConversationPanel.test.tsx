@@ -1178,6 +1178,38 @@ describe('ConversationPanel empty-state gating (workLog-only agent sessions)', (
     expect(screen.queryByText('How can I help you?')).toBeNull();
   });
 
+  it('shows Archive with a spawn failure on a conversation that has no transcript', () => {
+    const onArchived = vi.fn();
+    renderPanel(
+      { ...mockConversation, sessionAlive: false, status: 'ended', endedAt: '2024-01-01T01:00:00Z', spawnError: 'spawn exploded' },
+      { onArchived },
+      { messages: [], workLog: [], streaming: false },
+    );
+    expect(screen.getByText('Failed to start')).toBeInTheDocument();
+    expect(screen.getByText('spawn exploded')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument();
+  });
+
+  it('a failed messages read on an ended conversation offers Retry, which reads the messages again', async () => {
+    let messagesReads = 0;
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/conversations/test-conv/messages') {
+        messagesReads += 1;
+        return new Response('down', { status: 503 });
+      }
+      return defaultConversationResponse(method, url);
+    });
+    const ended = { ...mockConversation, sessionAlive: false, status: 'ended' as const, endedAt: '2024-01-01T01:00:00Z' };
+    const { client } = renderPanel(ended, {}, { messages: [], workLog: [], streaming: false });
+    await act(async () => {
+      await client.resetQueries({ queryKey: ['conversation-messages', 'test-conv'] });
+    });
+    await screen.findByText(/Couldn.t load history/);
+    const before = messagesReads;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(messagesReads).toBe(before + 1));
+  });
+
   it('renders the agent id and every checked path when its transcript is missing', () => {
     renderPanel(
       mockConversation,

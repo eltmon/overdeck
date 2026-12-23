@@ -53,6 +53,7 @@ import { SubagentRail, updateSelectedSubagent, useSubagentSelection } from './Su
 import { SubagentTranscript } from './SubagentTranscript';
 import { ForkProgressView } from './ForkProgressView';
 import { HeldHandoffView, HeldKickoffLookupFailedView } from './HeldHandoffView';
+import { HistoryFetchFailedView, SpawnFailedView } from './ConversationPlaceholders';
 import { useHeldKickoff } from './heldKickoff';
 import { scheduledToChatMessages, useScheduledMessages } from './scheduledMessages';
 import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
@@ -784,22 +785,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           </p>
         </div>
       ) : messagesFetchFailed ? (
-        <div className={styles.conversationEmptyState}>
-          <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning)' }}>
-            ⚠ Couldn&apos;t load history
-          </p>
-          <p className={styles.conversationEmptyStateSubtitle}>
-            The request for this conversation&apos;s messages failed — the saved history may still be intact.
-          </p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
-            <button
-              className={styles.conversationArchiveBtnLarge}
-              onClick={() => queryClient.invalidateQueries({ queryKey: conversationMessagesQueryKey(conversation.name) })}
-            >
-              Retry
-            </button>
-          </div>
-        </div>
+        <HistoryFetchFailedView onRetry={() => queryClient.invalidateQueries({ queryKey: conversationMessagesQueryKey(conversation.name) })} />
       ) : isSpawning || kickoffStartPending ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle}>
@@ -809,15 +795,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           <p className={styles.conversationEmptyStateSubtitle}>Waiting for the session to start.</p>
         </div>
       ) : isSpawnFailed ? (
-        <div className={styles.conversationEmptyState}>
-          <p className={styles.conversationEmptyStateTitle}>Failed to start</p>
-          <p className={styles.conversationEmptyStateSubtitle}>{conversation.spawnError}</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
-            <button className={styles.conversationArchiveBtnLarge} hidden={isNativeShell()} onClick={() => onArchive?.()} disabled={archivePending}>
-              {archivePending ? 'Archiving…' : 'Archive'}
-            </button>
-          </div>
-        </div>
+        <SpawnFailedView error={conversation.spawnError} onArchive={onArchive} archivePending={archivePending} />
       ) : isHeldUnsent ? (
         <HeldHandoffView
           conversationName={conversation.name}
