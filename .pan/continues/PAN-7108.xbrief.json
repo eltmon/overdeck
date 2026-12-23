@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T16:12:26.706Z",
+  "updated": "2026-12-23T16:12:32.922Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "jira-seam-gate.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T16:12:26.705Z"
+    },
+    "lifecycle-service-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:12:32.922Z"
     }
   }
 }
