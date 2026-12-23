@@ -75,6 +75,7 @@ src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx
 src/components/CommandDeck/__tests__/ConversationRow.test.tsx
 src/components/CommandDeck/__tests__/DeckEmptyState.test.tsx
 src/components/CommandDeck/__tests__/ForkModal.test.tsx
+src/components/CommandDeck/__tests__/TicketStatusOwnerSetting.test.tsx
 src/components/CommandDeck/__tests__/TriageMenuItems.test.tsx
 src/components/CommandDeck/__tests__/UnscopedConversationChip.test.tsx
 src/components/CommandDeck/__tests__/conversation-origin.cutLinks.test.ts
