@@ -1,0 +1,494 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T04:24:52.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6955: xBRIEF quality lint rejects extensionless files in files_scope as too broad",
+    "updated": "2026-12-23T04:24:58.442Z"
+  },
+  "plan": {
+    "id": "pan-6955",
+    "title": "xBRIEF quality lint rejects extensionless files (Makefile, Dockerfile) in files_scope as too broad",
+    "status": "proposed",
+    "uid": "36a5a033-56b0-4107-9350-dfbdde6a63e0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T04:24:52.000Z",
+    "updated": "2026-12-23T04:24:58.442Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6955",
+        "label": "PAN-6955",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "planning",
+      "xbrief",
+      "quality-lint"
+    ],
+    "narratives": {
+      "Problem": "The plan quality lint treats every files_scope entry without a dot in its last segment as a directory, so a plan that names Makefile, Dockerfile or a hook script fails finalize. Planners write globs such as ./Makefile* instead, which hide file overlaps and skip the freshness check. Each root-level file also counts as its own subsystem, so small plans trip the 6-subsystem limit.",
+      "Proposal": "Look up extensionless entries in the workspace tree before the lint runs and pass the result into the pure lint. An existing file passes, an existing directory fails, and without evidence only a list of known extensionless names passes. Wire the lookup into pan plan finalize and both promotion checks. Count all root-level files as one subsystem.",
+      "NonGoals": "- Do not make any files_scope entry that passes today fail, including directories with a dot such as .husky\n- Do not change subsystem counting for files directly inside a top-level directory such as docs/a.md\n- Do not change the 25-file or 6-subsystem limits\n- Do not add a config setting, environment variable or flag\n- Do not rewrite files_scope in existing specs or change glob matching in dag.ts"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Combine the tree check with a known-name list instead of choosing one of the issue's three options.",
+        "rationale": "The most common cases in this repo (sync-sources/hooks/*, .husky/*) have no conventional name, while a file the plan creates, or a caller without a tree, needs the name list. Flagging only a trailing slash would accept src."
+      },
+      {
+        "summary": "An extensionless path that is missing on disk and has an unknown name still fails, with a message that gives the glob to write.",
+        "rationale": "It may be a new directory, or a repo-relative directory in a polyrepo wrapper. Accepting it without evidence would let broad scopes through."
+      },
+      {
+        "summary": "Fix the root-file subsystem count from the issue's Related section in this plan.",
+        "rationale": "It is a few lines in the same lint, the issue describes it as a defect, and plain root file names become usable only when they do not trip the limit."
+      },
+      {
+        "summary": "Leave the subsystem count of files directly inside a top-level directory unchanged.",
+        "rationale": "The issue names only top-level files. Widening it would loosen the gate beyond the report."
+      }
+    ],
+    "items": [
+      {
+        "id": "extensionless-scope-lint",
+        "title": "Decide extensionless files_scope entries by path kind and known names",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:24:52.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6955",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/quality-lint.ts",
+            "src/lib/xbrief/__tests__/quality-lint.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/quality-lint.test.ts",
+            "npx vitest run tests/unit/lib/xbrief/quality-lint-members.test.ts tests/unit/evals/lib/plan-quality-scorer.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "quality-lint.test.ts passes",
+            "quality-lint-members.test.ts and plan-quality-scorer.test.ts pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1 in src/lib/xbrief/quality-lint.ts: add ScopePathKind, ScopeKindLookup, QualityLintOptions.scopeKind and KNOWN_EXTENSIONLESS_FILES, replace isBroadFilesScope with broadFilesScopeReason using the PRD D1 precedence, and pass options.scopeKind from lintPlanQuality through lintItem to lintRequiredDispatchMetadata. The lint performs no I/O. Keep the existing test 'errors on broad files_scope declarations' unmodified."
+        },
+        "items": [
+          {
+            "id": "extensionless-scope-lint.ac1",
+            "title": "Given no scopeKind lookup, when files_scope is Makefile or docker/x/Dockerfile, then lintPlanQuality returns no files-scope-broad issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extensionless-scope-lint.ac2",
+            "title": "Given a lookup that returns 'file' for hooks/stop-hook, then lintPlanQuality returns no files-scope-broad issue for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extensionless-scope-lint.ac3",
+            "title": "Given a lookup that returns 'directory' for src and for BUILD, then lintPlanQuality returns a files-scope-broad error for each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extensionless-scope-lint.ac4",
+            "title": "Given hooks/new-hook with no path kind, then the files-scope-broad message contains hooks/new-hook*, and for new-hook it contains ./new-hook*",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extensionless-scope-lint.ac5",
+            "title": "The lookup receives the item's repo, and .husky and ./Makefile* return no files-scope-broad issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scope-kind-resolver",
+        "title": "Resolve extensionless files_scope entries on disk",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:24:52.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6955",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/files-scope-kinds.ts",
+            "src/lib/xbrief/__tests__/files-scope-kinds.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/files-scope-kinds.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "files-scope-kinds.test.ts passes",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2: create src/lib/xbrief/files-scope-kinds.ts exporting async resolveScopeKinds(doc, { workspacePath, issueId, home }), which stats each extensionless entry of every active item in its repo root (workspace for home, memberWorktreePath for another member) and returns a ScopeKindLookup. Its own I/O is stat from node:fs/promises; import only types from quality-lint.js, and leave missing entries, entries outside the root and unsafe repo keys unresolved."
+        },
+        "items": [
+          {
+            "id": "scope-kind-resolver.ac1",
+            "title": "Given a temp workspace with a file hooks/stop-hook and a directory src, then the lookup returns 'file' and 'directory' for them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-kind-resolver.ac2",
+            "title": "Given a missing path, ../outside, or an absolute path outside the root, then the lookup returns undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-kind-resolver.ac3",
+            "title": "Given item.repo names another member, then the lookup returns the kind found in <parent>/.members/<key>/feature-<issue>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-kind-resolver.ac4",
+            "title": "Given an unsafe repo key, then resolveScopeKinds resolves without throwing and the lookup returns undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finalize-scope-kinds",
+        "title": "Pass on-disk path kinds to the lint in pan plan finalize",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:24:52.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6955",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/plan-finalize.ts",
+            "src/cli/commands/__tests__/plan-finalize-files-scope.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/plan-finalize-files-scope.test.ts src/cli/commands/__tests__/plan-finalize-scenarios.test.ts tests/unit/cli/plan-finalize-jev-review.test.ts tests/unit/lib/xbrief/quality-lint-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3 in src/cli/commands/plan-finalize.ts: accept scopeKind in evaluatePlanFinalizeQualityGate, forward it to lintPlanQuality, and in planFinalizeCommand await resolveScopeKinds before the gate. Add plan-finalize-files-scope.test.ts modelled on plan-finalize-scenarios.test.ts, using the name hooks/stop-hook because a known name such as Makefile would pass without the wiring."
+        },
+        "items": [
+          {
+            "id": "finalize-scope-kinds.ac1",
+            "title": "Given a workspace where hooks/stop-hook is a file, when planFinalizeCommand runs, then it sends one complete-planning request and never exits 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-scope-kinds.ac2",
+            "title": "Given a workspace where hooks/stop-hook is a directory, when planFinalizeCommand runs, then it exits 3, prints files-scope-broad and sends no complete-planning request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "promotion-scope-kinds",
+        "title": "Pass on-disk path kinds to both promotion lint checks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:24:52.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6955",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/overdeck/__tests__/planning-promotion-scenarios.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/planning-promotion-scenarios.test.ts src/lib/overdeck/__tests__/planning-promotion-marker-cleanup.test.ts src/lib/overdeck/__tests__/planning-promotion-status-event.test.ts src/lib/overdeck/__tests__/planning-promotion-workflow.test.ts src/dashboard/server/routes/__tests__/complete-planning.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the four planning-promotion test files and complete-planning.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4 in src/lib/overdeck/planning-promotion.ts: at both assertPlanQuality calls, resolve the membership context into a local, await resolveScopeKinds with the workspace path and members.home, and pass scopeKind. Keep the second call's statements inside its existing try block. Extend planning-promotion-scenarios.test.ts, which runs the real lint, using the unknown name hooks/stop-hook."
+        },
+        "items": [
+          {
+            "id": "promotion-scope-kinds.ac1",
+            "title": "Given hooks/stop-hook is a file in the workspace, then completePlanningArtifacts resolves and writes the spec",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "promotion-scope-kinds.ac2",
+            "title": "Given hooks/stop-hook is a file in the workspace, then completePlanningForIssue returns status 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "promotion-scope-kinds.ac3",
+            "title": "Given hooks/stop-hook is a directory in the workspace, then completePlanningForIssue returns status 422 and qualityIssues contains files-scope-broad",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "root-files-one-subsystem",
+        "title": "Count all root-level files as one subsystem",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:24:52.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6955",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/quality-lint.ts",
+            "src/lib/xbrief/__tests__/quality-lint.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/quality-lint.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "quality-lint.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5 in lintProjectedSurface of src/lib/xbrief/quality-lint.ts: strip a leading ./ from each entry, count an entry with no slash under the single subsystem key (root), and leave the counting of every other path unchanged."
+        },
+        "items": [
+          {
+            "id": "root-files-one-subsystem.ac1",
+            "title": "Given 8 root-level files and src/lib/a.ts without sizeJustification, then lintPlanQuality returns no projected-surface issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "root-files-one-subsystem.ac2",
+            "title": "Given root-level files and 6 other subsystems, then lintPlanQuality returns a projected-surface error whose message contains 7 subsystems",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "root-files-one-subsystem.ac3",
+            "title": "Given 7 entries of the form dir-N/*, then lintPlanQuality returns a projected-surface error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "root-files-one-subsystem.ac4",
+            "title": "Given 25 distinct files plus both Makefile and ./Makefile where Makefile is one of the 25, then lintPlanQuality returns no projected-surface issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scope-docs",
+        "title": "Document the plain-path rule for extensionless files",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:24:52.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6955",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/XBRIEF.md",
+            "features/planning.mdx",
+            "sync-sources/skills/write-xbrief/SKILL.md",
+            "src/lib/cloister/prompts/planning.md",
+            "changelog.d/pan-6955.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:prompts",
+            "npx vitest run src/lib/planning/__tests__/planner-context-no-duplicates.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:prompts exits 0",
+            "planner-context-no-duplicates.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-6: describe the files_scope rules and the single root subsystem in docs/XBRIEF.md, update the files_scope row in features/planning.mdx and in the write-xbrief skill, add one sentence to the files_scope bullet in src/lib/cloister/prompts/planning.md, and add changelog.d/pan-6955.md in the README format."
+        },
+        "items": [
+          {
+            "id": "scope-docs.ac1",
+            "title": "docs/XBRIEF.md contains a 'files_scope entries' section that states when an extensionless entry is accepted, refused, and how to write a new file with an unknown name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-docs.ac2",
+            "title": "docs/XBRIEF.md shows that all repository-root files count as one subsystem",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-docs.ac3",
+            "title": "Each of features/planning.mdx, the write-xbrief skill and prompts/planning.md contains the instruction to write an extensionless file by its plain path, such as Makefile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-docs.ac4",
+            "title": "changelog.d/pan-6955.md contains a Fixed entry that links issue 6955",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "extensionless-scope-lint",
+        "to": "scope-kind-resolver",
+        "type": "blocks"
+      },
+      {
+        "from": "extensionless-scope-lint",
+        "to": "root-files-one-subsystem",
+        "type": "blocks"
+      },
+      {
+        "from": "scope-kind-resolver",
+        "to": "finalize-scope-kinds",
+        "type": "blocks"
+      },
+      {
+        "from": "scope-kind-resolver",
+        "to": "promotion-scope-kinds",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-6955-xbrief-quality-lint-rejects-extensionless-files-makefile-dockerfile-in-files-scope-as-too-broad.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
