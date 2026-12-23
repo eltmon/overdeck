@@ -178,6 +178,15 @@ describe('workDockStore', () => {
     expect(afterOpen.besideSeq).not.toBe(afterOpen.openSeq)
   })
 
+  it('noteFileOpened counts up and never persists (PAN-7073)', () => {
+    const store = useWorkDockStore.getState()
+    store.openDock('alpha', { tab: 'files' })
+    store.noteFileOpened('alpha')
+    store.noteFileOpened('alpha')
+    expect(useWorkDockStore.getState().byDeck.alpha.fileOpenSeq).toBe(2)
+    expect(Object.keys(stored('alpha')).sort()).toEqual(['open', 'tab', 'width'])
+  })
+
   it('setRootOverride stores the override with its anchor and clears both', () => {
     const store = useWorkDockStore.getState()
     store.openDock('alpha', { tab: 'files' })

@@ -153,8 +153,9 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
   const live = useLiveTab(deckKey)
 
   // Picking something in an overlay dock closes it, so the opened file is visible: the active tab or the layout
-  // changed without a new openDock.
-  const viewKey = `${activePane?.paneId ?? ''}|${layoutLeafIds.join(',')}`
+  // changed without a new openDock, or the Stage opened a file (PAN-7073) — a reused preview tab or the active
+  // file changes neither the tab nor the layout.
+  const viewKey = `${activePane?.paneId ?? ''}|${layoutLeafIds.join(',')}|${state?.fileOpenSeq ?? 0}`
   const seenView = useRef({ viewKey, openSeq })
   useEffect(() => {
     const picked = seenView.current.viewKey !== viewKey && seenView.current.openSeq === openSeq

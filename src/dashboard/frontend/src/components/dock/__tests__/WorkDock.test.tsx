@@ -524,6 +524,34 @@ describe('WorkDock fit (PAN-6977)', () => {
     expect(screen.getByTestId('work-dock')).toHaveClass('absolute', 'right-0', 'z-30')
   })
 
+  it('noteFileOpened closes the overlay dock even with the same activePane (PAN-7073)', () => {
+    stubStage(500)
+    render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toBeInTheDocument()
+    act(() => useWorkDockStore.getState().noteFileOpened(DECK))
+    expect(screen.queryByTestId('work-dock')).toBeNull()
+  })
+
+  it('keeps the overlay dock open when noteFileOpened and openDock land in the same update (PAN-7073)', () => {
+    stubStage(500)
+    render(inStage())
+    act(() => {
+      useWorkDockStore.getState().noteFileOpened(DECK)
+      useWorkDockStore.getState().openDock(DECK, { tab: 'files' })
+    })
+    expect(screen.getByTestId('work-dock')).toBeInTheDocument()
+  })
+
+  it('leaves an inline dock open on noteFileOpened in a 1200 px Stage (PAN-7073)', () => {
+    stubStage(1200)
+    render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveClass('relative')
+    act(() => useWorkDockStore.getState().noteFileOpened(DECK))
+    expect(screen.getByTestId('work-dock')).toHaveClass('relative')
+  })
+
   it('closes an open overlay dock when the active tab changes', () => {
     stubStage(500)
     const view = render(inStage())
