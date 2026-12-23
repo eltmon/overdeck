@@ -36,6 +36,7 @@ function run(command, args, { cwd = packageDir, capture = false, shell = false, 
 /** Start the packed CLI, read its document, and check whether it accepts a write. */
 async function checkMode(cli, cwd, mode, file) {
   const child = spawn(process.execPath, [cli, mode, file, '--no-open'], { cwd, stdio: ['ignore', 'pipe', 'inherit'] });
+  const exited = new Promise((done) => child.once('close', done));
   try {
     const url = await new Promise((done, fail) => {
       createInterface({ input: child.stdout }).once('line', done);
@@ -57,6 +58,8 @@ async function checkMode(cli, cwd, mode, file) {
     if (save.status !== (mode === 'edit' ? 200 : 405)) throw new Error(mode + ' answered a save with ' + save.status);
   } finally {
     child.kill();
+    // Windows cannot remove the folder while a process still runs in it.
+    await exited;
   }
 }
 

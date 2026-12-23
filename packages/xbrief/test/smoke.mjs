@@ -44,6 +44,7 @@ try {
       [join(cwd, 'node_modules/@overdeck/xbrief/bin/xbrief.mjs'), mode, input, '--no-open'],
       { cwd, stdio: ['ignore', 'pipe', 'inherit'] },
     );
+    const exited = once(child, 'close');
     try {
       const lines = createInterface({ input: child.stdout });
       const url = await Promise.race([
@@ -143,6 +144,7 @@ try {
       await p.close();
     } finally {
       child.kill();
+      await exited;
     }
   }
 } finally {
