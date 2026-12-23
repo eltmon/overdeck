@@ -4,17 +4,17 @@
     "created": "2026-12-23T06:45:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7005: pan orders add-epic commits the orders directory the route wrote",
-    "updated": "2026-12-23T06:46:19.800Z"
+    "updated": "2026-12-23T06:47:28.891Z"
   },
   "plan": {
     "id": "pan-7005",
     "title": "CodeRabbit follow-up for PAN-6398 (PR #6994): pan orders add-epic commits the orders directory the route wrote",
-    "status": "proposed",
+    "status": "running",
     "uid": "5435ada2-ef6d-4f5c-a7d0-0a80840e24f7",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T06:45:16Z",
-    "updated": "2026-12-23T06:46:19.800Z",
+    "updated": "2026-12-23T06:47:28.891Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7005",
@@ -142,5 +142,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
