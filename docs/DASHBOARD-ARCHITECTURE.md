@@ -4308,6 +4308,13 @@ recent commits. Children B, D1, D2, F and G of the workflow redesign
   `Date.parse` accepts, at most 90 days back; the default is `7d`. Anything
   else is 400, an unknown project 404. It has no route-scopes row, so it
   stays `admin`.
+- `GET /api/conversations/:name/changes/file?file=<repo path>` (PAN-6993) returns a
+  `ConversationFileVersions` — `{ path, kind: 'text', head, work }` (`head` is `''` for
+  a new file, `work` is `null` for a file deleted on disk) or `{ path, kind: 'unsupported'
+  }` for a binary or too-large file — for one file in the conversation's own uncommitted
+  list (`conversation-file-versions.ts`). It is served only when `file` is in that list:
+  400 for a missing `file`, 404 for a path not in the list or an unknown conversation. It
+  has no route-scopes row, so it stays `admin`.
 
 The Changes tab's per-file diffs use `GET /api/diffs/compare`, `GET
 /api/agents/:id/diffs/vs-main` and the explorer's `readFile` (`DockDiffView.tsx`); the
@@ -4315,7 +4322,12 @@ diff window's All turns uses `GET /api/conversations/:name/diffs/full` (PAN-5408
 Markdown file gets the `DiffViewSwitch` from `diff/DiffFileBar.tsx` and renders
 `DiffMarkdownPreview`; `dock/changes/dockDiffPreview.ts` maps the target onto PAN-5338's
 `markdownPreviewSource` (uncommitted → working tree, `committedVsMain` → `HEAD`, a commit
-→ the added file's patch text or the current file with the note) (PAN-5341).
+→ the added file's patch text or the current file with the note) (PAN-5341). When the
+dock's explorer root is `null`, or the target is outside it, an uncommitted file's diff and
+Markdown Preview instead read both versions through `GET
+/api/conversations/:name/changes/file` (`dock/changes/conversationFileDiff.ts`), for a
+local conversation; a linked conversation keeps the "Open this conversation's folder on
+this machine" sentence and sends no request (PAN-6993).
 
 ### Commits
 
@@ -4977,7 +4989,7 @@ any explorer call, dot, filter or reveal.
 
 | Changes source | File list | Diff of a committed file | Diff of an uncommitted file |
 |---|---|---|---|
-| `conversation` (chips This conversation, Last turn, Not committed) | `GET /api/conversations/:name/changes?scope=conversation\|turn\|uncommitted` | `GET /api/diffs/compare?repo=<repoRoot>&base=<sha>^&head=<sha>&file=<repo path>` | explorer `readFile` of HEAD and the working copy, diffed with `parseDiffFromFile` |
+| `conversation` (chips This conversation, Last turn, Not committed) | `GET /api/conversations/:name/changes?scope=conversation\|turn\|uncommitted` | `GET /api/diffs/compare?repo=<repoRoot>&base=<sha>^&head=<sha>&file=<repo path>` | explorer `readFile` of HEAD and the working copy, diffed with `parseDiffFromFile`; or `GET /api/conversations/:name/changes/file` when the root is `null` or the file is outside it (PAN-6993) |
 | `conversation` (chip All of main today) | `…/changes?scope=main` | same compare call | — |
 | `root` (issue or edit workspace) | explorer `gitStatus`: entries → "Not committed yet", committed → "Committed on <branch>" | issue root: `GET /api/agents/<agentId>/diffs/vs-main?file=` | `readFile` × 2 |
 | `project-main` | `GET /api/projects/:projectKey/changes?since=<local midnight>`; a commit's files from compare | compare with `&file=` | `readFile` × 2 |
