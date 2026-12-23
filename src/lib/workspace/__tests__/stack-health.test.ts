@@ -512,7 +512,7 @@ describe('health after a stack change requires a listing that began after it (PA
 
     const read = health('PAN-6948', T0);
     await listingsStarted(1);
-    listings[0]!(new Error('Cannot connect to the Docker daemon'));
+    listings[0]!(new Error('Command failed: docker ps -a\nCannot connect to the Docker daemon\n'));
 
     await expect(read).resolves.toMatchObject({
       healthy: false,
@@ -520,9 +520,16 @@ describe('health after a stack change requires a listing that began after it (PA
     });
     expect(getCachedDockerContainerLifecycleSnapshot().map(({ name }) => name)).toEqual(['kept']);
 
-    const retry = health('PAN-6948', T0);
+    const slow = health('PAN-6948', T0);
     await listingsStarted(2);
-    listings[1]!(null, psOutput(ISSUES));
+    listings[1]!(Object.assign(new Error('Command failed: docker ps -a\n'), { killed: true, signal: 'SIGTERM' }));
+    await expect(slow).resolves.toMatchObject({
+      reasons: ['Could not list Docker containers for workspace stack pan-6948: docker ps did not answer in time'],
+    });
+
+    const retry = health('PAN-6948', T0);
+    await listingsStarted(3);
+    listings[2]!(null, psOutput(ISSUES));
     await expect(retry).resolves.toMatchObject({ healthy: true });
   });
 });

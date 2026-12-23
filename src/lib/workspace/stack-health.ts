@@ -488,6 +488,14 @@ export async function listDockerContainersSince(notBefore: number): Promise<Dock
   }
 }
 
+/** Why `docker ps` failed, on one line: execFile puts the command first and Docker's own words after it. */
+function listingFailureReason(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  if ((err as { killed?: boolean }).killed) return 'docker ps did not answer in time';
+  const lines = err.message.split('\n').map((line) => line.trim()).filter(Boolean);
+  return lines.find((line) => !line.startsWith('Command failed:')) ?? lines[0] ?? 'docker ps failed';
+}
+
 export const getWorkspaceStackHealth = (
   issueId: string,
   options: WorkspaceStackHealthOptions = {},
@@ -504,7 +512,7 @@ export const getWorkspaceStackHealth = (
 
     if (!containers) {
       const listing = yield* Effect.promise(() => listDockerContainersSince(options.listedSince ?? 0).catch(
-        (err: unknown) => ({ error: err instanceof Error ? err.message : String(err) }),
+        (err: unknown) => ({ error: listingFailureReason(err) }),
       ));
       if ('error' in listing) {
         listingError = listing.error;

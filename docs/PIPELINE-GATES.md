@@ -3408,7 +3408,9 @@ Auto-resume is intentionally suppressible:
   stack health gate reads the shared `docker ps` snapshot, which the Docker
   collector refreshes every few seconds. After the spawn-time rebuild, the spawn
   route instead requires a listing whose `docker ps` began after the rebuild
-  finished (`listedSince` on `getWorkspaceStackHealth`). Starts that need one at
+  finished (`listedSince` on `getWorkspaceStackHealth`). The spawn gate does the
+  same before it decides to rebuild: an unhealthy reading from the snapshot is
+  confirmed with a new listing, so a stack that is running is not torn down. Starts that need one at
   the same moment share it (`listDockerContainersSince`,
   `workspace/stack-health.ts`: at most one runs at a time). The snapshot carries
   the time its `docker ps` began, and a listing that began before the cached one
