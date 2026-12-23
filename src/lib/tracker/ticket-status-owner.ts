@@ -28,7 +28,11 @@ export interface TicketStatusOwnerDeps {
   adoptedKeys: (issueId: string) => string[];
 }
 
-const defaultDeps: TicketStatusOwnerDeps = { trackerType: resolveTrackerType, adoptedKeys: adoptedMemberKeys };
+// Read at call time, not at import, so a module that mocks tracker-utils without these still loads.
+const defaultDeps: TicketStatusOwnerDeps = {
+  trackerType: (issueId) => resolveTrackerType(issueId),
+  adoptedKeys: (issueId) => adoptedMemberKeys(issueId),
+};
 
 /** True when the tracker's own workflow owns this ticket's status, so Overdeck must not write it. */
 export function trackerOwnsTicketStatus(issueId: string, deps: TicketStatusOwnerDeps = defaultDeps): boolean {
