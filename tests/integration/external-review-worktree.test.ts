@@ -85,6 +85,19 @@ vi.mock('../../src/lib/cloister/feedback-target.js', () => ({
   resolveIssueFeedbackTarget: async () => ({ needsYou: true, reason: 'no agent' }),
   surfaceIssueFeedbackNeedsYou: async () => undefined,
 }));
+// The gates run here at once: the host's admission queue would make the result depend on its load.
+vi.mock('../../src/lib/cloister/quality-gate-admission.js', () => ({
+  acquireQualityGateAdmission: vi.fn(async () => ({
+    admittedAt: '2026-12-20T00:00:00.000Z',
+    slot: 0,
+    slots: 1,
+    recordPeak: async () => undefined,
+    release: async () => undefined,
+  })),
+}));
+vi.mock('../../src/lib/system-health/process-tree-rss.js', () => ({
+  startPeakRssSampler: vi.fn(() => ({ stop: async () => 0 })),
+}));
 const spawnRun = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ id: 'agent-svc-42-test' })));
 vi.mock('../../src/lib/agents/spawn.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/agents/spawn.js')>()),
