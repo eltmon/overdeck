@@ -1268,3 +1268,9 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Operator approved PAN-6979's live check with three private throwaway repos (overdeck-ticket-check-a, -b, -c). Do not delete them; list them for the operator.
 - Operator idea, undecided: "Workstreams", a group above ticket workspaces for several tickets or work without a ticket. I proposed a thin layer after PAN-6979 ships, and asked how often they need it.
 - PAN-6953 design pass started on request (conv 5508); PAN-7107 opens successors by default.
+
+## 2026-12-23 15:40 UTC
+
+- Release 0.100.0 is complete: run 51346883981 green, all six packages at 0.100.0 (xbrief first published by hand), GitHub Release v0.100.0, and a clean install of @overdeck/core prints 0.100.0. The full test step took longer than for 0.99.0; about 110 minutes from tag to npm.
+- PAN-6953: the operator chose tree design B ("Thread") with the archive icon on archived children; the build is PAN-7110. Theme and unread mark: undecided. PAN-7109: I recommend the epic page (A) over a named group; undecided.
+- PAN-7108 (let the tracker own a ticket's status) matters for the operator's work machine; start it when a slot frees.
