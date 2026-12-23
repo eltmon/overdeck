@@ -107,7 +107,11 @@ async function assertFullScene(page: Page, label: string, screenshotPath: string
   const longLoginTruncated = await controllerRow.locator('.truncate').first().evaluate((el) => el.scrollWidth > el.clientWidth);
   expect(longLoginTruncated, `${label}: the long login is truncated`).toBe(true);
 
-  expect(await dialog.getByTestId('roster-initials').count(), `${label}: the broken avatar shows initials`).toBe(1);
+  // The broken avatar's <img> fetches http://127.0.0.1:9/missing.png; the connection attempt is
+  // async, so wait for the onerror fallback instead of racing it.
+  const brokenAvatarInitials = dialog.getByTestId('roster-initials');
+  await brokenAvatarInitials.waitFor({ timeout: 15_000 });
+  expect(await brokenAvatarInitials.count(), `${label}: the broken avatar shows initials`).toBe(1);
 
   await page.screenshot({ path: screenshotPath });
 
