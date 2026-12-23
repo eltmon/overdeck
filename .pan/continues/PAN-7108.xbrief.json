@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T19:08:45.799Z",
+  "updated": "2026-12-23T19:09:50.927Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -394,6 +394,11 @@
     "entry-point-proof.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T19:08:45.798Z"
+    },
+    "status-owner-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T19:09:50.927Z"
     }
   }
 }
