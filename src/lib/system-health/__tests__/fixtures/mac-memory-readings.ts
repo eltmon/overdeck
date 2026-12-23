@@ -1,7 +1,8 @@
 /**
  * PAN-7076: memory counters recorded on real Macs, copied from public
  * repositories (`source`: repository@commit path). `vmStatOutput()` prints them
- * the way Apple's vm_stat does (system_cmds `vm_stat.c`, `snapshot()`).
+ * the way Apple's vm_stat does (system_cmds `vm_stat.c`, `snapshot()`),
+ * without the lines no reader uses.
  */
 export interface MacMemoryReading {
   name: string;
@@ -94,6 +95,14 @@ export const MAC_16_COMFORTABLE: MacMemoryReading = {
   freePercent: null, pressureLevel: null,
 };
 
+export const MAC_16_ROOMY: MacMemoryReading = {
+  name: '16 GB, 8 GB wired by one tool, little else', source: 'he-be/tsugumi@fa611a90 bench/m6/results/2026-09-24-Mac18-5-b1-host/run-2.pre.txt',
+  totalGb: 16, totalRecorded: true, pageSize: 16384,
+  free: 121443, active: 222172, inactive: 130646, speculative: 136, wired: 523203, purgeable: 2,
+  fileBacked: 342049, anonymous: 10905, compressor: 13468, swapins: 0, swapouts: 0,
+  freePercent: 42, pressureLevel: null,
+};
+
 export const MAC_16_WORKING: MacMemoryReading = {
   name: '16 GB, in use, no swap', source: 'sushiyoshi/gl-ckks-nn-study@532eaeac results/report_inputs/environment.txt',
   totalGb: 16, totalRecorded: false, pageSize: 16384,
@@ -138,7 +147,7 @@ export const MAC_32_INTEL: MacMemoryReading = {
 export const MAC_READINGS: readonly MacMemoryReading[] = [
   MAC_48_COMFORTABLE, MAC_48_WORKING, MAC_48_COMPRESSING, MAC_48_SWAPPING,
   MAC_32_FILE_CACHE, MAC_32_INTEL, MAC_32_WARN, MAC_32_CRITICAL,
-  MAC_16_COMFORTABLE, MAC_16_WORKING, MAC_16_ONE_BIG_APP, MAC_16_BUSY, MAC_16_NEARLY_FULL,
+  MAC_16_ROOMY, MAC_16_COMFORTABLE, MAC_16_WORKING, MAC_16_ONE_BIG_APP, MAC_16_BUSY, MAC_16_NEARLY_FULL,
 ];
 
 export function vmStatOutput(reading: MacMemoryReading): string {
@@ -149,13 +158,10 @@ export function vmStatOutput(reading: MacMemoryReading): string {
     line('Pages active:', reading.active),
     line('Pages inactive:', reading.inactive),
     line('Pages speculative:', reading.speculative),
-    line('Pages throttled:', 0),
     line('Pages wired down:', reading.wired),
     line('Pages purgeable:', reading.purgeable),
-    line('"Translation faults":', 349121036),
     line('File-backed pages:', reading.fileBacked),
     line('Anonymous pages:', reading.anonymous),
-    line('Pages stored in compressor:', reading.compressor * 3),
     line('Pages occupied by compressor:', reading.compressor),
     line('Swapins:', reading.swapins),
     line('Swapouts:', reading.swapouts),

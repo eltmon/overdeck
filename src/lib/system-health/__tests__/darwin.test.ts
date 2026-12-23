@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import type { CpuInfo } from 'node:os';
 
 import { describe, expect, it } from 'vitest';
@@ -16,6 +17,7 @@ import {
   MAC_32_FILE_CACHE,
   MAC_32_INTEL,
   MAC_48_COMFORTABLE,
+  MAC_48_SWAPPING,
   MAC_READINGS,
   vmStatOutput,
 } from './fixtures/mac-memory-readings.js';
@@ -185,6 +187,13 @@ describe('computeDarwinAvailableMemoryBytes (PAN-7076)', () => {
       .toBe((9006 + 1706985 + 28256) * 16384);
     expect(computeDarwinAvailableMemoryBytes(vmStatOutput(MAC_32_INTEL), 32 * GIB))
       .toBe((2350636 + 1348187 + 181497) * 4096);
+  });
+
+  it('reads complete vm_stat output from a Mac that also prints tag-storage counters', async () => {
+    const output = await readFile(new URL('./fixtures/vm-stat-48gb-m5-mac.txt', import.meta.url), 'utf-8');
+    expect(output).toContain('Pages tag-storage free:');
+    expect(computeDarwinAvailableMemoryBytes(output, 48 * GIB)).toBe((12687 + 405608 + 25316) * 16384);
+    expect(parseDarwinVmStat(vmStatOutput(MAC_48_SWAPPING))).toEqual(parseDarwinVmStat(output));
   });
 
   it('matches what Activity Monitor showed on the recorded Intel Mac', () => {

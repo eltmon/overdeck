@@ -14,6 +14,7 @@ import { computeDarwinAvailableMemoryBytes } from '../../../../src/lib/system-he
 import {
   MAC_16_COMFORTABLE,
   MAC_16_NEARLY_FULL,
+  MAC_16_ROOMY,
   MAC_32_CRITICAL,
   MAC_32_FILE_CACHE,
   MAC_32_INTEL,
@@ -38,7 +39,7 @@ function modeFor(reading: MacMemoryReading) {
 }
 
 describe('memory governor on recorded Mac readings (PAN-7076)', () => {
-  it.each([MAC_48_COMFORTABLE, MAC_48_WORKING, MAC_32_FILE_CACHE, MAC_32_INTEL, MAC_16_COMFORTABLE])(
+  it.each([MAC_48_COMFORTABLE, MAC_48_WORKING, MAC_32_FILE_CACHE, MAC_32_INTEL, MAC_16_ROOMY, MAC_16_COMFORTABLE])(
     'admits: $name', (reading) => expect(modeFor(reading)).toBe('admitting'),
   );
 
