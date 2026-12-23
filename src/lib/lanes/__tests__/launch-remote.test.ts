@@ -115,7 +115,13 @@ async function rejection(promise: Promise<unknown>): Promise<InstanceType<typeof
   return error as InstanceType<typeof LaneLaunchError>;
 }
 
+// Names stay taken in both stores, and a CI retry keeps file-level state, so
+// every attempt starts from an empty home (PAN-6959). Close first: the database
+// handle is cached by path and would keep serving the removed file.
 beforeEach(() => {
+  closeOverdeckDatabase();
+  rmSync(TEST_HOME, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  mkdirSync(process.env.OVERDECK_HOME!, { recursive: true });
   mkdirSync(PROJECT_PATH, { recursive: true });
   assessCpuPressure.mockReset().mockResolvedValue(CPU_SATURATED);
 });
