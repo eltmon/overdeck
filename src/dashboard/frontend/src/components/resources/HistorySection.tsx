@@ -32,7 +32,7 @@ import {
 } from './history/historyModel';
 
 /**
- * PAN-5847: the Resources page history section. A legend toggles the seven
+ * PAN-5847: the Resources page history section. A legend toggles the nine
  * series (CPU and memory on by default), 1h / 24h / 7d set the range, the
  * chart draws them with annotation markers, and a disclosure lists the last
  * points as a table. The section fetches its own range unless `history` is

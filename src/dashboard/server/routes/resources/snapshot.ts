@@ -11,6 +11,7 @@ import { readCpuPsi } from '../../../../lib/system-health/cpu-psi.js';
 import { getBackendPanes } from '../../services/backend-inventory.js';
 import { getAgentCostStatsSnapshot } from '../../services/dashboard-poll-snapshots.js';
 import { getSharedIssueService } from '../../services/issue-service-singleton.js';
+import { setHostSampleObserver } from '../../services/system-health-service.js';
 import { jsonResponse, jsonStringResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import { getAgentStatsSnapshotEffect, minimalAgentFromPane, type AgentStatsSnapshot } from './agents-stats.js';
@@ -25,7 +26,7 @@ import {
 import { buildCapacityForecast } from './forecast.js';
 import { buildHeldResources, markPaidOwnersLive, type HeldResources } from './held-by-issue.js';
 import { getHostProcessesSnapshot } from './host-processes.js';
-import { recordResourceHistorySample, startResourceHistory } from './history.js';
+import { recordHostMemorySample, recordResourceHistorySample, startResourceHistory } from './history.js';
 import { buildHostVitalsSnapshot, readHostDiskUsage, type HostVitalsAgentFleet, type HostVitalsSnapshot } from './host-vitals.js';
 import { enrichContainersWithLimits } from './limits.js';
 import {
@@ -285,14 +286,13 @@ export function resetComputeCostCacheForTests(): void {
 /**
  * PAN-4311 FR-13, PAN-5847 FR-3: one history sample per snapshot refresh, so
  * `/api/resources/history/:range` has data. Skipped while CPU percent is
- * unknown. Any other unreadable metric is recorded as null, never 0.
+ * unknown. Any other unreadable metric is recorded as null, never 0. Memory and
+ * swap are not in it: `recordHostMemorySample` takes them from each host health
+ * reading, because the reads before this one stall on a paging host (PAN-7055).
  */
 async function recordHistorySample(hostVitals: HostVitalsSnapshot): Promise<void> {
   const cpuPercent = hostVitals.cpu.percent;
   if (cpuPercent == null) return;
-  const { usedBytes, availableBytes, swapUsedBytes, swapTotalBytes } = hostVitals.mem;
-  // used = MemTotal - MemAvailable, so used + available is MemTotal.
-  const totalBytes = (usedBytes ?? 0) + (availableBytes ?? 0);
   const psi = await readCpuPsi();
   const disk = hostVitals.disk;
   // df's Use%: used / (used + available).
@@ -300,8 +300,6 @@ async function recordHistorySample(hostVitals: HostVitalsSnapshot): Promise<void
   const computeUsd = readComputeUsdPerHourThrottled(Date.now());
   recordResourceHistorySample({
     cpuPercent,
-    memoryPercent: usedBytes != null && totalBytes > 0 ? (usedBytes / totalBytes) * 100 : null,
-    swapPercent: swapUsedBytes != null && swapTotalBytes ? (swapUsedBytes / swapTotalBytes) * 100 : null,
     diskPercent: diskSeen > 0 ? (disk.usedBytes / diskSeen) * 100 : null,
     runningAgents: hostVitals.agents.live,
     dockerContainers: isDockerStatsKnown() && !hostVitals.docker.stale ? hostVitals.docker.running : null,
@@ -423,6 +421,7 @@ export function startResourcesSnapshotService(options: { measureDisk?: boolean }
   void startResourceHistory().catch((error: unknown) => {
     console.warn('[resources-history] start failed:', error instanceof Error ? error.message : error);
   });
+  setHostSampleObserver(recordHostMemorySample);
   // PAN-6438 D4: the first tick is a light tick unless a viewer is already active.
   startResourcesTick();
   return stopResourcesSnapshotService;
@@ -436,6 +435,7 @@ export function stopResourcesSnapshotService(): void {
   if (resourcesSnapshotTimer) clearTimeout(resourcesSnapshotTimer);
   resourcesSnapshotTimer = null;
   scheduledDelayMs = null;
+  setHostSampleObserver(null);
   stopPaidResourcesCollector();
   stopDiskBreakdownCollector();
 }

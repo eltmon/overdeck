@@ -229,6 +229,7 @@ const defaultAdapters: DarwinCollectorAdapters = {
     const { stdout } = await execFileAsync(command, [...args], {
       encoding: 'utf-8',
       timeout: timeoutMs,
+      killSignal: 'SIGKILL', // PAN-7055: a paging host may not run a SIGTERM handler
     });
     return stdout;
   },
@@ -306,6 +307,9 @@ export function createDarwinHostHealthCollector(
         memoryUsedPercent: usedMemoryBytes == null
           ? unavailable('Memory utilization cannot be derived.')
           : available(percent(usedMemoryBytes, totalMemoryBytes)),
+        unusedMemoryBytes: vmStat?.availableSource === 'activity-monitor' && vmStat.availableMemoryBytes != null
+          ? available(vmStat.availableMemoryBytes)
+          : unavailable('vm_stat did not report app, wired and compressed memory.'),
         memoryPressureSomeAvg10: unavailable('macOS does not expose Linux memory PSI.'),
         memoryPressureFullAvg10: unavailable('macOS does not expose Linux memory PSI.'),
         memoryPressureFreePercent: pressureFreePercent == null
