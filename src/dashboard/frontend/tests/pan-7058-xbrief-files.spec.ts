@@ -61,7 +61,7 @@ test.beforeAll(async () => {
   const uuid = '00000000-0000-4000-8000-000000007058';
   appendFileSync(transcript!, JSON.stringify({
     ...last, uuid, parentUuid: last.uuid,
-    message: { ...last.message, id: 'msg_plans', content: [{ type: 'text', text: `Plans: \`${path.join(repo, 'docs', 'broken.xbrief.json')}\` and \`${outside}\`` }] },
+    message: { ...last.message, id: 'msg_plans', content: [{ type: 'text', text: `Plans: ${path.join(repo, 'docs', 'broken.xbrief.json')} and ${outside}` }] },
   }) + '\n');
   dashboard = await startIsolatedDashboard({ home: overdeckHome, env: { HOME: home } });
 });
@@ -183,6 +183,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, openLink(outside), theme);
     await expect(overlay(page).locator('h1')).toBeVisible({ timeout: 30_000 });
+    // Opaque, so the dashboard never shows through.
+    await expect(overlay(page)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     expect(await overlay(page).locator('#app').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await shoot(page, `phone-${theme}`);
     await overlay(page).getByRole('button', { name: 'Show outline' }).click();

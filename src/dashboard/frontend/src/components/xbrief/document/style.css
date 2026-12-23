@@ -39,6 +39,7 @@ body,
   /* The viewer also runs inside a dashboard pane, so widths follow the viewer. */
   container: viewer / inline-size;
   position: relative;
+  background: white;
   height: 100dvh;
   display: flex;
   flex-direction: column;

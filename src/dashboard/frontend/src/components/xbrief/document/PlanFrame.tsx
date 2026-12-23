@@ -33,7 +33,8 @@ export function PlanFrame({ label, overlay = false, children }: { label: string;
       aria-modal={overlay || undefined}
       aria-label={label}
       tabIndex={-1}
-      className={overlay ? 'fixed inset-0 z-[111] bg-card' : 'h-full'}
+      // No background class: it would win over the viewer's own opaque one.
+      className={overlay ? 'fixed inset-0 z-[111]' : 'h-full'}
     >
       {root &&
         createPortal(
