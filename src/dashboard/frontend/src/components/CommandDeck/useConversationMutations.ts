@@ -1,8 +1,8 @@
 import { useState, useCallback, useMemo, useRef } from 'react';
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { Conversation } from './ConversationList';
-import { updateConversationTitle } from './ConversationList';
+import type { Conversation } from './conversation-types';
+import { updateConversationTitle } from './conversation-api';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { closeConversationPanes } from '../../lib/panesStore';
 

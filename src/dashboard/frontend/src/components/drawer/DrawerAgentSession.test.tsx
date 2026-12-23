@@ -518,6 +518,26 @@ describe('DrawerAgentSession conversation-header layout', () => {
     expect(screen.getByTestId('conversation-panel')).toHaveTextContent('agent-pan-1');
   });
 
+  it('separates the facts, with no separator at the start or the end', () => {
+    render(
+      <DrawerAgentSession
+        view="conversation"
+        layout="conversation-header"
+        agents={[agent({ id: 'agent-pan-1', role: 'work' }), agent({ id: 'agent-pan-1-review', role: 'review' })]}
+        agentId="agent-pan-1"
+        onSelectAgent={vi.fn()}
+      />,
+    );
+
+    const meta = screen.getByTestId('drawer-agent-meta');
+    const text = meta.textContent ?? '';
+    expect(text.startsWith('active')).toBe(true);
+    expect(text.endsWith('·')).toBe(false);
+    const facts = meta.children.length;
+    const separators = meta.querySelectorAll('[aria-hidden]');
+    expect(separators.length).toBe(facts - 1);
+  });
+
   it('a single agent has a plain name and no menu button', () => {
     render(
       <DrawerAgentSession

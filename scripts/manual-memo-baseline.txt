@@ -15,7 +15,7 @@
 2 src/dashboard/frontend/src/components/CommandDeck/ActivityFeedSidebar.tsx
 3 src/dashboard/frontend/src/components/CommandDeck/ActivityView/AgentSection.tsx
 4 src/dashboard/frontend/src/components/CommandDeck/ConversationActionMenu.tsx
-14 src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx
+13 src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx
 9 src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx
 1 src/dashboard/frontend/src/components/CommandDeck/ConversationTerminal.tsx
 5 src/dashboard/frontend/src/components/CommandDeck/FeatureMetadata/TranscriptUpload.tsx

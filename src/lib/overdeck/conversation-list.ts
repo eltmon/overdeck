@@ -52,7 +52,7 @@ const CONVERSATION_LIST_ENRICHMENT_CONCURRENCY = 8;
 const FAVORITES_CACHE_TTL_MS = 5000;
 let favoritesCache: { timestamp: number; ids: Set<string> } | null = null;
 
-function getCachedFavoritedIds(): Set<string> {
+export function getCachedFavoritedIds(): Set<string> {
   const now = Date.now();
   if (favoritesCache && now - favoritesCache.timestamp < FAVORITES_CACHE_TTL_MS) {
     return favoritesCache.ids;
@@ -190,7 +190,7 @@ export async function getConversationListWithVaultCopies(limit: number, offset: 
   return [...enriched, ...copies];
 }
 
-type EnrichedListRow = Record<string, unknown> & ConversationContinuityInput & { name: string };
+export type EnrichedListRow = Record<string, unknown> & ConversationContinuityInput & { name: string };
 
 /**
  * PAN-5805: the page's rows as the DB has them now, each with its enrichment from
@@ -246,7 +246,7 @@ async function startedSinceBuild(rows: readonly EnrichedListRow[], nowMs = Date.
   return new Set(names.filter((name): name is string => name !== null));
 }
 
-function unenrichedListRow(conv: ReturnType<typeof listConversations>[number], isFavorited: boolean): EnrichedListRow {
+export function unenrichedListRow(conv: ReturnType<typeof listConversations>[number], isFavorited: boolean): EnrichedListRow {
   return {
     ...conv,
     sessionAlive: false, isWorking: false, currentTool: null, isFavorited, compacting: false, contextUsage: null,

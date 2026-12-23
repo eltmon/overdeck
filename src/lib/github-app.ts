@@ -88,6 +88,7 @@ export interface GitHubPullRequestState extends GitHubPullRequestRef {
   baseBranch: string;
   checksPending: boolean;
   checksFailed: boolean;
+  mergedAt?: string;
 }
 
 export interface GitHubPullRequestForHead {
@@ -455,6 +456,7 @@ export async function getPullRequestState(
     html_url?: string;
     state: 'open' | 'closed';
     merged?: boolean;
+    merged_at?: string | null;
     mergeable?: boolean | null;
     mergeable_state?: string | null;
     draft?: boolean;
@@ -480,6 +482,7 @@ export async function getPullRequestState(
     baseBranch: pull.base?.ref || 'main',
     checksPending: checkState.pending,
     checksFailed: checkState.failed,
+    ...(pull.merged_at ? { mergedAt: pull.merged_at } : {}),
   };
 }
 
