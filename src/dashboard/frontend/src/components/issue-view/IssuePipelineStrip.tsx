@@ -150,9 +150,9 @@ export function PipelineStripView({ rail, agents, pausedPhases, waitingPhases, l
     <div
       data-component="pipeline-strip"
       data-testid="drawer-pipeline-strip"
-      className={cn('relative flex flex-wrap items-center gap-x-[8px] gap-y-[6px]', className)}
+      className={cn('@container/strip relative flex flex-wrap items-center gap-x-[8px] gap-y-[6px]', className)}
     >
-      <div role="group" aria-label="Pipeline" className="flex shrink-0 items-center">
+      <div role="group" aria-label="Pipeline" className="flex min-w-0 flex-wrap items-center gap-y-[2px] @[480px]/strip:shrink-0 @[480px]/strip:flex-nowrap">
         {PHASES.map((phase, index) => {
           const state = rail[phase];
           const info = agents?.[phase];
@@ -161,7 +161,7 @@ export function PipelineStripView({ rail, agents, pausedPhases, waitingPhases, l
           const selected = activePhase === phase;
           return (
             <Fragment key={phase}>
-              {index > 0 && <span aria-hidden className="h-px w-[10px] shrink-0 bg-border" />}
+              {index > 0 && <span aria-hidden className="hidden h-px w-[10px] shrink-0 bg-border @[480px]/strip:block" />}
               <button
                 type="button"
                 data-phase={phase}
@@ -172,7 +172,7 @@ export function PipelineStripView({ rail, agents, pausedPhases, waitingPhases, l
                 title={stepTitle(phase, kind, state, meta?.[phase], clickable)}
                 onClick={() => clickable && onSelectPhase?.(phase)}
                 className={cn(
-                  'inline-flex h-[26px] items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] border px-[8px] text-[12.5px] transition-colors',
+                  'inline-flex h-[26px] items-center gap-[4px] @[480px]/strip:gap-[6px] whitespace-nowrap rounded-[var(--radius)] border px-[4px] @[480px]/strip:px-[8px] text-[12.5px] transition-colors',
                   KIND_TEXT[kind],
                   // .chip-selected lives in @layer components, so a
                   // border-transparent utility would override its border.
