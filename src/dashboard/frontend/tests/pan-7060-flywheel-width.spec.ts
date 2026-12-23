@@ -51,6 +51,7 @@ async function openFlywheel(page: Page, baseUrl: string): Promise<void> {
   // Registered first: Playwright checks the most-recently-registered matching route first, so the
   // specific routes below take priority and this is only the net for anything else the shell reads.
   await page.route('**/api/**', (route) => route.fulfill({ json: {} }));
+  await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/flywheel/status', (route) => route.fulfill({ json: FLYWHEEL_STATUS }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
@@ -95,7 +96,11 @@ for (const width of [840, 900] as const) {
     }, width);
     const rail = page.getByLabel('Flywheel control rail');
     const conversation = page.getByLabel('Flywheel conversation column');
+    await expect(rail).toBeVisible();
+    await expect(conversation).toBeVisible();
     const [railBox, convoBox] = await Promise.all([rail.boundingBox(), conversation.boundingBox()]);
+    expect(railBox).not.toBeNull();
+    expect(convoBox).not.toBeNull();
     expect(convoBox!.x).toBeGreaterThanOrEqual(railBox!.x + railBox!.width - 0.5);
     expect(convoBox!.width).toBeGreaterThanOrEqual(419.5);
   });
@@ -111,7 +116,11 @@ test('the conversation renders below the rail at 736px, both as wide as the page
   });
   const rail = page.getByLabel('Flywheel control rail');
   const conversation = page.getByLabel('Flywheel conversation column');
+  await expect(rail).toBeVisible();
+  await expect(conversation).toBeVisible();
   const [railBox, convoBox] = await Promise.all([rail.boundingBox(), conversation.boundingBox()]);
+  expect(railBox).not.toBeNull();
+  expect(convoBox).not.toBeNull();
   expect(convoBox!.y).toBeGreaterThanOrEqual(railBox!.y + railBox!.height - 0.5);
   // Within the 15 px scrollbar's worth of slack either way.
   expect(Math.abs(railBox!.width - 736)).toBeLessThanOrEqual(15);
