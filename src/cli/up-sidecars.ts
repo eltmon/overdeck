@@ -49,10 +49,12 @@ export async function spawnDeferredSync(config: {
  * any step when its inputs are unchanged, so this cannot be left to it. Never
  * installs, updates, or restarts anything: the dashboard installs a missing
  * Herdr when it starts (PAN-6557). `host` describes that dashboard process.
+ * `pan restart --full` calls it too (PAN-7054). Resolves to null, or to why the
+ * server is not running.
  */
 export async function ensureHerdrBeforeDashboard(
   host: { readonly uid: number | undefined; readonly env: NodeJS.ProcessEnv } = { uid: process.getuid?.(), env: process.env },
-): Promise<void> {
+): Promise<string | null> {
   try {
     const { ensureHerdr, isHerdrSetupSkipped } = await import('../lib/herdr-setup/ensure.js');
     const { herdrAutoInstallAllowed } = await import('../lib/setup-installer.js');
@@ -70,9 +72,12 @@ export async function ensureHerdrBeforeDashboard(
       console.log(chalk.yellow(`⚠ Herdr session server ${state}: ${herdr.server.reason ?? 'unknown reason'}`));
       for (const warning of herdr.warnings) console.log(chalk.dim(`  ⚠ ${warning}`));
       console.log(chalk.dim(`  ${herdr.server.hint ?? HERDR_DOWN_HINT}`));
+      return `Herdr session server ${state}: ${herdr.server.reason ?? 'unknown reason'}`;
     }
+    return null;
   } catch (error: unknown) {
     console.log(chalk.yellow('⚠ Failed to verify the Herdr session server:'), errorMessage(error));
+    return `could not verify the Herdr session server: ${errorMessage(error)}`;
   }
 }
 

@@ -107,7 +107,7 @@ export interface PlatformConfig {
 }
 
 export interface StageFailure {
-  stage: 'traefik' | 'cliproxy' | 'dashboard';
+  stage: 'herdr' | 'traefik' | 'cliproxy' | 'dashboard';
   reason: string;
   recovery?: 'dashboard-left-running';
 }

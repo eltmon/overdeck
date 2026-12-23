@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { detectConcurrentRestartWriters, readRestartEvents, readRestartStatus, writeRestartStatus } from '../restart-status.js';
+import { detectConcurrentRestartWriters, readRestartEvents, readRestartStatus, writeRestartEvent, writeRestartStatus } from '../restart-status.js';
 
 const originalOverdeckHome = process.env.OVERDECK_HOME;
 let testHome: string;
@@ -49,6 +49,28 @@ describe('restart status', () => {
       gaveUp: true,
     });
     expect(existsSync(join(testHome, 'restart-status.json'))).toBe(true);
+  });
+
+  it('takes over an event-log lock left behind before a reboot, even when its pid is alive again (PAN-7054)', async () => {
+    const lock = join(testHome, 'restart-events.jsonl.lock');
+    mkdirSync(lock, { recursive: true });
+    writeFileSync(join(lock, 'pid'), String(process.pid));
+    const old = new Date(Date.now() - 60 * 60_000);
+    utimesSync(lock, old, old);
+    const entry = { ts: '2026-12-22T15:00:00.000Z', trigger: 'pan restart' as const, success: true, durationMs: 1, attempts: 1 };
+
+    await writeRestartStatus(entry);
+
+    expect(await readRestartEvents()).toEqual([entry]);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  it('writeRestartEvent appends to the log and leaves the current status alone (PAN-7054)', async () => {
+    mkdirSync(testHome, { recursive: true });
+    const entry = { ts: '2026-12-22T15:00:00.000Z', trigger: 'pan restart' as const, success: false, phase: 'failed' as const, error: 'nobody approved', durationMs: 1, attempts: 1 };
+    await writeRestartEvent(entry);
+    expect(await readRestartEvents()).toEqual([entry]);
+    expect(await readRestartStatus()).toBeNull();
   });
 
   it('appends every write to a journal while restart-status.json keeps only the latest', async () => {

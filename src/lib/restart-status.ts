@@ -1,9 +1,11 @@
-import { appendFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { getOverdeckHome } from './paths.js';
 
 const MAX_JOURNAL_ENTRIES = 200;
 const LOCK_POLL_MS = 10;
+/** The lock is held for one append or one compaction; an older one lost its owner (PAN-7054). */
+const LOCK_STALE_MS = 10_000;
 
 function restartEventsLockPath(): string {
   return `${restartEventsPath()}.lock`;
@@ -21,6 +23,11 @@ function isProcessAlive(pid: number): boolean {
 async function removeStaleRestartEventsLock(lockPath: string): Promise<boolean> {
   const pidFile = join(lockPath, 'pid');
   try {
+    // A live pid is no proof after a crash or a reboot: another process may have it now.
+    if (Date.now() - (await stat(lockPath)).mtimeMs > LOCK_STALE_MS) {
+      await rm(lockPath, { recursive: true, force: true });
+      return true;
+    }
     const pid = parseInt(await readFile(pidFile, 'utf8'), 10);
     if (Number.isFinite(pid) && isProcessAlive(pid)) return false;
   } catch {
@@ -187,6 +194,15 @@ export async function writeRestartStatus(entry: RestartStatus): Promise<void> {
   await rename(tmp, path);
   await appendRestartEvent(entry);
   await compactRestartEvents();
+}
+
+/**
+ * Append to the restart event log only (PAN-7054): for a restart that ended
+ * before it touched the dashboard. `restart-status.json` stays as it is,
+ * because the dashboard reads it as the state of the restart in progress.
+ */
+export async function writeRestartEvent(entry: RestartStatus): Promise<void> {
+  await appendRestartEvent(entry);
 }
 
 /** Read the most recent restart events from the event log (up to `limit`). */
