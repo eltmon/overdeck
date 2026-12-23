@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7048",
   "created": "2026-12-23T02:32:13.235Z",
-  "updated": "2026-12-23T02:57:23.894Z",
+  "updated": "2026-12-23T02:57:32.993Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "canonical-peer-address.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T02:57:23.894Z"
+    },
+    "own-machine-address": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7048",
+      "claimedAt": "2026-12-23T02:57:32.993Z"
     }
   }
 }
