@@ -215,6 +215,12 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     expect(isolatedAgentFence(work, 'POST', '/api/agents/agent-pan-2/message', deps())).toBe(ISOLATED_FENCED);
   });
 
+  it('fences a write by numeric conversation id, not only by stored name (PAN-6948)', () => {
+    for (const action of ['message', 'stop', 'abort', 'plan-action']) {
+      expect(isolatedAgentFence(work, 'POST', `/api/conversations/42/${action}`, deps()), action).toBe(ISOLATED_FENCED);
+    }
+  });
+
   it('refuses an isolated conversation linking itself to an issue (PAN-6985)', () => {
     const chat = token('pan-1-chat', 'conversation', 'worker');
     expect(isolatedAgentFence(chat, 'PATCH', '/api/conversations/pan-1-chat/issue', deps())).toBe(ISOLATED_FENCED);

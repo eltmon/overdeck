@@ -1,0 +1,118 @@
+{
+  "version": "1",
+  "issueId": "PAN-6948",
+  "created": "2026-12-23T02:31:37.759Z",
+  "updated": "2026-12-23T03:53:11.426Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T03:53Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-23T03:53:11.425Z"
+    }
+  ],
+  "items": {
+    "message-route-by-id": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6948",
+      "claimedAt": "2026-12-23T02:31:37.759Z",
+      "doneAt": "2026-12-23T02:39:50.424Z"
+    },
+    "message-route-by-id.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:39:50.424Z"
+    },
+    "message-route-by-id.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:39:50.424Z"
+    },
+    "message-route-by-id.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:39:50.424Z"
+    },
+    "message-route-by-id.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:39:50.424Z"
+    },
+    "control-routes-by-id": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6948",
+      "claimedAt": "2026-12-23T02:40:08.414Z",
+      "doneAt": "2026-12-23T02:52:02.310Z"
+    },
+    "control-routes-by-id.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:52:02.310Z"
+    },
+    "control-routes-by-id.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:52:02.310Z"
+    },
+    "send-message-tool-forms": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6948",
+      "claimedAt": "2026-12-23T02:52:06.346Z",
+      "doneAt": "2026-12-23T03:01:57.207Z"
+    },
+    "send-message-tool-forms.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:01:57.207Z"
+    },
+    "send-message-tool-forms.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:01:57.207Z"
+    },
+    "send-message-tool-forms.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:01:57.207Z"
+    },
+    "send-message-tool-forms.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:01:57.207Z"
+    },
+    "fences-refuse-numeric-id": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6948",
+      "claimedAt": "2026-12-23T03:02:00.990Z",
+      "doneAt": "2026-12-23T03:13:23.030Z"
+    },
+    "fences-refuse-numeric-id.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:13:23.030Z"
+    },
+    "fences-refuse-numeric-id.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:13:23.030Z"
+    },
+    "docs-numeric-id": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6948",
+      "claimedAt": "2026-12-23T03:13:26.989Z",
+      "doneAt": "2026-12-23T03:18:42.024Z"
+    },
+    "docs-numeric-id.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:18:42.024Z"
+    },
+    "docs-numeric-id.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:18:42.024Z"
+    },
+    "docs-numeric-id.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:18:42.024Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-23T03:53:11Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6948\n\n# Review — PAN-6948\n## Verdict: CHANGES REQUESTED — `configuration/mcp.mdx` Fleet reach lists 4 of the 13 tools that accept a numeric id, so AC 13 (`docs-numeric-id.ac1`) is unmet\n\nThe code is correct and needs no change. The one blocker is a docs edit of a sentence or two.\n\n## Context\n- Run ID: agent-pan-6948-review-57546bb1\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6948/.pan/review/agent-pan-6948-review-57546bb1/context.json\n- Branch / workspace: feature/pan-6948, /home/eltmon/Projects/overdeck/workspaces/feature-pan-6948 (PR #7066)\n- HEAD reviewed: 57546bb187587df7816e0cf4d64849b18a31a946\n- Base / prior cycle SHA: 440d55a90c1c6817fb7d5e9795e05a23965d0d21 / none\n\n## Blocking Findings\n### [requirements] Fleet reach omits nine tools that accept the numeric id — `configuration/mcp.mdx:1184-1186`\n- Severity: !\n- Classification / requirement scope: implementation defect (documentation); in_pr_scope\n- Trigger and changed-code connection: this PR edited the sentence. It now says a local conversation can be named by its numeric id \"when calling `read_conversation`, `send_message`, `stop_conversation` or `interrupt_conversation`\".\n- Expected: AC 13 says the \"Fleet reach section shows the full list of tools that accept it\". PRD WI-5 step 1 spells the list out: `read_conversation`, `send_message`, `stop_conversation`, `resume_conversation`, `interrupt_conversation`, `archive_conversation`, `unarchive_conversation` and the `answer_*` tools that take `conversation`. It also asks for the sentence \"The schedule tools take the name only.\"\n- Observed: these are missing: `resume_conversation`, `archive_conversation`, `unarchive_conversation`, `answer_question`, `answer_permission`, `answer_pane_choice`, `answer_codex_approval`, `answer_pi_ask`, `answer_plan`, and the schedule sentence. The continue file marks `docs-numeric-id.ac1` completed.\n- Impact: FR-7 is not met. A reader takes the closed list to mean that the other nine tools need the name. Two of them, `answer_question` and `answer_plan`, work by id only because of this PR.\n- Evidence: static trace of each omitted tool.\n  - resume: `resolveConversationKey` in `postConversationResumeRoute`\n  - archive / unarchive: `findConversation` in `src/lib/overdeck/conversation-archive.ts`\n  - permission: `src/lib/overdeck/conversation-permission.ts:233`\n  - pane choice: `src/lib/overdeck/conversation-pane-choice.ts:74-77`\n  - codex approval and pi ask: `src/lib/overdeck/conversation-delivery.ts:223-226` and `:394-397`\n  - `answer_plan`: the plan-action route, changed here\n  - `answer_question`: `getConversationRead` (`resolveConversationKey`), then the message route, changed here\n- Fix: extend the sentence to the PRD's full list and add \"The schedule tools take the name only.\"\n\n## Non-blocking Findings\n1. **~ The architecture bullet misstates the fence result** — `docs/DASHBOARD-ARCHITECTURE.md:1072-1077`. It says \"a numeric id and the stored name it resolves to must be held to the same verdict\". They are not: both fences look up the raw segment by stored name only, so a permitted conversation passes by name and is refused by id. The new fence tests pin that refusal, and the PRD asked the bullet to say that the fences still refuse a numeric id. AC 14 asks only for the lookup order, which is present and correct, so this does not block. Correct it in the same docs commit.\n2. **~ The changelog leaves out two fixed tools** — `changelog.d/pan-6948.md`. `answer_question` and `answer_plan` also start accepting the id here, and the PRD's entry named them. AC 15 is still met.\n3. **? The AC 3 test depends on event-loop timing** — `src/dashboard/server/routes/__tests__/conversations-key-routes.test.ts`, \"ac3\". It waits two `setTimeout(0)` turns and then calls `resolveHandler?.()`. If the handler has not started by then, the call does nothing and the test hangs until its timeout. It passed here and on CI. Awaiting `vi.waitFor(() => expect(handleMessageMock).toHaveBeenCalled())` before releasing the handler removes the dependency.\n4. **? A database error in stop, abort and plan-action is handled outside each handler's `try`.** The lookup now runs in the Effect generator, so an error thrown there bypasses the handler's own 500 JSON body. The PRD specified this placement, and the resume route already does the same. The message route keeps its lookup inside the `try`.\n5. **? `answer_question` uses two lookup orders (pre-existing).** It reads the question through `GET /api/conversations/:id`, which is id-first, and then posts to the message route, which is name-first. If a stored name is all digits and equals another row's id, it checks one conversation and answers the other. The POST was already name-only before this PR, so the mismatch is not new.\n\n## Coverage\nChanged-file ledger:\n\n| File | Result |\n| --- | --- |\n| `src/dashboard/server/routes/conversations.ts` | Reviewed, no defect. 1040 lines, under the 1072 allowance. |\n| `src/lib/mcp/tools-write.ts` | Reviewed, no defect. The constant now precedes its first use, and the hint matches the exact error text. |\n| `configuration/mcp.mdx` | Reviewed, blocking finding. The three tool rows are correct. |\n| `docs/DASHBOARD-ARCHITECTURE.md` | Reviewed, advisory 1. |\n| `changelog.d/pan-6948.md` | Reviewed, advisory 2. |\n| `conversations-key-routes.test.ts` | Reviewed, advisory 3. |\n| `isolated-agent-fence.test.ts`, `link-fence.test.ts` | Reviewed, no defect. |\n| `tests/unit/lib/mcp/tools-write.test.ts` | Reviewed, no defect. |\n| `.pan/drafts/PAN-6948.md`, `.pan/specs/…PAN-6948…` | Read as requirements. |\n| `.pan/continues/PAN-6948.xbrief.json` | Read the `docs-numeric-id` entries only. Planning state, not product code. |\n\nDimensions:\n- **Correctness:** `lookupConversation` tries the stored name, then digits as a rowid, then `conv-` stripped. The resolved name reaches the receipt key, the handler and the idle resurface. An unknown key passes through and the handler answers 404.\n- **Security:** neither fence file changed. Both run before the route and judge the raw segment by stored name, and the route is name-first, so an all-digits name that a fence approves resolves to that same row. I also traced the isolated fence's agent-id fallback, because it could approve a digit segment on agent facts while the route acts on a conversation rowid. `normalizeAgentId(\"42\")` gives only `agent-42` (`src/lib/agents/identity.ts:54-62`). That id needs an issue whose whole id is digits, and the built-in formats in `parseIssueId` start with letters. The doors an isolated agent can use do not mint one: `POST /api/self/workers` takes the caller's own issue id and names the worker `agent-<issue>-worker-<n>` (`src/lib/agents/worker/ids.ts`), and a lane is the conversation `conv-<name>`. Only a project with a custom digits-only `issue_pattern` could reach it. No project on this machine sets `issue_pattern`, and no digits-only agent directory exists here. Not a present exposure.\n- **Performance:** at most two extra indexed single-row SQLite reads per request. Not material.\n- **Requirements:** one unmet criterion, below.\n\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1 id reaches handler and resurface as the stored name | met | key-routes test ac1 |\n| 2 all-digits stored name wins | met | key-routes test ac2 |\n| 3 one delivery by id and by name | met | key-routes test ac3 |\n| 4 unknown id answers 404 | met | key-routes test ac4, real handler |\n| 5, 6 stop, abort and plan-action by id and by name | met | key-routes `it.each` tests |\n| 7 to 10 send_message path, hint, unknown command, descriptions | met | tools-write tests ac1 to ac4 |\n| 11 isolated fence refuses the id | met | isolated-agent-fence test |\n| 12 link fence refuses the id | met | link-fence test |\n| 13 mcp.mdx rows and full Fleet reach list | **unmet** | rows present, list incomplete |\n| 14 architecture bullet gives the lookup order | met | `docs/DASHBOARD-ARCHITECTURE.md:1067-1071` |\n| 15 changelog bullet and `lint:docs` exits 0 | met | file read, command run |\n\n## Verification\n- `npx vitest run` on the four touched test files: 4 files, 93 tests passed.\n- `npm run lint:docs`: exit 0.\n- CI on PR head 57546bb1: all four `test-shard` jobs, `test-frontend`, `test-browser`, `build (22)`, `lint` and every `lint-group` passed, including `lint-group (effect)`, which I cite for the Effect diagnostics check. `bare-host-linux` passed. `test-e2e` was still pending at the last read, so it is unverified.\n- `src/dashboard/server/routes/__tests__/conversations.test.ts` was not run separately here. It is covered by CI.\n- Not exercised against a running dashboard. A successful POST types into a real session.\n- CodeRabbit was rate limited and posted no findings. Semgrep was absent.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6948/.pan/review/agent-pan-6948-review-57546bb1/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6948 -m \"Fixed review issues\"`"
+    }
+  ]
+}

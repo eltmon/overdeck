@@ -1064,6 +1064,19 @@ door that does not exist; a real record read door would be a separate change.
     ("Loading earlier messages…", then "Start of conversation"), and palette or
     bookmark jumps load older pages until the target message is loaded. Ctrl+F
     searches loaded rows only and does not search omitted tool bodies.
+- `POST /api/conversations/:name/message`, `/stop`, `/abort` and `/plan-action`
+  resolve `:name` with `conversationNameFromKey` (`routes/conversations.ts`, PAN-6948):
+  `lookupConversation`'s order, an exact stored name first, then a numeric id (the same
+  `rowid` the messages-read bullet above uses), then a `conv-<name>` session id, falling
+  back to the key unchanged so an unknown identifier still reaches the handler and gets
+  its own 404. Name-first, never `resolveConversationKey`'s id-first order, so an all-
+  digits stored name wins over a same-valued numeric id of another row. The isolated-agent
+  fence and the linked-machine provenance fence (`isolated-agent-fence.ts`, `link-fence.ts`)
+  run before this resolution and judge only the raw path segment as a stored name; neither
+  resolves a numeric id or a `conv-<name>` session id to the row it names. So a fenced
+  caller that is allowed to write its own conversation by stored name is still refused
+  when it sends the numeric id instead — the numeric-id convenience this fix adds does not
+  widen what either fence permits.
 - Delivery modes (PAN-4292). `HarnessBehavior.steerKind` (`packages/contracts/src/harness-behavior.ts`)
   says how a harness can be steered: `send-now-keys` (Claude Code), `control-channel` (Pi), or
   `null`. The composer shows its Send menu (`SendModeMenu`, PAN-5295) only for a steer-capable harness (Pi only on

@@ -144,6 +144,12 @@ describe('provenance fence (PAN-4651 D-4651-2)', () => {
     expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/conversations/@desk/conv-a/message', deps)).toBe('agent-fenced');
   });
 
+  it('PAN-6948: a numeric conversation id is fenced like any other unowned name, for every write action', () => {
+    for (const action of ['message', 'stop', 'abort', 'plan-action']) {
+      expect(linkActorFence(agentOf('env-laptop'), 'POST', `/api/conversations/42/${action}`, deps), action).toBe('agent-fenced');
+    }
+  });
+
   it('PAN-6985: an agent actor cannot link even a conversation its own machine started; an operator actor can', () => {
     expect(linkActorFence(agentOf('env-laptop'), 'PATCH', '/api/conversations/conv-a/issue', deps)).toBe('agent-fenced');
     expect(linkActorFence(machine('operator'), 'PATCH', '/api/conversations/conv-a/issue', deps)).toBeNull();
