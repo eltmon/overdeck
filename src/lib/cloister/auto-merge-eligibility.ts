@@ -17,6 +17,7 @@ import { runGh } from '../github-quota/run-gh.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import type { TrackerType } from '../tracker/interface.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
+import { externalMergeRefusal } from '../workspace-manager/issue-members.js';
 import { getProjectAutoMergeDefault, projectAutoMergeDefault, shouldHoldForUat } from './auto-merge-policy.js';
 import { evaluateMergeReadiness, getPrFacts, withForgeApprovalAtHead, type MergeReadiness, type PrFacts, type ReadGitHubReviews } from './pr-facts.js';
 import { issueRunsTestsOnCi } from './verification-tests-mode.js';
@@ -208,6 +209,9 @@ export async function isAutoMergeEligible(
   deps: AutoMergeEligibilityDeps = {},
   options: { preferBranch?: string } = {},
 ): Promise<AutoMergeEligibility> {
+  // PAN-7003: before any forge read, so the scheduler never picks one up.
+  const external = options.preferBranch?.startsWith('strike/') ? null : externalMergeRefusal(issueId);
+  if (external) return { eligible: false, reason: external };
   const readiness = deps.readiness ? await deps.readiness(issueId) : await singlePrReadiness(issueId, deps, options);
   if (!readiness.ready) {
     return { eligible: false, reason: readiness.reason ?? 'PR is not ready to merge' };

@@ -14,6 +14,12 @@
  * and the PR it was adopted from (`adopted`). Every reader takes the branch
  * from `memberSourceBranch`; absent, it is `feature/<issue-lower>`.
  * Local paths are never stored: they are derived from the current registry.
+ * The one exception is `reviewWorktree` (PAN-7003): a worktree somebody made
+ * outside `pan start`, which nothing can derive. Only the home entry of a
+ * one-project record may hold it, always with the `branch` checked out there.
+ * `external-review-worktree.ts` writes it; {@link externalReviewCheckout} reads
+ * it for the review path, and {@link isExternalReviewWorktree} keeps every
+ * cleanup path away from the folder, which Overdeck does not own.
  *
  * Failure behavior. Every read fails closed: a corrupt record, a home that no
  * longer resolves, an unsafe key, an alias, a duplicate checkout or a changed
@@ -24,10 +30,10 @@
  * (`resolveProjectReposFromResolvedIssue`, `computeWorkspaceRepoRoots`) and the
  * merge-set builders resolve repos synchronously on every call.
  */
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { getOverdeckHome } from '../paths.js';
 import { parseIssueId } from '../issue-id.js';
 import {
@@ -58,6 +64,8 @@ export interface IssueMemberEntry {
   branch?: string;
   /** PAN-6983: set when the member is an existing PR adopted by `adoptIssueMemberPrs`. */
   adopted?: IssueMemberAdoption;
+  /** PAN-7003: absolute path of the operator's own worktree that reviews of this issue read. Home entry only. */
+  reviewWorktree?: string;
 }
 
 /** PAN-6983: the PR an adopted member was taken from, as its forge reported it at adoption. */
@@ -167,12 +175,17 @@ export function adoptedRelaunchRefusal(state: { issueId?: string; role?: string 
 /**
  * PAN-6983: true when `branch` is the source branch of an adopted member of the
  * issue. Teardown and workspace removal keep such a branch, locally and on
- * origin: it belongs to the PR's author. An unreadable record answers true, so
- * a doubt keeps the branch.
+ * origin: it belongs to the PR's author. PAN-7003: so is the branch of an
+ * external review worktree, and so is that issue's own `feature/<issue>`: the
+ * merged PR came from the other branch, so nothing proves that its commits (a
+ * plan, usually) reached main. An unreadable record answers true, so a doubt
+ * keeps the branch.
  */
 export function isAdoptedBranch(issueId: string, branch: string): boolean {
   try {
-    return (readIssueMembersSync(issueId)?.members ?? []).some((member) => member.adopted !== undefined && memberSourceBranch(issueId, member) === branch);
+    return (readIssueMembersSync(issueId)?.members ?? [])
+      .some((member) => (member.adopted !== undefined && memberSourceBranch(issueId, member) === branch)
+        || (member.reviewWorktree !== undefined && [memberSourceBranch(issueId, member), defaultMemberBranch(issueId)].includes(branch)));
   } catch {
     return true;
   }
@@ -180,13 +193,112 @@ export function isAdoptedBranch(issueId: string, branch: string): boolean {
 
 /**
  * PAN-6983: the refusal for a work agent on an issue that tracks adopted PRs
- * on their own branches, else null. Throws when the record cannot be read, so
- * the start fails closed.
+ * on their own branches, or is reviewed from an external worktree (PAN-7003),
+ * else null. Throws when the record cannot be read, so the start fails closed.
  */
 export function adoptedBranchWorkRefusal(issueId: string): string | null {
   const record = readIssueMembersSync(issueId);
+  const external = record?.members[0]?.reviewWorktree;
+  if (external) {
+    const id = issueId.toUpperCase();
+    return `${id} is built in ${external}, which Overdeck does not own; Overdeck agents do not work on it. To go back to a pipeline workspace, run pan review request ${id} --workspace <the issue's own workspaces/feature-${id.toLowerCase()} path>.`;
+  }
   const foreign = record?.members.some((member) => member.adopted && memberSourceBranch(issueId, member) !== defaultMemberBranch(issueId));
   return foreign ? `${issueId.toUpperCase()} tracks adopted PRs on their own branches; Overdeck agents do not work on them.` : null;
+}
+
+/** PAN-7003: the worktree and branch a review of the issue reads instead of the pipeline workspace. */
+export interface ExternalReviewCheckout {
+  path: string;
+  branch: string;
+}
+
+/** PAN-7003: the issue's recorded external review worktree, or null. Throws when the record cannot be read. */
+export function externalReviewCheckout(issueId: string): ExternalReviewCheckout | null {
+  const home = readIssueMembersSync(issueId)?.members[0];
+  return home?.reviewWorktree ? { path: home.reviewWorktree, branch: memberSourceBranch(issueId, home) } : null;
+}
+
+/** PAN-7003: the branch a review of the issue reads: the external worktree's, else `feature/<issue-lower>`. */
+export function reviewBranchFor(issueId: string): string {
+  return externalReviewCheckout(issueId)?.branch ?? defaultMemberBranch(issueId);
+}
+
+/**
+ * PAN-7003: why Overdeck does not merge the issue, or null. The merge doors
+ * rebase, push and clean up in the pipeline workspace, and an external review
+ * worktree is not Overdeck's to change, so its PR is merged on the forge.
+ */
+export function externalMergeRefusal(issueId: string): string | null {
+  const external = externalReviewCheckout(issueId);
+  return external
+    ? `${issueId.toUpperCase()} was built outside pan start, on ${external.branch} in ${external.path}. Overdeck reviews it but does not merge it: merge its pull request on the forge.`
+    : null;
+}
+
+/** PAN-7003: every issue reviewed from an external worktree, with its folder. Unreadable records are left out. */
+export function listExternalReviewCheckouts(): Array<ExternalReviewCheckout & { issueId: string }> {
+  let names: string[];
+  try {
+    names = readdirSync(issueMembersDir()).filter((name) => name.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  return names.flatMap((name) => {
+    const issueId = name.slice(0, -'.json'.length).toUpperCase();
+    try {
+      const checkout = externalReviewCheckout(issueId);
+      return checkout ? [{ issueId, ...checkout }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/**
+ * PAN-7003: the workspaces a review-recovery pass walks: the given ones, with an
+ * issue that is reviewed from an external worktree walked there instead.
+ */
+export function withExternalReviewCheckouts<T extends { issueId: string | null; path: string }>(workspaces: readonly T[]): Array<{ issueId: string | null; path: string }> {
+  const external = listExternalReviewCheckouts();
+  const moved = new Set(external.map((checkout) => checkout.issueId));
+  return [...workspaces.filter((workspace) => !moved.has(workspace.issueId?.toUpperCase() ?? '')), ...external];
+}
+
+/**
+ * PAN-7003: true when `path` is, holds or is inside a worktree recorded for the
+ * review of any issue. Overdeck does not own those folders, so every path that
+ * deletes or resets a folder asks here first. A record that does not parse is
+ * searched as text, so a damaged record still protects the folder it names.
+ */
+export function isExternalReviewWorktree(path: string): boolean {
+  let names: string[];
+  try {
+    names = readdirSync(issueMembersDir()).filter((name) => name.endsWith('.json'));
+  } catch (error) {
+    // No directory: no issue has a record. Anything else is a doubt, and a doubt keeps the folder.
+    return (error as NodeJS.ErrnoException).code !== 'ENOENT';
+  }
+  const target = canonical(path);
+  const overlaps = (recorded: string): boolean => {
+    const folder = canonical(recorded);
+    return folder === target || folder.startsWith(target + sep) || target.startsWith(folder + sep);
+  };
+  return names.some((name) => {
+    let text: string;
+    try {
+      text = readFileSync(join(issueMembersDir(), name), 'utf-8');
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code !== 'ENOENT';
+    }
+    if (!text.includes('"reviewWorktree"')) return false;
+    try {
+      const members = (JSON.parse(text) as Partial<IssueMembers>).members ?? [];
+      return members.some((member) => typeof member.reviewWorktree === 'string' && overlaps(member.reviewWorktree));
+    } catch {
+      return text.includes(target);
+    }
+  });
 }
 
 /** A project key usable as one directory name: no separators, no `.`/`..`, no traversal. */
@@ -237,7 +349,8 @@ function isEntry(value: unknown): value is IssueMemberEntry {
     && (entry.baseSha === undefined || typeof entry.baseSha === 'string')
     && (entry.state === 'preparing' || entry.state === 'ready')
     && (entry.branch === undefined || (typeof entry.branch === 'string' && isPlainBranchName(entry.branch)))
-    && (entry.adopted === undefined || isAdoption(entry.adopted));
+    && (entry.adopted === undefined || isAdoption(entry.adopted))
+    && (entry.reviewWorktree === undefined || (typeof entry.reviewWorktree === 'string' && isAbsolute(entry.reviewWorktree) && entry.branch !== undefined));
 }
 
 function isAdoption(value: unknown): value is IssueMemberAdoption {
@@ -266,6 +379,9 @@ function decodeRecord(issueId: string, text: string): IssueMembers {
   }
   if (record.members[0]?.key !== record.home) {
     throw new IncompleteMembershipError(issueId, `the first member must be the home ${record.home}`);
+  }
+  if (record.members.some((member) => member.reviewWorktree !== undefined) && record.members.length > 1) {
+    throw new IncompleteMembershipError(issueId, 'an issue reviewed from an external worktree cannot span projects');
   }
   return record as IssueMembers;
 }

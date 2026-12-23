@@ -22,7 +22,7 @@ import { getAgentEffectiveLastActivityMs, isAlive, type LivenessVerdict } from '
 import { resolveBareNumericId } from '../../lib/issue-id.js';
 import { getDerivedIssueState } from '../../lib/overdeck/derived-issue-state.js';
 import { isDeaconGloballyPaused } from '../../lib/overdeck/control-settings.js';
-import { getIssueWorkspacePath } from '../../lib/overdeck/issue-projects.js';
+import { getReviewWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { readPipelineJournal, type PipelineJournalEntry } from '../../lib/cloister/pipeline-journal.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { hostTerminalBackendName } from '../../lib/terminal-backends/select.js';
@@ -364,7 +364,7 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
   // What Overdeck DID, from the workspace's append-only journal. No forge call
   // is added: this is a local file read, and the derived `state` above still
   // wins wherever the two disagree.
-  const workspacePath = getIssueWorkspacePath(issueId);
+  const workspacePath = getReviewWorkspacePath(issueId);
   const journal = workspacePath ? readPipelineJournal(workspacePath) : [];
 
   if (json) {

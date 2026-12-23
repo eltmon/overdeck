@@ -24,7 +24,8 @@ changes) — there is no separate pipeline status to list, reset, or resync;
 ## Usage
 
 ```
-pan review request <id>                            # Re-request review after fixing feedback
+pan review request <id>                            # Request review, or re-review after fixing feedback
+pan review request <id> --workspace <abs-path> [--branch <name>]  # Review a git worktree pan start did not create
 pan review abort <id>                               # Kill all running reviewers, leave worker idle
 pan review restart <id> [--model <m>] [--role <r>]  # Resume review and re-dispatch reviewers missing a report
 pan review waive-test-removal <id> --reason "<text>"  # Operator-only: waive a net test removal at the current head
@@ -49,6 +50,14 @@ change it. See `docs/REVIEW-AGENT-ARCHITECTURE.md` "Review modes".
   `feature/<id>` and open a new PR from it; this reviews that PR without
   reopening the issue. A follow-up PR on another branch is refused, and the
   refusal names the PR, its branch and the steps to move it.
+  - `--workspace <abs-path>` reviews an existing git worktree of the issue's
+    project that `pan start` did not create, on whatever branch it has
+    (`--branch` only asserts the name). Overdeck records the worktree, so later
+    requests need no flags. It verifies the folder as it stands, pushes the
+    branch, finds or opens the PR and posts the verdict there. It never commits
+    in, updates, switches or deletes the folder, and it never merges the PR:
+    merge it on the forge. A push does not start a re-review; request one.
+    Operator or a conversation of the issue's project only; an agent gets 403.
 - **`abort <id>`** — Kills any currently running reviewer sessions but
   leaves the work agent alone. Use when reviewers are stuck or running
   against the wrong commit and you want to halt without waiting them out.
@@ -75,6 +84,7 @@ change it. See `docs/REVIEW-AGENT-ARCHITECTURE.md` "Review modes".
 | "What's waiting on me?" | `gh pr list --search "review-requested:@me"` |
 | "What's ready to merge?" | `gh pr list --search "review:approved status:success"` |
 | Worker pushed a fix, want re-review | `pan review request <id>` |
+| Work was built in an ordinary worktree on a team-named branch | `pan review request <id> --workspace <abs-path>` |
 | Follow-up work after the issue's PR merged | push to `feature/<id>`, open a PR from it, then `pan review request <id>` |
 | Project should always run the full convoy | set `roles.review.mode: full` in `config.yaml` |
 | Reviewer is hung, just kill it | `pan review abort <id>` |

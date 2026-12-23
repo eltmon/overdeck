@@ -41,10 +41,10 @@ export function formatReviewArtifactTitle(issueId: string, issueTitle: string | 
   return `${full.slice(0, cut)}…`;
 }
 
-/** Reads `plan.title` for a workspace's xBRIEF plan. Never throws — returns null on any error. */
-export async function readPlanIssueTitle(workspacePath: string): Promise<string | null> {
+/** Reads `plan.title` of the plan at `knownPlanPath`, else of the workspace's own xBRIEF plan. Never throws — returns null on any error. */
+export async function readPlanIssueTitle(workspacePath: string, knownPlanPath?: string | null): Promise<string | null> {
   try {
-    const planPath = await Effect.runPromise(findPlan(workspacePath));
+    const planPath = knownPlanPath ?? await Effect.runPromise(findPlan(workspacePath));
     if (!planPath) return null;
     const raw = await readFile(planPath, 'utf-8');
     const doc = JSON.parse(raw) as { plan?: { title?: unknown } };

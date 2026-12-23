@@ -64,6 +64,7 @@ import {
   setIssueMemberEntry,
   homeWorkspacePath,
   defaultMemberBranch,
+  externalReviewCheckout,
   memberSourceBranch,
   type IssueMemberEntry,
 } from './issue-members.js';
@@ -246,6 +247,8 @@ export async function preflightMemberConfigs(
 ): Promise<void> {
   if (added.length === 0) return;
   const first = added[0]!;
+  const external = externalReviewCheckout(issueId); // PAN-7003
+  if (external) throw new MemberAttachError(first, `${issueId.toUpperCase()} is reviewed from the external worktree ${external.path}, so it cannot span projects`);
   if (options.remote) throw new MemberAttachError(first, 'member projects support local workspaces only, not remote workspaces');
   if (options.startDocker) throw new MemberAttachError(first, 'member projects support no Docker workspaces (startDocker)');
   for (const [key, config] of [[home.key, home.config] as const, ...added.map((key) => [key, requireMemberConfig(key, issueId)] as const)]) {

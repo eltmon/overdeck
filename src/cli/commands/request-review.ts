@@ -8,11 +8,15 @@
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import { getDashboardApiUrl } from '../../lib/config.js';
+import { dashboardAuthHeaders } from '../../lib/dashboard-client/agent-credential.js';
 
 const DASHBOARD_URL = getDashboardApiUrl();
 
 interface RequestReviewOptions {
   message?: string;
+  /** PAN-7003: an existing worktree `pan start` did not create; later requests keep reading it. */
+  workspace?: string;
+  branch?: string;
 }
 
 interface RequestReviewResponse {
@@ -48,13 +52,16 @@ export async function requestReviewViaDashboard(
   timeoutMs = 120_000,
   /** Who asked — journalled by the server as the `review.requested` source. */
   source: 'pan-review-request' | 'pan-done' | 'pan-unpause' = 'pan-review-request',
+  worktree: Pick<RequestReviewOptions, 'workspace' | 'branch'> = {},
 ): Promise<ReviewRequestResult> {
+  // PAN-7003: naming a worktree needs a credential; the plain request keeps sending none.
+  const auth = worktree.workspace !== undefined || worktree.branch !== undefined ? dashboardAuthHeaders() : {};
   let response: Response;
   try {
     response = await fetch(`${DASHBOARD_URL}/api/review/${issueId}/request`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, source }),
+      headers: { 'Content-Type': 'application/json', ...auth },
+      body: JSON.stringify({ message, source, ...worktree }),
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error: any) {
@@ -82,7 +89,10 @@ export async function requestReviewCommand(
 
   console.log(chalk.dim(`Requesting re-review for ${issueId}...`));
 
-  const response = await requestReviewViaDashboard(issueId, options.message);
+  const response = await requestReviewViaDashboard(issueId, options.message, undefined, undefined, {
+    ...(options.workspace !== undefined ? { workspace: options.workspace } : {}),
+    ...(options.branch !== undefined ? { branch: options.branch } : {}),
+  });
 
   if (response.kind === 'unreachable') {
     console.error(chalk.red('\nError: Dashboard not running'));

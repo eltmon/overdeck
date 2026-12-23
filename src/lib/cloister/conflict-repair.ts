@@ -71,7 +71,7 @@ const refusalsSurfaced = new Set<string>();
 /** `<issue>:<head>` pairs whose declined conflicting head was already logged. */
 const declinesLogged = new Set<string>();
 /** Guarded-door answers that need the operator: the review will not start on its own. */
-const OPERATOR_REFUSALS = new Set<GuardedReviewRequestOutcome['kind']>(['circuit-breaker', 'no-project', 'dirty-workspace']);
+const OPERATOR_REFUSALS = new Set<GuardedReviewRequestOutcome['kind']>(['circuit-breaker', 'no-project', 'dirty-workspace', 'external-worktree']);
 
 export function __resetConflictRepairStateForTests(): void {
   inFlight.clear();

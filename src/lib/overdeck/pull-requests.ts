@@ -2,6 +2,7 @@
 import { githubPrLookupSource, lookupPullRequestForBranch } from '../github-pr-lookup.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
+import { reviewBranchFor } from '../workspace-manager/issue-members.js';
 import {
   getCachedIssuePrTabResponse,
   getIssuePrTabCacheGeneration,
@@ -200,10 +201,12 @@ async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string
   // first, so an open feature PR cannot stand in for the strike PR.
   // PAN-6442: an OPEN first candidate ends the probe (nothing outranks it);
   // otherwise the remaining candidates are probed in parallel and ranked.
-  const defaultCandidates = [
+  // PAN-7003: an issue reviewed from an external worktree has its PR on that worktree's branch.
+  const defaultCandidates = [...new Set([
+    reviewBranchFor(issueId),
     `feature/${issueId.toLowerCase()}`,
     `strike/${issueId.toLowerCase()}`,
-  ];
+  ])];
   const branchCandidates = preferBranch
     ? [preferBranch, ...defaultCandidates.filter((branch) => branch !== preferBranch)]
     : defaultCandidates;

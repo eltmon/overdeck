@@ -776,7 +776,10 @@ the home first, then each member in request order, with its forge repository,
 default branch, fetched base commit, PR target and a `preparing` or `ready`
 state. An adopted member (PAN-6983, below) also records its own source branch
 (`branch`) and the PR it came from (`adopted`); every reader takes a member's
-branch from `memberSourceBranch`, which falls back to `feature/<issue>`. The
+branch from `memberSourceBranch`, which falls back to `feature/<issue>`. The home
+entry of a one-project issue may instead hold `reviewWorktree` (PAN-7003): a
+worktree Overdeck does not own, which only reviews read (see PIPELINE-GATES.md, "A
+worktree `pan start` did not create"). Such an issue cannot span projects. The
 record lives outside every checkout, so an agent cannot widen its own
 access. A plan's `memberProjects` and a merge set confirm it but never
 override it. A corrupt record, an unsafe key, an alias, a changed origin or a

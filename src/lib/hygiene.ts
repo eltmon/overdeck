@@ -13,6 +13,7 @@ import { listSessionsSync } from './tmux.js';
 import { gitHubRepoForListing } from './overdeck/github-listing-repos.js';
 import { getOverdeckHome } from './paths.js';
 import { ownRepositoryRows } from './pr-head-repository.js';
+import { isExternalReviewWorktree } from './workspace-manager/issue-members.js';
 
 const execFileAsync = promisify(execFile);
 const BACKUP_RE = /(?:\.backup-[^/]*|\.bak|\.orig)$/i;
@@ -186,7 +187,7 @@ export async function collectHygieneReport(
   let closedNumbers = new Set<number>();
   try { closedNumbers = new Set((JSON.parse(closedRaw || '[]') as Array<{ number: number }>).map((issue) => issue.number)); } catch { /* empty */ }
   const staleWorktreeRows = worktreeRows.filter((worktree) => {
-    if (!worktree.branch?.startsWith('feature/')) return false;
+    if (!worktree.branch?.startsWith('feature/') || isExternalReviewWorktree(worktree.path)) return false; // PAN-7003
     const issueNumber = issueNumberFromBranch(worktree.branch);
     const terminal = mergedBranches.has(worktree.branch) || (issueNumber !== null && closedNumbers.has(issueNumber));
     const oldEnough = (() => { try { return statSync(worktree.path).mtimeMs <= cutoff; } catch { return false; } })();

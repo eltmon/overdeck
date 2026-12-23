@@ -15,6 +15,7 @@ import { promisify } from 'util';
 import { Effect } from 'effect';
 import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { findPlanSync, readPlan } from '../xbrief/io.js';
+import { externalReviewPlanPath } from '../xbrief/external-review-plan.js';
 import { scanStubUi, type StubUiFinding } from './lint-stub-ui.js';
 import { fetchCodeRabbitFindings, type CodeRabbitFinding } from './coderabbit-ingestion.js';
 import { SAST_LATEST_RELATIVE_PATH, sastFindingsForReview, type ReviewSemgrepFindings, type SastLatestRecord } from './sast-gate.js';
@@ -236,7 +237,7 @@ interface PlanReviewRequirements {
 
 async function extractPlanReviewRequirements(workspace: string, issueId: string): Promise<PlanReviewRequirements> {
   // Try workspace-local spec first
-  const planPath = findPlanSync(workspace);
+  const planPath = externalReviewPlanPath(issueId, workspace) ?? findPlanSync(workspace);
   if (planPath) {
     try {
       const doc = await Effect.runPromise(readPlan(planPath));

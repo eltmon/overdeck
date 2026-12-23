@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { findPlanSync } from './xbrief/io.js';
+import { externalReviewPlanPath } from './xbrief/external-review-plan.js';
 import { promisify } from 'node:util';
 import { getForgeAdapter } from './forge.js';
 import { workspaceRootGitEnv } from './git/trusted-git-env.js';
@@ -46,7 +47,7 @@ async function buildRichReviewArtifactBody(issueId: string, workspacePath: strin
   lines.push('');
 
   try {
-    const planPath = findPlanSync(workspacePath);
+    const planPath = externalReviewPlanPath(issueId, workspacePath) ?? findPlanSync(workspacePath);
     if (planPath && existsSync(planPath)) {
       const raw = await readFile(planPath, 'utf-8');
       const doc = JSON.parse(raw);
@@ -112,7 +113,7 @@ export async function createReviewArtifactsForIssue(
   }
 
   const body = await buildRichReviewArtifactBody(issueId, workspacePath);
-  const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath));
+  const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath, externalReviewPlanPath(issueId, workspacePath)));
   const artifacts: ReviewArtifactCreationResult['artifacts'] = [];
   const refusals: unknown[] = [];
 

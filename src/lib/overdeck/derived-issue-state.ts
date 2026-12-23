@@ -90,6 +90,7 @@ import { verificationDeferralNeedsYou } from '../cloister/deferred-verification.
 import { readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { deriveWorkStart, readWorkStartFacts, type WorkStartFacts } from './work-start-state.js';
+import { externalReviewCheckout, type ExternalReviewCheckout } from '../workspace-manager/issue-members.js';
 import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.js';
 import { readFeatureBranchesCached } from './feature-branch-cache.js';
 import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab, readRepoMergeRequests } from './gitlab-mr-listing.js';
@@ -365,7 +366,8 @@ function approvedAtEveryHead(
 
 /** PAN-4605: an open, non-draft PR on exactly the issue's pipeline branch. */
 function qualifiesForOutsidePrCheck(issueId: string, pr: LoadedPr | null | undefined): pr is LoadedPr {
-  return !!pr && !pr.merged && pr.isDraft !== true && pr.headRef === pipelineBranchFor(issueId);
+  // PAN-7003: a PR reviewed from a recorded external worktree is not outside the pipeline.
+  return !!pr && !pr.merged && pr.isDraft !== true && pr.headRef === pipelineBranchFor(issueId) && externalCheckoutOf(issueId) === null;
 }
 
 async function gitWorktreeList(projectPath: string): Promise<string> {
@@ -373,8 +375,17 @@ async function gitWorktreeList(projectPath: string): Promise<string> {
   return stdout;
 }
 
+/** PAN-7003: the recorded external review worktree, or null. A damaged record reads as none: a board read never throws. */
+function externalCheckoutOf(issueId: string): ExternalReviewCheckout | null {
+  try {
+    return externalReviewCheckout(issueId);
+  } catch {
+    return null;
+  }
+}
+
 function featureBranchFor(issueId: string): string {
-  return `feature/${issueId.toLowerCase()}`;
+  return externalCheckoutOf(issueId)?.branch ?? `feature/${issueId.toLowerCase()}`;
 }
 
 /** `gh pr view` review decision → the contract's review state. */
@@ -681,7 +692,8 @@ function operatorDecisionOpenFor(issueId: string, projectPath: string): boolean 
 
 /** PAN-5762: the issue workspace's journal holds a deferred verification that needs the operator. */
 function verificationDeferralNeedsYouFor(issueId: string, projectPath: string): boolean {
-  return verificationDeferralNeedsYou(readPipelineJournal(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)));
+  // PAN-7003: the verification of an external worktree is journaled there.
+  return verificationDeferralNeedsYou(readPipelineJournal(externalCheckoutOf(issueId)?.path ?? join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)));
 }
 
 /**
@@ -854,6 +866,12 @@ export async function loadIssueStatesForProject(
       const pr = choosePrForBranch(group.rows, branch);
       if (pr) prByIssue.set(group.issueId, pr);
     }
+    // PAN-7003: a branch named by the team's convention carries no issue id Overdeck can read.
+    for (const issueId of normalizedIds) {
+      const external = externalCheckoutOf(issueId);
+      const pr = external ? choosePrForBranch(rows, external.branch) : null;
+      if (pr) prByIssue.set(issueId, pr);
+    }
   }
 
   // PAN-6480: one pane index and one async read of parked.md, .pan/specs/ and
@@ -887,6 +905,7 @@ export async function loadIssueStatesForProject(
   // inject it.
   let branchMapPromise: Promise<Map<string, DerivedBranchState>> | null = null;
   const readBranchBatched = (_projectPath: string, branch: string): Promise<DerivedBranchState | null> => {
+    if (!branch.startsWith('feature/')) return readBranchWithGit(projectPath, branch); // PAN-7003: the listing holds feature/* only
     branchMapPromise ??= readFeatureBranchesCached(projectPath);
     return branchMapPromise.then((branches) => branches.get(branch) ?? null);
   };
@@ -936,7 +955,7 @@ export async function loadIssueStatesForProject(
       ...(pr && !pr.merged ? { prApprovedAtHead: approvedAtEveryHead(issueId, pr, approvalAtHead) } : {}),
       ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
       operatorDecisionOpen: hasWorkspaceDir && operatorDecisionOpenFor(issueId, projectPath),
-      ...(hasWorkspaceDir && verificationDeferralNeedsYouFor(issueId, projectPath) ? { verificationDeferralNeedsYou: true } : {}),
+      ...((hasWorkspaceDir || externalCheckoutOf(issueId) !== null) && verificationDeferralNeedsYouFor(issueId, projectPath) ? { verificationDeferralNeedsYou: true } : {}),
       ...(workStart ? { workStart } : {}),
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...(deftPipeline ? { deftPipeline: true } : {}),
