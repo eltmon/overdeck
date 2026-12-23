@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7074",
   "created": "2026-12-23T14:46:34.996Z",
-  "updated": "2026-12-23T15:37:48.385Z",
+  "updated": "2026-12-23T15:37:53.448Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "copy-window-message.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T15:37:48.385Z"
+    },
+    "plan-draft-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7074",
+      "claimedAt": "2026-12-23T15:37:53.448Z"
     }
   }
 }
