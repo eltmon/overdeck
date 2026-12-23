@@ -4644,7 +4644,8 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   sample, and publishes transitions without blocking the next collection.
   Signals the newest collection could not measure are `null` in the
   compatibility admission at once, whatever the hysteresis state, so the
-  spawn guardrail refuses with 503. The leaf reads under those phases are
+  spawn guardrail refuses with 503. On a Mac, unknown available memory goes by
+  the kernel's pressure level instead (PAN-7076). The leaf reads under those phases are
   killed after 10 s with SIGKILL (PAN-6476): `tmux list-panes -a`
   (`listAllPaneRecords`), every child of the managed tmux preflight
   (`BOUNDED_TMUX_CHILD` in `src/lib/tmux-managed-server.ts`), the process-tree

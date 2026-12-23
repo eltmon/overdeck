@@ -584,6 +584,8 @@ export interface HostProcessResource {
 export interface StartAgentGuardrailWarning {
   severity?: 'warning' | 'critical';
   code?: string;
+  /** PAN-7076: the start went ahead without asking; show the message. */
+  informational?: true;
   message: string;
 }
 

@@ -12,6 +12,7 @@
 import { useCallback, useMemo } from 'react';
 import { create } from 'zustand';
 import { toast } from 'sonner';
+import { toastStartWarnings } from '../../../lib/start-warnings';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Agent, Issue, StartAgentResponse } from '../../../types';
 import type { Harness } from '../../shared/ModelPicker';
@@ -399,9 +400,7 @@ export function useIssueSessionActions(deckKey: string | null) {
         if (openRecoveryForStartBlock(res.status, data, issueId)) return;
         throw new Error(data.error || data.hint || 'Failed to start agent');
       }
-      if (data.guardrails?.warnings?.length) {
-        toast.success('Agent started after acknowledging system health warnings.', { duration: 6000 });
-      }
+      toastStartWarnings(data, { acknowledgedMessage: 'Agent started after acknowledging system health warnings.', duration: 6000 });
       await refreshDashboardState(queryClient);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to restart session');

@@ -8,6 +8,7 @@
 import type { Issue, StartAgentResponse } from '../../../types'
 import { isCodexBlockedResponse, setPendingCodexSpawn } from '../../../lib/pending-codex-spawn'
 import { openRecoveryForStartBlock } from '../../../lib/resumeRecovery'
+import { toastStartWarnings } from '../../../lib/start-warnings'
 import { useDashboardStore } from '../../../lib/store'
 import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 
@@ -38,7 +39,10 @@ export async function startIssueAgent(
   if (res.status === 409 && data.requiresAcknowledgement && !acknowledged) {
     return { kind: 'needs-ack', warnings: (data.guardrails?.warnings ?? []).map((warning) => warning.message) }
   }
-  if (res.ok) return { kind: 'started' }
+  if (res.ok) {
+    toastStartWarnings(data, { issueId })
+    return { kind: 'started' }
+  }
   if (isCodexBlockedResponse(res, data)) {
     setPendingCodexSpawn(body)
     return { kind: 'codex-blocked', message: data.hint || data.error || 'Codex authentication expired — re-authenticate to continue' }
