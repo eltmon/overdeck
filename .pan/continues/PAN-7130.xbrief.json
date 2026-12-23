@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-23T21:25:50.551Z",
+  "updated": "2026-12-23T21:26:15.351Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     },
     "left-column-fit-spec": {
       "status": "cancelled"
+    },
+    "stored-merged-pr-fallback": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7130",
+      "claimedAt": "2026-12-23T21:26:15.351Z"
     }
   }
 }
