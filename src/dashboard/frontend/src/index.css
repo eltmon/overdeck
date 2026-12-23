@@ -95,6 +95,10 @@
     --eyebrow-size: 11px;
     --eyebrow-weight: 500;
     --eyebrow-tracking: 0.12em;
+
+    /* PAN-7110: conversation thread rows (conversation-thread.module.css). */
+    --thread-title-weight: 450;
+    --thread-strong-weight: 600;
   }
 
   /* Explicitly invalidate the Broadsheet display-scale properties inside a
@@ -117,6 +121,9 @@
     --eyebrow-size: initial;
     --eyebrow-weight: initial;
     --eyebrow-tracking: initial;
+
+    --thread-title-weight: initial;
+    --thread-strong-weight: initial;
   }
 
   .display-xl {

@@ -1,0 +1,174 @@
+/*
+ * PAN-7110: the conversation list drawn as threads (.pan/drafts/PAN-7110.md
+ * WI-6). Numbers come from mockup column B
+ * (docs/design/mockups/conversation-tree/source/rows.css at d8b0dccac13).
+ *
+ * Weights go through --thread-title-weight and --thread-strong-weight:
+ * Broadsheet sets 450 and 600 (index.css); Ledger keeps its 500 cap through
+ * the var() fallback, with no theme branch.
+ */
+
+.row {
+  --py: 5px;
+  --lh: 18px;
+  --cy: 14px;
+  --pad: 6px;
+  --line: color-mix(in srgb, var(--foreground) 36%, var(--card));
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  padding: var(--py) 8px var(--py) var(--pad);
+  font-size: 12px;
+  line-height: var(--lh);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+.row:hover { background: var(--accent); }
+.selected { background: color-mix(in srgb, var(--primary) 14%, var(--card)); box-shadow: inset 2px 0 0 var(--primary); }
+.multi { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.selected, .multi { --muted-foreground: var(--body-foreground); }
+
+.chevron, .mark {
+  flex: none;
+  width: 14px;
+  height: var(--lh);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.chevron { color: var(--muted-foreground); border-radius: 3px; }
+
+.main { flex: 1; min-width: 0; padding-left: 5px; display: flex; flex-direction: column; }
+.line1 { display: flex; align-items: center; gap: 5px; min-width: 0; height: var(--lh); }
+.title {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--thread-title-weight, 500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.older .title { color: var(--body-foreground); }
+.latest .title, .latestTag { font-weight: var(--thread-strong-weight, 500); }
+.latestTag { color: var(--foreground); }
+.muted .title { color: var(--muted-foreground); }
+.fav { flex: none; display: flex; color: var(--primary); }
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 15px;
+  font-size: 10px;
+  line-height: 15px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+/* An item that does not fit wraps onto a hidden second line: dropped whole, never cut (D-11). */
+.items { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 8px; height: 15px; overflow: hidden; }
+.items > * { flex: none; }
+.lead { color: inherit; text-decoration: none; }
+.lead:hover { color: var(--foreground); text-decoration: underline; }
+.data { font-family: var(--font-mono-ui); font-variant-numeric: tabular-nums; }
+.leaving { display: inline-flex; align-items: center; gap: 4px; }
+.model { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; overflow: hidden; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 160px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.note { display: flex; align-items: flex-start; gap: 4px; font-size: 10px; line-height: 15px; color: var(--muted-foreground); }
+.note > svg { flex: none; margin-top: 3px; }
+.note > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.noteNeedsYou { color: var(--state-needs-you-foreground); }
+.noteStuck { color: var(--state-stuck-foreground); }
+
+.summary {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--body-foreground);
+}
+.summary:hover { text-decoration: underline; }
+
+/* The spine: the center of the mark is at --pad + 21px. */
+.lineUp::before, .lineDown::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--pad) + 20px);
+  width: 2px;
+  background: var(--line);
+}
+.lineUp::before { top: 0; height: calc(var(--cy) - 7px); }
+.lineDown::after { top: calc(var(--cy) + 7px); bottom: 0; }
+
+/* Lanes, side branches and archived rows. */
+.child { --py: 2px; --cy: 11px; padding-left: calc(var(--pad) + 33px + (var(--indent) - 1) * 14px); }
+.child .mark { margin-left: 6px; }
+.spine::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--pad) + 20px); width: 2px; background: var(--line); }
+.bar { position: absolute; top: 0; bottom: 0; left: calc(var(--pad) + 33px); width: 1px; background: var(--line); }
+.barEnd { padding-bottom: 6px; }
+.barEnd .bar { bottom: 8px; }
+.branch { padding-right: 2px; }
+.familyStart { padding-top: 2px; }
+.familyEnd { padding-bottom: 2px; }
+
+/* The lane line: key, role and iteration, one badge, model. */
+.laneLine { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--lh); }
+.key { flex: 1 1 auto; min-width: 0; font: 11.5px var(--font-mono-ui); line-height: var(--lh); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role { flex: none; font-size: 10px; color: var(--muted-foreground); }
+.laneLine .model { margin-left: 2px; font-size: 10px; color: var(--muted-foreground); }
+.badge {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid;
+  border-radius: var(--badge-radius);
+  font-size: 9px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.badgeLink { text-decoration: none; }
+.badgeLink:hover { text-decoration: underline; }
+
+/* D-19: width steps on the rows element (container-type there, never on the list wrapper). */
+.rowsContainer { container-type: inline-size; }
+@container (max-width: 400px) {
+  .laneLine { flex-wrap: wrap; gap: 0 6px; }
+  .key { flex: 1 0 calc(100% - 12px); order: -1; }
+}
+
+/* Phone: larger targets. */
+.phone {
+  --py: 9px;
+  --lh: 20px;
+  --cy: 19px;
+  font-size: 14px;
+  padding-right: 40px;
+}
+.phone .meta, .phone .items { height: 18px; line-height: 18px; font-size: 12px; }
+.phone .note { line-height: 18px; font-size: 12px; }
+.phone .note > svg { margin-top: 4px; }
+.phone .role { font-size: 11.5px; }
+.phone .key { font-size: 13px; }
+.phone .summary { font-size: 12px; line-height: 20px; }
+.phone .badge { font-size: 10px; line-height: 16px; }
+.phone.child { --py: 8px; --cy: 18px; }
+
+/* The status mark's spinner and pulse come from command-deck.module.css; stop them all here. */
+@media (prefers-reduced-motion: reduce) {
+  .row *, .row *::before, .row *::after { animation: none; }
+}

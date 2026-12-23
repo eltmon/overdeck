@@ -25,6 +25,7 @@ import successorStyles from './styles/conversation-successors.module.css';
 import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { ConversationStatusSlot } from './ConversationStatusSlot';
 import { ConversationRowMenu } from './ConversationRowMenu';
+import { LANE_REPORT_TONE, verdictBadgeText, verdictBadgeTone } from './laneBadge';
 import { ConversationProviderTag } from './ConversationProviderTag';
 import { resolveConversationStatus } from './conversationStatus';
 
@@ -76,18 +77,6 @@ interface ConversationRowProps {
   dragDeckKey?: string;
 }
 
-/** D28: WOWED and PASS use the done token; every other verdict is neutral (routine work, not an alarm). */
-function verdictBadgeTone(value: string): string {
-  return value === 'WOWED' || value === 'PASS'
-    ? 'badge-bg-state-done badge-border-state-done text-state-done'
-    : 'bg-transparent border-muted-foreground/40 text-muted-foreground';
-}
-
-function verdictBadgeText(verdict: { value: string; defects: number | null }): string {
-  if (verdict.value === 'pending') return 'PENDING';
-  return verdict.defects !== null ? `${verdict.value} ${verdict.defects}` : verdict.value;
-}
-
 /** PAN-4223 WI-10: the lane role glyph before a nested lane's key. */
 const LANE_GLYPH: Record<NonNullable<Conversation['laneRole']>, string> = {
   builder: 'B',
@@ -95,13 +84,6 @@ const LANE_GLYPH: Record<NonNullable<Conversation['laneRole']>, string> = {
   verifier: 'V',
   play: 'P',
   orchestrator: 'O',
-};
-
-/** Report badge tone by the style guide's badge formula (state tokens, PAN-4197). */
-const LANE_REPORT_TONE: Record<NonNullable<Conversation['laneReport']>['status'], string> = {
-  done: 'badge-bg-state-done badge-border-state-done text-state-done',
-  blocked: 'badge-bg-state-needs-you badge-border-state-needs-you text-state-needs-you',
-  failed: 'badge-bg-state-stuck badge-border-state-stuck text-state-stuck',
 };
 
 /**

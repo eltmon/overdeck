@@ -70,15 +70,16 @@ export interface ConversationStatusSlotProps {
   status: ConversationStatus;
   /** The usage-limit hold entry, when `status.kind` is `limited`. */
   limitEntry: UsageLimitHoldEntry | null;
-  variant: 'flat' | 'nested';
+  /** PAN-7110: `thread` (12 px) and `thread-small` (11 px) draw inside the thread row's own 14 px mark box. */
+  variant: 'flat' | 'nested' | 'thread' | 'thread-small';
   /** Re-opens the conversation's pending dialog (AskUserQuestion, plan mode). */
   onReopenInput: (name: string) => void;
   onSelect: (name: string) => void;
 }
 
 function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelect }: ConversationStatusSlotProps) {
-  const size = variant === 'nested' ? 10 : 12;
-  const dotSize = variant === 'nested' ? 6 : 7;
+  const size = variant === 'nested' ? 10 : variant === 'thread-small' ? 11 : 12;
+  const dotSize = variant === 'nested' || variant === 'thread-small' ? 6 : 7;
 
   switch (status.variant) {
     case 'forking':
@@ -156,7 +157,9 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
 export function ConversationStatusSlot(props: ConversationStatusSlotProps) {
   return (
     <span
-      className={`${styles.conversationStatusSlot} ${props.variant === 'nested' ? styles.conversationStatusSlotNested : ''}`}
+      className={props.variant === 'thread' || props.variant === 'thread-small'
+        ? 'inline-flex items-center justify-center'
+        : `${styles.conversationStatusSlot} ${props.variant === 'nested' ? styles.conversationStatusSlotNested : ''}`}
       data-status-kind={props.status.kind}
     >
       <StatusGlyph {...props} />
