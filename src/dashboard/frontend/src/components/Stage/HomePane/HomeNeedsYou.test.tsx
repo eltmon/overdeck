@@ -33,6 +33,16 @@ describe('HomeNeedsYou (PAN-5294 G-D12)', () => {
     expect(rows[0]).not.toHaveTextContent('conversation:')
   })
 
+  it('lays the row out from the module, with no fixed inline columns, and never wraps an action (PAN-6977)', () => {
+    render(<HomeNeedsYou items={items()} />)
+    for (const row of screen.getAllByTestId('needs-you-row')) {
+      expect(row.getAttribute('style')).toBeNull()
+      expect(within(row).getByRole('button')).toHaveClass('shrink-0', 'whitespace-nowrap')
+    }
+    expect(screen.getByText('Flywheel parked an item')).toHaveAttribute('title', 'Flywheel parked an item')
+    expect(screen.getByText('Decide the merge order')).toHaveAttribute('title', 'Decide the merge order')
+  })
+
   it('calls the item open() once when its button is clicked', () => {
     const list = items()
     render(<HomeNeedsYou items={list} />)

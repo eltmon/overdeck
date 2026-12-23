@@ -381,6 +381,49 @@
   background: var(--background);
 }
 
+/* PAN-6977: a Needs you row. One line on a wide pane; on a narrow one the title and the ask get their own lines. */
+.needsRow {
+  display: grid;
+  grid-template: 'id title tag ask act' auto / 92px minmax(0, 1fr) 130px minmax(0, 240px) 170px;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 14px;
+}
+
+.needsId {
+  grid-area: id;
+  min-width: 0;
+}
+
+.needsTitle {
+  grid-area: title;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.needsTag {
+  grid-area: tag;
+  min-width: 0;
+}
+
+.needsAsk {
+  grid-area: ask;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.needsAct {
+  grid-area: act;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 /* Breakpoints. A container query adds no specificity, so these stay after the plain rules they change. */
 @container project-home (max-width: 1080px) {
   .separator,
@@ -405,6 +448,19 @@
 @container project-home (max-width: 900px) {
   .wide {
     display: none;
+  }
+
+  .needsRow {
+    grid-template: 'id tag act' auto 'title title title' auto 'ask ask ask' auto / minmax(0, 1fr) auto auto;
+  }
+
+  .needsTitle,
+  .needsAsk {
+    display: -webkit-box;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 }
 
@@ -519,6 +575,14 @@
   /* PAN-6977: the fifth fact fills its row. */
   .fact:last-child {
     grid-column: 1 / -1;
+  }
+
+  .needsRow {
+    grid-template: 'id tag' auto 'title title' auto 'ask ask' auto 'act act' auto / minmax(0, 1fr) auto;
+  }
+
+  .needsAct {
+    justify-content: flex-start;
   }
 
   .tool {
