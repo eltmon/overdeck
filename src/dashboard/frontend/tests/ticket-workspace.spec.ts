@@ -156,7 +156,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(section.getByTestId('sidebar-ticket-workspace-ws-acme')).toContainText('3 repos · 1 of 3 merged');
     await expect(section.getByTestId('sidebar-ticket-signal-ws-acme')).toHaveText('Checks failing');
     await expect(section.getByTestId('sidebar-ticket-signal-ws-refund')).toHaveText('Agent working');
-    await expect(section.getByTestId('sidebar-all-workspaces')).toHaveText('All workspaces · 3 active');
+    await expect(section.getByTestId('sidebar-all-workspaces')).toHaveText('All workspaces · 2 active');
 
     await page.screenshot({ path: shotPath(`page-1440-${theme}.png`) });
     await section.screenshot({ path: shotPath(`list-1440-${theme}.png`) });
@@ -210,17 +210,17 @@ test('one-project mode, the current row, the list page, the gather panel and a s
   await gather.screenshot({ path: shotPath('gather-1440-light.png') });
 
   // A single-repo ticket (no membership record) shows its home row, not an empty page.
-  await section.getByTestId('sidebar-ticket-workspace-ws-tax').click();
-  await expect(page).toHaveURL(/\/workspace\/ws-tax$/);
+  // PAN-7144: an ordinary ticket is in Issues, not in the Workspaces section; its page opens by URL.
+  await expect(section.getByTestId('sidebar-ticket-workspace-ws-tax')).toHaveCount(0);
+  await page.goto(`${dashboard.baseUrl}/workspace/ws-tax`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('ticket-repo-row-api')).toContainText('feature/abc-118 → main');
-  await expect(section.getByTestId('sidebar-ticket-workspace-ws-tax')).toHaveAttribute('aria-current', 'page');
   await expect(section.getByTestId('sidebar-ticket-workspace-ws-acme')).not.toHaveAttribute('aria-current', 'page');
   await page.screenshot({ path: shotPath('single-repo-1440-light.png') });
 
   // The All workspaces page.
   await section.getByTestId('sidebar-all-workspaces').click();
   await expect(page).toHaveURL(/\/workspaces$/);
-  await expect(page.getByTestId('ticket-workspaces-tab-active')).toHaveText('Active · 3');
+  await expect(page.getByTestId('ticket-workspaces-tab-active')).toHaveText('Active · 2');
   await expect(page.getByTestId('ticket-workspaces-row-ws-acme')).toContainText('Checks failing');
   await page.screenshot({ path: shotPath('all-workspaces-1440-light.png') });
 

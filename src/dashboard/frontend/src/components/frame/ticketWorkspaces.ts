@@ -2,7 +2,9 @@
  * PAN-6979 · ticket workspaces: the pure rules behind the left column's
  * Workspaces section and the All workspaces page.
  *
- * A ticket workspace is a non-archived `kind: 'issue'` registry row. Its repo
+ * A ticket workspace is a non-archived `kind: 'issue'` registry row that spans
+ * projects or whose PRs the operator gathered (PAN-7144). An ordinary issue
+ * also has such a row, for its private checkout, but it is in Issues. Its repo
  * count and merged count come from the server's derived-state badge
  * (`landedCount`/`requiredCount` for an issue that spans projects; otherwise
  * one repo, merged when its PR merged). A row is Finished when every member
@@ -35,7 +37,7 @@ export const SECTION_ACTIVE_LIMIT = 4;
 export const SECTION_FINISHED_LIMIT = 1;
 
 export function isTicketWorkspace(row: WorkspaceRegistryRow): boolean {
-  return row.kind === 'issue' && !!row.issueId && !row.isArchived;
+  return row.kind === 'issue' && !!row.issueId && !row.isArchived && (row.gathered === true || ticketProjects(row).length > 1);
 }
 
 /** The registered projects a ticket row spans: its member keys, or its own project. */

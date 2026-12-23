@@ -9,6 +9,7 @@ import {
   LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY, LeftColumn, OPEN_LEFT_COLUMN_EVENT,
 } from '../LeftColumn';
 import { LEFT_COLUMN_LISTS_SPLIT_KEY, LEFT_COLUMN_TOP_HEIGHT_KEY } from '../columnDividers';
+import { LEFT_COLUMN_WORKSPACES_HEIGHT_KEY } from '../WorkspacesBlock';
 import { DeckDialogsHost } from '../deck/DeckDialogsHost';
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deck/deckNavigation';
 import { installShortcutListener, resetShortcutsForTests } from '../../../lib/shortcuts/registry';
@@ -70,11 +71,18 @@ function Shell({ selectedProject, calls }: { selectedProject: string | null; cal
   );
 }
 
-function renderShell(selectedProject: string | null = 'alpha', calls?: DeckNavigationCall[]) {
+/** A ticket that spans two projects, so the Workspaces block has a row in every mode. */
+const SPANNING = {
+  id: 'ws-1', projectId: 'alpha', kind: 'issue', origin: 'pipeline', name: 'feature-pan-1', issueId: 'PAN-1',
+  isFavorite: false, isArchived: false, title: null, lastAccessedAt: 1, memberProjects: ['alpha', 'beta'],
+};
+
+function renderShell(selectedProject: string | null = 'alpha', calls?: DeckNavigationCall[], workspaces: unknown[] = []) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['command-deck-projects'], []);
   client.setQueryData(['conversations'], []);
-  client.setQueryData(['registered-projects'], []);
+  client.setQueryData(['registered-projects'], [{ key: 'alpha', name: 'alpha', path: '/alpha' }]);
+  client.setQueryData(['workspace-registry'], workspaces);
   return render(
     <QueryClientProvider client={client}>
       <Shell selectedProject={selectedProject} calls={calls} />
@@ -156,7 +164,7 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
   });
 
   it('with no project shows "Choose a project", the hint, the Workspaces section and no other list sections (PAN-6979)', () => {
-    renderShell(null);
+    renderShell(null, undefined, [SPANNING]);
     expect(screen.queryByTestId('left-column-split-divider')).not.toBeInTheDocument();
     expect(screen.getByTestId('project-switcher')).toHaveTextContent('Choose a project');
     expect(screen.getByText('Pick a project to see its conversations and issues')).toBeInTheDocument();
@@ -168,7 +176,7 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
 
   it('in the All projects deck shows Workspaces above Conversations but no Issues (PAN-5343 H-D4, PAN-6979)', () => {
     localStorage.setItem(LEFT_COLUMN_LISTS_SPLIT_KEY, '40');
-    renderShell('__all-projects__');
+    renderShell('__all-projects__', undefined, [SPANNING]);
     expect(screen.queryByTestId('left-column-split-divider')).not.toBeInTheDocument();
     expect(screen.getByTestId('left-column-top-divider')).toBeInTheDocument();
     expect(screen.getByTestId('left-column-conversations').style.flex).toMatch(/^1 1 0(px)?$/);
@@ -263,8 +271,8 @@ describe('top divider (PAN-6600 WI-1)', () => {
     fireEvent.pointerDown(divider, { button: 0, clientY: 200, pointerId: 1 });
     fireEvent.pointerMove(divider, { clientY: 0, pointerId: 1 });
     fireEvent.pointerUp(divider, { clientY: 0, pointerId: 1 });
-    expect(top.style.maxHeight).toBe('40px');
-    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBe('40');
+    expect(top.style.maxHeight).toBe('64px');
+    expect(localStorage.getItem(LEFT_COLUMN_TOP_HEIGHT_KEY)).toBe('64');
 
     // From 40, drag down past the 275 natural height: the key is removed.
     fireEvent.pointerDown(divider, { button: 0, clientY: 100, pointerId: 1 });
@@ -392,6 +400,57 @@ describe('conversation list divider (PAN-6600)', () => {
     expect(pane.style.flexBasis).toBe('auto');
     expect(pane.style.maxHeight).toBe('60%');
     expect(localStorage.getItem(LEFT_COLUMN_LISTS_SPLIT_KEY)).toBeNull();
+  });
+});
+
+describe('Workspaces divider (PAN-7144)', () => {
+  function stubBlockRect() {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const wanted = this.getAttribute('data-testid') === 'left-column-workspaces' ? parseFloat(this.style.flexBasis) || 180 : 0;
+      const height = Math.min(wanted, 300); // the column has room for 300 px
+      return { top: 0, bottom: height, left: 0, right: 0, width: 0, height, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+  }
+
+  it.each(['alpha', '__all-projects__', null])('shows the block and its line only when it has rows (project %s)', (project) => {
+    const { unmount } = renderShell(project, undefined, [{ ...SPANNING, memberProjects: undefined }]);
+    expect(screen.queryByTestId('left-column-workspaces')).toBeNull();
+    expect(screen.queryByTestId('left-column-workspaces-divider')).toBeNull();
+    unmount();
+    renderShell(project, undefined, [SPANNING]);
+    expect(screen.getByTestId('left-column-workspaces').style.maxHeight).toBe('25%');
+    expect(screen.getByRole('separator', { name: 'Resize workspaces' })).toBeInTheDocument();
+  });
+
+  it('drags past the default quarter, saves the height the column had room for, and resets on double-click', () => {
+    renderShell('alpha', undefined, [SPANNING]);
+    stubBlockRect();
+    const block = screen.getByTestId('left-column-workspaces');
+    const divider = screen.getByTestId('left-column-workspaces-divider');
+    for (const [delta, saved] of [[50, '230'], [-900, '96'], [900, '300']] as const) {
+      fireEvent.pointerDown(divider, { button: 0, clientY: 300, pointerId: 1 });
+      fireEvent.pointerMove(divider, { clientY: 300 + delta, pointerId: 1 });
+      expect(block.style.maxHeight).toBe('');
+      fireEvent.pointerUp(divider, { pointerId: 1 });
+      expect(localStorage.getItem(LEFT_COLUMN_WORKSPACES_HEIGHT_KEY)).toBe(saved);
+      expect(block.style.flexBasis).toBe(`${saved}px`);
+    }
+    fireEvent.doubleClick(divider);
+    expect(localStorage.getItem(LEFT_COLUMN_WORKSPACES_HEIGHT_KEY)).toBeNull();
+    expect(block.style.maxHeight).toBe('25%');
+  });
+
+  it('restores the saved height, steps with the arrow keys, and gives way before the lists and navigation', () => {
+    localStorage.setItem(LEFT_COLUMN_WORKSPACES_HEIGHT_KEY, '200');
+    renderShell('alpha', undefined, [SPANNING]);
+    stubBlockRect();
+    const block = screen.getByTestId('left-column-workspaces');
+    expect(block.style.flexBasis).toBe('200px');
+    fireEvent.keyDown(screen.getByTestId('left-column-workspaces-divider'), { key: 'ArrowDown' });
+    expect(localStorage.getItem(LEFT_COLUMN_WORKSPACES_HEIGHT_KEY)).toBe('216');
+    const shrink = (id: string) => Number(screen.getByTestId(id).style.flexShrink);
+    expect(shrink('left-column-workspaces')).toBeGreaterThan(shrink('left-column-lists') * 100);
+    expect(shrink('left-column-lists')).toBeGreaterThan(shrink('left-column-top') * 100);
   });
 });
 

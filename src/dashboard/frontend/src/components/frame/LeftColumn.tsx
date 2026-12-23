@@ -3,8 +3,9 @@
  * Deck's own column (PAN-5293 F-D3, F-D18). Top to bottom: project switcher
  * (always visible), a nav block (LeftNav, New conversation) that scrolls
  * inside itself and is drag-resizable by its top divider (PAN-6600 WI-1),
- * then two independently scrolling panes — Conversations, then Issues and
- * Workspaces — divided by a split divider (PAN-6600 WI-2), then the footer.
+ * the Workspaces block with its own divider when it has rows (PAN-7144),
+ * then two independently scrolling panes — Conversations, then Issues —
+ * divided by a split divider (PAN-6600 WI-2), then the footer.
  * It shows the selected project's lists on every route.
  *
  * Width 264 px by default, drag-resizable 240–640 px on its right edge,
@@ -25,7 +26,7 @@ import { LeftNav } from './LeftNav';
 import { NewConversationButton } from './NewConversationButton';
 import { ConversationsSection } from './ConversationsSection';
 import { IssuesSection } from './IssuesSection';
-import { WorkspacesSection } from './WorkspacesSection';
+import { WorkspacesBlock, useWorkspacesHeight } from './WorkspacesBlock';
 import { LeftColumnFooter } from './LeftColumnFooter';
 import { PlanUsageWidget } from '../plan-usage/PlanUsageWidget';
 import { useUsageLimitToasts } from '../plan-usage/useUsageLimitToasts';
@@ -47,6 +48,14 @@ export { LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY } from './sidePanelFit
 export const LEFT_COLUMN_DRAWER_QUERY = '(max-width: 899px)';
 /** The app bar's "Open navigation" button (AppChrome) dispatches this window event. */
 export const OPEN_LEFT_COLUMN_EVENT = 'overdeck:open-left-column';
+
+/**
+ * PAN-7144: who gives way when the column is short — Workspaces, then the
+ * lists (Issues first: the conversation pane has its own minimum), then
+ * navigation. Each weight is large enough that the next block only shrinks
+ * once the one before it is at its minimum.
+ */
+const COLUMN_SHRINK = { workspaces: 1_000_000, lists: 1_000, navigation: 1 };
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches);
@@ -150,11 +159,13 @@ export function LeftColumn({
     topRef, topContentRef, topHeight, topDivider, topValueNow, topValueMin, topValueMax,
     listsRef, convRef, lowerContentRef, split, splitDivider, splitValueNow, splitValueMin, splitValueMax, lowerNatural,
   } = useColumnDividers(collapsed, hasLower);
+  const [workspacesHeight, setWorkspacesHeight] = useWorkspacesHeight();
   const convStyle: CSSProperties = !hasLower
     ? { flex: '1 1 0' }
     : splitShown && split !== null
-      ? { flex: `0 1 ${split}%` } // PAN-6977: may shrink, so the lower pane is never pushed out of the column
-      : { flex: '0 1 auto', maxHeight: lowerNatural === null ? '60%' : `max(60%, calc(100% - ${lowerNatural}px))` };
+      // PAN-6977: may shrink, so the lower pane is never pushed out of the column; PAN-7144: but not below its minimum.
+      ? { flex: `0 1 ${split}%`, minHeight: 'min(160px, 85%)' }
+      : { flex: '0 1 auto', maxHeight: lowerNatural === null ? '60%' : `max(60%, min(200px, 85%), calc(100% - ${lowerNatural}px))` };
 
   return (
     <>
@@ -201,8 +212,8 @@ export function LeftColumn({
             <div
               ref={topRef}
               data-testid="left-column-top"
-              className="min-h-10 overflow-y-auto"
-              style={{ flex: '0 1 auto', maxHeight: topDividerShown ? topHeight ?? undefined : undefined }}
+              className="min-h-16 overflow-y-auto"
+              style={{ flex: `0 ${COLUMN_SHRINK.navigation} auto`, maxHeight: topDividerShown ? topHeight ?? undefined : undefined }}
             >
               <div ref={topContentRef} data-testid="left-column-top-content" className="flex flex-col gap-1 px-2 pt-1 pb-2">
                 <LeftNav
@@ -213,7 +224,10 @@ export function LeftColumn({
                   onOpenProjectDeck={() => { if (selectedProject) openInDeck({ projectKey: selectedProject }); }}
                   collapsed={collapsed}
                 />
-                <NewConversationButton selectedProject={selectedProject} collapsed={collapsed} />
+                {/* PAN-7144: pinned to the block's bottom edge, so a short nav block scrolls under it and never covers it. */}
+                <div className="sticky bottom-0 z-[1] -mb-2 bg-card pb-2">
+                  <NewConversationButton selectedProject={selectedProject} collapsed={collapsed} />
+                </div>
               </div>
             </div>
             {topDividerShown && (
@@ -229,14 +243,26 @@ export function LeftColumn({
             )}
           </>
         )}
-        {/* PAN-6979: ticket workspaces above Conversations in every mode, in their own block so the conversation pane keeps its size. */}
         {!collapsed && (
-          <div data-testid="left-column-workspaces" className="shrink-0 overflow-y-auto" style={{ maxHeight: '40%' }}>
-            <WorkspacesSection selectedProject={selectedProject} selectedWorkspaceId={selectedWorkspaceId} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
-          </div>
+          <WorkspacesBlock
+            height={workspacesHeight}
+            onHeightChange={setWorkspacesHeight}
+            shrink={COLUMN_SHRINK.workspaces}
+            selectedProject={selectedProject}
+            selectedWorkspaceId={selectedWorkspaceId}
+            onSelectWorkspace={onSelectWorkspace}
+            onNewWorkspace={onNewWorkspace}
+            onOpenAllWorkspaces={() => onTabChange('workspaces')}
+          />
         )}
         {!collapsed && (
-          <div ref={listsRef} className="flex min-h-[160px] flex-col" data-testid="left-column-lists" style={{ flex: '1 1 0' }}>
+          <div
+            ref={listsRef}
+            data-testid="left-column-lists"
+            className={`flex flex-col ${hasLower ? 'min-h-[min(240px,45%)] has-[[data-membership-alert]]:min-h-[min(390px,65%)]' : 'min-h-[min(200px,45%)]'}`}
+            // The default share keeps conversations taller than Workspaces; a dragged Workspaces height may take all but the minimum.
+            style={{ flex: `1 ${COLUMN_SHRINK.lists} ${workspacesHeight === null ? 'max(42%, 320px)' : '0px'}` }}
+          >
             <div ref={convRef} className="min-h-0 overflow-y-auto" data-testid="left-column-conversations" style={convStyle}>
               {selectedProject === null ? (
                 <p className="px-3 py-2 text-xs text-muted-foreground">Pick a project to see its conversations and issues</p>
