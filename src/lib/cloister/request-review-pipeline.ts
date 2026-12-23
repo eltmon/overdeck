@@ -65,7 +65,8 @@ export const requestReviewPipeline = createRequestReviewPipeline();
 export type StartRequestReviewOutcome =
   | { started: true; remoteVmName?: string }
   | { started: false; reason: 'no-workspace' | 'already-running' | 'no-project' | 'deft-pipeline' }
-  | { started: false; reason: 'dirty-workspace'; error: string };
+  /** `external-worktree` (PAN-7003): the recorded worktree is gone or on another branch. */
+  | { started: false; reason: 'dirty-workspace' | 'external-worktree'; error: string };
 
 /** Who asked for the review — journalled as the `review.requested` source. */
 export type RequestReviewSource = 'pan-done' | 'pan-review-request' | 'pan-unpause' | 'webhook' | 'deacon-lite' | 'api' | 'conflict-repair' | 'verification-adoption' | 'remote-reap' | 'merge-train' | 'stale-approval';
@@ -113,7 +114,7 @@ export type GuardedReviewRequestOutcome =
   | { kind: 'tests-requeued' }
   | { kind: 'circuit-breaker'; autoRequeueCount: number }
   | { kind: 'no-workspace' }
-  | { kind: 'dirty-workspace'; error: string }
+  | { kind: 'dirty-workspace' | 'external-worktree'; error: string }
   | { kind: 'no-project'; autoRequeueCount: number }
   | { kind: 'already-running' }
   /** PAN-4820: the issue runs on Deft's pipeline; Overdeck review is off. */

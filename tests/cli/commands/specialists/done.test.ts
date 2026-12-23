@@ -106,7 +106,7 @@ vi.mock('../../../../src/lib/cloister/pipeline-journal.js', () => ({
 }));
 
 vi.mock('../../../../src/lib/overdeck/issue-projects.js', () => ({
-  getIssueWorkspacePath: mockGetIssueWorkspacePath,
+  getReviewWorkspacePath: mockGetIssueWorkspacePath,
 }));
 
 // PAN-4753 WI-5: no strike workspace unless a test says so (done-strike-target.test.ts covers it).
@@ -276,6 +276,7 @@ describe('specialists done command', () => {
     expect(mockCommentOnArtifact).not.toHaveBeenCalled();
     expect(mockDeliverReviewVerdictFeedback).toHaveBeenCalledWith({
       issueId: 'PAN-1059',
+      workspacePath: '/project/workspaces/feature-pan-1059',
       verdict: 'blocked',
       notes: 'correctness blocker',
       prUrl: ARTIFACT_URL,
@@ -306,6 +307,7 @@ describe('specialists done command', () => {
     expect(mockPostReviewVerdict.mock.calls[0][0]).toMatchObject({ verdict: 'request-changes' });
     expect(mockDeliverReviewVerdictFeedback).toHaveBeenCalledWith({
       issueId: 'PAN-1059',
+      workspacePath: '/project/workspaces/feature-pan-1059',
       verdict: 'failed',
       notes: 'synthesis crashed',
       prUrl: ARTIFACT_URL,

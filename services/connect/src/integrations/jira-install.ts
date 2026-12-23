@@ -22,27 +22,31 @@
  * still the stored ones: a disconnect or a new sign-in always wins. A dead or incomplete pair clears
  * both tokens and marks the grant `reconnect`; an outage or a service fault changes nothing (D-4).
  *
- * The shared row holds the site in `workspace_name`, the Atlassian account id in `app_user_id` and its
- * SHA-256 in `installer_id`. `jira_meta` holds the cloudId and a revision that only ever grows, also
- * across an uninstall, so a late answer about an old grant can be told from the current one.
+ * The shared row holds the site in `workspace_name`; `app_user_id` and `installer_name` hold no
+ * Atlassian account id or name (PAN-6978) and `installer_id` holds the workspace key instead of a hash
+ * of the account id, because the key already covers the person. `jira_meta` holds the cloudId and a
+ * revision that only ever grows, also across an uninstall, so a late answer about an old grant can be
+ * told from the current one.
  * Logs carry outcome codes only.
  */
 import type { IntegrationInstallView } from '../../../../packages/contracts/src/connect.ts';
 import type { Deps, Env } from '../env.ts';
 import { HDR_ACCOUNT_DO, INSTALL_PATHS, INTERNAL, parseJiraConfig } from '../env.ts';
 import { json } from '../http.ts';
-import { sha256Hex } from '../inbox.ts';
 import { logFrame } from '../log.ts';
 import type { InstallRow, TokenResult } from './install-base.ts';
-import { aad, ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, name, readBody } from './install-base.ts';
+import { aad, ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, readBody } from './install-base.ts';
 import { REFRESH_MARGIN_MS } from './install.ts';
 import type { JiraApiContext } from './jira-api.ts';
-import { canonicalJiraOrigin, JIRA_ACCOUNT_ID_RE, JIRA_CLOUD_ID_RE, JIRA_TOKEN_RE, refreshJiraTokens } from './jira-api.ts';
+import { canonicalJiraOrigin, JIRA_CLOUD_ID_RE, JIRA_TOKEN_RE, refreshJiraTokens } from './jira-api.ts';
 import type { TokenKeySet } from './token-crypto.ts';
 import { decryptToken, encryptToken, parseTokenKeys } from './token-crypto.ts';
 
 const PROVIDER = 'jira';
 const WORKSPACE_ID_RE = /^[0-9a-f]{64}$/;
+/** PAN-6978: overdeck.ai keeps no Atlassian name or account id. The shared row and view need values, so these stand in. */
+const NO_ACCOUNT_ID = '';
+const NO_NAME = 'Jira user';
 
 export const JIRA_META_SCHEMA =
   'CREATE TABLE IF NOT EXISTS jira_meta (id INTEGER PRIMARY KEY CHECK (id = 1), cloud_id TEXT, revision INTEGER NOT NULL)';
@@ -114,14 +118,12 @@ export class JiraInstallHost extends InstallHostBase {
   private async install(body: Record<string, unknown>): Promise<Response> {
     const jira = this.jira();
     if (jira === null) return json({ error: 'integration_not_configured' }, 503);
-    const accountId = field(body, 'accountId', JIRA_ACCOUNT_ID_RE);
     const accountDoId = field(body, 'accountDoId', ACCOUNT_DO_ID_RE);
     const environmentId = field(body, 'environmentId', ID_RE);
     const workspaceId = field(body, 'workspaceId', WORKSPACE_ID_RE);
     const cloudId = field(body, 'cloudId', JIRA_CLOUD_ID_RE);
     const site = canonicalJiraOrigin(body['site']);
     if (site === null || site !== body['site']) throw new BadRequest();
-    const displayName = name(body['displayName']);
     const accessToken = field(body, 'accessToken', JIRA_TOKEN_RE);
     const refreshToken = field(body, 'refreshToken', JIRA_TOKEN_RE);
     const expiresIn = body['expiresIn'];
@@ -131,7 +133,7 @@ export class JiraInstallHost extends InstallHostBase {
     const next: InstallRow = {
       provider: PROVIDER, workspace_id: workspaceId, workspace_name: site,
       account_do_id: accountDoId, environment_id: environmentId,
-      app_user_id: accountId, installer_id: await sha256Hex(accountId), installer_name: displayName,
+      app_user_id: NO_ACCOUNT_ID, installer_id: workspaceId, installer_name: NO_NAME,
       status: 'active',
       access_ct: await encryptToken(jira.keys, accessToken, aad(PROVIDER, workspaceId, 'access'), this.deps.randomBytes),
       access_expires_at: Math.floor(now + expiresIn * 1000),
@@ -326,11 +328,10 @@ export class JiraInstallHost extends InstallHostBase {
   }
 }
 
-/** The four parts of the key; the key is their hash, so a difference means a wrong or forged call. */
+/** The parts of the key; the key is their hash, so a difference means a wrong or forged call. The key already covers the person. */
 function sameGrant(previous: InstallRow, previousCloudId: string | null, next: InstallRow, cloudId: string): boolean {
   return previous.workspace_id === next.workspace_id
     && previous.account_do_id === next.account_do_id
     && previous.environment_id === next.environment_id
-    && previous.app_user_id === next.app_user_id
     && previousCloudId === cloudId;
 }

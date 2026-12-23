@@ -27,6 +27,7 @@ import { getIssuePause } from '../agents/agent-state.js';
 import { getAgentState } from '../agents/agent-state-read.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
+import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
 import { lastPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 import { isVerificationWorkerActive } from './verification-worker-supervisor.js';
@@ -126,7 +127,7 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
     return actions;
   }
 
-  for (const workspace of workspaces) {
+  for (const workspace of withExternalReviewCheckouts(workspaces)) {
     const issueId = workspace.issueId?.toUpperCase();
     if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
 

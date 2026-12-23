@@ -16,7 +16,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
+import { getReviewWorkspacePath } from '../overdeck/issue-projects.js';
 import { loadWorkspaceMetadata } from '../remote/workspace-metadata.js';
 import { snapshotWorkspaceHeads } from '../git-utils.js';
 
@@ -111,7 +111,7 @@ export async function grantTestSkipWaiver(input: {
     return { ok: false, code: 'remote-workspace', message: 'Remote workspaces are not supported — grant the waiver from a local workspace.' };
   }
 
-  const workspacePath = getIssueWorkspacePath(input.issueId);
+  const workspacePath = getReviewWorkspacePath(input.issueId);
   if (!workspacePath || !existsSync(workspacePath)) {
     return { ok: false, code: 'no-workspace', message: `No workspace found for ${input.issueId}.` };
   }

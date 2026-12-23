@@ -3,7 +3,7 @@
  * only when nothing can be lost.
  *
  * A worktree is removed when it is a linked worktree (not a primary checkout),
- * not an issue workspace, not the working directory of any unarchived
+ * not an issue workspace, not the external review worktree of an issue (PAN-7003), not the working directory of any unarchived
  * conversation, not in use by any process, clean, has no commit missing
  * from every remote, and holds no gitignored file outside the rebuildable
  * build and cache directories and the handoff brief (PAN-6828) (`git worktree remove` deletes ignored files,
@@ -21,6 +21,7 @@ import { registeredCommonDir, worktreeRemovalEnv } from '../git/host-git-dir.js'
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import type { LegacyConversation } from '../overdeck/conversations.js';
 import { pidsWithCwdUnder } from '../process-cwd.js';
+import { isExternalReviewWorktree } from '../workspace-manager/issue-members.js';
 import { stepOk, stepSkipped, type StepResult } from './types.js';
 
 const execFileAsync = promisify(execFile);
@@ -106,6 +107,7 @@ async function keepReason(path: string, deps: Required<HandoffWorktreeDeps>): Pr
   const [gitDir, commonDir] = (await deps.git(['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'], path))
     .split('\n').map((line) => line.trim()).filter(Boolean);
   if (!gitDir || !commonDir || await realOrSelf(gitDir) === await realOrSelf(commonDir)) return 'the primary checkout of its repository';
+  if (isExternalReviewWorktree(path)) return 'the review worktree of an issue; Overdeck does not own it';
   if (ISSUE_WORKSPACE.test(path)) return 'an issue workspace; close-out teardown owns it';
   for (const cwd of deps.unarchivedCwds()) {
     if (atOrInside(await realOrSelf(cwd), path)) return 'also the working directory of an unarchived conversation';

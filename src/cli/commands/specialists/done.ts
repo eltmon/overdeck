@@ -33,7 +33,7 @@ import { formatUatMarker } from '../../../lib/cloister/uat-verdict-marker.js';
 import { bumpIssuePrTabCacheGeneration } from '../../../dashboard/server/services/pr-tab-cache.js';
 import { postReviewVerdict } from '../../../lib/cloister/pr-review-verdict.js';
 import { readAncestorAgentIds, reviewedHeadFromRunId, reviewVerdictRefusal, verdictCallerFromEnv } from '../../../lib/cloister/verdict-caller.js';
-import { getIssueWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
+import { getReviewWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import { resolveReviewTarget } from '../../../lib/cloister/review-target.js';
 import { appendPipelineEntry } from '../../../lib/cloister/pipeline-journal.js';
 import { recordFeedbackUndelivered } from '../../../lib/cloister/feedback-delivery-record.js';
@@ -240,8 +240,9 @@ async function recordVerdict(
   }
 
   // PAN-4753 WI-5: a review reads the feature workspace, else the strike
-  // workspace (`feature-<id>-strike` on `strike/<id>`).
-  const featureWorkspace = getIssueWorkspacePath(normalizedIssueId);
+  // workspace (`feature-<id>-strike` on `strike/<id>`). PAN-7003: a worktree recorded with
+  // `pan review request --workspace` stands in for the feature workspace.
+  const featureWorkspace = getReviewWorkspacePath(normalizedIssueId);
   const reviewTarget = role === 'review' && !(featureWorkspace && existsSync(featureWorkspace))
     ? resolveReviewTarget(normalizedIssueId)
     : null;
@@ -636,6 +637,8 @@ async function recordVerdict(
       await withFeedbackDeadline(deliverReviewVerdictFeedback({
         issueId: normalizedIssueId,
         verdict: options.status,
+        // PAN-7003: the report, the feedback file and the journal are in the reviewed folder.
+        workspacePath,
         notes: options.notes,
         prUrl: artifact.url,
         ...(options.runId ? { runId: options.runId } : {}),

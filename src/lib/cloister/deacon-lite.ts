@@ -43,6 +43,7 @@ import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
 import { readRecordedAgentStopAt } from '../overdeck/event-reads.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
+import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import { reconcileClosedIssueAgents } from './closed-issue-reaper.js';
 import { checkApiErrorAgents } from './deacon-api-recovery.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
@@ -505,7 +506,7 @@ export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickC
     return actions;
   }
 
-  for (const workspace of workspaces) {
+  for (const workspace of withExternalReviewCheckouts(workspaces)) {
     const issueId = workspace.issueId?.toUpperCase();
     if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
 

@@ -266,7 +266,7 @@ Without the flag, the command resolves the project that contains your current di
 
 ### Where the books are kept
 
-A book is files in `<planHome>/.pan/orders/`. The dashboard, the MCP tools and the CLI all read a book from there. The dashboard and the MCP tools never commit it: only the CLI write verbs do, and only under the [`commit_project_artifacts`](/configuration/projects) rule. When that rule says no, the write still lands on disk and the verb prints `Order book saved in <path>; not committed: <reason>.` to stderr. When it says yes, the verb commits and pushes, and prints `Order book committed on <branch> (<sha>) and pushed to <upstream>.` to stderr. An uncommitted book still works on the machine that wrote it, but other machines do not see it until a project opts in.
+A book is files in `<planHome>/.pan/orders/`. The dashboard, the MCP tools and the CLI all read a book from there. The dashboard and the MCP tools never commit it: only the CLI write verbs do, and only under the [`commit_project_artifacts`](/configuration/projects) rule. When that rule says no, the write still lands on disk and the verb prints `Order book saved in <path>; not committed: <reason>.` to stderr. When it says yes, the verb commits, pushes when the branch has an upstream, and prints `Order book committed on <branch> (<sha>) and pushed to <upstream>.` to stderr, where `<sha>` is the pushed commit. Without an upstream, or when the push fails, the commit stays local and the line ends after the SHA. An uncommitted book still works on the machine that wrote it, but other machines do not see it until it is committed and pushed.
 
 ### Every action, three ways
 

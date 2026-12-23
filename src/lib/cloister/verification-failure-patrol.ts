@@ -33,6 +33,7 @@
 import { existsSync } from 'node:fs';
 
 import { listWorkspaces } from '../workspaces/resolver.js';
+import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
 import { emitOnce } from './deferred-verification-patrol.js';
 import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
@@ -97,7 +98,7 @@ export async function surfaceVerificationFailures(now = Date.now(), tick?: Deaco
     return [];
   }
   const actions: string[] = [];
-  for (const workspace of workspaces) {
+  for (const workspace of withExternalReviewCheckouts(workspaces)) {
     const issueId = workspace.issueId?.toUpperCase();
     if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
     try {

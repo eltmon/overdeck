@@ -14,7 +14,7 @@ import { dashboardFetch } from '../../lib/dashboard-client/agent-credential.js';
 import { getProjectPanPaths } from '../../lib/pan-dir/paths.js';
 import { getProjectSync, listProjectsSync } from '../../lib/projects.js';
 import { exitCli } from '../exit.js';
-import { commandAction, commitOrders, resolveOrdersProject } from './orders-shared.js';
+import { commandAction, commitOrders, type OrdersProjectResolution, resolveOrdersProject } from './orders-shared.js';
 
 /** The request deadline; an AbortController with setTimeout, never AbortSignal.timeout, so tests can drive it. */
 export const ADD_EPIC_TIMEOUT_MS = 30_000;
@@ -64,11 +64,11 @@ export function resolveAddEpicProjectKey(options: OrdersAddEpicOptions, cwd: str
   return key;
 }
 
-/** The plan directory `resolveOrdersStateRoot` (routes/orders.ts) writes for this key. */
-function routePanDir(projectKey: string): string {
+/** The project, and the plan directory `resolveOrdersStateRoot` (routes/orders.ts) writes for this key. */
+function routeResolution(projectKey: string): OrdersProjectResolution {
   const project = getProjectSync(projectKey);
   if (!project) throw new Error(`Unknown project: ${projectKey}`);
-  return getProjectPanPaths(project.path).panDir;
+  return { panDir: getProjectPanPaths(project.path).panDir, projectConfig: project };
 }
 
 export function formatEpicBookPreview(body: EpicBookPreviewBody): string {
@@ -139,7 +139,7 @@ export async function runOrdersAddEpic(epic: string, options: OrdersAddEpicOptio
   console.log(options.json ? JSON.stringify(preview, null, 2) : formatEpicBookPreview(preview));
   if (preview.written && preview.bookId) {
     const subject = `chore(orders): add epic ${preview.epic} to ${preview.bookId}`;
-    await (deps.commit ?? ((projectKey, message) => commitOrders(routePanDir(projectKey), message)))(key, subject);
+    await (deps.commit ?? ((projectKey, message) => commitOrders(routeResolution(projectKey), message)))(key, subject);
   }
 }
 

@@ -32,6 +32,7 @@ import {
   PAN_SPEC_FILENAME,
 } from '../pan-dir/index.js';
 import { findPrdAtStatus, canonicalPrdSubdir } from '../prd-locations.js';
+import { isExternalReviewWorktree } from '../workspace-manager/issue-members.js';
 import type { LifecycleContext, StepResult, ArchiveOptions } from './types.js';
 import { stepOk, stepSkipped, stepFailed } from './types.js';
 
@@ -61,7 +62,8 @@ export function findAllWorkspacePaths(projectPath: string, issueLower: string): 
     join(dirname(projectPath), `feature-${issueLower}`),
     ...slotWorkspaces,
   ];
-  return candidates.filter((p) => existsSync(p));
+  // PAN-7003: teardown deletes what this returns; a worktree Overdeck does not own is never one.
+  return candidates.filter((p) => existsSync(p) && !isExternalReviewWorktree(p));
 }
 
 /**

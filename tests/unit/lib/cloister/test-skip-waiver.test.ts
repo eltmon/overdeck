@@ -8,13 +8,13 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 
 const mocks = vi.hoisted(() => ({
-  getIssueWorkspacePath: vi.fn(),
+  getReviewWorkspacePath: vi.fn(),
   loadWorkspaceMetadata: vi.fn(),
   snapshotWorkspaceHeads: vi.fn(),
 }));
 
 vi.mock('../../../../src/lib/overdeck/issue-projects.js', () => ({
-  getIssueWorkspacePath: mocks.getIssueWorkspacePath,
+  getReviewWorkspacePath: mocks.getReviewWorkspacePath,
 }));
 
 vi.mock('../../../../src/lib/remote/workspace-metadata.js', () => ({
@@ -41,7 +41,7 @@ let workspacePath: string;
 beforeEach(() => {
   workspacePath = mkdtempSync(join(tmpdir(), 'test-skip-waiver-'));
   mocks.loadWorkspaceMetadata.mockReturnValue(null);
-  mocks.getIssueWorkspacePath.mockReturnValue(workspacePath);
+  mocks.getReviewWorkspacePath.mockReturnValue(workspacePath);
   mocks.snapshotWorkspaceHeads.mockResolvedValue('abc123');
 });
 
@@ -136,7 +136,7 @@ describe('grantTestSkipWaiver (PAN-4438)', () => {
   });
 
   it('refuses a missing workspace and writes nothing', async () => {
-    mocks.getIssueWorkspacePath.mockReturnValue(null);
+    mocks.getReviewWorkspacePath.mockReturnValue(null);
 
     const result = await grantTestSkipWaiver({ issueId: 'PAN-4438', reason: 'ok', by: 'operator', now });
 

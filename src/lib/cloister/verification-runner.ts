@@ -60,6 +60,8 @@ import { buildSyncFailureFeedback, getSyncTargetBranch } from './verification-sy
 import { messageAgent } from '../agents.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
+import { isExternalReviewWorktree } from '../workspace-manager/issue-members.js';
 import { workspacePathGitEnv, workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { getXBriefACStatus } from '../xbrief/acceptance-criteria.js';
 import { XBriefMergeConflictError } from '../xbrief/io.js';
@@ -163,6 +165,11 @@ function capJournalSummary(summary: string): string {
   return summary.length <= JOURNAL_SUMMARY_MAX_CHARS ? summary : `${summary.slice(0, JOURNAL_SUMMARY_MAX_CHARS - 1)}…`;
 }
 
+/** The project whose gates verify the workspace. PAN-7003: an external worktree lies outside every project folder, so the issue names it. */
+function projectOfWorkspace(issueId: string, workspacePath: string): ReturnType<typeof findProjectByPath> {
+  return isExternalReviewWorktree(workspacePath) ? resolveProjectForIssue(issueId) : findProjectByPath(workspacePath);
+}
+
 /**
  * FR-8: report the run as an `overdeck/verification` check run where the GitHub
  * App is installed. Non-fatal — the workspace artifact is the primary record.
@@ -177,7 +184,7 @@ async function reportVerificationCheckRun(
   logPrefix: string,
 ): Promise<void> {
   try {
-    const project = findProjectByPath(workspacePath);
+    const project = projectOfWorkspace(issueId, workspacePath);
     const repo = project?.github_repo;
     if (!repo || !repo.includes('/')) return;
     const [owner, name] = repo.split('/');
@@ -270,7 +277,7 @@ export async function runVerificationForIssueInProcess(
   };
 
   try {
-    const projectConfig = findProjectByPath(workspacePath);
+    const projectConfig = projectOfWorkspace(issueId, workspacePath);
     const repoRoots = resolveWorkspaceRepoRoots(issueId, workspacePath);
     const isPolyrepo = repoRoots.some(root => root.isPolyrepo);
     // PAN-6944: a spanning issue verifies each member project with its own checks (verifyMembers).
@@ -419,7 +426,7 @@ export async function runVerificationForIssueInProcess(
       if (decidedBeforeGates) {
         console.log(`[${logPrefix}] Outcome for ${issueId} already decided (${decided.stop!.kind}) — running no local gate`);
       } else if (!isPolyrepo) {
-        await installWorkspaceDependencies(workspacePath, projectConfig, logPrefix);
+        await installWorkspaceDependencies(workspacePath, projectConfig, logPrefix, { keepLockfile: isExternalReviewWorktree(workspacePath) });
       } else {
         console.log(`[${logPrefix}] Polyrepo workspace — per-repo dependencies managed by quality gates`);
       }
@@ -677,7 +684,9 @@ export async function runVerificationForIssueInProcess(
     // actionable feedback rather than falling through to a generic infrastructure error.
     let acStatus: ReturnType<typeof getXBriefACStatus>;
     try {
-      acStatus = getXBriefACStatus(workspacePath);
+      // PAN-7003: `pan task` ticks criteria in the pipeline workspace, so in an external worktree they
+      // are open however complete the work is. The review judges the PR against them.
+      acStatus = isExternalReviewWorktree(workspacePath) ? null : getXBriefACStatus(workspacePath);
     } catch (xbriefErr: any) {
       if (xbriefErr instanceof XBriefMergeConflictError) {
         const newCycleCount = currentCycles + 1;
@@ -895,7 +904,7 @@ export async function runVerificationForIssueInProcess(
     // a full-suite proof. Non-fatal on failure.
     void (async () => {
       try {
-        const project = findProjectByPath(workspacePath);
+        const project = projectOfWorkspace(issueId, workspacePath);
         const repo = project?.github_repo;
         if (!repo || !repo.includes('/')) return;
         const [owner, name] = repo.split('/');
@@ -941,7 +950,11 @@ export function runVerificationForIssue(
     // PAN-5932: before any sync, gate or head read — git in a metadata-only dir reads the primary checkout.
     const notWorktree = workspaceInfo.isRemote ? null : await checkWorkspaceIsWorktree(issueId, workspacePath);
     if (notWorktree) return refuseVerificationOutsideWorktree(issueId, workspacePath, logPrefix, notWorktree);
-    const resolved = await withAdoptedPlanChecklistSkip(workspacePath, options);
+    // PAN-7003: verify a worktree Overdeck does not own exactly as it stands. The target-branch and
+    // PR-head syncs merge into or reset the tree, and `pan task` cannot tick a checklist there.
+    const resolved = !workspaceInfo.isRemote && isExternalReviewWorktree(workspacePath)
+      ? { ...options, syncTargetBranch: false, skipPlanChecklist: true }
+      : await withAdoptedPlanChecklistSkip(workspacePath, options);
     return process.env.OVERDECK_VERIFICATION_WORKER === '1'
       ? runVerificationForIssueInProcess(issueId, workspacePath, workspaceInfo, logPrefix, resolved)
       : runSupervisedVerification(issueId, workspacePath, workspaceInfo, logPrefix, resolved);

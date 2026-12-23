@@ -135,12 +135,13 @@ async function defaultStartOrderBook(bookId: string, project?: ProjectConfig): P
 export async function runOrdersCreate(name: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
   const trimmed = name.trim();
   if (!trimmed) throw new Error('Order book name cannot be empty');
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await createBook(panDir, {
     id: await nextBookId(panDir, trimmed, (deps.now ?? (() => new Date()))()),
     name: trimmed,
   });
-  await commitOrders(panDir, `chore(orders): create order book ${book.id}`);
+  await commitOrders(resolved, `chore(orders): create order book ${book.id}`);
   return book;
 }
 
@@ -245,7 +246,8 @@ export async function runOrdersAdd(
   deps: OrdersCommandDeps = {},
 ): Promise<OrderBook> {
   if (issueIds.length === 0) throw new Error('At least one issue is required');
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   const targetLane = options.lane ?? 'A';
   const actor = deps.actor ?? process.env['OVERDECK_AGENT_ID'] ?? 'operator';
@@ -288,7 +290,7 @@ export async function runOrdersAdd(
       updated = await moveItem(panDir, bookId, issue, targetLane, targetOrder + index);
     }
   }
-  await commitOrders(panDir, `chore(orders): add ${issueIds.join(', ')} to ${bookId}`);
+  await commitOrders(resolved, `chore(orders): add ${issueIds.join(', ')} to ${bookId}`);
   return updated;
 }
 
@@ -297,9 +299,10 @@ export async function runOrdersRemove(
   issueId: string,
   deps: OrdersCommandDeps = {},
 ): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await removeItem(panDir, bookId, issueId);
-  await commitOrders(panDir, `chore(orders): remove ${issueId.toUpperCase()} from ${bookId}`);
+  await commitOrders(resolved, `chore(orders): remove ${issueId.toUpperCase()} from ${bookId}`);
   return book;
 }
 
@@ -309,7 +312,8 @@ export async function runOrdersMove(
   options: OrdersMoveOptions,
   deps: OrdersCommandDeps = {},
 ): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   const item = book.items.find((candidate) => candidate.issue.toUpperCase() === issueId.toUpperCase());
   if (!item) throw new Error(`Issue ${issueId.toUpperCase()} is not in order book ${bookId}`);
@@ -323,7 +327,7 @@ export async function runOrdersMove(
     options.lane ?? item.lane,
     options.order ?? item.order,
   );
-  await commitOrders(panDir, `chore(orders): move ${issueId.toUpperCase()} in ${bookId}`);
+  await commitOrders(resolved, `chore(orders): move ${issueId.toUpperCase()} in ${bookId}`);
   return moved;
 }
 
@@ -338,41 +342,45 @@ export async function runOrdersStart(bookId: string, deps: OrdersCommandDeps = {
 }
 
 export async function runOrdersQueue(bookId: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   if (book.status !== 'draft') throw new Error(`Order book ${bookId} must be draft before it can be queued`);
   const queued = await setStatus(panDir, bookId, 'ready');
-  await commitOrders(panDir, `chore(orders): queue order book ${bookId}`);
+  await commitOrders(resolved, `chore(orders): queue order book ${bookId}`);
   return queued;
 }
 
 export async function runOrdersUnqueue(bookId: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   if (book.status !== 'ready') throw new Error(`Order book ${bookId} must be queued before it can be moved back to draft`);
   const draft = await setStatus(panDir, bookId, 'draft');
-  await commitOrders(panDir, `chore(orders): unqueue order book ${bookId}`);
+  await commitOrders(resolved, `chore(orders): unqueue order book ${bookId}`);
   return draft;
 }
 
 export async function runOrdersArchive(bookId: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   if (book.status !== 'draft' && book.status !== 'ready') {
     throw new Error(`Order book ${bookId} must be draft or queued before it can be archived`);
   }
   const archived = await setStatus(panDir, bookId, 'complete');
-  await commitOrders(panDir, `chore(orders): archive order book ${bookId}`);
+  await commitOrders(resolved, `chore(orders): archive order book ${bookId}`);
   return archived;
 }
 
 export async function runOrdersUnarchive(bookId: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   if (book.status !== 'complete') throw new Error(`Order book ${bookId} must be archived before it can be restored`);
   assertRestorable(panDir, book);
   const restored = await setStatus(panDir, bookId, 'draft');
-  await commitOrders(panDir, `chore(orders): unarchive order book ${bookId}`);
+  await commitOrders(resolved, `chore(orders): unarchive order book ${bookId}`);
   return restored;
 }
 

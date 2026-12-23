@@ -53,7 +53,7 @@ vi.mock('../../../../src/dashboard/server/services/pr-tab-cache.js', () => ({
 }));
 vi.mock('../../../../src/lib/pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 vi.mock('../../../../src/lib/overdeck/issue-projects.js', () => ({
-  getIssueWorkspacePath: vi.fn(() => mocks.workspace.path),
+  getReviewWorkspacePath: vi.fn(() => mocks.workspace.path),
 }));
 vi.mock('../../../../src/lib/projects.js', () => ({ resolveProjectFromIssueSync: vi.fn(() => null) }));
 vi.mock('../../../../src/lib/cloister/feedback-writer.js', () => ({ writeFeedbackFile: mocks.writeFeedbackFile }));

@@ -107,7 +107,7 @@ function JiraInstallRow({ install }: { install: IntegrationInstallRow }) {
         <div className="min-w-0">
           <InstallTitle install={install} />
           <p className="text-xs text-muted-foreground mt-0.5 break-words">
-            Jira sign-in of {install.installer.name} on {machine}
+            {install.jiraPerson === undefined ? `Jira sign-in on ${machine}` : `Jira sign-in of ${install.jiraPerson} on ${machine}`}
             {' · '}Connected {relativeTime(install.installedAt)}
           </p>
         </div>

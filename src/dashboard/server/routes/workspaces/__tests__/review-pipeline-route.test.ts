@@ -16,6 +16,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../../lib/internal-token.js';
 import { getOverdeckHome } from '../../../../../lib/paths.js';
+import { eventually } from '../../../../../../tests/helpers/eventually.js';
 
 const routeMocks = vi.hoisted(() => ({
   getProjectPath: vi.fn(),
@@ -43,7 +44,26 @@ const routeMocks = vi.hoisted(() => ({
   strikeReviewRequestAnswer: vi.fn(),
   worktreeDoorRefusal: vi.fn(),
   refuseMergedReview: vi.fn(),
+  externalReviewCheckout: vi.fn(),
+  recordExternalReviewWorktree: vi.fn(),
+  recheckExternalReviewWorktree: vi.fn(),
+  createReviewArtifactsForIssue: vi.fn(),
+  resolveRequestCredential: vi.fn(),
 }));
+
+// PAN-7003: no recorded external worktree unless a test says otherwise.
+vi.mock('../../../../../lib/workspace-manager/issue-members.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/workspace-manager/issue-members.js')>()),
+  externalReviewCheckout: routeMocks.externalReviewCheckout,
+}));
+vi.mock('../../../../../lib/workspace-manager/external-review-worktree.js', () => ({
+  recordExternalReviewWorktree: routeMocks.recordExternalReviewWorktree,
+  recheckExternalReviewWorktree: routeMocks.recheckExternalReviewWorktree,
+}));
+vi.mock('../../dashboard-auth.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../dashboard-auth.js')>();
+  return { ...actual, resolveRequestCredential: (request: never) => routeMocks.resolveRequestCredential(request) ?? actual.resolveRequestCredential(request) };
+});
 
 vi.mock('../../../../../lib/cloister/merged-review-refusal.js', () => ({ refuseMergedReview: routeMocks.refuseMergedReview }));
 
@@ -142,7 +162,7 @@ vi.mock('../../../../../lib/cloister/review-agent.js', () => ({
 }));
 
 vi.mock('../../../../../lib/review-artifacts.js', () => ({
-  createReviewArtifactsForIssue: vi.fn(async () => ({ mergeSet: { repos: [] } })),
+  createReviewArtifactsForIssue: routeMocks.createReviewArtifactsForIssue,
 }));
 
 vi.mock('../../../../../lib/cloister/pr-adoption-review.js', () => ({
@@ -228,6 +248,9 @@ beforeEach(() => {
   routeMocks.answerAdoptionInFlight.mockReturnValue(null);
   routeMocks.isDeftPipelineIssue.mockResolvedValue(false);
   routeMocks.worktreeDoorRefusal.mockResolvedValue(null);
+  routeMocks.externalReviewCheckout.mockReturnValue(null);
+  routeMocks.recheckExternalReviewWorktree.mockResolvedValue(null);
+  routeMocks.createReviewArtifactsForIssue.mockResolvedValue({ mergeSet: { repos: [] }, artifacts: [] });
 });
 
 afterEach(() => {
@@ -1064,5 +1087,83 @@ describe('startRequestReviewPipeline — the continue file Overdeck leaves uncom
     const code = await request({ source: 'deacon-lite' });
     expect(code.status).toBeGreaterThanOrEqual(400);
     expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/review/:issueId/request — a worktree pan start did not create (PAN-7003)', () => {
+  const PATH = getOverdeckHome(); // an existing folder: the door checks that the recorded one is there
+  const checkout = { path: PATH, branch: 'PAN-3342-add-login' };
+  const request = (body: Record<string, unknown> = {}, headers: Record<string, string> = authHeaders) =>
+    post('/api/review/PAN-3342/request', { method: 'POST', headers, body: JSON.stringify(body) });
+
+  /** The host-side pipeline runs on after the 202. */
+  const settled = () => eventually(() => expect(requestReviewPipeline.isInFlight('PAN-3342')).toBe(false));
+
+  beforeEach(() => {
+    routeMocks.recordExternalReviewWorktree.mockImplementation(async () => {
+      routeMocks.externalReviewCheckout.mockReturnValue(checkout);
+      return { ok: true, kind: 'external', checkout };
+    });
+    routeMocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+    routeMocks.pushLocalReviewBranches.mockResolvedValue(undefined);
+    routeMocks.createReviewArtifactsForIssue.mockResolvedValue({ mergeSet: null, artifacts: [{ repoKey: 'overdeck', created: true, skipped: false, url: 'https://github.com/acme/app/pull/9' }] });
+    routeMocks.spawnReviewRoleForIssue.mockReturnValue(Effect.succeed({ success: true, message: 'spawned' }));
+  });
+  afterEach(settled);
+
+  it('verifies, pushes, opens the pull request and reviews that worktree and branch; the next request needs no flags', async () => {
+    expect((await request({ workspace: PATH })).status).toBe(202);
+    expect(routeMocks.recordExternalReviewWorktree).toHaveBeenCalledWith('PAN-3342', { path: PATH });
+    await settled();
+    expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledTimes(1);
+    expect(routeMocks.runVerificationForIssue).toHaveBeenCalledWith('PAN-3342', PATH, expect.objectContaining({ localPath: PATH }), 'request-review');
+    expect(routeMocks.pushLocalReviewBranches).toHaveBeenCalledWith('PAN-3342', PATH);
+    expect(routeMocks.createReviewArtifactsForIssue).toHaveBeenCalledWith('PAN-3342', PATH);
+    expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledWith(expect.objectContaining({ workspace: PATH, branch: checkout.branch }));
+
+    expect((await request()).status).toBe(202);
+    await settled();
+    expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledTimes(2);
+    expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenLastCalledWith(expect.objectContaining({ workspace: PATH, branch: checkout.branch }));
+    expect(routeMocks.recordExternalReviewWorktree).toHaveBeenCalledTimes(1);
+    expect(routeMocks.getWorkspaceInfoForIssue).not.toHaveBeenCalled();
+  });
+
+  it('dispatches no reviewer when there is no pull request to post a verdict on', async () => {
+    routeMocks.createReviewArtifactsForIssue.mockResolvedValue({ mergeSet: null, artifacts: [{ repoKey: 'overdeck', created: false, skipped: true }] });
+    await request({ workspace: PATH });
+    await settled();
+    expect(routeMocks.completePendingOperation).toHaveBeenCalledWith('PAN-3342', expect.stringContaining('has no pull request'));
+    expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+  });
+
+  it('answers a refused worktree with its reason and fix, and starts nothing', async () => {
+    const refusal = { ok: false, reason: 'detached', error: 'it has a detached HEAD', hint: 'switch to the branch' };
+    routeMocks.recordExternalReviewWorktree.mockResolvedValue(refusal);
+    expect(await request({ workspace: PATH })).toEqual({ status: 409, body: { success: false, error: 'Review refused: it has a detached HEAD', hint: 'switch to the branch', reason: 'detached' } });
+    routeMocks.externalReviewCheckout.mockReturnValue(checkout);
+    routeMocks.recheckExternalReviewWorktree.mockResolvedValue(refusal);
+    expect((await request()).body.reason).toBe('detached');
+    expect((await post('/api/review/PAN-3342/trigger', { method: 'POST', headers: authHeaders, body: '{}' })).body.reason).toBe('detached');
+    expect(await startRequestReviewPipeline('PAN-3342')).toEqual({ started: false, reason: 'external-worktree', error: 'Review refused: it has a detached HEAD' });
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+  });
+
+  it('needs a credential, and never lets an agent or the Flywheel choose the folder', async () => {
+    expect((await request({ workspace: PATH }, { 'Content-Type': 'application/json' })).status).toBe(401);
+    for (const credential of [
+      { kind: 'token', agentId: 'agent-pan-3342', agentKind: 'agent', role: 'work', scopes: ['operate'] },
+      { kind: 'machine', access: 'agent' },
+      { kind: 'token', agentId: 'flywheel', agentKind: 'conversation', role: 'flywheel', scopes: ['operate'] },
+    ]) {
+      routeMocks.resolveRequestCredential.mockReturnValue(credential);
+      expect(await request({ workspace: PATH })).toMatchObject({ status: 403, body: { reason: 'not-operator' } });
+    }
+    expect(routeMocks.recordExternalReviewWorktree).not.toHaveBeenCalled();
+  });
+
+  it('refuses a branch without a worktree', async () => {
+    expect(await request({ branch: 'x' })).toMatchObject({ status: 400, body: { reason: 'invalid-input' } });
+    expect(routeMocks.recordExternalReviewWorktree).not.toHaveBeenCalled();
   });
 });

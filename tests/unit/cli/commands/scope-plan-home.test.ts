@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
-import { join } from 'path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { dirname, join } from 'path';
 import { tmpdir } from 'os';
 
 const mockDecideProjectArtifactCommit = vi.hoisted(() => vi.fn());
@@ -17,6 +17,7 @@ import {
   finishScopeTransition,
   resolveScopeTarget,
 } from '../../../../src/cli/commands/scope.js';
+import { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } from '../../../../src/lib/projects.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -114,5 +115,50 @@ describe('finishScopeTransition (PAN-4225)', () => {
     expect(warning).toContain('xBRIEF spec saved in');
     const { stdout: after } = await execFileAsync('git', ['log', '--format=%H'], { cwd: TEST_DIR });
     expect(after.trim().split('\n')).toHaveLength(before.trim().split('\n').length);
+  });
+
+  it('PAN-6961: resolveScopeTarget names the registered project, and finishScopeTransition asks the policy about it', async () => {
+    const appRoot = join(TEST_DIR, 'app');
+    const infraRoot = join(appRoot, 'infra');
+    mkdirSync(infraRoot, { recursive: true });
+    const projectsBefore = existsSync(PROJECTS_CONFIG_FILE) ? readFileSync(PROJECTS_CONFIG_FILE, 'utf8') : null;
+    try {
+      mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+      writeFileSync(PROJECTS_CONFIG_FILE, [
+        'projects:',
+        '  app:',
+        '    name: App',
+        `    path: ${appRoot}`,
+        '    issue_prefix: APP',
+        '    pan_records:',
+        '      repo: infra',
+        '    workspace:',
+        '      type: polyrepo',
+        '      repos:',
+        '        - name: infra',
+        '          path: infra',
+        '  infra:',
+        '    name: Infra',
+        `    path: ${infraRoot}`,
+        '    issue_prefix: INF',
+        '',
+      ].join('\n'));
+      invalidateProjectsConfigCache();
+
+      const target = resolveScopeTarget(appRoot, 'APP-9');
+
+      expect(target.planHome).toBe(infraRoot);
+      expect(target.onMain).toBe(true);
+      expect(target.project).toEqual(expect.objectContaining({ name: 'App' }));
+
+      mockDecideProjectArtifactCommit.mockResolvedValue({ commit: false, basis: 'config', reason: 'x' });
+      await finishScopeTransition(target, join(infraRoot, '.pan', 'specs', 'APP-9.xbrief.json'), 'scope: approve APP-9 xBRIEF');
+
+      expect(mockDecideProjectArtifactCommit).toHaveBeenCalledWith(infraRoot, { project: expect.objectContaining({ name: 'App' }) });
+    } finally {
+      if (projectsBefore === null) rmSync(PROJECTS_CONFIG_FILE, { force: true });
+      else writeFileSync(PROJECTS_CONFIG_FILE, projectsBefore);
+      invalidateProjectsConfigCache();
+    }
   });
 });

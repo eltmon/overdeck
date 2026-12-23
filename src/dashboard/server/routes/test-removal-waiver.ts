@@ -12,7 +12,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { formatAnchorShort, snapshotWorkspaceHeads } from '../../../lib/git-utils.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
-import { getIssueWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
+import { getReviewWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import {
   grantTestSkipWaiver,
   readTestSkipWaiver,
@@ -40,7 +40,7 @@ const getTestRemovalWaiverRoute = HttpRouter.add(
     }
     const issueId = id.toUpperCase();
     return yield* Effect.promise(async () => {
-      const workspacePath = getIssueWorkspacePath(issueId);
+      const workspacePath = getReviewWorkspacePath(issueId);
       const head = workspacePath && existsSync(workspacePath)
         ? await snapshotWorkspaceHeads(issueId, workspacePath)
         : undefined;
