@@ -32,8 +32,11 @@ function harness(overrides: Partial<DashboardCopyReexecDeps> = {}) {
     execPath: '/usr/bin/node',
     env: { FOO: 'bar' },
     installKindOf: () => 'npx',
+    hasCopy: () => false,
     ensureDashboardCopy: vi.fn(async () => ({ root: COPY_ROOT, created: true })),
     readVersion: async () => '2.0.0',
+    hostApiPort: () => 3011,
+    fetchHealth: vi.fn(async () => { throw new Error('connection refused'); }),
     spawn: vi.fn(() => child as unknown as ChildProcess),
     onSignal: (signal, handler) => void signals.set(signal, handler),
     stderr: (line) => void stderr.push(line),
@@ -141,7 +144,63 @@ describe('runFromDashboardCopy', () => {
 
     await runFromDashboardCopy('up', ['node', 'pan', 'up'], h.deps);
 
+    expect(h.deps.fetchHealth).not.toHaveBeenCalled();
     expect(h.deps.ensureDashboardCopy).not.toHaveBeenCalled();
     expect(h.deps.spawn).not.toHaveBeenCalled();
+  });
+
+  describe('a running dashboard of another version (D-11)', () => {
+    it.each([
+      ['1.0.0', 'Overdeck 1.0.0'],
+      [undefined, 'Overdeck an older version'],
+    ])('leaves version %s alone, prints one line and exits 0', async (version, named) => {
+      const h = harness({ fetchHealth: vi.fn(async () => ({ mode: 'primary', pid: 42, version })) });
+
+      await expect(runFromDashboardCopy('serve', ['node', 'pan', 'serve', '--port', '4011'], h.deps))
+        .rejects.toEqual(new ExitCalled(0));
+
+      expect(h.deps.fetchHealth).toHaveBeenCalledWith('http://127.0.0.1:4011/api/health', 2_000);
+      expect(h.stderr).toEqual([
+        `${named} is already running at http://localhost:4011, so nothing was changed. `
+        + 'To move it to 2.0.0: npx --yes @overdeck/core@2.0.0 restart',
+      ]);
+      expect(h.deps.ensureDashboardCopy).not.toHaveBeenCalled();
+      expect(h.deps.spawn).not.toHaveBeenCalled();
+    });
+
+    it('goes on when the same version answers', async () => {
+      const h = harness({ fetchHealth: vi.fn(async () => ({ mode: 'primary', pid: 42, version: '2.0.0' })) });
+
+      await runWithChild('up', ['node', 'pan', 'up'], h, (child) => child.emit('exit', 0, null));
+
+      expect(h.deps.fetchHealth).toHaveBeenCalledWith('http://127.0.0.1:3011/api/health', 2_000);
+      expect(h.stderr).toEqual([]);
+    });
+
+    it('goes on for a body that is not a primary Overdeck dashboard', async () => {
+      const h = harness({ fetchHealth: vi.fn(async () => ({ hello: 'world' })) });
+
+      await runWithChild('serve', ['node', 'pan', 'serve'], h, (child) => child.emit('exit', 0, null));
+
+      expect(h.deps.fetchHealth).toHaveBeenCalledWith('http://127.0.0.1:3011/api/health', 2_000);
+    });
+
+    it('checks the version when it already runs from a copy', async () => {
+      const h = harness({
+        installKindOf: () => null,
+        hasCopy: () => true,
+        fetchHealth: vi.fn(async () => ({ mode: 'primary', pid: 42, version: '1.0.0' })),
+      });
+
+      await expect(runFromDashboardCopy('up', ['node', 'pan', 'up'], h.deps)).rejects.toEqual(new ExitCalled(0));
+    });
+
+    it('does not check for restart', async () => {
+      const h = harness({ fetchHealth: vi.fn(async () => ({ mode: 'primary', pid: 42, version: '1.0.0' })) });
+
+      await runWithChild('restart', ['node', 'pan', 'restart'], h, (child) => child.emit('exit', 0, null));
+
+      expect(h.deps.fetchHealth).not.toHaveBeenCalled();
+    });
   });
 });
