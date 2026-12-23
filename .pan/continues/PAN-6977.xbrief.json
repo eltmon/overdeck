@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6977",
   "created": "2026-12-23T02:43:31.858Z",
-  "updated": "2026-12-23T03:06:15.555Z",
+  "updated": "2026-12-23T03:06:23.505Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "dock-overlay.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T03:06:15.554Z"
+    },
+    "top-bar": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6977",
+      "claimedAt": "2026-12-23T03:06:23.505Z"
     }
   }
 }
