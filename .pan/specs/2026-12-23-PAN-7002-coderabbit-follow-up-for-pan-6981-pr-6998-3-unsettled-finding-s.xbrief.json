@@ -1,0 +1,319 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T07:35:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7002: CodeRabbit follow-up for PAN-6981 (PR #6998): 3 unsettled finding(s)",
+    "updated": "2026-12-23T07:38:09.349Z"
+  },
+  "plan": {
+    "id": "pan-7002",
+    "title": "CodeRabbit follow-up for PAN-6981 (PR #6998): 3 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "5e9f92ed-0187-4b43-9c1b-ff42e14329b2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T07:35:00Z",
+    "updated": "2026-12-23T07:38:09.349Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7002",
+        "label": "PAN-7002",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6998",
+        "label": "PR #6998",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "backlog",
+      "dashboard",
+      "coderabbit-follow-up"
+    ],
+    "narratives": {
+      "Problem": "Three gaps remain from PAN-6981. The Backlog page stores the sort under a default key when the URL names no project, so the sort seems lost after switching projects. The Not ranked yet chip disappears while its filter is on, which leaves an empty list with no way to clear the filter. The sequence route reads every Rally ID as number 0, so its unranked list is not newest first.",
+      "Proposal": "Key the stored sort by the project the picker shows and disable the Sort select until that project is known. Render the chip while its filter is on. Use the shared extractNumber in the route. Add a changelog entry.",
+      "NonGoals": "- Copying a sort already stored under `overdeck.backlog.sort:default` to a project key.\n- Clearing any filter when the project changes or a pass finishes.\n- An empty-list message when the filters match nothing.\n- `issueNumberOf` in components/backlog/list/backlogRows.ts, which reads Rally IDs the same way.\n- Any change to useStoredBacklogSort.ts, the server's `project` field, or how the picker resolves a project.\n- A new file-size, manual-memo or React Compiler baseline allowance.\n- Enabling the Sort select after a failed first request with no `?project=`; the page shows no list then."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix all three findings; close none with a reason only.",
+        "rationale": "Each one was confirmed by reading the current code at 1d9bfd374de."
+      },
+      {
+        "summary": "Disable the Sort select until the sort project is known.",
+        "rationale": "CodeRabbit's change alone drops a choice made before the response arrives, and pan-6981-backlog-sort.spec.ts selects as soon as the select is visible. The select stays rendered because snapshot-cache.spec.ts expects it during an outage."
+      },
+      {
+        "summary": "Treat a loaded response with no project field as null, not as unknown.",
+        "rationale": "Otherwise such a response would leave the select disabled for good."
+      },
+      {
+        "summary": "Keep the unranked chip visible instead of clearing the filter.",
+        "rationale": "It is a one-condition change, and every other filter on the page also stays on across refetches and project switches."
+      },
+      {
+        "summary": "Do not migrate a sort stored under the default key.",
+        "rationale": "The feature shipped on 2026-12-21 and picking the sort once restores it."
+      },
+      {
+        "summary": "Add no edit to features/flywheel.mdx.",
+        "rationale": "Lines 154-156 already describe the behavior that these fixes restore."
+      },
+      {
+        "summary": "The work agent replies once on each of the three PR #6998 threads.",
+        "rationale": "Operator fact coderabbit-advisory-not-blocking and the PAN-7048 precedent. It is a step before pan done, not a checklist item."
+      }
+    ],
+    "items": [
+      {
+        "id": "sort-key-resolved-project",
+        "title": "Store the Backlog sort under the project the picker shows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:35:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7002",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogSortControl.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "src/dashboard/frontend/tests/pan-6981-backlog-sort.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BacklogSequencerPage.test.tsx passes with the four new sort-project tests",
+            "reactCompilerCoverage --check exits 0 with no new skip",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (finding F1). In BacklogSequencerPage.tsx compute sortProject = project ?? (data ? data.project ?? null : undefined), pass it to useStoredBacklogSort, and replace the PAN-1999 comment above it, which states the opposite rule. Add an optional disabled prop to BacklogSortControl and pass disabled={sortProject === undefined}; keep the select rendered. Rename projectKey to project in the two page-test stubs and in SEQUENCE_RESPONSE of the Playwright spec. Add the four tests the PRD lists. Do not change useStoredBacklogSort.ts. If the React Compiler check reports a new skip, move the expression into a module-level resolveSortProject function as PRD WI-1 step 6 shows; never touch the baseline."
+        },
+        "items": [
+          {
+            "id": "sort-key-resolved-project.ac1",
+            "title": "Given `/backlog` with no `?project=` and a response with `project: 'overdeck'`, choosing Newest issue first persists the sort under `overdeck.backlog.sort:overdeck`, leaves `overdeck.backlog.sort:default` unset, and a later render at `/backlog?project=overdeck` shows `newest`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-key-resolved-project.ac2",
+            "title": "Given a response with `project: null`, choosing Newest issue first persists the sort under `overdeck.backlog.sort:default`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-key-resolved-project.ac3",
+            "title": "Given no `?project=` and a pending sequence response, the page renders the Sort select disabled; when the response with `project: 'overdeck'` arrives, the select is enabled and shows the sort stored for `overdeck`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-key-resolved-project.ac4",
+            "title": "Given `/backlog?project=overdeck`, a stored `newest` and a pending response, the page renders the Sort select enabled with the value `newest`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "keep-active-unranked-chip",
+        "title": "Keep the Not ranked yet chip while its filter is on",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:35:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7002",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BacklogSequencerPage.test.tsx passes with the new zero-count chip test",
+            "reactCompilerCoverage --check exits 0 with no new skip",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (finding F2). In BacklogSequencerPage.tsx change the chip condition from unrankedCount > 0 to (unrankedCount > 0 || unrankedOnly). Do not reset the filter anywhere. Add the test the PRD describes: press the chip, refetch with the Refresh button to a response with unranked: [], then clear the filter."
+        },
+        "items": [
+          {
+            "id": "keep-active-unranked-chip.ac1",
+            "title": "Given the Not ranked yet filter is on, when a refetch returns no unranked issues, the page renders the chip with `Not ranked yet 0` and `aria-pressed=\"true\"`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-active-unranked-chip.ac2",
+            "title": "Given that state, when the user clicks the chip, the page renders every ranked row again and removes the chip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rally-issue-number-order",
+        "title": "Order unranked Rally issues by number in the sequence route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:35:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "api",
+          "issueLabel": "pan-7002",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlog-sequence.test.ts passes with the new Rally order test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (finding F3). In backlog.ts import extractNumber from ../../../lib/issue-id.js and make issueNumber return extractNumber(id) ?? 0. Add a route test whose mocks.projectForIssue accepts F refs and whose input order is F10, F20; it must fail on the old code."
+        },
+        "items": [
+          {
+            "id": "rally-issue-number-order.ac1",
+            "title": "Given open unranked issues `F10` and `F20` in that input order, GET /api/backlog/sequence returns `unranked` as `F20`, `F10`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rally-issue-number-order.ac2",
+            "title": "Given open unranked issues `PAN-4` and `PAN-5`, GET /api/backlog/sequence still returns `PAN-5` before `PAN-4`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog-entry",
+        "title": "Add the changelog entry for the two Backlog page fixes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:35:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7002",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-7002.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Create changelog.d/pan-7002.md with the exact content in the PRD. Do not edit changelog.mdx or features/flywheel.mdx."
+        },
+        "items": [
+          {
+            "id": "changelog-entry.ac1",
+            "title": "`changelog.d/pan-7002.md` contains one `#### Fixed` heading with two bullets, one that says the sort is remembered for the project shown in the picker and one that says the Not ranked yet chip stays visible while its filter is on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog-entry.ac2",
+            "title": "`npm run lint:docs` exits 0 with the new file present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "sort-key-resolved-project",
+        "to": "keep-active-unranked-chip",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7002-coderabbit-follow-up-for-pan-6981-pr-6998-3-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
