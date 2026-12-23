@@ -28,6 +28,12 @@ describe('HomeHeader (PAN-5294 G-D2)', () => {
     expect(heading.firstElementChild?.tagName).toBe('SPAN')
     expect(heading.firstElementChild).toHaveTextContent(/^t2o-structured-editor$/)
     expect(heading.getAttribute('title')).toMatch(/^t2o-structured-editor · /)
+    expect(heading.firstElementChild).toHaveAttribute('data-one-word', '')
+  })
+
+  it('lets only a name with no spaces break inside its words (PAN-6977)', () => {
+    render(<HomeHeader title="Mind Your Now" />)
+    expect(screen.getByRole('heading', { name: 'Mind Your Now' }).firstElementChild).not.toHaveAttribute('data-one-word')
   })
 
   it('holds the tile, title and every slot inside one header', () => {

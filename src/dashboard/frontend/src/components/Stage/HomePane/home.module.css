@@ -70,6 +70,10 @@
   -webkit-line-clamp: 2;
 }
 
+.titleText[data-one-word] {
+  word-break: break-all;
+}
+
 :global([data-theme='broadsheet']) .title {
   --display-lg-size: 32px;
   --display-lg-leading: 1.15;
