@@ -4,17 +4,17 @@
     "created": "2026-12-23T14:22:14Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7107: Conversation list: show successors expanded by default",
-    "updated": "2026-12-23T14:26:20.570Z"
+    "updated": "2026-12-23T14:27:27.483Z"
   },
   "plan": {
     "id": "pan-7107",
     "title": "Conversation list: show successors expanded by default",
-    "status": "proposed",
+    "status": "running",
     "uid": "f0eea89f-2d71-44e3-ad65-d39625a1ece0",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T14:22:14Z",
-    "updated": "2026-12-23T14:26:20.570Z",
+    "updated": "2026-12-23T14:27:27.483Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7107",
@@ -304,5 +304,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
