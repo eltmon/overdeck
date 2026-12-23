@@ -244,6 +244,27 @@ describe('buildIssueViewModel', () => {
     expect(model.header.phase).toBe('merged');
   });
 
+  // PAN-7108 (WI-14, issue-page-both-facts): a kept, merged ticket's now/next text.
+  it('names the ticket and says nothing more is needed once Overdeck closed it out', () => {
+    const model = buildIssueViewModel(
+      'PAN-2499', undefined, undefined, undefined,
+      makeDerived('merged', { pr: GREEN_PR, ticket: { tracker: 'jira', status: 'QA', closedOut: true } }),
+      undefined, undefined, undefined, {},
+    );
+    expect(model.narrative.now).toBe('Merged and closed out. Ticket: QA in Jira');
+    expect(model.narrative.nextAction).toBe('nothing — the tracker closes the ticket');
+  });
+
+  it('renders the same now/next text as before when there is no ticket field', () => {
+    const model = buildIssueViewModel(
+      'PAN-2499', undefined, undefined, undefined,
+      makeDerived('merged', { pr: GREEN_PR }),
+      undefined, undefined, undefined, {},
+    );
+    expect(model.narrative.now).toBe('Merged — ready to close out');
+    expect(model.narrative.nextAction).toBe('merged — close out');
+  });
+
   // PAN-3420: `pan close` closes the tracker issue, and `closed` outranks
   // `merged`, so a closed-out issue must still render as shipped with its history.
   it('renders a closed-out issue with a merged PR as shipped, not pending or stopped', () => {

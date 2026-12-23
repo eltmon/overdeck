@@ -14,6 +14,7 @@ import {
   type WorkspaceData,
 } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { deriveShip, isAgentRunning, isReadyToMerge, isShipped, sortOperatorNeeds, stuckReason } from './derivations';
+import { ticketStatusText } from '../../lib/ticketStatus';
 import type {
   AgentRowModel,
   IssueActivityModel,
@@ -279,7 +280,10 @@ function derivePhase(derived: DerivedIssueState | undefined, sessions: SessionNo
 
 function deriveNowText(derived: DerivedIssueState | undefined, activeAgent?: AgentRowModel): string {
   switch (derived?.state) {
-    case 'merged': return 'Merged — ready to close out';
+    case 'merged':
+      return derived.ticket?.closedOut
+        ? `Merged and closed out. Ticket: ${ticketStatusText(derived.ticket)}`
+        : 'Merged — ready to close out';
     case 'closed':
       return isShipped(derived) ? 'Merged and closed out'
         : derived.pr ? `Closed, but pull request #${derived.pr.number} is still open`
@@ -299,7 +303,7 @@ function deriveNowText(derived: DerivedIssueState | undefined, activeAgent?: Age
 
 function deriveNextAction(derived: DerivedIssueState | undefined): string {
   switch (derived?.state) {
-    case 'merged': return 'merged — close out';
+    case 'merged': return derived.ticket?.closedOut ? 'nothing — the tracker closes the ticket' : 'merged — close out';
     case 'closed': return 'closed';
     case 'ready': return 'merge to main';
     case 'changes-requested': return 'work agent fixes → re-review';
