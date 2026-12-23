@@ -7,7 +7,8 @@
  * `<doId>.<nonce>`, with every state call naming `provider: 'jira'`. The raw state also travels to
  * account.overdeck.ai. The callback needs the owner cookie of the browser that passed the owner check
  * (without it the state is spent and nothing is asked of Atlassian), and consumes the state **before**
- * it exchanges the code, a denial included. Every callback page clears the owner cookie.
+ * it exchanges the code, a denial included. It clears the owner cookie only once the state has accepted
+ * it, so an older link's callback never clears a newer install's cookie (PAN-6972).
  *
  * Jira acts as a person, so a grant belongs to one person, on one target machine of one account, at
  * one site. `jiraWorkspaceId` is the only place that key is made (D-3). A consent that reaches no
@@ -77,10 +78,8 @@ export const jiraInstall: Handler = async (req, rc) => {
   return started;
 };
 
-/** GET /i/jira/callback?code=…&state=…: spend the state, then exchange, verify and install. Every page clears the owner cookie (D-9). */
-export const jiraCallback: Handler = async (req, rc) => clearOwnerCookie(await callback(req, rc), 'jira');
-
-async function callback(req: Request, rc: RequestContext): Promise<Response> {
+/** GET /i/jira/callback?code=…&state=…: spend the state, then exchange, verify and install. Clears the owner cookie only once the state has accepted it (D-9, PAN-6972). */
+export const jiraCallback: Handler = async (req, rc) => {
   const config = parseJiraConfig(rc.env);
   if (config === null) return notConfigured();
   const url = new URL(req.url);
@@ -106,6 +105,11 @@ async function callback(req: Request, rc: RequestContext): Promise<Response> {
     logFrame('jira-callback', null, 'expired');
     return expiredPage();
   }
+  return clearOwnerCookie(await owned(rc, config, state, environmentId, url), 'jira');
+};
+
+/** The callback once the state is consumed with this browser's cookie. */
+async function owned(rc: RequestContext, config: JiraConfig, state: InstallState, environmentId: string, url: URL): Promise<Response> {
   if (url.searchParams.has('error')) {
     logFrame('jira-callback', environmentId, 'cancelled');
     return htmlPage(200, 'Sign-in cancelled', JIRA_PAGE_TEXT.cancelled);
