@@ -576,7 +576,8 @@ export function DocumentViewer({
         </h2>
         <div className="facts">
           {[
-            ['Kind', md.kind || t.type],
+            ['Kind', md.kind],
+            ['Type', t.type],
             ['Priority', t.priority],
             ['Difficulty', md.difficulty],
             ['Readiness', md.readiness],
