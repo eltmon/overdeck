@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fixtureText from '../../../../../../../docs/design/mockups/xbrief/source/all.xbrief.json?raw';
+import overdeckText from '../../../../../../../packages/xbrief/test/overdeck.xbrief.json?raw';
 import { parse } from '../../../../../../../packages/xbrief/model.mjs';
 import { DocumentViewer } from './DocumentViewer.jsx';
 import { human } from './fields.js';
@@ -49,9 +50,14 @@ function leaves(value: unknown, path: string[] = []): Array<[string, unknown]> {
 afterEach(cleanup);
 
 describe('DocumentViewer', () => {
-  it.each(['0.6', '0.7', '0.8'])('shows every value of a fully populated %s document outside the source view', (version) => {
-    const doc = JSON.parse(fixtureText);
-    doc.xBRIEFInfo.version = version;
+  it.each([
+    ['0.6', fixtureText],
+    ['0.7', fixtureText],
+    ['0.8', fixtureText],
+    ['0.8 Overdeck', overdeckText],
+  ])('shows every value of a fully populated %s document outside the source view', (version, source) => {
+    const doc = JSON.parse(source);
+    doc.xBRIEFInfo.version = version.split(' ')[0];
     show(parse(JSON.stringify(doc)) as Json, { readOnly: true });
     const text = readEverything();
     const missing = leaves(doc)

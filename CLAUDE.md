@@ -25,7 +25,7 @@
 
 ## Project Structure
 
-- **Stack:** TypeScript, Node 22+, React dashboard, SQLite, Effect.js. Package manager: Bun (9 workspaces incl. `packages/contracts`, `packages/effect-acp`, `apps/desktop`).
+- **Stack:** TypeScript, Node 22+, React dashboard, SQLite, Effect.js. Package manager: Bun (19 workspaces incl. `packages/contracts`, `packages/effect-acp`, `apps/desktop`).
 - **Build:** `npm run build` (tsdown + Vite). **Dev:** `npm run dev`.
 - **Quality gates:** per item, run `npm run lint:changed` (ESLint on the files changed against `origin/main` plus the cheap repo guards; it skips `lint:effect-diagnostics`, `lint:skills` and `lint:slash-commands`) and `npx vitest run <the test files you touched>`. Before `pan done`, run `npm run typecheck` once; the verification gate runs it again. The full `npm run lint` is optional: CI's required `lint` check runs every step of it on the PR head. Then `pan done` runs the contract checks in `scripts/contract-gates.json` whose paths your branch touches (telemetry docs, React Compiler baseline, slash-command manifest, HTTP route lists, dashboard route guards, delivery call-site audit, hook bundles) and refuses before it pushes if one fails; add a row there when you add a repo-wide contract test. Never run the full `npm test` on the host: it runs once, on CI, against the PR head, and a red CI test job returns as verification feedback (`verification.tests`, PAN-3965 — [docs/PIPELINE-GATES.md](docs/PIPELINE-GATES.md)).
 - **Workspaces** are git worktrees at `workspaces/feature-<issue>/` with their own `bun install` — never symlink node_modules.

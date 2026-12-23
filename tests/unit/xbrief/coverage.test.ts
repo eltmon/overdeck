@@ -18,6 +18,8 @@ import { PERSISTED_XBRIEF_FIELDS } from '../../../src/lib/xbrief/persisted-field
 
 const table = new URL('../../../packages/xbrief/COVERAGE.tsv', import.meta.url);
 const fixture = JSON.parse(await readFile(new URL('../../../docs/design/mockups/xbrief/source/all.xbrief.json', import.meta.url), 'utf8'));
+// The same document with every field Overdeck adds.
+const overdeck = JSON.parse(await readFile(new URL('../../../packages/xbrief/test/overdeck.xbrief.json', import.meta.url), 'utf8'));
 const HEAD = ['version', 'field', 'declaration', 'read', 'write', 'validation', 'fixture', 'test'];
 const rows = new Map<string, string[][]>();
 
@@ -222,9 +224,14 @@ test('reads, edits and round-trips every field Overdeck adds', () => {
       if (parent.at(-1) === 'metadata' && parent.length === 4) assert.ok(find(METADATA_SECTIONS, name), 'No item section for ' + name);
       const control = schemaAt(schemas['0.8'], path);
       const values = control.enum ?? { array: [['one'], []], boolean: [true, false], integer: [0, 3] }[control.type] ?? ['Text', ''];
-      for (const value of values) roundTrip(fixture, path, value);
+      const held = at(overdeck, path);
+      assert.notEqual(held, undefined, 'overdeck.xbrief.json misses ' + path.join('/'));
+      for (const value of values) if (JSON.stringify(value) !== JSON.stringify(held)) roundTrip(overdeck, path, value);
+      const without = parse(JSON.stringify(put(overdeck, path, undefined)), overdeck);
+      assert.equal(at(without, path), undefined);
+      assert.deepEqual(put(without, path, held), overdeck);
       out.push(['overdeck', '/' + path.join('/'), 'optional ' + (control.enum ? 'enum' : control.type ?? 'text'), section(path),
-        section(path) + ': ' + controlOf(control, values[0]), control.enum?.join(' | ') ?? 'type', 'added to all.xbrief.json', 'add, save, reopen']);
+        section(path) + ': ' + controlOf(control, values[0]), control.enum?.join(' | ') ?? 'type', 'overdeck.xbrief.json', 'edit, remove, add, save, reopen']);
     }
   assert.ok(Object.keys(extra).every((name) => name === 'metadata' || out.some((row) => row[1].endsWith('/' + name))), 'a control without a field');
   rows.set('overdeck', out);

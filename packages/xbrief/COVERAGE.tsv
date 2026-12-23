@@ -405,28 +405,28 @@ spec	§9.1 one plan, no todoList or playbook	written rule	Plan overview / Docume
 spec	participants as IDs instead of objects	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
 spec	reference types without the x-xbrief/ prefix	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
 spec	unknown versions are read only	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
-overdeck	/xBRIEFInfo/inspectionPolicy	optional enum	Plan overview / Document	Plan overview / Document: select	auto | never | fast | deep	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/autoDecisions	optional array	Decisions	Decisions: list	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/memberProjects	optional array	Plan details	Plan details: list	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/metadata/canonicalFilename	optional text	Planning policy	Planning policy: text	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/metadata/promotionIntent	optional enum	Planning policy	Planning policy: select	automatic | manual	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/metadata/docsJustification	optional text	Planning policy	Planning policy: text	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/metadata/sizeJustification	optional text	Planning policy	Planning policy: text	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/metadata/tiered_execution	optional enum	Planning policy	Planning policy: select	on | off	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/repo	optional text	Work details	Work details: text	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/releasePrereqs	optional array	Related plans & links	Related plans & links: list	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/difficulty	optional enum	Work details / Execution rules	Work details / Execution rules: select	trivial | simple | medium | complex | expert	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/kind	optional enum	Work details / Execution rules	Work details / Execution rules: select	docs | api | backend | frontend | infra | test | refactor | design | spike | acceptance_criterion	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/issueLabel	optional text	Work details / Execution rules	Work details / Execution rules: text	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/phase	optional integer	Work details / Execution rules	Work details / Execution rules: number	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/files_scope	optional array	Files in scope	Files in scope: list	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/files_scope_confidence	optional enum	Files in scope	Files in scope: select	low | medium | high	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/verify_commands	optional array	Verification	Verification: list	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/expected_outputs	optional array	Verification	Verification: list	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/readiness	optional enum	Work details / Execution rules	Work details / Execution rules: select	ready | sequential | needs_refinement	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/requiresSynthesis	optional boolean	Work details / Execution rules	Work details / Execution rules: select	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/requiresInspection	optional boolean	Verification	Verification: select	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/inspectionDepth	optional text	Verification	Verification: text	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/parallelSafeReason	optional text	Work details / Execution rules	Work details / Execution rules: text	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/foundationFor	optional text	Work details / Execution rules	Work details / Execution rules: text	type	added to all.xbrief.json	add, save, reopen
-overdeck	/plan/items/0/metadata/traces	optional array	Requirements	Requirements: list	type	added to all.xbrief.json	add, save, reopen
+overdeck	/xBRIEFInfo/inspectionPolicy	optional enum	Plan overview / Document	Plan overview / Document: select	auto | never | fast | deep	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/autoDecisions	optional array	Decisions	Decisions: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/memberProjects	optional array	Plan details	Plan details: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/canonicalFilename	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/promotionIntent	optional enum	Planning policy	Planning policy: select	automatic | manual	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/docsJustification	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/sizeJustification	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/tiered_execution	optional enum	Planning policy	Planning policy: select	on | off	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/repo	optional text	Work details	Work details: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/releasePrereqs	optional array	Related plans & links	Related plans & links: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/difficulty	optional enum	Work details / Execution rules	Work details / Execution rules: select	trivial | simple | medium | complex | expert	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/kind	optional enum	Work details / Execution rules	Work details / Execution rules: select	docs | api | backend | frontend | infra | test | refactor | design | spike | acceptance_criterion	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/issueLabel	optional text	Work details / Execution rules	Work details / Execution rules: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/phase	optional integer	Work details / Execution rules	Work details / Execution rules: number	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/files_scope	optional array	Files in scope	Files in scope: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/files_scope_confidence	optional enum	Files in scope	Files in scope: select	low | medium | high	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/verify_commands	optional array	Verification	Verification: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/expected_outputs	optional array	Verification	Verification: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/readiness	optional enum	Work details / Execution rules	Work details / Execution rules: select	ready | sequential | needs_refinement	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/requiresSynthesis	optional boolean	Work details / Execution rules	Work details / Execution rules: select	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/requiresInspection	optional boolean	Verification	Verification: select	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/inspectionDepth	optional text	Verification	Verification: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/parallelSafeReason	optional text	Work details / Execution rules	Work details / Execution rules: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/foundationFor	optional text	Work details / Execution rules	Work details / Execution rules: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/traces	optional array	Requirements	Requirements: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
