@@ -11,9 +11,11 @@ import { promisify } from 'node:util';
 
 import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type WorkspaceDirGit } from '../git/trusted-git-env.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
+import { issuePushPolicy } from '../projects/push-policy.js';
 import { ensurePolyrepoWorkspaceGitignore, type PolyrepoWorkspaceRepoRef } from '../workspace-manager/polyrepo-gitignore.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
 import { formatPlanFinalizedTrailer, planFinalizedHash } from '../xbrief/plan-finalized.js';
+import { prepareLocalPlan } from './local-plan-prepare.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -105,6 +107,8 @@ export async function commitCompletePlanningWorkspaceGit(
   execImpl: typeof execFileAsync = execFileAsync,
   specPath?: string,
   access?: PlanningWorkspaceGit,
+  /** PAN-7128: an operator-push issue commits only the polyrepo wrapper's scaffold, never the spec's repository. */
+  options: { skipSpecRepoCommit?: boolean } = {},
 ): Promise<{ taskWarning: string | null }> {
   if (isPreWorktreeMetadataOnlyDir(gitRoot)) {
     console.log('[complete-planning] workspace ' + gitRoot + ' is a pre-worktree metadata dir; skipping workspace git init/commit');
@@ -142,7 +146,7 @@ export async function commitCompletePlanningWorkspaceGit(
       await execImpl('git', ['commit', '-m', subject, ...trailerArgs, '--no-verify'], inRoot);
     }
   }
-  if (finalized && !finalized.inGitRoot) {
+  if (finalized && !finalized.inGitRoot && !options.skipSpecRepoCommit) {
     try {
       const specGit = await git.gitFor(finalized.specRepo);
       if (!specGit.run) throw new Error(specGit.reason);
@@ -156,6 +160,33 @@ export async function commitCompletePlanningWorkspaceGit(
     }
   }
   return { taskWarning };
+}
+
+/**
+ * PAN-7128: the planning commit for either push policy. An ordinary issue runs
+ * `commitCompletePlanningWorkspaceGit` as before. An operator-push issue moves
+ * the finalized spec into the local plan store (`prepareLocalPlan`) and commits
+ * nothing on a branch the operator pushes: only a polyrepo wrapper (a root that
+ * is no repository root, so it has no remote) commits its scaffold, because the
+ * start guard needs it clean. `operatorPush` tells the caller to skip the plan
+ * artifact commit; the push refuses on its own (`pushFeatureBranch`).
+ */
+export async function commitCompletePlanningForPolicy(
+  gitRoot: string,
+  issueId: string,
+  taskWarning: string | null,
+  specPath: string,
+  access: PlanningWorkspaceGit | null,
+): Promise<{ taskWarning: string | null; operatorPush: boolean }> {
+  if (issuePushPolicy(issueId) !== 'operator') {
+    const committed = await commitCompletePlanningWorkspaceGit(gitRoot, issueId, taskWarning, undefined, specPath, access ?? undefined);
+    return { ...committed, operatorPush: false };
+  }
+  await prepareLocalPlan({ issueId, workspacePath: gitRoot, specPath });
+  if (access && !access.repoDirs.includes(gitRoot)) {
+    await commitCompletePlanningWorkspaceGit(gitRoot, issueId, taskWarning, undefined, specPath, access, { skipSpecRepoCommit: true });
+  }
+  return { taskWarning, operatorPush: true };
 }
 
 /** PAN-6135: true when `path` exists, a symlink included (lstat, never followed). */
