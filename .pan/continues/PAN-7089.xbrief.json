@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7089",
   "created": "2026-12-23T07:58:32.732Z",
-  "updated": "2026-12-23T08:20:51.809Z",
+  "updated": "2026-12-23T08:20:58.096Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "native-workflows.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T08:20:51.808Z"
+    },
+    "ci-install-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7089",
+      "claimedAt": "2026-12-23T08:20:58.096Z"
     }
   }
 }
