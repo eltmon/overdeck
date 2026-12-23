@@ -13,7 +13,7 @@ import { ensureEditRoot } from '../explorer/edit/edit-workspace-switch';
 import { beginEdit, explorerErrorCode, explorerErrorMessage, parseRootId, writeFile } from '../explorer/explorer-rpc';
 import { DocumentViewer, type PlanCopy } from './document/DocumentViewer.jsx';
 import { PlanFrame } from './document/PlanFrame';
-import { usePlanDrafts } from './planDrafts';
+import { hasPlanDraft, usePlanDrafts } from './planDrafts';
 import { PLAN_CHANGED_MESSAGE, planText } from './planText';
 
 const EDIT_WORKSPACE_DIFFERS =
@@ -51,6 +51,7 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
       : { plan, text, signature: code?.baseSignature ?? '', frame: 0 },
   );
   const [restored] = useState(draft);
+  const [followed, setFollowed] = useState(draft?.signature);
   const current = useRef(loaded);
   // A layout effect, so it runs before the viewer's effects report a draft.
   useLayoutEffect(() => {
@@ -63,7 +64,12 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
   // replaces the viewer's document unless it holds unsaved edits.
   const codeText = code?.text;
   const signature = code?.baseSignature;
-  if (signature !== undefined && codeText === text) {
+  const draftSignature = draft?.signature;
+  // A save that ended after this pane opened moved the draft to the version it wrote.
+  if (draftSignature !== followed) {
+    setFollowed(draftSignature);
+    if (draftSignature !== undefined) setLoaded({ ...loaded, signature: draftSignature });
+  } else if (signature !== undefined && codeText === text) {
     if (loaded.text === text) {
       if (loaded.signature !== signature) setLoaded({ ...loaded, signature });
     } else if (!hasDraft) {
@@ -85,22 +91,27 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
     if (project?.kind === 'project') {
       // Write first and move the tab after, so a refused save leaves the draft in view.
       // The workspace starts from the default branch on origin, which may not have the file yet.
+      let editRootId: string;
+      let written: string;
       try {
-        const target = await beginEdit(project.key, false);
-        await writeFile({ rootId: target.rootId, path, text: next, expectedSignature, allowMissing: true });
+        editRootId = (await beginEdit(project.key, false)).rootId;
+        ({ signature: written } = await writeFile({ rootId: editRootId, path, text: next, expectedSignature, allowMissing: true }));
       } catch (error) {
         throw new Error(explorerErrorCode(error) === 'DISK_CONFLICT' ? EDIT_WORKSPACE_DIFFERS : explorerErrorMessage(error));
       }
       const drafts = usePlanDrafts.getState();
-      const saved = drafts.drafts[key];
-      drafts.drop(key);
+      const editKey = draftKey(editRootId, path);
+      const other = hasPlanDraft(editKey);
+      const saved = drafts.dropSaved(key, doc);
       try {
         await ensureEditRoot(rootId);
       } catch (error) {
         // Saved, but this tab stays on the main checkout, where the edits are still unsaved.
-        if (saved) drafts.keep(key, saved);
+        if (saved && !hasPlanDraft(key)) drafts.keep(key, saved);
         throw error;
       }
+      // Edits made during the save moved with the tab. A draft the edit workspace already had did not start from this save.
+      if (!other) drafts.rebase(editKey, written);
       return;
     }
     try {
@@ -109,7 +120,8 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
       setLoaded((was) => ({ ...was, plan: doc, text: next, signature: result.signature }));
       useCodeDrafts.getState().reset(key, next, result.signature);
       // Here and not only through the viewer, which is gone when the tab was switched during the save.
-      usePlanDrafts.getState().drop(key);
+      usePlanDrafts.getState().dropSaved(key, doc);
+      usePlanDrafts.getState().rebase(key, result.signature);
       onCreated?.();
     } catch (error) {
       throw new Error(explorerErrorCode(error) === 'DISK_CONFLICT' ? PLAN_CHANGED_MESSAGE : explorerErrorMessage(error));

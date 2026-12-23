@@ -28,6 +28,10 @@ interface PlanDraftsState {
   drop(key: string): void;
   /** Move a draft with its file. False, and nothing moves, when the target has a draft of its own. */
   rekey(fromKey: string, toKey: string): boolean;
+  /** A save of `doc` ended: drop its draft and return it. A draft edited since then stays. */
+  dropSaved(key: string, doc: unknown): PlanDraft | undefined;
+  /** This page wrote `signature` over the version the draft started from, so the draft now saves against it. */
+  rebase(key: string, signature: string): void;
 }
 
 export const usePlanDrafts = create<PlanDraftsState>((set, get) => ({
@@ -45,6 +49,16 @@ export const usePlanDrafts = create<PlanDraftsState>((set, get) => ({
       const { [key]: _dropped, ...rest } = s.drafts;
       return { drafts: rest };
     }),
+  dropSaved: (key, doc) => {
+    const draft = get().drafts[key];
+    if (draft?.doc !== doc) return undefined;
+    get().drop(key);
+    return draft;
+  },
+  rebase: (key, signature) => {
+    const draft = get().drafts[key];
+    if (draft) get().keep(key, { ...draft, signature });
+  },
   rekey: (fromKey, toKey) => {
     const draft = get().drafts[fromKey];
     if (!draft || fromKey === toKey) return true;
