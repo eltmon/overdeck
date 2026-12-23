@@ -1,0 +1,934 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T20:01:53Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7130: Workspaces list shows about 90 finished tickets as active with \"Agent working\", and the section cuts off New conversation",
+    "updated": "2026-12-23T20:08:57.332Z"
+  },
+  "plan": {
+    "id": "pan-7130",
+    "title": "Workspaces list shows about 90 finished tickets as active with \"Agent working\", and the section cuts off New conversation",
+    "status": "proposed",
+    "uid": "cbfa90a2-bd98-48b1-b7f1-6ab8a70ff6e6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T20:01:53Z",
+    "updated": "2026-12-23T20:08:57.332Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7130",
+        "label": "PAN-7130",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "workspaces",
+      "derived-state",
+      "left-column"
+    ],
+    "metadata": {
+      "sizeJustification": "One issue with one shared cause. The same derived fact passes through the library, the contract, one route and three screens, so the readers must change together or the dashboard contradicts itself. The layout fix is two small items in the same section. Most files change by a few lines.",
+      "canonicalFilename": "2026-12-23-PAN-7130-workspaces-list-shows-about-90-finished-tickets-as-active-with-agent-working-and-the-section-cuts-off-new-conversation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "86 tickets that closed weeks ago show as active with \"Agent working\". Most close-out paths remove the workspace folder without archiving its registry row; the tracker cache then forgets the issue after 14 days, and a squash-merged branch that is still ahead of main reads as work. Separately, the Workspaces block cannot shrink, so on a short window it covers half of the New conversation button.",
+      "Proposal": "Archive the row wherever the folder is removed and backfill old rows at dashboard start. Never derive working from leftover commits when the tracker is unknown. Use stored merged PRs as the fallback merge fact, in the workspace registry only. Say Agent working only with a live agent, and give unknown tickets their own group. Give New conversation its own fixed row and let Workspaces shrink first.",
+      "NonGoals": "- No new IssueState value\n- No tracker or forge request to resolve old tickets\n- No list of closed-out tickets on /workspaces after their folder is removed\n- \"Agent working\" does not tell an idle live agent from a busy one\n- No change to what the reaper or close-out deletes on disk, in Docker or in git\n- No change to the Board, the pipeline list or the start gates\n- Stored merged PRs never reach the code that reclaims stacks or disk space"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Archive the registry row when its folder is removed, and backfill old rows at dashboard start.",
+        "rationale": "The issue offers this or stored records. Stored records miss 12 of the 86 wrong rows, and the reaper already follows the archive rule."
+      },
+      {
+        "summary": "Closed-out tickets leave the Workspaces list once their folder is gone; Finished holds merged or closed tickets whose folder still exists.",
+        "rationale": "It follows from archiving, which the issue allows, and the approved PAN-6979 design does not say otherwise."
+      },
+      {
+        "summary": "A live agent or an unmerged PR keeps a ticket Active even when the tracker is unknown.",
+        "rationale": "Otherwise a tracker outage would show every running ticket as unknown. The issue text is about tickets with neither."
+      },
+      {
+        "summary": "Unknown tickets get a third tab that shows only when it has rows.",
+        "rationale": "The issue says they are not active, and calling them finished would be a guess. They must stay reachable. Of the 19 live rows with a folder, only TIN-1, unused since July, moves there."
+      },
+      {
+        "summary": "A branch with commits and no agent reads Unmerged commits.",
+        "rationale": "The issue asks for plain wording of its own and names none."
+      },
+      {
+        "summary": "No new issue state value; unknown stays a flag.",
+        "rationale": "Older linked machines decode the state list strictly."
+      },
+      {
+        "summary": "New conversation moves out of the resizable navigation block into its own row.",
+        "rationale": "A saved small navigation height would otherwise still cut it. The top divider then resizes only the navigation."
+      },
+      {
+        "summary": "The lists keep 240 px, and Conversations at least 140 px at the default split.",
+        "rationale": "The issue asks for a usable height without a number. This is about three rows; Conversations measured 96 px at 1500x900 with a project."
+      },
+      {
+        "summary": "Only the workspace registry uses stored merged PRs.",
+        "rationale": "Stack and disk reclaim delete when a ticket reads merged, so that fact must stay with the forge there."
+      }
+    ],
+    "items": [
+      {
+        "id": "retire-row-on-teardown",
+        "title": "Archive the registry row when teardown removes the workspace folder",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T20:01:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7130",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspaces/retire-issue-row.ts",
+            "src/lib/lifecycle/teardown-workspace.ts",
+            "src/lib/workspace-manager/remove.ts",
+            "src/lib/overdeck/issue-close-out.ts",
+            "src/lib/lifecycle/__tests__/teardown-workspace-row.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/teardown-workspace-row.test.ts src/lib/lifecycle/__tests__/teardown-docker-volumes.test.ts src/lib/workspace-manager/__tests__/remove-wipes-volumes.test.ts tests/unit/lib/overdeck/workspace-lifecycle-rows.test.ts",
+            "npx vitest run tests/integration/member-teardown.test.ts tests/integration/external-review-worktree.test.ts",
+            "npm run lint:circular",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the six named test files report 0 failed tests",
+            "lint:circular exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "retire-row-in-reaper"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W1. Create src/lib/workspaces/retire-issue-row.ts exactly as printed in the PRD. In teardownWorkspace push the step teardown:workspace-row after the '// 9b.' block, whether or not a folder was found. In removeWorkspace call the leaf before result.success is computed. In closeOutIssue delete the archiveIssueWorkspaceRow call, its comment and its import. Checkpoint: if lint:circular fails, load the leaf with a dynamic import inside the step."
+        },
+        "items": [
+          {
+            "id": "retire-row-on-teardown.ac1",
+            "title": "Given an issue row whose folder teardownWorkspace removed, when teardown ends, then the row has is_archived = 1 and the steps contain teardown:workspace-row with the row name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retire-row-on-teardown.ac2",
+            "title": "Given deleteWorkspace: false and a folder that still exists, when teardownWorkspace runs, then the row stays unarchived and the step is marked skipped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retire-row-on-teardown.ac3",
+            "title": "Given a row whose folder was already gone, when teardownWorkspace runs, then the row is archived",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retire-row-on-teardown.ac4",
+            "title": "When removeWorkspace removes the folder, then its steps contain the text Archived workspace row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retire-row-on-teardown.ac5",
+            "title": "When closeOutIssue closes an issue and keeps its folder, then closeOutIssue makes no archive call of its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "retire-row-in-reaper",
+        "title": "Archive the row in the reaper when the folder is gone and the merge is not proven",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:01:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/reap-issue-residue.ts",
+            "src/lib/cloister/__tests__/reap-issue-residue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/reap-issue-residue.test.ts src/lib/cloister/__tests__/reap-issue-residue-polyrepo.test.ts src/lib/cloister/__tests__/reap-issue-residue-forge-merged.test.ts src/lib/cloister/__tests__/closed-issue-reaper.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the four named test files report 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W2. In the if (!reapDisk) block, before the silentWhenNothingDone return, call retireIssueWorkspaceRow(issueId); on a name push 'archived workspace row <name>' and set didWork = true. Replace the later inline archive block with the same call. Give mocked rows in the existing tests a real path. Never delete or skip a test."
+        },
+        "items": [
+          {
+            "id": "retire-row-in-reaper.ac1",
+            "title": "Given an unmerged verdict and a row whose folder is gone, when reapIssueResidue runs, then the row is archived and the actions contain archived workspace row <name>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retire-row-in-reaper.ac2",
+            "title": "Given an unmerged verdict and a folder that exists, when reapIssueResidue runs, then the row, the folder and the branches are kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retire-row-in-reaper.ac3",
+            "title": "Given a merged verdict, when reapIssueResidue removes the folder, then the row is archived exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backfill-dead-rows-at-boot",
+        "title": "Archive issue rows with a missing folder in one boot function",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:01:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspaces/rebuild.ts",
+            "src/dashboard/server/main.ts",
+            "tests/unit/lib/workspaces/rebuild-archive-dead.test.ts",
+            "tests/unit/lib/workspaces/memory-migration.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspaces/rebuild-archive-dead.test.ts tests/unit/lib/workspaces/rebuild.test.ts tests/unit/lib/workspaces/memory-migration.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files report 0 failed tests",
+            "lint-file-size.sh exits 0 and main.ts has fewer than 1000 lines",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W3. archiveDeadIssueWorkspaces also skips a row whose dirname(path) does not exist. Export reconcileWorkspacesAtBoot() from rebuild.ts: move the body of the async boot function in main.ts that calls backfillIssueWorkspaces() into it unchanged, then add the archive pass last, in its own try/catch. main.ts calls void reconcileWorkspacesAtBoot(). The archive must run after the memory-home migration, which finds rows with getWorkspaceForIssue."
+        },
+        "items": [
+          {
+            "id": "backfill-dead-rows-at-boot.ac1",
+            "title": "Given a row whose folder and parent folder are both missing, when archiveDeadIssueWorkspaces runs, then the row is skipped and stays unarchived",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill-dead-rows-at-boot.ac2",
+            "title": "Given a row older than 10 minutes with a missing folder and an existing parent, when reconcileWorkspacesAtBoot runs, then the row is archived",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill-dead-rows-at-boot.ac3",
+            "title": "Given a dead row with a legacy issue-keyed memory home, when reconcileWorkspacesAtBoot runs, then the home is moved to the workspace id and the row is archived",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backfill-dead-rows-at-boot.ac4",
+            "title": "Given an archive pass that throws, when reconcileWorkspacesAtBoot runs, then it logs a warning and resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "derive-unknown-not-working",
+        "title": "Stop deriving working from leftover commits when the tracker is unknown, and report agentLive",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T20:01:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7130",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/derived-issue-state.ts",
+            "packages/contracts/src/derived-issue-state.ts",
+            "tests/unit/lib/overdeck/derived-issue-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run tests/unit/lib/overdeck/derived-issue-state.test.ts tests/unit/lib/overdeck/derived-issue-state-batch.test.ts tests/unit/lib/overdeck/derived-state-members.test.ts src/dashboard/server/services/__tests__/derived-issue-state.test.ts src/dashboard/server/services/__tests__/derived-issue-state-server-facts.test.ts src/dashboard/server/services/__tests__/derived-issue-state-batch-door.test.ts tests/unit/lib/flywheel/derive-status.test.ts tests/cli/commands/show.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the eight named test files report 0 failed tests",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "stored-merged-pr-fallback",
+            "registry-row-facts",
+            "ticket-row-rules",
+            "command-deck-badge"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W4. Add facts.issueOpen !== null to the branch-ahead rule in deriveState, with the PRD comment. Add optional literal-true agentLive to DerivedIssueState and set it in deriveIssueState when facts.panes.some(isLive). Update the working row of the header table. Add no IssueState value. If an existing toEqual fails only because of agentLive: true, add the field there and change no other expectation."
+        },
+        "items": [
+          {
+            "id": "derive-unknown-not-working.ac1",
+            "title": "Given issueOpen null, a branch 2 commits ahead and no pane, when the state is derived, then it is not working and trackerUnknown is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "derive-unknown-not-working.ac2",
+            "title": "Given issueOpen true, a branch 2 commits ahead and no pane, when the state is derived, then it is working and agentLive is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "derive-unknown-not-working.ac3",
+            "title": "Given issueOpen true or null and a live work pane, when the state is derived, then it is working and agentLive is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "derive-unknown-not-working.ac4",
+            "title": "Given only an exited pane, when the state is derived, then agentLive is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stored-merged-pr-fallback",
+        "title": "Add the stored merged PR reader and an opt-in fallback in the derivation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:01:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/stored-merged-prs.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "tests/unit/lib/overdeck/stored-merged-prs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/stored-merged-prs.test.ts tests/unit/lib/overdeck/derived-issue-state-batch.test.ts src/dashboard/server/services/__tests__/derived-issue-state-server-facts.test.ts src/dashboard/server/services/__tests__/derived-issue-state-batch-door.test.ts",
+            "npm run lint:circular",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the four named test files report 0 failed tests",
+            "lint:circular, lint-file-size.sh and typecheck exit 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W5. Create readStoredMergedPrs(projectPath, issueIds) as specified: one SQL read of conversation_pull_requests matched on repository, state merged and headBranch; empty map for polyrepo, GitLab, no repository or any error. Add the optional readStoredMergedPrs loader dep with no default anywhere. When passed, call it once per batch for ids with no listed PR whose issue is not open, before the perIssuePrIds forge read, and use it in loadIssueStateFacts too. Spanning issues never use it. Do not edit the server adapter: stack and disk reclaim delete on merged and must not see this fact."
+        },
+        "items": [
+          {
+            "id": "stored-merged-pr-fallback.ac1",
+            "title": "Given the reader is passed, an unknown tracker, no listed PR and a stored merged PR for feature/<id> in the project repository, when the state is derived, then it is merged and pr.merged is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stored-merged-pr-fallback.ac2",
+            "title": "Given an open issue with the same stored PR, when the state is derived, then the stored PR is not used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stored-merged-pr-fallback.ac3",
+            "title": "Given no reader is passed, when the batch or single loader runs, then it returns the same state as before and reads no stored PR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stored-merged-pr-fallback.ac4",
+            "title": "Given a stored merged PR of another repository with the same branch name, when readStoredMergedPrs runs, then it returns no entry for the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stored-merged-pr-fallback.ac5",
+            "title": "Given 100 candidate issues in one project, when the batch loads with the reader, then the reader is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "registry-row-facts",
+        "title": "Send trackerUnknown, agentLive, the stored merge and a title on registry issue rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:01:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspace-registry.ts",
+            "src/dashboard/server/routes/__tests__/workspace-registry-ticket-fields.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/workspace-registry-ticket-fields.test.ts tests/unit/dashboard/workspace-registry-memory-phase.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both named test files report 0 failed tests",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W6. Add trackerUnknown and agentLive to WorkspacePipelineBadge and copy them in badgeFrom. Export issueRowTitle(workspace, storedTitle): row title, then cachedIssueTitle, then the stored PR title without its '<ISSUE-ID>:' prefix, else null; other kinds keep workspace.title. The list route calls readStoredMergedPrs once per project with only the ids that have neither title. The detail route uses the same helper. pipelineBadges and pipelineBadgeFor pass { readStoredMergedPrs } to their derived-state door; no other caller does."
+        },
+        "items": [
+          {
+            "id": "registry-row-facts.ac1",
+            "title": "Given a derived state with trackerUnknown and agentLive, when badgeFrom runs, then it returns both fields, and it omits each one the state lacks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-row-facts.ac2",
+            "title": "Given a row with no title, when issueRowTitle runs, then it returns the cached tracker title, or the stored PR title without the issue prefix when the cache has none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-row-facts.ac3",
+            "title": "When the list route serves rows, then it makes no tracker request and at most one title read of stored PRs per project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-row-facts.ac4",
+            "title": "Given an unknown ticket with a stored merged PR, when the list route serves its row, then the badge has state merged and pr.merged true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ticket-row-rules",
+        "title": "Fix ticket row wording, add the Unknown group and show unknown merged counts as a dash",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T20:01:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/ticketWorkspaces.ts",
+            "src/dashboard/frontend/src/components/frame/workspaceRows.ts",
+            "src/dashboard/frontend/src/components/frame/WorkspacesSection.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.tsx",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/TicketWorkspacesList.test.tsx src/components/workspace/TicketWorkspacesPage.test.tsx src/components/frame/__tests__/WorkspacesSection.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files report 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W7. Implement the unknown and mergedCount rules, the signalFor wording and the { active, finished, unknown } groups exactly as written. Update the empty literal in WorkspacesSection.tsx. Add the tab ticket-workspaces-tab-unknown, rendered only when its count is above 0, falling back to Active when it empties. Existing fixtures with state working that expect Agent working get agentLive: true."
+        },
+        "items": [
+          {
+            "id": "ticket-row-rules.ac1",
+            "title": "Given a badge with trackerUnknown, no live agent and no unmerged PR, when the page renders, then the row shows Status unknown under the Unknown tab and the Active count does not include it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-row-rules.ac2",
+            "title": "Given state working with agentLive true, when the row renders, then it shows Agent working; without agentLive it shows Unmerged commits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-row-rules.ac3",
+            "title": "Given trackerUnknown with a live agent or an unmerged PR, when rows are grouped, then the ticket is in the active group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-row-rules.ac4",
+            "title": "Given a closed ticket with no PR fact, when the page renders, then the PRs merged cell shows a dash and not 0 of 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-row-rules.ac5",
+            "title": "Given no unknown ticket, when the page renders, then it renders only the Active and Finished tabs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "command-deck-badge",
+        "title": "Stop the Command Deck badge and issue page from claiming a running agent",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:01:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/server/services/resource-discovery.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx src/components/issue-detail/IssueDetail.test.tsx",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files report 0 failed tests",
+            "typecheck and lint-file-size.sh exit 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W8. Add agentLive to resolveFeatureStateBadge and return the unmerged-commits badge for working without it, after the prOutsidePipeline and workStart branches. FeatureItem passes the store's agentLive or an active or idle session. In resource-discovery.ts change the one state assignment in place so an unknown tracker with backlog becomes null; the file has 999 lines and must not grow. In both issue-detail files require agentLive with working."
+        },
+        "items": [
+          {
+            "id": "command-deck-badge.ac1",
+            "title": "Given state working without agentLive, when the badge resolves, then it returns the key unmerged-commits and the label Unmerged commits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-deck-badge.ac2",
+            "title": "Given state working with agentLive, when the badge resolves, then it returns the label Working",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-deck-badge.ac3",
+            "title": "Given an unknown tracker and the derived state backlog, when resource discovery assigns the row state, then the state is null; planned stays planned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-deck-badge.ac4",
+            "title": "Given state working without a live agent or a running work agent record, when the issue page renders, then its status sentence is resolved with workRunning false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "new-conversation-own-row",
+        "title": "Give New conversation its own fixed row and let Workspaces shrink first",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T20:01:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/LeftColumn.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "LeftColumn.test.tsx reports 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W9. In the expanded column render NewConversationButton after the top ColumnDivider in a shrink-0 row with data-testid left-column-new-conversation. The Workspaces block becomes min-h-16 with flex '0 1000 auto' and keeps maxHeight 40%. The lists block becomes min-h-[240px]. Do not change the collapsed strip or the saved-height storage. Update the header comment."
+        },
+        "items": [
+          {
+            "id": "new-conversation-own-row.ac1",
+            "title": "When the expanded column renders, then New conversation is inside left-column-new-conversation and outside left-column-top",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-conversation-own-row.ac2",
+            "title": "Given a saved navigation height of 40, when the column renders, then the New conversation row has no max-height and keeps the class shrink-0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-conversation-own-row.ac3",
+            "title": "When the expanded column renders, then the Workspaces block has the flex value 0 1000 auto and no shrink-0 class",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "left-column-fit-spec",
+        "title": "Prove in a real browser that New conversation is never covered",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T20:01:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7130-left-column-fit.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7130-left-column-fit.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/ticket-workspace.spec.ts tests/pan-6977-responsive.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-7130-left-column-fit.spec.ts passes in all 14 cells",
+            "the two regression specs report 0 failed tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W10. Use startIsolatedDashboard with mocked routes, a fresh browser context per cell, six active ticket rows, one finished one and 200 conversations. 1500x900, 1366x768 and 1500x1200, with and without a project, light and dark, plus two project cells: 1366x768 with a saved navigation height of 40, and 1366x600. Poll every check until it holds, never sleep and never read once. Add no playwright-ci exclude marker. Never use the dashboard on port 3011."
+        },
+        "items": [
+          {
+            "id": "left-column-fit-spec.ac1",
+            "title": "Given each of the 12 size, project and theme cells, when the column settles, then the bottom of the New conversation box is at or above the top of the Workspaces block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-column-fit-spec.ac2",
+            "title": "Given each cell, when elementFromPoint reads the top and bottom centre of the button, then it returns an element inside the button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-column-fit-spec.ac3",
+            "title": "Given each cell, when the column settles, then the conversations pane covers at least 140 px of height",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-column-fit-spec.ac4",
+            "title": "Given a saved navigation height of 40 at 1366x768, or a 1366x600 window, when the column settles, then the same three checks pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the ticket row rules, row archiving and the left column layout",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:01:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/workspaces.mdx",
+            "changelog.d/pan-7130.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7",
+            "FR-8",
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W11. Edit the named sections only. Do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "When a reader opens The Workspaces section in docs/WORKSPACES-AND-PROJECTS.md, then it shows the Unknown group, the three wordings and that a ticket leaves the list when its folder is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "When a reader opens Navigation height in docs/DASHBOARD-ARCHITECTURE.md, then it shows that the divider resizes the navigation only and that the lists keep 240 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "The rebuild-workspaces section of docs/WORKSPACES-AND-PROJECTS.md shows that teardown archives the row and that the pass also runs at dashboard start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac4",
+            "title": "changelog.d/pan-7130.md contains one Fixed heading with two bullets that link issue 7130",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "retire-row-on-teardown",
+        "to": "retire-row-in-reaper",
+        "type": "blocks"
+      },
+      {
+        "from": "derive-unknown-not-working",
+        "to": "stored-merged-pr-fallback",
+        "type": "blocks"
+      },
+      {
+        "from": "derive-unknown-not-working",
+        "to": "registry-row-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "stored-merged-pr-fallback",
+        "to": "registry-row-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "registry-row-facts",
+        "to": "ticket-row-rules",
+        "type": "blocks"
+      },
+      {
+        "from": "derive-unknown-not-working",
+        "to": "command-deck-badge",
+        "type": "blocks"
+      },
+      {
+        "from": "new-conversation-own-row",
+        "to": "left-column-fit-spec",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
