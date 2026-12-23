@@ -4,17 +4,17 @@
     "created": "2026-12-23T16:57:45.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7088: Email from an mcp.overdeck.ai sign-in can be stored longer than the 5 minutes the docs and privacy policy state",
-    "updated": "2026-12-23T16:57:56.348Z"
+    "updated": "2026-12-23T16:58:45.043Z"
   },
   "plan": {
     "id": "pan-7088",
     "title": "Email from an mcp.overdeck.ai sign-in can be stored longer than the 5 minutes the docs and privacy policy state",
-    "status": "proposed",
+    "status": "running",
     "uid": "e8286d85-c621-4840-97a7-849f0e4c888d",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T16:57:45.000Z",
-    "updated": "2026-12-23T16:57:56.348Z",
+    "updated": "2026-12-23T16:58:45.043Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7088",
@@ -256,5 +256,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
