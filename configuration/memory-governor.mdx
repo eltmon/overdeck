@@ -219,7 +219,9 @@ Later gates may pass a head that is waiting on memory. A
 gate at the head of the queue that has waited 5 minutes on memory can no
 longer be passed by later gates when it could start alone, above the hard
 reserve, once the running gates finish. The slots drain and it runs alone
-(PAN-5285). A head that could not start alone even then never holds later
+(PAN-5285). The 5 minutes count once per memory-pressure episode, not per gate:
+while memory stays short, the gates behind it follow one at a time as soon as
+no other gate holds a slot, and never below the hard reserve (PAN-7146). A head that could not start alone even then never holds later
 gates, and the next gate behind it takes its place as head (PAN-6448). When even that is impossible for
 `resources.quality_gate_starvation_minutes`, Overdeck reports the stall once
 instead of waiting on it silently (PAN-5621).
