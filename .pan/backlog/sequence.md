@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-23T22:52:43.000Z · model: claude-opus-5-6 · open: 789_
+_Last sequenced: 2026-12-23T22:53:06.000Z · model: claude-opus-5-6 · open: 789_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -128,9 +128,9 @@ _Last sequenced: 2026-12-23T22:52:43.000Z · model: claude-opus-5-6 · open: 789
 | 121 | PAN-7137 | L | medium | ok |  | PAN-7130 |  | GET /api/epics/:key lists an epic's tickets with PRs and state; fixes Linear and GitHub child reads. Needs PAN-7130's activity rule. |
 | 122 | PAN-7138 | L | medium | ok |  | PAN-7137 |  | Store loose PRs, 'waits for' notes, ticket marks and confirmed finds for an epic, with routes and refresh. Needs PAN-7137. |
 | 123 | PAN-7139 | L | medium | ok |  | PAN-7138 | left-column (0.80), project-home (0.60) | The epic page at /epics/:key and its row in Workspaces: open next, waits, found PRs. Needs PAN-7138's storage and routes. |
-| 124 | PAN-7111 | M | medium | ok |  | PAN-7060 | resources-page (0.90) | Resources body scrolls +288 px at 480 px and hides 41 controls; tested container-query design. Needs the PAN-7060 sweep helper. |
-| 125 | PAN-7112 | M | medium | ok |  | PAN-7060 | backlog-sequencer (0.75) | Backlog, Work Loop, Conversations, Usage and Home clip or scroll sideways when narrow. Needs the PAN-7060 sweep helper. |
-| 126 | PAN-7133 | S | medium | ok |  | PAN-7060 | order-books (0.90) | On touch, a tap on an order-book issue title can fire Remove with no confirmation. The markup comes from PAN-7060, so fix after it. |
+| 124 | PAN-7111 | M | medium | ok |  |  | resources-page (0.90) | Resources body scrolls +288 px at 480 px and hides 41 controls; tested container-query design. PAN-7060's sweep helper is on main. |
+| 125 | PAN-7112 | M | medium | ok |  |  | backlog-sequencer (0.75) | Backlog, Work Loop, Conversations, Usage and Home clip or scroll sideways when narrow. PAN-7060's sweep helper is on main. |
+| 126 | PAN-7133 | S | medium | ok |  |  | order-books (0.90) | On touch, a tap on an order-book issue title can fire Remove with no confirmation. The PAN-7060 markup that causes it is on main. |
 | 127 | PAN-7070 | S | medium | ok |  |  |  | Top bar exception chips keep full text at 768-1279 px and squeeze the crumb to 0-11 px; make them compact. Now unblocked. |
 | 128 | PAN-7135 | M | medium | ok |  |  | conversation-list (0.90) | Mark conversations with something new since you last opened them; server-stored. PAN-7110's rebuilt list is on main. |
 | 129 | PAN-5193 | XS | high | ok |  |  | xbrief-planning (0.50) | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
@@ -1124,7 +1124,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-23T22:52:43.000Z",
+  "generatedAt": "2026-12-23T22:53:06.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 789,
@@ -4306,9 +4306,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-7060"
-      ],
+      "dependsOn": [],
       "zones": [
         {
           "zone": "resources-page",
@@ -4316,8 +4314,8 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
           "confidence": 0.9
         }
       ],
-      "why": "Resources body scrolls +288 px at 480 px and hides 41 controls; tested container-query design. Needs the PAN-7060 sweep helper.",
-      "rationale": "New split from PAN-7060, placed directly after it: Resources is the worst page of that audit and the design was tested on the live page. The body says to start after PAN-7060 merges, because the test uses the sweep helper added there.",
+      "why": "Resources body scrolls +288 px at 480 px and hides 41 controls; tested container-query design. PAN-7060's sweep helper is on main.",
+      "rationale": "Rank held: PR #7129 for PAN-7060 has merged with the sweep helper this test uses, so the dependency is dropped. Resources is the worst page of that audit and the design was tested on the live page.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4328,9 +4326,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
       "importance": "medium",
       "score": 50,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-7060"
-      ],
+      "dependsOn": [],
       "zones": [
         {
           "zone": "backlog-sequencer",
@@ -4338,8 +4334,8 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
           "confidence": 0.75
         }
       ],
-      "why": "Backlog, Work Loop, Conversations, Usage and Home clip or scroll sideways when narrow. Needs the PAN-7060 sweep helper.",
-      "rationale": "New split from PAN-7060, placed after Resources because its overflow is smaller or reachable by scrolling. The body says to start after PAN-7060 merges, because the tests use its sweep helper; the narrow Backlog details panel is still open for planning.",
+      "why": "Backlog, Work Loop, Conversations, Usage and Home clip or scroll sideways when narrow. PAN-7060's sweep helper is on main.",
+      "rationale": "Rank held: PR #7129 for PAN-7060 has merged with the sweep helper these tests use, so the dependency is dropped. The narrow Backlog details panel is still open for planning.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4350,9 +4346,7 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-7060"
-      ],
+      "dependsOn": [],
       "zones": [
         {
           "zone": "order-books",
@@ -4360,8 +4354,8 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
           "confidence": 0.9
         }
       ],
-      "why": "On touch, a tap on an order-book issue title can fire Remove with no confirmation. The markup comes from PAN-7060, so fix after it.",
-      "rationale": "New this pass: placed with the PAN-7060 layout follow-ups. The accidental Remove exists only in the row markup of PAN-7060's unmerged PR, so the fix has to follow that merge.",
+      "why": "On touch, a tap on an order-book issue title can fire Remove with no confirmation. The PAN-7060 markup that causes it is on main.",
+      "rationale": "Rank held: PR #7129 for PAN-7060 has merged, so the accidental Remove is now live on main and the fix no longer waits for that markup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -17778,27 +17772,6 @@ Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-7060",
-      "to": "PAN-7111",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-7060",
-      "to": "PAN-7112",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-7060",
-      "to": "PAN-7133",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
     },
     {
       "from": "PAN-7109",
