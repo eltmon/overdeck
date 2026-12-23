@@ -38,7 +38,7 @@ Order books plan what Overdeck starts. They do not follow what a person did, so 
 
 **Without an epic.** The page opens for any ticket key, so the main ticket can be the anchor. An effort with no ticket at all has no page.
 
-**A ticket's pull requests.** The page shows those that name the ticket's key in the branch or title. Showing one stores nothing. One that only mentions the key is offered, not counted. A wrong match can be hidden. Several in one repository all show, so PAN-7118 need not come first.
+**A ticket's pull requests.** The page shows those that name the ticket's key in the branch or title. Showing one stores nothing. One that only mentions the key is offered, not counted. A wrong match can be hidden. Several in one repository all show.
 
 **Joining and leaving.** You attach a conversation or a pull request link, and confirm. A conversation linked to one of the tickets comes along by itself. Detach removes only the link. A conversation on a linked machine is linked there and is read-only here.
 
@@ -56,8 +56,8 @@ One small table in `overdeck.db`, keyed by the anchor ticket: attached pull requ
 
 ## Build order
 
-Three issues, one after the other, after PAN-7130 (which tickets count as active):
+Three issues, one after the other, after PAN-7130 (which tickets count as active). PAN-7118 need not come first.
 
-1. **Read**: an epic's children on every tracker, their pull requests and conversations, in one route.
-2. **Store**: the table, attach, detach, waits, marks, and their refresh.
-3. **Show**: the page, the rows in Workspaces, phone width and user docs.
+1. **Read**, [PAN-7137](https://github.com/eltmon/overdeck/issues/7137): an epic's children and their pull requests, in one route.
+2. **Store**, [PAN-7138](https://github.com/eltmon/overdeck/issues/7138): the table, attach, detach, waits, marks, and their refresh.
+3. **Show**, [PAN-7139](https://github.com/eltmon/overdeck/issues/7139): the page with its conversations, the rows in Workspaces, phone width and user docs.
