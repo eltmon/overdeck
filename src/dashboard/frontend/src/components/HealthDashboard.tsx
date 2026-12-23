@@ -266,9 +266,9 @@ export function HealthDashboard({ onOpenSettings }: HealthDashboardProps = {}) {
   const hostMetrics = systemHealth?.host.metrics;
 
   return (
-    <div className="space-y-6">
+    <div className="@container/health space-y-6">
       <section aria-labelledby="host-health-title" className="rounded-lg border border-border bg-card p-4">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 id="host-health-title" className="font-medium text-foreground">Host health</h2>
             <div className="text-sm text-muted-foreground">
@@ -310,18 +310,18 @@ export function HealthDashboard({ onOpenSettings }: HealthDashboardProps = {}) {
           Agent health
         </h2>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-4">
+        <div className="grid grid-cols-2 gap-4 @[720px]/health:grid-cols-4 @[1360px]/health:grid-cols-8">
           {STATUS_ORDER.map((status) => {
             const config = STATUS_CONFIG[status];
             const Icon = config.icon;
             return (
               <div
                 key={status}
-                className={`${config.bg} rounded-lg p-4 border border-border`}
+                className={`${config.bg} rounded-lg p-3 @[400px]/health:p-4 border border-border`}
                 aria-label={`${config.label} agents: ${counts[status]}`}
               >
                 <div className="flex items-center gap-3">
-                  <Icon aria-hidden="true" className={`w-8 h-8 ${config.color}`} />
+                  <Icon aria-hidden="true" className={`h-5 w-5 shrink-0 @[400px]/health:h-8 @[400px]/health:w-8 ${config.color}`} />
                   <div>
                     <div className="text-2xl font-bold text-foreground">{counts[status]}</div>
                     <div className="text-sm text-muted-foreground">{config.label}</div>
@@ -349,7 +349,7 @@ export function HealthDashboard({ onOpenSettings }: HealthDashboardProps = {}) {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4 @[600px]/health:grid-cols-2 @[1000px]/health:grid-cols-3">
             {agents.map((agent) => <AgentCard key={agent.id} agent={agent} />)}
           </div>
         )}
@@ -374,7 +374,7 @@ export function HealthDashboard({ onOpenSettings }: HealthDashboardProps = {}) {
             <Brain className="w-4 h-4 text-signal-review" />
             Per-Project Specialists
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4 @[600px]/health:grid-cols-2 @[1000px]/health:grid-cols-3">
             {projectSpecialists.map((ps) => {
               const statusConfig = ps.metadata.lastRunStatus
                 ? PROJECT_RUN_STATUS_CONFIG[ps.metadata.lastRunStatus]
