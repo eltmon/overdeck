@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6991",
   "created": "2026-12-23T04:49:08.322Z",
-  "updated": "2026-12-23T04:59:53.047Z",
+  "updated": "2026-12-23T05:00:16.728Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "finalize-target-resolver.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T04:59:53.046Z"
+    },
+    "finalize-issue-option": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6991",
+      "claimedAt": "2026-12-23T05:00:16.727Z"
     }
   }
 }
