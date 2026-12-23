@@ -4,17 +4,17 @@
     "created": "2026-12-23T05:54:03Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6952: Browser: clicking a page in Watching mode gives no feedback that input is paused",
-    "updated": "2026-12-23T05:54:05.259Z"
+    "updated": "2026-12-23T05:54:46.542Z"
   },
   "plan": {
     "id": "pan-6952",
     "title": "Browser: clicking a page in Watching mode gives no feedback that input is paused",
-    "status": "proposed",
+    "status": "running",
     "uid": "6d35f6f4-2612-41b0-a18b-6ba78f59deec",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T05:54:03Z",
-    "updated": "2026-12-23T05:54:05.259Z",
+    "updated": "2026-12-23T05:54:46.542Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6952",
@@ -385,5 +385,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
