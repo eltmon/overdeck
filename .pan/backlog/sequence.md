@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-23T02:48:21.000Z · model: claude-opus-5-6 · open: 795_
+_Last sequenced: 2026-12-23T03:19:42.000Z · model: claude-opus-5-6 · open: 795_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -26,7 +26,7 @@ _Last sequenced: 2026-12-23T02:48:21.000Z · model: claude-opus-5-6 · open: 795
 | 19 | PAN-6543 | M | high | ok |  |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
 | 20 | PAN-5833 | M | high | ok |  |  | reload-deploy (0.50) | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 21 | PAN-5381 | S | high | ok |  |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
-| 22 | PAN-7053 | M | high | needs-refinement |  |  | conversation-runtime (0.60), terminal-delivery (0.60) | Message sends spawn tmux on Herdr-only hosts. The skipped boot repair comes from Herdr not answering (PAN-7052), not from missing tmux. |
+| 22 | PAN-7053 | M | high | ok |  | PAN-7052 | conversation-runtime (0.60), terminal-delivery (0.60) | Fix is built on the PAN-7052 branch, now in review (no tmux fallback, dead rows end with Resume); hold, then verify and close. |
 | 23 | PAN-5913 | S | high | needs-refinement |  |  | merge-door (0.50), pipeline-state (0.50), spanning-members (0.50) | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 24 | PAN-6423 | S | high | ok |  |  | xbrief-planning (0.50) | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
 | 25 | PAN-6009 | S | high | ok |  |  | merge-door (0.50) | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
@@ -48,7 +48,7 @@ _Last sequenced: 2026-12-23T02:48:21.000Z · model: claude-opus-5-6 · open: 795
 | 41 | PAN-7048 | S | high | ok |  |  | agent-isolation (0.70) | 2 Major CodeRabbit findings on merged PAN-7023: possible auth bypass in dashboard-auth.ts, data exposure in isolation policy input. |
 | 42 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
 | 43 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
-| 44 | PAN-7054 | S | high | ok |  |  | reload-deploy (0.70) | pan restart --full hangs with no output or restart event when Herdr is down; bound it, report failure, and bring Herdr back up. |
+| 44 | PAN-7054 | S | high | ok |  | PAN-7052 | reload-deploy (0.70) | Fix is built on the PAN-7052 branch, now in review (bounded wait, restart event, starts Herdr); hold, then verify and close. |
 | 45 | PAN-7059 | S | high | ok |  |  | workspace-docker (0.70) | Start is refused right after its own stack rebuild: the re-check reads a cached docker ps list. Hit 3 issues at once on 2026-12-23. |
 | 46 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
 | 47 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
@@ -102,7 +102,7 @@ _Last sequenced: 2026-12-23T02:48:21.000Z · model: claude-opus-5-6 · open: 795
 | 95 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
 | 96 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
 | 97 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
-| 98 | PAN-7058 | M | medium | ok |  | PAN-6949 | xbrief-planning (0.50) | Chat links, the explorer and pan open show xBRIEF files as raw JSON or in an external editor; route them to the viewer from PAN-6949. |
+| 98 | PAN-7058 | M | medium | ok |  | PAN-6949 | xbrief-planning (0.50) | Built on the PAN-6949 branch, now in review: chat links, explorer and pan open show plans in the viewer; hold, then verify and close. |
 | 99 | PAN-7056 | S | medium | ok |  |  | setup-onboarding (0.60) | npx installs never put ~/.overdeck/cli-bin on the shell PATH, so pan is not found; the doctor check for it cannot run without pan. |
 | 100 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 101 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
@@ -889,7 +889,7 @@ New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: abo
 
 ### PAN-7053 (rank 22)
 
-New issue, placed high because Herdr is the default backend and a send that spawns tmux fails outright without it. The stated cause of the skipped boot repair is wrong: on a Herdr host the liveness view is null only when Herdr does not answer, and a missing tmux counts as no legacy sessions, so that half follows PAN-7052. The tmux send path is the part to scope.
+Rank held; its blocker is now firm because feature/pan-7052, which is in review, already carries the fix, tests and changelog line for this issue, so a separate start would duplicate that work.
 
 ### PAN-5913 (rank 23)
 
@@ -977,7 +977,7 @@ New issue: a verified one-function fix in src/lib/harness-resolve.ts (cache only
 
 ### PAN-7054 (rank 44)
 
-New issue, placed with the other reload and restart fixes: it breaks the recovery command an operator reaches for after a reboot. Bringing Herdr back up can reuse the start path from PAN-7052, but the bounded timeout and the restart event stand alone.
+Rank held; its blocker is now firm because feature/pan-7052, which is in review, already bounds the approval wait, records the restart event and starts Herdr, so a separate start would duplicate that work.
 
 ### PAN-7059 (rank 45)
 
@@ -1130,7 +1130,7 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-23T02:48:21.000Z",
+  "generatedAt": "2026-12-23T03:19:42.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 795,
@@ -2057,8 +2057,10 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "size": "M",
       "importance": "high",
       "score": 70,
-      "condition": "needs-refinement",
-      "dependsOn": [],
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-7052"
+      ],
       "zones": [
         {
           "zone": "conversation-runtime",
@@ -2071,8 +2073,8 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
           "confidence": 0.6
         }
       ],
-      "why": "Message sends spawn tmux on Herdr-only hosts. The skipped boot repair comes from Herdr not answering (PAN-7052), not from missing tmux.",
-      "rationale": "New issue, placed high because Herdr is the default backend and a send that spawns tmux fails outright without it. The stated cause of the skipped boot repair is wrong: on a Herdr host the liveness view is null only when Herdr does not answer, and a missing tmux counts as no legacy sessions, so that half follows PAN-7052. The tmux send path is the part to scope.",
+      "why": "Fix is built on the PAN-7052 branch, now in review (no tmux fallback, dead rows end with Resume); hold, then verify and close.",
+      "rationale": "Rank held; its blocker is now firm because feature/pan-7052, which is in review, already carries the fix, tests and changelog line for this issue, so a separate start would duplicate that work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2557,7 +2559,9 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "importance": "high",
       "score": 66,
       "condition": "ok",
-      "dependsOn": [],
+      "dependsOn": [
+        "PAN-7052"
+      ],
       "zones": [
         {
           "zone": "reload-deploy",
@@ -2565,8 +2569,8 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
           "confidence": 0.7
         }
       ],
-      "why": "pan restart --full hangs with no output or restart event when Herdr is down; bound it, report failure, and bring Herdr back up.",
-      "rationale": "New issue, placed with the other reload and restart fixes: it breaks the recovery command an operator reaches for after a reboot. Bringing Herdr back up can reuse the start path from PAN-7052, but the bounded timeout and the restart event stand alone.",
+      "why": "Fix is built on the PAN-7052 branch, now in review (bounded wait, restart event, starts Herdr); hold, then verify and close.",
+      "rationale": "Rank held; its blocker is now firm because feature/pan-7052, which is in review, already bounds the approval wait, records the restart event and starts Herdr, so a separate start would duplicate that work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3721,8 +3725,8 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
           "confidence": 0.5
         }
       ],
-      "why": "Chat links, the explorer and pan open show xBRIEF files as raw JSON or in an external editor; route them to the viewer from PAN-6949.",
-      "rationale": "New issue, reported by the operator on 2026-12-22 and placed beside the other December everyday-use bugs. PAN-6949 replaces the dashboard's fullscreen xBRIEF view with a new document viewer and is not merged, so opening files by path should be built on that viewer; building it earlier would target the component being replaced. The issue's cause was read from the code and not confirmed on the reporting machine.",
+      "why": "Built on the PAN-6949 branch, now in review: chat links, explorer and pan open show plans in the viewer; hold, then verify and close.",
+      "rationale": "Rank held; feature/pan-6949, which is in review, already carries the commit, tests and changelog entry that open xBRIEF files by path in the new viewer, so a separate start would duplicate that work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -17825,7 +17829,7 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "to": "PAN-7058",
       "type": "unblocks",
       "source": "ai-inferred",
-      "confidence": 0.8
+      "confidence": 0.9
     },
     {
       "from": "PAN-6976",
@@ -17874,14 +17878,14 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "to": "PAN-7053",
       "type": "unblocks",
       "source": "ai-inferred",
-      "confidence": 0.5
+      "confidence": 0.9
     },
     {
       "from": "PAN-7052",
       "to": "PAN-7054",
       "type": "unblocks",
       "source": "ai-inferred",
-      "confidence": 0.5
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",
