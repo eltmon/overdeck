@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7061",
   "created": "2026-12-23T14:46:13.498Z",
-  "updated": "2026-12-23T15:45:43.495Z",
+  "updated": "2026-12-23T15:51:05.915Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,9 +114,26 @@
       "doneAt": "2026-12-23T15:45:38.589Z"
     },
     "list-tiles-and-search": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7061",
-      "claimedAt": "2026-12-23T15:45:43.495Z"
+      "claimedAt": "2026-12-23T15:45:43.495Z",
+      "doneAt": "2026-12-23T15:51:05.915Z"
+    },
+    "list-tiles-and-search.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:51:05.915Z"
+    },
+    "list-tiles-and-search.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:51:05.915Z"
+    },
+    "list-tiles-and-search.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:51:05.915Z"
+    },
+    "list-tiles-and-search.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:51:05.915Z"
     }
   }
 }
