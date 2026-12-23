@@ -208,7 +208,7 @@ describe('GET /i/jira/callback (PAN-6924 WI-2)', () => {
     expect(workspaceId).toMatch(/^[0-9a-f]{64}$/);
     expect(t.installs).toEqual([{ name: `jira:${workspaceId}`, path: '/install', provider: 'jira', body: {
       accountDoId: DO_ID, environmentId: ENV_1, workspaceId, site: 'https://acme.atlassian.net', cloudId: CLOUD_ID,
-      accountId: '557058:ada', displayName: 'Ada <b>', accessToken: ACCESS, refreshToken: REFRESH, expiresIn: 3600,
+      accessToken: ACCESS, refreshToken: REFRESH, expiresIn: 3600,
     } }]);
   });
 

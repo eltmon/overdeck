@@ -332,9 +332,9 @@ describe('Jira sign-in on real workerd (PAN-6924 WI-7)', () => {
     await target.waitFor((f) => f['type'] === 'integration-changed', from);
     const [install, ...rest] = await target.installs();
     expect(rest).toEqual([]);
-    expect(install).toMatchObject({ provider: 'jira', workspaceName: SITE, environmentId: envId(1), status: 'active', allowlist: [], jira: { site: SITE, cloudId: CLOUD_ID }, installer: { name: 'ada' } });
     ada = String(install?.['workspaceId']);
     expect(ada).toMatch(/^[0-9a-f]{64}$/);
+    expect(install).toMatchObject({ provider: 'jira', workspaceName: SITE, environmentId: envId(1), status: 'active', allowlist: [], jira: { site: SITE, cloudId: CLOUD_ID }, installer: { id: ada, name: 'Jira user' } });
 
     // The spent link exchanges nothing more.
     const issued = atlassian.issued.length;
@@ -343,7 +343,7 @@ describe('Jira sign-in on real workerd (PAN-6924 WI-7)', () => {
   }, SLOW);
 
   it('(b) seals the access token to the target machine', async () => {
-    expect(await tokenOf(target, 1, ada, false)).toMatchObject({ accessToken: atlassian.issued[0], appUserId: '557058:ada' });
+    expect(await tokenOf(target, 1, ada, false)).toMatchObject({ accessToken: atlassian.issued[0], appUserId: '' });
     expect(atlassian.refreshes).toBe(0);
   }, SLOW);
 

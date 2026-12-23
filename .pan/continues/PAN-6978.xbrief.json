@@ -1,0 +1,145 @@
+{
+  "version": "1",
+  "issueId": "PAN-6978",
+  "created": "2026-12-23T09:27:16.408Z",
+  "updated": "2026-12-23T10:20:40.012Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "worker-no-person": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6978",
+      "claimedAt": "2026-12-23T09:27:16.408Z",
+      "doneAt": "2026-12-23T09:37:49.969Z"
+    },
+    "worker-no-person.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:37:49.969Z"
+    },
+    "worker-no-person.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:37:49.969Z"
+    },
+    "worker-no-person.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:37:49.969Z"
+    },
+    "worker-no-person.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:37:49.969Z"
+    },
+    "jira-person-name": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6978",
+      "claimedAt": "2026-12-23T09:37:57.523Z",
+      "doneAt": "2026-12-23T09:49:51.999Z"
+    },
+    "jira-person-name.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:49:51.999Z"
+    },
+    "jira-person-name.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:49:51.999Z"
+    },
+    "jira-person-name.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:49:51.999Z"
+    },
+    "jira-person-name.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:49:51.999Z"
+    },
+    "jira-person-name.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:49:51.999Z"
+    },
+    "cli-person": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:50:01.827Z"
+    },
+    "cli-person.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:50:01.827Z"
+    },
+    "cli-person.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:50:01.827Z"
+    },
+    "install-row-person": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6978",
+      "claimedAt": "2026-12-23T09:50:10.064Z",
+      "doneAt": "2026-12-23T09:56:07.458Z"
+    },
+    "install-row-person.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:56:07.458Z"
+    },
+    "install-row-person.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:56:07.458Z"
+    },
+    "install-row-person.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:56:07.458Z"
+    },
+    "tracker-keys-person": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6978",
+      "claimedAt": "2026-12-23T09:56:14.929Z",
+      "doneAt": "2026-12-23T10:09:27.352Z"
+    },
+    "tracker-keys-person.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:09:27.352Z"
+    },
+    "tracker-keys-person.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:09:27.352Z"
+    },
+    "tracker-keys-person.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:09:27.352Z"
+    },
+    "tracker-keys-person.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:09:27.352Z"
+    },
+    "integrations-panel-person": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6978",
+      "claimedAt": "2026-12-23T10:09:34.452Z",
+      "doneAt": "2026-12-23T10:16:17.088Z"
+    },
+    "integrations-panel-person.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:16:17.088Z"
+    },
+    "integrations-panel-person.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:16:17.088Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6978",
+      "claimedAt": "2026-12-23T10:16:22.321Z",
+      "doneAt": "2026-12-23T10:20:40.012Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:20:40.012Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:20:40.012Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:20:40.012Z"
+    }
+  }
+}

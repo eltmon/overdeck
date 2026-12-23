@@ -160,7 +160,7 @@ async function finish(rc: RequestContext, config: JiraConfig, state: InstallStat
     headers: { 'Content-Type': 'application/json', [HDR_PROVIDER]: 'jira' },
     body: JSON.stringify({
       accountDoId: state.accountDoId, environmentId, workspaceId,
-      site: site.site, cloudId: site.cloudId, accountId, displayName,
+      site: site.site, cloudId: site.cloudId,
       accessToken, refreshToken, expiresIn,
     }),
   });

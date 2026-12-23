@@ -26,7 +26,9 @@ const B = 'https://beta.atlassian.net';
 
 const grant = (id: string, site: string, name: string, status = 'active') => ({
   provider: 'jira', workspaceId: id.repeat(64), workspaceName: site, environmentId: 'env', status, installedAt: 1,
-  installer: { id: 'hash', name }, allowlist: [], jira: { site, cloudId: 'cloud' }, target: { thisMachine: true, label: 'desk' },
+  installer: { id: 'hash', name: 'Jira user' }, allowlist: [], jira: { site, cloudId: 'cloud' }, target: { thisMachine: true, label: 'desk' },
+  // PAN-6978: a reconnect grant's live name is untested here.
+  ...(status === 'reconnect' ? {} : { jiraPerson: name }),
 });
 const bound = (id: string, site: string) => ({ site, state: 'selected', workspaceId: id.repeat(64) });
 const view = (over: Record<string, unknown> = {}) => ({
