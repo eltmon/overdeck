@@ -10,6 +10,7 @@ import { createTrackerFromConfig, createTracker } from '../tracker/factory.js';
 import type { IssueState } from '../tracker/interface.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { trackerStateToJiraTarget } from '../tracker/jira-status.js';
+import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { findProjectByPath, getIssuePrefix, resolveProjectFromIssueSync } from '../projects.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
@@ -583,6 +584,11 @@ async function transitionIssueState(issueId: string, state: IssueState, workspac
   const projectConfig = workspacePath ? findProjectByPath(workspacePath) : null;
   if (!projectConfig) {
     throw new Error(`Cannot transition ${issueId}: no project config found for workspace ${workspacePath || '(none)'}. Register the project in projects.yaml.`);
+  }
+
+  if (trackerOwnsStatus(issueId)) {
+    console.log(`[agents] ${issueId}: status not moved to ${state}: ${TICKET_STATUS_KEPT}`);
+    return;
   }
 
   // PAN-5152: a Jira project's issues live in Jira even when its code is on GitHub.

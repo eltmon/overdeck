@@ -7,6 +7,35 @@ import { Effect } from 'effect';
 import { GitHubTracker, _resetConfirmedGitHubLabelsForTests } from '../github.js';
 import { LinearTracker } from '../linear.js';
 
+// PAN-7108 (WI-4): a kept ticket skips the spawn-time transition entirely.
+const spawnPrepMocks = vi.hoisted(() => ({
+  findProjectByPath: vi.fn(),
+  createTracker: vi.fn(),
+  createTrackerFromConfig: vi.fn(),
+  transitionJiraIssue: vi.fn(async () => ({ kind: 'transitioned', message: 'moved' })),
+  trackerOwnsStatus: vi.fn(() => false),
+}));
+
+vi.mock('../../projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../projects.js')>()),
+  findProjectByPath: spawnPrepMocks.findProjectByPath,
+}));
+
+vi.mock('../factory.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../factory.js')>()),
+  createTracker: spawnPrepMocks.createTracker,
+  createTrackerFromConfig: spawnPrepMocks.createTrackerFromConfig,
+}));
+
+vi.mock('../jira-lifecycle.js', () => ({
+  transitionJiraIssue: spawnPrepMocks.transitionJiraIssue,
+}));
+
+vi.mock('../status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../status-owner.js')>()),
+  trackerOwnsStatus: spawnPrepMocks.trackerOwnsStatus,
+}));
+
 // Real UUID to satisfy the UUID check in LinearTracker.transitionIssue
 const LINEAR_ISSUE_UUID = '11111111-1111-1111-1111-111111111111';
 
@@ -244,5 +273,58 @@ describe('LinearTracker reverseMapState', () => {
   it('maps in_progress to started', () => {
     const result = (tracker as any).reverseMapState('in_progress');
     expect(result).toBe('started');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// spawn-prep.ts transitionIssueState — PAN-7108 (WI-4) status_owner: tracker guard
+// ---------------------------------------------------------------------------
+
+describe('spawn-time transitions with status_owner: tracker', () => {
+  let log: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    spawnPrepMocks.trackerOwnsStatus.mockReturnValue(false);
+    spawnPrepMocks.findProjectByPath.mockReturnValue({
+      name: 'Acme', path: '/home/user/acme', tracker: 'jira', issue_prefix: 'ACME', github_repo: 'o/acme',
+    });
+  });
+
+  it('skips the tracker entirely and logs once for a kept ticket', async () => {
+    spawnPrepMocks.trackerOwnsStatus.mockReturnValue(true);
+    const { transitionIssueToInProgress, transitionIssueToInReview } = await import('../../agents/spawn-prep.js');
+
+    await transitionIssueToInProgress('ACME-5', '/home/user/acme/workspaces/feature-acme-5');
+    await transitionIssueToInReview('ACME-5', '/home/user/acme/workspaces/feature-acme-5');
+
+    expect(spawnPrepMocks.transitionJiraIssue).not.toHaveBeenCalled();
+    expect(spawnPrepMocks.createTracker).not.toHaveBeenCalled();
+    expect(spawnPrepMocks.createTrackerFromConfig).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('status not moved to in_progress'));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('status not moved to in_review'));
+  });
+
+  it('still throws for a workspace with no registered project, kept or not', async () => {
+    spawnPrepMocks.trackerOwnsStatus.mockReturnValue(true);
+    spawnPrepMocks.findProjectByPath.mockReturnValue(null);
+    const { transitionIssueToInProgress } = await import('../../agents/spawn-prep.js');
+
+    await expect(transitionIssueToInProgress('ACME-5', '/home/user/acme/workspaces/feature-acme-5'))
+      .rejects.toThrow(/no project config found/);
+  });
+
+  it('still transitions a GitHub project when the ticket is not kept', async () => {
+    spawnPrepMocks.findProjectByPath.mockReturnValue({
+      name: 'GhApp', path: '/home/user/gh', issue_prefix: 'GH', github_repo: 'o/gh',
+    });
+    const tracker = { transitionIssue: vi.fn(() => Effect.void) };
+    spawnPrepMocks.createTracker.mockReturnValue(tracker);
+    const { transitionIssueToInProgress } = await import('../../agents/spawn-prep.js');
+
+    await transitionIssueToInProgress('GH-5', '/home/user/gh/workspaces/feature-gh-5');
+
+    expect(tracker.transitionIssue).toHaveBeenCalledWith('GH-5', 'in_progress');
   });
 });
