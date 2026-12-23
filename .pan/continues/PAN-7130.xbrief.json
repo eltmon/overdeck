@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-23T22:32:40.359Z",
+  "updated": "2026-12-23T22:32:48.123Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "stored-merged-pr-fallback.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T22:32:40.359Z"
+    },
+    "registry-row-facts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7130",
+      "claimedAt": "2026-12-23T22:32:48.123Z"
     }
   },
   "agentModel": "claude-sonnet-5"
