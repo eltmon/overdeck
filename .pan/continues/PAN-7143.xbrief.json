@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7143",
   "created": "2026-12-23T21:10:07.965Z",
-  "updated": "2026-12-23T22:46:06.137Z",
+  "updated": "2026-12-23T22:46:06.985Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,6 +156,11 @@
     "agent-pane-placeholder.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T22:46:06.137Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T22:46:06.984Z"
     }
   },
   "agentModel": "claude-opus-5-5"
