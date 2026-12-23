@@ -14,6 +14,7 @@ import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { resolveBareNumericId } from '../../lib/issue-id.js';
 import { resolveTrackerType, isGitHubIssue, resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { reopenJiraIssueCommand } from './reopen-jira.js';
+import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 
 export interface ReopenOptions {
   json?: boolean;
@@ -533,19 +534,24 @@ async function reopenLinearIssueCommand(id: string, options: ReopenOptions): Pro
       }
     }
 
-    // Transition the issue to In Progress
-    const transitionSpinner = ora('Transitioning issue to In Progress...').start();
-    await transitionToInProgress(client, id);
-    transitionSpinner.succeed(`Issue ${issue.identifier} moved to In Progress`);
+    if (trackerOwnsStatus(id)) {
+      // PAN-7108: status_owner: tracker — neither the statement would be true of a kept ticket.
+      console.log(chalk.dim('  Ticket status left to the tracker'));
+    } else {
+      // Transition the issue to In Progress
+      const transitionSpinner = ora('Transitioning issue to In Progress...').start();
+      await transitionToInProgress(client, id);
+      transitionSpinner.succeed(`Issue ${issue.identifier} moved to In Progress`);
 
-    // Add a comment about reopening
-    const commentSpinner = ora('Adding reopen comment...').start();
-    const reasonText = options.reason ? ` Reason: ${options.reason}.` : '';
-    await client.createComment({
-      issueId: issue.id,
-      body: `Issue reopened for re-work via Overdeck.${reasonText}\n\nPrevious state: ${issue.state}`,
-    });
-    commentSpinner.succeed('Added reopen comment');
+      // Add a comment about reopening
+      const commentSpinner = ora('Adding reopen comment...').start();
+      const reasonText = options.reason ? ` Reason: ${options.reason}.` : '';
+      await client.createComment({
+        issueId: issue.id,
+        body: `Issue reopened for re-work via Overdeck.${reasonText}\n\nPrevious state: ${issue.state}`,
+      });
+      commentSpinner.succeed('Added reopen comment');
+    }
 
     // Workspace state reset
     await resetWorkspaceState(id, options);
