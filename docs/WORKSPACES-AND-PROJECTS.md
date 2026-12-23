@@ -870,7 +870,8 @@ their own branches; Overdeck agents do not work on them."
 automatic merge of the set still needs a review run (`pan review request`).
 Merging the PRs on their forges by hand is proven by the existing closure path:
 each member's merged PR is looked up from its adopted branch, and the last
-merge closes the issue once.
+merge closes a GitHub or GitLab issue once. On Jira, Linear and Rally Overdeck
+writes no status for such a ticket (PAN-6979, "One ticket, many repos" below).
 
 **Open question kept at its default.** Whether a home may deliver no PR is
 undecided; adoption keeps today's rule that every member, the home included,

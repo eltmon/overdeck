@@ -215,7 +215,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
           <div className="min-w-0 space-y-6">
             {isPending ? <p className="text-[13px] text-muted-foreground">Loading repositories…</p> : null}
             {!isPending && prCount > 0 ? (
-              <MergeStatusPanel issueId={issueId} tracker={tracker} trackerStatus={issue?.status} ownsStatus={trackerOwnsStatus(issue?.source, members)} members={members} landed={landed} required={required} response={response} />
+              <MergeStatusPanel issueId={issueId} tracker={tracker} trackerStatus={issue?.status} ownsStatus={response.trackerOwnsStatus ?? trackerOwnsStatus(issue?.source, members)} members={members} landed={landed} required={required} response={response} />
             ) : null}
             {!isPending ? (
               <section aria-label="Repositories" className="space-y-2">

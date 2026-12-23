@@ -107,7 +107,7 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
           <div className="min-w-0 flex-1 basis-[420px]">
             <h1 className="text-[26px] font-medium leading-tight tracking-tight text-foreground">Workspaces</h1>
             <p className="mt-2 max-w-[640px] text-muted-foreground">
-              A workspace is one ticket's work. It can span several projects: each project gets its own branch and PR, and the ticket closes when the last PR merges.
+              A workspace is one ticket's work. It can span several projects: each project gets its own branch and PR, and each PR merges on its own.
             </p>
           </div>
           <button

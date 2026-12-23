@@ -212,13 +212,11 @@ export const IssueLifecycleLive = Layer.effect(
       transitionTo: (issueId, state) =>
         Effect.gen(function* () {
           const trackerType = resolveTrackerType(issueId);
-          // PAN-6979: the tracker's own workflow moves a gathered ticket; nothing changed, so no cache patch or event.
+          // PAN-6979: the tracker's own workflow moves a gathered ticket, so only the
+          // tracker write is left out; the cache patch and the event still drive the pipeline.
           if (trackerOwnsTicketStatus(issueId)) {
             console.log(`[issue-lifecycle] ${trackerOwnsStatusMessage(issueId)} (wanted ${state})`);
-            return;
-          }
-
-          if (trackerType === 'github') {
+          } else if (trackerType === 'github') {
             // GitHub state is managed via labels
             const ghInfo = resolveGitHubIssue(issueId);
             if (!ghInfo.isGitHub) return;
@@ -293,10 +291,7 @@ export const IssueLifecycleLive = Layer.effect(
           const trackerType = resolveTrackerType(issueId);
           if (trackerOwnsTicketStatus(issueId)) {
             console.log(`[issue-lifecycle] ${trackerOwnsStatusMessage(issueId)} (wanted closed)`);
-            return;
-          }
-
-          if (trackerType === 'github') {
+          } else if (trackerType === 'github') {
             const ghInfo = resolveGitHubIssue(issueId);
             if (!ghInfo.isGitHub) return;
             // Remove workflow labels then close

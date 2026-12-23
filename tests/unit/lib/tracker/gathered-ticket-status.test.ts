@@ -13,6 +13,7 @@ const fake = vi.hoisted(() => ({
   trackerType: 'jira' as string,
   rallyUpdateState: vi.fn(),
   linearUpdateState: vi.fn(),
+  patchIssue: vi.fn(),
 }));
 
 /** A fake Jira: every write is recorded, none reaches a network. */
@@ -63,7 +64,7 @@ vi.mock('../../../../src/lib/agents.js', async (importOriginal) => {
 });
 
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
-  getSharedIssueService: () => ({ patchIssue: vi.fn() }),
+  getSharedIssueService: () => ({ patchIssue: fake.patchIssue }),
 }));
 
 import { closeIssue } from '../../../../src/lib/lifecycle/close-issue.js';
@@ -99,6 +100,7 @@ beforeEach(() => {
   fake.trackerType = 'jira';
   fake.rallyUpdateState.mockReset().mockReturnValue(Effect.void);
   fake.linearUpdateState.mockReset().mockReturnValue(Effect.void);
+  fake.patchIssue.mockReset();
 });
 
 describe('trackerOwnsTicketStatus', () => {
@@ -148,6 +150,9 @@ describe('the merge handoff, member merges and the last merge', () => {
     await run((service) => service.close('ACME-7'));
 
     expect(fake.writes).toEqual([]);
+    // The pipeline still sees the transition: only the tracker write is left out.
+    expect(fake.patchIssue).toHaveBeenCalledWith('ACME-7', { canonicalStatus: 'verifying_on_main' });
+    expect(fake.patchIssue).toHaveBeenCalledWith('ACME-7', { canonicalStatus: 'closed' });
   });
 
   it('still move an ordinary Jira ticket', async () => {

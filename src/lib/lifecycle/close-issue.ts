@@ -80,7 +80,7 @@ export function closeIssue(
     // PAN-6979: a ticket gathered from existing PRs on Jira, Linear or Rally
     // keeps the status its own workflow gives it: no transition, no close
     // comment and no labels. The work agent still stops.
-    if (!ctx.github && trackerOwnsTicketStatus(ctx.issueId)) {
+    if (trackerOwnsTicketStatus(ctx.issueId)) {
       yield* Effect.promise(() => markWorkAgentStoppedForIssue(ctx.issueId));
       const message = trackerOwnsStatusMessage(ctx.issueId);
       console.log(`[close-issue] ${message}`);

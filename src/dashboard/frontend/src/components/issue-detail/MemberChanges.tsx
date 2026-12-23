@@ -59,6 +59,8 @@ export interface MemberChangesResponse extends IssueMembersResponse {
   members?: MemberChangesRow[];
   landedCount?: number;
   requiredCount?: number;
+  /** PAN-6979: the tracker's own workflow owns this gathered ticket's status; Overdeck never moves or closes it. */
+  trackerOwnsStatus?: boolean;
   blockers?: MemberBlocker[];
 }
 
