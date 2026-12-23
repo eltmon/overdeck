@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7121",
   "created": "2026-12-23T20:42:26.366Z",
-  "updated": "2026-12-23T21:44:36.453Z",
+  "updated": "2026-12-23T22:32:22.925Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-23T22:24:56.655Z"
+    }
+  ],
   "items": {
     "author-rule": {
       "status": "completed",
@@ -106,9 +112,27 @@
       "doneAt": "2026-12-23T21:44:25.214Z"
     },
     "dashboard-failed-handoff": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7121",
-      "claimedAt": "2026-12-23T21:44:36.453Z"
+      "claimedAt": "2026-12-23T21:44:36.453Z",
+      "doneAt": "2026-12-23T22:32:22.925Z"
+    },
+    "dashboard-failed-handoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:32:22.925Z"
+    },
+    "dashboard-failed-handoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:32:22.925Z"
+    },
+    "dashboard-failed-handoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:32:22.925Z"
+    },
+    "dashboard-failed-handoff.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:32:22.925Z"
     }
-  }
+  },
+  "agentModel": "claude-opus-5-5"
 }
