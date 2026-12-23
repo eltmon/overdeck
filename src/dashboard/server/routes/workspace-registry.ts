@@ -97,6 +97,8 @@ export interface WorkspaceListRow extends Omit<WorkspaceRow, 'runCommand'> {
    * record. One-project mode lists the ticket workspaces that include that project.
    */
   memberProjects?: string[];
+  /** PAN-7144: true when at least one of the issue's PRs was gathered (adopted); absent otherwise. */
+  gathered?: boolean;
 }
 
 export function badgeFrom(derived: DerivedIssueState | undefined): WorkspacePipelineBadge | null {
@@ -118,19 +120,26 @@ export function badgeFrom(derived: DerivedIssueState | undefined): WorkspacePipe
 }
 
 /**
- * PAN-6979: the member project keys of an issue row, the home first. An issue
- * with no membership record, or one that cannot be read, gives undefined: the
- * row then counts as including only its own project.
+ * PAN-6979: the member project keys of an issue row, the home first, and
+ * whether the operator gathered any of its PRs (PAN-7144). An issue with no
+ * membership record, or one that cannot be read, gives neither: the row then
+ * counts as an ordinary issue of its own project.
  */
-export function issueMemberProjects(workspace: Pick<WorkspaceRow, 'kind' | 'issueId'>, read: (issueId: string) => IssueMembers | null = readIssueMembersSync): string[] | undefined {
-  if (workspace.kind !== 'issue' || !workspace.issueId) return undefined;
+export function issueMembership(
+  workspace: Pick<WorkspaceRow, 'kind' | 'issueId'>,
+  read: (issueId: string) => IssueMembers | null = readIssueMembersSync,
+): Pick<WorkspaceListRow, 'memberProjects' | 'gathered'> {
+  if (workspace.kind !== 'issue' || !workspace.issueId) return {};
   try {
     const record = read(workspace.issueId);
-    if (!record) return undefined;
+    if (!record) return {};
     const keys = record.members.map((member) => member.key);
-    return [record.home, ...keys.filter((key) => key !== record.home)];
+    return {
+      memberProjects: [record.home, ...keys.filter((key) => key !== record.home)],
+      ...(record.members.some((member) => member.adopted) ? { gathered: true } : {}),
+    };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -182,8 +191,7 @@ function toListRow(
   // Destructured out rather than deleted afterwards, so a future field added to
   // WorkspaceRow cannot silently leak through a forgotten delete.
   const { runCommand: _runCommand, ...publicFields } = workspace;
-  const memberProjects = issueMemberProjects(workspace);
-  return { ...publicFields, pipeline, memoryPhase, projectName, ...(memberProjects ? { memberProjects } : {}) };
+  return { ...publicFields, pipeline, memoryPhase, projectName, ...issueMembership(workspace) };
 }
 
 /**

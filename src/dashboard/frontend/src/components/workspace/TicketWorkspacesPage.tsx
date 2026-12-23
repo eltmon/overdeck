@@ -2,9 +2,9 @@
  * PAN-6979 · the All workspaces page (`/workspaces`), from the approved design
  * (https://github.com/eltmon/overdeck/issues/6979#issuecomment-7931554125).
  *
- * A workspace is one ticket's work, which can span several registered
- * projects. The page lists every ticket workspace in two tabs, Active and
- * Finished, with a filter over the key, title and project keys. From 720px of
+ * A workspace here is one ticket's work across registered projects, or a
+ * ticket whose PRs were gathered; an ordinary one-project issue is in Issues
+ * (PAN-7144). The page lists them in two tabs, Active and Finished, with a filter over the key, title and project keys. From 720px of
  * page width it is a table (Ticket, Title, Projects, PRs merged, Needs, Updated); narrower
  * it is a list of cards. Selecting a row opens the workspace page. Rows and
  * their rules are the left column's (`frame/ticketWorkspaces.ts`).
@@ -16,7 +16,7 @@ import { Plus } from 'lucide-react';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { cn } from '../../lib/utils';
 import { useTicketTitle } from '../frame/TicketWorkspacesList';
-import { fetchWorkspaceRegistry } from '../frame/WorkspacesSection';
+import { fetchWorkspaceRegistry } from '../frame/useWorkspacesSectionRows';
 import { groupTicketWorkspaces, SIGNAL_DOT_CLASSES, ticketProjects, ticketWorkspaceSummary } from '../frame/ticketWorkspaces';
 import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
 
@@ -107,7 +107,7 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
           <div className="min-w-0 flex-1 basis-[420px]">
             <h1 className="text-[26px] font-medium leading-tight tracking-tight text-foreground">Workspaces</h1>
             <p className="mt-2 max-w-[640px] text-muted-foreground">
-              A workspace is one ticket's work. It can span several projects: each project gets its own branch and PR, and each PR merges on its own.
+              A workspace is one ticket's work across several projects, or a ticket whose pull requests you gathered. Each project gets its own branch and PR, and each PR merges on its own. Other issues are in Issues.
             </p>
           </div>
           <button
@@ -154,7 +154,7 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
           ) : null}
           {!isPending && !(isError && data === undefined) && rows.length === 0 ? (
             <p data-testid="ticket-workspaces-empty" className="px-3 py-3 text-[13px] text-muted-foreground">
-              {tab === 'active' ? 'No tickets in flight. A workspace opens here when work on a ticket starts.' : 'No finished workspaces yet.'}
+              {tab === 'active' ? 'No active workspaces. A ticket shows here when it spans several projects or you gather its pull requests: open the issue, then press Gather PRs from other projects.' : 'No finished workspaces yet.'}
             </p>
           ) : null}
           {rows.length > 0 ? (
@@ -181,7 +181,7 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
           ) : null}
         </div>
         <p className="mt-2 text-[12px] text-muted-foreground">
-          Projects are the repositories you registered. Workspaces are the tickets in flight across them. Pick a project in the switcher to see only the workspaces that include it.
+          Projects are the repositories you registered. Workspaces are the tickets that span them. Pick a project in the switcher to see only the workspaces that include it.
         </p>
       </div>
     </div>

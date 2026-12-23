@@ -4,8 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./TicketWorkspacePage', () => ({
-  TicketWorkspacePage: ({ workspace, onBack, headerActions }: { workspace: { issueId: string }; onBack: () => void; headerActions: React.ReactNode }) => (
-    <div data-testid="stub-ticket-page">
+  TicketWorkspacePage: ({ workspace, onBack, headerActions, gather }: { workspace: { issueId: string }; onBack: () => void; headerActions: React.ReactNode; gather?: boolean }) => (
+    <div data-testid="stub-ticket-page" data-gather={String(gather)}>
       {workspace.issueId}
       <button type="button" onClick={onBack}>Workspaces</button>
       {headerActions}
@@ -45,6 +45,17 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
+});
+
+describe('WorkspaceRoute by ticket key (PAN-7144)', () => {
+  it.each([['with its workspace', 'ABC-123', true], ['with no workspace yet', 'JIRA-9', false]])('opens the ticket page %s, ready to gather', async (_name, key, hasTools) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => Response.json(String(input) === '/api/workspace-registry' ? { workspaces: [ISSUE] } : ISSUE)));
+    renderRoute(`ticket:${key}`);
+    const page = await screen.findByTestId('stub-ticket-page');
+    expect(page).toHaveTextContent(key);
+    expect(page).toHaveAttribute('data-gather', 'true');
+    expect(screen.queryByTestId('ticket-workspace-tools') !== null).toBe(hasTools);
+  });
 });
 
 describe('WorkspaceRoute (PAN-6979)', () => {

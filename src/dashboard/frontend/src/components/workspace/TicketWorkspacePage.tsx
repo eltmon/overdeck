@@ -50,6 +50,8 @@ export interface TicketWorkspacePageProps {
   onBack: () => void;
   /** Extra header actions (the workspace view adds its own). */
   headerActions?: ReactNode;
+  /** PAN-7144: open with the gather panel showing. */
+  gather?: boolean;
 }
 
 function ChipButton({ children, onClick, pressed, testId }: { children: ReactNode; onClick: () => void; pressed: boolean; testId: string }) {
@@ -147,7 +149,7 @@ function FactsPanel({ rows }: { rows: Array<{ label: string; value: ReactNode; t
   );
 }
 
-export function TicketWorkspacePage({ workspace, onBack, headerActions }: TicketWorkspacePageProps) {
+export function TicketWorkspacePage({ workspace, onBack, headerActions, gather = false }: TicketWorkspacePageProps) {
   const issueId = workspace.issueId;
   const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, issueId));
   const { data, isPending } = useIssueMembers(issueId);
@@ -167,7 +169,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
   });
   const conversations = useTicketConversations(issueId, workspace.path);
   const costs = useIssueCostsQuery(issueId);
-  const [panel, setPanel] = useState<'gather' | 'add' | null>(null);
+  const [panel, setPanel] = useState<'gather' | 'add' | null>(gather ? 'gather' : null);
 
   const tracker = trackerName(issue?.source);
   const title = workspace.title ?? issue?.title ?? issueId;

@@ -13,8 +13,10 @@ function ticket(id: string, overrides: Partial<WorkspaceRegistryRow> = {}): Work
 
 const ROWS = [
   ticket('acme-1482', { title: 'Apple Pay at checkout', memberProjects: ['checkout-service', 'storefront-web'], pipeline: { state: 'in-review', landedCount: 1, requiredCount: 2, pr: { checks: 'red', reviewState: 'none', mergeable: false, merged: false } } }),
-  ticket('acme-1490', { projectId: 'ledger-jobs', title: 'Retry failed refund webhooks', pipeline: { state: 'working' } }),
-  ticket('acme-1400', { title: 'Old ticket', pipeline: { state: 'merged' } }),
+  ticket('acme-1490', { projectId: 'ledger-jobs', gathered: true, title: 'Retry failed refund webhooks', pipeline: { state: 'working' } }),
+  ticket('acme-1400', { title: 'Old ticket', gathered: true, pipeline: { state: 'merged' } }),
+  // PAN-7144: an ordinary one-project issue is not listed or counted.
+  ticket('acme-1500', { title: 'Ordinary issue', memberProjects: ['checkout-service'], pipeline: { state: 'working' } }),
 ];
 
 let onSelectWorkspace: ReturnType<typeof vi.fn>;
@@ -40,6 +42,7 @@ describe('TicketWorkspacesPage (PAN-6979)', () => {
     const row = screen.getByTestId('ticket-workspaces-row-acme-1482');
     expect(within(row).getByText('Checks failing')).toBeInTheDocument();
     expect(row).toHaveTextContent('1 of 2');
+    expect(screen.queryByTestId('ticket-workspaces-row-acme-1500')).toBeNull();
     expect(row).toHaveTextContent('checkout-service, storefront-web');
     fireEvent.click(screen.getByTestId('ticket-workspaces-tab-finished'));
     expect(screen.getByTestId('ticket-workspaces-row-acme-1400')).toBeInTheDocument();

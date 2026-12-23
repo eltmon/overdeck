@@ -829,6 +829,7 @@ src/components/open/OpenPathHost.test.tsx
 src/components/palette-browser-actions.test.ts
 src/components/palette-conversation-hits.test.ts
 src/components/palette-notification-actions.test.ts
+src/components/palette/gatherPrsAction.test.ts
 src/components/plan-usage/__tests__/AccountsSection.test.tsx
 src/components/plan-usage/__tests__/NativeSwapDialog.test.tsx
 src/components/plan-usage/__tests__/PlanUsageEmptyState.test.tsx

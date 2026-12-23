@@ -173,7 +173,6 @@
 1 src/dashboard/frontend/src/components/frame/LeftNav.tsx
 3 src/dashboard/frontend/src/components/frame/NewConversationButton.tsx
 1 src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx
-1 src/dashboard/frontend/src/components/frame/WorkspacesSection.tsx
 1 src/dashboard/frontend/src/components/frame/deck/deckNavigation.tsx
 3 src/dashboard/frontend/src/components/frame/deck/useCreateConversation.ts
 3 src/dashboard/frontend/src/components/frame/deck/useDeckProjects.ts
