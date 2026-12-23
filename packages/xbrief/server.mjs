@@ -4,7 +4,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { readFile, open, rename, unlink, lstat, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { once } from 'node:events';
-import { parse, validate } from './model.mjs';
+import { canSave, parse, validate } from './model.mjs';
 
 const revision = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const read = async (path) =>
@@ -22,10 +22,11 @@ async function replace(path, text, expected) {
   const stat = await lstat(path);
   if (!stat.isFile() || stat.nlink !== 1) throw problem(409, 'File changed or linked. Export a copy instead.');
   const tmp = join(dirname(path), '.xbrief-' + randomUUID() + '.tmp');
-  const out = await open(tmp, 'wx', stat.mode & 0o777);
+  const out = await open(tmp, 'wx', 0o600);
   try {
     try {
       await out.writeFile(text);
+      await out.chmod(stat.mode & 0o777);
       await out.sync();
     } finally {
       await out.close();
@@ -41,8 +42,9 @@ async function replace(path, text, expected) {
 export async function serve(file, editable = false) {
   const path = await realpath(file);
   if (!(await lstat(path)).isFile()) throw Error('Select a regular xBRIEF JSON file.');
-  let original = await read(path);
-  const doc = parse(original);
+  const doc = parse(await read(path));
+  // A version this package does not know is shown, never written.
+  editable = editable && canSave(doc);
   const prefix = '/' + randomUUID() + '/';
   let origin,
     busy = false;
@@ -69,24 +71,24 @@ export async function serve(file, editable = false) {
           assets.get(key),
         );
       if (key !== 'document') return reply(404, 'Not found');
-      if (req.method === 'GET')
+      // Read the file for every load, so reloading the page shows what is on disk now.
+      if (req.method === 'GET') {
+        const source = await read(path);
         return reply(
           200,
-          JSON.stringify({
-            source: original,
-            filename: basename(path),
-            editable,
-            revision: revision(original),
-          }),
+          JSON.stringify({ source, filename: basename(path), editable, revision: revision(source) }),
           'application/json',
         );
+      }
       if (req.method !== 'PUT' || !editable) return reply(405, 'Read-only');
       if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json')
         return reply(403, 'Invalid save request');
-      if (busy || req.headers['if-match'] !== revision(original))
-        return reply(409, 'This draft is out of date. Export a copy.');
+      if (busy) return reply(409, 'Another save is running. Try again.');
       busy = true;
       try {
+        const original = await read(path);
+        if (req.headers['if-match'] !== revision(original))
+          throw problem(409, 'The file changed on disk. Export a copy to preserve your draft.');
         const chunks = [];
         let size = 0;
         for await (const c of req) {
@@ -95,12 +97,10 @@ export async function serve(file, editable = false) {
           chunks.push(c);
         }
         const candidate = Buffer.concat(chunks).toString('utf8');
-        const updated = parse(candidate, doc);
-        if (JSON.stringify(updated) !== JSON.stringify(parse(original))) {
-          await replace(path, candidate, revision(original));
-          original = candidate;
-        }
-        reply(200, revision(original));
+        const current = parse(original);
+        const changed = JSON.stringify(parse(candidate, current)) !== JSON.stringify(current);
+        if (changed) await replace(path, candidate, revision(original));
+        reply(200, revision(changed ? candidate : original));
       } finally {
         busy = false;
       }

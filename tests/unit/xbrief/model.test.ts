@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { parse, validate, schemas, resolve } from '../../../packages/xbrief/model.mjs';
+import { brokenLinks, canSave, parse, recognize, rollup, validate, schemas, resolve } from '../../../packages/xbrief/model.mjs';
 import {
   at,
   diff,
@@ -47,7 +47,7 @@ test('round-trips nested legacy aliases and preserves references without upgradi
 
 test('rejects incompatible versions, unsafe values, invalid dates, statuses and numeric ranges', () => {
   const doc = sample();
-  for (const version of ['1.0', '__proto__', 'constructor', undefined])
+  for (const version of ['next', '__proto__', 'constructor', undefined])
     assert.throws(() => validate({ ...doc, xBRIEFInfo: { version } }), /version/);
   for (const n of ['9007199254740993', '1.0000000000000001', '1e500', '1e-500', '-0'])
     assert.throws(() => parse(JSON.stringify(doc).replace('"One"', '"One","n":' + n)), /precision/);
@@ -79,6 +79,80 @@ test('preserves mirrored child lists when editing a nested field', () => {
   const changed = put(d, ['plan', 'items', '0', 'items', '0', 'title'], 'Edited');
   assert.equal(parse(JSON.stringify(changed)).plan.items[0].subItems[0].title, 'Edited');
   assert.equal(d.plan.items[0].items[0].title, 'Child');
+});
+
+test('an unknown version can be read and never saved', () => {
+  const doc = { ...sample(), xBRIEFInfo: { version: '0.9' } };
+  assert.match(validate(doc).join(' '), /0\.9 is not supported/);
+  assert.equal(canSave(doc), false);
+  assert.throws(() => validate(doc, doc), /cannot be saved/);
+  assert.equal(canSave(sample()), true);
+});
+
+test('conflicting child lists are reported and both kept', () => {
+  const doc = sample();
+  const child = (id) => ({ id, title: id, status: 'draft' });
+  doc.plan.items = [{ id: 'a', title: 'A', status: 'draft', items: [child('a.1')], subItems: [child('a.2')] }];
+  const reopened = parse(JSON.stringify(doc));
+  assert.match(validate(reopened).join(' '), /a has different items and subItems/);
+  assert.deepEqual(put(reopened, ['plan', 'items', '0', 'items', '0', 'title'], 'x').plan.items[0].subItems, [child('a.2')]);
+});
+
+test('refuses a repeated key instead of dropping the first value', () => {
+  const text = JSON.stringify(sample());
+  assert.throws(() => parse(text.replace('"One"', '"One","x":{"a":1,"\\u0061":2}')), /a appears twice/);
+  // Equal keys in sibling objects, and braces inside strings, are fine.
+  parse(text.replace('"One"', '"{\\"a\\":1,","x":[{"a":1},{"a":2}]'));
+});
+
+test('recognizes a plan by its name or its content', () => {
+  const text = JSON.stringify(sample());
+  for (const name of ['a.xbrief.json', 'spec.vbrief.json', '/x/vbrief.json', 'plan.json', 'C:\\plans\\A.XBRIEF.JSON'])
+    assert.deepEqual(recognize(name, text), { plan: sample() }, name);
+  assert.equal(recognize('package.json', '{"name":"x"}'), null);
+  assert.equal(recognize('notes.md', text), null);
+  // A mention of the header is not a header.
+  assert.equal(recognize('other.json', '{"a":{"xBRIEFInfo":1}}'), null);
+  assert.equal(recognize('broken.json', '{"xBRIEFInfo":'), null);
+  assert.match(recognize('state.xbrief.json', '{"version":"1"}').reason, /no xBRIEFInfo header/);
+  assert.ok(recognize('state.xbrief.json', '{').reason);
+  assert.match(recognize('plan.json', '{"xBRIEFInfo":{"version":"0.8"},"plan":{}}').reason, /required/);
+});
+
+test('derives the status of an auto container from its children', () => {
+  const of = (...states) => rollup({ items: states.map((status) => ({ status })) });
+  assert.equal(of('completed', 'completed'), 'completed');
+  assert.equal(of('blocked', 'running'), 'running');
+  assert.equal(of('failed', 'blocked', 'pending'), 'blocked');
+  assert.equal(of('failed', 'pending'), 'failed');
+  assert.equal(of('pending', 'pending'), 'pending');
+  assert.equal(of('completed', 'pending'), null);
+  assert.equal(rollup({ subItems: [{ status: 'auto', items: [{ status: 'running' }] }] }), 'running');
+});
+
+test('finds the links an ID rename or a removal breaks and repairs them on request', () => {
+  const doc = sample();
+  const node = (id, more = {}) => ({ id, title: id, status: 'draft', ...more });
+  doc.plan.items = [node('a'), node('b', { planRef: '#a' }), node('c', { planRefs: ['#a', 'file://./x.json#a'] })];
+  doc.plan.edges = [
+    { from: 'a', to: 'b', type: 'blocks', note: 'kept' },
+    { from: 'b', to: 'c', type: 'x-team/link' },
+  ];
+  assert.deepEqual(brokenLinks(doc, doc).links, []);
+  const renamed = put(doc, ['plan', 'items', '0', 'id'], 'z');
+  const { links, fix } = brokenLinks(doc, renamed);
+  assert.deepEqual(links.map((l) => [l.text, l.next]), [['a → b', 'z'], ['#a', 'z'], ['#a', 'z']]);
+  assert.throws(() => validate(renamed), /missing/);
+  const fixed = fix();
+  validate(fixed);
+  assert.deepEqual(fixed.plan.edges, [{ ...doc.plan.edges[0], from: 'z' }, doc.plan.edges[1]]);
+  assert.equal(fixed.plan.items[1].planRef, '#z');
+  // A reference into another file is that file's business.
+  assert.deepEqual(fixed.plan.items[2].planRefs, ['#z', 'file://./x.json#a']);
+  const removed = brokenLinks(doc, put(doc, ['plan', 'items', '0'], undefined)).fix();
+  validate(removed);
+  assert.deepEqual(removed.plan.edges, [doc.plan.edges[1]]);
+  assert.deepEqual(removed.plan.items[0], node('b'));
 });
 
 function section([top, group, index, field]) {

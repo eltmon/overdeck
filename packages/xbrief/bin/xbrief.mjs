@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { serve } from '../server.mjs';
 const args = process.argv.slice(2);
 const headless = args.includes('--no-open');
 const [command, file, ...rest] = args.filter((a) => a !== '--no-open');
-if (!['view', 'edit'].includes(command) || !file || rest.length) {
+if (command === '--version') {
+  console.log(createRequire(import.meta.url)('../package.json').version);
+} else if (!['view', 'edit'].includes(command) || !file || rest.length) {
   console.error('Usage: npx @overdeck/xbrief view|edit <file> [--no-open]');
   process.exitCode = command === '--help' ? 0 : 1;
 } else {

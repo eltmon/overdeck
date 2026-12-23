@@ -19,7 +19,7 @@ for (const name of ['Geist', 'GeistMono']) {
   await copyFile(ui + '/public/fonts/OFL-' + name + '.txt', out + '/OFL-' + name + '.txt');
 }
 for (const lib of ['react', 'react-dom', 'lucide-react'])
-  await copyFile(ui + '/node_modules/' + lib + '/LICENSE', out + '/LICENSE-' + lib);
+  await copyFile(resolve(Bun.resolveSync(lib + '/package.json', ui), '../LICENSE'), out + '/LICENSE-' + lib);
 await writeFile(
   out + '/style.css',
   (await readFile(pkg + '/fonts.css', 'utf8')) + (await readFile(src + '/style.css', 'utf8')),

@@ -90,6 +90,8 @@ try {
   // PAN-6672: check @overdeck/timelapse the same way. The root build already
   // ran build:timelapse, so --skip-build only runs the checks.
   await runTask('build:timelapse-package');
+  // PAN-6949: build @overdeck/xbrief, check its tarball and run the packed CLI.
+  await runTask('build:xbrief-package');
 } catch (error) {
   stopChildren();
   console.error(error instanceof Error ? error.message : String(error));
