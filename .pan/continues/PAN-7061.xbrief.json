@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7061",
   "created": "2026-12-23T14:46:13.498Z",
-  "updated": "2026-12-23T16:34:06.321Z",
+  "updated": "2026-12-23T16:34:10.937Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -160,6 +160,11 @@
     "work-width-browser-spec.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T16:34:06.321Z"
+    },
+    "work-width-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7061",
+      "claimedAt": "2026-12-23T16:34:10.937Z"
     }
   }
 }
