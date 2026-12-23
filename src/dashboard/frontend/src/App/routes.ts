@@ -31,6 +31,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   sessions: '/sessions',
   'awaiting-merge': '/awaiting-merge',
   'workspace-new': '/workspaces/new',
+  workspaces: '/workspaces',
   'project-new': '/projects/new',
   workspace: '/workspace',
 };

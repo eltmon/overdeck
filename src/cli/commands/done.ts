@@ -498,7 +498,12 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     // Step 3: move the tracker to In Review.
     spinner.text = 'Updating the tracker...';
     const { resolveTrackerType } = await import('../../lib/tracker-utils.js');
-    const trackerUpdated = resolveTrackerType(issueId) === 'jira'
+    const { trackerOwnsTicketStatus, trackerOwnsStatusMessage } = await import('../../lib/tracker/ticket-status-owner.js');
+    // PAN-6979: a ticket gathered from existing PRs keeps the status its tracker's own workflow gives it.
+    const trackerOwnsStatus = trackerOwnsTicketStatus(issueId);
+    const trackerUpdated = trackerOwnsStatus
+      ? false
+      : resolveTrackerType(issueId) === 'jira'
       ? await updateJiraToInReview(issueId, opened.flatMap((pr) => (pr.url ? [pr.url] : [])), options.comment)
       : issueId.startsWith('PAN-')
       ? await updateGitHubToInReview(issueId, options.comment)
@@ -506,7 +511,9 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
         const apiKey = await Effect.runPromise(getLinearApiKey());
         return apiKey ? updateLinearToInReview(apiKey, issueId, options.comment) : false;
       })();
-    console.log(trackerUpdated
+    console.log(trackerOwnsStatus
+      ? chalk.dim(`  ${trackerOwnsStatusMessage(issueId)}`)
+      : trackerUpdated
       ? chalk.green(`  ✓ Updated ${issueId} to In Review`)
       : chalk.yellow('  ⚠ Tracker not updated'));
 

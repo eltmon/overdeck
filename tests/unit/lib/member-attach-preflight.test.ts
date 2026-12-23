@@ -105,7 +105,7 @@ describe('member attach preflight', () => {
   it('refuses a merge-train member before any git call', async () => {
     // deploy's path is not a repository at all: a git call would fail with a git error instead.
     state.trainOn.add('deploy');
-    await expect(attachIssueMember('SVC-42', 'deploy')).rejects.toThrow(/deploy merges through the merge train/);
+    await expect(attachIssueMember('SVC-42', 'deploy')).rejects.toThrow(/deploy merges through the merge train.*set merge_train: disabled under deploy in .*projects\.yaml/);
     state.trainOn.clear();
     state.projects.deploy!.auto_merge_default = 'hold';
     await expect(attachIssueMember('SVC-42', 'deploy')).rejects.toThrow(/UAT batch promotion/);
