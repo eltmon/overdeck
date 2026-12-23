@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T18:14:12.460Z",
+  "updated": "2026-12-23T18:14:18.966Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -296,6 +296,11 @@
     "status-owner-verb.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T18:14:12.459Z"
+    },
+    "status-owner-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T18:14:18.966Z"
     }
   }
 }
