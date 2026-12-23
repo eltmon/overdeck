@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7089",
   "created": "2026-12-23T07:58:32.732Z",
-  "updated": "2026-12-23T08:20:58.096Z",
+  "updated": "2026-12-23T08:23:39.586Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -65,9 +65,10 @@
       "doneAt": "2026-12-23T08:20:51.808Z"
     },
     "release-workflow": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7089",
-      "claimedAt": "2026-12-23T08:17:43.522Z"
+      "claimedAt": "2026-12-23T08:17:43.522Z",
+      "doneAt": "2026-12-23T08:23:39.586Z"
     },
     "native-workflows.ac1": {
       "status": "completed",
@@ -78,9 +79,26 @@
       "doneAt": "2026-12-23T08:20:51.808Z"
     },
     "ci-install-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7089",
-      "claimedAt": "2026-12-23T08:20:58.096Z"
+      "claimedAt": "2026-12-23T08:20:58.096Z",
+      "doneAt": "2026-12-23T08:23:39.586Z"
+    },
+    "release-workflow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:23:39.586Z"
+    },
+    "release-workflow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:23:39.586Z"
+    },
+    "ci-install-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:23:39.586Z"
+    },
+    "ci-install-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:23:39.586Z"
     }
   }
 }
