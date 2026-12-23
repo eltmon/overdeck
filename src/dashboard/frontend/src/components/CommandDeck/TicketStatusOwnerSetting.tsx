@@ -15,10 +15,10 @@ export function TicketStatusOwnerSetting({ projectKey }: { projectKey: string })
     queryKey,
     queryFn: async (): Promise<StatusOwnerView> => {
       const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/status-owner`);
-      // 404 (unknown project key) is the route's one documented non-OK case; any
-      // other status is a real failure and must not render as "Issues live on
-      // GitHub or GitLab" — that silently hides a 500 behind a wrong explanation.
-      if (res.status === 404) return { value: 'overdeck', tracker: null };
+      // A missing project (404) is a real error, not the route's "tracker:
+      // null" success response for an unsupported tracker (GitHub/GitLab) —
+      // conflating the two would render "Issues live on GitHub or GitLab" for
+      // a project that was removed, not one that was never eligible.
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
@@ -41,7 +41,9 @@ export function TicketStatusOwnerSetting({ projectKey }: { projectKey: string })
     errorLabel: 'Failed to save the ticket status setting',
   });
 
-  if (isError) {
+  // A failed background refetch must not replace an already-loaded control
+  // with the error line — only the initial load has no data to fall back on.
+  if (isError && !data) {
     return (
       <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3">
         <span className="text-[13px] text-foreground">Ticket status</span>
