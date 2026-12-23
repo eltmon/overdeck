@@ -13,6 +13,7 @@ import { getGitHubConfig, getRallyConfig } from '../../dashboard/server/services
 import { saveAgentStateAndEmitEvent, saveAgentStateAndEmitEventProgram } from '../../dashboard/server/services/agent-projection.js';
 import { extractTeamPrefix, findProjectByTeam, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
+import { trackerOwnsStatus } from '../tracker/status-owner.js';
 import { getAgentState } from '../agents.js';
 import { extractPrefix } from '../issue-id.js';
 import { reopenWorkspaceState } from '../reopen.js';
@@ -648,7 +649,9 @@ export function reopenIssueTransition(options: {
 
     return jsonResponse({
       success: true,
-      message: `Issue ${id} reopened and moved to ${newState}`,
+      message: trackerOwnsStatus(id)
+        ? `Issue ${id} re-entered the pipeline; its ticket status was left to the tracker`
+        : `Issue ${id} reopened and moved to ${newState}`,
       issueId: issueIdentifier,
       newState,
       resetSummary: null,
@@ -742,12 +745,15 @@ export function moveIssueStatus(options: {
 
     try { issueDataService.patchIssue(id, { status: displayStatus, canonicalStatus: targetStatus }); } catch { /* non-fatal */ }
 
+    const kept = syncToTracker && trackerOwnsStatus(id);
     return jsonResponse({
       success: true,
-      message: `Issue ${id} moved to ${targetStatus}`,
+      message: kept
+        ? `Issue ${id} moved to ${targetStatus} in Overdeck; its ticket status was left to the tracker`
+        : `Issue ${id} moved to ${targetStatus}`,
       issueId: id,
       newStatus: targetStatus,
-      syncToTracker,
+      syncToTracker: kept ? false : syncToTracker,
       shadowState: shadowResult,
     });
   });
