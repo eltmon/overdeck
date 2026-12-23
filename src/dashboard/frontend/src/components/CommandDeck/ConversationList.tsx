@@ -5,7 +5,8 @@ import { ConversationThreadRowImpl, threadRowPropsEqual } from './ConversationTh
 import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConversationRows';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
 import { buildConversationTree, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
-import { layoutThread, type ArchivedChildren, type ThreadRow } from './conversation-thread';
+import { layoutThread, type ThreadRow } from './conversation-thread';
+import { useArchivedChildren } from './useArchivedChildren';
 import { useThreadOpenState } from './useThreadOpenState';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
@@ -136,6 +137,8 @@ interface ConversationListProps {
   originFilter?: ConversationOriginFilter;
   /** PAN-6825: the hidden-count control's Show all action. */
   onShowAllOrigins?: () => void;
+  /** PAN-7110 WI-8: an archived row was clicked. Absent: the click goes to /conv/<id>. */
+  onOpenArchived?: (conv: Conversation) => void;
 }
 
 /** The sections the 'active' scope shows. */
@@ -145,8 +148,6 @@ const ACTIVE_SECTION_ORDER: readonly ConversationSectionId[] = ['needsYou', 'inb
 
 /** Stable fallback so the memoized list items keep equal props before projects load. */
 const EMPTY_PROJECTS: Awaited<ReturnType<typeof fetchRegisteredProjects>> = [];
-const EMPTY_NAMES: ReadonlySet<string> = new Set();
-const EMPTY_ARCHIVED = new Map<string, ArchivedChildren<Conversation>>();
 
 /** PAN-7110 WI-7: estimated row heights before measurement. */
 function threadRowEstimate(row: ThreadRow<Conversation>): number {
@@ -207,7 +208,7 @@ function writeExpandedSections(ids: ReadonlySet<ConversationSectionId>): void {
 
 const ConversationThreadRow = memo(ConversationThreadRowImpl, threadRowPropsEqual);
 
-export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, onOpenProject, deckKeyOf, originFilter = 'all', onShowAllOrigins }: ConversationListProps) {
+export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, onOpenProject, deckKeyOf, originFilter = 'all', onShowAllOrigins, onOpenArchived }: ConversationListProps) {
   const shownSections = scope === 'active' ? ACTIVE_SECTION_ORDER : SECTION_ORDER;
   const [sort, setSort] = useState<SortOption>(loadSort);
   const [tab, setTab] = useState<ListTab>(loadTab);
@@ -301,7 +302,11 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
 
   // PAN-4223 D18, PAN-7110 WI-5: per-viewer open and closed groups. Closed
   // names persist; names the viewer opened against the default are session-only.
-  const { isOpen: isThreadOpen, toggle: toggleThread } = useThreadOpenState();
+  const { isOpen: isThreadOpen, toggle: toggleThread, archivedOpen, toggleArchived } = useThreadOpenState();
+  // PAN-7110 WI-8: one read per open archived line, and none while every line is closed (NFR-3).
+  const archived = useArchivedChildren(conversations
+    .filter((conv) => archivedOpen.has(conv.name) && (conv.archivedChildCount ?? 0) > 0)
+    .map((conv) => ({ name: conv.name, archivedChildCount: conv.archivedChildCount ?? 0 })));
   const toggleThreadRow = useCallback(
     (row: ThreadRow<Conversation>) => toggleThread(row.conv.name, row.expanded === true),
     [toggleThread],
@@ -473,13 +478,13 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     withMark: boolean,
   ) => {
     const mark = withMark && groupByProject ? groupByProject(node.conv) : undefined;
-    // PAN-7110 WI-8 turns the archived line on; until then the layout leaves it out.
+    // D-7: the Favorites tab shows no archived line.
     const rows = layoutThread(node, {
       isOpen: isThreadOpen,
       selectedName: selectedConversation,
-      showArchived: false,
-      archivedOpen: EMPTY_NAMES,
-      archivedChildren: EMPTY_ARCHIVED,
+      showArchived: tab !== 'favorites',
+      archivedOpen,
+      archivedChildren: archived.children,
     });
     for (const row of rows) {
       // Settle, multi-select, drag, the pane number and the project mark stay on the root only.
@@ -505,6 +510,10 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
             onOpenBeside={onOpenBeside}
             onOpenInProject={onOpenInProject}
             dragDeckKey={isRoot ? deckKeyOf?.(node.conv) : undefined}
+            // Each archived handler reaches only its row kind, so other rows keep equal props.
+            onToggleArchived={row.kind === 'archive-line' ? toggleArchived : undefined}
+            onRetryArchived={row.kind === 'archive-state' && archived.children.get(row.conv.name)?.state === 'error' ? archived.retry : undefined}
+            onOpenArchived={row.kind === 'archived' ? onOpenArchived : undefined}
           />
         ),
       });

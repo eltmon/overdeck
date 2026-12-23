@@ -208,6 +208,7 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
         scope={scope}
         originFilter={origin}
         onShowAllOrigins={() => setOrigin('all')}
+        onOpenArchived={openConversation}
       />
     </section>
   );
