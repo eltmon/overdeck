@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import { SessionFeedSidebar } from '../sessionFeed/SessionFeedSidebar';
 import { PAGE_MIN_WIDTH, fitSidePanel, savedLeftColumnWidth, useHostWidth } from './sidePanelFit';
+import { useOverlayPanel } from './useOverlayPanel';
 
 export const SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY = 'overdeck.ui.sessionFeedSidebarOpen';
 export const SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY = 'overdeck.ui.sessionFeedSidebarWidth';
@@ -48,9 +49,10 @@ export function RightColumn({ selectedProjectKey, onClose }: { selectedProjectKe
   const windowDrawer = useSyncExternalStore(subscribeDrawer, isDrawer, () => false);
   const [width, setWidth] = useState(readWidth);
   // PAN-6977: the feed shrinks to leave the page 480 px, and is a drawer when its own minimum no longer fits.
-  const { hostRef, hostWidth } = useHostWidth();
+  const { hostRef, hostWidth, panelRef } = useHostWidth();
   const fit = fitSidePanel({ host: hostWidth, saved: width, min: MIN_WIDTH, neighbourMin: PAGE_MIN_WIDTH });
   const drawer = windowDrawer || fit.overlay;
+  useOverlayPanel({ panelRef, active: drawer, level: 1, onClose });
   const widthRef = useRef(width);
   const cleanupDragRef = useRef<(() => void) | null>(null);
 
@@ -100,7 +102,8 @@ export function RightColumn({ selectedProjectKey, onClose }: { selectedProjectKe
         id="activity-feed-panel"
         ref={hostRef}
         data-testid="right-column"
-        className={`flex h-full min-h-0 shrink-0 flex-col border-l border-border bg-background ${drawer ? 'fixed inset-y-0 right-0 z-50 shadow-overlay' : 'relative'}`}
+        tabIndex={drawer ? -1 : undefined}
+        className={`flex h-full min-h-0 shrink-0 flex-col border-l border-border bg-background outline-none ${drawer ? 'fixed inset-y-0 right-0 z-50 shadow-overlay' : 'relative'}`}
         style={{ width: drawer ? width : fit.width, maxWidth: drawer ? '100vw' : undefined }}
       >
         {!drawer && <div role="separator" aria-orientation="vertical" aria-label="Resize activity feed" data-testid="right-column-resize" className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize" onPointerDown={startResize} />}

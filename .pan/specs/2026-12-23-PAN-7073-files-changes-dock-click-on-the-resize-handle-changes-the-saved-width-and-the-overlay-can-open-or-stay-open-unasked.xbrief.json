@@ -4,17 +4,17 @@
     "created": "2026-12-23T06:45:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7073: Files/Changes dock: click on the resize handle changes the saved width, and the overlay can open or stay open unasked",
-    "updated": "2026-12-23T06:45:38.181Z"
+    "updated": "2026-12-23T06:46:31.199Z"
   },
   "plan": {
     "id": "pan-7073",
     "title": "Files/Changes dock: click on the resize handle changes the saved width, and the overlay can open or stay open unasked",
-    "status": "proposed",
+    "status": "running",
     "uid": "26bc123b-d253-4367-89b0-8c1255df653e",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T06:45:00Z",
-    "updated": "2026-12-23T06:45:38.181Z",
+    "updated": "2026-12-23T06:46:31.199Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7073",
@@ -658,5 +658,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }

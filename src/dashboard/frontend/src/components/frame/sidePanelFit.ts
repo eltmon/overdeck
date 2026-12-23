@@ -7,7 +7,7 @@
  * It also holds the left column's saved width and collapsed state, so the other
  * side panels can work out the page's room before React renders the column.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 /** The routed page beside the Activity feed is never narrower than this. */
 export const PAGE_MIN_WIDTH = 480;
@@ -33,11 +33,13 @@ export function fitSidePanel({ host, saved, min, neighbourMin }: {
 }
 
 /** The width of the parent of the element that gets `hostRef`; 0 until it is measured. */
-export function useHostWidth(): { hostRef: (el: HTMLElement | null) => void; hostWidth: number } {
+export function useHostWidth(): { hostRef: (el: HTMLElement | null) => void; hostWidth: number; panelRef: RefObject<HTMLElement | null> } {
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [hostWidth, setHostWidth] = useState(0);
+  const panelRef = useRef<HTMLElement | null>(null);
   // Measured in the ref callback, before paint, so the first frame already has the right mode.
   const hostRef = (el: HTMLElement | null) => {
+    panelRef.current = el;
     const parent = el?.parentElement;
     if (!parent) return;
     setHost(parent);
@@ -53,7 +55,7 @@ export function useHostWidth(): { hostRef: (el: HTMLElement | null) => void; hos
     observer.observe(host);
     return () => observer.disconnect();
   }, [host]);
-  return { hostRef, hostWidth };
+  return { hostRef, hostWidth, panelRef };
 }
 
 export const clampLeftColumnWidth = (width: number) =>

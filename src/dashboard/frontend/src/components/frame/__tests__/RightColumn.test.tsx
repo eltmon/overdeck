@@ -156,6 +156,32 @@ describe('RightColumn', () => {
     expect(screen.getByTestId('right-column')).toHaveStyle({ width: '370px' });
   });
 
+  it('takes the focus as a drawer and closes once on Escape (PAN-7073)', () => {
+    const onClose = vi.fn();
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    setNarrow(true);
+    render(<RightColumn selectedProjectKey={null} onClose={onClose} />);
+    expect(document.activeElement).toBe(screen.getByTestId('right-column'));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    opener.remove();
+  });
+
+  it('does not move the focus or close on Escape while inline (PAN-7073)', () => {
+    const onClose = vi.fn();
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    render(<RightColumn selectedProjectKey={null} onClose={onClose} />);
+    expect(document.activeElement).toBe(opener);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
   it('guards new storage reads and writes while the existing feed is mocked', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('unavailable'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('unavailable'); });
