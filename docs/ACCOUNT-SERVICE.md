@@ -321,6 +321,8 @@ Grant expiry, operator revoke and deletion are distinct: an **expired grant** ke
 
 The hourly cron (`0 * * * *`) also purges expired `auth_requests`, `auth_codes`, `gateway_codes`, `connect_codes` (PAN-6957), `admin_sessions` and `user_sessions`; `device_grants` one hour past expiry; `pending_attempts` 30 days after their last attempt; devices revoked 90 days ago; rate-limit windows older than their bucket's window, and at least an hour (24 hours for `signup` and `signup-global`); and deletion jobs completed 30 days ago; `billing_events` and `billing_unresolved` rows 30 days old; unpaid `checkouts` 7 days after they expired; and subscription rows of a user that no longer exists once their cancel succeeded. When billing is configured it also retries pending Creem cancels.
 
+**Restore history.** A deleted row leaves the live database, not its history. D1 [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) is always on and can restore the database to any minute within the last 7 days (Workers Free) or 30 days (Workers Paid). Any text that promises a retention time for account data must allow for it (PAN-7088): `configuration/mcp.mdx` and the policy text in `integrations/chatgpt/SUBMISSION.md` say "up to 30 days".
+
 ## Account page
 
 `https://account.overdeck.ai/account` (PAN-4959), server-rendered HTML with no JavaScript, for any allowlisted user or subscriber. Every value is escaped; prices appear only in the Billing section, and only when billing is configured.
