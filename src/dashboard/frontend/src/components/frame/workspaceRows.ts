@@ -47,6 +47,10 @@ export interface WorkspacePipelineBadge {
   landedCount?: number;
   requiredCount?: number;
   pr?: WorkspacePrSummary;
+  /** PAN-7130: no tracker answered for this issue — present only when true. */
+  trackerUnknown?: true;
+  /** PAN-7130: a live pane carries this issue's token right now — present only when true. */
+  agentLive?: true;
 }
 
 /**

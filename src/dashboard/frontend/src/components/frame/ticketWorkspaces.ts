@@ -47,15 +47,23 @@ function signalFor(row: WorkspaceRegistryRow, finished: boolean, allMerged: bool
   const badge = row.pipeline;
   // A ticket closed before every PR merged (cancelled, say) is finished but did not merge.
   if (finished) return allMerged ? { tone: 'success', text: 'Merged' } : { tone: 'muted', text: 'Closed' };
-  if (!badge) return { tone: 'muted', text: 'Status unknown' };
-  const pr = badge.pr;
+  const pr = badge?.pr;
+  // PAN-7130: with no tracker answer, a live agent or an unmerged PR still has
+  // something to say; otherwise there is nothing left to show but unknown.
+  if (!badge || (badge.trackerUnknown === true && badge.agentLive !== true && !(pr && !pr.merged))) {
+    return { tone: 'muted', text: 'Status unknown' };
+  }
   if (pr?.checks === 'red') return { tone: 'destructive', text: 'Checks failing' };
   if (badge.attention === 'stuck') return { tone: 'destructive', text: 'Agent stuck' };
   if (badge.attention === 'api-error') return { tone: 'destructive', text: 'Agent error' };
   if (badge.attention === 'needs-you') return { tone: 'warning', text: 'Needs you' };
   if (badge.attention === 'work-not-started') return { tone: 'warning', text: 'Work not started' };
   if (badge.state === 'changes-requested' || pr?.reviewState === 'changes-requested') return { tone: 'warning', text: 'Changes requested' };
-  if (badge.state === 'working') return { tone: 'info', text: 'Agent working' };
+  // PAN-7130: "working" with no live pane is a branch with commits ahead of
+  // main and no agent running it — never "Agent working".
+  if (badge.state === 'working') {
+    return badge.agentLive === true ? { tone: 'info', text: 'Agent working' } : { tone: 'muted', text: 'Unmerged commits' };
+  }
   if (pr && !pr.merged && pr.isDraft !== true && pr.reviewState === 'approved' && pr.mergeable === true && pr.checks === 'green') {
     return { tone: 'warning', text: 'Ready to merge' };
   }
