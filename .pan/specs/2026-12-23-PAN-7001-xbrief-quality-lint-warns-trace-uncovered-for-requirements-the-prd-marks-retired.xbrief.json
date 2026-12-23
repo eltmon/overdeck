@@ -4,17 +4,17 @@
     "created": "2026-12-23T08:19:23Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7001: xBRIEF quality lint warns trace-uncovered for requirements the PRD marks retired",
-    "updated": "2026-12-23T08:19:36.350Z"
+    "updated": "2026-12-23T08:20:14.150Z"
   },
   "plan": {
     "id": "pan-7001",
     "title": "xBRIEF quality lint warns trace-uncovered for requirements the PRD marks retired",
-    "status": "proposed",
+    "status": "running",
     "uid": "d5dfc9e9-97ec-4821-9716-bbba254e3c6b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 3,
+    "sequence": 6,
     "created": "2026-12-23T08:19:23Z",
-    "updated": "2026-12-23T08:19:36.350Z",
+    "updated": "2026-12-23T08:20:14.150Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7001",
@@ -259,5 +259,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
