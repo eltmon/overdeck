@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6977",
   "created": "2026-12-23T02:43:31.858Z",
-  "updated": "2026-12-23T03:03:02.889Z",
+  "updated": "2026-12-23T03:06:15.555Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,9 +38,10 @@
       "doneAt": "2026-12-23T03:03:02.889Z"
     },
     "dock-overlay": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6977",
-      "claimedAt": "2026-12-23T02:57:08.558Z"
+      "claimedAt": "2026-12-23T02:57:08.558Z",
+      "doneAt": "2026-12-23T03:06:15.554Z"
     },
     "page-floor.ac1": {
       "status": "completed",
@@ -57,6 +58,26 @@
     "page-floor.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T03:03:02.889Z"
+    },
+    "dock-overlay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:06:15.554Z"
+    },
+    "dock-overlay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:06:15.554Z"
+    },
+    "dock-overlay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:06:15.554Z"
+    },
+    "dock-overlay.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:06:15.554Z"
+    },
+    "dock-overlay.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:06:15.554Z"
     }
   }
 }
