@@ -40,6 +40,7 @@ import { isRespawnPending } from './pending-respawn.js';
 import { conversationHarnessAlive } from '../../../lib/overdeck/conversation-liveness.js';
 import {
   HERDR_SPAWN_GRACE_PERIOD_MS,
+  lastHerdrReadError,
   readConversationLivenessView,
   type ConversationLivenessView,
 } from './conversation-liveness-view.js';
@@ -200,7 +201,9 @@ function noteSkippedTick(reason: string): void {
   if (lastSkippedTickLogAt !== null && now - lastSkippedTickLogAt < SKIPPED_TICK_LOG_INTERVAL_MS) return;
   lastSkippedTickLogAt = now;
   const censusError = getRuntimeCensusSnapshot()?.error ?? 'none';
-  console.log(`[conversation-lifecycle] skipped tick: ${reason} (census error=${censusError})`);
+  // PAN-7053: name the configured backend's error first; the tmux census alone read as the cause on Herdr hosts.
+  const herdrError = reason.includes('census-unknown') ? null : lastHerdrReadError();
+  console.log(`[conversation-lifecycle] skipped tick: ${reason} (${herdrError ? `herdr error=${herdrError}; ` : ''}census error=${censusError})`);
 }
 
 export function resetConversationLifecycleForTests(): void {
@@ -380,7 +383,7 @@ async function pollConversationRows(view: ConversationLivenessView): Promise<voi
     // Self-healing backfill: create rows for live specialist agents that are
     // missing them. Runs every poll so it converges over time even if any
     // single attempt fails partially.
-    await backfillOrphanedSpecialistConversations(view.census.available ? Array.from(view.census.sessionNames) : []);
+    await backfillOrphanedSpecialistConversations(Array.from(view.liveSessions));
 
     // PAN-1458: detect Claude Code /clear orphans and link them to their parent.
     // Reuses the conversations list already fetched above — do not re-query.
@@ -399,7 +402,7 @@ async function pollConversationRows(view: ConversationLivenessView): Promise<voi
 }
 
 /**
- * For each live tmux session that looks like a specialist agent and has no
+ * For each live session (Herdr pane or tmux) that looks like a specialist agent and has no
  * `conversations` row, create one from `~/.overdeck/agents/<id>/state.json`.
  * Best-effort JSONL lookup via `~/.claude/projects/<encoded-cwd>/*.jsonl`. If
  * the JSONL can't be located, the row is still written without

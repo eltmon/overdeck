@@ -49,6 +49,12 @@ afterEach(() => {
 });
 
 describe('dashboard spawn pid handles', () => {
+  it('starts no second dashboard when systemd-run times out, because the unit may exist (PAN-7054)', () => {
+    processMocks.execFileSync.mockImplementation(() => { throw Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT' }); });
+    expect(() => spawnDashboardDetached(config, createDashboardBundleFixture())).toThrow('systemd-run did not answer within 30s');
+    expect(processMocks.spawn).not.toHaveBeenCalled();
+  });
+
   it('returns the detached child pid when systemd-run is unavailable', async () => {
     const bundle = createDashboardBundleFixture();
     const child = { pid: 4321, unref: vi.fn() };

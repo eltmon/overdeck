@@ -44,7 +44,7 @@ Use `pan restart` to relaunch the build you already have: it never builds. It ca
 
 ### Approving a restart
 
-Every voluntary dashboard restart (`pan reload`, a dashboard or full-scope `pan restart`, and the post-merge deploy) waits for your approval before it runs. One approval satisfies every request waiting at that moment, with a single restart. If the running dashboard build has no restart gate, or its health check keeps failing for 60 seconds, the restart proceeds without approval.
+Every voluntary dashboard restart (`pan reload`, a dashboard or full-scope `pan restart`, and the post-merge deploy) waits for your approval before it runs. One approval satisfies every request waiting at that moment, with a single restart. If the running dashboard build has no restart gate, or its health check keeps failing for 60 seconds, the restart proceeds without approval. `pan restart --full` gives up after 10 minutes without an approval; the others wait until you decide.
 
 Approve with the "Restart now" button on the dashboard's approval banner, with `pan restart approve`, or with `pan restart --now`, which approves and restarts in one step.
 

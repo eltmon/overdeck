@@ -471,3 +471,87 @@ describe('restart-gate client step aside (PAN-4888)', () => {
     expect(withdrawCalls(gate.fetchImpl)).toHaveLength(1);
   });
 });
+
+describe('a bounded approval wait (PAN-7054, pan restart --full)', () => {
+  const FULL = request({ requesterId: 'restart:7', kind: 'restart', reason: 'pan restart --full' });
+  const LIMIT = { maxWaitMs: 10 * 60_000 };
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function wait(fetchImpl: unknown) {
+    const log: string[] = [];
+    const outcome = waitForRestartApproval(FULL, {
+      dashboardUrl: DASHBOARD_URL, fetchImpl: fetchImpl as typeof fetch, log: (line) => log.push(line), ...LIMIT,
+    });
+    return { log, outcome };
+  }
+
+  it('gives up after the limit and withdraws the request', async () => {
+    const urls: string[] = [];
+    const { log, outcome } = wait(async (url: string) => {
+      urls.push(url);
+      return url.endsWith('/withdraw')
+        ? jsonResponse(200, { withdrawn: true })
+        : jsonResponse(200, { status: 'pending', mayClaim: false, pendingCount: 1 });
+    });
+    await vi.advanceTimersByTimeAsync(LIMIT.maxWaitMs - RESTART_GATE_POLL_INTERVAL_MS);
+    expect(urls.some((url) => url.endsWith('/withdraw'))).toBe(false);
+    await vi.advanceTimersByTimeAsync(2 * RESTART_GATE_POLL_INTERVAL_MS);
+    await expect(outcome).resolves.toEqual({
+      proceed: false, reason: 'timed-out', detail: 'nobody approved the restart within 10 minutes',
+    });
+    expect(urls.at(-1)).toContain('/withdraw');
+    expect(log.join('\n')).toContain('gives up after 10 minutes');
+  });
+
+  it('restarts when an approval landed right at the limit', async () => {
+    let approved = false;
+    const { outcome } = wait(async (url: string) => {
+      if (url.endsWith('/withdraw')) {
+        approved = true; // the approval reached the gate just before the withdrawal
+        return jsonResponse(200, { withdrawn: false });
+      }
+      if (url.endsWith('/claim')) return jsonResponse(200, { granted: true });
+      return jsonResponse(200, { status: approved ? 'approved' : 'pending', mayClaim: approved, pendingCount: 1 });
+    });
+    await vi.advanceTimersByTimeAsync(LIMIT.maxWaitMs + RESTART_GATE_POLL_INTERVAL_MS);
+    await expect(outcome).resolves.toMatchObject({ proceed: true, reason: 'claimed' });
+  });
+
+  it('reports a restart another requester finished right before the final limit as satisfied', async () => {
+    let polls = 0;
+    const { outcome } = wait(async (url: string) => {
+      if (url.endsWith('/withdraw')) return jsonResponse(200, { withdrawn: false });
+      polls += 1;
+      // The poll at 16 minutes is the last one: 192 polls at 5 s come before it.
+      return jsonResponse(200, { status: polls > 192 ? 'satisfied' : 'claimed', mayClaim: false, pendingCount: 1 });
+    });
+    await vi.advanceTimersByTimeAsync(LIMIT.maxWaitMs + 6 * 60_000);
+    await expect(outcome).resolves.toMatchObject({ proceed: false, reason: 'satisfied' });
+  });
+
+  it('ends even when a restart hold keeps an approved restart from running', async () => {
+    const restartHold = { reason: 'demo', who: 'op', setAt: '2026-12-22T00:00:00.000Z' };
+    const { outcome } = wait(async (url: string) => {
+      if (url.endsWith('/withdraw')) return jsonResponse(200, { withdrawn: false });
+      if (url.endsWith('/claim')) return jsonResponse(200, { granted: false, restartHold });
+      return jsonResponse(200, { status: 'approved', mayClaim: true, pendingCount: 1 });
+    });
+    await vi.advanceTimersByTimeAsync(LIMIT.maxWaitMs + 7 * 60_000);
+    await expect(outcome).resolves.toMatchObject({ proceed: false, reason: 'timed-out', detail: expect.stringContaining('demo') });
+  });
+
+  it('says once that a healthy dashboard does not take the request, and still ends', async () => {
+    const { log, outcome } = wait(async (url: string) =>
+      (url.endsWith('/api/health') ? jsonResponse(200, {}) : jsonResponse(500, {})));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(log).toHaveLength(1);
+    expect(log[0]).toContain('/api/restart-gate/requests answered HTTP 500');
+    await vi.advanceTimersByTimeAsync(LIMIT.maxWaitMs + RESTART_GATE_POLL_INTERVAL_MS);
+    await expect(outcome).resolves.toMatchObject({
+      proceed: false, reason: 'timed-out', detail: 'the dashboard did not take the restart request within 10 minutes',
+    });
+    expect(log).toHaveLength(1);
+  });
+});

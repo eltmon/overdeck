@@ -159,7 +159,7 @@ describe('ensureHerdrBeforeDashboard (PAN-3956 review finding 8)', () => {
   it('never throws, so pan up still starts the dashboard', async () => {
     captureLog();
     ensureHerdrMock.mockRejectedValueOnce(new Error('boom'));
-    await expect(ensureHerdrBeforeDashboard()).resolves.toBeUndefined();
+    await expect(ensureHerdrBeforeDashboard()).resolves.toContain('could not verify the Herdr session server');
   });
 });
 

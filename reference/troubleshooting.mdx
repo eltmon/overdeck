@@ -425,6 +425,22 @@ Sessions that were paused, held or stopped on purpose are not offered; the dialo
 
 This includes a shutdown after which the machine stayed off for a while. If you stopped Overdeck yourself (`pan down`, `pan restart` or `pan reload`) more than 10 minutes before the reboot, nothing is offered.
 
+### After a reboot, new conversations fail or terminals say Herdr is not answering
+
+Herdr, the program that runs agent terminals, did not come back after the computer restarted. The dashboard starts it again when the dashboard itself starts. If that fails, conversations report that Herdr is not running, and **Get set up** on Home shows it as stopped.
+
+```bash
+pan doctor                 # the "Herdr server" row says what is wrong
+pan sync                   # start the Herdr session server
+pan restart --full --now   # or restart the whole stack; this also starts Herdr
+```
+
+The dialog with the conversations to resume appears once Herdr runs. You do not need to restart the dashboard for it. If `pan sync` reports that no second server was started because a server process still exists, that server may only be slow. Look at the process it names and run `pan doctor` again after a minute. Stop the process only if it stays unresponsive, because that closes every terminal it holds; then run `pan sync` again.
+
+### `pan restart --full` seems to hang
+
+It waits for your approval, because it interrupts live work: click **Restart now** in the dashboard banner, or run it with `--now`. It prints this, gives up after 10 minutes, and limits each later step too. `~/.overdeck/restart-events.jsonl` says how each run ended; a run that another approved restart already covered shares that restart's entry.
+
 ### Agent keeps failing
 
 Run `pan show MIN-123` to read the issue's derived state, the agent's work

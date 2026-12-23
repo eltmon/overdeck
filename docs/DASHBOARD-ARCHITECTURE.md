@@ -58,7 +58,8 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
 - Reconnect state stays outside xterm scrollback in a status overlay; exhaustion keeps
   the terminal mounted and offers a manual Reconnect action.
 - Close code `4404` means the tmux session is still gone after the server-side wait and
-  is fatal. Close code `4503` means the dashboard is gracefully restarting, so the UI
+  is fatal: the overlay says "This session has ended". Close code `4504` means Herdr did not
+  answer, so the client names the backend and keeps retrying (PAN-7053). Close code `4503` means the dashboard is gracefully restarting, so the UI
   shows calm "Dashboard restarting" copy and uses the same patient reconnect policy;
   `handleShutdownSignal` broadcasts `4503` before server teardown.
 - PTY waits for the tmux session to exist (`sessionExists` + respawn-pending waits) before spawning
