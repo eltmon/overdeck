@@ -376,6 +376,7 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
       prOutsidePipeline: issueState.prOutsidePipeline ?? null,
       pr: issueState.pr,
       mergedSlice: issueState.mergedSlice ?? null,
+      ticket: issueState.ticket ?? null,
       branch: issueState.branch,
       health: healthData,
       liveness: liveness ? { backend, ...liveness } : null,
@@ -398,6 +399,12 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
   if (issueState.attention) {
     console.log(`  ${chalk.dim('needs')}    ${chalk.yellow(issueState.attention)}`);
     if (issueState.prOutsidePipeline) console.log(`  ${chalk.dim('fix')}      ${issueState.prOutsidePipeline.fix}`);
+  }
+  // PAN-7108: a merged, kept ticket's own status — Overdeck never wrote it.
+  if (issueState.ticket) {
+    const trackerLabel = { jira: 'Jira', linear: 'Linear', rally: 'Rally' }[issueState.ticket.tracker];
+    console.log(`  Ticket: ${issueState.ticket.status ?? 'open'} in ${trackerLabel} (status owned by the tracker)`);
+    if (issueState.ticket.closedOut) console.log(`  Closed out in Overdeck`);
   }
 
   // What Overdeck DID — the last few journal entries, newest last. This is a
