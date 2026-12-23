@@ -216,13 +216,13 @@ Should show all green checkmarks. If not, address any remaining issues.
 
 **Solutions:**
 ```bash
-# Option 1: adds pan to your shell PATH, then open a new terminal
+# Option 1: adds it to your shell PATH, then open a new terminal
 npx @overdeck/core install
 
 # Option 2: install globally
 npm install -g @overdeck/core
 
-# Check what pan doctor sees
+# pan doctor
 npx @overdeck/core doctor
 ```
 

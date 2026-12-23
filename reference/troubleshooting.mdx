@@ -79,7 +79,7 @@ The appended block looks like this (`fish` gets the equivalent `contains`/`set -
 
 ```sh
 
-# Overdeck CLI: finds pan and overdeck. To opt out, comment out the next line and keep it here.
+# Overdeck CLI: finds overdeck and pan. To opt out, comment out the next line and keep it here.
 case ":$PATH:" in *":$HOME/.overdeck/cli-bin:"*) ;; *) export PATH="$PATH:$HOME/.overdeck/cli-bin" ;; esac
 ```
 
@@ -93,10 +93,10 @@ Overdeck does **not** touch your startup files, and instead prints the line to a
 - Your shell isn't zsh, bash or fish.
 - The append itself fails (a read-only file, for example).
 
-In each of those cases the command prints something like:
+In each of those cases the command prints the reason, then the exact line to add by hand, for example:
 
 ```text
-pan is not on your PATH (running under sudo). Add this to your shell's startup file: export PATH="$PATH:/home/you/.overdeck/cli-bin"
+export PATH="$PATH:/home/you/.overdeck/cli-bin"
 ```
 
 `pan doctor`'s "pan on PATH" row reports what your shell can actually run right now, ignoring any temporary `node_modules/.bin` entry that `npx`/`npm run` add only to that one process. `ok` means a persistent directory resolves `pan` (naming the Overdeck shim and the startup file that was changed, plus a note to open a new terminal if this process's own PATH hasn't picked it up yet) or another installed copy. `warn` means nothing persistent resolves it yet — the message names a temporary `npx` copy when that's all this run found, and its fix leads with `npx @overdeck/core install`.

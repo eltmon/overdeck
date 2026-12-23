@@ -61,7 +61,7 @@ Flags: `--harness <claude-code|codex>`, `--describe <text>`, `--bundle-only`, `-
 ### "pan: command not found"
 
 ```bash
-# Adds pan to your shell PATH, then open a new terminal
+# Adds it to your shell PATH, then open a new terminal
 npx @overdeck/core install
 
 # Check if installed
@@ -70,7 +70,7 @@ npm list -g @overdeck/core
 # Or install globally
 npm install -g @overdeck/core
 
-# Check what pan doctor sees
+# pan doctor
 npx @overdeck/core doctor
 ```
 

@@ -54,7 +54,7 @@ export function manualPathLine(shimDir: string): string {
   return `export PATH="$PATH:${shimDir}"`;
 }
 
-const COMMENT_LINE = '# Overdeck CLI: finds pan and overdeck. To opt out, comment out the next line and keep it here.';
+const COMMENT_LINE = '# Overdeck CLI: finds overdeck and pan. To opt out, comment out the next line and keep it here.';
 
 function shBlock(): string {
   return `\n${COMMENT_LINE}\ncase ":$PATH:" in *":$HOME/.overdeck/cli-bin:"*) ;; *) export PATH="$PATH:$HOME/.overdeck/cli-bin" ;; esac\n`;
