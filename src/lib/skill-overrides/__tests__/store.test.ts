@@ -71,6 +71,7 @@ import {
   readGlobalSkillOverrides,
   readProjectPackOverrides,
   readProjectSkillOverrides,
+  setIssuePipeline,
   setSkillOverride,
   SkillOverrideError,
 } from '../store.js';
@@ -200,6 +201,20 @@ describe('issue overrides', () => {
     expect(existsSync(issuePath())).toBe(false);
   });
 
+  it('PAN-6961: reports the deletion, not "saved in", when clearing the last skill override is kept local', async () => {
+    await setSkillOverride({ level: 'issue', issueId: 'TST-1', skill: 'grilling', enabled: false });
+    const before = git('log', '--format=%H');
+    writeFileSync(projectsPath, `projects:\n  tst:\n    name: Test\n    path: ${repo}\n    issue_prefix: TST\n    commit_project_artifacts: false\n`);
+    invalidateProjectsConfigCache();
+
+    const result = await setSkillOverride({ level: 'issue', issueId: 'TST-1', skill: 'grilling', enabled: null });
+
+    expect(existsSync(issuePath())).toBe(false);
+    expect(result.reason).toContain('deletion not committed');
+    expect(result.reason).not.toContain('saved in');
+    expect(git('log', '--format=%H')).toBe(before);
+  });
+
   it('rejects an issue no project owns', async () => {
     await expectCode(setSkillOverride({ level: 'issue', issueId: 'ZZZ-1', skill: 'grilling', enabled: false }), 'unknown-issue');
   });
@@ -253,6 +268,20 @@ describe('issue overrides', () => {
     invalidateProjectsConfigCache();
     return { app, infra };
   }
+
+  it('PAN-6961: reports the deletion, not "saved in", when clearing the last pipeline key is kept local', async () => {
+    await setIssuePipeline('TST-1', 'deft');
+    const before = git('log', '--format=%H');
+    writeFileSync(projectsPath, `projects:\n  tst:\n    name: Test\n    path: ${repo}\n    issue_prefix: TST\n    commit_project_artifacts: false\n`);
+    invalidateProjectsConfigCache();
+
+    const result = await setIssuePipeline('TST-1', 'overdeck');
+
+    expect(existsSync(issuePath())).toBe(false);
+    expect(result.reason).toContain('deletion not committed');
+    expect(result.reason).not.toContain('saved in');
+    expect(git('log', '--format=%H')).toBe(before);
+  });
 
   it('PAN-6961: follows the issue owner project\'s setting, not the plan home project\'s', async () => {
     const { infra } = nestedProjectFixture(false, true);
@@ -498,6 +527,20 @@ describe('pack writes (PAN-4334)', () => {
 
   it('rejects an unregistered pack', async () => {
     await expectCode(setSkillOverride({ level: 'global', pack: 'nope', enabled: true }), 'unknown-pack');
+  });
+
+  it('PAN-6961: reports the deletion, not "saved in", when clearing the last pack override is kept local', async () => {
+    await setSkillOverride({ level: 'issue', issueId: 'TST-1', pack: 'mattpocock', enabled: true });
+    const before = git('log', '--format=%H');
+    writeFileSync(projectsPath, `projects:\n  tst:\n    name: Test\n    path: ${repo}\n    issue_prefix: TST\n    commit_project_artifacts: false\n`);
+    invalidateProjectsConfigCache();
+
+    const result = await setSkillOverride({ level: 'issue', issueId: 'TST-1', pack: 'mattpocock', enabled: null });
+
+    expect(existsSync(issuePath())).toBe(false);
+    expect(result.reason).toContain('deletion not committed');
+    expect(result.reason).not.toContain('saved in');
+    expect(git('log', '--format=%H')).toBe(before);
   });
 
   it('stores a global pack skill value only when it deviates from the pack toggle', async () => {

@@ -75,16 +75,20 @@ export async function decideProjectArtifactCommit(
   return { commit: true, basis: 'upstream', branch, upstream };
 }
 
-/** One line for a write that was kept local. */
+/** One line for a write (or, with `change: 'deleted'`, a file deletion) that was kept local. */
 export function keptLocalMessage(
   what: string,
   path: string,
   decision: Extract<ProjectArtifactCommitDecision, { commit: false }>,
+  change: 'saved' | 'deleted' = 'saved',
 ): string {
   const hint = decision.basis === 'config'
     ? ''
     : ` To commit and push these files, set commit_project_artifacts: true for project ${decision.projectKey ?? '<key>'} in ~/.overdeck/projects.yaml.`;
-  return `${what} saved in ${path}; not committed: ${decision.reason}.${hint}`;
+  const outcome = change === 'deleted'
+    ? `${what} cleared: ${path} deleted; deletion not committed`
+    : `${what} saved in ${path}; not committed`;
+  return `${outcome}: ${decision.reason}.${hint}`;
 }
 
 /** One line for a committed write; `pushedTo` only when the push landed. */

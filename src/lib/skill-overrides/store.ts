@@ -519,11 +519,11 @@ async function persistIssueFile(
   overrides: IssueOverrides,
   message = `chore(workspace): skill overrides for ${issue}`,
 ): Promise<SkillOverrideWriteResult> {
-  if (
+  const cleared =
     Object.keys(overrides.skills).length === 0 &&
     Object.keys(overrides.packs).length === 0 &&
-    overrides.pipeline === undefined
-  ) {
+    overrides.pipeline === undefined;
+  if (cleared) {
     await rm(path, { force: true });
     // A file that was never committed leaves nothing to record.
     if (!(await isTracked(planHome, path))) return { committed: false, reason: 'nothing to commit' };
@@ -533,7 +533,9 @@ async function persistIssueFile(
   }
 
   const decision = await decideProjectArtifactCommit(planHome, { project });
-  if (!decision.commit) return { committed: false, reason: keptLocalMessage('Skill overrides', path, decision) };
+  if (!decision.commit) {
+    return { committed: false, reason: keptLocalMessage('Skill overrides', path, decision, cleared ? 'deleted' : 'saved') };
+  }
 
   const commit = await commitPlanArtifacts({ cwd: planHome, paths: [path], message });
   if (!commit.committed) {
