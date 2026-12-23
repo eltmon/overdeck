@@ -149,7 +149,7 @@ describe('the record', () => {
     await answer('allow-once', 22 * HOUR, { confirmedSince: ASKED });
     expect(recorded()).toHaveLength(1);
     const [row] = recorded();
-    expect(row!.message).toBe('Permission for Bash allowed once through the dashboard after 22 h');
+    expect(row!.message).toBe('late: permission for Bash allowed once through the dashboard after 22 h');
     for (const part of ['Conversation: late', 'Tool: Bash', `since ${ASKED}`, 'Answer: allowed once', 'Through: the dashboard', `Answered: ${at(22 * HOUR)}`]) {
       expect(row!.details).toContain(part);
     }
@@ -173,7 +173,7 @@ describe('what the finished call\'s hook reveals', () => {
     const note = finished(at(22 * HOUR));
     expect(note).toContain('waited 22 h');
     expect(note).toContain('may have changed');
-    expect(recorded().map((row) => row.message)).toEqual(['Permission for Bash allowed through the terminal after 22 h']);
+    expect(recorded().map((row) => row.message)).toEqual(['late: permission for Bash allowed through the terminal after 22 h']);
     expect(finished(at(23 * HOUR))).toBeNull();
   });
 
@@ -196,11 +196,21 @@ describe('what the finished call\'s hook reveals', () => {
     expect(record).not.toHaveBeenCalled();
   });
 
+  it('does not keep an entry the pane never showed once the thread moves on', () => {
+    // The finishing hook of an approved call was lost; nothing else would clear it before the turn ends.
+    recordPermissionRequest('late', {
+      agentKey: 'main', agentId: null, agentType: null, agentDescription: null, toolName: 'Bash', toolInputPreview: COMMAND, requestedAt: ASKED,
+    });
+    finished(at(HOUR), 'git status');
+    expect(listPermissionRequests('late')).toEqual([]);
+    expect(record).not.toHaveBeenCalled();
+  });
+
   it('records a prompt that left the terminal without running its call', async () => {
     await poll(BASH, HOUR);
     await poll(ANSWERED, 2 * HOUR);
     settlePermissionOnHook(conv, 'main', { kind: 'turn-ended', at: at(3 * HOUR) }, record);
-    expect(recorded().map((row) => row.message)).toEqual(['Permission for Bash denied or interrupted through the terminal after 2 h']);
+    expect(recorded().map((row) => row.message)).toEqual(['late: permission prompt for Bash closed in the terminal after 2 h, outcome unknown']);
   });
 });
 

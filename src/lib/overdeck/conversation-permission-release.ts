@@ -16,6 +16,7 @@ import {
   listPermissionRequests,
   peekOverdeckAllow,
   peekReleasedPermission,
+  permissionSeenOnPane,
   takeReleasedPermission,
   type ConversationPermissionEntry,
 } from './conversation-permission-registry.js';
@@ -45,7 +46,7 @@ export function settlePermissionOnHook(
   outcome: PermissionHookOutcome,
   record?: EmitPermissionAnswer,
 ): string | null {
-  const recordTerminal = (entry: ConversationPermissionEntry, answeredAt: string, answer: 'allowed' | 'denied or interrupted') => {
+  const recordTerminal = (entry: ConversationPermissionEntry, answeredAt: string, answer: 'allowed' | 'outcome unknown') => {
     recordPermissionAnswer({
       subject: conv.name, kind: 'conversation', issueId: conv.issueId, toolName: entry.toolName || null,
       since: entry.requestedAt, answeredAt, answer, via: TERMINAL_ANSWER_PATH,
@@ -58,8 +59,8 @@ export function settlePermissionOnHook(
     const waiting = outcome.kind === 'turn-ended' ? listPermissionRequests(conv.name).find((entry) => entry.agentKey === agentKey) : undefined;
     // Overdeck's own answer was recorded when it was given.
     if (!peekOverdeckAllow(conv.name, agentKey)) {
-      if (released) recordTerminal(released.entry, released.releasedAt, 'denied or interrupted');
-      if (waiting && outcome.kind === 'turn-ended') recordTerminal(waiting, outcome.at, 'denied or interrupted');
+      if (released) recordTerminal(released.entry, released.releasedAt, 'outcome unknown');
+      if (waiting && outcome.kind === 'turn-ended') recordTerminal(waiting, outcome.at, 'outcome unknown');
     }
     forgetOverdeckAllow(conv.name, agentKey);
     return null;
@@ -69,7 +70,9 @@ export function settlePermissionOnHook(
   const released = peekReleasedPermission(conv.name, agentKey)?.entry;
   const allow = peekOverdeckAllow(conv.name, agentKey);
   const entry = isCall(waiting, outcome) ? waiting : isCall(released, outcome) ? released : undefined;
-  if (entry === waiting && entry) clearPermissionRequest(conv.name, agentKey);
+  // An entry the pane has shown leaves with its prompt, so another call's finish says nothing about it.
+  // One the pane never showed has only hooks to clear it, so any finished call of the thread does.
+  if (waiting && (entry === waiting || !permissionSeenOnPane(conv.name, agentKey))) clearPermissionRequest(conv.name, agentKey);
   if (entry === released && entry) takeReleasedPermission(conv.name, agentKey);
 
   if (allow && allow.toolName === outcome.toolName) {

@@ -163,10 +163,11 @@ An answer you type in the terminal goes straight to Claude Code, so Overdeck can
 cases a Claude Code agent whose call waited more than 1 hour is told how long it waited and that files may have
 changed. The note arrives with the tool's result.
 
-The activity timeline records each answered prompt: the conversation, the tool, the wait, the answer, the path it
-came through and the time. It never records the command, because a command can hold secrets. An answer typed in the
-terminal is recorded when the call finishes or the turn ends. If the call did not run, it reads "denied or
-interrupted", because Claude Code does not say which.
+Overdeck records each answered prompt: the conversation, the tool, the wait, the answer, the path it came through and
+the time. It never records the command, because a command can hold secrets. The record is on the issue's activity
+timeline. For a conversation with no issue, search for its name with `GET /api/activity?audience=timeline&q=<name>`.
+An answer typed in the terminal is recorded when the call finishes or the turn ends. If no result of the call was
+reported, the record says "outcome unknown", because Claude Code does not say whether you denied it.
 
 Permission prompts can also reach your phone; see [Push notifications](/configuration/push-notifications). An MCP
 client with the `approve` scope can answer a conversation's permission prompt with the `answer_permission` tool; see

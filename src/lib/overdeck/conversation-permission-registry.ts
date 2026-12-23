@@ -79,6 +79,11 @@ export function markPermissionSeenOnPane(conversationName: string, agentKey: str
   put(seenOnPaneByConversation, conversationName, agentKey, signature);
 }
 
+/** Whether a pane read has shown this entry's prompt. */
+export function permissionSeenOnPane(conversationName: string, agentKey: string): boolean {
+  return seenOnPaneByConversation.get(conversationName)?.has(agentKey) ?? false;
+}
+
 /**
  * Release entries whose prompt the pane showed and no longer shows: they were
  * answered. No hook reliably clears them — a user Deny fires neither

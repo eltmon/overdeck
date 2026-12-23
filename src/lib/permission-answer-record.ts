@@ -13,8 +13,8 @@ export type RecordedPermissionAnswer =
   | 'allowed always'
   | 'allowed'
   | 'denied'
-  /** A prompt that left the terminal and whose call never ran: Claude Code does not say which. */
-  | 'denied or interrupted';
+  /** The prompt left the terminal and no hook reported the call: denied, interrupted, edited, or the report was lost. */
+  | 'outcome unknown';
 
 /** The path of an answer typed into the session's own terminal. */
 export const TERMINAL_ANSWER_PATH = 'the terminal';
@@ -35,11 +35,15 @@ export type EmitPermissionAnswer = (entry: EmitActivityOptions) => unknown;
 
 export function recordPermissionAnswer(record: PermissionAnswerRecord, emit: EmitPermissionAnswer = emitActivityEntry): void {
   const waited = formatPermissionWait(Date.parse(record.answeredAt) - Date.parse(record.since));
+  const tool = record.toolName ?? 'a tool';
   emit({
     source: 'dashboard',
     level: 'info',
     audience: 'timeline',
-    message: `Permission for ${record.toolName ?? 'a tool'} ${record.answer} through ${record.via} after ${waited}`,
+    // The name is in the message because activity search reads only that, and a conversation may have no issue.
+    message: record.answer === 'outcome unknown'
+      ? `${record.subject}: permission prompt for ${tool} closed in ${record.via} after ${waited}, outcome unknown`
+      : `${record.subject}: permission for ${tool} ${record.answer} through ${record.via} after ${waited}`,
     details: [
       `${record.kind === 'agent' ? 'Agent' : 'Conversation'}: ${record.subject}`,
       `Tool: ${record.toolName ?? 'unknown'}`,

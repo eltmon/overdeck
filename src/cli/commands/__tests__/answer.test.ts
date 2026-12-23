@@ -15,6 +15,9 @@ vi.mock('../../../lib/terminal-backends/agent-pane-io.js', () => ({
   }),
 }))
 
+const callDashboard = vi.hoisted(() => vi.fn(async (_path: string, _init: unknown) => Response.json({ ok: true, answeredLabel: 'Yes' })))
+vi.mock('../dashboard-call.js', () => ({ callDashboard, isDashboardUnreachable: () => false }))
+
 import { answerCommand, normalizeAnswerSessionId } from '../answer.js'
 
 const paneChoice = {
@@ -111,6 +114,15 @@ describe('answerCommand', () => {
 })
 
 describe('answerCommand on a permission prompt (PAN-7057)', () => {
+  it('names the session, so a conversation whose own name starts with conv- is found', async () => {
+    await answerCommand('conv-flywheel', '1', {}, {
+      captureSessionPaneChoice: vi.fn(async () => paneChoice),
+      answerSessionPaneChoice: vi.fn(async () => ({ body: { error: 'x', code: 'permission-prompt' }, status: 409 })),
+      log: vi.fn(),
+    })
+    expect(callDashboard.mock.calls[0]![0]).toBe('/api/conversations/conv-flywheel/pane-choice')
+  })
+
   const deps = (answerThroughDashboard: ReturnType<typeof vi.fn>) => ({
     captureSessionPaneChoice: vi.fn(async () => paneChoice),
     answerSessionPaneChoice: vi.fn(async () => ({ body: { error: 'x', code: 'permission-prompt' }, status: 409 })),

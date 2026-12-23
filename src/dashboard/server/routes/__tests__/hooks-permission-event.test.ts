@@ -163,10 +163,4 @@ describe('handlePermissionEventBody', () => {
     const quick = await at('PostToolUseFailure', '2026-12-22T16:01:00.000Z', { duration_ms: 7_200_000 });
     expect(quick).toEqual({ ok: true, conversationName: CONV, waiting: false });
   });
-
-  it('keeps the entry when another call of the same thread finishes (PAN-7057)', async () => {
-    await hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'rm -f queue/*' } });
-    const result = await hook('PostToolUse', { tool_name: 'Read', tool_input: { file_path: '/tmp/a' } });
-    expect(result.waiting).toBe(true);
-  });
 });

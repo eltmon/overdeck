@@ -71,7 +71,7 @@ async function answerPermissionThroughDashboard(
   body: { selectedIndex: number; signature: string; confirmedSince?: string },
 ): Promise<SessionPaneChoiceResult> {
   const path = sessionName.startsWith('conv-')
-    ? `/api/conversations/${encodeURIComponent(sessionName.slice('conv-'.length))}/pane-choice`
+    ? `/api/conversations/${encodeURIComponent(sessionName)}/pane-choice`
     : `/api/agents/${encodeURIComponent(sessionName)}/pane-choice`
   try {
     const response = await callDashboard(path, { method: 'POST', body })

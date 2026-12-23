@@ -157,7 +157,7 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
                           <span className={MOBILE_ROW_TITLE_CLASS}>{c.title?.trim() || c.name}</span>
                           {c.issueId ? <span className={MOBILE_ROW_META_CLASS}>{c.issueId}</span> : null}
                           {c.approvalWaitingSince ? (
-                            <span className="block text-xs text-[color:var(--state-needs-you-foreground)]">{permissionWaitLabel(c.approvalWaitingSince, now.getTime())}</span>
+                            <span className="block text-xs text-state-needs-you">{permissionWaitLabel(c.approvalWaitingSince, now.getTime())}</span>
                           ) : null}
                         </span>
                         <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(recencyAt(c), now)}</span>

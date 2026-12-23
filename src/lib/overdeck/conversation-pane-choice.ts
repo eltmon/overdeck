@@ -23,6 +23,7 @@
 import {
   getConversationById,
   getConversationByName,
+  getConversationByTmuxSession,
   type LegacyConversation as Conversation,
 } from './conversations.js';
 import { clearedConversationRefusal, isSupersededConversation } from './conversation-clear-chain.js';
@@ -74,7 +75,7 @@ export async function handleConversationPaneChoiceAnswer(
     const numericId = Number(rawId);
     const conv = !Number.isNaN(numericId) && /^\d+$/.test(rawId)
       ? getConversationById(numericId)
-      : getConversationByName(rawId);
+      : getConversationByName(rawId) ?? getConversationByTmuxSession(rawId); // `pan answer` knows the session name
     if (!conv) {
       return { body: { error: 'Conversation not found' }, status: 404 };
     }

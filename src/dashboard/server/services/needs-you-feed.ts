@@ -78,22 +78,28 @@ async function pendingConversations(): Promise<unknown[]> {
   return lastGoodConversations;
 }
 
-/** A conversation list never waits for a pane sweep once a feed this recent exists. */
+/** The longest a conversation list waits for the pane sweep behind the feed (PAN-5805). */
+const APPROVAL_WAITS_MAX_WAIT_MS = 500;
 const APPROVAL_WAITS_FRESH_MS = 15_000;
 
 /**
  * PAN-7057: conversation name → when its tool call began waiting for approval,
  * from the shared pending-input feed. A recent feed answers at once and is
- * refreshed behind the caller; otherwise the shared read is awaited, so the
- * first reader after a restart does not see a waiting conversation as idle.
+ * refreshed behind the caller. An older one is awaited briefly, so a reader
+ * after a quiet spell gets the current state when the sweep is quick, and the
+ * last good feed when it is not.
  */
 export async function conversationApprovalWaits(): Promise<ReadonlyMap<string, string>> {
   const refresh = pendingConversations();
-  let rows = lastGoodConversations;
-  if (Date.now() - lastGoodAt < APPROVAL_WAITS_FRESH_MS) refresh.catch(() => undefined);
-  else rows = await refresh;
+  refresh.catch(() => undefined);
+  if (Date.now() - lastGoodAt >= APPROVAL_WAITS_FRESH_MS) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, APPROVAL_WAITS_MAX_WAIT_MS); });
+    await Promise.race([refresh.catch(() => undefined), limit]);
+    clearTimeout(timer);
+  }
   const waits = new Map<string, string>();
-  for (const row of rows as Array<{ name: string; pendingPermission?: { since: string }; pendingAskUserQuestion?: { toolUseId?: string; askedAt?: string } }>) {
+  for (const row of lastGoodConversations as Array<{ name: string; pendingPermission?: { since: string }; pendingAskUserQuestion?: { toolUseId?: string; askedAt?: string } }>) {
     const codex = row.pendingAskUserQuestion;
     const since = row.pendingPermission?.since
       ?? (codex?.toolUseId?.startsWith('codex-approval:') && !isCodexHooksReviewToolUseId(codex.toolUseId) ? codex.askedAt : undefined);

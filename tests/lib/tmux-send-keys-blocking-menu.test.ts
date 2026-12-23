@@ -41,6 +41,19 @@ const RESUME_GATE_MENU = [
   'Enter to confirm · Esc to cancel',
 ].join('\n');
 
+const PERMISSION_PROMPT = [
+  '─────────────────────────────',
+  ' Bash command',
+  '',
+  '   touch /tmp/x',
+  '',
+  ' Do you want to proceed?',
+  ' ❯ 1. Yes',
+  '   2. No',
+  '',
+  ' Esc to cancel · Tab to amend',
+].join('\n');
+
 const CLEAR_COMPOSER = [
   '● All done — the full task list is closed out.',
   '',
@@ -63,7 +76,7 @@ const MENU_BURIED_UNDER_OUTPUT = [
 const PAYLOAD = 'CONVERSATION RESUME:\nverify-line-payload';
 const VERIFY_LINE = 'verify-line-payload';
 
-type Scenario = 'menu' | 'composer' | 'verified' | 'menu-buried-after-paste';
+type Scenario = 'menu' | 'composer' | 'verified' | 'menu-buried-after-paste' | 'permission';
 
 function installTmuxScenario(scenario: Scenario): void {
   let submitted = false;
@@ -82,6 +95,7 @@ function installTmuxScenario(scenario: Scenario): void {
       let stdout = '';
       if (subcommand === 'capture-pane') {
         if (scenario === 'menu') stdout = RESUME_GATE_MENU;
+        if (scenario === 'permission') stdout = PERMISSION_PROMPT;
         if (scenario === 'composer') stdout = CLEAR_COMPOSER;
         if (scenario === 'verified') stdout = submitted ? CLEAR_COMPOSER : `${CLEAR_COMPOSER}\n${VERIFY_LINE}`;
         if (scenario === 'menu-buried-after-paste') stdout = pasted ? MENU_BURIED_UNDER_OUTPUT : RESUME_GATE_MENU;
@@ -124,6 +138,18 @@ describe('sendKeys blocking-menu guard', () => {
     await vi.advanceTimersByTimeAsync(3_500);
 
     await rejection;
+    expect(enterCalls()).toHaveLength(0);
+  });
+
+  it('never presses Enter on a permission prompt, however short the text (PAN-7057)', async () => {
+    installTmuxScenario('permission');
+    const { MessageDeliveryFailed, sendKeys } = await import('../../src/lib/tmux.js');
+
+    for (const text of ['ok', PAYLOAD]) {
+      const rejection = expect(Effect.runPromise(sendKeys('conv-test', text))).rejects.toBeInstanceOf(MessageDeliveryFailed);
+      await vi.advanceTimersByTimeAsync(4_000);
+      await rejection;
+    }
     expect(enterCalls()).toHaveLength(0);
   });
 

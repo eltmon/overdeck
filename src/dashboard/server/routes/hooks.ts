@@ -607,7 +607,8 @@ export interface HandlePermissionEventBodyOptions {
  * PAN-7057: a finished call that waited for approval is recorded when it was
  * answered in the terminal, and `note` tells the agent about a long wait; the
  * hook script prints it as the tool result's `additionalContext`. A finished
- * call other than the waiting one leaves the waiting one's entry in place.
+ * call other than the waiting one leaves the waiting one's entry in place once
+ * the pane has shown its prompt.
  */
 export async function handlePermissionEventBody(
   body: Record<string, unknown>,
