@@ -1,4 +1,5 @@
 import { detachConversation } from '../../../lib/overdeck/conversation-detach.js';
+import { lookupConversation } from '../../../lib/overdeck/conversation-diffs.js';
 import { conversationSubagentInputRoutes } from './conversation-subagent-input.js';
 import { conversationDiffRoutes } from './conversation-diffs.js';
 import { conversationSkillRoutes } from './conversation-skills.js';
@@ -19,6 +20,7 @@ import { isolatedCallerOf, stripPendingQuestionForIsolated } from '../isolated-a
 import { authorizeControlAck } from './self-or-internal.js';
 import * as self from './conversations.js';
 import { crossSiteWriteRefusal } from '../linked-conversation-proxy.js';
+import { messageCallerForRequest } from '../message-caller.js';
 import { composerCommandAuthorizerForRequest } from '../composer-command-authorization.js';
 import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
 import { withConversationMessageReceipt } from '../services/conversation-message-receipts.js';
@@ -75,6 +77,7 @@ import {
   getPendingConversationControlAckCount,
   handleConversationAbort,
   handleConversationCompact,
+  codexApprovalCaller,
   handleConversationCodexApproval,
   handleConversationControlAck,  handleConversationDeliveryMethod,
   handleConversationPiAskAnswer,
@@ -335,6 +338,15 @@ const postConversationRoute = HttpRouter.add(
     }));
   }),
 );
+/**
+ * PAN-6948: resolves `key` (a stored name, a numeric row id, or a `conv-`
+ * session id) to the stored name the handler and the isolated-agent fence
+ * judge by, falling back to `key` unchanged so an unknown identifier still
+ * reaches the handler and gets its own 404.
+ */
+function conversationNameFromKey(key: string): string {
+  return lookupConversation(key)?.name ?? key;
+}
 //
 // Stop the agent for a conversation: kill the tmux session and mark the
 // conversation ended. The conversation row is preserved — it stays in the list
@@ -350,7 +362,7 @@ const postConversationStopRoute = HttpRouter.add(
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
     const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
+    const name = conversationNameFromKey(params['name'] ?? '');
     return yield* Effect.promise(async () => handleConversationStop(name, {
       resolveSessionFileForCleanup: (conv) => (conv as { sessionFile?: string | null }).sessionFile ?? null,
     }));
@@ -472,7 +484,7 @@ const postConversationAbortRoute = HttpRouter.add(
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
     const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
+    const name = conversationNameFromKey(params['name'] ?? '');
     return yield* Effect.promise(async () => {
       try {
         return await handleConversationAbort(name);
@@ -594,15 +606,17 @@ const postConversationMessageRoute = HttpRouter.add(
     if (!originCheck.ok) {
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
+    const from = messageCallerForRequest(request); // PAN-6286
+    if (!from.ok) return from.response;
     const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
     const body = yield* readJsonBody;
     return yield* Effect.promise(async () => {
       try {
+        const name = conversationNameFromKey(params['name'] ?? '');
         return await withConversationMessageReceipt(name, body, async (deliveryGate) => {
           // PAN-6231: composer commands run only for the sender this request's credential permits.
           const authorizeComposerCommand = composerCommandAuthorizerForRequest(request);
-          const response = await handleConversationMessage(name, body, { ...conversationMessageDependencies, deliveryGate, authorizeComposerCommand });
+          const response = await handleConversationMessage(name, body, { ...conversationMessageDependencies, deliveryGate, authorizeComposerCommand, sender: from.caller.sender });
           resurfaceIdleSettleAfterMessage(name, response.status); // PAN-5611 FR-1
           return response;
         });
@@ -639,7 +653,8 @@ const postConversationCodexApprovalRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const rawId = params['id'] ?? '';
     const body = yield* readJsonBody;
-    return yield* Effect.promise(() => handleConversationCodexApproval(rawId, body));
+    const caller = codexApprovalCaller(resolveRequestCredential(request));
+    return yield* Effect.promise(() => handleConversationCodexApproval(rawId, body, caller));
   }),
 );
 //
@@ -932,7 +947,7 @@ const postConversationPlanActionRoute = HttpRouter.add(
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
     const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
+    const name = conversationNameFromKey(params['name'] ?? '');
     const body = yield* readJsonBody;
     return yield* Effect.promise(() => handleConversationPlanAction(name, body));
   }),

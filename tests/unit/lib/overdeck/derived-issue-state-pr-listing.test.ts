@@ -54,10 +54,10 @@ import {
 } from '../../../../src/lib/overdeck/derived-issue-state.js';
 
 const listing = (...branches: string[]) =>
-  JSON.stringify(branches.map((headRefName, index) => ({ number: index + 1, state: 'OPEN', headRefName })));
+  JSON.stringify(branches.map((headRefName, index) => ({ number: index + 1, state: 'OPEN', headRefName, isCrossRepository: false })));
 
 const closedListing = (...numbers: number[]) =>
-  JSON.stringify(numbers.map((number) => ({ number, state: 'MERGED' })));
+  JSON.stringify(numbers.map((number) => ({ number, state: 'MERGED', isCrossRepository: false })));
 
 function pendingFor(state: 'open' | 'closed') {
   return gh.pending.find((call) => {
@@ -193,7 +193,7 @@ describe('listRepoPullRequestsStaleOk (PAN-3925)', () => {
   });
 
   it('combines a reopened PR: the open read that settles later wins over a stale closed row (PAN-5042)', async () => {
-    const openRow = (number: number) => ({ number, state: 'OPEN', headRefName: `feature/pan-${number}` });
+    const openRow = (number: number) => ({ number, state: 'OPEN', headRefName: `feature/pan-${number}`, isCrossRepository: false });
 
     const first = listRepoPullRequestsStaleOk(repo);
     // First combined read: PR 1 open, PR 7 and PR 5 closed. The open read
@@ -229,7 +229,7 @@ describe('readRepoPullRequests closed-listing consistency (PAN-5042 FR-6)', () =
     vi.useRealTimers();
   });
 
-  const openRow = (number: number) => ({ number, state: 'OPEN', headRefName: `feature/pan-${number}` });
+  const openRow = (number: number) => ({ number, state: 'OPEN', headRefName: `feature/pan-${number}`, isCrossRepository: false });
 
   it('re-reads the closed listing when a PR drops out of the open set, even inside the idle TTL (ac1)', async () => {
     const first = readRepoPullRequests(repo);

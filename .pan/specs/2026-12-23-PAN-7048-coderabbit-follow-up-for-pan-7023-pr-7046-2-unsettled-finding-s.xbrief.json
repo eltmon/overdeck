@@ -1,0 +1,339 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T02:25:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7048: CodeRabbit follow-up for PAN-7023 (PR #7046): 2 unsettled finding(s)",
+    "updated": "2026-12-23T02:31:50.528Z"
+  },
+  "plan": {
+    "id": "pan-7048",
+    "title": "CodeRabbit follow-up for PAN-7023 (PR #7046): 2 unsettled finding(s)",
+    "status": "running",
+    "uid": "96926d56-e73f-4044-8430-bdf57689f3c3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T02:25:00Z",
+    "updated": "2026-12-23T02:31:50.528Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7048",
+        "label": "PAN-7048",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7046",
+        "label": "PR #7046",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "agent-isolation",
+      "security",
+      "coderabbit-follow-up"
+    ],
+    "narratives": {
+      "Problem": "Two gaps remain in the agent isolation that PAN-7023 added. The peer rule compares IPv6 addresses in two spellings and skips zoned link-local addresses and 127.0.0.2, so an isolated agent on such an address can use the shared events token. The default conversation search index stays in ~/.overdeck when OVERDECK_HOME names another directory, but the read deny follows OVERDECK_HOME, so an isolated agent can read it.",
+      "Proposal": "Give every address one spelling through canonicalIp, and run the peer rule for all loopback and interface addresses through isOwnMachineAddress. Deny the search index at its default path and at the configured path, whatever OVERDECK_HOME is. Update the docs and add a changelog entry.",
+      "NonGoals": "- The SSE cleanup comment in scoped-token-acceptance.test.ts, which was settled on the thread.\n- The meaning of an unmatched lookup: it stays not isolated.\n- What localPeerKind trusts, the bind host, and the peer rule on macOS.\n- A relative or ~-prefixed conversationSearch.dbPath.\n- An index created after launch: it is denied from the next launch.\n- The other secrets in ~/.overdeck when OVERDECK_HOME names another directory.\n- The other readers of the secret lists (self-cli-argv.ts, push-credential.ts): neither can expose the index."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix both findings; close neither with a reason only.",
+        "rationale": "Both reproduce: findConnectionInode answers null for fd00::1 on the current code, and the default dbPath ignores OVERDECK_HOME while the deny follows it."
+      },
+      {
+        "summary": "Extend the F1 fix to IPv6 zones and all of 127.0.0.0/8.",
+        "rationale": "The same condition at dashboard-auth.ts:525 lets them through, so the fix CodeRabbit suggested would leave the promise 'refused on the machine's own addresses' false. Node was observed to report fe80::...%enp5s0 and 127.0.0.2 as peers."
+      },
+      {
+        "summary": "Normalize with SocketAddress from node:net in one exported canonicalIp.",
+        "rationale": "It prints addresses the way Node reports peers and drops the zone, so no hand-written IPv6 expander is needed."
+      },
+      {
+        "summary": "Deny the search index at both the default and the configured path.",
+        "rationale": "CodeRabbit's ?? would leave an index readable at the default path after dbPath moves it. Denying both needs no more code."
+      },
+      {
+        "summary": "Do not deny the other ~/.overdeck secrets when OVERDECK_HOME names another directory.",
+        "rationale": "The finding is about the search index, whose default path ignores OVERDECK_HOME. The wider question concerns two dashboards on one machine and needs its own issue."
+      },
+      {
+        "summary": "The work agent replies once on each of the two PR #7046 threads.",
+        "rationale": "Operator fact coderabbit-advisory-not-blocking: a finding gets a fix or a reply with the reason. It is a step before pan done, not a checklist item."
+      }
+    ],
+    "items": [
+      {
+        "id": "canonical-peer-address",
+        "title": "Give each IP address one spelling in the peer lookup",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7048",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/isolated-peer.ts",
+            "src/dashboard/server/__tests__/isolated-peer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/isolated-peer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "isolated-peer.test.ts passes with the new canonicalIp and tcp6 cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "own-machine-address"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (finding F1). In isolated-peer.ts export canonicalIp, rewritten to use SocketAddress from node:net when isIP(address) === 6 and to return any other string unchanged apart from the IPv4-mapped prefix. Pass the last return of parseProcAddress through it; keep its IPv4, mapped and ::1 branches. findConnectionInode does not change. Add the fake /proc/net/tcp6 cases from the PRD table; each must fail on the old code."
+        },
+        "items": [
+          {
+            "id": "canonical-peer-address.ac1",
+            "title": "Given a fake tcp6 row for the same address on both ends, findConnectionInode returns the client row's inode for `fd00::1`, `2001:db8:0:1::1` and `fe80::94d2:7bad:3872:6385%enp5s0`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "canonical-peer-address.ac2",
+            "title": "canonicalIp returns `fd00::1` for `fd00:0:0:0:0:0:0:1`, `fe80::1` for `fe80::1%eth0`, and `127.0.0.1` for `::ffff:7f00:1`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "canonical-peer-address.ac3",
+            "title": "Given `not-an-ip` or `127.0.0.1`, canonicalIp returns its input and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "own-machine-address",
+        "title": "Run the peer rule for every address of this machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/dashboard-auth.ts",
+            "src/dashboard/server/routes/__tests__/dashboard-auth.test.ts",
+            "src/dashboard/server/__tests__/isolated-peer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/dashboard-auth.test.ts src/dashboard/server/__tests__/isolated-peer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dashboard-auth.test.ts passes with the isOwnMachineAddress cases",
+            "isolated-peer.test.ts passes with the 127.0.0.2 case",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (finding F1). In dashboard-auth.ts replace isOwnInterfaceAddress with the exported isOwnMachineAddress(address, interfaces = networkInterfaces), which accepts all of LOOPBACK_ADDRESSES and every interface address compared through canonicalIp. Use it as the only address condition in resolveIsolatedLoopbackPeer and keep the order of the other checks. Do not change localPeerKind. Add the unit cases with injected interfaces, and extend the PAN-7023 events-token test with a client bound to 127.0.0.2."
+        },
+        "items": [
+          {
+            "id": "own-machine-address.ac1",
+            "title": "Given a registered isolated process tree and the shared events token, GET /events/stream from source address 127.0.0.2 returns 403 with isolation on and 200 with isolation off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-machine-address.ac2",
+            "title": "Given injected interfaces that hold `192.168.1.64`, `fd00::1` and `fe80::1`, isOwnMachineAddress returns true for `127.0.0.2`, `::ffff:192.168.1.64`, `fd00::1` and `fe80::1%eth0`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-machine-address.ac3",
+            "title": "Given the same interfaces, isOwnMachineAddress returns false for `192.168.1.65`, `fd00::2`, `fe80::2%eth0`, an empty string and `not-an-ip`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-machine-address.ac4",
+            "title": "Given the peer `127.0.0.1`, isOwnMachineAddress returns true and the injected interfaces function records no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deny-default-search-index",
+        "title": "Deny the default search index under any OVERDECK_HOME",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-isolation/policy-input.ts",
+            "src/lib/agent-isolation/policy.ts",
+            "src/lib/agent-isolation/__tests__/policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agent-isolation/__tests__/policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "policy.test.ts passes with the new default-index test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (finding F2). In policy-input.ts replace movedSearchIndex with searchIndexPaths, which lists embeddings.db* at the default home (getCanonicalOverdeckHome(), read when called) and at an absolute conversationSearch.dbPath, each when present. Update the homeTranscriptPaths comment in policy.ts. Do not change config-yaml/defaults.ts. Add the test with HOME and OVERDECK_HOME in different directories and the index path taken from DEFAULT_CONFIG."
+        },
+        "items": [
+          {
+            "id": "deny-default-search-index.ac1",
+            "title": "Given OVERDECK_HOME outside HOME and a config without dbPath, denyRead contains the default index in HOME/.overdeck/conversations and its -wal and -shm files, and does not contain the sibling conv-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deny-default-search-index.ac2",
+            "title": "Given the same homes and a dbPath to an existing index elsewhere, denyRead contains both the default index and the moved index",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deny-default-search-index.ac3",
+            "title": "Given OVERDECK_HOME equal to HOME/.overdeck, denyRead contains the index file exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "isolation-docs-and-changelog",
+        "title": "Describe the covered addresses and index locations in the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:25:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/agent-isolation.mdx",
+            "docs/AGENT-ISOLATION.md",
+            "docs/DASHBOARD-AUTH.md",
+            "changelog.d/pan-7048.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Edit the Hidden conversations item in configuration/agent-isolation.mdx, three passages in docs/AGENT-ISOLATION.md (the Policy and events token items, and Peer rule) and the Peer rule (D-10) item in docs/DASHBOARD-AUTH.md as the PRD words them. Add changelog.d/pan-7048.md with the PRD's text."
+        },
+        "items": [
+          {
+            "id": "isolation-docs-and-changelog.ac1",
+            "title": "The Hidden conversations item in configuration/agent-isolation.mdx shows `~/.overdeck/conversations/embeddings.db` as hidden also when OVERDECK_HOME names another directory, and still names `conversationSearch.dbPath`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "isolation-docs-and-changelog.ac2",
+            "title": "The peer rule text in docs/AGENT-ISOLATION.md and docs/DASHBOARD-AUTH.md says the rule applies to loopback and to any of this machine's own addresses, and docs/AGENT-ISOLATION.md contains the names isOwnMachineAddress, canonicalIp and searchIndexPaths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "isolation-docs-and-changelog.ac3",
+            "title": "changelog.d/pan-7048.md contains one `#### Fixed` bullet linked to #7048, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "canonical-peer-address",
+        "to": "own-machine-address",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7048-coderabbit-follow-up-for-pan-7023-pr-7046-2-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

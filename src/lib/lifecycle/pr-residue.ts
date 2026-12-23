@@ -11,6 +11,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import type { StepResult } from './types.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { ownProjectMergeRequests, ownRepositoryRows } from '../pr-head-repository.js';
 import { gitLabCall } from '../gitlab-quota/gate.js';
 
 const execFileAsync = promisify(execFile);
@@ -92,10 +93,12 @@ export async function closeResidueConventionPrs(
             '--repo', githubRepo,
             '--head', head,
             '--state', 'open',
-            '--json', 'number',
+            '--json', 'number,isCrossRepository',
+            '--limit', '100',
           ], { caller: 'lifecycle', timeout: 15_000 });
 
-          const prs = JSON.parse(stdout) as Array<{ number: number }>;
+          // PAN-6285: never close a stranger's PR that reuses the branch name.
+          const prs = ownRepositoryRows(JSON.parse(stdout) as Array<{ number: number; isCrossRepository?: boolean }>);
           if (prs.length === 0) {
             evidence.push(`No open GitHub PRs found on ${githubRepo}/${head}`);
           }
@@ -132,7 +135,7 @@ export async function closeResidueConventionPrs(
             '--output', 'json',
           ]);
 
-          const mrs = JSON.parse(stdout) as Array<{ iid: number }>;
+          const mrs = ownProjectMergeRequests(JSON.parse(stdout) as Array<{ iid: number; source_project_id?: number | null; target_project_id?: number | null }>);
           if (mrs.length === 0) {
             evidence.push(`No open GitLab MRs found on ${glProject}/${head}`);
           }

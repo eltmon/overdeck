@@ -117,6 +117,15 @@ export function idleFooter(names: readonly string[]): string {
   return `${names.length} project${names.length === 1 ? '' : 's'} with nothing to merge: ${names.join(', ')}`;
 }
 
+// PAN-6397 FR-14: the one-line merge train on Project Home.
+export const TRAIN_LINE_ON = 'Merge train on';
+export const TRAIN_LINE_OFF = 'Merge train off';
+export function trainLineWaiting(n: number): string {
+  return '· ' + n + ' waiting to merge';
+}
+export const TRAIN_LINE_DETAILS = 'Details';
+export const TRAIN_LINE_HIDE = 'Hide details';
+
 export const LOADING_LINE = 'Loading the merge train…';
 export const MERGE_BACKEND_UNAVAILABLE = 'Merge backend unavailable: nothing merges automatically until GitHub App credentials or gh CLI authentication are configured.';
 export const NO_PROJECTS_LINE = 'No projects are registered, so there is no merge train to show.';

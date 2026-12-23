@@ -53,6 +53,65 @@ Only one book is active at a time. Queue order is the order the books were creat
 
 A book is **finished** when every issue in it has landed or is parked. The Flywheel skips a finished queued book and works from the next one; nothing is stored, the rule is derived on every read. The page marks the book **Finished** and offers **Archive** to tidy the list. A book counts as finished only when the dashboard's issue cache reports every issue closed or parked; the dashboard fetches issues that closed outside the cache window (14 days by default) from the tracker before it decides. Without that evidence the book keeps its place.
 
+## When to plan an issue
+
+**Add issues to a draft book first.** Set the order and prerequisites while you decide what belongs together. You can do this before `pan plan` creates an xBRIEF.
+
+For work that spans repositories, changes shared code or needs design review, run `pan plan <issue-id>` and review the xBRIEF **before you queue the book**. If the book is already active, plan those issues before adding them. The Flywheel can pick up an eligible issue as soon as you add it.
+
+For routine work, let the Flywheel plan at pickup. The parallel lane allows unplanned issues. The one-at-a-time lane normally requires a draft PRD or a canonical spec. If neither exists, select **Write the plan when it starts** or add the issue with `--plan-at-pickup`. That changes the missing-PRD error to a warning.
+
+## Wait for another project's release
+
+A book item can attach more registered projects to its issue, and it can wait for a release of another registered project.
+
+In this example the `library` project owns the book. LIB-7 adds a helper to the library and is released as tag `v2.4.0`. SVC-42 belongs to the `service` project. It updates the service to use the new helper, and it also changes the `deploy` project:
+
+```bash
+pan orders add 2026-12-21-helper-rollout LIB-7
+pan orders add 2026-12-21-helper-rollout SVC-42 --lane B \
+  --wait-for-release library:LIB-7:v2.4.0 \
+  --member-project deploy
+```
+
+- `--wait-for-release <project>:<issue>:<tag>` holds the item until the producer project publishes that exact tag. The tag must contain the producer issue's merge. You can repeat the flag; the item waits until every release exists.
+- `--member-project <key>` attaches another registered project to the issue when the issue starts. You can repeat the flag. The issue's own project stays its home: SVC-42 runs in `service`, and its PRD stays in `service/.pan/drafts/svc-42.md`. A file with the same name in `library` or `deploy` does not count.
+
+A waiting item does not start, so it does not use a lane slot. Ordinary prerequisites still work as before, and an item can have both.
+
+Overdeck checks each release wait before it writes the book, and it refuses the change when:
+
+- the value does not have the form `<project>:<issue>:<tag>`;
+- the producer project is not registered, or the issue does not belong to it;
+- the tag is not one exact Git tag name: a pattern such as `v2.*`, a full ref such as `refs/tags/v2.4.0`, and a version range such as `^2.4` or `2.x` are refused;
+- the item waits for the release of its own issue, which cannot exist until all of that issue's work has merged; or
+- the wait closes a dependency cycle through the prerequisites and release waits of every book that is not archived (drafts, queued books and the active book).
+
+A tag that does not exist yet is not an error: the item waits for it.
+
+To change the lists later, use `pan orders item`. A flag you give replaces that whole list, a flag you omit keeps the stored list, and an empty value clears the list:
+
+```bash
+pan orders item 2026-12-21-helper-rollout SVC-42 --wait-for-release library:LIB-7:v2.5.0
+pan orders item 2026-12-21-helper-rollout SVC-42 --member-project ""
+```
+
+### When a release counts
+
+Overdeck reads the evidence live every time, from the forge and from the producer's registered origin. A release wait is satisfied only when all of these are true:
+
+1. The producer issue's pull request has merged into the producer's target branch, from the producer's own repository, not from a fork. An issue that spans several projects must have merged in every one of them.
+2. The exact tag `refs/tags/<tag>` exists on the producer's origin. A tag that exists only in a local checkout is refused: push it to origin.
+3. The commit that the tag names contains the producer's merge commit. A tag on an older commit, or on a cherry-pick without that history, is refused with "Tag does not contain the merged commit".
+
+A merged pull request alone is not enough: the item keeps waiting until the tag exists. A parked producer never satisfies a wait. When the forge or the remote cannot be read, Overdeck tries again later.
+
+When the wait is satisfied, Overdeck records the tag object and commit it accepted in the consumer's pipeline journal. If the tag moves to another commit after that, Overdeck refuses it until someone verifies the release again.
+
+### A tag is not a published package
+
+A tag only names a commit in the producer's Git repository. Overdeck checks the tag. It does not check that a package was built from that commit, published to a registry such as npm, PyPI or Maven, or can be installed yet. If the consumer installs the producer from a registry, a tag can exist before its package is available, and the install fails. Overdeck does not publish packages or create tags. Configure the producer's release pipeline to push the tag only after the package is published.
+
 ## Build a book
 
 Open **Order books** in the dashboard, or go directly to `/orders`.
@@ -70,7 +129,7 @@ To rename a book, click its name. The **⋯** menu also offers **Rename**, **Cop
 
 You can promote an issue without leaving its current view:
 
-- **Add to order book** appears in the shared issue action menu used by the board and issue drawer.
+- **Add to order book** appears in the shared issue action menu used by the board and issue drawer. On an epic (the `epic` label or an `[EPIC]` title prefix) it opens a preview of the epic's children in build order, with each one's prerequisites, and adds them all on confirm.
 - Backlog rows expose **+ Order book** and ask only whether the issue belongs in Lane A or Lane B.
 
 These are narrow add actions. Editing, ordering and phase changes stay on `/orders`. An issue that belongs to a book shows its position, such as `A3`, and links to `/orders?book=<id>`.
@@ -85,6 +144,8 @@ Each book has one issue list with two lanes, stacked full width.
 - **One-at-a-time lane** (`Lane B`): runs top to bottom, one issue at a time.
 
 Every row shows the position, the issue ID, the full title, and one status. A muted second line lists only what applies: `after <issue>`, `re-check PRD first`, `plan when it starts` or `no PRD`. Landed issues collapse behind **Show n landed**.
+
+Click a row's issue ID or title to open the issue drawer without leaving the page; this also works in the Flywheel page's order book card and on landed rows. When the issue ID is a link (GitHub-tracked issues), Ctrl-click (Cmd-click on macOS) or middle-click it to open the issue on its tracker in a new tab. The drawer's tracker button opens the tracker for any issue.
 
 The status is either what the issue is doing or the one reason it waits:
 
@@ -103,6 +164,10 @@ The status is either what the issue is doing or the one reason it waits:
 | **Not queued yet**, **Book is not active yet**, **Not started** | The book is a draft, queued, or archived. |
 
 **Options** on a row sets **Start only after these issues land**, **Re-check the PRD against main before starting**, and **Write the plan when it starts**.
+
+### Starting a book item by hand
+
+A book also gates the starts you make yourself. `pan start`, the dashboard's start button and every automatic start refuse an issue that an active book still holds back: an ordinary prerequisite that has not landed or been parked, a release tag that is not verified, or a paused book. This applies to every book item, whether or not it uses member projects or release waits. `--force` and `--off-book` do not override it. To start the issue anyway, finish or park the prerequisite, resume the book, or remove the item from the book.
 
 ### Pause pickup
 
@@ -199,6 +264,10 @@ pan orders queue 2026-08-01-frontend-sweep --project mind-your-now
 
 Without the flag, the command resolves the project that contains your current directory, as before. An unregistered key fails with `Unknown project: <key>` instead of reporting the book as missing.
 
+### Where the books are kept
+
+A book is files in `<planHome>/.pan/orders/`. The dashboard, the MCP tools and the CLI all read a book from there. The dashboard and the MCP tools never commit it: only the CLI write verbs do, and only under the [`commit_project_artifacts`](/configuration/projects) rule. When that rule says no, the write still lands on disk and the verb prints `Order book saved in <path>; not committed: <reason>.` to stderr. When it says yes, the verb commits and pushes, and prints `Order book committed on <branch> (<sha>) and pushed to <upstream>.` to stderr. An uncommitted book still works on the machine that wrote it, but other machines do not see it until a project opts in.
+
 ### Every action, three ways
 
 | Action | Dashboard | CLI | MCP tool |
@@ -213,6 +282,7 @@ Without the flag, the command resolves the project that contains your current di
 | Pause or resume pickup | Pause pickup, Resume pickup | `pan orders pause`, `pan orders resume` | `update_order_book` (`pickup`) |
 | Queue, move back to draft, archive | header buttons | `pan orders queue`, `unqueue`, `archive`, `unarchive` | `update_order_book` (`status`) |
 | Add issues | Add issues | `pan orders add` | `add_order_book_issues` |
+| Add an epic's children in build order | Add to order book on an epic | `pan orders add-epic` | `add_order_book_epic` |
 | Move or reorder an issue | drag, Run one at a time | `pan orders move` | `update_order_book_issue` |
 | Issue options | Options | `pan orders item` | `update_order_book_issue` |
 | Remove an issue | Remove | `pan orders remove` | `remove_order_book_issue` |

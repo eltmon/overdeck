@@ -34,7 +34,7 @@ There is no second path to any operation.
 | `list_conversations` | Lists recent conversations with status, harness, model and pending input. `limit` 1 to 200, default 50. | `read:conversations` |
 | `search_conversations` | Searches conversations on this machine and every online linked machine by title and transcript text. On no match, a second text block says why, from this machine's transcript index (index off, unavailable, empty, or a recent embedding failure), and how many linked machines also searched or could not be searched. `query`, `limit` 1 to 50, default 20. | `read:conversations` |
 | `read_conversation` | Reads one conversation's messages in chronological order. `conversation` is the name, the numeric id from a `/conv/<id>` dashboard link, or `@<machine>/<name>`. `limit` (1 to 200) returns only the newest rows on the first read, where a row is one message or one run of tool calls; pass the returned `window.cursor` as `before` for older rows. | `read:conversations` |
-| `send_message` | Sends a message to a running conversation. | `tell` (`operate` includes it) |
+| `send_message` | Sends a message to a running conversation. `conversation` is the name, the numeric id from a `/conv/<id>` dashboard link, or `@<machine>/<name>` for one on a linked machine. | `tell` (`operate` includes it) |
 | `start_conversation` | Starts a conversation with a first message. Optional `projectKey`, `model`, `harness`, `effort`, `issueId`, `machine` (a label, environment id or `auto`), `needs`. | `operate` |
 | `start_worker` | Starts a registered worker on an issue that has a workspace on the chosen machine. `issueId`, `prompt`, optional `model`, `harness`, `effort`, `readOnly`, `name`, `machine`, `needs`. | `operate` |
 | `start_issue` | Starts a planned issue's work agent on this machine through the same gates as the dashboard's Start button, or on `machine` through that machine's work door. `issueId`, optional `model`, `harness`, `effort`, `machine`, `needs`. An unplanned issue answers an error that says to run `pan start <id>`, which plans first. | `operate` |
@@ -45,10 +45,11 @@ There is no second path to any operation.
 | `create_order_book` | Creates a draft order book. Nothing starts from a draft. `name`, optional `project`. | `operate` |
 | `update_order_book` | Renames an order book, changes its parallel limit or extra instructions file, pauses or resumes pickup, or changes its status (`ready` queues it, `draft` unqueues it, `complete` archives it). `book`, optional `name`, `parallelLimit` (1 to 8), `briefFile`, `pickup` (`open` or `paused`), `pickupReason`, `status`, `project`. | `operate` |
 | `add_order_book_issues` | Adds issues to an order book lane. Lane A runs in parallel, lane B one at a time. Adding always succeeds; the result's `warnings` names added issues that no connected tracker knows, that are closed, or that belong to another project. `book`, `issues`, optional `lane` (default `A`), `prereqs`, `reVerify`, `planAtPickup`, `project`. | `operate` |
+| `add_order_book_epic` | Builds an order book from an epic's children in build order: hard dependencies become prerequisites, and issues in the same conflict zone run one after another. Every issue goes to lane A. Call it with `dryRun: true` first for the preview; without `dryRun` it writes. `epic`, optional `book` (an existing book; omit it for a new draft book), `name`, `dryRun`, `project`. | `operate` |
 | `update_order_book_issue` | Moves an issue within or between lanes, or changes what it waits for. `book`, `issue`, optional `lane`, `order`, `prereqs`, `reVerify`, `planAtPickup`, `project`. | `operate` |
 | `remove_order_book_issue` | Removes an issue from an order book. `book`, `issue`, optional `project`. | `operate` |
 | `start_order_book` | Starts the Flywheel on an order book. Refused when the book has blocking problems. `book`, optional `project`. | `operate` |
-| `stop_conversation` | Stops a conversation. `conversation` (`@<machine>/<name>` for one on a linked machine). | `operate` |
+| `stop_conversation` | Stops a conversation. `conversation` is the name, the numeric id from a `/conv/<id>` dashboard link, or `@<machine>/<name>` for one on a linked machine. | `operate` |
 | `resume_conversation` | Resumes a stopped conversation on its transcript, as the dashboard's Resume button does. A conversation that still runs is reattached, not started twice. `conversation` (`@<machine>/<name>` for one on a linked machine), `sendResumeMessage` (default true; false starts it idle, without the resume message). | `operate` |
 | `archive_conversation` | Archives a conversation, as the dashboard's conversation menu does: stops its agent session and hides it from the conversation list. Undo with `unarchive_conversation`. `conversation` (`@<machine>/<name>` for one on a linked machine). | `operate` |
 | `unarchive_conversation` | Restores an archived conversation to the conversation list. It is not restarted; use `resume_conversation` for that. `conversation` (`@<machine>/<name>` for one on a linked machine). | `operate` |
@@ -57,7 +58,7 @@ There is no second path to any operation.
 | `preview_skill_pack` | Fetches a known pack (`id`) and shows its commit, license, skills, executables, MCP servers and disclosure. Registers nothing. | `operate` |
 | `add_skill_pack` | Adds a known pack at the `commit` a preview returned. Adding trusts that commit and turns nothing on. A moved ref answers `commit-changed`; preview again. | `operate` |
 | `set_skill_pack` | Turns a `pack`, or every pack of a `group`, `on`, `off` or `inherit` for this machine, a `project` or an `issue`, from the next launch. A group with a pack that is not added writes nothing. | `operate` |
-| `interrupt_conversation` | Interrupts the current turn of a Pi conversation. Other harnesses answer an error; use `stop_conversation` to end them. | `operate` |
+| `interrupt_conversation` | Interrupts the current turn of a Pi conversation. Other harnesses answer an error; use `stop_conversation` to end them. `conversation` is the name, the numeric id from a `/conv/<id>` dashboard link, or `@<machine>/<name>` for one on a linked machine. | `operate` |
 | `schedule_message` | Queues a message for a Claude Code conversation that Overdeck sends after its usage limit resets, or within a minute if it is not limited. Takes `conversation` and `message`. At most 20 queued; `/pan` commands are refused. | `tell` |
 | `schedule_recurring` | Creates a recurring schedule: `prompt`, a 5-field `cron` (runs at least 15 minutes apart), optional `timeZone` (default: the Overdeck machine's zone) and `enabled`. Takes `conversation`. Agent conversations and Session Vault copies cannot be scheduled; at most 20 schedules per conversation. | `tell` |
 | `list_scheduled` | Lists a conversation's pending one-shot messages (`once`) and its schedules (`recurring`). | `read:conversations` |
@@ -109,7 +110,7 @@ it explicitly when you work on a different project's books.
 | --- | --- | --- |
 | `wait_job` | Waits up to 50 s for a job another tool started. Answers `done` with the exit code and output, or `running` with `next`, the call to make again. Never poll or sleep; jobs are forgotten when the dashboard restarts. | `read:state` (agent tokens only) |
 | `task_claim` | Claims a checklist item of the agent's issue (`pan task claim`). | `tell` (agent tokens only) |
-| `task_done` | Marks checklist items done once their `Item:` commit is pushed (`pan task done`). Pass `itemId` for one item or `itemIds` (up to 500) to close an item and its acceptance criteria in one call; if any id lacks its line, nothing is recorded. | `tell` (agent tokens only) |
+| `task_done` | Marks checklist items done once their `Item:` commit is pushed (`pan task done`). Pass `itemId` for one item or `itemIds` (up to 500) to close an item and its acceptance criteria in one call; the `Item:` commit must be on the issue's own branch — a commit already on the target branch does not count, even with the same id; if any id lacks its line, nothing is recorded. | `tell` (agent tokens only) |
 | `task_block` | Marks a checklist item blocked, optionally on issues or PRs (`on`), and wakes the agent when they merge (`pan task block`). | `tell` (agent tokens only) |
 | `done` | Signals the issue's work is complete: push, PR, tracker In Review, review started (`pan done`). | `operate` (agent tokens only) |
 | `handoff` | Hands the conversation off to a new one with a `focus` and optional `title` (`pan handoff self`). Not for work agents, which have no conversation. | `tell` (agent tokens only) |
@@ -123,7 +124,7 @@ it explicitly when you work on a different project's books.
 | `wait_ci` | Waits up to 50 s for CI on a commit of a `repository` (optional `branch` and `commit`). Answers `done` with `outcome` `success`, `failure` or `superseded` (with `supersededBy`, the newer commit), or `pending` with `next`. | `read:state` (agent tokens only) |
 | `link_machine` | Asks the operator to link a machine the agent was told about, by a `hint` such as "my desk Mac"; answers a `requestId` and `next`, the `link_machine_wait` call to make. | `tell` (agent tokens only) |
 | `link_machine_wait` | Waits up to 50 s. Answers `pending` with `next`, `linked` with `machine` (`environmentId` and `label`), `declined` or `expired`. | `read:state` (agent tokens only) |
-| `memory_add` | Records a curated memory fact by running `pan memory add` in the agent's checkout: `id`, `type` (`feedback`, `project`, `reference`, `user`), a one-line `description`, optional `title`, `body`, `tags` and `store` (`project` by default, `user` for type `user`, or `machine`). A project fact is written uncommitted, so the agent commits `.overdeck/memory/<id>.md`. | `tell` (agent tokens only) |
+| `memory_add` | Records a curated memory fact by running `pan memory add` in the agent's checkout: `id`, `type` (`feedback`, `project`, `reference`, `user`), a one-line `description`, optional `title`, `body`, `tags` and `store` (`project` by default, `user` for type `user`, or `machine`). A project fact is written uncommitted, so the agent commits `.overdeck/memory/<id>.md`. A non-zero `exitCode` means nothing was saved, for example because the project git-ignores `.overdeck/memory/`; `stderr` says why and what to do. | `tell` (agent tokens only) |
 | `memory_search` | Searches memory for `query` (at most 500 characters) by running `pan memory search --facts`: up to 5 matching facts from the agent's checkout, the operator store and the machine store, each with its file path, then observations from the agent's project (`limit` 1-20, default 10). | `read:state` (agent tokens only) |
 | `delegate_task` | Starts a worker on your own issue to do `task`, here or on `machine`; you are its parent. Optional `harness`, `model`, `effort`, `readOnly`, `name`, `needs`. A caller without an issue gets `delegate_task needs an issue; use start_conversation`. | `operate` (agent tokens only) |
 | `task_wait` | Waits up to 50 s for one of your workers to report. Answers `done` with the report, `ended` when it stopped without one (with its last message), or `running` with `next`. Pass `afterSeq` for the report after the one you consumed. | `read:state` (agent tokens only) |
@@ -381,7 +382,11 @@ names it.
    Bot registers as Cursor, so its page reads "Cursor (Grok Bot registers as
    Cursor) wants access to this Overdeck."
 2. The dashboard's Needs you panel shows a card with the app's name, where the
-   sign-in came from and a box to type the approval code. The card never shows
+   sign-in came from (this machine, another device with its address, Tailscale
+   Funnel, the overdeck.ai relay or the shared address). It says this machine
+   only when the dashboard confirmed the request came from a browser or
+   process on this machine; a sign-in from the LAN or the tailnet says another
+   device. The card also has a box to type the approval code; it never shows
    the code: you read it off the app's own sign-in page and type it, so
    approving proves you saw that page (PAN-6231). Approve only a sign-in you
    started. Only this machine's own session can see the card: on its desktop
@@ -393,13 +398,18 @@ names it.
    A waiting sign-in also raises a notification (a toast, and a desktop
    notification when the browser allows them); clicking it opens the Bots
    page, where the sign-in has an Approve button.
-3. You check that the card's code matches the page you opened, pick an access
-   level (the select starts at the level the app asked for), and click
-   Approve or Deny.
+3. You type the code from the app's sign-in page into the card, pick an
+   access level (the select starts at Read only, whatever the app asked
+   for), and click Approve or Deny. A code that does not match is refused
+   and nothing is granted.
 4. The page sends you back to your app, and your app is signed in.
 
 The page itself can never approve anything, because anyone who can reach the
-port can open it. Approve only a sign-in whose code matches the page you opened.
+port can open it. Approve only a sign-in whose page you opened yourself:
+typing its code is the proof. A sign-in from the LAN or the tailnet says
+another device; a few local setups (an isolated agent, or overdeck.localhost
+while agent isolation is on) can also say another device, so treat that label
+as a reason to check, not as proof of an attacker.
 
 | Level | Label | Scopes |
 | --- | --- | --- |
@@ -410,15 +420,16 @@ port can open it. Approve only a sign-in whose code matches the page you opened.
 
 An OAuth sign-in never gets `admin`, `forward`, `read:settings`, `read:costs` or
 `read:events`. The level the app asks for is only a suggestion: a stock MCP
-client asks for every level, so Overdeck offers the lowest one it named, and you
-choose the real level when you approve.
+client asks for every level. `pan mcp oauth pending` shows the lowest level it
+named; the card starts at Read only, and you choose the real level when you
+approve.
 
 Each sign-in gets an access token that lasts 30 days and a refresh token that
 lasts 90 days. Each refresh replaces both. A refresh token is single use: if an
 old one is presented again, Overdeck treats it as stolen and ends the sign-in.
 After 90 days the app must sign in again. A sign-in waiting for approval expires
 after 10 minutes and leaves an activity entry such as "MCP sign-in from Cursor
-(Grok Bot registers as Cursor) expired unapproved (code XKWS-YKCA)". Every
+(Grok Bot registers as Cursor) expired unapproved". Every
 waiting sign-in is lost when the dashboard restarts, and a restart writes no
 expiry entry; start the sign-in again from the app.
 
@@ -1172,7 +1183,9 @@ One MCP URL reaches every machine this one is linked to (see
   name to `read_conversation`, `send_message`, the `answer_*` tools, and `schedule_message`,
   `schedule_recurring`, `list_scheduled`, `update_scheduled` and `delete_scheduled`. A local
   conversation can also be named by the numeric id shown in its `/conv/<id>` dashboard link
-  when calling `read_conversation`.
+  when calling `read_conversation`, `send_message`, `stop_conversation`, `resume_conversation`,
+  `interrupt_conversation`, `archive_conversation`, `unarchive_conversation`, and the `answer_*`
+  tools that take `conversation`. The schedule tools take the name only.
 - `start_conversation`, `start_worker` and `start_issue` take `machine`, and so do the
   agent tools `delegate_task` and `lane_start`: omit it for this machine, give a
   linked machine's label or environment id, or `auto` to place the work by load. With

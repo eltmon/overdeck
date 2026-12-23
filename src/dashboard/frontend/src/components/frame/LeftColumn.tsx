@@ -35,31 +35,17 @@ import { DeckDialogsHost } from './deck/DeckDialogsHost';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 import { ColumnDivider, useColumnDividers } from './columnDividers';
 
-export const LEFT_COLUMN_WIDTH_KEY = 'overdeck.ui.leftColumnWidth';
-export const LEFT_COLUMN_COLLAPSED_KEY = 'overdeck.ui.leftColumnCollapsed';
-export const LEFT_COLUMN_DEFAULT_WIDTH = 264;
-export const LEFT_COLUMN_MIN_WIDTH = 240;
-export const LEFT_COLUMN_MAX_WIDTH = 640;
-export const LEFT_COLUMN_COLLAPSED_WIDTH = 48;
+import {
+  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_COLLAPSED_WIDTH, LEFT_COLUMN_WIDTH_KEY, PAGE_MIN_WIDTH,
+  clampLeftColumnWidth as clampWidth, readLeftColumnCollapsed as readCollapsed, readLeftColumnWidth as readWidth,
+} from './sidePanelFit';
+
+// PAN-6977: the width constants and readers live in sidePanelFit.ts; the keys stay importable from here.
+export { LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY } from './sidePanelFit';
 /** Below this window width the column is a drawer. */
 export const LEFT_COLUMN_DRAWER_QUERY = '(max-width: 899px)';
 /** The app bar's "Open navigation" button (AppChrome) dispatches this window event. */
 export const OPEN_LEFT_COLUMN_EVENT = 'overdeck:open-left-column';
-
-const clampWidth = (width: number) => Math.max(LEFT_COLUMN_MIN_WIDTH, Math.min(LEFT_COLUMN_MAX_WIDTH, width));
-
-function readWidth(): number {
-  try {
-    const saved = Number(localStorage.getItem(LEFT_COLUMN_WIDTH_KEY));
-    return saved ? clampWidth(saved) : LEFT_COLUMN_DEFAULT_WIDTH;
-  } catch {
-    return LEFT_COLUMN_DEFAULT_WIDTH;
-  }
-}
-
-function readCollapsed(): boolean {
-  try { return localStorage.getItem(LEFT_COLUMN_COLLAPSED_KEY) === 'true'; } catch { return false; }
-}
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches);
@@ -125,9 +111,11 @@ export function LeftColumn({
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const widthRef = useRef(width);
   widthRef.current = width;
-  const handleResizeStart = useCallback((event: ReactMouseEvent) => {
+  const handleResizeStart = useCallback((event: ReactMouseEvent<HTMLElement>) => {
     event.preventDefault();
-    dragRef.current = { startX: event.clientX, startWidth: widthRef.current };
+    // PAN-6977: start from the rendered width, which the page's 480 px may hold below the saved one.
+    const startWidth = event.currentTarget.parentElement?.getBoundingClientRect().width || widthRef.current;
+    dragRef.current = { startX: event.clientX, startWidth };
     const onMove = (move: MouseEvent) => {
       if (!dragRef.current) return;
       setWidth(clampWidth(dragRef.current.startWidth + move.clientX - dragRef.current.startX));
@@ -160,7 +148,7 @@ export function LeftColumn({
   const convStyle: CSSProperties = !hasLower
     ? { flex: '1 1 0' }
     : splitShown && split !== null
-      ? { flex: `0 0 ${split}%` }
+      ? { flex: `0 1 ${split}%` } // PAN-6977: may shrink, so the lower pane is never pushed out of the column
       : { flex: '0 1 auto', maxHeight: lowerNatural === null ? '60%' : `max(60%, calc(100% - ${lowerNatural}px))` };
 
   return (
@@ -175,7 +163,8 @@ export function LeftColumn({
         data-collapsed={collapsed ? 'true' : undefined}
         aria-label="Navigation"
         aria-hidden={hidden || undefined}
-        style={{ width: shownWidth, minWidth: shownWidth }}
+        // PAN-6977: the page keeps 480 px; the drawer keeps a strip of scrim to tap. shrink-0 holds the width.
+        style={{ width: shownWidth, maxWidth: collapsed ? undefined : isDrawer ? 'calc(100vw - 48px)' : `calc(100vw - ${PAGE_MIN_WIDTH}px)` }}
         // A display class, not the hidden attribute: Tailwind's `flex` would override [hidden].
         className={`${hidden ? 'hidden' : 'flex'} h-full shrink-0 flex-col border-r border-border bg-card ${isDrawer ? 'fixed inset-y-0 left-0 z-50 shadow-overlay' : 'relative'}`}
       >
@@ -255,7 +244,7 @@ export function LeftColumn({
             )}
             {/* PAN-5343 H-D4: issues and workspaces belong to one project, so the All projects deck has no lower pane. */}
             {hasLower && (
-              <div className="min-h-0 overflow-y-auto" data-testid="left-column-lower" style={{ flex: '1 1 0' }}>
+              <div className="min-h-0 overflow-y-auto has-[[data-membership-alert]]:min-h-[min(190px,65%)]" data-testid="left-column-lower" style={{ flex: '1 1 0' }}>
                 <div ref={lowerContentRef}>
                   <IssuesSection selectedProject={selectedProject} />
                   <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} />

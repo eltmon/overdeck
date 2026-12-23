@@ -27,6 +27,7 @@ import { listXBriefs, readXBriefDocument } from '../../lib/xbrief/xbrief-index.j
 import { listProjectsSync } from '../../lib/projects.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-artifact-commit.js';
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
+import { decideProjectArtifactCommit, keptLocalMessage } from '../../lib/overdeck/project-artifact-policy.js';
 import { subItemsOf, type XBriefDocument } from '../../lib/xbrief/types.js';
 import { resolveScopeProjectOption, resolveScopeProjectPath } from './scope-project.js';
 import { duplicateSpecWarning } from './scope-duplicates.js';
@@ -50,6 +51,8 @@ export function resolveScopeTarget(projectPath: string, issueId: string): ScopeT
  * checkout (the base workspace is gone) — the agent that would otherwise
  * commit it no longer exists. Returns a one-line warning to print, or null
  * when nothing needed committing (pattern: src/cli/commands/orders.ts).
+ * Commits and pushes only when `decideProjectArtifactCommit` allows it
+ * (PAN-6945); otherwise returns the kept-local line as its warning.
  *
  * Stages only `specPath` (the transitioned issue's own spec file), not the
  * whole `.pan/specs/` tree — a primary checkout can carry other issues'
@@ -62,6 +65,9 @@ export async function finishScopeTransition(
   message: string,
 ): Promise<string | null> {
   if (!target.onMain) return null;
+
+  const decision = await decideProjectArtifactCommit(target.planHome);
+  if (!decision.commit) return keptLocalMessage('xBRIEF spec', specPath, decision);
 
   const commit = await commitPlanArtifacts({
     cwd: target.planHome,

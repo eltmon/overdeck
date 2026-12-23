@@ -84,6 +84,7 @@ import { readProjectGitHubRows } from '../../../lib/overdeck/project-pr-listing.
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { automaticMergeEligibility, automaticMergeGate } from '../services/merge-set-gate.js';
 import { orderPolyrepoQueue } from '../services/polyrepo-queue.js';
+import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-exclusion.js';
 import { deftAutoMergeHold } from '../../../lib/deft/policy.js';
 // PAN-4970: moved to services/auto-merge-door-policy.js to break an import
 // cycle through services/uat-train.js and services/merge-path-owner.js.
@@ -151,7 +152,8 @@ async function queueEntryForProject(
   const projectPath = resolve(config.path);
   // PAN-3917 FR-9: the ready set is the forge's — approvals, green checks, and
   // mergeability — not a scan of review-status records.
-  const candidates = await listReadyIssuesForProject(projectPath);
+  // PAN-6944: issues with attached member projects merge as one set, never on the train.
+  const candidates = (await listReadyIssuesForProject(projectPath)).filter((issue) => !excludedAsSpanning(issue.issueId));
   if (candidates.length === 0) return { ...base, queue: [] };
 
   const rawQueue = await orderedQueueForProject(config, projectPath, candidates);

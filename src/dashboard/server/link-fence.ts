@@ -19,7 +19,8 @@
  * Doors judged here by provenance (`started_by_environment_id` is the credential's
  * own environment): a write under `/api/conversations/<name>`, a message to that
  * conversation as `POST /api/agents/conv-<name>/(message|tell|send-now)`, and
- * `POST /api/lanes/<name>/stop` (a lane stop is a conversation write).
+ * `POST /api/lanes/<ref>/stop`, judged on the one name the route stops: `<ref>`
+ * with one leading `conv-` removed (`laneNameOfRef`, PAN-6258).
  *
  * So bare creates (`POST /api/conversations`, `/api/workers`, `/api/lanes`),
  * `POST /api/machines/work/projects` (operator only), `POST /api/lanes/<name>/reap`
@@ -27,10 +28,15 @@
  * other write a machine token's scopes reach stay refused. A new route is refused
  * until it is added here and classified in `link-fence.test.ts`.
  *
+ * `PATCH /api/conversations/<name>/issue` (PAN-6985: linking a conversation to an issue) is
+ * refused for an agent actor outright, before the provenance check, even for a conversation its
+ * own machine started — linking is operator only.
+ *
  * Operator actors and every other credential pass. The remote request gate and the
  * upgrade handlers call it right after the credential resolves, so it stays
  * synchronous: the provenance lookup is a synchronous `overdeck.db` read.
  */
+import { laneNameOfRef } from '../../lib/lanes/lane-ref.js';
 import { conversationStartedBy } from '../../lib/overdeck/conversation-provenance.js';
 import type { DashboardCredential } from './routes/dashboard-auth.js';
 
@@ -72,13 +78,16 @@ const LANE_STOP_PATH = /^\/api\/lanes\/([^/]+)\/stop$/;
 const AGENT_MESSAGE_PATH = /^\/api\/agents\/[^/]+\/(?:message|tell|send-now)$/;
 const CONVERSATION_AGENT_PREFIX = 'conv-';
 
-/** `'/api/lanes/<ref>/stop'` → the names the route may resolve `<ref>` to (it strips a `conv-` prefix); null otherwise. */
-function laneStopNamesOf(pathname: string): string[] | null {
+/** `PATCH /api/conversations/<name>/issue` (PAN-6985): linking a conversation to an issue is
+ * operator only, refused for a linked machine's agent actor even for a conversation it started. */
+const CONVERSATION_ISSUE_LINK_PATH = /^\/api\/conversations\/[^/]+\/issue\/?$/;
+
+/** `'/api/lanes/<ref>/stop'` → the one name the route acts on (`laneNameOfRef`, PAN-6258); null otherwise. */
+function laneStopNameOf(pathname: string): string | null {
   if (!LANE_STOP_PATH.test(pathname.toLowerCase())) return null;
   // The route's param keeps its case, so the name comes from the path as sent.
   const ref = pathname.split('/')[3];
-  if (!ref) return null;
-  return ref.startsWith('conv-') ? [ref, ref.slice('conv-'.length)] : [ref];
+  return ref ? laneNameOfRef(ref) : null;
 }
 
 /** `'/api/conversations/<name>[/…]'` → `<name>` in the case sent; null for any other path. */
@@ -127,10 +136,11 @@ export function linkActorFence(
   if (method === 'GET' || method === 'HEAD') return null;
   const surface = `${method} ${lower}`;
   if (OPEN_ROUTES.has(surface) || OPEN_PATTERNS.some((pattern) => pattern.test(surface))) return null;
+  if (CONVERSATION_ISSUE_LINK_PATH.test(lower)) return AGENT_FENCED;
   const ownWork = (name: string): boolean => startedByCaller(name, credential.environmentId, deps);
   if (method === 'POST') {
-    const laneStop = laneStopNamesOf(pathname);
-    if (laneStop) return laneStop.some(ownWork) ? null : AGENT_FENCED;
+    const laneStop = laneStopNameOf(pathname);
+    if (laneStop !== null) return ownWork(laneStop) ? null : AGENT_FENCED;
     const messaged = messagedConversationOf(pathname);
     if (messaged !== null) return ownWork(messaged) ? null : AGENT_FENCED;
   }

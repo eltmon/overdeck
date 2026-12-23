@@ -40,6 +40,7 @@ import type {
 } from './types.js'
 import { CODEX_BEHAVIOR } from './behavior.js'
 import { syncCodexSkillsIntoHome } from './codex-skills.js'
+import { codexHookStateToml, mergeCodexHookState, readCodexHookState } from '../codex/hook-trust.js'
 import { tmuxCreateSession, tmuxKillSession, tmuxSessionExists } from './tmux-cli.js'
 import { isRuntimeAgentAlive } from './runtime-liveness.js'
 import { prepareHarnessLaunch } from '../harness-binary.js'
@@ -268,7 +269,8 @@ export interface InitCodexHomeOpts {
  * Create the per-agent CODEX_HOME directory layout:
  *   <codexHomeDir>/
  *     config.toml   — Codex settings (approval_policy, sandbox_mode, project
- *                     trust, notify hooks)
+ *                     trust, notify hooks, hook trust carried forward and
+ *                     inherited from ~/.codex/config.toml — PAN-6975)
  *     rules/        — Symlink to the user's global Codex execpolicy rules
  *     sessions/     — Codex writes rollout JSONL here
  */
@@ -288,6 +290,8 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
   }
 
   const configPath = join(codexHomeDir, 'config.toml')
+  // PAN-6975: read hook trust before the rewrite below replaces the file.
+  const hookState = mergeCodexHookState(readCodexHookState(configPath), readCodexHookState(join(codexDefaultHome(), 'config.toml')))
   // Rewrite managed launch settings on resume so permission, effort, and context changes apply.
   {
     // Codex config keys are flat top-level scalars, NOT TOML table sections:
@@ -331,6 +335,9 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
       const escaped = escapeTomlBasicString(opts.trustedDir)
       lines.push('', `[projects."${escaped}"]`, 'trust_level = "trusted"')
     }
+    // PAN-6975: keep this home's hook trust across the rewrite and add the operator's from
+    // ~/.codex/config.toml. Codex compares each hash, so a changed hook still shows as modified.
+    lines.push(...codexHookStateToml(hookState))
     const inlineTable = (map: Record<string, string> | undefined) => Object.entries(map ?? {})
       .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
       .map(([key, value]) => `"${escapeTomlBasicString(key)}" = "${escapeTomlBasicString(value)}"`)
@@ -686,7 +693,7 @@ export class CodexRuntimeSync implements AgentRuntimeSync {
     const codexHomeDir = config.codexHome ?? join(homedir(), '.overdeck', 'agents', agentId, 'codex-home-v2')
 
     // PAN-5754 WI-29 (D-13): an isolated agent never runs danger-full-access.
-    const { isolation } = await runtimeLaunchIsolation(config, 'codex')
+    const { isolation } = await runtimeLaunchIsolation(config, 'codex', { bareCommand: true }) // PAN-6944: refuses a spanning issue
     const requestedSandbox = toCodexSandboxValue(config.codexSandboxMode)
     const sandbox = isolation && requestedSandbox === 'danger-full-access' ? 'workspace-write' : requestedSandbox
 

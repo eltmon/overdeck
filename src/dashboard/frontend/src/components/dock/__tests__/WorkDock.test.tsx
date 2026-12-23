@@ -402,3 +402,76 @@ describe('WorkDock in the Stage', () => {
     expect(useActiveDock.getState().current).toBeNull()
   })
 })
+
+describe('WorkDock fit (PAN-6977)', () => {
+  function stubStage(width: number) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const w = this.dataset.testid === 'stage-host' ? width : 0
+      return { width: w, height: 0, top: 0, left: 0, right: w, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+    })
+  }
+  function inStage(over: Partial<WorkDockProps> = {}) {
+    return wrap(
+      <div data-testid="stage-host">
+        <WorkDock {...props(over)} />
+      </div>,
+    )
+  }
+  function saved(): Record<string, unknown> {
+    return JSON.parse(localStorage.getItem(dockStorageKey(DECK)) ?? '{}') as Record<string, unknown>
+  }
+
+  it('shrinks inline to leave the pane 400 px of a 760 px Stage', () => {
+    localStorage.setItem(dockStorageKey(DECK), JSON.stringify({ open: false, tab: 'files', width: 420 }))
+    stubStage(760)
+    render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveStyle({ width: '360px' })
+    expect(screen.getByTestId('work-dock')).toHaveClass('relative')
+    expect(screen.queryByTestId('work-dock-scrim')).toBeNull()
+    expect(screen.getByTestId('work-dock-resize')).toBeInTheDocument()
+  })
+
+  it('opens over the pane with a scrim in a 500 px Stage, and the scrim closes it', () => {
+    stubStage(500)
+    render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveClass('absolute', 'right-0', 'z-30')
+    expect(screen.getByTestId('work-dock')).toHaveStyle({ width: '340px' })
+    expect(screen.queryByTestId('work-dock-resize')).toBeNull()
+    fireEvent.click(screen.getByTestId('work-dock-scrim'))
+    expect(screen.queryByTestId('work-dock')).toBeNull()
+    expect(useWorkDockStore.getState().byDeck[DECK].open).toBe(false)
+  })
+
+  it('closes a dock restored open from storage when a 500 px Stage cannot hold it inline', () => {
+    localStorage.setItem(dockStorageKey(DECK), JSON.stringify({ open: true, tab: 'files', width: 340 }))
+    stubStage(500)
+    render(inStage())
+    expect(screen.getByTestId('work-dock-closed')).toBeInTheDocument()
+    expect(screen.queryByTestId('work-dock')).toBeNull()
+    expect(saved().open).toBe(false)
+  })
+
+  it('closes an open overlay dock when the active tab changes', () => {
+    stubStage(500)
+    const view = render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toBeInTheDocument()
+    view.rerender(inStage({ activePane: issuePane }))
+    expect(screen.queryByTestId('work-dock')).toBeNull()
+    expect(useWorkDockStore.getState().byDeck[DECK].open).toBe(false)
+  })
+
+  it('keeps the overlay dock open when openDock and a tab change land in the same update', () => {
+    stubStage(500)
+    const view = render(inStage())
+    openDock()
+    act(() => {
+      useWorkDockStore.getState().openDock(DECK, { tab: 'search' })
+      view.rerender(inStage({ activePane: issuePane }))
+    })
+    expect(screen.getByTestId('work-dock')).toBeInTheDocument()
+    expect(useWorkDockStore.getState().byDeck[DECK].open).toBe(true)
+  })
+})

@@ -119,6 +119,26 @@ it('lists Claude Sonnet 5.5 in the offline fallback catalog before Sonnet 5 (PAN
   expect(sonnet55Index).toBeLessThan(sonnet5Index);
 });
 
+it('lists Claude Opus 5.6 and Sonnet 5.6 in the offline fallback catalog before their 5.5 rows (PAN-7017)', () => {
+  const anthropic = FALLBACK_GROUPS.find(group => group.provider === 'anthropic');
+  expect(anthropic?.models).toContainEqual(expect.objectContaining({
+    id: 'claude-opus-5-6',
+    costPer1MTokens: 12,
+  }));
+  expect(anthropic?.models).toContainEqual(expect.objectContaining({
+    id: 'claude-sonnet-5-6',
+    costPer1MTokens: 6,
+  }));
+  const opus56Index = anthropic!.models.findIndex(m => m.id === 'claude-opus-5-6');
+  const opus55Index = anthropic!.models.findIndex(m => m.id === 'claude-opus-5-5');
+  expect(opus56Index).toBeGreaterThanOrEqual(0);
+  expect(opus56Index).toBeLessThan(opus55Index);
+  const sonnet56Index = anthropic!.models.findIndex(m => m.id === 'claude-sonnet-5-6');
+  const sonnet55Index = anthropic!.models.findIndex(m => m.id === 'claude-sonnet-5-5');
+  expect(sonnet56Index).toBeGreaterThanOrEqual(0);
+  expect(sonnet56Index).toBeLessThan(sonnet55Index);
+});
+
 it('lists Claude Haiku 5.5 in the offline fallback catalog before Haiku 4.5', () => {
   const anthropic = FALLBACK_GROUPS.find(group => group.provider === 'anthropic');
   expect(anthropic?.models).toContainEqual(expect.objectContaining({

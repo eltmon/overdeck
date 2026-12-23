@@ -25,6 +25,7 @@ import { pointCurrentDeployment } from '../../lib/deploy/current-deployment.js';
 import { redeploySupervisor } from '../../lib/deploy/supervisor-redeploy.js';
 import { writePanCliShims } from '../../lib/pan-cli-shim.js';
 import { acquireReloadLock, reloadSupersedeDetail } from '../../lib/deploy/reload-supersede.js';
+import { recheckGreenTarget, resolveGreenTarget } from '../../lib/deploy/green-target.js';
 import { readRunningBuildCommit, readRunningDashboardBootGates } from '../../lib/deploy/running-boot-gates.js';
 import { formatBootGateState, type BootGateState } from '../../lib/boot-gates.js';
 import { supervisorDeploymentFailure } from '../../lib/channels/pty-supervisor-locate.js';
@@ -168,6 +169,7 @@ export interface ReloadOptions {
   deacon?: boolean;
   resume?: boolean;
   force?: boolean;
+  green?: boolean;
 }
 
 class UsageError extends Error {}
@@ -230,7 +232,7 @@ export async function reloadCommand(options: ReloadOptions): Promise<void> {
   await progress('building');
   try {
     const outcome = await runReload(options, progress);
-    await progress(outcome === 'superseded' ? 'superseded' : process.exitCode ? 'failed' : 'completed');
+    await progress(outcome === 'superseded' || outcome === 'unchanged' ? outcome : process.exitCode ? 'failed' : 'completed');
   } catch (error) {
     await progress('failed');
     throw error;
@@ -240,7 +242,7 @@ export async function reloadCommand(options: ReloadOptions): Promise<void> {
 async function runReload(
   options: ReloadOptions,
   progress: (phase: Parameters<typeof reportComposerReloadProgress>[0]) => Promise<void>,
-): Promise<'superseded' | void> {
+): Promise<'superseded' | 'unchanged' | void> {
   let startedAt = Date.now();
   let healthTimeoutMs: number;
   try {
@@ -262,6 +264,15 @@ async function runReload(
       'Refusing `pan reload --no-deacon`: a Deacon-off dashboard runs as a read-only peer, and a peer cannot '
         + 'hold the host dashboard port, so the reload would stop the running dashboard and leave none. '
         + 'Nothing was built or stopped. Run `pan reload` without --no-deacon; the reloaded dashboard runs Deacon.',
+    ));
+    process.exitCode = 2;
+    return;
+  }
+
+  // PAN-7036: --green chooses the commit to build; --skip-build builds nothing.
+  if (options.green && options.skipBuild) {
+    console.error(chalk.red(
+      'Refusing `pan reload --green --skip-build`: --green chooses the commit to build, and --skip-build builds nothing.',
     ));
     process.exitCode = 2;
     return;
@@ -299,6 +310,16 @@ async function runReload(
     const { readDevSupervisorMarker } = await import('../../lib/dev-supervisor.js');
     const dev = readDevSupervisorMarker();
     if (dev) {
+      // PAN-7036 D5: `pan dev` rebuilds its own working tree, which can hold
+      // uncommitted code, so it can never honor --green. Plain `pan reload`
+      // still hot-restarts a `pan dev` session.
+      if (options.green) {
+        console.error(chalk.red(
+          `Refusing \`pan reload --green\`: pan dev (pid ${dev.pid}) owns the dashboard and rebuilds its own working tree, not a commit that passed CI. Nothing was signalled.`,
+        ));
+        process.exitCode = 2;
+        return;
+      }
       const devLock = await acquireRestartLock('pan reload');
       if (!devLock) {
         const holder = await readRestartLockHolder();
@@ -344,7 +365,20 @@ async function runReload(
   if (!options.skipBuild) {
     try {
       repoRoot = await resolvePrimaryRepoRoot(process.cwd());
-      targetSha = await resolveOriginMainSha(repoRoot);
+      const originMainSha = await resolveOriginMainSha(repoRoot);
+      if (options.green) {
+        // PAN-7036: the newest commit whose CI passed. An unknown answer throws
+        // into the catch below; it never falls back to the tip.
+        const green = await resolveGreenTarget({ repoRoot, originMainSha, apiPort: readPlatformConfig().dashboardApiPort });
+        if (green.kind === 'unchanged') {
+          console.log(chalk.green(`✓ ${green.message}`));
+          return 'unchanged';
+        }
+        console.log(chalk.dim(`  ${green.message}`));
+        targetSha = green.sha;
+      } else {
+        targetSha = originMainSha;
+      }
     } catch (error) {
       const message = `${(error as Error)?.message || String(error)} — old dashboard left running`;
       console.error(chalk.red(message));
@@ -374,6 +408,16 @@ async function runReload(
 
   try {
     const config = readPlatformConfig();
+    // PAN-7036: taking the lock can wait 20 minutes. Another reload may have
+    // deployed a newer build meanwhile, or a CI re-run of the target may have
+    // failed.
+    if (options.green && targetSha) {
+      const stop = await recheckGreenTarget({ repoRoot, apiPort: config.dashboardApiPort }, targetSha);
+      if (stop) {
+        console.log(chalk.green(`✓ ${stop}`));
+        return 'unchanged';
+      }
+    }
     let deployment: DashboardDeployment | null = null;
     let activation: DashboardDeploymentActivation | null = null;
     const previousBundle = readActiveDashboardBundle();

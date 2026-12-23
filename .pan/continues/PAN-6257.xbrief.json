@@ -1,0 +1,131 @@
+{
+  "version": "1",
+  "issueId": "PAN-6257",
+  "created": "2026-12-22T00:43:16.229Z",
+  "updated": "2026-12-22T01:25:21.894Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "staging-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6257",
+      "claimedAt": "2026-12-22T00:43:16.229Z",
+      "doneAt": "2026-12-22T00:55:17.384Z"
+    },
+    "staging-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:55:17.384Z"
+    },
+    "staging-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:55:17.384Z"
+    },
+    "staging-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:55:17.384Z"
+    },
+    "staging-helper.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:55:17.384Z"
+    },
+    "drop-staging": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6257",
+      "claimedAt": "2026-12-22T00:55:34.931Z",
+      "doneAt": "2026-12-22T01:02:41.804Z"
+    },
+    "drop-staging.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:02:41.804Z"
+    },
+    "drop-staging.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:02:41.804Z"
+    },
+    "drop-staging.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:02:41.804Z"
+    },
+    "drop-staging.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:02:41.804Z"
+    },
+    "chooser-memory": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6257",
+      "claimedAt": "2026-12-22T01:02:50.526Z",
+      "doneAt": "2026-12-22T01:12:07.422Z"
+    },
+    "chooser-memory.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:12:07.422Z"
+    },
+    "chooser-memory.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:12:07.422Z"
+    },
+    "chooser-memory.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:12:07.422Z"
+    },
+    "chooser-memory.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:12:07.422Z"
+    },
+    "chooser-memory.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:12:07.422Z"
+    },
+    "bridge-staging": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6257",
+      "claimedAt": "2026-12-22T01:12:13.851Z",
+      "doneAt": "2026-12-22T01:17:59.240Z"
+    },
+    "bridge-staging.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:17:59.240Z"
+    },
+    "bridge-staging.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:17:59.240Z"
+    },
+    "bridge-staging.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:17:59.240Z"
+    },
+    "bridge-staging.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:17:59.240Z"
+    },
+    "bridge-staging.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:17:59.240Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6257",
+      "claimedAt": "2026-12-22T01:18:03.269Z",
+      "doneAt": "2026-12-22T01:25:21.893Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:25:21.893Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:25:21.893Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:25:21.893Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T01:25:21.893Z"
+    }
+  }
+}

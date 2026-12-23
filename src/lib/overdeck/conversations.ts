@@ -870,6 +870,11 @@ export function setConversationProjectKey(name: string, projectKey: string | nul
   overdeckDb().prepare(`UPDATE conversations SET project_key = ? WHERE name = ?`).run(projectKey, name);
 }
 
+/** PAN-6985: set or clear only the issue link; cwd, session and transcript stay as they are. */
+export function setConversationIssueId(name: string, issueId: string | null): void {
+  overdeckDb().prepare(`UPDATE conversations SET issue_id = ? WHERE name = ?`).run(issueId, name);
+}
+
 export function setConversationClaudeSessionId(name: string, claudeSessionId: string): void {
   const db = overdeckDb();
   const id = getConversationUuidByName(name);

@@ -1,0 +1,107 @@
+{
+  "version": "1",
+  "issueId": "PAN-6951",
+  "created": "2026-12-23T02:34:35.550Z",
+  "updated": "2026-12-23T03:20:04.234Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "restore-after-disconnect": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6951",
+      "claimedAt": "2026-12-23T02:34:35.550Z",
+      "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "restore-after-disconnect.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "restore-after-disconnect.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "restore-after-disconnect.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "restore-after-disconnect.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "restore-after-disconnect.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "inherited-input-tests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6951",
+      "claimedAt": "2026-12-23T02:45:39.491Z",
+      "doneAt": "2026-12-23T02:57:41.467Z"
+    },
+    "inherited-input-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:57:41.467Z"
+    },
+    "inherited-input-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:57:41.467Z"
+    },
+    "inherited-input-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:57:41.467Z"
+    },
+    "pane-restored-control-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6951",
+      "claimedAt": "2026-12-23T02:57:50.722Z",
+      "doneAt": "2026-12-23T03:04:54.743Z"
+    },
+    "pane-restored-control-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:04:54.743Z"
+    },
+    "pane-restored-control-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:04:54.743Z"
+    },
+    "real-chromium-click-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6951",
+      "claimedAt": "2026-12-23T03:05:03.375Z",
+      "doneAt": "2026-12-23T03:15:33.628Z"
+    },
+    "real-chromium-click-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:15:33.628Z"
+    },
+    "real-chromium-click-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:15:33.628Z"
+    },
+    "real-chromium-click-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:15:33.628Z"
+    },
+    "document-restore-policy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6951",
+      "claimedAt": "2026-12-23T03:15:43.660Z",
+      "doneAt": "2026-12-23T03:20:04.234Z"
+    },
+    "document-restore-policy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:20:04.234Z"
+    },
+    "document-restore-policy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:20:04.234Z"
+    },
+    "document-restore-policy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:20:04.234Z"
+    }
+  }
+}

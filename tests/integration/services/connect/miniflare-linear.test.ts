@@ -58,6 +58,10 @@ export class AccountRpc extends WorkerEntrypoint {
   async deviceStatus() {
     return { active: true };
   }
+  // PAN-6957: any odci_ code is this account's owner check.
+  async redeemConnectCode(input) {
+    return /^odci_[0-9a-f]{64}$/.test(input.code) ? { ok: true, userId: 'u-linear', githubLogin: 'ada' } : { ok: false, error: 'invalid_grant' };
+  }
 }
 export default { fetch() { return new Response('account stub'); } };
 `;
@@ -169,6 +173,7 @@ beforeAll(async () => {
             INSTALLS: { type: 'durable-object', worker: 'overdeck-connect', exportName: 'IntegrationInstall' },
             ACCOUNT: { type: 'worker', worker: 'account-stub', exportName: 'AccountRpc' },
             PUBLIC_BASE_URL: { type: 'text', value: BASE },
+            ACCOUNT_BASE_URL: { type: 'text', value: 'https://account.test' },
             // Worker secrets in production (PAN-6140 D-6140-17).
             LINEAR_CLIENT_ID: { type: 'text', value: CLIENT_ID },
             LINEAR_CLIENT_SECRET: { type: 'text', value: 'linear-client-secret-test' },
@@ -325,16 +330,22 @@ describe('Linear integration intake on real workerd (PAN-6140 WI-11)', () => {
     expect(`${installUrl.origin}${installUrl.pathname}`).toBe(`${BASE}/i/linear/install`);
     const state = installUrl.searchParams.get('state') ?? '';
 
-    const first = await req(`/i/linear/install?state=${state}`);
+    // PAN-6957: /install sends the browser to the account owner check; /owner brings it back to Linear.
+    const check = await req(`/i/linear/install?state=${state}`);
+    expect(check.status).toBe(302);
+    expect(new URL(check.headers.get('Location') ?? '').origin).toBe('https://account.test');
+    const cookie = (check.headers.get('Set-Cookie') ?? '').split(';')[0] ?? '';
+    const withCookie = { headers: { Cookie: cookie } };
+    const first = await req(`/i/linear/owner?code=odci_${'7c'.repeat(32)}&state=${state}`, withCookie);
     expect(first.status).toBe(302);
     expect(new URL(first.headers.get('Location') ?? '').searchParams.get('scope')).toBe('read');
-    const second = await req(`/i/linear/identify?code=user-code&state=${state}`);
+    const second = await req(`/i/linear/identify?code=user-code&state=${state}`, withCookie);
     expect(second.status).toBe(302);
     expect(new URL(second.headers.get('Location') ?? '').searchParams.get('actor')).toBe('app');
     expect(linear.revoked).toEqual(expect.arrayContaining(['user-access-token-x1']));
 
     const from = target.frames.length;
-    const third = await req(`/i/linear/callback?code=app-code&state=${state}`);
+    const third = await req(`/i/linear/callback?code=app-code&state=${state}`, withCookie);
     expect(third.status).toBe(200);
     expect(await third.text()).toContain('Overdeck is installed in Acme.');
     await target.waitFor(isType('integration-changed'), from);

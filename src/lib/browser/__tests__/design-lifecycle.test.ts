@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESIGN_BINDING, DESIGN_DISCONNECT_GRACE_MS } from '../design/design-session.js';
 import { OVERLAY_SOURCE } from '../design/overlay.generated.js';
 import type { ViewerOutput } from '../host-types.js';
+import { CONTROL_RESTORE_DELAY_MS } from '../tab-control.js';
 import type { BrowserViewer } from '../viewer.js';
 import { hostHarness, settle, stopServerBrowser, type FakeCdp, type FakePage, type HostHarness } from './browser-host-fakes.js';
 
@@ -33,11 +34,11 @@ async function openTab(harness: HostHarness): Promise<{ snapshot: BrowserTabSnap
   return { snapshot, page, cdp: harness.context.cdps.get(page)! };
 }
 
-async function attach(harness: HostHarness, tabId: string): Promise<Attached> {
+async function attach(harness: HostHarness, tabId: string, canOperate = true): Promise<Attached> {
   const host = await harness.host();
   const scope = await Effect.runPromise(Scope.make());
   const viewer: BrowserViewer = await Effect.runPromise(
-    host.attachViewer({ tabId, canOperate: true, maxWidth: 1280, maxHeight: 800, quality: 70 }).pipe(Scope.provide(scope)),
+    host.attachViewer({ tabId, canOperate, maxWidth: 1280, maxHeight: 800, quality: 70 }).pipe(Scope.provide(scope)),
   );
   return {
     send: (message) => Effect.runPromise(viewer.input(message)),
@@ -97,7 +98,7 @@ describe('Design Mode lifecycle (PAN-6040 WI-12)', () => {
     const harness = hostHarness();
     const { snapshot, cdp } = await openTab(harness);
     const controller = await attach(harness, snapshot.tabId);
-    const watcher = await attach(harness, snapshot.tabId);
+    const watcher = await attach(harness, snapshot.tabId, false);
     await designWithSelection(cdp, controller);
     await watcher.outputs();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -139,7 +140,7 @@ describe('Design Mode lifecycle (PAN-6040 WI-12)', () => {
     expect(stopCalls(cdp)).toHaveLength(0);
   });
 
-  it('resumes for an already-attached viewer that takes control 5 000 ms after the disconnect', async () => {
+  it('resumes for an already-attached viewer that takes control 1 000 ms after the disconnect', async () => {
     const harness = hostHarness();
     const { snapshot, cdp } = await openTab(harness);
     const controller = await attach(harness, snapshot.tabId);
@@ -148,9 +149,24 @@ describe('Design Mode lifecycle (PAN-6040 WI-12)', () => {
     await next.outputs();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await controller.close();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     await next.send({ type: 'takeControl' });
     expect(designStates(await next.outputs())).toEqual([expect.objectContaining({ active: true, selection: overlayState.selection })]);
+    await vi.advanceTimersByTimeAsync(DESIGN_DISCONNECT_GRACE_MS);
+    expect(stopCalls(cdp)).toHaveLength(0);
+  });
+
+  it('resumes for the sole remaining viewer when control is restored, with the selection kept', async () => {
+    const harness = hostHarness();
+    const { snapshot, cdp } = await openTab(harness);
+    const controller = await attach(harness, snapshot.tabId);
+    const watcher = await attach(harness, snapshot.tabId);
+    await designWithSelection(cdp, controller);
+    await watcher.outputs();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await controller.close();
+    await vi.advanceTimersByTimeAsync(CONTROL_RESTORE_DELAY_MS);
+    expect(designStates(await watcher.outputs())).toEqual([expect.objectContaining({ active: true, selection: overlayState.selection })]);
     await vi.advanceTimersByTimeAsync(DESIGN_DISCONNECT_GRACE_MS);
     expect(stopCalls(cdp)).toHaveLength(0);
   });

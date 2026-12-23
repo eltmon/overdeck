@@ -1,4 +1,5 @@
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { join } from 'node:path';
 
 import { loadConfigSync } from '../config-yaml/load.js';
@@ -457,7 +458,11 @@ async function runSupervisedVerificationOnce(
 ): Promise<VerificationRunnerOutcome> {
   const existing = readVerificationWorkerState(issueId);
   const notAtPrHead = await syncBeforeReusingResult(existing, issueId, workspacePath, logPrefix, options);
-  const headAnchor = await snapshotWorkspaceHeads(issueId, workspacePath);
+  // PAN-6944: a members snapshot throws on a missing member; the runner then fails that member by key.
+  const headAnchor = await snapshotWorkspaceHeads(issueId, workspacePath).catch((err: unknown) => {
+    if (hasRegisteredMembers(issueId)) return undefined;
+    throw err;
+  });
   const adopted = existing && !notAtPrHead ? await adoptUnconsumedResult(existing, issueId, workspacePath, headAnchor, options) : null;
   if (adopted) {
     console.log(`[${logPrefix}] Adopting the unconsumed ${adopted.outcome} result of verification worker ${existing!.pid} for ${issueId}`);

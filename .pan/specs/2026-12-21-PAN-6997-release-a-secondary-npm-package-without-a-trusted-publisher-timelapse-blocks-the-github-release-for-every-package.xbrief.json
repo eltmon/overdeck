@@ -1,0 +1,463 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T16:18:57Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6997: Release: a secondary npm package without a Trusted Publisher (timelapse) blocks the GitHub Release for every package",
+    "updated": "2026-12-21T16:33:51.754Z"
+  },
+  "plan": {
+    "id": "pan-6997",
+    "title": "Release: a secondary npm package without a Trusted Publisher (timelapse) blocks the GitHub Release for every package",
+    "status": "running",
+    "uid": "c0ef908a-aa79-43c7-9f82-04c62da260c1",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T16:18:57Z",
+    "updated": "2026-12-21T16:33:51.754Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6997",
+        "label": "PAN-6997",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6997.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "release",
+      "npm",
+      "ci",
+      "trusted-publishing"
+    ],
+    "narratives": {
+      "Problem": "In release v0.98.0 (run 50826772304), @overdeck/timelapse had no Trusted Publisher on npmjs.com. Its publish step failed with ENEEDAUTH, the npm job failed, the wait step never ran, and the release job (GitHub Release and desktop binaries) was skipped, even though @overdeck/core, contracts, desktop and okf were already on npm. --skip-unpublished covers only a package npm has never seen.",
+      "Proposal": "Add a --secondary flag to scripts/npm-publish-retry-safe.sh. For a secondary package, a publish that npm refuses with ENEEDAUTH, E401 or E404 records failed <CODE> (proven absent). Any other publish error is re-checked with npm view: the script records listed if npm lists the version, and unconfirmed <CODE> if not. Either way it prints a ::warning:: with the cause and the recovery and exits 0. Under --secondary, an npm view <name> name error no longer ends the step; it falls through to the normal version check and publish. A primary package keeps failing the job, and an auth-code failure now names the missing Trusted Publisher in an ::error::. --mode wait skips failed, unconfirmed and unpublished records and waits for the rest. It reports them in ::warning:: lines, in GITHUB_STEP_SUMMARY and in a multi-line GITHUB_OUTPUT value not_published_notes, under a Not published to npm heading (failed, unpublished) and an npm publish not confirmed heading (unconfirmed), each with its own recovery pointer: unpublished points to the one-time bootstrap, and failed/unconfirmed point to the Trusted Publisher and the gh run rerun --job re-run. release.yml passes --secondary only to okf and timelapse, exposes not_published_notes as an npm job output, and appends it to a temp copy of the committed notes for the GitHub Release body. docs/RELEASING.md and the pan-release skill describe this.",
+      "NonGoals": "- No OIDC pre-check of Trusted Publishers before publishing.\n- No change to which packages are primary: a publish failure of @overdeck/core, @overdeck/contracts or @overdeck/desktop still fails the npm job and skips the release job.\n- No change to the wait step's timeout: a secondary package that publishes but never becomes visible still fails the npm job (exit 3).\n- No changelog.d/ entry (internal release-pipeline change); the PR body says so.\n- No change to package.json bin fields (npm's 'bin ... was invalid and removed' warning is harmless normalization; the published bin survives).\n- No retry or re-publish of a failed secondary package inside the same run.\n- No edits to .claude/skills/ (sync target) or to the committed .release/<tag>.md files."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Detect the missing Trusted Publisher from npm's publish output (ENEEDAUTH, E401, E404), with no OIDC dry check.",
+        "rationale": "The issue offers both options and recommends neither. The stub npm can test output recognition, and it matches the real v0.98.0 log. An OIDC pre-check depends on npm's token-exchange endpoint, which only a real tag run exercises, and a false negative would block a release."
+      },
+      {
+        "summary": "Recovery command is 'gh run rerun <run-id> --job <npm job databaseId>' instead of the issue's 'gh run rerun <run> --failed'.",
+        "rationale": "The issue also requires the npm job to exit successfully, and 'gh run rerun --failed' re-runs only failed jobs, so it would do nothing. gh documents --job as rerunning 'a specific job ID from a run, including dependencies', and GitHub's REST docs for that endpoint say \"Re-run a job and its dependent jobs in a workflow run.\", so the release job runs again too. softprops/action-gh-release@v1 replaces an existing release's body and deletes same-name assets before re-upload, so the re-run rewrites the notes. Primary failures still fail the job, so their message keeps --failed."
+      },
+      {
+        "summary": "Any publish failure of a secondary package is tolerated, but the notes say \"not published\" only when absence is proven (auth-code refusal or package E404); any other error is re-checked and recorded as listed or unconfirmed.",
+        "rationale": "Fix 1 of the issue says a secondary publish failure must not block the release. The plan critic showed that a non-auth error or a failed package lookup does not prove the version is absent, because npm view cannot see a version npm holds in review. So the public release notes must not claim absence in those cases."
+      },
+      {
+        "summary": "Never-bootstrapped (unpublished) packages are also listed as 'not published' in the summary and release notes.",
+        "rationale": "They are also packages this release did not put on npm. Listing them costs one entry line, and today the list is empty for that case."
+      },
+      {
+        "summary": "The tolerance is a new --secondary script flag, not continue-on-error and not a change to --skip-unpublished.",
+        "rationale": "With continue-on-error a failed step writes no record, so neither the wait step nor the release notes would know which package failed. Keeping --skip-unpublished unchanged keeps its PAN-6403 tests valid."
+      },
+      {
+        "summary": "A secondary package that publishes but times out in the wait still fails the job.",
+        "rationale": "The issue scopes a publish failure, not a visibility timeout. Changing the shared wait budget is a separate decision."
+      }
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-6997.md",
+      "canonicalFilename": "2026-12-21-PAN-6997-release-a-secondary-npm-package-without-a-trusted-publisher-timelapse-blocks-the-github-release-for-every-package.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "publish-names-trusted-publisher-cause",
+        "title": "Name the missing Trusted Publisher when a primary publish fails with ENEEDAUTH, E401 or E404",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T16:18:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6997",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/npm-publish-retry-safe.sh",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "npm-publish-retry-safe.test.ts passes, including the new 'Trusted Publisher cause (PAN-6997)' tests and the unchanged 'exits 1 and writes no record on a real publish failure' test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. In scripts/npm-publish-retry-safe.sh add the npm_error_code, is_auth_code and print_trusted_publisher_cause helpers after print_tarball_timeout_message. In the publish failure branch, before exit \"$status\", print the ::error:: cause and the recovery line (with 'gh run rerun ${GITHUB_RUN_ID:-<run-id>} --failed') when the code is ENEEDAUTH, E401 or E404. In the test file, extend NPM_STUB with per-package publish modes (FAKE_NPM_PUBLISH_<suffix>, with the package name read from ./package.json or the .tgz) and the new 'eneedauth' and 'e404' modes. The eneedauth mode prints the three exact 'npm error' lines from the v0.98.0 log. Add GITHUB_STEP_SUMMARY, GITHUB_OUTPUT (files inside root) and GITHUB_RUN_ID='424242' to baseEnv(), so CI's real values never leak in.",
+          "Files": "scripts/npm-publish-retry-safe.sh; tests/unit/scripts/npm-publish-retry-safe.test.ts"
+        },
+        "items": [
+          {
+            "id": "publish-names-trusted-publisher-cause.ac1",
+            "title": "When npm publish of a primary package returns ENEEDAUTH, the script exits 1, prints '::error::@overdeck/core@0.90.0 was not published: npm refused the publish with ENEEDAUTH.', prints https://www.npmjs.com/package/@overdeck/core/access and 'gh run rerun 424242 --failed', and writes no record file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-names-trusted-publisher-cause.ac2",
+            "title": "When npm publish returns E404, the output contains 'npm refused the publish with E404.' and the script exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-names-trusted-publisher-cause.ac3",
+            "title": "When npm publish fails with E403 (the stub's 'fail' mode), the script exits 1 and prints no 'Trusted Publisher' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-names-trusted-publisher-cause.ac4",
+            "title": "When a test runs the script with baseEnv(), the script receives GITHUB_STEP_SUMMARY and GITHUB_OUTPUT paths inside the temp root and GITHUB_RUN_ID 424242, whatever the parent environment holds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "secondary-flag-tolerates-publish-failure",
+        "title": "Add --secondary: a failed secondary publish warns, records failed or unconfirmed, and exits 0",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T16:18:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6997",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "wait-reports-not-published"
+          ],
+          "files_scope": [
+            "scripts/npm-publish-retry-safe.sh",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "npm-publish-retry-safe.test.ts passes, including the new '--secondary (PAN-6997)' tests and every existing --skip-unpublished test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 and its outcome table exactly. Parse --secondary (default secondary=0), reject it with --mode wait (usage, exit 2), and add it to usage(), the header Usage block and the header paragraph. Add print_job_rerun, secondary_failed(code) and secondary_unconfirmed(code) as the PRD gives them. secondary_failed prints the ::warning:: Trusted Publisher cause and the --job recovery, then records failed <CODE> and exits 0. secondary_unconfirmed prints ::warning::npm did not confirm the publish of NAME@VERSION ... with the Versions-tab check and the --job recovery, then records unconfirmed <CODE> and exits 0. In the publish failure branch under --secondary: for an auth code call secondary_failed. Otherwise run check_registry again: if it is not listed, call secondary_unconfirmed; if it is listed, fall through so the existing tail records listed <tarball-url>. In the --skip-unpublished branch, a non-E404 npm view error under --secondary prints the output and a line saying it is checking the version and publishing as usual, then falls through (no exit). Without --secondary, keep exit 1. Add the PRD tests.",
+          "Files": "scripts/npm-publish-retry-safe.sh; tests/unit/scripts/npm-publish-retry-safe.test.ts"
+        },
+        "items": [
+          {
+            "id": "secondary-flag-tolerates-publish-failure.ac1",
+            "title": "When --mode publish --secondary --skip-unpublished runs for @overdeck/timelapse and npm publish returns ENEEDAUTH, the script exits 0, prints '::warning::@overdeck/timelapse@0.90.0 was not published: npm refused the publish with ENEEDAUTH.', https://www.npmjs.com/package/@overdeck/timelapse/access and 'gh run rerun 424242 --job', and records 'failed ENEEDAUTH' in the state dir",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "secondary-flag-tolerates-publish-failure.ac2",
+            "title": "When a --secondary publish fails with E403 and npm view does not list the version on the re-check, the script exits 0, prints ::warning::npm did not confirm the publish of @overdeck/timelapse@0.90.0: npm failed with E403, and records unconfirmed E403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "secondary-flag-tolerates-publish-failure.ac3",
+            "title": "When a --secondary publish fails with E403 but the re-check lists the version (FAKE_NPM_VISIBLE_FROM_VIEW=2), the script exits 0, prints neither \"was not published\" nor \"did not confirm\", and records listed https://registry.npmjs.org/@overdeck/timelapse/-/timelapse-0.90.0.tgz",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "secondary-flag-tolerates-publish-failure.ac4",
+            "title": "When --secondary --skip-unpublished meets an npm view E500 and the version is already on npm, the script exits 0, makes no publish call, prints is already visible on npm, and records listed; without --secondary the same E500 still exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "secondary-flag-tolerates-publish-failure.ac5",
+            "title": "The script rejects --secondary combined with --mode wait: it prints usage: and exits 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wait-reports-not-published",
+        "title": "The wait step skips failed, unconfirmed and unpublished records, waits for the rest and reports them",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T16:18:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6997",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/npm-publish-retry-safe.sh",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "npm-publish-retry-safe.test.ts passes, including the end-to-end 'publishes five packages, tolerates ENEEDAUTH on timelapse, waits for the other four and exits 0' test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 exactly. In the --mode wait record loop, skip records failed <CODE>, unconfirmed <CODE> and unpublished, and print the PRD Skipping lines. Collect two markdown lists using the PRD entry texts. The not-published list holds failed (npm refused the publish with CODE) and unpublished (its one-time bootstrap publish has not been done). The not-confirmed list holds unconfirmed (npm failed with CODE, so this release cannot confirm it is on npm, plus the Versions-tab link). Before wait_for_packages, print one ::warning:: per entry. When ${GITHUB_STEP_SUMMARY:-} is set, append the ### npm packages not published and ### npm publishes not confirmed sections that have entries, each with its own recovery pointer (the bootstrap section for unpublished, A secondary package was not published for the rest). When ${GITHUB_OUTPUT:-} is set, append not_published_notes<<NOT_PUBLISHED_NOTES_EOF holding ## Not published to npm and/or ## npm publish not confirmed. Write nothing when both lists are empty. Leave wait_for_packages unchanged. Add the PRD tests. The end-to-end test uses one root and FAKE_NPM_VISIBLE_FROM_VIEW=2 for every run, so each pre-publish check sees nothing and each wait check sees the version.",
+          "Files": "scripts/npm-publish-retry-safe.sh; tests/unit/scripts/npm-publish-retry-safe.test.ts"
+        },
+        "items": [
+          {
+            "id": "wait-reports-not-published.ac1",
+            "title": "When the records are core 'published' and timelapse 'failed ENEEDAUTH', --mode wait exits 0, makes no 'view @overdeck/timelapse@0.90.0' call, and prints '::warning::@overdeck/timelapse@0.90.0 was not published to npm in this release.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-reports-not-published.ac2",
+            "title": "In that run the GITHUB_STEP_SUMMARY file contains '### npm packages not published' and '`@overdeck/timelapse@0.90.0`', and the GITHUB_OUTPUT file contains 'not_published_notes<<NOT_PUBLISHED_NOTES_EOF', '## Not published to npm' and 'npm refused the publish with ENEEDAUTH'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-reports-not-published.ac3",
+            "title": "When the records are core published and okf unconfirmed E500, --mode wait exits 0, makes no view @overdeck/okf@0.90.0 call, and the GITHUB_OUTPUT file contains ## npm publish not confirmed and cannot confirm it is on npm but not ## Not published to npm",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-reports-not-published.ac5",
+            "title": "When every package was published and is visible, --mode wait exits 0 and creates neither the GITHUB_STEP_SUMMARY file nor the GITHUB_OUTPUT file; when desktop is unpublished, the summary file contains One-time setup per new package",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-reports-not-published.ac4",
+            "title": "Given five packages published with the workflow's flags and a stub that returns ENEEDAUTH only for @overdeck/timelapse, when --mode wait runs on all five, it polls core, contracts, desktop and okf, makes no view call for timelapse, exits 0, and the step summary names @overdeck/timelapse@0.90.0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workflow-wires-secondary-and-notes",
+        "title": "release.yml passes --secondary to okf and timelapse and adds not-published packages to the GitHub Release notes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T16:18:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6997",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/release.yml",
+            "tests/unit/scripts/release-workflow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/release-workflow.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release-workflow.test.ts passes, including the three new PAN-6997 tests and every existing test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In .github/workflows/release.yml: change the okf and timelapse publish commands to '--secondary --skip-unpublished packages/okf' and '--secondary --skip-unpublished packages/timelapse', and rewrite their comments (PAN-6997). Add 'id: wait' to the 'Wait for npm to make the packages installable' step, keeping it last with its run text unchanged. Add 'outputs: not_published_notes: ${{ steps.wait.outputs.not_published_notes }}' to the npm job. Replace the release job's 'Resolve release notes' step with the PRD's version: it reads NOT_PUBLISHED_NOTES from env, copies .release/<tag>.md to $RUNNER_TEMP/release-notes.md, and appends the notes when they are non-empty. Set the 'Create GitHub Release' body_path to ${{ runner.temp }}/release-notes.md. Add the three tests from the PRD to release-workflow.test.ts. One of them runs the step's run text with bash -e -c (Actions runs it as bash -e {0}) in a temp dir. Push this commit over SSH if HTTPS is refused for missing workflow scope (git push git@github.com:eltmon/overdeck.git feature/pan-6997, then git fetch origin).",
+          "Files": ".github/workflows/release.yml; tests/unit/scripts/release-workflow.test.ts"
+        },
+        "items": [
+          {
+            "id": "workflow-wires-secondary-and-notes.ac1",
+            "title": "The parsed release.yml contains '--secondary --skip-unpublished packages/okf' and '--secondary --skip-unpublished packages/timelapse' in the okf and timelapse steps, and the 'Publish CLI to npm', 'Publish contracts to npm' and 'Publish desktop to npm' steps contain no '--secondary'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-wires-secondary-and-notes.ac2",
+            "title": "jobs.npm.outputs.not_published_notes equals '${{ steps.wait.outputs.not_published_notes }}', and the npm job's last step has id 'wait' and contains the unchanged '--mode wait ... packages/okf packages/timelapse' command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-wires-secondary-and-notes.ac3",
+            "title": "When the 'Resolve release notes' run text executes with NOT_PUBLISHED_NOTES set, it produces $RUNNER_TEMP/release-notes.md that starts with the committed notes and contains '## Not published to npm', and it preserves .release/v9.9.9.md unchanged. With NOT_PUBLISHED_NOTES empty, the copy equals the committed file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-wires-secondary-and-notes.ac4",
+            "title": "The parsed release.yml contains env NOT_PUBLISHED_NOTES ${{ needs.npm.outputs.not_published_notes }} on the release job step Resolve release notes, and contains body_path ${{ runner.temp }}/release-notes.md on Create GitHub Release",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-secondary-package-recovery",
+        "title": "RELEASING.md and the pan-release skill describe secondary-package failures and the --job re-run recovery",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T16:18:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6997",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/RELEASING.md",
+            "sync-sources/skills/pan-release/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:skills",
+            "npm run lint:changed",
+            "grep -c 'or that publish fails' docs/RELEASING.md || true"
+          ],
+          "expected_outputs": [
+            "lint:skills exits 0",
+            "lint:changed exits 0",
+            "grep prints 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 exactly. In docs/RELEASING.md: extend the 'Stable tags' bullet and the sentence after 'If the macOS bare-host smoke fails, nothing is published'. Add 'failed' and --secondary to the 'How CI authenticates' paragraph. Replace the 'or that publish fails.' tail of the okf paragraph and add the consequence to the timelapse paragraph. Add the troubleshooting section (recovery branched on the entry reason: unpublished -> the one-time bootstrap, which is the only allowed manual publish; unconfirmed -> check the Versions tab first; failed -> save the Trusted Publisher and run the --job re-run) '### A secondary package was not published' before '### Manual `npm publish` returns `404 Not Found` on the `PUT`', with the Trusted Publisher URL, the full --job re-run command, why --failed does nothing, and what the re-run does to the release. Rewrite '### A CI publish fails for a brand-new package' to separate never-published (skipped) from exists-without-TP (ENEEDAUTH). In sync-sources/skills/pan-release/SKILL.md: update the publishing paragraph, the step-5 recovery paragraph and the Trusted Publisher prerequisite bullet, as the PRD says. Do not edit .claude/skills/. In the new troubleshooting section, add a fallback: if the release job does not start after the re-run, run the same gh run rerun command with the release job's databaseId (select(.name == \"release\")).",
+          "Files": "docs/RELEASING.md; sync-sources/skills/pan-release/SKILL.md"
+        },
+        "items": [
+          {
+            "id": "docs-secondary-package-recovery.ac1",
+            "title": "docs/RELEASING.md contains the heading ### A secondary package was not published with three recovery branches: not on npm yet -> One-time setup per new package; not confirmed -> the ?activeTab=versions check; refused -> https://www.npmjs.com/package/<pkg>/access and gh run rerun <run-id> --job; it says --failed does nothing because the npm job succeeded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-secondary-package-recovery.ac2",
+            "title": "grep for or that publish fails in docs/RELEASING.md returns no match, and the never-publish-by-hand line in docs/RELEASING.md names the one-time bootstrap as its only exception",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-secondary-package-recovery.ac3",
+            "title": "sync-sources/skills/pan-release/SKILL.md contains 'Not published to npm' and '--job', and its Trusted Publisher prerequisite says that core/contracts/desktop fail the release while okf/timelapse are left out of it; npm run lint:skills exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "publish-names-trusted-publisher-cause",
+        "to": "secondary-flag-tolerates-publish-failure",
+        "type": "blocks"
+      },
+      {
+        "from": "secondary-flag-tolerates-publish-failure",
+        "to": "wait-reports-not-published",
+        "type": "blocks"
+      },
+      {
+        "from": "wait-reports-not-published",
+        "to": "workflow-wires-secondary-and-notes",
+        "type": "informs"
+      }
+    ]
+  },
+  "status": "active"
+}

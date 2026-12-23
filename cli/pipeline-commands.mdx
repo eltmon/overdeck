@@ -33,10 +33,33 @@ pan plan done PAN-1148                  # complete planning and transition the i
 
 | Command | What it does |
 | --- | --- |
-| `pan plan finalize` | Marks the workspace plan as proposed and promotes it to canonical state; `-w, --workspace <path>`, `--json`, `--no-promote` (leaves the spec at `status=proposed` for a manual Done), `--no-quality-lint`, `--no-prd`, `--critic` (requires an independent, different-family plan critique before promotion; automatic for issues labelled architecture, substrate-improvement or security) |
+| `pan plan finalize` | Marks the workspace plan as proposed and promotes it to canonical state; `-w, --workspace <path>`, `--issue <id>` (the plan's issue, when the workspace folder is not named `feature-<issue>`; defaults to `plan.id`), `--json`, `--no-promote` (leaves the spec at `status=proposed` for a manual Done), `--no-quality-lint`, `--no-prd`, `--critic` (requires an independent, different-family plan critique before promotion; automatic for issues labelled architecture, substrate-improvement or security) |
 | `pan plan done <id>` | Completes planning: promotes the xBRIEF and transitions the issue to Planned; `--no-prd` |
 
 See [Planning](/features/planning) for what planning produces and when to skip it.
+
+## Open a local xBRIEF
+
+With Node.js 22 or later, open a saved plan without starting the dashboard.
+
+```bash
+npx @overdeck/xbrief view "./plan.xbrief.json"
+npx @overdeck/xbrief edit "./plan.xbrief.json"
+```
+
+Both commands print a private local URL. Add `--no-open` to skip launching the browser.
+Press Ctrl+C to stop the server. View mode rejects writes. In edit mode, choose **Review & save**
+to check the diff before saving. If the file changed on disk, use **Export copy** to keep your draft,
+then reload the page to load the new file.
+
+The server listens on this machine only and serves the chosen file and nothing else. The page contacts
+no other address, and commands or links inside a plan are shown as text.
+
+The viewer accepts JSON plans from 0.5 through 0.8. Version 0.5 uses 0.6 compatibility checks. A plan
+with a version it does not know opens read-only.
+Opening another file in the browser switches to a separate copy. In the dashboard, open the
+full-screen plan and choose **Edit a copy** to export changes without altering the live plan. To open a
+plan file in the dashboard, see [Read and edit a plan file](/features/planning#read-and-edit-a-plan-file).
 
 ## pan task
 
@@ -300,6 +323,11 @@ See [Flywheel](/features/flywheel) for what the loop does and how to read its pa
 Create and manage Flywheel order books: named, lane-ordered lists of issues a Flywheel run works
 from.
 
+A write verb commits and pushes the book on the plan home's current branch only when
+[`commit_project_artifacts`](/configuration/projects) allows it; otherwise the book is saved but
+left uncommitted, and the reason prints to stderr. See
+[Where the books are kept](/configuration/order-books#where-the-books-are-kept).
+
 ```bash
 pan orders create my-order-book
 pan orders add my-order-book PAN-1148 PAN-1200 --lane A
@@ -312,14 +340,15 @@ pan orders start my-order-book
 | `pan orders create <name>` | Creates a draft order book | `--project <key>` |
 | `pan orders list` | Lists order books with a `Phase` column: `active` (the book the Flywheel works from), `queued #<n>`, `draft` or `archived`, with ` (finished)` when every issue in the book has landed or is parked | `--project <key>`, `--json` (prints the books as JSON) |
 | `pan orders show <id>` | Shows an order book | `--project <key>`, `--json` (prints JSON; the default) |
-| `pan orders add <id> <issues...>` | Adds issues to an order book. Adding always succeeds, even for an issue that no connected tracker knows, that is closed, or that belongs to another project; for those, a `WARN <issue> <message>` line prints to stderr after the book's JSON, through the running dashboard (one line saying the check could not run when it is not reachable or does not answer within 15 seconds) | `--lane A\|B` (default `A`), `--after <issue>`, `--reverify` (requires PRD re-verification before pickup), `--prereqs <issues>` (comma-separated issues that must land first), `--plan-at-pickup` (write the plan when the issue starts), `--project <key>` |
+| `pan orders add <id> <issues...>` | Adds issues to an order book. Adding always succeeds, even for an issue that no connected tracker knows, that is closed, or that belongs to another project; for those, a `WARN <issue> <message>` line prints to stderr after the book's JSON, through the running dashboard (one line saying the check could not run when it is not reachable or does not answer within 15 seconds) | `--lane A\|B` (default `A`), `--after <issue>`, `--reverify` (requires PRD re-verification before pickup), `--prereqs <issues>` (comma-separated issues that must land first), `--plan-at-pickup` (write the plan when the issue starts), `--wait-for-release <project>:<issue>:<tag>` (repeatable; the item waits until that exact tag on the project's origin contains the issue's merged change), `--member-project <key>` (repeatable; attach that registered project when the issue starts), `--project <key>` |
+| `pan orders add-epic <epic>` | Builds an order book from an epic's children in build order: hard dependencies become prerequisites, and issues in the same conflict zone run one after another. Every issue goes to lane A. With `--dry-run` it prints a preview of the items, their prerequisites with reasons, prerequisites outside the book and skipped children, and writes nothing; run it that way first. Without `--dry-run` it writes the book through the running dashboard, commits it, and prints the same summary. A new book keeps a parallel limit of 1; raise it with `pan orders set <id> --parallel <n>` | `--book <id>` (add to this existing book; default: a new draft book), `--name <name>` (new book's name; default: the epic's title), `--dry-run` (show the preview and write nothing), `--project <key>`, `--json` (print the preview as JSON) |
 | `pan orders remove <id> <issue>` | Removes an issue from an order book | `--project <key>` |
 | `pan orders move <id> <issue>` | Moves an issue within or between lanes | `--lane A\|B`, `--order <n>` (one-based position in the target lane), `--project <key>` |
 | `pan orders rename <id> <name>` | Renames an order book | `--project <key>` |
 | `pan orders set <id>` | Changes the parallel limit, extra instructions file or hard budget | `--parallel <n>` (1 to 8), `--brief <path>` (a `.md` path), `--no-brief` (clear it), `--max-usd <n>`, `--max-minutes <n>`, `--max-retries <n>` (merged into the book's budget, [Hard budgets](/features/costs#hard-budgets)), `--no-budget` (remove it), `--project <key>` |
 | `pan orders pause <id>` | Pauses new pickup | `--reason <text>`, `--project <key>` |
 | `pan orders resume <id>` | Resumes pickup | `--reason <text>`, `--project <key>` |
-| `pan orders item <id> <issue>` | Changes an issue's prerequisites, re-verify, or plan-at-pickup requirement | `--prereqs <issues>` (`""` clears the list), `--reverify`/`--no-reverify`, `--plan-at-pickup`/`--no-plan-at-pickup`, `--project <key>` |
+| `pan orders item <id> <issue>` | Changes an issue's prerequisites, re-verify, or plan-at-pickup requirement | `--prereqs <issues>` (`""` clears the list), `--wait-for-release <project>:<issue>:<tag>` and `--member-project <key>` (repeatable; replace the stored list, `""` clears it), `--reverify`/`--no-reverify`, `--plan-at-pickup`/`--no-plan-at-pickup`, `--project <key>` |
 | `pan orders queue <id>` | Marks a draft order book ready for dispatch | `--project <key>` |
 | `pan orders unqueue <id>` | Moves a queued order book back to draft | `--project <key>` |
 | `pan orders archive <id>` | Archives a draft or queued order book and frees its issues to join another book | `--project <key>` |
@@ -337,11 +366,26 @@ Manage the backlog sequencer that ranks and pins issue work.
 
 ```bash
 pan backlog write-sequence sequence.json
+pan backlog next
 ```
 
 | Command | What it does | Options |
 | --- | --- | --- |
 | `pan backlog write-sequence <file>` | Validates a SequenceDoc JSON file (upgrading an older version 1 file automatically), renumbers every rank, writes it to `.pan/backlog/sequence.md` in the plan home, then commits and pushes it | `--project-root <path>` (default cwd) |
+| `pan backlog next` | Shows what the Flywheel may start now, and why every other candidate waits: a hard dependency that has not landed, a conflict zone another in-flight issue holds, or no free agent slot. It reads the dashboard's `GET /api/backlog/next`, so the dashboard must be running | `--slots <n>` (default `roles.flywheel.maxAgents` minus the work in flight), `--project <key>` (a registered project; default the dashboard's project), `--book <id>` (an order book; default the active one), `--json` (print the response body) |
+
+`pan backlog next` prints the start list, then the waiting list with one sentence each:
+
+```text
+Start now (2 of 2 slots):
+  PAN-1  rank 3   M   Title of PAN-1
+  PAN-7  book     -   Title of PAN-7
+Waiting (2):
+  PAN-2  Not startable yet: PAN-1 must land first.
+  PAN-5  Not startable yet: PAN-3 is working in Backlog pickup. It starts when PAN-3 lands.
+```
+
+When nothing can start it prints `Nothing can start now.` When the dashboard does not answer it prints ``The dashboard is not running; start it with `pan up`.`` and exits 1. See [Backlog sequencing](/features/backlog-sequencing) for what each wait means.
 
 A dependency cycle among the file's edges is refused: the command prints `Validation error: dependency cycle: ...` and exits 1, leaving `sequence.md` unchanged. When `<file>` is exactly `.pan/backlog/sequence-result.json` (the sequencer's own scratch path), a successful write deletes it; a refused write leaves it in place for the next pass to fix.
 

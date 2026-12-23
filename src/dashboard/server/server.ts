@@ -121,6 +121,8 @@ import { archMapsRouteLayer } from './routes/arch-maps.js'
 import { factorySignalsRouteLayer } from './routes/factory-signals.js'
 import { costsDigestRouteLayer } from './routes/costs-digest.js'
 import { issueWorkspaceRouteLayer } from './routes/issue-workspace.js'
+import { issueMembersRouteLayer } from './routes/issue-members.js'
+import { ticketWorkRouteLayer } from './routes/tickets.js'
 import { displayCurrencyRouteLayer } from './routes/display-currency.js'
 import { fleetUsageRouteLayer } from './routes/fleet-usage.js'
 import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
@@ -181,6 +183,7 @@ import { miscRouteLayer } from './routes/misc.js';
 import { paletteRouteLayer } from './routes/palette.js';
 import { conversationsRouteLayer } from './routes/conversations.js';
 import { conversationKickoffRouteLayer } from './routes/conversation-kickoff.js';
+import { conversationIssueLinkRouteLayer } from './routes/conversation-issue-link.js';
 import { conversationPullRouteLayer } from './routes/conversation-pull.js';
 import { conversationPreviewPortsRouteLayer } from './routes/conversation-preview-ports.js';
 import { linkedOpenRouteLayer } from './routes/linked-open.js';
@@ -243,6 +246,7 @@ import { linearMcpAuthRouteLayer } from './routes/linear-mcp-auth.js';
 import { terminalsRouteLayer } from './routes/terminals.js';
 import { discoveredSessionsRouteLayer } from './routes/discovered-sessions.js';
 import { ordersRouteLayer } from './routes/orders.js';
+import { ordersFromEpicRouteLayer } from './routes/orders-from-epic.js';
 import { artifactsRouteLayer } from './routes/artifacts.js';
 import { backlogRouteLayer } from './routes/backlog.js';
 import { featureRegistryRouteLayer } from './routes/feature-registry.js';
@@ -567,6 +571,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   paletteRouteLayer,
   conversationsRouteLayer,
   conversationKickoffRouteLayer,
+  conversationIssueLinkRouteLayer,
   conversationPullRouteLayer,
   conversationPreviewPortsRouteLayer,
   linkedOpenRouteLayer,
@@ -629,6 +634,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   terminalsRouteLayer,
   discoveredSessionsRouteLayer,
   ordersRouteLayer,
+  ordersFromEpicRouteLayer,
   artifactsRouteLayer,
   featureRegistryRouteLayer,
   fsRouteLayer,
@@ -670,6 +676,8 @@ export const makeRoutesLayer = Layer.mergeAll(
   factorySignalsRouteLayer,
   costsDigestRouteLayer,
   issueWorkspaceRouteLayer,
+  issueMembersRouteLayer,
+  ticketWorkRouteLayer,
   displayCurrencyRouteLayer,
   fleetUsageRouteLayer,
   settingsResolvedRouteLayer,

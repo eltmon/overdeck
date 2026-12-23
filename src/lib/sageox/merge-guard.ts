@@ -13,13 +13,20 @@
  * composes the local git reads (AD-20) and fails closed: when the PR head or
  * the diff cannot be read, the PR is not mergeable. A polyrepo workspace is
  * out of scope for SageOx placement and passes.
+ *
+ * PAN-6944: an issue with registered member projects is checked in the member
+ * worktree that holds the PR head, against that member's project and target
+ * branch, with the member's trusted git environment. A head no member holds
+ * refuses, like any head the guard cannot read.
  */
 import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { hostGitEnv } from '../git/folder-git.js';
+import { registeredCheckout, resolveTrustedWorkspaceRepoRoots } from '../git/trusted-git-env.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
-import { defaultBranchForRepo } from '../project-repos.js';
+import { defaultBranchForRepo, resolveProjectReposForIssue } from '../project-repos.js';
+import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { defaultBranchTracksSageox } from './binding.js';
 import { readSageoxBindingCommitted } from './config.js';
@@ -51,9 +58,9 @@ export function evaluateSageoxMergeGuard(input: {
 
 // ── reads ────────────────────────────────────────────────────────────────
 
-async function hasCommit(cwd: string, sha: string): Promise<boolean> {
+async function hasCommit(cwd: string, sha: string, env?: NodeJS.ProcessEnv): Promise<boolean> {
   try {
-    await execFileAsync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd, env: await hostGitEnv(cwd), timeout: DIFF_TIMEOUT_MS });
+    await execFileAsync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd, env: env ?? await hostGitEnv(cwd), timeout: DIFF_TIMEOUT_MS });
     return true;
   } catch {
     return false;
@@ -64,31 +71,33 @@ async function hasCommit(cwd: string, sha: string): Promise<boolean> {
  * The PR's changed paths under `.sageox` (AD-20):
  * `git diff --name-only -z <baseRef>...<headSha> -- .sageox`. When the head
  * commit is not local, fetches `origin <headBranch>` once first. Throws when
- * the head cannot be found or the diff fails.
+ * the head cannot be found or the diff fails. `env` (PAN-6944) is a member
+ * root's trusted git environment; without it git runs with `hostGitEnv(cwd)`.
  */
 export async function readSageoxChangedPaths(
   cwd: string,
   baseRef: string,
   headSha: string,
   headBranch: string | null,
+  env?: NodeJS.ProcessEnv,
 ): Promise<string[]> {
   for (const [name, value] of [['base ref', baseRef], ['head', headSha]] as const) {
     if (!value || value.startsWith('-')) throw new Error(`invalid ${name}: ${JSON.stringify(value)}`);
   }
-  if (!(await hasCommit(cwd, headSha))) {
+  if (!(await hasCommit(cwd, headSha, env))) {
     if (!headBranch || headBranch.startsWith('-')) {
       throw new Error(`PR head ${headSha} is not in ${cwd} and the PR has no head branch to fetch`);
     }
     await execFileAsync('git', ['fetch', '--quiet', 'origin', headBranch], {
       cwd,
       timeout: FETCH_TIMEOUT_MS,
-      env: { ...(await hostGitEnv(cwd) ?? process.env), GIT_TERMINAL_PROMPT: '0' },
+      env: { ...(env ?? await hostGitEnv(cwd) ?? process.env), GIT_TERMINAL_PROMPT: '0' },
     });
   }
   const { stdout } = await execFileAsync(
     'git',
     ['diff', '--name-only', '--no-renames', '-z', `${baseRef}...${headSha}`, '--', SAGEOX_DIR],
-    { cwd, env: await hostGitEnv(cwd), timeout: DIFF_TIMEOUT_MS, maxBuffer: MAX_BUFFER },
+    { cwd, env: env ?? await hostGitEnv(cwd), timeout: DIFF_TIMEOUT_MS, maxBuffer: MAX_BUFFER },
   );
   return stdout.split('\0').filter(Boolean);
 }
@@ -103,6 +112,49 @@ async function isGitWorkTree(dir: string): Promise<boolean> {
   }
 }
 
+/** PAN-6944: one member root of a spanning issue's workspace, with its registered project. */
+export interface SageoxMemberRoot {
+  projectKey: string;
+  projectPath: string;
+  config: ProjectConfig | null;
+  dir: string;
+  targetBranch: string;
+  gitEnv: NodeJS.ProcessEnv;
+}
+
+async function defaultMemberRoots(issueId: string, workspacePath: string | null): Promise<SageoxMemberRoot[] | null> {
+  if (!hasRegisteredMembers(issueId)) return null;
+  if (!workspacePath) throw new Error(`no workspace for ${issueId.toUpperCase()} on this machine`);
+  const repos = resolveProjectReposForIssue(issueId) ?? [];
+  const roots = await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
+  return roots.map((root) => ({
+    projectKey: root.repoKey,
+    projectPath: registeredCheckout(repos, root.repoKey).repoPath,
+    config: getProjectSync(root.repoKey),
+    dir: root.dir,
+    targetBranch: root.targetBranch,
+    gitEnv: root.gitEnv,
+  }));
+}
+
+/** The member whose worktree holds `headSha`, fetching `headBranch` into each member once when none does yet. */
+async function memberHoldingHead(members: readonly SageoxMemberRoot[], headSha: string, headBranch: string | null): Promise<SageoxMemberRoot | null> {
+  if (headSha.startsWith('-')) return null;
+  for (const member of members) if (await hasCommit(member.dir, headSha, member.gitEnv)) return member;
+  if (!headBranch || headBranch.startsWith('-')) return null;
+  for (const member of members) {
+    try {
+      await execFileAsync('git', ['fetch', '--quiet', 'origin', headBranch], {
+        cwd: member.dir, timeout: FETCH_TIMEOUT_MS, env: { ...member.gitEnv, GIT_TERMINAL_PROMPT: '0' },
+      });
+    } catch {
+      continue;
+    }
+    if (await hasCommit(member.dir, headSha, member.gitEnv)) return member;
+  }
+  return null;
+}
+
 export interface SageoxGuardDeps {
   resolveProject: (issueId: string) => { projectKey: string; projectPath: string; config: ProjectConfig | null } | null;
   workspacePath: (issueId: string) => string | null;
@@ -110,6 +162,8 @@ export interface SageoxGuardDeps {
   readCommitted: (projectKey: string) => Promise<boolean>;
   defaultBranchTracks: (root: string, defaultBranch: string) => Promise<boolean>;
   readChangedPaths: typeof readSageoxChangedPaths;
+  /** PAN-6944: the member roots of a spanning issue, or null for any other issue. Throws when they cannot be resolved. */
+  memberRoots: (issueId: string, workspacePath: string | null) => Promise<SageoxMemberRoot[] | null>;
 }
 
 const defaultDeps: SageoxGuardDeps = {
@@ -123,6 +177,7 @@ const defaultDeps: SageoxGuardDeps = {
   readCommitted: readSageoxBindingCommitted,
   defaultBranchTracks: defaultBranchTracksSageox,
   readChangedPaths: readSageoxChangedPaths,
+  memberRoots: defaultMemberRoots,
 };
 
 const couldNotRead = (message: string, cwd: string): SageoxGuardVerdict => ({
@@ -154,6 +209,13 @@ export async function sageoxMergeGuardForIssue(
   if (project.config?.workspace?.type === 'polyrepo') return { ok: true };
 
   const workspace = d.workspacePath(issueId);
+  let members: SageoxMemberRoot[] | null;
+  try {
+    members = await d.memberRoots(issueId, workspace);
+  } catch (error) {
+    return couldNotRead(`the member projects of ${issueId.toUpperCase()} did not resolve (${(error as Error).message})`, workspace ?? project.projectPath);
+  }
+  if (members) return memberSageoxGuard(members, headSha, headBranch, d, workspace ?? project.projectPath);
   const cwd = workspace && (await d.isGitWorkTree(workspace)) ? workspace : project.projectPath;
   const defaultBranch = defaultBranchForRepo(project.config, cwd);
   try {
@@ -163,6 +225,31 @@ export async function sageoxMergeGuardForIssue(
     if (!headSha) return couldNotRead('no PR head', cwd);
     const changedPaths = await d.readChangedPaths(cwd, `origin/${defaultBranch}`, headSha, headBranch);
     return evaluateSageoxMergeGuard({ changedPaths, committed, projectKey: project.projectKey });
+  } catch (error) {
+    const e = error as { stderr?: string; message?: string };
+    return couldNotRead((e.stderr || e.message || String(error)).trim(), cwd);
+  }
+}
+
+/** PAN-6944: the guard for a spanning issue's PR, read in the member worktree that holds its head. */
+async function memberSageoxGuard(
+  members: readonly SageoxMemberRoot[],
+  headSha: string | null,
+  headBranch: string | null,
+  d: SageoxGuardDeps,
+  workspace: string,
+): Promise<SageoxGuardVerdict> {
+  if (!headSha) return couldNotRead('no PR head', workspace);
+  let cwd = workspace;
+  try {
+    const member = await memberHoldingHead(members, headSha, headBranch);
+    if (!member) return couldNotRead(`PR head ${headSha} is in no member worktree`, workspace);
+    cwd = member.dir;
+    const committed = (await d.readCommitted(member.projectKey))
+      || (await d.defaultBranchTracks(member.projectPath, defaultBranchForRepo(member.config, member.projectPath)));
+    if (committed) return { ok: true };
+    const changedPaths = await d.readChangedPaths(member.dir, `origin/${member.targetBranch}`, headSha, headBranch, member.gitEnv);
+    return evaluateSageoxMergeGuard({ changedPaths, committed, projectKey: member.projectKey });
   } catch (error) {
     const e = error as { stderr?: string; message?: string };
     return couldNotRead((e.stderr || e.message || String(error)).trim(), cwd);

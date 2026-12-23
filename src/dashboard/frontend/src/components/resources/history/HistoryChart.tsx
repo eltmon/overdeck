@@ -2,11 +2,12 @@
  * PAN-5847: the Resources history chart, a port of the approved mockup
  * (docs/design/resources-page/sections/history.js, `draw()`).
  *
- * Inline SVG with up to three stacked panels sharing one UTC time axis: a
- * percent panel (always), a counts panel (when agents or containers is on)
- * and a dollars-per-hour panel (when cost is on). Each panel has one unit, so
- * there is never a second y-axis. Annotation markers sit numbered in a lane
- * above the plot; hovering the plot draws a rule and a readout.
+ * Inline SVG with up to four stacked panels sharing one UTC time axis: a
+ * percent panel (always), a GiB panel (when available memory or swap in GiB is
+ * on, PAN-7055), a counts panel (when agents or containers is on) and a
+ * dollars-per-hour panel (when cost is on). Each panel has one unit, so there
+ * is never a second y-axis. Annotation markers sit numbered in a lane above
+ * the plot; hovering the plot draws a rule and a readout.
  *
  * Colors: CPU is --info, money is the only cyan (--signal-cost), the other
  * series are neutral inks told apart by dash pattern and direct end labels,
@@ -80,6 +81,13 @@ function maxValue(values: number[]): number {
   return values.reduce((best, value) => Math.max(best, value), 0);
 }
 
+/** The reading inside a point that its average hides: the low of available memory, else the peak. */
+function pointExtreme(point: HistoryPoint | null): { label: string; value: number } | null {
+  if (!point) return null;
+  if (point.min !== undefined) return point.min < point.value ? { label: 'low', value: point.min } : null;
+  return point.max > point.value ? { label: 'peak', value: point.max } : null;
+}
+
 function Swatch({ series }: { series: SeriesDef }) {
   return (
     <svg width="18" height="8" aria-hidden="true" className="shrink-0">
@@ -134,6 +142,19 @@ export function HistoryChart({ history, range, visible, onMarkerActivate }: Hist
     ticks: [0, 25, 50, 75, 100],
     tickLabel: (value) => `${value}%`,
   });
+  if (visible.has('memAvailable') || visible.has('swapUsed')) {
+    const max = niceMax(maxValue(valuesOf('gib')), 1);
+    const last = panels[panels.length - 1]!;
+    panels.push({
+      id: 'gib',
+      top: last.top + last.height + PANEL_GAP,
+      height: smallHeight,
+      max,
+      title: 'GiB, whole host',
+      ticks: [0, max / 2, max],
+      tickLabel: (value) => String(value),
+    });
+  }
   if (visible.has('agents') || visible.has('containers')) {
     const max = niceMax(maxValue(valuesOf('cnt')), 10);
     const last = panels[panels.length - 1]!;
@@ -376,7 +397,8 @@ export function HistoryChart({ history, range, visible, onMarkerActivate }: Hist
           </div>
           {shown.map(({ series, points }) => {
             const point = nearestPoint(points, hoverT, resolutionMs);
-            const peak = point && point.max > point.value ? ` · peak ${formatValue(series, point.max, display)}` : '';
+            const extreme = pointExtreme(point);
+            const peak = extreme ? ` · ${extreme.label} ${formatValue(series, extreme.value, display)}` : '';
             return (
               <div key={series.id} className="flex items-center gap-2" data-readout-series={series.id}>
                 <Swatch series={series} />

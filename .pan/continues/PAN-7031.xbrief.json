@@ -1,0 +1,530 @@
+{
+  "version": "1",
+  "issueId": "PAN-7031",
+  "created": "2026-12-22T07:05:30.560Z",
+  "updated": "2026-12-22T10:25:29.426Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-22T10:25Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-22T10:25:24.112Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-22T10:25Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-22T10:25:29.426Z"
+    }
+  ],
+  "items": {
+    "load-response-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:05:30.560Z",
+      "doneAt": "2026-12-22T07:09:20.043Z"
+    },
+    "load-response-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:09:20.043Z"
+    },
+    "load-response-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:09:20.043Z"
+    },
+    "load-response-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:09:20.043Z"
+    },
+    "event-log-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:09:24.002Z",
+      "doneAt": "2026-12-22T07:12:02.203Z"
+    },
+    "event-log-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:12:02.203Z"
+    },
+    "event-log-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:12:02.203Z"
+    },
+    "event-log-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:12:02.203Z"
+    },
+    "one-frame-boxes-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:12:06.509Z",
+      "doneAt": "2026-12-22T07:14:20.654Z"
+    },
+    "one-frame-boxes-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:14:20.654Z"
+    },
+    "one-frame-boxes-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:14:20.654Z"
+    },
+    "home-box-6899": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:14:29.642Z",
+      "doneAt": "2026-12-22T07:24:40.480Z"
+    },
+    "home-box-6899.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:24:40.480Z"
+    },
+    "home-box-6899.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:24:40.480Z"
+    },
+    "home-box-6899.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:24:40.480Z"
+    },
+    "home-box-6899.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:24:40.480Z"
+    },
+    "composer-row-6168": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:24:45.279Z",
+      "doneAt": "2026-12-22T07:34:34.011Z"
+    },
+    "composer-row-6168.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:34:34.011Z"
+    },
+    "composer-row-6168.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:34:34.011Z"
+    },
+    "composer-row-6168.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:34:34.011Z"
+    },
+    "composer-row-6168.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:34:34.011Z"
+    },
+    "home-phone-5976": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:34:37.219Z",
+      "doneAt": "2026-12-22T07:41:39.262Z"
+    },
+    "home-phone-5976.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:41:39.262Z"
+    },
+    "home-phone-5976.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:41:39.262Z"
+    },
+    "home-phone-5976.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:41:39.262Z"
+    },
+    "home-phone-5976.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:41:39.262Z"
+    },
+    "phone-transcript-2355": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:41:46.194Z",
+      "doneAt": "2026-12-22T07:49:27.139Z"
+    },
+    "phone-transcript-2355.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:49:27.139Z"
+    },
+    "phone-transcript-2355.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:49:27.139Z"
+    },
+    "phone-transcript-2355.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:49:27.139Z"
+    },
+    "phone-transcript-2355.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:49:27.139Z"
+    },
+    "sting-clock-5208": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:49:31.951Z",
+      "doneAt": "2026-12-22T07:58:18.260Z"
+    },
+    "sting-clock-5208.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:58:18.260Z"
+    },
+    "sting-clock-5208.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:58:18.260Z"
+    },
+    "sting-clock-5208.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:58:18.260Z"
+    },
+    "sting-clock-5208.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T07:58:18.260Z"
+    },
+    "live-feed-6558": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T07:58:22.875Z",
+      "doneAt": "2026-12-22T08:06:04.192Z"
+    },
+    "live-feed-6558.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:06:04.192Z"
+    },
+    "live-feed-6558.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:06:04.192Z"
+    },
+    "live-feed-6558.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:06:04.192Z"
+    },
+    "live-feed-6558.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:06:04.192Z"
+    },
+    "csp-events-5759": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T08:06:08.024Z",
+      "doneAt": "2026-12-22T08:13:51.736Z"
+    },
+    "csp-events-5759.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:13:51.736Z"
+    },
+    "csp-events-5759.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:13:51.736Z"
+    },
+    "csp-events-5759.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:13:51.736Z"
+    },
+    "csp-events-5759.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:13:51.736Z"
+    },
+    "activity-feed": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T08:13:55.535Z",
+      "doneAt": "2026-12-22T08:20:16.185Z"
+    },
+    "activity-feed.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:20:16.185Z"
+    },
+    "activity-feed.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:20:16.185Z"
+    },
+    "activity-feed.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:20:16.185Z"
+    },
+    "activity-feed.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:20:16.185Z"
+    },
+    "activity-feed.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:20:16.185Z"
+    },
+    "resource-strip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T08:20:20.072Z",
+      "doneAt": "2026-12-22T08:25:33.493Z"
+    },
+    "resource-strip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:25:33.493Z"
+    },
+    "resource-strip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:25:33.493Z"
+    },
+    "resource-strip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:25:33.493Z"
+    },
+    "issue-sheet-5219": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T08:25:37.288Z",
+      "doneAt": "2026-12-22T08:30:35.610Z"
+    },
+    "issue-sheet-5219.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:30:35.610Z"
+    },
+    "issue-sheet-5219.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:30:35.610Z"
+    },
+    "issue-sheet-5219.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:30:35.610Z"
+    },
+    "board-review-6511": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T08:30:38.729Z",
+      "doneAt": "2026-12-22T08:36:02.624Z"
+    },
+    "board-review-6511.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:36:02.624Z"
+    },
+    "board-review-6511.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:36:02.624Z"
+    },
+    "board-review-6511.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:36:02.624Z"
+    },
+    "acceptance-6515": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T08:36:05.790Z",
+      "doneAt": "2026-12-22T08:42:43.387Z"
+    },
+    "acceptance-6515.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:42:43.387Z"
+    },
+    "acceptance-6515.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:42:43.387Z"
+    },
+    "acceptance-6515.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T08:42:43.387Z"
+    },
+    "shared-queue-6520": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T08:42:47.343Z",
+      "doneAt": "2026-12-22T09:02:04.550Z"
+    },
+    "shared-queue-6520.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:02:04.550Z"
+    },
+    "shared-queue-6520.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:02:04.550Z"
+    },
+    "shared-queue-6520.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:02:04.550Z"
+    },
+    "feedback-6522": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T09:02:07.875Z",
+      "doneAt": "2026-12-22T09:08:34.833Z"
+    },
+    "feedback-6522.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:08:34.833Z"
+    },
+    "feedback-6522.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:08:34.833Z"
+    },
+    "feedback-6522.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:08:34.833Z"
+    },
+    "integrations-6528": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T09:08:39.029Z",
+      "doneAt": "2026-12-22T09:23:15.027Z"
+    },
+    "integrations-6528.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:23:15.027Z"
+    },
+    "integrations-6528.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:23:15.027Z"
+    },
+    "integrations-6528.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:23:15.027Z"
+    },
+    "setup-installs-6557": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T09:23:21.849Z",
+      "doneAt": "2026-12-22T09:27:50.981Z"
+    },
+    "setup-installs-6557.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:27:50.981Z"
+    },
+    "setup-installs-6557.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:27:50.981Z"
+    },
+    "setup-installs-6557.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:27:50.981Z"
+    },
+    "activity-panel-6612": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T09:27:54.258Z",
+      "doneAt": "2026-12-22T09:34:24.546Z"
+    },
+    "activity-panel-6612.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:34:24.546Z"
+    },
+    "activity-panel-6612.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:34:24.546Z"
+    },
+    "activity-panel-6612.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:34:24.546Z"
+    },
+    "activity-panel-6612.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:34:24.546Z"
+    },
+    "tts-control-6650": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T09:34:28.261Z",
+      "doneAt": "2026-12-22T09:44:09.562Z"
+    },
+    "tts-control-6650.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:44:09.562Z"
+    },
+    "tts-control-6650.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:44:09.562Z"
+    },
+    "tts-control-6650.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:44:09.562Z"
+    },
+    "tts-control-6650.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:44:09.562Z"
+    },
+    "toolbar-width-6714": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T09:44:13.527Z",
+      "doneAt": "2026-12-22T09:49:48.253Z"
+    },
+    "toolbar-width-6714.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:49:48.253Z"
+    },
+    "toolbar-width-6714.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:49:48.253Z"
+    },
+    "toolbar-width-6714.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:49:48.253Z"
+    },
+    "home-spend-6894": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T09:49:51.559Z",
+      "doneAt": "2026-12-22T09:54:01.373Z"
+    },
+    "home-spend-6894.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:54:01.373Z"
+    },
+    "home-spend-6894.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:54:01.373Z"
+    },
+    "home-spend-6894.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:54:01.373Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T09:54:07.892Z",
+      "doneAt": "2026-12-22T09:56:34.033Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:56:34.033Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:56:34.033Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:56:34.033Z"
+    },
+    "report": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7031",
+      "claimedAt": "2026-12-22T09:56:42.557Z",
+      "doneAt": "2026-12-22T09:58:39.791Z"
+    },
+    "report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:58:39.791Z"
+    },
+    "report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:58:39.791Z"
+    },
+    "report.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T09:58:39.791Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-22T10:25:24Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7031\n\n# Review — PAN-7031\n## Verdict: CHANGES REQUESTED — the PAN-7031 verdict comment omits two lines the issue lists (`pan-5045:91`, `pan-5759:333`), so report.ac1 / FR-6 is unmet\n## Context\n- Run ID: agent-pan-7031-review-dd6edd0e\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7031/.pan/review/agent-pan-7031-review-dd6edd0e/context.json\n- Branch / workspace: feature/pan-7031, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7031 (PR #7050)\n- HEAD reviewed: dd6edd0ec183f11aa9a5cc7862e55a9c4400e54c\n- Base / prior cycle SHA: fb97a31ad9fee225179fc5e55ed1c270e5cba3f1 / none\n\n## Blocking Findings\n### [requirements] The verdict comment has no verdict for two listed lines — PAN-7031 issue comment (item `report`)\n- Severity: !\n- Classification / requirement scope: implementation defect (deliverable incomplete); in_pr_scope\n- Trigger and changed-code connection: item `report`, commit 6913596de67, records the comment https://github.com/eltmon/overdeck/issues/7031#issuecomment-7946254446 as `report.ac1`.\n- Expected / observed / impact: `report.ac1` requires \"a table with a verdict for every line the issue lists\"; FR-6 says the same. The issue lists `pan-5045-mobile-conversation-groups.spec.ts:91` and `pan-5759-desktop-csp.spec.ts:333`. The PRD's verdict table gives both \"No change\" with a reason. The posted table has only WI-4 to WI-23. It does not mention `pan-5045`, and its `pan-5759` row (20/20) reads as if all three listed lines were changed. A reader of the issue cannot tell that these two waits were left as they are, or why.\n- Evidence: a search of all PAN-7031 comments for `5045`, `:333`, `No change` and `Shiki` returns nothing.\n- Fix: no code change. Add the two \"No change\" rows, with the reasons from `.pan/drafts/PAN-7031.md` (\"Verdicts\"), to that comment or to a follow-up comment on PAN-7031. The rows, from the PRD:\n\n```md\n| none | `pan-5045-mobile-conversation-groups:91` | No change. The `Conversations` region renders only after both the list and the projects have answered (`MobileConversations.tsx:71`), and the spec already waits 30 s for that region. The three toggles render with it. |\n| none | `pan-5759-desktop-csp:333` | No change. 15 s covers static chunk loads and one highlight; the whole test took 3.1 s in the planner's run, including app boot and its 1.5 s violation window. The only other signal is a hashed chunk name. |\n```\n\n## Non-blocking Findings\n### [correctness] ~ `pan-6515` can still check focus before the refetched data renders — `src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts:197`\nCodeRabbit's finding, confirmed. `nextResponse` resolves on the response, not on React's commit, and Replay already has focus, so `toBeFocused()` can pass on the old render. The test can only pass early, never fail falsely, and it is stricter than before: it used to check before the refetch was even answered. The acceptance criterion asks for the check after the read \"is answered\", which holds. Not blocking. A real barrier needs something that changes in the refetched body, for example a stub that returns a different criterion after the replay.\n\n### [correctness] ~ The same limit applies to absence checks after a response\nIn `pan-5219` (`No pull request`, `No agent`) and `pan-6612` (`toHaveCount(0)` after a reload) the awaited answer precedes the render by a short time, so an absence or fallback text can still pass a moment early. The window is much smaller than before. No change required.\n\n### [correctness] ? `boxesInOneFrame` returns zeros for a detached element — `src/dashboard/frontend/tests/fixtures/one-frame-boxes.ts:10`\nThe handles are resolved before the `evaluate`. If React replaces a node in between, `getBoundingClientRect()` returns zeros and the failure message would mislead. Not seen in the 20-repeat runs of the three specs that use it. An `isConnected` check would make it explicit.\n\n## Coverage\nChanged files (all read in full as diffs; surrounding code read where noted):\n| File | Result |\n| --- | --- |\n| `fixtures/next-response.ts`, `next-response.spec.ts` | Reviewed. Listener is removed in `finally`; old-page reads are ignored until a navigation request. |\n| `fixtures/event-log.ts`, `event-log.spec.ts` | Reviewed. Logged and later matches both resolve; no timeout. |\n| `fixtures/one-frame-boxes.ts`, `one-frame-boxes.spec.ts` | Reviewed; see advisory. |\n| `pan-6899`, `pan-6168`, `pan-5976` | Reviewed. All vertical comparisons use one-frame boxes; the remaining `boundingBox()` reads compare only x or width. |\n| `pan-2355`, `pan-5208`, `pan-6558`, `pan-5759` | Reviewed. `LogoSting.tsx` read for WI-8: the fade timer is registered in an effect, so two `runFor` calls are correct. |\n| `activity-feed`, `command-deck-resource-strip`, `pan-5219`, `pan-6511`, `pan-6515` | Reviewed; see advisories. |\n| `pan-6520`, `pan-6522`, `pan-6528`, `pan-6557` | Reviewed. Signals are registered before the action that causes them. |\n| `pan-6612`, `pan-6650`, `pan-6714`, `pan-6894` | Reviewed. `App.tsx:498` reads `/api/registered-projects` on mount; `useHomeData.ts` reads `/api/costs/summary?project=`, which the path matcher accepts. The first `goto` of each `pan-6612` test is covered by its existing 20 s message wait. |\n| `docs/TESTING.md`, `.overdeck/context/codebase/conventions.md` | Reviewed. Four terms present; one `last-verified` line, unchanged. |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | Planning artifacts. PRD read in full; the spec's `report` item and the manifest criteria read; the continue file not reviewed as code. |\n\nDimensions:\n- Correctness: advisories only.\n- Security: not applicable beyond test code; no product code, dependency or secret changes. The seeded transcript lives in a temporary `HOME`.\n- Performance: test-only. Unbounded waits are bounded by each test's own timeout.\n- Requirements: one unmet criterion.\n\nAcceptance criteria:\n| Criteria | Result | Evidence |\n| --- | --- | --- |\n| 1-8 fixtures | Met | Fixture specs passed 5/5, 2/2, 1/1 in the work agent's runs; grep for `timeout:`, `waitForRequest(`, `waitForResponse(` returns nothing |\n| 9-79 behavior of each spec | Met | Diff read against each criterion |\n| 9-79 `repeat: 20/20` | Met | Work agent transcript f695aefb: four `--repeat-each=5 --workers=4` batches for each of the 20 specs, 80 batches, all passed |\n| 10 banner probe | Met | Commit 85b9d0f33cb records it; the transcript shows the old text failing (1 failed) and the new text passing (1 passed) |\n| 9-79 no added timeout, retry or skip | Met | `git diff -U0` over `tests/` has no such added line |\n| 80-82 docs | Met | Diff and grep |\n| 83 `report.ac1` | **Unmet** | See the blocking finding |\n| 84 `report.ac2` | Met | #7049 lists 15 specs. Checked against main fb97a31ad9f: the other unseeded `routeWebSocket` specs (`pan-5767`, `pan-6386`, `pan-7020`) run a fake server and do not close the socket |\n| 85 `report.ac3` | Met | 6913596de67 body holds both URLs |\n\n## Verification\n- PR checks on the exact HEAD: all green. `test-e2e` (https://github.com/eltmon/overdeck/actions/runs/51029142065/job/157548379183) ran `npm run test:playwright`: 293 passed, none failed or flaky. Its log shows tests from all 23 changed or added spec files, including the three fixture specs, so the new tests are in the normal CI command. `test-frontend`, `test-browser` and the four test shards also passed.\n- Not run here: Playwright repeats (the work agent's transcript holds the results) and the full suite.\n- `lint-group (effect)` passed in CI, so `lint:effect-diagnostics` was not rerun.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7031/.pan/review/agent-pan-7031-review-dd6edd0e/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7031 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-22T10:25:29Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7031 (PR #7050)\n\nCodeRabbit posted 1 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5015265164 · src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts:197 [Minor]: Wait for the refetched render before asserting focus.\n  https://github.com/eltmon/overdeck/pull/7050#discussion_r5015265164\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7050/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7031 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7050 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

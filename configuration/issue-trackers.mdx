@@ -480,11 +480,14 @@ Open **Settings → Tracker Keys**. When it shows **Connect Jira**, sign in with
 #### Connect Jira
 
 1. Sign in to overdeck.ai on this machine. A free account is enough; Settings offers **Sign in** when it is needed.
-2. Select **Connect Jira** in **Settings → Tracker Keys**. Choose your Jira site and approve access in Atlassian. Approve only a sign-in that you started yourself.
-3. Come back to Settings. The site shows **Connected** and the name you signed in with. If nothing changes, select **Check connection**.
-4. Run `pan doctor` to check the connection.
+2. Select **Connect Jira** in **Settings → Tracker Keys**. The browser first passes through overdeck.ai, which checks with GitHub that it belongs to the overdeck.ai account this machine is signed in to. Sign in to GitHub if it asks.
+3. Choose your Jira site and approve access in Atlassian. Finish in the same browser: a sign-in moved to another browser stops. A link opened by another overdeck.ai account shows "This sign-in link belongs to a different overdeck.ai account" and connects nothing.
+4. Come back to Settings. The site shows **Connected** and the name you signed in with. If nothing changes, select **Check connection**.
+5. Run `pan doctor` to check the connection.
 
 Every project on that site then uses the sign-in, and Overdeck reads and changes issues as you. Overdeck can do only what your Jira account can do; it asks for no admin access. If your organization blocks apps, an Atlassian administrator must approve Overdeck first.
+
+Atlassian offers no review for this kind of app, so Overdeck's Jira app carries no Atlassian review. Overdeck asks Atlassian for read and write access to Jira issues (`read:jira-work`, `write:jira-work`), read access to user profiles (`read:jira-user`) and offline access (`offline_access`), so it can renew the sign-in. Each sign-in reaches only the one site you choose at Atlassian.
 
 - **More than one site.** Select **Connect another site** and approve the next site. Each site has its own sign-in. Set `jira.site` on each project; a project that names no site, with no `JIRA_BASE_URL`, uses the first site you connected.
 - **From an API token.** Connecting a site that uses your API token asks before it switches, and leaves the token saved. Sites you do not connect keep the token.

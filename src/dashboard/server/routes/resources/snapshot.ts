@@ -11,6 +11,7 @@ import { readCpuPsi } from '../../../../lib/system-health/cpu-psi.js';
 import { getBackendPanes } from '../../services/backend-inventory.js';
 import { getAgentCostStatsSnapshot } from '../../services/dashboard-poll-snapshots.js';
 import { getSharedIssueService } from '../../services/issue-service-singleton.js';
+import { setHostSampleObserver } from '../../services/system-health-service.js';
 import { jsonResponse, jsonStringResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import { getAgentStatsSnapshotEffect, minimalAgentFromPane, type AgentStatsSnapshot } from './agents-stats.js';
@@ -25,7 +26,7 @@ import {
 import { buildCapacityForecast } from './forecast.js';
 import { buildHeldResources, markPaidOwnersLive, type HeldResources } from './held-by-issue.js';
 import { getHostProcessesSnapshot } from './host-processes.js';
-import { recordResourceHistorySample, startResourceHistory } from './history.js';
+import { recordHostMemorySample, recordResourceHistorySample, startResourceHistory } from './history.js';
 import { buildHostVitalsSnapshot, readHostDiskUsage, type HostVitalsAgentFleet, type HostVitalsSnapshot } from './host-vitals.js';
 import { enrichContainersWithLimits } from './limits.js';
 import {
@@ -93,6 +94,28 @@ function readConversationForPane(agentId: string): { id: number; name: string; t
   }
 }
 
+/** PAN-7055: how long an idle tick waits for one read that has no bound of its own. */
+export const RESOURCES_READ_DEADLINE_MS = 10_000;
+
+/** `read`, or null when it fails or has not settled in time, so a hung read cannot stop the sampling. */
+async function readWithinDeadline<T>(read: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((done) => { timer = setTimeout(() => done(null), RESOURCES_READ_DEADLINE_MS); });
+  try {
+    return await Promise.race([read.catch(() => null), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let diskReadInFlight: ReturnType<typeof readHostDiskUsage> | null = null;
+
+/** One `statfs` at a time: a hung one holds a file-system thread, and a second would hold another. */
+function readHostDiskOnce(): ReturnType<typeof readHostDiskUsage> {
+  diskReadInFlight ??= readHostDiskUsage(getOverdeckHome()).finally(() => { diskReadInFlight = null; });
+  return diskReadInFlight;
+}
+
 /** PAN-6438 / PAN-6484: the inputs both the full build and the idle light tick need. */
 function buildHostVitalsInputsEffect(options: { includeAgentStats: boolean }) {
   return Effect.gen(function* () {
@@ -116,6 +139,7 @@ function buildHostVitalsInputsEffect(options: { includeAgentStats: boolean }) {
       lastActivity: pane.stateSince === undefined ? undefined : new Date(pane.stateSince).toISOString(),
     }));
     let agentStats: AgentStatsSnapshot | null = null;
+    let fleetCostKnown = true;
     let agentFleet: HostVitalsAgentFleet = { burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 0 };
     if (options.includeAgentStats) {
       const minimalAgents = panes.map(minimalAgentFromPane);
@@ -124,11 +148,12 @@ function buildHostVitalsInputsEffect(options: { includeAgentStats: boolean }) {
     } else if (panes.length > 0) {
       // PAN-6484 D2: an idle tick runs no ps census, Herdr shell-pid probe or
       // idle-age read; it reads only the fleet cost the history sample needs.
-      const costStats = yield* Effect.promise(() => getAgentCostStatsSnapshot(panes.map(paneAgentKey)));
-      agentFleet = sumFleetCosts(costStats.map(([, stat]) => stat));
+      const costStats = yield* Effect.promise(() => readWithinDeadline(getAgentCostStatsSnapshot(panes.map(paneAgentKey))));
+      fleetCostKnown = costStats !== null;
+      agentFleet = sumFleetCosts((costStats ?? []).map(([, stat]) => stat));
     }
     // PAN-5839: a failed statfs leaves the disk unknown (zeros) for this tick.
-    const disk = yield* Effect.promise(() => readHostDiskUsage(getOverdeckHome()).catch(() => undefined));
+    const disk = (yield* Effect.promise(() => readWithinDeadline(readHostDiskOnce()))) ?? undefined;
     const baseHostVitals = buildHostVitalsSnapshot({
       hostMetrics: healthEvidence.accepted?.host.metrics,
       containers,
@@ -137,7 +162,7 @@ function buildHostVitalsInputsEffect(options: { includeAgentStats: boolean }) {
       agents: agents.map((agent) => ({ id: agent.id, state: agent.state })),
       agentFleet,
     });
-    return { containers, agentStats, healthEvidence, allPanes, panes, agents, baseHostVitals };
+    return { containers, agentStats, healthEvidence, allPanes, panes, agents, baseHostVitals, fleetCostKnown };
   });
 }
 
@@ -255,10 +280,10 @@ export function refreshResourcesSnapshot(): Promise<void> {
 /** PAN-6438 D1: idle mode — one history sample, no full build, no serialization. */
 export function recordIdleResourcesSample(): Promise<void> {
   return Effect.runPromise(buildHostVitalsInputsEffect({ includeAgentStats: false }))
-    .then(({ baseHostVitals }) => {
+    .then(({ baseHostVitals, fleetCostKnown }) => {
       // Fact 18: keep the host-process burst retention fed while nobody looks (pure, no I/O).
       getHostProcessesSnapshot(getRunawaySnapshot());
-      return recordHistorySample(baseHostVitals);
+      return recordHistorySample(baseHostVitals, fleetCostKnown);
     });
 }
 
@@ -285,14 +310,13 @@ export function resetComputeCostCacheForTests(): void {
 /**
  * PAN-4311 FR-13, PAN-5847 FR-3: one history sample per snapshot refresh, so
  * `/api/resources/history/:range` has data. Skipped while CPU percent is
- * unknown. Any other unreadable metric is recorded as null, never 0.
+ * unknown. Any other unreadable metric is recorded as null, never 0. Memory and
+ * swap are not in it: `recordHostMemorySample` takes them from each host health
+ * reading, because the reads before this one stall on a paging host (PAN-7055).
  */
-async function recordHistorySample(hostVitals: HostVitalsSnapshot): Promise<void> {
+async function recordHistorySample(hostVitals: HostVitalsSnapshot, fleetCostKnown = true): Promise<void> {
   const cpuPercent = hostVitals.cpu.percent;
   if (cpuPercent == null) return;
-  const { usedBytes, availableBytes, swapUsedBytes, swapTotalBytes } = hostVitals.mem;
-  // used = MemTotal - MemAvailable, so used + available is MemTotal.
-  const totalBytes = (usedBytes ?? 0) + (availableBytes ?? 0);
   const psi = await readCpuPsi();
   const disk = hostVitals.disk;
   // df's Use%: used / (used + available).
@@ -300,14 +324,12 @@ async function recordHistorySample(hostVitals: HostVitalsSnapshot): Promise<void
   const computeUsd = readComputeUsdPerHourThrottled(Date.now());
   recordResourceHistorySample({
     cpuPercent,
-    memoryPercent: usedBytes != null && totalBytes > 0 ? (usedBytes / totalBytes) * 100 : null,
-    swapPercent: swapUsedBytes != null && swapTotalBytes ? (swapUsedBytes / swapTotalBytes) * 100 : null,
     diskPercent: diskSeen > 0 ? (disk.usedBytes / diskSeen) * 100 : null,
     runningAgents: hostVitals.agents.live,
     dockerContainers: isDockerStatsKnown() && !hostVitals.docker.stale ? hostVitals.docker.running : null,
     psiCpuSomeAvg10: psi.someAvg10,
     psiCpuSomeAvg60: psi.someAvg60,
-    costUsdPerHour: computeUsd === null
+    costUsdPerHour: computeUsd === null || !fleetCostKnown
       ? null
       : Math.round((hostVitals.agents.burnUsdPerHour + computeUsd) * 100) / 100,
   });
@@ -423,6 +445,7 @@ export function startResourcesSnapshotService(options: { measureDisk?: boolean }
   void startResourceHistory().catch((error: unknown) => {
     console.warn('[resources-history] start failed:', error instanceof Error ? error.message : error);
   });
+  setHostSampleObserver(recordHostMemorySample);
   // PAN-6438 D4: the first tick is a light tick unless a viewer is already active.
   startResourcesTick();
   return stopResourcesSnapshotService;
@@ -436,6 +459,7 @@ export function stopResourcesSnapshotService(): void {
   if (resourcesSnapshotTimer) clearTimeout(resourcesSnapshotTimer);
   resourcesSnapshotTimer = null;
   scheduledDelayMs = null;
+  setHostSampleObserver(null);
   stopPaidResourcesCollector();
   stopDiskBreakdownCollector();
 }
@@ -447,6 +471,7 @@ export function resetResourcesSnapshotForTests(): void {
   resourcesSnapshotRefresh = null;
   resourcesTickInFlight = null;
   lastSnapshotBuiltAtMs = null;
+  diskReadInFlight = null;
   resetResourcesViewerActivityForTests();
   resetPaidResourcesForTests();
   resetComputeCostCacheForTests();

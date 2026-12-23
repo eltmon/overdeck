@@ -27,10 +27,12 @@ import { getContainersReferencingWorkspacePath } from '../workspace-manager.js';
 import { DEVCONTAINER_DIRNAME } from '../workspace/devcontainer-renderer.js';
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
+import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.js';
 import { revokeAgentMcpTokensForIssue } from '../mcp/agent-token.js';
 import { toFeatureIdent } from '../workspace-config.js';
+import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
 
 const execAsync = promisify(exec);
 // PAN-5702 (F-15): branch names (some read from `git ls-remote origin`) go to git as argv, never through a shell.
@@ -432,7 +434,11 @@ async function deleteBranchesImpl(
 
   // Delete local branch (PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file)
   const deleted = (branch: string) => deleteLocalBranch(projectPath, branch, { force: true }).then((outcome) => outcome === 'deleted', () => false);
-  if (await deleted(branchName)) {
+  // PAN-6983: an adopted PR's branch belongs to its author; Overdeck deletes it neither locally nor on origin.
+  const adopted = isAdoptedBranch(issueLower, branchName);
+  if (adopted) {
+    details.push(`Kept adopted branch ${branchName}, locally and on origin`);
+  } else if (await deleted(branchName)) {
     details.push(`Deleted local branch ${branchName}`);
   } else {
     details.push(`Local branch ${branchName} not found (already deleted)`);
@@ -444,11 +450,13 @@ async function deleteBranchesImpl(
   }
 
   // Delete remote branch
-  try {
-    await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8' });
-    details.push(`Deleted remote branch ${branchName}`);
-  } catch {
-    details.push(`Remote branch ${branchName} not found (already deleted)`);
+  if (!adopted) {
+    try {
+      await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8' });
+      details.push(`Deleted remote branch ${branchName}`);
+    } catch {
+      details.push(`Remote branch ${branchName} not found (already deleted)`);
+    }
   }
 
   for (const slotBranch of remoteSlots) {
@@ -742,7 +750,8 @@ export function teardownWorkspace(
   return Effect.gen(function* () {
     const issueLower = ctx.issueId.toLowerCase();
     const workspacePath = findWorkspacePath(ctx.projectPath, issueLower);
-    const shouldDeleteWorkspace = opts.deleteWorkspace !== false; // default true
+    let shouldDeleteWorkspace = opts.deleteWorkspace !== false; // default true
+    let membersKept = false;
     const results: StepResult[] = [];
 
     // 1. Kill tmux sessions
@@ -756,6 +765,20 @@ export function teardownWorkspace(
 
     // 5-9: Workspace-specific cleanup
     if (workspacePath && existsSync(workspacePath)) {
+      // 4. PAN-6944: a spanning issue deletes nothing (workspace, workers, members,
+      // volumes) unless every member is merged and clean.
+      let members: IssueMemberRoot[] = [];
+      if (shouldDeleteWorkspace) {
+        const gate = yield* Effect.promise(async () => (await import('../workspace-manager/member-teardown.js')).checkSpanningTeardown(ctx.issueId, workspacePath));
+        if (gate.kind === 'refused') {
+          results.push(stepFailed('teardown:members', `Kept the workspace and every member worktree: ${gate.reason}`));
+          shouldDeleteWorkspace = false;
+          membersKept = true;
+        } else if (gate.kind === 'ready') {
+          members = gate.members;
+        }
+      }
+
       // 5. Stop Docker containers (only if deleting workspace)
       if (shouldDeleteWorkspace && !opts.skipDocker) {
         results.push(yield* stopDocker(workspacePath, issueLower));
@@ -792,7 +815,17 @@ export function teardownWorkspace(
             // Never holds the teardown.
           }
         });
-        const allPaths = findAllWorkspacePaths(ctx.projectPath, issueLower);
+        // PAN-6944: member worktrees first, each through its own clone; a failure keeps the home.
+        const removal = members.length > 0
+          ? yield* Effect.promise(async () => (await import('../workspace-manager/member-teardown.js')).removeMemberWorktrees(members))
+          : null;
+        if (removal) {
+          results.push(removal.failure
+            ? stepFailed('teardown:members', `Kept the home workspace: ${removal.failure}`)
+            : stepOk('teardown:members', removal.actions));
+          if (removal.failure) membersKept = true;
+        }
+        const allPaths = removal?.failure ? [] : findAllWorkspacePaths(ctx.projectPath, issueLower);
         for (const p of allPaths) {
           results.push(yield* removeWorktree(ctx.projectPath, p));
         }
@@ -820,7 +853,8 @@ export function teardownWorkspace(
     // 11. Delete branches. Feature branches only if explicitly requested;
     // the strike branch is always a candidate once merged to main (PAN-1721).
     results.push(yield* deleteStrikeBranch(ctx.projectPath, issueLower));
-    if (opts.deleteBranches) {
+    // PAN-6944: a kept spanning workspace keeps its branches too.
+    if (opts.deleteBranches && !membersKept) {
       results.push(yield* deleteBranches(ctx.projectPath, issueLower));
     }
 

@@ -2,6 +2,8 @@
  * xBRIEF DAG utilities — critical path, graph analysis, wave scheduling, per-item dispatch
  */
 import { existsSync } from 'fs';
+import type { ReleasePrereq } from '@overdeck/contracts';
+import { releasesSatisfied } from '../orders/eligibility.js';
 import { subItemsOf, type XBriefDocument, type XBriefItem, type XBriefItemStatus, type XBriefSubItem } from './types.js';
 
 export interface WaveItem {
@@ -204,10 +206,14 @@ export function criticalPath(doc: XBriefDocument): string[] {
  *   - Its status is not 'completed', 'cancelled', or 'running'
  *   - Every item with a 'blocks → thisItem' edge is either in `mergedItemIds`
  *     OR has status 'completed'/'cancelled' in the plan.
+ *   - PAN-6944: every release triple in its `releasePrereqs` has a matching entry in `evidence`
+ *     (verified releases, default none). A waiting item stays in the blocker graph, so the items
+ *     it blocks stay blocked too.
  */
 export function getDispatchableItems(
   doc: XBriefDocument,
   mergedItemIds: Set<string>,
+  evidence: ReadonlyArray<ReleasePrereq> = [],
 ): XBriefItem[] {
   const nonDispatchableStatuses = new Set(['completed', 'cancelled', 'running', 'blocked']);
   const actionable = doc.plan.items.filter(i => !nonDispatchableStatuses.has(i.status));
@@ -229,6 +235,7 @@ export function getDispatchableItems(
   }
 
   return actionable.filter(item => {
+    if (!releasesSatisfied(item.releasePrereqs, evidence)) return false;
     const itemBlockers = blockers.get(item.id) ?? [];
     return itemBlockers.every(blockerId => {
       const blocker = itemById.get(blockerId);
@@ -296,6 +303,8 @@ function pathMatchesAnyCompiled(filePath: string, patterns: CompiledGlob[]): boo
 /**
  * Returns true if the candidate item's `files_scope` overlaps with any running
  * item's `files_scope`. Items without a `files_scope` are considered non-overlapping.
+ * Only items in the same repo are compared (`item.repo`, absent = home), as in
+ * claim-check.ts `sharedPathsBetween`: the same path in two repos is two files.
  *
  * Overlap is bidirectional: a file in the candidate matched by a running item's
  * patterns, or a file in a running item matched by the candidate's patterns.
@@ -311,6 +320,7 @@ export function hasFileOverlap(
   const compiledCandidateScope = precompiled?.get(candidate.id) ?? candidateScope.map(compileGlob);
 
   for (const running of runningItems) {
+    if ((running.repo ?? null) !== (candidate.repo ?? null)) continue;
     const runningScope = running.metadata?.files_scope;
     if (!runningScope || runningScope.length === 0) continue;
     const compiledRunningScope = precompiled?.get(running.id) ?? runningScope.map(compileGlob);
@@ -326,6 +336,13 @@ export function hasFileOverlap(
   }
 
   return false;
+}
+
+/** PAN-6395: true when two glob/path lists overlap, by the same rule as hasFileOverlap. */
+export function scopesOverlap(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length === 0 || b.length === 0) return false;
+  const item = (id: string, files_scope: string[]) => ({ id, title: id, status: 'pending', metadata: { files_scope } }) as unknown as XBriefItem;
+  return hasFileOverlap([item('a', [...a])], item('b', [...b]));
 }
 
 

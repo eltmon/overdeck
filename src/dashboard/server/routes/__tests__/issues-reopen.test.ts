@@ -236,7 +236,7 @@ describe('POST /api/issues/:id/reopen', () => {
     issueDataServiceMock.getIssues.mockReturnValue([{ identifier: 'WEB-7' }]);
     mockExecAsync.mockImplementation(async (command: string, args?: string[]) => (
       command === 'gh' && args?.[0] === 'pr' && args[1] === 'list'
-        ? { stdout: JSON.stringify([{ number: 42, mergedAt: null }]), stderr: '' }
+        ? { stdout: JSON.stringify([{ number: 41, mergedAt: null, isCrossRepository: true }, { number: 42, mergedAt: null, isCrossRepository: false }]), stderr: '' }
         : { stdout: '[]', stderr: '' }
     ));
 

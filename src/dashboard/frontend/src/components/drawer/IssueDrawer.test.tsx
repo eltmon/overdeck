@@ -20,6 +20,7 @@ vi.mock('../../lib/wsTransport', () => ({
 }));
 
 import { useDashboardStore } from '../../lib/store';
+import { useConnectionState } from '../../lib/connectionState';
 import type { Issue } from '../../types';
 import { DialogProvider } from '../DialogProvider';
 import { IssueDrawer } from './IssueDrawer';
@@ -156,6 +157,14 @@ function drawerIssueActionIds() {
   // snapshot records each action once.
   return [...new Set(ids)];
 }
+
+// PAN-6397 FR-16: the drawer's empty states assume a live snapshot has applied.
+beforeEach(() => {
+  useConnectionState.setState({ liveSnapshot: true });
+});
+afterEach(() => {
+  useConnectionState.setState({ liveSnapshot: false });
+});
 
 describe('IssueDrawer', () => {
   beforeEach(() => {

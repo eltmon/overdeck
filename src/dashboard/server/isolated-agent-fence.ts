@@ -20,7 +20,10 @@
  *   pending-question text stripped in the route — plan usage, the machine list, its own browser and
  *   its self namespace). A read route added later is closed to an isolated token until it is listed
  *   there on purpose, so a new leak cannot open silently. This supersedes the per-route read denials
- *   (the feeds, the agent/worker listings), which a GET would now be refused by default anyway.
+ *   (the feeds, the agent/worker listings), which a GET would now be refused by default anyway;
+ * - on `/api/issues/<id>/members` (PAN-6944) except a read of its own issue's members.
+ * - on `PATCH /api/conversations/<name>/issue` (PAN-6985) for every target, the caller itself
+ *   included, because linking widens an isolated conversation's own-issue reach.
  *
  * Allowed targets (`isolatedTargetAllowed`) are the caller itself, its parent (the agent or
  * conversation that started a worker, or the conversation that launched a lane), the agents and
@@ -271,6 +274,11 @@ const AGENT_CONVERSATION_READ_PATH = /^\/api\/agents\/[^/]+\/conversation(?:\/.*
 const LANE_STOP_PATH = /^\/api\/lanes\/[^/]+\/stop$/;
 /** `GET /api/lanes/<name>` (lane_status): a read of one lane, held to the caller's own lanes. */
 const LANE_READ_PATH = /^\/api\/lanes\/[^/]+$/;
+/** `/api/issues/<id>/members` (PAN-6944): a read held to the caller's own issue; the attach write is fenced. */
+const ISSUE_MEMBERS_PATH = /^\/api\/issues\/[^/]+\/members\/?$/;
+/** `PATCH /api/conversations/<name>/issue` (PAN-6985): linking widens an isolated conversation's
+ * own-issue reach, so the write is fenced for every target, the caller itself included. */
+const CONVERSATION_ISSUE_LINK_PATH = /^\/api\/conversations\/[^/]+\/issue\/?$/;
 /**
  * Cross-conversation read feeds (PAN-6231): each returns content or needs-you text drawn from
  * every conversation, so it cannot be scoped by a path segment. An isolated agent has no need to
@@ -353,6 +361,8 @@ export function isolatedAgentFence(
   if (FENCED_ROUTES.has(`${method} ${lower}`) || FENCED_ROUTES.has(`${method} ${lowerNoSlash}`)) return ISOLATED_FENCED;
   // PAN-6231: the cross-conversation read feeds, whatever the method.
   if (FENCED_READ_FEEDS.has(lower) || FENCED_READ_FEEDS.has(lowerNoSlash)) return ISOLATED_FENCED;
+  // PAN-6985: linking a conversation to a ticket is fenced for every target, the caller included.
+  if (method !== 'GET' && method !== 'HEAD' && CONVERSATION_ISSUE_LINK_PATH.test(lower)) return ISOLATED_FENCED;
 
   // PAN-6231: a read of a specific conversation is held to the caller's own targets, like a write
   // is, so it cannot read another conversation by any spelling the handlers resolve (a stored
@@ -388,6 +398,14 @@ export function isolatedAgentFence(
   if (LANE_READ_PATH.test(lower)) {
     const target = decodeSegment(pathname.split('/')[3] ?? '');
     return target !== null && isolatedTargetAllowed(caller, target, deps) ? null : ISOLATED_FENCED;
+  }
+
+  // PAN-6944: an isolated agent reads the member projects of its own issue only and never attaches one.
+  if (ISSUE_MEMBERS_PATH.test(lower)) {
+    if (method !== 'GET' && method !== 'HEAD') return ISOLATED_FENCED;
+    const target = decodeSegment(pathname.split('/')[3] ?? '');
+    const own = caller.agentKind === 'agent' ? deps.agent(caller.agentId)?.issueId : deps.conversation(caller.agentId)?.issueId;
+    return target !== null && same(own, target) ? null : ISOLATED_FENCED;
   }
 
   // PAN-6231: every other read is denied by default. An isolated agent may GET only the routes its

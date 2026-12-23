@@ -30,7 +30,7 @@ import { READER_START_DELAY_MS, startGitHubStateService, STORE_WEBHOOK_EVENTS, t
 
 const SHA = 'a'.repeat(40);
 const repository = { full_name: 'O/R' };
-const pullRequest = { number: 7, state: 'open', head: { ref: 'feature/pan-7', sha: SHA }, base: { ref: 'main' }, updated_at: '2026-12-19T12:00:00Z', mergeable: true };
+const pullRequest = { number: 7, state: 'open', head: { ref: 'feature/pan-7', sha: SHA, repo: { id: 1 } }, base: { ref: 'main', repo: { id: 1 } }, updated_at: '2026-12-19T12:00:00Z', mergeable: true };
 const checkSuite = { id: 5, status: 'completed', conclusion: 'success', head_branch: 'main', head_sha: SHA, app: { slug: 'github-actions' } };
 
 let home: string;

@@ -65,17 +65,45 @@ To recover:
 
 ## pan: command not found
 
-A fresh source checkout has no npm-managed bin link for `pan`/`overdeck`: `npm install -g` and `npm link` are the only things that normally create one, and neither runs on its own. Bootstrap with the CLI bundle directly:
+`pan install`, `pan sync`, `pan up` and `npx @overdeck/core` (which runs `pan serve`) each write a `pan`/`overdeck` exec shim to `~/.overdeck/cli-bin`, then add that directory to your shell's own PATH by appending one guarded line to a startup file. A terminal that was already open when this ran still has the old PATH — open a new terminal, or run `pan doctor` to check what it found instead of guessing.
 
-```bash
-node <your-checkout>/dist/cli/index.js doctor
+The startup file depends on your shell:
+
+| Shell | File it appends to |
+| --- | --- |
+| zsh | `~/.zshenv` |
+| bash | `~/.bashrc`, and `~/.bash_profile` (or `~/.bash_login` or `~/.profile`, whichever already exists; `~/.profile` if none do) |
+| fish | `~/.config/fish/conf.d/overdeck.fish` |
+
+The appended block looks like this (`fish` gets the equivalent `contains`/`set -gx` form):
+
+```sh
+
+# Overdeck CLI: finds overdeck and pan. To opt out, comment out the next line and keep it here.
+case ":$PATH:" in *":$HOME/.overdeck/cli-bin:"*) ;; *) export PATH="$PATH:$HOME/.overdeck/cli-bin" ;; esac
 ```
 
-`pan doctor`'s "pan on PATH" row reports whether your shell resolves `pan` at all: `ok` with the resolved path (appending `(Overdeck shim)` when it's Overdeck's own copy), or `warn` when nothing on PATH matches. The warning isn't fatal: agents launched by Overdeck get `pan` from `~/.overdeck/cli-bin` regardless, since every non-remote launcher writes that shim at spawn time (PAN-2630). But your own shell still can't run `pan` directly. Three remedies, in the order the warning lists them:
+**To opt out**, comment out that `case`/`export` (or `contains`/`set -gx`) line and leave the comment above it in place — Overdeck sees any mention of `/cli-bin` in the file, active or commented, and never writes to that file again. On bash, the line can land in two files (`~/.bashrc` and whichever of `~/.bash_profile`, `~/.bash_login` or `~/.profile` was written); comment it out in both.
 
-1. `npm install -g @overdeck/core`
-2. `npm link` inside your Overdeck checkout, after `npm run build`
-3. Add `export PATH="$HOME/.overdeck/cli-bin:$PATH"` to your shell profile. `pan install` and `pan sync` both write that shim
+Overdeck never touches your startup files, and prints nothing, when:
+
+- Your platform is Windows.
+- A startup file already mentions `/cli-bin`, active or commented — Overdeck assumes you already handled it.
+
+In every other case where it does not write, it prints the reason, then the exact line to add by hand, for example:
+
+```text
+export PATH="$PATH:/home/you/.overdeck/cli-bin"
+```
+
+That happens when:
+
+- `OVERDECK_HOME` points somewhere other than the default `~/.overdeck` (a test or peer home).
+- The process is running under `sudo`.
+- Your shell isn't zsh, bash or fish.
+- The append itself fails (a read-only file, for example).
+
+`pan doctor`'s "pan on PATH" row reports what your shell can actually run right now, ignoring any temporary `node_modules/.bin` entry that `npx`/`npm run` add only to that one process. `ok` means a persistent directory resolves `pan` (naming the Overdeck shim and the startup file that was changed, plus a note to open a new terminal if this process's own PATH hasn't picked it up yet) or another installed copy. `warn` means nothing persistent resolves it yet — the message names a temporary `npx` copy when that's all this run found, and its fix leads with `npx @overdeck/core install`.
 
 ## WSL2 Stability Issues (Windows Users)
 
@@ -424,6 +452,22 @@ Overdeck never resumes sessions by itself after an unclean restart: a host reboo
 Sessions that were paused, held or stopped on purpose are not offered; the dialog lists them under "not listed" with the reason. A session you already resumed by hand drops out of the offer.
 
 This includes a shutdown after which the machine stayed off for a while. If you stopped Overdeck yourself (`pan down`, `pan restart` or `pan reload`) more than 10 minutes before the reboot, nothing is offered.
+
+### After a reboot, new conversations fail or terminals say Herdr is not answering
+
+Herdr, the program that runs agent terminals, did not come back after the computer restarted. The dashboard starts it again when the dashboard itself starts. If that fails, conversations report that Herdr is not running, and **Get set up** on Home shows it as stopped.
+
+```bash
+pan doctor                 # the "Herdr server" row says what is wrong
+pan sync                   # start the Herdr session server
+pan restart --full --now   # or restart the whole stack; this also starts Herdr
+```
+
+The dialog with the conversations to resume appears once Herdr runs. You do not need to restart the dashboard for it. If `pan sync` reports that no second server was started because a server process still exists, that server may only be slow. Look at the process it names and run `pan doctor` again after a minute. Stop the process only if it stays unresponsive, because that closes every terminal it holds; then run `pan sync` again.
+
+### `pan restart --full` seems to hang
+
+It waits for your approval, because it interrupts live work: click **Restart now** in the dashboard banner, or run it with `--now`. It prints this, gives up after 10 minutes, and limits each later step too. `~/.overdeck/restart-events.jsonl` says how each run ended; a run that another approved restart already covered shares that restart's entry.
 
 ### Agent keeps failing
 

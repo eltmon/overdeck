@@ -1,0 +1,275 @@
+{
+  "version": "1",
+  "issueId": "PAN-1999",
+  "created": "2026-12-21T12:49:16.945Z",
+  "updated": "2026-12-21T14:54:25.399Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contracts-sequencer-ids": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T12:49:16.945Z",
+      "doneAt": "2026-12-21T12:52:51.775Z"
+    },
+    "contracts-sequencer-ids.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:52:51.775Z"
+    },
+    "contracts-sequencer-ids.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:52:51.775Z"
+    },
+    "contracts-sequencer-ids.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:52:51.775Z"
+    },
+    "identity-normalize-sequencer": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T12:52:54.917Z",
+      "doneAt": "2026-12-21T12:54:48.685Z"
+    },
+    "identity-normalize-sequencer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:54:48.685Z"
+    },
+    "identity-normalize-sequencer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:54:48.685Z"
+    },
+    "identity-normalize-sequencer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:54:48.685Z"
+    },
+    "backlog-dir-resolver": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T12:54:52.071Z",
+      "doneAt": "2026-12-21T12:57:18.429Z"
+    },
+    "backlog-dir-resolver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:57:18.429Z"
+    },
+    "backlog-dir-resolver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:57:18.429Z"
+    },
+    "backlog-dir-resolver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:57:18.429Z"
+    },
+    "spawn-per-project": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T12:57:21.715Z",
+      "doneAt": "2026-12-21T13:08:00.118Z"
+    },
+    "spawn-per-project.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:08:00.118Z"
+    },
+    "spawn-per-project.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:08:00.118Z"
+    },
+    "spawn-per-project.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:08:00.118Z"
+    },
+    "spawn-per-project.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:08:00.118Z"
+    },
+    "bodies-and-gitignore": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T13:10:05.915Z",
+      "doneAt": "2026-12-21T13:12:42.937Z"
+    },
+    "bodies-and-gitignore.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:12:42.937Z"
+    },
+    "bodies-and-gitignore.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:12:42.937Z"
+    },
+    "bodies-and-gitignore.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:12:42.937Z"
+    },
+    "bodies-and-gitignore.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:12:42.937Z"
+    },
+    "sequencer-prompt-files": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T13:12:46.165Z",
+      "doneAt": "2026-12-21T13:15:21.946Z"
+    },
+    "sequencer-prompt-files.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:15:21.946Z"
+    },
+    "sequencer-prompt-files.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:15:21.946Z"
+    },
+    "sequencer-prompt-files.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:15:21.946Z"
+    },
+    "auto-trigger-per-project": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T13:15:26.002Z",
+      "doneAt": "2026-12-21T13:31:29.362Z"
+    },
+    "auto-trigger-per-project.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:31:29.362Z"
+    },
+    "auto-trigger-per-project.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:31:29.362Z"
+    },
+    "auto-trigger-per-project.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:31:29.362Z"
+    },
+    "auto-trigger-per-project.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:31:29.362Z"
+    },
+    "routes-project-and-progress": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T13:31:30.738Z",
+      "doneAt": "2026-12-21T13:43:35.336Z"
+    },
+    "routes-project-and-progress.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:43:35.336Z"
+    },
+    "routes-project-and-progress.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:43:35.336Z"
+    },
+    "routes-project-and-progress.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:43:35.336Z"
+    },
+    "routes-project-and-progress.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:43:35.336Z"
+    },
+    "routes-regenerate-clear": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T13:43:36.134Z",
+      "doneAt": "2026-12-21T13:51:38.114Z"
+    },
+    "routes-regenerate-clear.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:51:38.114Z"
+    },
+    "routes-regenerate-clear.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:51:38.114Z"
+    },
+    "routes-regenerate-clear.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:51:38.114Z"
+    },
+    "routes-regenerate-clear.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T13:51:38.114Z"
+    },
+    "routes-edits-follow-issue": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T13:51:38.798Z",
+      "doneAt": "2026-12-21T14:05:44.953Z"
+    },
+    "routes-edits-follow-issue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:05:44.953Z"
+    },
+    "routes-edits-follow-issue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:05:44.953Z"
+    },
+    "routes-edits-follow-issue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:05:44.953Z"
+    },
+    "routes-edits-follow-issue.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:05:44.953Z"
+    },
+    "backlog-page-project-picker": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T14:05:45.768Z",
+      "doneAt": "2026-12-21T14:11:23.295Z"
+    },
+    "backlog-page-project-picker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:11:23.295Z"
+    },
+    "backlog-page-project-picker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:11:23.295Z"
+    },
+    "backlog-page-project-picker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:11:23.295Z"
+    },
+    "backlog-page-project-picker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:11:23.295Z"
+    },
+    "project-home-backlog-panel": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T14:11:25.492Z",
+      "doneAt": "2026-12-21T14:25:29.595Z"
+    },
+    "project-home-backlog-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:25:29.595Z"
+    },
+    "project-home-backlog-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:25:29.595Z"
+    },
+    "project-home-backlog-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:25:29.595Z"
+    },
+    "docs-per-project-sequencer": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T14:51:04.199Z",
+      "doneAt": "2026-12-21T14:54:25.399Z"
+    },
+    "docs-per-project-sequencer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:54:25.399Z"
+    },
+    "docs-per-project-sequencer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:54:25.399Z"
+    },
+    "docs-per-project-sequencer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:54:25.399Z"
+    }
+  }
+}

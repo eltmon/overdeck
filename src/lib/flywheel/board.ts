@@ -81,6 +81,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'workspace.adopted': 'workspace adopted',
   'workspace.adoption-failed': 'workspace adoption failed',
   'workspace.synced-to-pr-head': 'workspace synced to the PR head',
+  'members.adopted': 'adopted existing pull requests as members',
   'operator.decision-requested': 'asked you a question',
   'operator.decision-answered': 'your answer received',
   'operator.decision-withdrawn': 'question withdrawn',
@@ -88,6 +89,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'stack.restored': 'stack started again',
   'stack.evicted': 'stack brought down to free a network',
   'close-out.deploy-observed': 'merge is live, automatic close-out timer started',
+  'release.accepted': 'release tag accepted',
 };
 
 /** The journal entry as a plain-text activity; an unknown type is de-dotted, never shown raw. */

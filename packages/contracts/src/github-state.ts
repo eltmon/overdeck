@@ -51,6 +51,12 @@ export const CiStateView = Schema.Struct({
   /** Whether the repository has the CI workflow; null until GitHub answered. */
   hasCiWorkflow: Schema.NullOr(Schema.Boolean),
   verdict: Schema.NullOr(CiVerdictView),
+  /**
+   * Commits whose CI passed, newest first; empty unless `hasCiWorkflow` is true.
+   * Candidates only: a commit somebody waited on is recorded here even when it
+   * is not on the branch, so check ancestry before you build one (PAN-7036).
+   */
+  greenCommits: Schema.Array(Schema.String),
   firstSeenAt: Schema.NullOr(Schema.String),
   headFirstSeenAt: Schema.NullOr(Schema.String),
   /** False while a finished result still needs a fresh read. */

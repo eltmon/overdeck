@@ -27,7 +27,7 @@ skills, MCP, and AGENTS.md, see the [Harness Landscape](/reference/harness-lands
 | `codex` | [OpenAI Codex CLI](https://github.com/openai/codex) (`codex`) | OpenAI-model work | Uses persistent `codex app-server` sessions by default; requires Codex CLI `0.144.0` or newer. |
 | `acp` | [Kimi Code CLI](https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html) (`kimi`) | Opt-in Kimi work | Uses the open Agent Client Protocol over a persistent authenticated host; Kimi is the first wired ACP agent. |
 | `kimi-code` | [Kimi Code CLI](https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html) (`kimi`) | Kimi models (built-in default) | Drives Kimi's own native terminal UI directly, with no ACP host and no Anthropic-compatibility endpoint. Kimi models only. Set `models.providers.kimi.harness` to `acp` or `claude-code` to opt back out. |
-| `opencode` | [OpenCode](https://opencode.ai) (`opencode`) | OpenCode Go and Zen | Persistent ACP sessions, native credentials, and model discovery; verified with 1.18.31. |
+| `opencode` | [OpenCode](https://opencode.ai) (`opencode`) | OpenCode Go and Zen | Persistent ACP sessions, native credentials, and model discovery; supports 1.x and 2.x, verified with 1.18.31, 1.19.6 and 2.6.6. |
 | `muse` | Muse Code (`muse`) | Meta Muse models (Wonder, Spark, Ember) | Persistent native terminal sessions with separate Standard and Contributor model choices. |
 | `prime-agent` | [Prime Agent](https://github.com/PrimeIntellect-ai/prime-agent) (`prime-agent`) | Opt-in multi-provider work | RPC mode behind an Overdeck host, with one private Prime daemon per agent; supports 0.8.x. |
 | `grok` | [Grok Build](https://x.ai/cli) (`grok`) | Grok Build sign-in (SuperGrok) | Persistent ACP sessions, sign-in reuse, reported cost; verified with 1.0.77. |
@@ -87,6 +87,16 @@ A steer never falls back silently to a queued message. A harness without steer a
   is cheaper than Fable 5.1 (&#36;10/M and &#36;50/M). It requires Claude Code
   2.1.321 or newer; older versions treat it as an unrecognized model. Fable 5.1
   stays selectable as the previous Fable. No default uses Fable 5.2.
+- The model picker includes Claude Opus 5.6 (`claude-opus-5-6`, released 2026-12-21): 1M context,
+  128K maximum output, always-on adaptive thinking, and low through max effort, with medium as
+  the default. API pricing is the same as Opus 5.5: &#36;4/M input, &#36;20/M output and &#36;0.20/M
+  cache reads. It requires Claude Code 2.1.354 or newer; 2.1.353 and older treat it as an
+  unrecognized model. No default uses Opus 5.6.
+- The model picker includes Claude Sonnet 5.6 (`claude-sonnet-5-6`, released 2026-12-21): 1M
+  context at standard pricing, 128K maximum output, always-on adaptive thinking, and low through
+  max effort. API pricing is the same as Sonnet 5.5: &#36;2/M input, &#36;10/M output and &#36;0.10/M
+  cache reads. It requires Claude Code 2.1.354 or newer. No default uses Sonnet 5.6; Sonnet 5.5
+  stays the default for the Sonnet tier.
 - The model picker includes Claude Opus 5.5 (`claude-opus-5-5`): 1M context,
   128K maximum output, always-on adaptive thinking, and low through max effort.
   API pricing is &#36;4/M input and &#36;20/M output; subscription availability depends
@@ -546,6 +556,55 @@ codex execpolicy check --pretty \
 See the [Codex rules documentation](https://learn.chatgpt.com/docs/agent-configuration/rules)
 for rule precedence and the full execpolicy syntax.
 
+#### Codex hook trust
+
+Codex hooks (for example the PostToolUse and Stop hooks in a project's
+`.codex/hooks.json`) run outside the sandbox, so Codex runs a hook only after
+someone trusts it. It records each decision in `config.toml` as a
+`[hooks.state."<hooks.json path>:<event>:<group>:<handler>"]` table with a
+`trusted_hash`, and it runs the hook only while the hook still has that hash.
+A hook that changed since it was trusted shows as `modified`.
+
+Overdeck never trusts a hook by itself. It keeps the trust that already exists:
+
+- Each launch and resume rewrites the managed `config.toml`, but it keeps the
+  `[hooks.state]` entries that home already holds, such as a trust you gave in
+  the native Codex CLI for this conversation.
+- It also copies the `[hooks.state]` entries from your own
+  `~/.codex/config.toml`. Codex still compares the hash, so a hook that changed
+  after you trusted it is not trusted in the managed home either. When both
+  files hold an entry for the same hook, your entry wins, so a hook you trust
+  again or disable reaches every conversation on its next launch.
+
+When a conversation's Codex reports hooks that are new or changed, the
+conversation shows a **Codex hooks** pending input. It lists each hook's
+source, event, file and command, and offers two answers:
+
+- **Trust** records the shown hashes in the conversation's `CODEX_HOME`, which
+  Codex reloads at once, and in your `~/.codex/config.toml`, so later
+  conversations inherit the decision. Overdeck edits only those hook tables and
+  leaves the rest of your file as it was. If that file does not parse, or holds
+  the entry in a form Overdeck does not edit (such as an inline table), Overdeck
+  leaves it unchanged and the question returns on the conversation's next
+  launch.
+- **Run without these hooks** keeps them untrusted, so they do not run. The
+  question returns when the conversation restarts or the hooks change.
+
+Only you can answer this question, on the machine that runs the conversation:
+the local dashboard, the `pan` CLI, or a paired device or phone. The dashboard
+refuses the answer from any other credential, including every agent token, the
+conversation's own token, and a linked machine, which forwards a caller this
+machine cannot check. If `~/.codex/config.toml` cannot record a trust, the
+dashboard says so, and the trust applies to this conversation only. A webhook trigger still delivers to a
+conversation that shows only this question, because the question blocks no
+turn. With
+`codex.transport: tui`, the native CLI's own "Hooks need review" screen shows
+as the same pending input. Its **Review hooks** option opens a screen only the
+terminal shows, so the dashboard offers the other two options.
+
+Trust is keyed by path, so a hook in another checkout of the same repository,
+such as a git worktree, needs its own decision.
+
 ### Agent Client Protocol / Kimi Code CLI (alternative)
 
 [Agent Client Protocol (ACP)](https://agentclientprotocol.com/) is an open,
@@ -753,8 +812,10 @@ cost parsing (`src/lib/cost-parsers/kimi-parser.ts`).
 ### OpenCode with Go and Zen
 
 Overdeck supports the OpenCode harness with OpenCode Go and OpenCode Zen.
-The integration was verified against OpenCode **1.18.31**. Install or update the
-CLI with `npm install -g opencode-ai@latest`, then check `opencode --version`.
+It works with OpenCode **1.x** (verified with 1.18.31 and 1.19.6) and **2.x**
+(verified with 2.6.6); [OpenCode 2](#opencode-2) lists what differs. Overdeck
+refuses to start any other version, with an error that names it. Install or update
+the CLI with `npm install -g opencode-ai@latest`, then check `opencode --version`.
 The official release feed is [anomalyco/opencode](https://github.com/anomalyco/opencode/releases).
 
 Run `opencode auth login` on the host and select **OpenCode Zen** or **OpenCode Go**.
@@ -765,8 +826,8 @@ billing. See [Go](https://opencode.ai/docs/go/) and [Zen](https://opencode.ai/do
 
 Enable the provider under **Settings → Providers**, then select a model in the
 conversation picker. Overdeck discovers the installed CLI's available models,
-prices, and effort variants with `opencode models --verbose`; the discovery cache
-lasts one minute. Sign in to Go before expecting Go models to appear.
+prices, and effort variants with `opencode models --verbose`, or on 2.x from a short-lived
+`opencode serve` that it starts and stops itself; the discovery cache lasts one minute. Sign in to Go before expecting Go models to appear.
 
 The provider IDs also work in configuration:
 
@@ -789,7 +850,7 @@ There is no fallback model when the requested model is unavailable.
 
 Overdeck runs a persistent `opencode acp` process through its ACP host. Dashboard
 messages, interruption, restart, session resume, and transcript rendering use
-that transport. The conversation's **Terminal** view attaches the native OpenCode
+that transport. On 1.x, the conversation's **Terminal** view attaches the native OpenCode
 CLI (`opencode attach http://127.0.0.1:<port> --session <id> --dir <cwd>`) to
 the same server and session, with the ACP host log under **Runtime log**; see
 [Conversations](/features/conversations#native-opencode-cli-in-terminal).
@@ -803,9 +864,30 @@ rules and its Agent Skills discovery remain available. Effort defaults to `high`
 when the selected model exposes effort controls. An unsupported explicit effort
 or an unavailable model fails visibly instead of selecting another value.
 
+#### OpenCode 2
+
+`opencode acp` 2.x no longer serves an HTTP port Overdeck can choose. It keeps its server
+private, with a port and password of its own that Overdeck does not read.
+
+| | 1.x | 2.x |
+| --- | --- | --- |
+| Messages, interruption, resume, model and effort | Yes | Yes |
+| Permission requests, subagents included | Over ACP, with the [watchdog](#permission-deadlock-protection) for lost ones | Over ACP |
+| Provider retry in **Prompt stalled** | Read from the control server | Reported over ACP. A subagent's retry shows only while it works inside the parent's turn |
+| Native CLI in **Terminal** | Yes | No. Terminal says so and keeps **Runtime log** |
+
+On 2.x, Overdeck answers each permission request with **Allow once**, because 2.x saves an
+**Always allow** answer as a permanent rule for your project. The request and the answer
+appear in the conversation. 2.x has no `OPENCODE_PERMISSION` variable, so your own `deny`
+rules in `opencode.jsonc` apply.
+
+Overdeck runs `opencode --version` and `opencode acp --help` once per installed binary and
+keeps the answer in `~/.overdeck/cache/opencode-cli.json` until the binary changes or a
+launch fails.
+
 #### Permission deadlock protection
 
-OpenCode can lose a permission request from a Task subagent before ACP sends it
+This section applies to OpenCode 1.x. It can lose a permission request from a Task subagent before ACP sends it
 to Overdeck. Overdeck prevents that request from blocking the parent turn by
 setting this launch-time policy:
 
@@ -820,8 +902,11 @@ the user's `opencode.jsonc`, so an explicit deny for these three keys is also
 overridden. This narrow override prevents an unobservable subagent ask from
 deadlocking the complete conversation.
 
-Each OpenCode ACP host also reserves a loopback HTTP port and records it in
-`~/.overdeck/agents/<conversation>/opencode-port`. While a prompt is running,
+Each OpenCode 1.x ACP host also reserves a loopback HTTP port and records it in
+`~/.overdeck/agents/<conversation>/opencode-port`. The server on that port accepts
+only requests with the conversation's own password, which Overdeck generates at each
+launch, sends for you and keeps in `~/.overdeck/agent-tokens/opencode-server/<conversation>`
+(readable by your user only, and hidden from isolated agents). While a prompt is running,
 the host checks once per minute. After 180 seconds without an ACP runtime event,
 it lists pending permissions and replies `always` to each one. A recovered ask
 is recorded in `acp-session.jsonl` with `"source":"watchdog"`.
@@ -831,19 +916,25 @@ If an older host is already stuck, inspect and answer its pending request:
 ```bash
 CONVERSATION=conv-YYYYMMDD-NNNN
 OPENCODE_PORT=$(cat "$HOME/.overdeck/agents/$CONVERSATION/opencode-port")
-curl -sS "http://127.0.0.1:$OPENCODE_PORT/permission"
-curl -sS -X POST \
+opencode_auth() { printf 'user = "opencode:%s"\n' "$(cat "$HOME/.overdeck/agent-tokens/opencode-server/$CONVERSATION")"; }
+curl -sS -K <(opencode_auth) "http://127.0.0.1:$OPENCODE_PORT/permission"
+curl -sS -K <(opencode_auth) -X POST \
   "http://127.0.0.1:$OPENCODE_PORT/permission/<permission-id>/reply" \
   -H 'content-type: application/json' \
   -d '{"reply":"always"}'
 ```
+
+A conversation that has been running since before Overdeck set a password has no
+password file, and its server takes the same requests without `-K <(opencode_auth)`.
+Stop and resume the conversation to give it a password.
 
 For hosts created before the port file existed, use `ss -ltnp` to find the
 loopback port owned by that conversation's `opencode acp` process.
 
 The same port file and `acp-session-id` drive the native CLI in Terminal. A
 conversation without `opencode-port` shows a restart-required message there;
-stop and resume it to record the port.
+stop and resume it to record the port. On 2.x there is no port file; the host records
+`opencode-version` instead.
 
 #### Stalled turn detection
 
@@ -851,7 +942,8 @@ OpenCode retries a provider error such as a `429 Rate limit exceeded`
 internally, so the ACP prompt call does not return and nothing reaches the
 transcript. While a prompt is running and no ACP runtime event has arrived for
 30 seconds, the host polls `GET /session/status` on the same loopback port
-every 30 seconds. When a session reports `{"type":"retry"}`, the host writes one
+every 30 seconds. On 2.x it checks the last retry OpenCode reported over ACP instead.
+When a session is retrying, the host writes one
 `prompt_stalled` entry to `acp-session.jsonl` with OpenCode's retry message
 (for example `opencode is retrying the turn (attempt 4): Rate limit exceeded.`)
 and prints it in the pane. The conversation feed shows it as a red **Prompt
@@ -1662,6 +1754,15 @@ difference today.
 CLIProxy auto-installs its pinned release on Linux, macOS, and Windows for amd64 and
 arm64 systems. On Windows, the sidecar is installed as `~/.overdeck/bin/cliproxy.exe`
 using the OS-bundled `curl` and `tar` tools.
+
+CLIProxy listens on `127.0.0.1:8317` by default (a `server.host` in
+`config.extra.yaml` can change that) and accepts a request only when it
+carries the client key that is unique to your install, stored in
+`~/.overdeck/cliproxy/client-key` (mode 0600). Overdeck creates the key on first
+use and its agents send it on every request. After you update to a release with
+this key, restart any agent that was already running through CLIProxy (GPT or
+Gemini models on the Claude Code harness) once, because it still sends the old
+shared key.
 
 When CLIProxy holds two or more logins for one provider (for example two ChatGPT
 accounts), the host dashboard routes new sessions to the account whose weekly

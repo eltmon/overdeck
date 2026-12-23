@@ -22,8 +22,9 @@ commands, the expected output, the cleanup and that run's status. The evidence f
   signs in only through `<base>/<path>#overdeck_token=<OVERDECK_HOME>/internal-token`.
 - Peer test dashboards: own `OVERDECK_HOME` **with a short path** (the PTY socket
   `${OVERDECK_HOME}/sockets/pty-conv-<name>.sock` must stay under about 107 bytes, so use a
-  `/tmp/odk-*` symlink), started through a symlink to `dist/dashboard/server.js` (the host orphan
-  reaper kills a `dist/dashboard/server.js` command line after 120 s), with
+  `/tmp/odk-*` symlink), started through a symlink to `dist/dashboard/server.js` (needed only
+  while the host runs a version before PAN-7008, whose orphan reaper killed every
+  `dist/dashboard/server.js` process older than 120 s), with
   `OVERDECK_DISABLE_DEACON=1` and `OVERDECK_ANYWHERE_SUPERVISOR=1` (without it the directory
   client stays `off`). Stop a peer by the pid that listens on its port, not by the `setsid` pid.
 - A Fly VM or SSH host must run home's exact `pan` version. `add-fly` installs

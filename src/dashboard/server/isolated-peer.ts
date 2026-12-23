@@ -21,6 +21,7 @@
  * resolve the rule for them and records no verdict on their socket.
  * Async file I/O only.
  */
+import { isIP, SocketAddress } from 'node:net';
 import { join } from 'node:path';
 
 import { descendantPids, readLiveRoots, realProcFs, socketInodesHeldBy, type ProcFs } from '../../lib/agent-isolation/roots.js';
@@ -61,6 +62,16 @@ export function isPeerRuleFreeSurface(method: string, url: string): boolean {
   return path !== null && PEER_RULE_FREE_SURFACES.has(`${method} ${path}`);
 }
 
+/**
+ * One spelling per address (PAN-7048): IPv6 as Node prints a peer (zero runs as `::`), without its
+ * zone (`%eth0`), and an IPv4-mapped address as IPv4. A string that is no address comes back unchanged.
+ */
+export function canonicalIp(address: string): string {
+  // SocketAddress throws for anything but IPv6 here.
+  const ip = isIP(address) === 6 ? new SocketAddress({ address, family: 'ipv6' }).address : address;
+  return ip.startsWith('::ffff:') && ip.includes('.') ? ip.slice('::ffff:'.length) : ip;
+}
+
 /** A /proc/net/tcp address (`0100007F:1F90`, or 32 hex digits for tcp6) as `ip`/`port`. */
 export function parseProcAddress(hex: string): { ip: string; port: number } | null {
   const [ipHex, portHex] = hex.split(':');
@@ -76,21 +87,23 @@ export function parseProcAddress(hex: string): { ip: string; port: number } | nu
   if (bytes.slice(0, 15).every((byte) => byte === 0) && bytes[15] === 1) return { ip: '::1', port };
   const groups: string[] = [];
   for (let index = 0; index < 16; index += 2) groups.push(((bytes[index]! << 8) | bytes[index + 1]!).toString(16));
-  return { ip: groups.join(':'), port };
+  return { ip: canonicalIp(groups.join(':')), port };
 }
 
-function canonicalIp(address: string): string {
-  const lower = address.toLowerCase();
-  return lower.startsWith('::ffff:') && lower.includes('.') ? lower.slice('::ffff:'.length) : lower;
-}
-
-/** The inode of the TCP connection whose local end is the client and remote end the server, or null. */
+/**
+ * The inode of the TCP connection whose local end is the client and remote end the server, or null.
+ *
+ * Docker's address translation can rewrite the source of a connection from this machine to one of its
+ * bridge addresses, so the server sees another own address than the client's table entry has (PAN-7023).
+ * The port stays, so without an exact match the entry with both ports and the server's address counts.
+ */
 export async function findConnectionInode(socket: PeerSocket, fs: ProcFs = realProcFs): Promise<string | null> {
   const { remoteAddress, remotePort, localAddress, localPort } = socket;
   if (!remoteAddress || !remotePort || !localAddress || !localPort) return null;
   const client = canonicalIp(remoteAddress);
   const server = canonicalIp(localAddress);
   let readAny = false;
+  let translated: string | null = null;
   for (const table of ['tcp', 'tcp6']) {
     let text: string;
     try {
@@ -104,14 +117,14 @@ export async function findConnectionInode(socket: PeerSocket, fs: ProcFs = realP
       if (columns.length < 10) continue;
       const local = parseProcAddress(columns[1]!);
       const remote = parseProcAddress(columns[2]!);
-      if (local?.ip === client && local.port === remotePort && remote?.ip === server && remote.port === localPort) {
-        return columns[9]!;
-      }
+      if (local?.port !== remotePort || remote?.ip !== server || remote.port !== localPort) continue;
+      if (local.ip === client) return columns[9]!;
+      translated ??= columns[9]!;
     }
   }
   // No table could be read: the connection's owner is unknown, which must not read as "not isolated".
   if (!readAny) throw new Error('cannot read /proc/net/tcp or /proc/net/tcp6');
-  return null;
+  return translated;
 }
 
 export interface IsolatedSocketScan {
@@ -210,6 +223,11 @@ export function markIsolatedPeer(socket: object & PeerSocket, fs: ProcFs = realP
     pending.set(socket, verdict);
   }
   return verdict;
+}
+
+/** PAN-7023: record that `socket` is an isolated agent's, for a connection on the agent socket. */
+export function markSocketIsolated(socket: object): void {
+  settled.set(socket, true);
 }
 
 /** True when `socket` was resolved as owned by an isolated process tree. */

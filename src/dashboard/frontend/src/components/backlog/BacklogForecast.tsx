@@ -132,9 +132,11 @@ function EmptyWaves({ counts, onShowStatus }: {
   );
 }
 
-export function BacklogForecast({ className, n = 5, onSelectIssue, statusOf, counts, onShowStatus }: {
+export function BacklogForecast({ className, n = 5, onSelectIssue, statusOf, counts, onShowStatus, project = null }: {
   className?: string;
   n?: number;
+  /** PAN-1999: the project whose forecast to show; null is the dashboard project. */
+  project?: string | null;
   onSelectIssue?: (id: string) => void;
   /** PAN-6327: the page's pickup status for an issue (one map for the list, the chips and the forecast). */
   statusOf?: (issueId: string) => PickupStatus | undefined;
@@ -145,9 +147,9 @@ export function BacklogForecast({ className, n = 5, onSelectIssue, statusOf, cou
 }) {
   const [sub, setSub] = useState<'waves' | 'lanes'>('waves');
   const { data, isLoading, error } = useQuery<ForecastResponse>({
-    queryKey: ['backlog-forecast', n],
+    queryKey: ['backlog-forecast', n, project],
     queryFn: async () => {
-      const res = await fetch(`/api/backlog/forecast?n=${n}`);
+      const res = await fetch(`/api/backlog/forecast?n=${n}${project ? `&project=${encodeURIComponent(project)}` : ''}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json() as Promise<ForecastResponse>;
     },

@@ -256,13 +256,37 @@ case-sensitive on the normalized path, so any mismatch needs `admin`. Three
 places read the table: the remote request gate, `authorizeDashboardUpgrade`,
 and the per-route helper `rejectUnauthorizedDashboardRequest` (and so
 `rejectUnsafeDashboardMutationRequest`). The helper covers routes outside the
-gate's prefixes, such as `GET /knowledge-viewer/*`.
+gate's prefixes, such as `GET /knowledge-viewer/*`. `GET /api/usage/spend`'s
+table row is `read:costs`, which covers this machine only; its handler also
+needs a credential that satisfies `admin` when `machines` names a linked
+machine (PAN-6288).
 
 A registry credential is judged by its scopes, never by its peer (D-7): a
 narrow token from `127.0.0.1` still gets 403 on an `admin` route. A credential
 without the required scope gets **403**
 `{ "error": "insufficient_scope", "missingScope": "<scope>" }` (HTTP) or a 403
 upgrade rejection. A missing or invalid credential stays **401**.
+
+### Knowledge viewer hosts (PAN-6288)
+
+The viewer host (`knowledge-<hex of project key>.<dashboard host>`,
+`src/dashboard/server/routes/knowledge-viewer.ts`) is served before the
+remote request gate sees the request, so none of the rules above apply to
+it. The viewer access token arrives as `?access=<token>` on the first load,
+and as the `overdeck_knowledge_viewer` cookie after that. A cookie-authorised
+HTTP request is refused with 403 unless the viewer's own page sent it: an
+`Origin` that does not name the viewer's own host, or no `Origin` with
+`Sec-Fetch-Site: cross-site` or `same-site`, counts as another page. A
+sibling workspace host (`feature-x.overdeck.localhost`) is same-site with
+the viewer, so it counts too. A request authorised by `?access=` skips this
+check, since the token proves the dashboard itself handed out the link. A
+WebSocket upgrade is checked by `Origin` instead (unchanged by this rule).
+The cookie is `SameSite=Strict` when the dashboard host contains a dot
+(the viewer and the dashboard are then same-site, so `Strict` still reaches
+it) and `SameSite=None` otherwise (a dashboard on `localhost`, an IP address
+or a single-label host is cross-site with the viewer under any stricter
+value, measured breaking every request after the first); `HttpOnly` and
+`Secure` do not change.
 
 ### `/mcp` (PAN-4649)
 
@@ -389,12 +413,25 @@ The routes hooks and in-pane helpers call (`POST /api/agents/:id/heartbeat`,
 `/api/hooks/*`, the memory hook routes, conversation `control-ack`) accept the
 internal token or an agent token that speaks for itself: the path `:id`, or the
 owner of the body's `session_id` (`routes/self-or-internal.ts`). A token for
-another agent gets **403** `{ "code": "not-self" }`; a session with no owner is
-refused for agent tokens. `complete-planning` admits an agent token only as the
+another agent gets **403** `{ "code": "not-self" }`. A fresh session passes
+only when the body claims the token's own agent; a session id that is not one
+path segment, two different session keys, or a session that either owner
+index (agents or conversations) records for someone else gets **403**
+`not-self` (PAN-6287). `complete-planning` admits an agent token only as the
 issue's own planner, and any other credential needs `admin`. Specialists
 `auto-complete` admits an agent token only as a review or test agent of the
 body's issue. `classify-completion` has no handler auth, so its `tell` row
 admits any `tell`-scoped token (it only classifies text).
+
+For an agent token, the three memory hook routes (`/api/memory/inject`,
+`/api/memory/session/start`, `/api/memory/turn`) take the memory identity and
+the trusted transcript path from the token alone (`routes/memory-hook-subject.ts`,
+PAN-6287): the body's `identity`, `agent_id` and `conversation` are ignored,
+never used to select the memory. `agentId` never selects the memory identity
+either, but it is still checked as the caller's claim for the session-owner
+check above, so an agent token's body naming another agent's `agentId` still
+gets **403** `not-self`. The internal token is unaffected: it may still send
+`identity` and the handlers honor it exactly as before.
 
 ### `/api/self/*` (PAN-4927)
 
@@ -1599,7 +1636,8 @@ reach any route at all:
    satisfy the route-scope table (see "Scopes"), else **403**
    `insufficient_scope`. This rule never falls back to peer trust. `GET
    /events/stream` also accepts its own `OVERDECK_EVENTS_TOKEN` bearer when that
-   variable is set, so remote SSE consumers keep working.
+   variable is set, so remote SSE consumers keep working, except from an isolated
+   agent (PAN-7023).
 4. The request is a trusted local caller (`isTrustedLocalCaller`, the same rule
    as the mint): pass. A literal-loopback peer whose last `X-Forwarded-For`
    entry is not a loopback address counts as remote, whatever the toggle says
@@ -1607,8 +1645,8 @@ reach any route at all:
    carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` counts as
    remote; a managed-Traefik peer whose forwarded client is local stays local.
    Agent isolation (PAN-5754) narrows this rule twice:
-   - **Peer rule (D-10).** On Linux, for a literal-loopback request with no
-     credential, `ensurePeerIdentityFresh` resolves once per connection whether
+   - **Peer rule (D-10).** On Linux, for a request with no credential from
+     loopback or any of this machine's own addresses, `ensurePeerIdentityFresh` resolves once per connection whether
      a process in a live isolated launcher's tree owns the connection
      (`src/dashboard/server/isolated-peer.ts`: `/proc/net/tcp{,6}` inode, the
      roots in `~/.overdeck/isolation/roots/`, `/proc/<pid>/fd`). Such a

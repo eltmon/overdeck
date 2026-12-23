@@ -153,6 +153,21 @@ describe('macOS host health collector', () => {
     expectAvailable(sample.availableMemoryBytes, 350 * 4096);
   });
 
+  it('reports memory apps are not using beside the memory_pressure figure, which counts app pages as free (PAN-7055)', async () => {
+    const vmStat = await readFile(VM_STAT_16GB_MAC_FIXTURE, 'utf-8');
+    const sample = await createDarwinHostHealthCollector(adapters({ vmStat: [vmStat] })).sample();
+
+    expectAvailable(sample.availableMemoryBytes, 8 * GIB); // memory_pressure says 50 % free
+    expectAvailable(sample.unusedMemoryBytes!, 16 * GIB - (3_000_000 - 200_000 + 700_000 + 65_160) * 4096);
+  });
+
+  it('leaves unused memory unknown when vm_stat fails or lacks its fields (PAN-7055)', async () => {
+    const collector = createDarwinHostHealthCollector(adapters({ vmStat: [new Error('timed out'), VM_STAT_FIRST] }));
+    const failed = await collector.sample();
+    const partial = await collector.sample(failed);
+    expect([failed.unusedMemoryBytes?.status, partial.unusedMemoryBytes?.status]).toEqual(['unavailable', 'unavailable']);
+  });
+
   it('requires consecutive CPU time snapshots instead of substituting load average', async () => {
     const collector = createDarwinHostHealthCollector(adapters({ loadAverage1m: 12 }));
     const first = await collector.sample();

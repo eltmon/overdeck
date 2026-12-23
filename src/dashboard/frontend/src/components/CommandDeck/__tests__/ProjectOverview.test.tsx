@@ -8,6 +8,27 @@ import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 import type { DerivedIssueState } from '../../../types';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
 
+// PAN-6397: like the real menu (useIssueActions), the mock keeps its dialog
+// flag in local state set from an item's onSelect, and renders the dialog
+// outside the menu, so a test can check the dialog outlives the menu.
+vi.mock('../../backlog/BacklogRowContextMenu', async () => {
+  const { useState } = await import('react');
+  const { ContextMenuContent, ContextMenuItem } = await import('../../shared/ContextMenu');
+  return {
+    BacklogRowContextMenu: ({ issueId }: { issueId: string }) => {
+      const [dialogOpen, setDialogOpen] = useState(false);
+      return (
+        <>
+          <ContextMenuContent>
+            <ContextMenuItem onSelect={() => setDialogOpen(true)}>Message agent</ContextMenuItem>
+          </ContextMenuContent>
+          {dialogOpen && <div data-testid="mock-issue-dialog">dialog for {issueId}</div>}
+        </>
+      );
+    },
+  };
+});
+
 let fetchControl: ReturnType<typeof installStrictFetchMock>;
 
 // ProjectOverview now fetches recent spend via react-query (PAN-1597), so every
@@ -102,11 +123,29 @@ describe('bucketFeaturePhase', () => {
 let acceptanceEnabled = false;
 // PAN-6522: the enabled-projects read decides whether "Feedback in Work" shows; empty unless a test fills it.
 let feedbackProjects: Array<{ projectKey: string; name: string }> = [];
+// PAN-6397: the sequence answer; a test replaces it for the pending, error and no-sequence states.
+const PICKABLE_STATE = {
+  ready: true, planned: true, parked: false, vetoed: false, blocksMain: false,
+  inPipeline: false, released: true, objection: false, gate: 'auto' as const,
+};
+function seqNode(issueId: string, rank: number, title: string, state: Partial<typeof PICKABLE_STATE> = {}) {
+  return {
+    issueId, title, rank, size: 'S', importance: 'medium', score: 0, condition: '', dependsOn: [], why: '',
+    gate: 'auto', planning: '', inPipeline: false, state: { ...PICKABLE_STATE, ...state },
+  };
+}
+let sequenceAnswer: () => Response | Promise<Response> = () => Response.json({ nodes: [], edges: [] });
+let ordersAnswer: () => Response = () => Response.json({ books: [] });
 
 describe('ProjectOverview', () => {
   beforeEach(() => {
     acceptanceEnabled = false;
     feedbackProjects = [];
+    ordersAnswer = () => Response.json({ books: [] });
+    sequenceAnswer = () => Response.json({
+      nodes: [seqNode('PAN-50', 1, 'Zone reader backlog'), seqNode('PAN-51', 2, 'Phone reconnect', { released: false })],
+      edges: [],
+    });
     fetchControl = installStrictFetchMock(({ method, url }) => {
       if (method === 'GET' && url === '/api/projects/feedback-enabled') {
         return Response.json({ projects: feedbackProjects });
@@ -137,6 +176,9 @@ describe('ProjectOverview', () => {
       if (method === 'GET' && url === '/api/projects/overdeck/version-sync') {
         return Response.json({ config: null, lastOutcome: null });
       }
+      // PAN-6397: the backlog area reads the shared sequence and order-book queries.
+      if (method === 'GET' && (url === '/api/backlog/sequence' || url.startsWith('/api/backlog/sequence?'))) return sequenceAnswer();
+      if (method === 'GET' && url === '/api/orders') return ordersAnswer();
       return undefined;
     });
     useDashboardStore.setState({ derivedIssueStateByIssueId: {} });
@@ -148,9 +190,9 @@ describe('ProjectOverview', () => {
     vi.unstubAllGlobals();
   });
 
-  // PAN-5294 §5a: the panel is "Pipeline" with the listed issue count; the
-  // project name and rename pencil live in the Home header.
-  it('labels the panel "Pipeline" with the listed issue count', () => {
+  // PAN-5294 §5a, PAN-6397 FR-17: the panel is "Pipeline" with the lane
+  // counts; the project name and rename pencil live in the Home header.
+  it('labels the panel "Pipeline" with the lane counts', () => {
     render(
       <ProjectOverview
         projectName="Overdeck"
@@ -161,13 +203,13 @@ describe('ProjectOverview', () => {
           makeFeature({ issueId: 'PAN-3' }),
         ]}
         issueCosts={{}}
-        onSelectFeature={() => {}}
+        onOpenIssue={() => {}} issuePrefixes={['PAN']}
       />,
     );
 
     const panel = screen.getByRole('region', { name: 'Pipeline' });
     expect(within(panel).getByRole('heading', { name: 'Pipeline' })).toBeInTheDocument();
-    expect(panel).toHaveTextContent('2 issues');
+    expect(screen.getByTestId('pipeline-summary')).toHaveTextContent('1 building · 1 in review');
     expect(screen.queryByRole('heading', { name: 'Overdeck' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rename Overdeck' })).not.toBeInTheDocument();
   });
@@ -187,17 +229,17 @@ describe('ProjectOverview', () => {
         projectName="overdeck"
         features={features}
         issueCosts={{}}
-        onSelectFeature={() => {}}
+        onOpenIssue={() => {}} issuePrefixes={['PAN']}
         needsYouIssueIds={new Set(['PAN-3'])}
       />,
     );
 
-    expect(screen.getByRole('region', { name: 'Pipeline' })).toHaveTextContent('4 issues');
+    expect(screen.getByTestId('pipeline-summary')).toHaveTextContent('2 building · 1 in review · 1 ready to merge');
     expect(screen.getByRole('region', { name: 'Building lane' })).toHaveTextContent('Building · 2');
     expect(screen.getByRole('region', { name: 'In review lane' })).toHaveTextContent('In review · 1');
     expect(screen.getByRole('region', { name: 'Ready to merge lane' })).toHaveTextContent('Ready to merge · 1');
-    expect(within(rowFor('PAN-3')).getByText('needs you')).toBeInTheDocument();
-    expect(rowFor('PAN-1')).not.toHaveTextContent('needs you');
+    expect(within(rowFor('PAN-3')).getByText('Needs you')).toBeInTheDocument();
+    expect(rowFor('PAN-1')).not.toHaveTextContent('Needs you');
 
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
@@ -208,11 +250,11 @@ describe('ProjectOverview', () => {
       },
     });
     rerender(
-      <ProjectOverview projectName="overdeck" features={features} issueCosts={{}} onSelectFeature={() => {}} />,
+      <ProjectOverview projectName="overdeck" features={features} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />,
     );
 
-    expect(screen.getByRole('region', { name: 'Pipeline' })).toHaveTextContent('3 issues');
-    expect(screen.getByRole('region', { name: 'Building lane' })).toHaveTextContent('Building · 0');
+    expect(screen.getByTestId('pipeline-summary')).toHaveTextContent('2 in review · 1 ready to merge');
+    expect(screen.queryByRole('region', { name: 'Building lane' })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'In review lane' })).toHaveTextContent('In review · 2');
     expect(screen.getByRole('region', { name: 'Ready to merge lane' })).toHaveTextContent('Ready to merge · 1');
   });
@@ -225,12 +267,12 @@ describe('ProjectOverview', () => {
       taskTotals: { total: 4, closed: 2, inProgress: 0, lastUpdated: '2020-01-01T00:00:00Z' },
     });
     const { rerender } = render(
-      <ProjectOverview projectName="overdeck" features={[fresh]} issueCosts={{}} onSelectFeature={() => {}} />,
+      <ProjectOverview projectName="overdeck" features={[fresh]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />,
     );
     expect(screen.queryByRole('region', { name: 'Stalled lane' })).not.toBeInTheDocument();
 
     rerender(
-      <ProjectOverview projectName="overdeck" features={[fresh, stalled]} issueCosts={{}} onSelectFeature={() => {}} />,
+      <ProjectOverview projectName="overdeck" features={[fresh, stalled]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />,
     );
     const lane = screen.getByRole('region', { name: 'Stalled lane' });
     expect(lane).toHaveTextContent('Stalled · 1');
@@ -256,11 +298,14 @@ describe('ProjectOverview', () => {
         projectName="overdeck"
         features={[building, stalled, quietEpic]}
         issueCosts={{}}
-        onSelectFeature={() => {}}
+        onOpenIssue={() => {}} issuePrefixes={['PAN']}
       />,
     );
 
-    expect(screen.getByRole('region', { name: 'Pipeline' })).toHaveTextContent('3 issues');
+    // PAN-6977: exact text, because toHaveTextContent with a string also matches the plural.
+    expect(screen.getByTestId('pipeline-summary').textContent).toBe('1 building · 1 stalled · 1 parent ticket');
+    expect(screen.getByRole('button', { name: 'Open in Work' })).toHaveClass('shrink-0', 'whitespace-nowrap');
+    expect(screen.getByRole('button', { name: 'Open in Work' }).parentElement).toHaveClass('ml-auto', 'flex-wrap');
     expect(screen.getAllByTestId('pipeline-row')).toHaveLength(3);
     expect(rowFor('PAN-3')).toHaveAttribute('data-lane', 'parents');
   });
@@ -278,23 +323,42 @@ describe('ProjectOverview', () => {
         projectName="overdeck"
         features={['PAN-1', 'PAN-2', 'PAN-3'].map(issueId => makeFeature({ issueId }))}
         issueCosts={{}}
-        onSelectFeature={() => {}}
+        onOpenIssue={() => {}} issuePrefixes={['PAN']}
       />,
     );
 
     expect(screen.queryAllByTestId('pipeline-row')).toHaveLength(0);
-    expect(screen.getByRole('region', { name: 'Pipeline' })).toHaveTextContent('0 issues');
+    expect(screen.getByTestId('pipeline-summary')).toHaveTextContent('nothing in flight');
   });
 
-  it('renders the three lane bars at zero for a project with no listed issues', () => {
+  it('renders no lane bar and the empty line for a project with no listed issues', () => {
     render(
-      <ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+      <ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />,
     );
 
     expect(screen.getByTestId('pipeline-section')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Building lane' })).toHaveTextContent('Building · 0');
-    expect(screen.getByRole('region', { name: 'In review lane' })).toHaveTextContent('In review · 0');
-    expect(screen.getByRole('region', { name: 'Ready to merge lane' })).toHaveTextContent('Ready to merge · 0');
+    expect(document.querySelectorAll('[data-phase-group]')).toHaveLength(0);
+    expect(screen.getByTestId('pipeline-empty')).toHaveTextContent(
+      'No issues in flight. Start an issue and it shows here as it is built, reviewed and merged.',
+    );
+  });
+
+  it('renders only the non-empty lanes', () => {
+    render(
+      <ProjectOverview
+        projectName="overdeck"
+        features={[makeFeature({ issueId: 'PAN-1', agentStatus: 'running' }), makeFeature({ issueId: 'PAN-2', agentStatus: 'running' })]}
+        issueCosts={{}}
+        onOpenIssue={() => {}} issuePrefixes={['PAN']}
+      />,
+    );
+
+    const lanes = document.querySelectorAll('[data-phase-group]');
+    expect(lanes).toHaveLength(1);
+    expect(lanes[0]).toHaveAttribute('data-phase-group', 'building');
+    expect(lanes[0]).toHaveTextContent('Building · 2');
+    expect(screen.queryByRole('region', { name: 'In review lane' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Ready to merge lane' })).not.toBeInTheDocument();
   });
 
   it('attaches inReviewRef to the In review lane', () => {
@@ -302,9 +366,9 @@ describe('ProjectOverview', () => {
     render(
       <ProjectOverview
         projectName="overdeck"
-        features={[]}
+        features={[makeFeature({ issueId: 'PAN-1', stateLabel: 'In Review' })]}
         issueCosts={{}}
-        onSelectFeature={() => {}}
+        onOpenIssue={() => {}} issuePrefixes={['PAN']}
         inReviewRef={inReviewRef}
       />,
     );
@@ -346,7 +410,7 @@ describe('ProjectOverview', () => {
             makeFeature({ issueId: 'PAN-2', title: 'Second issue' }),
           ]}
           issueCosts={{ 'PAN-1': 1.25 }}
-          onSelectFeature={() => {}}
+          onOpenIssue={() => {}} issuePrefixes={['PAN']}
         />,
       );
 
@@ -354,8 +418,8 @@ describe('ProjectOverview', () => {
       expect(row1).toHaveAttribute('data-lane', 'building');
       expect(within(row1).getByText('PAN-1')).toBeInTheDocument();
       expect(within(row1).getByText('First issue with a long full title')).toBeInTheDocument();
-      expect(within(row1).getByText('building')).toBeInTheDocument();
-      expect(within(row1).getByText('sonnet-4-6 · 4 of 7 items')).toBeInTheDocument();
+      expect(within(row1).getByText('Building')).toBeInTheDocument();
+      expect(row1.querySelector('[data-cell="status"]')).toHaveTextContent('Building: sonnet-4-6 · 4 of 7 items');
       expect(within(row1).getByText('1 h')).toBeInTheDocument();
       expect(row1.getAttribute('title')).toContain('spent $1.25');
       expect(row1).not.toHaveTextContent('$1.25');
@@ -363,8 +427,8 @@ describe('ProjectOverview', () => {
 
       const row2 = rowFor('PAN-2');
       expect(row2).toHaveAttribute('data-lane', 'review');
-      expect(within(row2).getByText('in review')).toBeInTheDocument();
-      expect(within(row2).getByText('PR #5127 · checks green')).toBeInTheDocument();
+      expect(within(row2).getByText('In review')).toBeInTheDocument();
+      expect(row2.querySelector('[data-cell="status"]')).toHaveTextContent('In review: PR #5127 · checks green');
       expect(within(row2).getByText('—')).toBeInTheDocument();
       expect(row2.getAttribute('title')).not.toContain('spent');
     } finally {
@@ -372,21 +436,22 @@ describe('ProjectOverview', () => {
     }
   });
 
-  it('calls onSelectFeature when a pipeline row is clicked', () => {
-    const onSelectFeature = vi.fn();
+  it('calls onOpenIssue when a pipeline row is clicked', () => {
+    const onOpenIssue = vi.fn();
     const feature = makeFeature({ issueId: 'PAN-1', title: 'Click me', agentStatus: 'running' });
     render(
       <ProjectOverview
         projectName="overdeck"
         features={[feature]}
         issueCosts={{}}
-        onSelectFeature={onSelectFeature}
+        onOpenIssue={onOpenIssue}
+        issuePrefixes={['PAN']}
       />,
     );
 
     fireEvent.click(rowFor('PAN-1'));
-    expect(onSelectFeature).toHaveBeenCalledTimes(1);
-    expect(onSelectFeature).toHaveBeenCalledWith(feature);
+    expect(onOpenIssue).toHaveBeenCalledTimes(1);
+    expect(onOpenIssue).toHaveBeenCalledWith('PAN-1');
   });
 
   // PAN-5294 G-D6: needs-you issues stay in their lane with a "needs you" tag;
@@ -407,7 +472,7 @@ describe('ProjectOverview', () => {
           makeFeature({ issueId: 'PAN-2', title: 'Ready' }),
         ]}
         issueCosts={{}}
-        onSelectFeature={() => {}}
+        onOpenIssue={() => {}} issuePrefixes={['PAN']}
         needsYouIssueIds={new Set(['PAN-2'])}
       />,
     );
@@ -415,7 +480,7 @@ describe('ProjectOverview', () => {
     expect(screen.queryByRole('region', { name: /needs you/i })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Ready to merge lane' })).toHaveTextContent('PAN-2');
     expect(rowFor('PAN-2')).toHaveAttribute('data-needs-you', 'true');
-    expect(within(rowFor('PAN-2')).getByText('needs you')).toBeInTheDocument();
+    expect(within(rowFor('PAN-2')).getByText('Needs you')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'In review lane' })).toHaveTextContent('PAN-1');
     expect(rowFor('PAN-1')).toHaveAttribute('data-needs-you', 'false');
   });
@@ -439,7 +504,7 @@ describe('ProjectOverview', () => {
           }),
         ]}
         issueCosts={{}}
-        onSelectFeature={() => {}}
+        onOpenIssue={() => {}} issuePrefixes={['PAN']}
         needsYouIssueIds={new Set()}
       />,
     );
@@ -448,7 +513,7 @@ describe('ProjectOverview', () => {
     expect(building).toHaveTextContent('PAN-1');
     expect(building).toHaveTextContent('PAN-2');
     expect(rowFor('PAN-2')).not.toHaveTextContent('needs you');
-    expect(within(rowFor('PAN-2')).getByText('planning')).toBeInTheDocument();
+    expect(within(rowFor('PAN-2')).getByText('Planning')).toBeInTheDocument();
     expect(rowFor('PAN-2').getAttribute('title')).toBe('plan approval pending');
   });
 
@@ -470,14 +535,14 @@ describe('ProjectOverview', () => {
           }),
         ]}
         issueCosts={{}}
-        onSelectFeature={() => {}}
+        onOpenIssue={() => {}} issuePrefixes={['PAN']}
       />,
     );
 
     const row = rowFor('PAN-1');
     expect(row).toHaveAttribute('data-needs-you', 'false');
-    expect(row).not.toHaveTextContent('needs you');
-    expect(row).toHaveTextContent('planning');
+    expect(row).not.toHaveTextContent('Needs you');
+    expect(row).toHaveTextContent('Planning');
   });
 
   // PAN-5294 G-D6/G-D8: the blocked tag is the row's one signal; the stuck
@@ -502,13 +567,13 @@ describe('ProjectOverview', () => {
           makeFeature({ issueId: 'PAN-2', title: 'Dispatch failed' }),
         ]}
         issueCosts={{}}
-        onSelectFeature={() => {}}
+        onOpenIssue={() => {}} issuePrefixes={['PAN']}
       />,
     );
 
-    expect(within(rowFor('PAN-1')).getByText('blocked')).toBeInTheDocument();
+    expect(within(rowFor('PAN-1')).getByText('Blocked')).toBeInTheDocument();
     expect(rowFor('PAN-1').getAttribute('title')).toBe('Checks failing on the pull request');
-    expect(within(rowFor('PAN-2')).getByText('blocked')).toBeInTheDocument();
+    expect(within(rowFor('PAN-2')).getByText('Blocked')).toBeInTheDocument();
     expect(rowFor('PAN-2').getAttribute('title')).toBe('Provider errors — the agent cannot make a call');
   });
 
@@ -529,12 +594,12 @@ describe('ProjectOverview', () => {
         projectName="overdeck"
         features={[makeFeature({ issueId: 'PAN-1', title: 'CI red' })]}
         issueCosts={{}}
-        onSelectFeature={() => {}}
+        onOpenIssue={() => {}} issuePrefixes={['PAN']}
       />,
     );
 
-    expect(within(rowFor('PAN-1')).getByText('PR #1 · checks failing')).toBeInTheDocument();
-    expect(within(rowFor('PAN-1')).getByText('blocked')).toBeInTheDocument();
+    expect(rowFor('PAN-1').querySelector('[data-cell="status"]')).toHaveTextContent('Blocked: PR #1 · checks failing');
+    expect(within(rowFor('PAN-1')).getByText('Blocked')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Current CI health' })).not.toBeInTheDocument();
   });
 
@@ -544,7 +609,7 @@ describe('ProjectOverview', () => {
     window.addEventListener('popstate', onPopState);
     try {
       render(
-        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />,
       );
 
       expect(screen.queryByRole('button', { name: 'Open the board' })).toBeNull();
@@ -564,7 +629,7 @@ describe('ProjectOverview', () => {
     window.addEventListener('popstate', onPopState);
     try {
       render(
-        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />,
       );
       fireEvent.click(screen.getByTestId('project-overview-delivery-metrics'));
       expect(`${window.location.pathname}${window.location.search}`).toBe('/work/analytics?project=overdeck');
@@ -582,7 +647,7 @@ describe('ProjectOverview', () => {
     window.addEventListener('popstate', onPopState);
     try {
       render(
-        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />,
       );
       fireEvent.click(await screen.findByTestId('project-overview-acceptance'));
       expect(`${window.location.pathname}${window.location.search}`).toBe('/work/loop?project=overdeck');
@@ -595,7 +660,7 @@ describe('ProjectOverview', () => {
 
   it('PAN-6515: no Acceptance in Work button for a project without opt-in', async () => {
     render(
-      <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+      <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />,
     );
     await waitFor(() => expect(fetchControl.fetchMock.mock.calls.some(([input]) => String(input) === '/api/projects/overdeck/acceptance')).toBe(true));
     await fetchControl.assertNoUnexpectedRequests();
@@ -609,7 +674,7 @@ describe('ProjectOverview', () => {
     window.addEventListener('popstate', onPopState);
     try {
       render(
-        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />,
       );
       fireEvent.click(await screen.findByTestId('project-overview-feedback'));
       expect(`${window.location.pathname}${window.location.search}`).toBe('/work/feedback?project=overdeck');
@@ -623,10 +688,127 @@ describe('ProjectOverview', () => {
   it('PAN-6522: no Feedback in Work button for a project not in the enabled list', async () => {
     feedbackProjects = [{ projectKey: 'other', name: 'Other' }];
     render(
-      <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+      <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />,
     );
     await waitFor(() => expect(fetchControl.fetchMock.mock.calls.some(([input]) => String(input) === '/api/projects/feedback-enabled')).toBe(true));
     await fetchControl.assertNoUnexpectedRequests();
     expect(screen.queryByTestId('project-overview-feedback')).toBeNull();
+  });
+
+  describe('the Pipeline card (PAN-6397)', () => {
+    const lanes = () => [
+      makeFeature({ issueId: 'PAN-1', title: 'Zone lock building', agentStatus: 'running' }),
+      makeFeature({ issueId: 'PAN-2', title: 'Another build', agentStatus: 'running' }),
+    ];
+
+    it('the filter hides non-matching lane and backlog rows', async () => {
+      render(<ProjectOverview projectName="overdeck" features={lanes()} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />);
+      await screen.findAllByTestId('backlog-row');
+      fireEvent.change(screen.getByLabelText('Filter issues by id or title'), { target: { value: 'zone' } });
+      expect(screen.getAllByTestId('pipeline-row').map((r) => r.getAttribute('data-issue-id'))).toEqual(['PAN-1']);
+      expect(screen.getAllByTestId('backlog-row').map((r) => r.getAttribute('data-issue-id'))).toEqual(['PAN-50']);
+      expect(screen.getByRole('region', { name: 'Building lane' })).toHaveTextContent('Building · 1');
+    });
+
+    it('a header click sorts, drops the group headers and shows Back to pickup order', async () => {
+      render(<ProjectOverview projectName="overdeck" features={lanes()} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />);
+      await screen.findAllByTestId('backlog-row');
+      expect(screen.getAllByTestId('backlog-group').length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByTestId('issue-sort-title'));
+      expect(screen.queryAllByTestId('backlog-group')).toHaveLength(0);
+      expect(screen.getAllByTestId('backlog-row').map((r) => r.getAttribute('data-issue-id'))).toEqual(['PAN-51', 'PAN-50']);
+      expect(screen.getAllByTestId('pipeline-row').map((r) => r.getAttribute('data-issue-id'))).toEqual(['PAN-2', 'PAN-1']);
+      fireEvent.click(screen.getByText('Back to pickup order'));
+      expect(screen.getAllByTestId('backlog-group').length).toBeGreaterThan(0);
+      expect(screen.queryByText('Back to pickup order')).toBeNull();
+    });
+
+    it('a backlog row click calls onOpenIssue with its id', async () => {
+      const onOpenIssue = vi.fn();
+      render(<ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onOpenIssue={onOpenIssue} issuePrefixes={['PAN']} />);
+      const rows = await screen.findAllByTestId('backlog-row');
+      fireEvent.click(rows[0]!);
+      expect(onOpenIssue).toHaveBeenCalledWith('PAN-50');
+    });
+
+    it('says Loading the backlog… and never No backlog sequence while the sequence is pending', async () => {
+      let answer!: (response: Response) => void;
+      sequenceAnswer = () => new Promise<Response>((resolve) => { answer = resolve; });
+      render(<ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />);
+      expect(screen.getByTestId('backlog-loading')).toHaveTextContent('Loading the backlog…');
+      await waitFor(() => expect(answer).toBeDefined());
+      expect(screen.queryByText('No backlog sequence for this project yet.')).toBeNull();
+      answer(Response.json({ nodes: [], edges: [] }));
+      expect(await screen.findByText('No backlog sequence for this project yet.')).toBeInTheDocument();
+    });
+
+    it('says No backlog sequence, with a Backlog page button for that project, for a project without nodes', async () => {
+      const pushState = vi.spyOn(window.history, 'pushState');
+      // The prefix guard leaves no node of this project in the sequence the server returns.
+      render(<ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['KRUX']} />);
+      expect(await screen.findByText('No backlog sequence for this project yet.')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Backlog page' }));
+      expect(pushState).toHaveBeenCalledWith({ tab: 'backlog' }, '', '/backlog?project=overdeck');
+      expect(fetchControl.fetchMock.mock.calls.some(([input]) => String(input) === '/api/backlog/sequence?project=overdeck')).toBe(true);
+      pushState.mockRestore();
+      window.history.replaceState(null, '', '/');
+    });
+
+    it('says the backlog could not be read, with Retry, on HTTP 500', async () => {
+      sequenceAnswer = () => new Response('{}', { status: 500 });
+      render(<ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />);
+      expect(await screen.findByText('The backlog could not be read.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
+    it('renders no merge train line for an idle project, and the header reads the lane counts', async () => {
+      render(<ProjectOverview projectName="overdeck" projectKey="overdeck" features={lanes()} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />);
+      await waitFor(() => expect(fetchControl.fetchMock.mock.calls.some(([input]) => String(input).startsWith('/api/merge-train/board'))).toBe(true));
+      await screen.findAllByTestId('backlog-row');
+      expect(screen.getByTestId('pipeline-section').querySelector('#merge-train')).toBeNull();
+      expect(screen.getByTestId('pipeline-summary')).toHaveTextContent('2 building');
+    });
+
+    it('a lane row menu item opens its dialog after the menu closes', async () => {
+      render(<ProjectOverview projectName="overdeck" features={lanes()} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />);
+      await screen.findAllByTestId('backlog-row');
+      fireEvent.contextMenu(rowFor('PAN-2'));
+      expect(rowFor('PAN-2')).toHaveAttribute('data-menu-open', 'true');
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Message agent' }));
+      expect(screen.queryByRole('menuitem', { name: 'Message agent' })).toBeNull();
+      expect(screen.getByTestId('mock-issue-dialog')).toHaveTextContent('dialog for PAN-2');
+      expect(rowFor('PAN-2')).toHaveAttribute('data-menu-open', 'false');
+    });
+
+    it('with an empty pipeline and a typed filter the empty line keeps Start an issue', async () => {
+      const onStartIssue = vi.fn();
+      render(<ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} onStartIssue={onStartIssue} />);
+      await screen.findAllByTestId('backlog-row');
+      fireEvent.change(screen.getByLabelText('Filter issues by id or title'), { target: { value: 'zone' } });
+      expect(screen.getByTestId('pipeline-empty')).toHaveTextContent('No issues in flight.');
+      fireEvent.click(screen.getByTestId('pipeline-start-issue'));
+      expect(onStartIssue).toHaveBeenCalled();
+    });
+
+    it('an order-book read failure shows the backlog error, not wrong statuses', async () => {
+      ordersAnswer = () => new Response('{}', { status: 500 });
+      render(<ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} />);
+      expect(await screen.findByText('The backlog could not be read.')).toBeInTheDocument();
+      expect(screen.queryByTestId('backlog-row')).toBeNull();
+    });
+
+    it('with agentsPending no row text contains stalled or no agent', async () => {
+      const stalled = makeFeature({
+        issueId: 'PAN-3',
+        stateLabel: 'In Progress',
+        resourceDetails: { branchAheadOfMain: true } as ProjectFeature['resourceDetails'],
+      });
+      render(<ProjectOverview projectName="overdeck" features={[stalled]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} agentsPending />);
+      const row = rowFor('PAN-3');
+      expect(row.textContent).not.toMatch(/stalled|no agent/i);
+      expect(row).toHaveTextContent('Loading: reading agent state');
+      expect(screen.queryByRole('region', { name: 'Stalled lane' })).toBeNull();
+      await screen.findAllByTestId('backlog-row');
+    });
   });
 });

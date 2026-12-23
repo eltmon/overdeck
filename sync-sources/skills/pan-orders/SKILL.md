@@ -20,6 +20,8 @@ pan orders list
 pan orders show <id>
 pan orders add <id> <issue...>
 pan orders add <id> <issue...> --lane B --after <issue> --reverify --prereqs <issue> --plan-at-pickup
+pan orders add <id> <issue> --member-project <key> --wait-for-release <project>:<issue>:<tag>
+pan orders add-epic <epic> [--book <id>] [--name <name>] [--dry-run]
 pan orders remove <id> <issue>
 pan orders move <id> <issue> --lane A --order 2
 pan orders rename <id> <name>
@@ -28,6 +30,7 @@ pan orders set <id> --brief <path.md>
 pan orders pause <id> --reason <text>
 pan orders resume <id> --reason <text>
 pan orders item <id> <issue> --prereqs <issue> --reverify --plan-at-pickup
+pan orders item <id> <issue> --member-project <key> --wait-for-release <project>:<issue>:<tag>
 pan orders queue <id>
 pan orders unqueue <id>
 pan orders archive <id>
@@ -46,7 +49,9 @@ pan orders list --json
 - `rename` changes the book's name.
 - `set` changes `--parallel <n>` (1 to 8) or `--brief <path>` (a `.md` path; `--no-brief` clears it). One of them is required.
 - `pause` and `resume` change pickup posture; `--reason <text>` is optional.
-- `item` changes one issue's `--prereqs`, `--reverify`/`--no-reverify` or `--plan-at-pickup`/`--no-plan-at-pickup`. At least one flag is required.
+- `item` changes one issue's `--prereqs`, `--reverify`/`--no-reverify`, `--plan-at-pickup`/`--no-plan-at-pickup`, `--member-project` or `--wait-for-release`. At least one flag is required. On `item`, `--member-project` and `--wait-for-release` replace the whole list; pass `""` to clear it.
+- `--member-project <key>` (repeatable, on `add` and `item`) names a registered project to attach to the issue as a member worktree at pickup. The key must be a registered project on this host.
+- `--wait-for-release <project>:<issue>:<tag>` (repeatable, on `add` and `item`) holds the item until the exact Git tag `<tag>` in registered project `<project>` contains the merge of `<issue>`, for example `--wait-for-release library:LIB-7:v2.4.0`. `<issue>` must belong to `<project>` and must not be the item's own issue; `<tag>` must be one exact tag name, not a pattern. Until the tag exists, the Flywheel does not pick up the item, and the dashboard's order book shows `Waiting for <project> tag <tag>`.
 - `queue` marks a draft book ready for dispatch, so the Flywheel can pick it up from the ready queue. A book that is not a draft exits non-zero with `must be draft before it can be queued`.
 - `list` shows each book's phase: `active` (the book the Flywheel works from: the first ready book in queue order), `queued #<n>`, `draft` or `archived`, with ` (finished)` when every issue has landed or is parked. A finished book keeps the active slot until it is archived.
 - `unqueue` moves a queued (ready) book back to draft. Any other status exits non-zero with `must be queued before it can be moved back to draft`.

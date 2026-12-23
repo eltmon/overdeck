@@ -53,6 +53,10 @@ describe('groupNeedsYou', () => {
     expect(groupNeedsYou(node(conv(), [descendant(conv({ pendingInputCount: 1 }))]))).toBe(true);
   });
 
+  it('is true when a lane under a quiet root has an unsent first message (PAN-7006)', () => {
+    expect(groupNeedsYou(node(conv(), [descendant(conv({ firstMessageUnsent: true }))]))).toBe(true);
+  });
+
   it('is false when neither the root nor any descendant has a pending input', () => {
     expect(groupNeedsYou(node(conv(), [descendant(conv())]))).toBe(false);
   });

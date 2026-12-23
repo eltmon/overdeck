@@ -21,7 +21,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { Effect } from 'effect';
 
 import { getHerdrApiClient, type HerdrApiClient } from './herdr-api.js';
-import { HERDR_BLOCKED_AFTER_PASTE } from './herdr-submit.js';
+import { HERDR_BLOCKED_AFTER_PASTE, HERDR_UNSUBMITTED } from './herdr-submit.js';
 import { STEER_HERDR_KEYS, STEER_TMUX_KEYS } from './steer-keys.js';
 import type { TerminalBackend } from './types.js';
 
@@ -191,21 +191,29 @@ export function blockedDialogExcerpt(screen: string): string {
 }
 
 /**
+ * PAN-7006: true when a failed Herdr delivery left its text unsent in the
+ * composer (`HERDR_BLOCKED_AFTER_PASTE`, `HERDR_UNSUBMITTED`). Redelivering
+ * would paste it a second time; only Enter, or the operator, can send it.
+ */
+export function textLeftInComposer(failure: string | undefined): boolean {
+  return failure !== undefined
+    && (failure.startsWith(`refused: ${HERDR_BLOCKED_AFTER_PASTE}`) || failure.startsWith(`refused: ${HERDR_UNSUBMITTED}`));
+}
+
+/**
  * PAN-4242: true when a failed delivery was refused before any byte was typed,
- * so sending the same text again later cannot duplicate it. A Herdr refusal
- * after the paste (`HERDR_BLOCKED_AFTER_PASTE`) left the text in the composer.
+ * so sending the same text again later cannot duplicate it.
  */
 export function refusedBeforeTyping(failure: string | undefined): boolean {
-  return failure !== undefined
-    && failure.startsWith('refused:')
-    && !failure.startsWith(`refused: ${HERDR_BLOCKED_AFTER_PASTE}`);
+  return failure !== undefined && failure.startsWith('refused:') && !textLeftInComposer(failure);
 }
 
 /**
  * The failure text for a Herdr prompt refusal. `agent_blocked` means the agent
  * sits at an approval or question dialog, which only keys can answer, so the
  * text says so and quotes the screen; `HERDR_BLOCKED_AFTER_PASTE` also says the
- * pasted text is waiting unsent. The instruction comes first: the
+ * pasted text is waiting unsent, and `HERDR_UNSUBMITTED` that two Enters left
+ * it in the composer. The instruction comes first: the
  * composer shows one ellipsized line with the whole text on hover. Reading the
  * screen is bounded and best-effort; a failed read still names the dialog.
  */
@@ -214,7 +222,9 @@ export async function describeHerdrRefusal(reason: string, paneId: string): Prom
     ? 'refused: agent_blocked — the agent is waiting at a dialog; open the Terminal tab to answer it'
     : reason === HERDR_BLOCKED_AFTER_PASTE
       ? `refused: ${HERDR_BLOCKED_AFTER_PASTE} — a dialog appeared after the text was pasted, so it was not submitted; open the Terminal tab to answer it, then submit the text`
-      : null;
+      : reason === HERDR_UNSUBMITTED
+        ? `refused: ${HERDR_UNSUBMITTED} — the text is in the composer but Enter did not submit it; open the Terminal tab and press Enter`
+        : null;
   if (hint === null) return `refused: ${reason}`;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {

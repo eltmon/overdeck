@@ -20,6 +20,7 @@ import {
   MAX_ACTIVITY_ENTRIES,
   MAX_DIAGNOSTIC_ENTRIES,
   createIssueDelta,
+  getIssueKey,
   trimTurnDiffSummaries,
   withPaneLivenessAlias,
 } from '@overdeck/contracts';
@@ -764,9 +765,10 @@ export const ReadModelServiceLive = Layer.effect(
             }
           } catch { /* event store not ready yet */ }
 
-          // PAN-1866: debounced incremental sequencer pass on every backlog delta
-          import('../../lib/backlog/backlog-auto-trigger.js').then(({ triggerDebouncedIncrementalPass }) => {
-            triggerDebouncedIncrementalPass(process.cwd());
+          // PAN-1866: debounced incremental sequencer pass on every backlog delta; PAN-1999: per project.
+          const changedIds = [...delta.removed, ...delta.upserts.map(getIssueKey).filter((id): id is string => id !== null)];
+          import('../../lib/backlog/backlog-auto-trigger.js').then(({ triggerIncrementalPassesForIssues }) => {
+            triggerIncrementalPassesForIssues(changedIds);
           }).catch(() => {});
         });
 

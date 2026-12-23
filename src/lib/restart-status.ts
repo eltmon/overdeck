@@ -1,9 +1,14 @@
-import { appendFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { uptime } from 'node:os';
 import { dirname, join } from 'node:path';
 import { getOverdeckHome } from './paths.js';
 
 const MAX_JOURNAL_ENTRIES = 200;
 const LOCK_POLL_MS = 10;
+/** The lock is held for one append or one compaction; never wait longer than this for it (PAN-7054). */
+const LOCK_WAIT_LIMIT_MS = 5_000;
+/** Slack for clock and uptime rounding when a lock is dated against the host boot. */
+const BOOT_CLOCK_SLACK_MS = 5_000;
 
 function restartEventsLockPath(): string {
   return `${restartEventsPath()}.lock`;
@@ -21,6 +26,11 @@ function isProcessAlive(pid: number): boolean {
 async function removeStaleRestartEventsLock(lockPath: string): Promise<boolean> {
   const pidFile = join(lockPath, 'pid');
   try {
+    // A lock from before this host boot has no owner, even when its pid is in use again.
+    if ((await stat(lockPath)).mtimeMs < Date.now() - uptime() * 1000 - BOOT_CLOCK_SLACK_MS) {
+      await rm(lockPath, { recursive: true, force: true });
+      return true;
+    }
     const pid = parseInt(await readFile(pidFile, 'utf8'), 10);
     if (Number.isFinite(pid) && isProcessAlive(pid)) return false;
   } catch {
@@ -34,8 +44,10 @@ async function removeStaleRestartEventsLock(lockPath: string): Promise<boolean> 
   }
 }
 
+/** False when the lock could not be taken, also after `LOCK_WAIT_LIMIT_MS`. A live owner is never evicted. */
 async function acquireRestartEventsLock(): Promise<boolean> {
   const lockPath = restartEventsLockPath();
+  const giveUpAt = Date.now() + LOCK_WAIT_LIMIT_MS;
   while (true) {
     try {
       await mkdir(lockPath);
@@ -48,6 +60,7 @@ async function acquireRestartEventsLock(): Promise<boolean> {
       }
       // Lock is held. If it is stale (owner dead or malformed), remove it.
       if (await removeStaleRestartEventsLock(lockPath)) continue;
+      if (Date.now() >= giveUpAt) return false;
       await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS));
     }
   }
@@ -141,22 +154,24 @@ function parseRestartEventLine(line: string): RestartStatus | null {
 }
 
 async function appendRestartEvent(entry: RestartStatus): Promise<void> {
+  const path = restartEventsPath();
+  await mkdir(dirname(path), { recursive: true }).catch(() => undefined);
+  // Without the lock the append still happens: only a compaction running right now could drop the line.
   const locked = await acquireRestartEventsLock();
-  if (!locked) return; // Could not acquire lock; skip best-effort journal append.
   try {
-    const path = restartEventsPath();
-    await mkdir(dirname(path), { recursive: true });
     await appendFile(path, `${JSON.stringify(entry)}\n`, 'utf8');
   } catch {
     // Journal append is best-effort and must never fail the primary status write.
   } finally {
-    await releaseRestartEventsLock();
+    if (locked) await releaseRestartEventsLock();
   }
 }
 
 /** Trim the persisted journal to MAX_JOURNAL_ENTRIES using an atomic temp-file
  *  rename. The shared mkdir lock serializes compaction with appends so no
- *  appended event is overwritten between read and rename. */
+ *  appended event is overwritten between read and rename. An append that gave up
+ *  on the lock (LOCK_WAIT_LIMIT_MS) shows as a grown file: then this pass keeps
+ *  the file, and the next write compacts it. */
 async function compactRestartEvents(): Promise<void> {
   const locked = await acquireRestartEventsLock();
   if (!locked) return; // Another process holds the lock; let it compact.
@@ -169,6 +184,10 @@ async function compactRestartEvents(): Promise<void> {
     const trimmed = lines.slice(-MAX_JOURNAL_ENTRIES);
     const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
     await writeFile(tmp, `${trimmed.join('\n')}\n`, 'utf8');
+    if ((await stat(path)).size !== Buffer.byteLength(content)) {
+      await rm(tmp, { force: true });
+      return;
+    }
     await rename(tmp, path);
   } catch (error) {
     if (isErrnoException(error) && error.code === 'ENOENT') return;
@@ -187,6 +206,15 @@ export async function writeRestartStatus(entry: RestartStatus): Promise<void> {
   await rename(tmp, path);
   await appendRestartEvent(entry);
   await compactRestartEvents();
+}
+
+/**
+ * Append to the restart event log only (PAN-7054): for a restart that ended
+ * before it touched the dashboard. `restart-status.json` stays as it is,
+ * because the dashboard reads it as the state of the restart in progress.
+ */
+export async function writeRestartEvent(entry: RestartStatus): Promise<void> {
+  await appendRestartEvent(entry);
 }
 
 /** Read the most recent restart events from the event log (up to `limit`). */

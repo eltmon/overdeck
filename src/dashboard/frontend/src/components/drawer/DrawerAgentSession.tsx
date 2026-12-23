@@ -38,6 +38,7 @@ import { agentDisplayName, agentToConversation, isEndedAgent, sortIssueAgents, t
 import { getFriendlyModelName } from '../../lib/dashboard-utils';
 import { Money } from '../shared/Money';
 import { selectAgentById, useDashboardStore, useDerivedIssueState } from '../../lib/store';
+import { useConnectionState } from '../../lib/connectionState';
 import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
 import { ViewToggle } from '../shared/ViewToggle';
@@ -319,6 +320,10 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
   const linked = agent ? null : conversations.find((candidate) => candidate.name === agentId) ?? null;
   const conversation = useMemo(() => (agent ? agentToConversation(agent) : null), [agent]);
   const outcome = useAgentSessionOutcome(agent);
+  // PAN-6397 FR-16: until a snapshot from the server has applied, the store's
+  // agent list may be empty or stale (the localStorage cache can predate an
+  // agent), so "no agent has run" would be a guess.
+  const liveSnapshot = useConnectionState((s) => s.liveSnapshot);
 
   // Tool-call visibility toggle for the embedded ConversationPanel. Keyed by
   // agent.id (== session name) so it matches SessionPanel's key for the same
@@ -414,13 +419,27 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
         onToggleHideToolCalls={toggleHideToolCalls}
         hideComposer={hideComposer}
         onChangeView={onChangeView}
-        notice={!working && (showPrNotice || onlyVisited) ? (
+        // PAN-6397 FR-16: before a live snapshot, the agent list is a guess, so no "no agent" notice or Start CTA.
+        notice={liveSnapshot && !working && (showPrNotice || onlyVisited) ? (
           <>
             {showPrNotice && <NoAgentPrNotice notice={prNotice} density="card" />}
             {onlyVisited && issueId && <StartAgentCta issueId={issueId} density="console" />}
           </>
         ) : null}
       />
+    );
+  }
+
+  if (!agent && !linked && !liveSnapshot) {
+    return (
+      <div
+        data-testid={testId}
+        className={layout === 'conversation-header' ? 'flex min-h-0 flex-1 flex-col' : 'rounded-[var(--radius)] border border-dashed border-border bg-card/60 p-[18px]'}
+      >
+        <p data-section="AgentsLoading" className={`text-[12px] text-muted-foreground${layout === 'conversation-header' ? ' m-auto px-[20px] py-[32px]' : ''}`}>
+          Loading agents…
+        </p>
+      </div>
     );
   }
 

@@ -1,0 +1,149 @@
+{
+  "version": "1",
+  "issueId": "PAN-6288",
+  "created": "2026-12-22T03:08:11.125Z",
+  "updated": "2026-12-22T04:12:53.776Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "viewer-cross-site-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6288",
+      "claimedAt": "2026-12-22T03:08:11.125Z",
+      "doneAt": "2026-12-22T03:18:21.886Z"
+    },
+    "viewer-cross-site-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:18:21.886Z"
+    },
+    "viewer-cross-site-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:18:21.886Z"
+    },
+    "viewer-cross-site-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:18:21.886Z"
+    },
+    "viewer-cross-site-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:18:21.886Z"
+    },
+    "viewer-cross-site-check.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:18:21.886Z"
+    },
+    "viewer-cookie-samesite": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6288",
+      "claimedAt": "2026-12-22T03:18:30.384Z",
+      "doneAt": "2026-12-22T03:24:04.431Z"
+    },
+    "viewer-cookie-samesite.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:24:04.431Z"
+    },
+    "viewer-cookie-samesite.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:24:04.431Z"
+    },
+    "usage-peer-admin": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6288",
+      "claimedAt": "2026-12-22T03:24:17.544Z",
+      "doneAt": "2026-12-22T03:38:48.784Z"
+    },
+    "usage-peer-admin.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:38:48.784Z"
+    },
+    "usage-peer-admin.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:38:48.784Z"
+    },
+    "usage-peer-admin.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:38:48.784Z"
+    },
+    "usage-peer-admin.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:38:48.784Z"
+    },
+    "usage-peer-admin.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T03:38:48.784Z"
+    },
+    "provider-env-conflicts-post": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6288",
+      "claimedAt": "2026-12-22T03:38:55.532Z",
+      "doneAt": "2026-12-22T04:02:02.547Z"
+    },
+    "provider-env-conflicts-post.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:02:02.547Z"
+    },
+    "provider-env-conflicts-post.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:02:02.547Z"
+    },
+    "provider-env-conflicts-post.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:02:02.547Z"
+    },
+    "provider-env-conflicts-post.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:02:02.547Z"
+    },
+    "provider-env-conflicts-post.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:02:02.547Z"
+    },
+    "isolation-guard-normalise": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6288",
+      "claimedAt": "2026-12-22T04:02:10.805Z",
+      "doneAt": "2026-12-22T04:11:16.500Z"
+    },
+    "isolation-guard-normalise.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:11:16.500Z"
+    },
+    "isolation-guard-normalise.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:11:16.500Z"
+    },
+    "isolation-guard-normalise.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:11:16.500Z"
+    },
+    "isolation-guard-normalise.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:11:16.500Z"
+    },
+    "isolation-guard-normalise.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:11:16.500Z"
+    },
+    "auth-docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6288",
+      "claimedAt": "2026-12-22T04:11:22.006Z",
+      "doneAt": "2026-12-22T04:12:53.776Z"
+    },
+    "auth-docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:12:53.776Z"
+    },
+    "auth-docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:12:53.776Z"
+    },
+    "auth-docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:12:53.776Z"
+    }
+  }
+}

@@ -11,7 +11,9 @@
  *
  * Nothing here ever stops or restarts a server: a restart closes every agent
  * pane. A server that is already running is left alone — the unit is only
- * installed and enabled so a reboot brings it back.
+ * installed and enabled so a reboot brings it back. A server that does not
+ * answer is started only when `probeHerdrServer` proves there is none
+ * (PAN-7052): a slow one is waited for, never given a twin.
  */
 
 import { spawn } from 'node:child_process';
@@ -22,6 +24,7 @@ import { dirname, join } from 'node:path';
 import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
 import { getOverdeckHome } from '../paths.js';
 import { DEFAULT_HERDR_SESSION_NAME } from '../terminal-backends/select.js';
+import { probeHerdrServer, type HerdrServerProbe } from './server-probe.js';
 import { defaultHerdrExec, readHerdrStatus, type HerdrExec } from './status.js';
 
 const HERDR_SERVER_WAIT_MS = 10_000;
@@ -130,6 +133,11 @@ const DASHBOARD_ONLY_ENV = [
   'OVERDECK_AUTH_TOKEN',
   'OVERDECK_DESKTOP_BROWSER_EVENTS_FD',
   'OVERDECK_DESKTOP_BROWSER_COMMANDS_FD',
+  // A dev server in a pane would otherwise try to bind the dashboard's own port (PAN-7052).
+  'PORT',
+  'API_PORT',
+  'DASHBOARD_PORT',
+  'DASHBOARD_URL',
 ];
 
 /**
@@ -188,6 +196,8 @@ export interface EnsureHerdrServerDeps {
   readonly systemd?: HerdrSystemd;
   readonly spawnDetached?: (binary: string, args: readonly string[], logPath: string) => Promise<void>;
   readonly exists?: (path: string) => Promise<boolean>;
+  /** Is there a server at all? Defaults to `probeHerdrServer`. */
+  readonly probeServer?: (target: { session: string; socket: string }) => Promise<HerdrServerProbe>;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly now?: () => number;
   readonly logPath?: string;
@@ -225,11 +235,11 @@ export async function ensureHerdrServer(deps: EnsureHerdrServerDeps): Promise<En
   const persistent = deps.persistentUnit ?? herdrPersistentUnitWanted(deps.session);
   const onSystemd = persistent && (await systemd.available().catch(() => false));
 
-  if (await answering()) {
+  // A server this call did not start: keep the unit current and enabled so a
+  // reboot brings it back — plain `enable`, because a server started outside the
+  // unit must not get a twin. Upkeep failures are warnings: the server runs.
+  const alreadyRunning = async (): Promise<EnsureHerdrServerResult> => {
     if (!onSystemd) return { running: true, managedBy: 'already-running' };
-    // Keep the unit current and enabled so a reboot brings the server back —
-    // plain `enable`: a server started outside the unit must not get a twin.
-    // Upkeep failures are warnings: the server itself is running.
     try {
       await systemd.installUserUnit(unit, renderHerdrUnit(deps.binary, deps.session, deps.configPathEnv));
       await systemd.enableUserUnit(unit);
@@ -243,10 +253,15 @@ export async function ensureHerdrServer(deps: EnsureHerdrServerDeps): Promise<En
       };
     }
     return { running: true, managedBy: 'already-running', unit };
-  }
+  };
+  if (await answering()) return alreadyRunning();
 
-  let managedBy: 'systemd' | 'detached';
-  if (onSystemd) {
+  // `herdr status` also reads "not running" when a loaded server misses its deadline.
+  const probe = await (deps.probeServer ?? probeHerdrServer)({ session: deps.session, socket: deps.socket });
+  let managedBy: 'systemd' | 'detached' | undefined;
+  if (probe.state !== 'dead') {
+    managedBy = undefined;
+  } else if (onSystemd) {
     await systemd.installUserUnit(unit, renderHerdrUnit(deps.binary, deps.session, deps.configPathEnv));
     await systemd.enableUserUnitNow(unit);
     managedBy = 'systemd';
@@ -263,8 +278,16 @@ export async function ensureHerdrServer(deps: EnsureHerdrServerDeps): Promise<En
   while (now() < deadline) {
     await sleep(HERDR_SERVER_POLL_MS);
     if (await answering()) {
+      if (managedBy === undefined) return alreadyRunning();
       return { running: true, managedBy, ...(managedBy === 'systemd' ? { unit } : {}) };
     }
+  }
+  if (managedBy === undefined) {
+    return {
+      running: false,
+      reason: `the '${deps.session}' session server did not answer within ${HERDR_SERVER_WAIT_MS / 1000}s, and no second `
+        + `one was started because it may still be alive: ${probe.detail}`,
+    };
   }
   return {
     running: false,

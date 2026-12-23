@@ -36,7 +36,7 @@ import { handleMemberTerminalUpgrade } from './ws-terminal-member.js';
 import { isolatedAgentFence, ISOLATED_FENCED_MESSAGE } from './isolated-agent-fence.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
 import { isRespawnPending, waitForSessionRespawn } from './services/pending-respawn.js';
-import { HerdrTerminalProcess, resolveHerdrTerminalId, resolveTerminalAttachTarget } from './services/terminal-service.js';
+import { HerdrTerminalProcess, herdrGaveNoAnswer, resolveHerdrTerminalId, resolveTerminalAttachTarget } from './services/terminal-service.js';
 import { startTerminalHeartbeat, wantsTerminalHeartbeat } from './ws-terminal-heartbeat.js';
 
 // Worst-case respawn window for switch-model / resume / restart-all: on Herdr
@@ -57,6 +57,8 @@ const PRE_ATTACH_MAX_MESSAGES = 32;
 const PRE_ATTACH_MAX_BYTES = 64 * 1024;
 const SESSION_NOT_FOUND_CLOSE_CODE = 4404;
 export const SERVER_RESTARTING_CLOSE_CODE = 4503;
+/** Herdr did not answer: the client keeps retrying and names the backend (PAN-7053). */
+const BACKEND_DOWN_CLOSE_CODE = 4504;
 const SERVER_RESTARTING_REASON = 'server-restarting';
 
 interface RestartableTerminalClient {
@@ -378,9 +380,14 @@ export function setupTerminalWebSocket(server: http.Server): void {
           tmuxSessionExists: (name) => Effect.runPromise(sessionExists(name)).catch(() => false),
           isRespawnPending,
           waitForRespawn: waitForSessionRespawn,
+          backendDown: (name) => herdrGaveNoAnswer(name),
         });
         if (target.kind === 'missing') {
           ws.close(SESSION_NOT_FOUND_CLOSE_CODE, 'session-not-found');
+          return;
+        }
+        if (target.kind === 'backend-down') {
+          ws.close(BACKEND_DOWN_CLOSE_CODE, 'terminal-backend-down');
           return;
         }
         if (target.kind === 'herdr') herdrTerminalId = target.terminalId;

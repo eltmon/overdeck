@@ -9,6 +9,16 @@ For a polyrepo project with many repos, creating every worktree upfront wastes t
 
 Progressive mode helps most once a polyrepo project has ten or more repos, or whenever it includes a meta repo you want symlinked in read-only rather than checked out as a worktree. Below that, a standard polyrepo, which checks out every configured repo at workspace creation, is simpler and usually fast enough. These are guidelines, not a hard threshold the code enforces.
 
+### When the other repository is its own registered project
+
+Progressive mode adds repos that one umbrella project already lists. If the second repository is registered as a separate project, attach it to the issue instead. You do not need an umbrella project or a registry change:
+
+```bash
+pan workspace add-repo SVC-42 --project deploy
+```
+
+This keeps the issue's home workspace and adds a `deploy` worktree beside it, on the same `feature/svc-42` branch, cut from the `deploy` project's own default branch. Each attached project gets its own PR, its own checks and its own merge, and the issue closes only after every PR merged. Use an umbrella project when the repositories always change together. Use an attachment when an issue sometimes reaches into another project. See [Issues that span registered projects](https://github.com/eltmon/overdeck/blob/main/docs/WORKSPACES-AND-PROJECTS.md#issues-that-span-registered-projects-pan-6944).
+
 ## Overview
 
 Progressive workspaces are opt-in per project, with two keys that are both required together: `progressive: true` and `always_include`. With only `always_include` set, every repo is still created; with only `progressive: true` set, every repo is still created too. Only the combination of both keys limits workspace creation to the `always_include` repos.

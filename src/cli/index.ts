@@ -36,8 +36,8 @@ if (existsSync(OVERDECK_ENV_FILE)) {
       }
     }
   } catch (error) {
-    // Non-fatal: warn but continue
-    console.warn('Warning: Failed to load ~/.overdeck.env:', (error as Error).message);
+    // Non-fatal: warn but continue. An isolated agent's sandbox denies the file on purpose (PAN-7023).
+    if (process.env.OVERDECK_ISOLATED !== '1') console.warn('Warning: Failed to load ~/.overdeck.env:', (error as Error).message);
   }
 }
 
@@ -304,6 +304,12 @@ backlog
   .description('Validate a SequenceDoc JSON file, write it to .pan/backlog/sequence.md, and commit it')
   .option('--project-root <path>', 'Project root (default: cwd)')
   .action(lazyAction(() => import('./commands/backlog-write-sequence.js'), 'backlogWriteSequenceCommand'));
+backlog.command('next').description('Show what the Flywheel may start now, and what waits and why')
+  .option('--slots <n>', 'Agent slots to fill (default: roles.flywheel.maxAgents minus work in flight)')
+  .option('--project <key>', 'Registered project to read (default: the dashboard project)')
+  .option('--book <id>', 'Order book to apply (default: the active book)')
+  .option('--json', 'Print the selection as JSON')
+  .action(lazyAction(() => import('./commands/backlog-next.js'), 'backlogNextCommand'));
 
 // pan plan finalize <id>
 const planCmd = program
@@ -324,6 +330,7 @@ planCmd
   .command('finalize')
   .description('Mark the workspace plan as proposed and promote it to canonical state')
   .option('-w, --workspace <path>', 'Workspace path (defaults to cwd, walks up to find .pan/)')
+  .option('--issue <id>', 'Issue the plan belongs to, when the workspace folder is not named feature-<issue> (defaults to plan.id)')
   .option('--json', 'Emit JSON result')
   .option('--no-promote', 'Skip auto-promotion to main; leave spec at status=proposed for manual Done')
   .option('--no-quality-lint', 'Emergency bypass for xBRIEF quality lint during finalize')

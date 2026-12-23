@@ -74,8 +74,11 @@ import { unavailableHostSample } from '../../../../lib/system-health/collector.j
 import {
   _resetSystemHealthForTests,
   AGENT_INVENTORY_FALLBACK_MAX_AGE_MS,
+  collectSystemHealth,
   getSystemHealthEvidenceSnapshot,
+  setHostSampleObserver,
 } from '../system-health-service.js';
+import { HEALTH_PHASE_TIMEOUT_MS } from '../system-health-phases.js';
 
 /** A live work agent pane. */
 function workPane(issue: string): BackendPane {
@@ -130,6 +133,29 @@ afterEach(() => {
   _resetSystemHealthForTests();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe('the host sample observer (PAN-7055)', () => {
+  afterEach(() => setHostSampleObserver(null));
+
+  it('gets the host reading while the agent inventory still hangs', async () => {
+    mocks.getBackendPanes.mockImplementation(() => new Promise(() => {}));
+    const observer = vi.fn();
+    setHostSampleObserver(observer);
+
+    const collecting = collectSystemHealth();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(observer).toHaveBeenCalledWith(expect.objectContaining({ availableMemoryBytes: available(32 * GIB) }));
+
+    await vi.advanceTimersByTimeAsync(HEALTH_PHASE_TIMEOUT_MS);
+    await collecting;
+  });
+
+  it('cannot fail the collection by throwing', async () => {
+    setHostSampleObserver(() => { throw new Error('disk full'); });
+    const { accepted } = await collectSystemHealth();
+    expect(accepted.host.metrics.availableMemoryBytes).toBe(32 * GIB);
+  });
 });
 
 describe('a hung host phase', () => {

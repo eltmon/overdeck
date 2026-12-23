@@ -11,6 +11,7 @@ import { useColorTheme } from './hooks/useColorTheme';
 import { installQueryRecovery } from './lib/queryRecovery';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from './lib/queryClientOptions';
 import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDialog';
+import { LinkIssueDialogHost } from './components/chat/LinkIssueDialog';
 import { SkillsPanelHost } from './components/skills/SkillsPanel';
 import { ConversationScheduleDialogHost } from './components/chat/ConversationScheduleDialog';
 import { PullHereDialogHost } from './components/chat/PullHereDialog';
@@ -24,6 +25,7 @@ import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
 import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
+import { XBriefFileHost } from './components/xbrief/XBriefFileHost';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import { normalizeCurrentRoute } from './App/routes';
@@ -85,6 +87,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <App />
           <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
+          <LinkIssueDialogHost />
           <SkillsPanelHost />
           <ConversationScheduleDialogHost />
           <PullHereDialogHost />
@@ -98,6 +101,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <RestartRecoveryDialogHost />
           <ExtensionDialogHost />
           <ImageLightboxHost />
+          <XBriefFileHost />
         </DialogProvider>
         )}
       </QueryClientProvider>

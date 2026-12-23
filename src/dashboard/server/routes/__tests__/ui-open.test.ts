@@ -75,6 +75,28 @@ describe('POST /api/ui/open', () => {
     expect(file.publish).not.toHaveBeenCalled();
   });
 
+  it('opens a plan outside every project by path, without reading it (PAN-7058)', async () => {
+    const path = join(base, 'elsewhere', 'note.txt');
+    const result = await call({ path, xbrief: true });
+    expect(result.status).toBe(200);
+    expect(result.body).toEqual({ xbrief: true, path, delivered: 3 });
+    expect(result.publish).toHaveBeenCalledWith({ id: expect.any(String), type: 'open-xbrief', path });
+
+    const dry = await call({ path, xbrief: true, dryRun: true });
+    expect(dry.body).toEqual({ xbrief: true, path, delivered: 0 });
+    expect(dry.publish).not.toHaveBeenCalled();
+  });
+
+  it('opens a plan inside a project in its explorer root, and one with no root by path (PAN-7058)', async () => {
+    const path = join(project, 'README.md');
+    const inside = await call({ path, xbrief: true });
+    expect(inside.body).toMatchObject({ rootId: 'project:demo', relPath: 'README.md' });
+    const noRoot = await call({ path, xbrief: true }, { resolveRoot: async () => { throw new Error('ROOT_NOT_FOUND'); } });
+    expect(noRoot.body).toEqual({ xbrief: true, path, delivered: 3 });
+    const folder = await call({ path: join(base, 'elsewhere'), xbrief: true });
+    expect(folder.body).toMatchObject({ error: 'outside-projects' });
+  });
+
   it('includes worktreeOf when suggestOutside returns it', async () => {
     const result = await call(
       { path: join(base, 'elsewhere', 'note.txt') },

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { isGet, nextLoadResponse } from './fixtures/next-response.js';
 
 test.setTimeout(120_000);
 
@@ -57,6 +58,13 @@ async function installFixtures(page: Page) {
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }
 
+/** Navigates, then waits until the new page's app shell has mounted: it reads the projects on mount (PAN-7031). */
+async function loadShell(page: Page, navigate: () => Promise<unknown>): Promise<void> {
+  const mounted = nextLoadResponse(page, isGet('/api/registered-projects'));
+  await navigate();
+  await mounted;
+}
+
 let dashboard: IsolatedDashboard;
 let originalTmpdir: string | undefined;
 test.beforeAll(async () => {
@@ -86,7 +94,7 @@ test('keeps the feed beside a conversation and remembers open state and width', 
   await expect(column.getByRole('button', { name: /Alpha fixture conversation/ })).toBeVisible();
   await expect(column.getByRole('button', { name: /Beta fixture conversation/ })).toHaveCount(0);
   await page.evaluate(() => localStorage.setItem('overdeck.ui.lastProjectKey', 'beta'));
-  await page.goto(`${dashboard.baseUrl}/activity`);
+  await loadShell(page, () => page.goto(`${dashboard.baseUrl}/activity`));
   await column.getByRole('button', { name: /Beta fixture conversation/ }).click();
   // PAN-6610 (.pan/drafts/pan-6610.md line 83): a name-based /conv/:name URL is
   // canonicalized to /conv/:id (replace-only) once the deck history writer
@@ -94,7 +102,7 @@ test('keeps the feed beside a conversation and remembers open state and width', 
   // assertion. Accept either form — both identify SECOND.
   await expect(page).toHaveURL(new RegExp(`/conv/(${SECOND}|${SECOND_ID})$`));
   await expect(column).toBeVisible();
-  await page.goto(`${dashboard.baseUrl}/conv/${FIRST}`);
+  await loadShell(page, () => page.goto(`${dashboard.baseUrl}/conv/${FIRST}`));
   await expect(column).toBeVisible();
   const handle = page.getByTestId('right-column-resize');
   const handleBox = await handle.boundingBox();
@@ -104,17 +112,17 @@ test('keeps the feed beside a conversation and remembers open state and width', 
   await page.mouse.move(handleBox!.x - 76, handleBox!.y + 100);
   await page.mouse.up();
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), WIDTH_KEY)).toBe('400');
-  await page.reload();
+  await loadShell(page, () => page.reload());
   await expect(column).toHaveCSS('width', '400px');
   await expect(page.getByText(MESSAGE)).toBeVisible({ timeout: 20_000 });
   await page.screenshot({ path: path.join(ARTIFACT_DIR, 'conversation-feed-open.png') });
   await page.getByRole('button', { name: 'Toggle activity feed' }).click();
   await expect(column).toHaveCount(0);
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), OPEN_KEY)).toBe('false');
-  await page.reload();
+  await loadShell(page, () => page.reload());
   await expect(column).toHaveCount(0);
   await page.getByRole('button', { name: 'Toggle activity feed' }).click();
-  await page.reload();
+  await loadShell(page, () => page.reload());
   await expect(column).toBeVisible();
   await context.close();
 });
@@ -142,7 +150,7 @@ test('uses a viewport-fitting drawer below 900 px and retains the Activity page'
   await page.screenshot({ path: path.join(ARTIFACT_DIR, 'drawer-open.png') });
   await overlay.click({ position: { x: 10, y: 100 } });
   await expect(column).toHaveCount(0);
-  await page.setViewportSize({ width: 900, height: 800 });
+  await page.setViewportSize({ width: 1024, height: 800 });
   await page.getByRole('button', { name: 'Toggle activity feed' }).click();
   await expect(column).toBeVisible();
   await expect(overlay).toHaveCount(0);
@@ -150,7 +158,7 @@ test('uses a viewport-fitting drawer below 900 px and retains the Activity page'
   const wideMain = await page.locator('main').boundingBox();
   expect(wideMain).not.toBeNull();
   expect(wideMain!.width).toBeLessThan(narrowMain!.width);
-  await page.goto(`${dashboard.baseUrl}/activity`);
+  await loadShell(page, () => page.goto(`${dashboard.baseUrl}/activity`));
   await expect(column).toBeVisible();
   await expect(page.getByTestId('activity-feed-tab')).toBeVisible();
   await expect(page.getByTestId('activity-feed-tab').getByTestId('activity-feed')).toBeVisible();

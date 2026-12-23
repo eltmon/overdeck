@@ -37,6 +37,7 @@ import {
   type ResolvedProjectRepo,
   type WorkspaceRepoRoot,
 } from '../project-repos.js';
+import { originMatchesRepository } from '../workspace-manager/issue-members.js';
 import { trustedGitDir } from '../work/branch-push.js';
 import { pinnedGitEnv } from './host-git-dir.js';
 import { assertNoUntrustedNestedRepository, NestedRepositoryError, type NestedRepoGit } from './nested-repositories.js';
@@ -83,9 +84,24 @@ export interface TrustedWorkspaceRepoRoot extends WorkspaceRepoRoot {
   gitEnv: NodeJS.ProcessEnv;
 }
 
-/** The registered checkout of `repoKey`'s repository (the first repository when no key matches). */
-function registeredCheckout(repos: readonly ResolvedProjectRepo[], repoKey: string): string {
-  return (repos.find((repo) => repo.repoKey === repoKey) ?? repos[0]!).repoPath;
+/**
+ * The registered repository of `repoKey` (the first repository when no key matches). PAN-6944: a
+ * member project must match its key exactly; there is no fallback to another project's clone.
+ */
+export function registeredCheckout(repos: readonly ResolvedProjectRepo[], repoKey: string): ResolvedProjectRepo {
+  const exact = repos.find((repo) => repo.repoKey === repoKey);
+  if (exact) return exact;
+  if (repos[0]?.layout === 'members') throw new Error(`${repoKey} is not a member project of this issue`);
+  return repos[0]!;
+}
+
+/** PAN-6944: a member's registered checkout must still point at the repository its membership recorded. */
+async function assertMemberOrigin(repo: ResolvedProjectRepo): Promise<void> {
+  if (repo.layout !== 'members' || !repo.repository) return;
+  const url = (await execFileAsync('git', ['remote', 'get-url', 'origin'], { cwd: repo.repoPath, encoding: 'utf8' })).stdout.trim();
+  if (!originMatchesRepository(url, repo.repository)) {
+    throw new Error(`member ${repo.repoKey}'s registered checkout points at ${url}, not the recorded ${repo.repository}`);
+  }
 }
 
 /**
@@ -101,7 +117,10 @@ export async function workspaceRootGitEnv(
   const repos = resolveProjectReposForIssue(issueId);
   try {
     if (!repos || repos.length === 0) throw new Error(`no registered project for ${issueId}`);
-    return await trustedGitEnv(root.dir, registeredCheckout(repos, root.repoKey), resolveGitDir);
+    const repo = registeredCheckout(repos, root.repoKey);
+    const env = await trustedGitEnv(root.dir, repo.repoPath, resolveGitDir);
+    await assertMemberOrigin(repo);
+    return env;
   } catch (error) {
     throw new Error(`Refused to run git in ${root.dir}: ${(error as Error).message}. Overdeck runs host git in a workspace only through the git dir the project's registered checkout records for it.`);
   }

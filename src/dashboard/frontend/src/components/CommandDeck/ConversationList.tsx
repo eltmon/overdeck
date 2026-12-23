@@ -6,7 +6,7 @@ import { ForkModal } from './ForkModal';
 import { ConversationRow } from './ConversationRow';
 import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConversationRows';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
-import { buildConversationTree, groupSummary, preferredSuccessorId, type ConversationTreeNode } from './conversation-tree';
+import { buildConversationTree, conversationNeedsYou, groupSummary, preferredSuccessorId, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
 import { ConversationOriginNotice } from './ConversationOriginNotice';
@@ -54,6 +54,7 @@ export interface Conversation extends LinkedRowFields {
   isWorking?: boolean;
   /** Tool name currently executing (e.g. "Bash", "Read"). Null when idle or not in a tool call. */
   currentTool?: string | null;
+  runningBackgroundTaskCount?: number; // PAN-7020: running background Bash tasks (live Claude Code rows)
   /** Transcript mtime when an ACP turn has remained open without activity for five minutes. */
   stalledSince?: string | null;
   isFavorited?: boolean;
@@ -135,6 +136,9 @@ export interface Conversation extends LinkedRowFields {
   /** True when the live session is parked on a boot-blocking TUI screen (Claude
    *  first-run onboarding, trust dialog) that only the terminal can answer. */
   needsTerminal?: boolean;
+  /** PAN-7006: the first message was delivered but no turn started (no transcript
+   *  after the grace period); the text may sit unsent in the composer. */
+  firstMessageUnsent?: boolean;
   /** PAN-4223: legacy id of the launching (lane) or source (successor) conversation. Null = root. */
   parentConversationId?: number | null;
   parentConversationName?: string | null;
@@ -596,12 +600,13 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
       sort,
     );
 
-    const split = splitTreeByOrigin(buildConversationTree([...active, ...inactive]), originFilter, selectedConversation);
+    const keepLink = groupByProject ? sameGroupLinks((c: Conversation) => groupByProject(c).key) : undefined;
+    const split = splitTreeByOrigin(buildConversationTree([...active, ...inactive], keepLink), originFilter, selectedConversation);
     return {
       sections: partitionConversationSections(split.shown, now.getTime()),
       hiddenSections: partitionConversationSections(split.hidden, now.getTime()),
     };
-  }, [conversations, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now, originFilter, selectedConversation]);
+  }, [conversations, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now, originFilter, selectedConversation, groupByProject]);
 
   // PAN-4223 D18: per-viewer group collapse. Persisted: names the viewer
   // collapsed. Session-only: names the viewer expanded against the default.
@@ -610,7 +615,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const isGroupCollapsed = useCallback((node: ConversationTreeNode<Conversation>) => {
     if (collapsedGroups.has(node.conv.name)) return true;
     if (expandedGroups.has(node.conv.name)) return false;
-    return !node.descendants.some((child) => (child.conv.pendingInputCount ?? 0) > 0);
+    return !node.descendants.some((child) => conversationNeedsYou(child.conv));
   }, [collapsedGroups, expandedGroups]);
   const toggleGroup = useCallback((node: ConversationTreeNode<Conversation>) => {
     const name = node.conv.name;
@@ -881,7 +886,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
 
     if (id === 'inbox' && inboxGroups) {
       for (const group of inboxGroups) {
-        rendered.push({ key: `project-group-${group.key}`, estimate: 28, node: (
+        rendered.push({ key: `project-group-${group.key}`, estimate: 34, node: (
           <ProjectGroupHeader projectKey={group.key} label={group.label} working={group.working} onOpenProject={onOpenProject} />
         ) });
         for (const node of group.nodes) appendNodeRows(rendered, node, id, false);

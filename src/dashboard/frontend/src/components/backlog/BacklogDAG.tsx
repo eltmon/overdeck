@@ -56,6 +56,10 @@ export interface SequenceNode {
   hasPrd?: boolean;
   /** A spec exists for the issue (server: state.planned) — not the Ready label (state.ready). */
   ready?: boolean;
+  /** PAN-6398: the conflict zones that control pickup for this issue, in catalog order. */
+  effectiveZones?: Array<{ zone: string; source: string }>;
+  /** PAN-6981: frontend-only; true for an open issue the sequence has not ranked yet. */
+  unranked?: boolean;
 }
 
 interface SequenceEdge {
@@ -63,6 +67,8 @@ interface SequenceEdge {
   to: string;
   type: string;
   dismissed?: boolean;
+  source?: string;
+  confidence?: number;
 }
 
 export interface SequenceResponse {
@@ -70,6 +76,8 @@ export interface SequenceResponse {
   edges: SequenceEdge[];
   /** PAN-6327: the Flywheel auto-pickup setting; it counts as released. */
   autoPickupBacklog?: boolean;
+  /** PAN-6398: the conflict-zone catalog. */
+  zones?: Array<{ id: string; title: string }>;
 }
 
 // ── Size → node dimensions ──
@@ -309,7 +317,7 @@ export function RationaleSidePanel({
       {/* Header: eyebrow + close */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 8 }}>
         <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--muted-foreground)' }}>
-          Why rank #{node.rank}
+          {node.unranked ? 'Not ranked yet' : `Why rank #${node.rank}`}
         </span>
         <button
           onClick={onClose}
@@ -343,35 +351,39 @@ export function RationaleSidePanel({
         <BacklogIssueActions key={node.issueId} issueId={node.issueId} />
       </div>
 
-      {/* Metrics — importance + impact score */}
-      <div style={{ ...META_GRID, marginTop: node.title ? 0 : 12 }}>
-        <span style={META_KEY}>Importance</span>
-        <span style={META_VAL}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 3, background: IMP_SWATCH[node.importance] ?? 'var(--muted-foreground)' }} />
-            {node.importance}
-          </span>
-        </span>
-        <span style={META_KEY}>Impact score</span>
-        <span style={{ ...META_VAL, fontFamily: 'var(--font-mono)' }}>{node.score} / 100</span>
-      </div>
-      <div style={{ height: 5, borderRadius: 3, background: 'var(--accent)', overflow: 'hidden', marginTop: 3, marginBottom: 12 }}>
-        <div style={{ height: '100%', width: `${clampedScore}%`, borderRadius: 3, background: 'linear-gradient(90deg, var(--warning), var(--destructive))' }} />
-      </div>
+      {!node.unranked && (
+        <>
+          {/* Metrics — importance + impact score */}
+          <div style={{ ...META_GRID, marginTop: node.title ? 0 : 12 }}>
+            <span style={META_KEY}>Importance</span>
+            <span style={META_VAL}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 10, height: 10, borderRadius: 3, background: IMP_SWATCH[node.importance] ?? 'var(--muted-foreground)' }} />
+                {node.importance}
+              </span>
+            </span>
+            <span style={META_KEY}>Impact score</span>
+            <span style={{ ...META_VAL, fontFamily: 'var(--font-mono)' }}>{node.score} / 100</span>
+          </div>
+          <div style={{ height: 5, borderRadius: 3, background: 'var(--accent)', overflow: 'hidden', marginTop: 3, marginBottom: 12 }}>
+            <div style={{ height: '100%', width: `${clampedScore}%`, borderRadius: 3, background: 'linear-gradient(90deg, var(--warning), var(--destructive))' }} />
+          </div>
 
-      {/* Metrics — size + dependencies */}
-      <div style={{ ...META_GRID, marginBottom: 14 }}>
-        <span style={META_KEY}>Est. size</span>
-        <span style={META_VAL}>{node.size} effort</span>
-        <span style={META_KEY}>Depends on</span>
-        <span style={{ ...META_VAL, fontFamily: 'var(--font-mono)' }}>{node.dependsOn.length ? node.dependsOn.join(', ') : '— none'}</span>
-      </div>
+          {/* Metrics — size + dependencies */}
+          <div style={{ ...META_GRID, marginBottom: 14 }}>
+            <span style={META_KEY}>Est. size</span>
+            <span style={META_VAL}>{node.size} effort</span>
+            <span style={META_KEY}>Depends on</span>
+            <span style={{ ...META_VAL, fontFamily: 'var(--font-mono)' }}>{node.dependsOn.length ? node.dependsOn.join(', ') : '— none'}</span>
+          </div>
 
-      {/* Status flags */}
-      {flags.length > 0 && (
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-          {flags.map((f, i) => <span key={i} style={panelChipStyle(f.kind)}>{f.label}</span>)}
-        </div>
+          {/* Status flags */}
+          {flags.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+              {flags.map((f, i) => <span key={i} style={panelChipStyle(f.kind)}>{f.label}</span>)}
+            </div>
+          )}
+        </>
       )}
 
       {/* PAN-6327: the same pickup panel as the issue view. Here Release is the
@@ -392,7 +404,7 @@ export function RationaleSidePanel({
         <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--muted-foreground)', marginBottom: 6 }}>
           AI rationale · from sequence.md
         </div>
-        {node.why}
+        {node.unranked ? 'Not ranked yet. The next sequencing pass ranks it.' : node.why}
         {node.rationale && <div style={{ marginTop: 8 }}>{node.rationale}</div>}
       </div>
     </div>

@@ -1,0 +1,273 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "author": "Example",
+    "description": "Example",
+    "metadata": {
+      "test": 0,
+      "checked": false,
+      "empty": null
+    },
+    "created": "2026-01-01T10:00:00Z",
+    "updated": "2026-01-01T10:00:00Z",
+    "timezone": "UTC"
+  },
+  "plan": {
+    "id": "reader",
+    "uid": "7160a2f3-2bbd-46ad-89e6-7431db3ce880",
+    "title": "Offline reading",
+    "status": "draft",
+    "items": [
+      {
+        "id": "read",
+        "uid": "7160a2f3-2bbd-46ad-89e6-7431db3ce880",
+        "type": "group",
+        "summary": "Example",
+        "title": "Save an article",
+        "status": "draft",
+        "narrative": {
+          "Action": "Save an offline copy."
+        },
+        "subItems": [
+          {
+            "id": "read.local",
+            "status": "pending",
+            "title": "Save on device"
+          }
+        ],
+        "planRef": "https://example.org/scope",
+        "planRefs": [
+          "https://example.org/plan"
+        ],
+        "tags": [
+          "Example"
+        ],
+        "metadata": {
+          "test": 0,
+          "checked": false,
+          "empty": null
+        },
+        "created": "2026-01-01T10:00:00Z",
+        "updated": "2026-01-01T10:00:00Z",
+        "completed": "2026-01-01T10:00:00Z",
+        "priority": "low",
+        "dueDate": "2026-01-01T10:00:00Z",
+        "startDate": "2026-01-01T10:00:00Z",
+        "endDate": "2026-01-01T10:00:00Z",
+        "percentComplete": 0,
+        "participants": [
+          {
+            "id": "reader",
+            "name": "Example",
+            "email": "reviewer@example.org",
+            "role": "owner",
+            "status": "accepted"
+          }
+        ],
+        "location": {
+          "name": "Example",
+          "address": "Example",
+          "geo": [
+            40.5,
+            -73.5
+          ],
+          "url": "https://example.org/guide"
+        },
+        "uris": [
+          {
+            "uri": "https://example.org",
+            "description": "Example",
+            "type": "x-xbrief/plan",
+            "title": "Offline reading",
+            "tags": [
+              "Example"
+            ]
+          }
+        ],
+        "recurrence": {
+          "frequency": "daily",
+          "interval": 1,
+          "until": "2026-01-01T10:00:00Z",
+          "count": 1,
+          "byDay": [
+            "MO"
+          ],
+          "byMonth": [
+            1
+          ],
+          "byMonthDay": [
+            1
+          ]
+        },
+        "reminders": [
+          {
+            "trigger": "-PT30M",
+            "action": "display",
+            "description": "Example"
+          }
+        ],
+        "classification": "public",
+        "relatedComments": [
+          "Example"
+        ],
+        "timezone": "UTC",
+        "sequence": 0,
+        "lastModifiedBy": {
+          "id": "reader",
+          "type": "human",
+          "name": "Example",
+          "email": "reviewer@example.org",
+          "model": "Example",
+          "version": "Example"
+        },
+        "lockedBy": {
+          "agent": {
+            "id": "reader",
+            "type": "human",
+            "name": "Example",
+            "email": "reviewer@example.org",
+            "model": "Example",
+            "version": "Example"
+          },
+          "acquiredAt": "2026-01-01T10:00:00Z",
+          "expiresAt": "2026-01-01T10:00:00Z",
+          "type": "soft"
+        },
+        "items": [
+          {
+            "id": "read.local",
+            "status": "pending",
+            "title": "Save on device"
+          }
+        ]
+      },
+      {
+        "id": "check",
+        "title": "Verify offline",
+        "status": "pending"
+      }
+    ],
+    "narratives": {
+      "Proposal": "Example",
+      "Overview": "Example",
+      "Background": "Example",
+      "Problem": "Example",
+      "Constraint": "Example",
+      "Hypothesis": "Example",
+      "Alternative": "Example",
+      "Risk": "Example",
+      "Test": "Example",
+      "Action": "Example",
+      "Observation": "Example",
+      "Result": "Example",
+      "Reflection": "Example",
+      "Outcome": "Example",
+      "Strengths": "Example",
+      "Weaknesses": "Example",
+      "Lessons": "Example",
+      "Source": "Example",
+      "Confidence": "Example"
+    },
+    "edges": [
+      {
+        "from": "read",
+        "to": "check",
+        "type": "blocks"
+      }
+    ],
+    "tags": [
+      "Example"
+    ],
+    "metadata": {
+      "test": 0,
+      "checked": false,
+      "empty": null
+    },
+    "created": "2026-01-01T10:00:00Z",
+    "updated": "2026-01-01T10:00:00Z",
+    "author": "Example",
+    "reviewers": [
+      "Example"
+    ],
+    "uris": [
+      {
+        "uri": "https://example.org",
+        "description": "Example",
+        "type": "x-xbrief/plan",
+        "title": "Offline reading",
+        "tags": [
+          "Example"
+        ]
+      }
+    ],
+    "references": [
+      {
+        "uri": "https://example.org",
+        "description": "Example",
+        "type": "x-xbrief/external",
+        "title": "Offline reading",
+        "tags": [
+          "Example"
+        ]
+      }
+    ],
+    "timezone": "UTC",
+    "agent": {
+      "id": "reader",
+      "type": "human",
+      "name": "Example",
+      "email": "reviewer@example.org",
+      "model": "Example",
+      "version": "Example"
+    },
+    "lastModifiedBy": {
+      "id": "reader",
+      "type": "human",
+      "name": "Example",
+      "email": "reviewer@example.org",
+      "model": "Example",
+      "version": "Example"
+    },
+    "changeLog": [
+      {
+        "sequence": 0,
+        "timestamp": "2026-01-01T10:00:00Z",
+        "agent": {
+          "id": "reader",
+          "type": "human",
+          "name": "Example",
+          "email": "reviewer@example.org",
+          "model": "Example",
+          "version": "Example"
+        },
+        "operation": "create",
+        "reason": "Example",
+        "path": "Example",
+        "oldValue": "Example",
+        "newValue": "Example",
+        "description": "Example",
+        "snapshotUri": "Example",
+        "relatedChanges": [
+          "Example"
+        ]
+      }
+    ],
+    "sequence": 0,
+    "fork": {
+      "parentUid": "Example",
+      "parentSequence": 0,
+      "forkedAt": "2026-01-01T10:00:00Z",
+      "forkReason": "Example",
+      "mergeStatus": "unmerged"
+    }
+  },
+  "x-reader/prefs": {
+    "show": true,
+    "empty": null,
+    "n": 0,
+    "tags": [
+      "保存",
+      "🔖"
+    ]
+  }
+}

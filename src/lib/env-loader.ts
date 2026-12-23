@@ -54,6 +54,31 @@ export async function readOverdeckEnvFile(): Promise<Record<string, string>> {
 }
 
 /**
+ * The text of ~/.overdeck.env, or null when it is missing or unreadable. An isolated agent's sandbox
+ * denies the file but still shows that it exists, so a caller must never check first and then read.
+ * Synchronous for the CLI and the tracker resolver, whose callers are synchronous.
+ */
+export function readOverdeckEnvText(): string | null {
+  try {
+    return readFileSync(join(homedir(), '.overdeck.env'), 'utf-8');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The settings in ~/.overdeck.env that `pan` needs inside an isolated agent's sandbox, which cannot
+ * read the file (PAN-7023). Never add a key, token or password here: sandboxed Bash sees the values.
+ */
+const SANDBOX_ENV_SETTINGS = ['GITHUB_REPOS', 'SHADOW_MODE', 'OVERDECK_DASHBOARD_URL', 'DASHBOARD_URL'] as const;
+
+/** The `SANDBOX_ENV_SETTINGS` that ~/.overdeck.env sets, by name. */
+export async function overdeckEnvSettings(): Promise<Record<string, string>> {
+  const values = await readOverdeckEnvFile();
+  return Object.fromEntries(SANDBOX_ENV_SETTINGS.flatMap((name) => (values[name] ? [[name, values[name]]] : [])));
+}
+
+/**
  * Load environment variables from ~/.overdeck.env
  * Does not override existing environment variables.
  *

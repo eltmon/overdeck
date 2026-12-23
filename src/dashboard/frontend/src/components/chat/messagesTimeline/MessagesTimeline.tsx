@@ -19,6 +19,7 @@
  */
 
 import {
+  useContext,
   useMemo,
   useRef,
   useState,
@@ -48,6 +49,7 @@ import { useConnectionPhase } from '../../../lib/connectionState';
 import { useComposerStore } from '../../../lib/composerStore';
 import { useConversationBookmarks } from '../bookmarks/ConversationBookmarks';
 import { consumeNeedsYouPassage, revealNeedsYouPassage } from '../../../lib/needsYouPassage';
+import { WorkEntryRevealContext } from './backgroundTaskOutput';
 import {
   ALWAYS_UNVIRTUALIZED_TAIL_ROWS,
   AUTO_SCROLL_THRESHOLD_PX,
@@ -132,6 +134,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const previousSearchQueryRef = useRef('');
   const handledTargetKeyRef = useRef<string | null>(null);
+  const handledRevealNonceRef = useRef<number | null>(null);
+  const workEntryReveal = useContext(WorkEntryRevealContext);
   const passageRevealCancelRef = useRef<(() => void) | null>(null);
   const bookmarksCtx = useConversationBookmarks();
   const jumpRequest = bookmarksEnabled ? bookmarksCtx?.jumpRequest ?? null : null;
@@ -484,6 +488,21 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     }
     onTargetMessageHandled?.();
   }, [targetMessageRow, targetMessageKey, targetMessageId, scrollToRow, onTargetMessageHandled]);
+
+  // PAN-7020: a waiting-strip row asks to reveal its task's work-log entry.
+  useEffect(() => {
+    const request = workEntryReveal?.request;
+    if (!request || handledRevealNonceRef.current === request.nonce) return;
+    handledRevealNonceRef.current = request.nonce;
+    const index = rows.findIndex((row) => row.kind === 'work' && row.groupedEntries.some((e) => e.id === request.toolUseId));
+    if (index === -1) {
+      workEntryReveal?.consume(request.nonce);
+      return;
+    }
+    const row = rows[index]!;
+    scrollToRow(index, row.id);
+    setFlash({ rowId: row.id, durationMs: TARGET_FLASH_MS });
+  }, [workEntryReveal?.request, rows, scrollToRow]);
 
   useEffect(() => () => passageRevealCancelRef.current?.(), []);
 

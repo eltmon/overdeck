@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DirectoryHost } from '../../../../services/connect/src/directory.ts';
 import { SCHEMA } from '../../../../services/connect/src/directory-store.ts';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
-import { INTERNAL, parseJiraConfig } from '../../../../services/connect/src/env.ts';
+import { INTERNAL, jiraInstallsOpen, parseJiraConfig, parseOwnerCheckConfig } from '../../../../services/connect/src/env.ts';
 import { handle } from '../../../../services/connect/src/routes.ts';
 
 const NOW = Date.UTC(2026, 11, 20, 12);
@@ -67,7 +67,7 @@ function setup(secrets: Partial<Env>) {
     blockConcurrencyWhile: async (fn: () => Promise<unknown>) => fn(),
     waitUntil: () => {},
   } as unknown as DurableObjectState;
-  const host = new DirectoryHost(ctx, { PUBLIC_BASE_URL: 'https://connect.test', INSTALLS, DEVICE_RECHECK_MS: '0', ...secrets } as unknown as Env, deps);
+  const host = new DirectoryHost(ctx, { PUBLIC_BASE_URL: 'https://connect.test', ACCOUNT_BASE_URL: OWNER_CHECK.ACCOUNT_BASE_URL, INSTALLS, DEVICE_RECHECK_MS: '0', ...secrets } as unknown as Env, deps);
 
   return {
     installCalls,
@@ -97,6 +97,9 @@ function setup(secrets: Partial<Env>) {
     },
   };
 }
+
+/** PAN-6957: the owner check's account origin, needed for any new sign-in. */
+const OWNER_CHECK = { ACCOUNT_BASE_URL: 'https://account.test' };
 
 const installed = (provider: string, environmentId: string) => ({
   provider, workspaceId: GRANT, workspaceName: 'https://acme.atlassian.net', environmentId, installedAt: NOW,
@@ -135,7 +138,7 @@ describe('Jira in the Connect configuration (PAN-6924 WI-1)', () => {
 
   it('reports jira in /healthz as a boolean, false while sign-ins are paused', async () => {
     const health = async (over: Partial<Env>): Promise<string> =>
-      (await handle(new Request('https://connect.test/healthz'), { PUBLIC_BASE_URL: 'https://connect.test', ...over } as unknown as Env, deps)).text();
+      (await handle(new Request('https://connect.test/healthz'), { PUBLIC_BASE_URL: 'https://connect.test', ...OWNER_CHECK, ...over } as unknown as Env, deps)).text();
     const ready = await health(JIRA);
     expect(JSON.parse(ready)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: false, jira: true });
     for (const value of Object.values(JIRA)) expect(ready).not.toContain(value);
@@ -143,6 +146,20 @@ describe('Jira in the Connect configuration (PAN-6924 WI-1)', () => {
     for (const over of [{}, { ...JIRA, JIRA_CLIENT_SECRET: undefined }, { ...JIRA, INTEGRATION_TOKEN_KEYS: undefined }, { ...JIRA, JIRA_INSTALLS_PAUSED: '1' }]) {
       expect(JSON.parse(await health(over))).toMatchObject({ jira: false });
     }
+  });
+
+  it('a Jira sign-in needs the owner check: no, http or path-carrying ACCOUNT_BASE_URL reads as paused (PAN-6957)', async () => {
+    const env = { PUBLIC_BASE_URL: 'https://connect.test', ...JIRA, ...OWNER_CHECK } as unknown as Env;
+    expect(jiraInstallsOpen(env)).toBe(true);
+    expect(parseOwnerCheckConfig({ ...env, ACCOUNT_BASE_URL: ' https://account.test/ ' })).toEqual({ accountBaseUrl: 'https://account.test' });
+    for (const value of [undefined, '', 'http://account.test', 'https://account.test/x', 'https://account.test/?a=1', 'https://u:p@account.test', 'account.test']) {
+      expect(parseOwnerCheckConfig({ ...env, ACCOUNT_BASE_URL: value }), String(value)).toBeNull();
+      expect(jiraInstallsOpen({ ...env, ACCOUNT_BASE_URL: value }), String(value)).toBe(false);
+    }
+    const health = await handle(new Request('https://connect.test/healthz'), { ...env, ACCOUNT_BASE_URL: undefined }, deps);
+    expect(await health.json()).toMatchObject({ jira: false });
+    const t = setup({ ...JIRA, ACCOUNT_BASE_URL: undefined });
+    expect(await t.request(ENV_1, start('jira'))).toMatchObject({ type: 'error', code: 'integration_not_configured' });
   });
 
   it('a pause refuses new sign-ins only', async () => {

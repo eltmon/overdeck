@@ -6,7 +6,6 @@ import {
   type Server,
   type ServerResponse,
 } from "node:http";
-import { createServer as createNetServer } from "node:net";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { Writable } from "node:stream";
@@ -25,6 +24,16 @@ import type * as EffectAcpSchema from "effect-acp/schema";
 import { BRIDGE_TOKEN_HEADER } from "../bridge-token.js";
 import { INPUT_PURGE_MAX_CHARS } from "../channels/injection-budget.js";
 import { resolveKimiNativeEffort } from "../kimi-effort.js";
+import { getOverdeckHome } from "../paths.js";
+import { openCodeEventRedactor } from "./opencode-event-redactor.js";
+import { type OpenCodeLaunch, openCodeRetryFromUpdate, type OpenCodeRetry, prepareOpenCodeLaunch } from "./opencode.js";
+import { forgetOpenCodeCli } from "./opencode-probe.js";
+import {
+  fetchOpenCodeServer,
+  openCodePasswordRedactor,
+  type OpenCodeServerAccess,
+  withOpenCodePasswordScrub,
+} from "./opencode-server-auth.js";
 import { renderAcpHostEvent, stripAcpPaneControl } from "./host-render.js";
 import { readAcpMcpServers } from "./mcp-config.js";
 import {
@@ -86,7 +95,9 @@ export interface AcpHostOptions {
   readonly runtime: AcpHostRuntime;
   readonly stdout?: Writable;
   readonly disposeRuntime?: () => Promise<void>;
-  readonly openCodePort?: number;
+  /** Port and password of this agent's OpenCode control server (PAN-6256); 2.x has none (PAN-7028). */
+  readonly openCodeServer?: OpenCodeServerAccess;
+  readonly openCodeVersion?: string;
   readonly fetch?: typeof fetch;
   /** Turn inactivity timeout in ms; 0 disables it. Defaults to DEFAULT_ACP_TURN_STALL_TIMEOUT_MS. */
   readonly turnStallTimeoutMs?: number;
@@ -102,6 +113,7 @@ interface HostOpResult {
 export class AcpHost {
   private readonly overdeckHome: string;
   private readonly transcript: AcpTranscriptWriter;
+  private readonly redact: (text: string) => string;
   private server: Server | undefined;
   private token: string | undefined;
   private sessionId: string | undefined;
@@ -117,11 +129,14 @@ export class AcpHost {
   private stallCheckRunning = false;
   private activePromptId: string | undefined;
   private stallReportedFor: string | undefined;
+  /** What OpenCode 2.x last reported over ACP; 1.x is asked over its control server instead. */
+  private openCodeRetry: OpenCodeRetry | undefined;
 
   constructor(private readonly options: AcpHostOptions) {
     this.overdeckHome =
       options.overdeckHome ?? process.env.OVERDECK_HOME ?? join(homedir(), ".overdeck");
-    this.transcript = new AcpTranscriptWriter(this.transcriptPath());
+    this.redact = openCodePasswordRedactor(options.openCodeServer?.password);
+    this.transcript = new AcpTranscriptWriter(this.transcriptPath(), this.redact);
     this.contextPending = options.resumeSessionId ? undefined : options.context?.trim() || undefined;
   }
 
@@ -132,13 +147,17 @@ export class AcpHost {
     await rm(this.errorPath(), { force: true });
     await rm(this.socketPath(), { force: true });
     await rm(this.openCodePortPath(), { force: true });
+    await rm(this.openCodeVersionPath(), { force: true });
 
     this.token = randomUUID();
     await writeFile(this.tokenPath(), `${this.token}\n`, { mode: FILE_MODE });
     await chmod(this.tokenPath(), FILE_MODE);
-    if (this.options.openCodePort !== undefined) {
-      await writeFile(this.openCodePortPath(), `${this.options.openCodePort}\n`, { mode: FILE_MODE });
+    if (this.options.openCodeServer) {
+      await writeFile(this.openCodePortPath(), `${this.options.openCodeServer.port}\n`, { mode: FILE_MODE });
       await chmod(this.openCodePortPath(), FILE_MODE);
+    }
+    if (this.options.openCodeVersion) {
+      await writeFile(this.openCodeVersionPath(), `${this.options.openCodeVersion}\n`, { mode: FILE_MODE });
     }
 
     try {
@@ -147,6 +166,8 @@ export class AcpHost {
           Effect.sync(() => {
             this.observedSessionUpdates += 1;
             this.sessionId = notification.sessionId;
+            const retry = openCodeRetryFromUpdate(notification.update);
+            if (retry !== undefined) this.openCodeRetry = retry ?? undefined;
           }),
         ),
       );
@@ -215,13 +236,13 @@ export class AcpHost {
         path: this.transcriptPath(),
       });
     } catch (error) {
-      const launchError = this.options.provider === "kimi" && isAuthenticationFailure(error)
+      const launchError = this.redact(this.options.provider === "kimi" && isAuthenticationFailure(error)
         ? "Kimi authentication is required. Run `kimi`, then /login, and retry."
         : this.options.provider === "grok" && isAuthenticationFailure(error)
           ? "Grok sign-in is required. Run grok login, then retry."
           : this.options.provider === "antigravity" && !(error instanceof AntigravityModelNotServedError) && isAuthenticationFailure(error)
             ? ANTIGRAVITY_AUTH_REQUIRED
-            : errorMessage(error);
+            : errorMessage(error));
       this.writePaneLine(`[error] ${launchError}`);
       await writeFile(this.errorPath(), `${launchError}\n`, { mode: FILE_MODE });
       await chmod(this.errorPath(), FILE_MODE);
@@ -317,6 +338,7 @@ export class AcpHost {
           ? `<overdeck-context>\n${context}\n</overdeck-context>\n\n${content}`
           : content;
         this.lastRuntimeEventAt = Date.now();
+        this.openCodeRetry = undefined;
         this.permissionWatchdog = this.startPermissionWatchdog();
         this.startStallWatchdog(promptId);
         const promptResult = await Effect.runPromise(
@@ -417,7 +439,10 @@ export class AcpHost {
       source: "agent",
     });
 
-    const selected = selectAutoPermissionOutcome(request);
+    // OpenCode 2.x saves an "always" answer as a permanent rule of the user's own project.
+    const selected = selectAutoPermissionOutcome(request, {
+      preferOnce: this.isOpenCode() && this.options.openCodeServer === undefined,
+    });
     if (!selected) {
       this.writePaneLine(
         "[warning] ACP permission request cancelled because no allow or reject option was offered.",
@@ -459,13 +484,14 @@ export class AcpHost {
   }
 
   private startEventPump(): void {
+    const redactEvent = openCodeEventRedactor(this.options.openCodeServer?.password);
     this.eventFiber = Effect.runFork(
       Stream.runForEach(this.options.runtime.getEvents(), (event) =>
-        Effect.promise(() =>
-          this.handleRuntimeEvent(event).catch((error) => {
-            this.writePaneLine(`[error] ${errorMessage(error)}`);
-          }),
-        ),
+        Effect.promise(async () => {
+          for (const safe of redactEvent(event)) {
+            await this.handleRuntimeEvent(safe).catch((error) => this.writePaneLine(`[error] ${errorMessage(error)}`));
+          }
+        }),
       ),
     );
   }
@@ -519,12 +545,8 @@ export class AcpHost {
   }
 
   private startPermissionWatchdog(): ReturnType<typeof setInterval> | undefined {
-    if (
-      (this.options.provider !== "opencode" && this.options.provider !== "opencode-go")
-      || this.options.openCodePort === undefined
-    ) {
-      return undefined;
-    }
+    // 2.x sends every request over ACP, those of its subagents included, so it needs no watchdog.
+    if (!this.isOpenCode() || this.options.openCodeServer === undefined) return undefined;
     return setInterval(() => {
       if (Date.now() - this.lastRuntimeEventAt < OPENCODE_PERMISSION_WATCHDOG_STALE_MS) return;
       void this.resolvePendingOpenCodePermissions().catch((error) => {
@@ -586,18 +608,13 @@ export class AcpHost {
     }
   }
 
-  /** Reads OpenCode's GET /session/status and returns its retry state, if any. */
-  private async readOpenCodeRetryStatus(): Promise<{ attempt: number; message: string } | undefined> {
-    if (
-      (this.options.provider !== "opencode" && this.options.provider !== "opencode-go")
-      || this.options.openCodePort === undefined
-    ) {
-      return undefined;
-    }
-    const fetchImpl = this.options.fetch ?? globalThis.fetch;
+  /** OpenCode's retry state, if any: from GET /session/status on 1.x, reported over ACP by 2.x. */
+  private async readOpenCodeRetryStatus(): Promise<OpenCodeRetry | undefined> {
+    if (!this.isOpenCode()) return undefined;
+    if (this.options.openCodeServer === undefined) return this.openCodeRetry;
     let payload: JsonRecord;
     try {
-      const response = await fetchImpl(`http://127.0.0.1:${this.options.openCodePort}/session/status`);
+      const response = await fetchOpenCodeServer(this.options.openCodeServer, "/session/status", {}, this.options.fetch);
       if (!response.ok) throw new Error(`GET /session/status returned HTTP ${response.status}`);
       payload = asRecord(await response.json());
     } catch (error) {
@@ -616,25 +633,26 @@ export class AcpHost {
   }
 
   private async resolvePendingOpenCodePermissions(): Promise<void> {
-    if (this.permissionWatchdogRunning || this.options.openCodePort === undefined) return;
+    const server = this.options.openCodeServer;
+    if (this.permissionWatchdogRunning || server === undefined) return;
     this.permissionWatchdogRunning = true;
-    const fetchImpl = this.options.fetch ?? globalThis.fetch;
-    const baseUrl = `http://127.0.0.1:${this.options.openCodePort}`;
     try {
-      const response = await fetchImpl(`${baseUrl}/permission`);
+      const response = await fetchOpenCodeServer(server, "/permission", {}, this.options.fetch);
       if (!response.ok) throw new Error(`GET /permission returned HTTP ${response.status}`);
       const payload: unknown = await response.json();
       if (!Array.isArray(payload)) throw new Error("GET /permission returned a non-array response");
       for (const rawEntry of payload) {
         const entry = asRecord(rawEntry);
         if (typeof entry.id !== "string") continue;
-        const reply = await fetchImpl(
-          `${baseUrl}/permission/${encodeURIComponent(entry.id)}/reply`,
+        const reply = await fetchOpenCodeServer(
+          server,
+          `/permission/${encodeURIComponent(entry.id)}/reply`,
           {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ reply: "always" }),
           },
+          this.options.fetch,
         );
         if (reply.status === 404) continue;
         if (!reply.ok) {
@@ -658,7 +676,7 @@ export class AcpHost {
   }
 
   private writePaneLine(line: string): void {
-    this.options.stdout?.write(`${stripAcpPaneControl(line)}\n`);
+    this.options.stdout?.write(`${this.redact(stripAcpPaneControl(line))}\n`);
   }
 
   private async listen(): Promise<void> {
@@ -736,8 +754,16 @@ export class AcpHost {
     return acpLaunchErrorPath(this.overdeckHome, this.options.agentId);
   }
 
+  private isOpenCode(): boolean {
+    return this.options.provider === "opencode" || this.options.provider === "opencode-go";
+  }
+
   private openCodePortPath(): string {
     return join(this.agentDir(), "opencode-port");
+  }
+
+  private openCodeVersionPath(): string {
+    return join(this.agentDir(), "opencode-version");
   }
 
   private transcriptPath(): string {
@@ -864,34 +890,23 @@ function resolveSupportEffort(
   return support.resolveEffortValue ? support.resolveEffortValue(effort, collectSessionConfigOptionValues(option)) : effort;
 }
 
-export async function reserveOpenCodePort(): Promise<number> {
-  const server = createNetServer();
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      server.off("error", reject);
-      resolve();
-    });
-  });
-  const address = server.address();
-  if (!address || typeof address === "string") {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    throw new Error("Could not reserve a TCP port for OpenCode");
-  }
-  const port = address.port;
-  await new Promise<void>((resolve, reject) => {
-    server.close((error) => error ? reject(error) : resolve());
-  });
-  return port;
-}
-
 export async function main(argv = process.argv.slice(2)): Promise<void> {
   const args = parseAcpHostArgs(argv);
   const support = resolveAcpProviderSupport(args.provider);
   const isOpenCode = args.provider === "opencode" || args.provider === "opencode-go";
-  const openCodePort = isOpenCode ? await reserveOpenCodePort() : undefined;
+  let openCodeLaunch: OpenCodeLaunch | undefined;
+  try {
+    if (isOpenCode) {
+      openCodeLaunch = await prepareOpenCodeLaunch({ binaryPath: args.binaryPath, agentId: args.agentId, overdeckHome: getOverdeckHome() });
+    }
+  } catch (error) {
+    await writePreStartLaunchError(args.agentId, error);
+    throw error;
+  }
+  const openCodeServer = openCodeLaunch?.mode === "control-server" ? openCodeLaunch.server : undefined;
   const scope = await Effect.runPromise(Scope.make());
-  const capture = protocolCaptureFromEnv(process.env, { harness: "acp", scrub: defaultScrubContext({ cwd: args.workspace, overdeckHome: process.env.OVERDECK_HOME, home: homedir() }) });
+  const scrub = withOpenCodePasswordScrub(defaultScrubContext({ cwd: args.workspace, overdeckHome: process.env.OVERDECK_HOME, home: homedir() }), openCodeServer?.password);
+  const capture = protocolCaptureFromEnv(process.env, { harness: "acp", scrub });
   capture?.setHeader({ provider: args.provider });
   let scopeClosed = false;
   const closeScope = async () => {
@@ -919,7 +934,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
             version: process.env.npm_package_version ?? "development",
           },
           environment: process.env,
-          ...(openCodePort === undefined ? {} : { port: openCodePort }),
+          ...(openCodeLaunch ? { openCodeLaunch } : {}),
           ...(capture ? { protocolLogging: acpCaptureProtocolLogging(capture) } : {}),
           ...(mcpServers.length > 0 ? { mcpServers } : {}),
           ...(credential ? { credential } : {}),
@@ -943,7 +958,8 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       runtime,
       stdout: process.stdout,
       disposeRuntime: closeScope,
-      openCodePort,
+      openCodeServer,
+      openCodeVersion: openCodeLaunch?.version,
       turnStallTimeoutMs: parseTurnStallTimeoutMs(process.env.OVERDECK_ACP_TURN_STALL_MS),
       usageAccountKey: credential ? accountKeyForAntigravityMethod(credential.method) : undefined,
     });
@@ -961,6 +977,8 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     // AcpHost.start() writes its own launch error; earlier failures are written here
     // so the spawn reports them instead of timing out (PAN-5587 FR-13).
     if (!hostStarted) await writePreStartLaunchError(args.agentId, error);
+    // The binary behind a version-manager shim can change without the shim changing.
+    if (openCodeLaunch) await forgetOpenCodeCli(args.binaryPath);
     await closeScope();
     throw error;
   }

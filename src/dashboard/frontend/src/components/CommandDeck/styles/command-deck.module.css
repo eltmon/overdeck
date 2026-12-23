@@ -6305,6 +6305,8 @@
    the grouped-list hover tint). */
 .convProjectGroupHeader {
   cursor: default;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 .convProjectGroupHeader:hover {
@@ -6326,6 +6328,17 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* PAN-6990: No project's label box matches .convProjectGroupOpen, without the button behavior. */
+.convProjectGroupInert {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: -2px -4px;
+  padding: 2px 4px;
 }
 
 .convProjectGroupOpen:hover {

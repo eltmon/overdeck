@@ -2,7 +2,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let testHome: string;
 let originalHome: string | undefined;
@@ -50,6 +50,34 @@ describe('conversation kickoff store', () => {
     const { claimHeldKickoff } = await import('../conversation-kickoff-store.js');
     createConversation({ name: 'conv-c', tmuxSession: 'conv-c', cwd: testHome, harness: 'claude-code' });
     expect(claimHeldKickoff('conv-c')).toBeNull();
+  });
+
+  it('claims when another process writes between the read and the clear (PAN-7044)', async () => {
+    const { createConversation } = await import('../conversations.js');
+    const { holdKickoff, claimHeldKickoff, readHeldKickoff } = await import('../conversation-kickoff-store.js');
+    const { getOverdeckDatabase } = await import('../infra.js');
+    const { getOverdeckDatabasePath } = await import('../paths.js');
+    const { openDatabase } = await import('../../database/driver.js');
+    createConversation({ name: 'conv-race', tmuxSession: 'conv-race', cwd: testHome, harness: 'claude-code' });
+    holdKickoff('conv-race', 'do the thing');
+    const db = getOverdeckDatabase();
+    const other = openDatabase(getOverdeckDatabasePath());
+    other.pragma('busy_timeout = 0');
+    const compete = vi.fn(() => other.exec("UPDATE conversations SET title = 'changed' WHERE name = 'conv-race'"));
+    const prepare = db.prepare.bind(db);
+    const spy = vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+      if (sql.startsWith('UPDATE conversations SET held_kickoff = NULL')) expect(compete).toThrow(/locked/i);
+      return prepare(sql);
+    });
+    try {
+      expect(claimHeldKickoff('conv-race')).toBe('do the thing');
+      expect(compete).toHaveBeenCalledOnce();
+      expect(readHeldKickoff('conv-race')).toBeNull();
+      compete(); // the writer is free again after the commit
+    } finally {
+      spy.mockRestore();
+      other.close();
+    }
   });
 
   it('restore puts the text back only when nothing is held', async () => {

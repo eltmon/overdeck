@@ -27,8 +27,8 @@ import {
 } from './quality-gate-memory.js'
 
 /**
- * Machine-wide CPU and memory admission for quality gates, direct Vitest runs
- * and tsc lanes. Admission has N slots (`resources.quality_gate_slots`,
+ * Machine-wide CPU and memory admission for quality gates, direct Vitest runs,
+ * local Playwright runs (PAN-7024) and tsc lanes. Admission has N slots (`resources.quality_gate_slots`,
  * default 2): slot 0 is `owner.json`, slot i >= 1 is `slot-<i>.json`. Waiters
  * queue FIFO, and every slot needs an unpressured sample before and after
  * settling, so a pressured sample blocks every new admission while running

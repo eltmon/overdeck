@@ -11,6 +11,7 @@ import {
   isStalledFeature,
   lastActivityAt,
   pipelineChipFor,
+  pipelineRowStatus,
   sublineFor,
 } from '../pipeline-helpers';
 
@@ -737,6 +738,76 @@ describe('homeWhoFor (PAN-5294 G-D7)', () => {
       phase: 'plan',
     });
     expect(who).toBe('planner');
+  });
+});
+
+describe('agent-pending lane rules (PAN-6397 FR-15)', () => {
+  const stalledLooking = () => makeBucket(makeFeature({
+    resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true },
+  }));
+
+  it('a feature with a branch ahead of main and no sessions is stalled only while agents are not pending', () => {
+    const entry = stalledLooking();
+    expect(homeLaneFor(entry)).toBe('stalled');
+    expect(homeLaneFor(entry, { agentsPending: true })).not.toBe('stalled');
+    expect(homeLaneFor(entry, { agentsPending: true })).toBe('building');
+  });
+
+  it('groupPipelineEntries puts nothing in the Stalled lane while agents are pending', () => {
+    const groups = groupPipelineEntries([stalledLooking()], { agentsPending: true });
+    expect(groups.find((g) => g.key === 'stalled')).toBeUndefined();
+    expect(groups.find((g) => g.key === 'building')?.entries).toHaveLength(1);
+  });
+
+  it('homeStageTag says loading in place of stalled while agents are pending', () => {
+    expect(homeStageTag(stalledLooking(), false).key).toBe('stalled');
+    expect(homeStageTag(stalledLooking(), false, { agentsPending: true })).toMatchObject({ key: 'loading', label: 'loading' });
+  });
+
+  it('homeWhoFor never says no agent while agents are pending', () => {
+    expect(homeWhoFor(stalledLooking())).toBe('no agent');
+    expect(homeWhoFor(stalledLooking(), { agentsPending: true })).toBe('reading agent state');
+    const parent = { feature: makeFeature({ epic: { childTotal: 0, childDone: 0 } }), derived: undefined, phase: 'parent' as const };
+    expect(homeWhoFor(parent)).toBe('no agent');
+    expect(homeWhoFor(parent, { agentsPending: true })).toBe('reading agent state');
+  });
+});
+
+describe('pipelineRowStatus (PAN-6397 FR-3)', () => {
+  it('a needs-you entry is tone need with headline Needs you', () => {
+    const status = pipelineRowStatus(makeBucket(makeFeature(), derivedState('working')), true);
+    expect(status.tone).toBe('need');
+    expect(status.headline).toBe('Needs you');
+  });
+
+  it('a blocked entry is tone stuck with headline Blocked', () => {
+    const status = pipelineRowStatus(makeBucket(makeFeature({ agentStatus: 'failed' }), derivedState('working')), false);
+    expect(status.tone).toBe('stuck');
+    expect(status.headline).toBe('Blocked');
+  });
+
+  it('a review entry with red checks says PR #n · checks failing', () => {
+    const entry = {
+      feature: makeFeature(),
+      derived: derivedState('in-review', { pr: { url: 'https://example.com/pr/7', number: 7, reviewState: 'pending', checks: 'red', mergeable: true } }),
+      phase: 'review' as const,
+    };
+    const status = pipelineRowStatus(entry, false);
+    expect(status.rest).toBe(': PR #7 · checks failing');
+    expect(status.headline).toBe('Blocked');
+  });
+
+  it('a building entry is live and a ready entry is done', () => {
+    const building = pipelineRowStatus(makeBucket(makeFeature({ agentStatus: 'running' }), derivedState('working')), false);
+    expect(building).toMatchObject({ tone: 'live', headline: 'Building' });
+    const ready = pipelineRowStatus({ feature: makeFeature(), derived: derivedState('ready'), phase: 'ship' }, false);
+    expect(ready).toMatchObject({ tone: 'done', headline: 'Ready' });
+  });
+
+  it('a stalled-looking entry reads Loading while agents are pending', () => {
+    const entry = makeBucket(makeFeature({ resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true } }));
+    expect(pipelineRowStatus(entry, false)).toMatchObject({ tone: 'wait', headline: 'Stalled', rest: ': no agent' });
+    expect(pipelineRowStatus(entry, false, { agentsPending: true })).toMatchObject({ tone: 'wait', headline: 'Loading', rest: ': reading agent state' });
   });
 });
 

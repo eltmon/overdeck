@@ -17,6 +17,8 @@ import type { IssueTracker, TrackerType } from '../tracker/interface.js';
 import type { TrackersConfig } from '../config.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { buildTrackerTextEnvelope, droppedCommentsNotice, partitionTrustedComments } from '../tracker/untrusted-text.js';
+import { buildMemberProjectsContext, buildTaskCheckoutsContext } from './work-agent-prompt-members.js';
+import { buildReleaseConsumeContext } from './work-agent-prompt-release.js';
 
 export interface WorkAgentPromptContext {
   issueId: string;
@@ -60,7 +62,8 @@ export async function buildWorkAgentPrompt(ctx: WorkAgentPromptContext): Promise
       featureContextStr = featureContext;
     }
 
-    polyrepoContextStr = buildPolyrepoContext(issueId, ctx.workspacePath);
+    // PAN-6944: a spanning issue also gets its member table ('' otherwise).
+    polyrepoContextStr = [buildPolyrepoContext(issueId, ctx.workspacePath), buildMemberProjectsContext(issueId, ctx.workspacePath)].filter(Boolean).join('\n');
     pendingFeedbackStr = await readPendingFeedback(ctx.workspacePath);
   }
 
@@ -131,11 +134,15 @@ async function buildActiveSliceContext(workspacePath: string, issueId: string): 
       // PAN-1517: swarmRuntime is gone — no synthesisOutputs to pass.
       synthesisOutputs: undefined,
     });
+    const checkouts = buildTaskCheckoutsContext(issueId, workspacePath, doc.plan);
+    const releases = buildReleaseConsumeContext(issueId, workspacePath, doc.plan);
     return [
       '## Active xBRIEF Slice (Canonical Task Graph)',
       '',
       slice.prompt,
       '',
+      ...(checkouts ? [checkouts, ''] : []),
+      ...(releases ? [releases] : []),
       '_The merged xBRIEF is the canonical task authority._',
     ].join('\n');
   } catch {

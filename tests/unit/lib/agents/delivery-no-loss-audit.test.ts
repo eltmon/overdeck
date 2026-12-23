@@ -36,8 +36,8 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/routes/agents/lifecycle-restart.ts|const result = yield* Effect.promise(() => resumeAgent(id, message, resumeOpts));',
   'dashboard/server/routes/agents/lifecycle-stop.ts|.then(({ resumeAgent }) => resumeAgent(id))',
   // PAN-4292: a dashboard steer passes { steer: true }
-  'dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, message, \'dashboard:user-message\', ...(options.steer ? [{ steer: true }] as const : []));',
-  'dashboard/server/routes/agents/messaging.ts|yield* Effect.promise(() => messageAgent(id, pokeMsg));',
+  'dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, message, label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });',
+  'dashboard/server/routes/agents/messaging.ts|const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, \'internal\', { sender: from.caller.sender }));',
   // PAN-3960: a live planner's user message goes through the backend-aware
   // delivery door (it was a raw tmux sendKeys, which cannot reach a Herdr pane).
   'dashboard/server/routes/misc/planning.ts|const delivery = await deliverAgentMessage(sessionName, message, \'planning user message\');',
@@ -76,11 +76,17 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/crashed-work-resume.ts|resumeAgent: async (agentId) => (await import(\'../agents/resume.js\')).resumeAgent(agentId, undefined, { resumeCause: \'system\' }),',
   'lib/cloister/crashed-work-resume.ts|result = await deps.resumeAgent(agent.id);',
   'lib/cloister/deacon-api-recovery.ts|await deliverAgentMessage(pane.agentId, CONTINUE_MSG, \'deacon-lite:checkApiErrorAgents\');',
-  'lib/cloister/deacon-lite.ts|await deliverAgentMessage(',
+  // PAN-6963: checkStuckWorkAgents moved out of deacon-lite.ts; its nudge is advisory and hourly.
+  'lib/cloister/stuck-work-nudge.ts|await deliverAgentMessage(agent.id, message, \'deacon-lite:checkStuckWorkAgents\');',
   // PAN-5667: the Flywheel watchdog nudges a stalled loop with /pan-flywheel. A
   // failed delivery is logged to the activity feed and deacon.log, and the same
   // stall is nudged again 20 minutes later.
   'lib/cloister/flywheel-watchdog.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, FLYWHEEL_SKILL_COMMAND, CALLER);',
+  // PAN-6956: the startable-item watch tells a ticking Flywheel loop about an
+  // order-book item it left unstarted for 30 minutes. A failed delivery is
+  // logged to deacon.log and not retried; the next tick's miss raises a
+  // needs-you row instead.
+  'lib/cloister/flywheel-startable-watch.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, message, CALLER);',
   'lib/cloister/deacon-swarm-completion.ts|await messageAgent(',
   'lib/cloister/deacon-swarm.ts|sendStallEvent: (agentId, message) => messageAgent(agentId, message, \'deacon:swarm-stall\'),',
   'lib/cloister/feedback-target.ts|const result = await resumeAgent(agentId);',

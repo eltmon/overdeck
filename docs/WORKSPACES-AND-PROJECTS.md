@@ -730,6 +730,216 @@ devcontainer render, tunnel, Docker) are reported but do not keep the marker,
 so a retry does not repeat them. A failed Hume step keeps the marker, so a
 retry repeats the Hume step and writes `.hume-config` (PAN-5489).
 
+## Issues that span registered projects (PAN-6944)
+
+An issue can change repositories that belong to other registered projects.
+The project that owns the issue by its tracker prefix is the **home**. It owns
+planning, the conversation, tracker updates and the task state. Every other
+attached project is a **member**. The home is always the first member.
+
+There is nothing to turn on: every host can attach member projects.
+
+**Attach a member.** Any of these attach `deploy` to `SVC-42`:
+
+```bash
+pan workspace create SVC-42 --local --member-project deploy
+pan workspace add-repo SVC-42 --project deploy
+```
+
+or **Add repository** in the issue's workspace section, or a book item with
+`memberProjects` (see `configuration/order-books.mdx`). All of them go through
+`POST /api/issues/:id/members` and `attachIssueMembers`
+(`src/lib/workspace-manager/member-attach.ts`). Repeating an attach is safe: a
+finished member is reused, and an unfinished one is resumed.
+
+**`--project` has two meanings in `add-repo`.** With repo names, `--group` or
+`--new`, or with the home's own key, `--project` overrides the home project of
+a polyrepo workspace, as before. With only a project key that is not the home,
+it attaches that registered project as a member.
+
+**Layout.** Workspace roots carry `layout: 'single' | 'wrapper' | 'members'`
+(`src/lib/project-repos.ts`). A members issue keeps the home checkout at its
+workspace path and puts each member worktree beside it:
+
+```
+<home>/workspaces/feature-svc-42                    # home, unchanged
+<home>/workspaces/.members/deploy/feature-svc-42    # member deploy
+```
+
+`.members` is never an issue workspace. Deacon listings skip it and the disk
+breakdown counts its bytes once, under the home issue. `isPolyrepo` stays true
+only for an umbrella project's nested sub-repos.
+
+**The membership record.** `<OVERDECK_HOME>/issue-members/<issue>.json`
+(`src/lib/workspace-manager/issue-members.ts`) is the one authority. It lists
+the home first, then each member in request order, with its forge repository,
+default branch, fetched base commit, PR target and a `preparing` or `ready`
+state. An adopted member (PAN-6983, below) also records its own source branch
+(`branch`) and the PR it came from (`adopted`); every reader takes a member's
+branch from `memberSourceBranch`, which falls back to `feature/<issue>`. The
+record lives outside every checkout, so an agent cannot widen its own
+access. A plan's `memberProjects` and a merge set confirm it but never
+override it. A corrupt record, an unsafe key, an alias, a changed origin or a
+plan that names members without a record fails closed with
+`IncompleteMembershipError`; an operator repairs the record.
+
+**Each member's worktree.** A member branches `feature/<issue>` from its own
+`workspace.default_branch`, else the remote HEAD, after a strict fetch (no
+offline fallback). Its PR target is `workspace.pr_target`, else that default.
+Before a member is `ready`, it gets its own `.env` from its own
+`workspace.env.template` and its own install step (`<package manager> install`
+when it has a `package.json`, else `quality_gates.install`). Disk is reserved
+for every new worktree before the first one is added.
+
+**What attach refuses.** Before any worktree exists, attach refuses a remote
+or Docker workspace, a `workspace.docker.compose_template` or Traefik
+container runtime, `workspace_command`, a polyrepo member, a project that
+merges through the merge train or holds merges for UAT batch promotion, a
+caller without permission for either project, and insufficient disk. The set
+freezes on the first claimed task or the first member PR. Attaching after the
+plan finished marks it `draft`, so `pan plan finalize` must run again.
+
+**Remove a mistaken member.** `pan workspace remove-repo SVC-42 --project
+deploy` is operator-only. It works only for a non-home member that is clean,
+has no commits since it was created, no active claim, no PR and no landed
+merge. It removes only that worktree through its own clone, drops it from the
+record and the book item, and marks the plan `draft`.
+
+**An abandoned spanning issue.** The teardown doors keep every worktree until every member PR is proven merged, and `remove-repo --project` refuses once a member has a PR. To abandon such an issue, close its open member PRs on their forges, then remove each worktree by hand from its own registered clone (`git -C <member clone> worktree remove <member worktree>`, home last) after checking it holds nothing you need. The membership record stays as history.
+
+### Adopting existing PRs (PAN-6983)
+
+An operator who already opened PRs for one ticket in several repositories, on
+any branch names, attaches those PRs instead of starting over. The door is
+`adoptIssueMemberPrs(issueId, picks)`
+(`src/lib/workspace-manager/member-adopt.ts`), reached through
+`POST /api/issues/:id/members` with
+`{ intent: 'adopt', picks: [{ project, pr }], dryRun?: boolean }`. Only the
+operator, or a project-bound conversation of the issue's home, may adopt. The
+Flywheel and every isolated agent token get 403.
+
+**What the door checks, before anything changes.**
+
+- One PR per project. A second pick for a project is refused with "Pick one PR
+  per project: <key> has #a and #b."
+- The home. The home is still the project that owns the key's prefix. When its
+  workspace does not exist yet, one pick must be the home's PR, or the door
+  refuses with "<KEY>'s home project <home> has no PR picked. Overdeck needs
+  the home to deliver a PR: pick the home's PR, or open one in <home> first."
+  When the home workspace exists, the door adds members only. The result must
+  span at least two projects.
+- No work agent for the issue is running, and the same project policies as
+  attach pass (no merge train, no UAT hold, no container runtime, no polyrepo).
+- Each PR, read from its project's own forge, is in the project's registered
+  repository, is not from a fork, is not closed unmerged, and has a branch name
+  plain enough for git and the forge CLIs.
+- Its head ref (`refs/pull/<n>/head` on GitHub, `refs/merge-requests/<n>/head`
+  on GitLab, which still holds a merged PR whose branch was deleted) is
+  fetched and must equal the head the forge reports.
+- The branch is not checked out in another worktree (the operator's own clone,
+  say), and a local branch of that name is absent, at the head, or an ancestor
+  of it. A local branch with other commits is refused and left unchanged.
+
+**What it writes.** The local branch is created or fast-forwarded with the
+same rules as single-repo PR workspace adoption (`preparePrLocalBranch`,
+`src/lib/git/pr-branch-prepare.ts`). `git worktree add <path> <branch>` puts
+the home at its canonical workspace path and a member at
+`.members/<key>/feature-<issue>`. The record entry gets `targetBranch` (the PR
+base), `state: ready`, `branch`, `adopted` and the merge base as `baseSha`.
+Last, each PR link goes into the merge set (`recordMemberArtifact`). A finished
+plan is marked `draft`, as attach does. Adoption may add to a set that a PR or a
+claimed task froze, but it never changes an existing member. Repeating a
+request that already adopted a member links that member again and adopts the
+rest, so a request that failed part way finishes. A dry run (`dryRun: true`)
+checks the picks and the forge facts only; the git checks (diverged branch,
+branch checked out elsewhere, moved head) run on the real request.
+
+**What Overdeck never does to an adopted PR.** It never pushes, force-pushes,
+rebases or deletes an adopted branch. `pan done`'s rebase reports the member
+`blocked` ("adopted PR: Overdeck does not rebase it"), the merge door refuses a
+member it would have to push, and teardown and workspace removal keep the
+branch locally and on origin. `pan start`, the work-agent spawn and every
+resume or restart of a work or strike agent refuse an issue with an adopted
+member on a branch other than `feature/<issue>`: "<ID> tracks adopted PRs on
+their own branches; Overdeck agents do not work on them."
+
+**Review and merge.** Adoption runs no review and no verification. An
+automatic merge of the set still needs a review run (`pan review request`).
+Merging the PRs on their forges by hand is proven by the existing closure path:
+each member's merged PR is looked up from its adopted branch, and the last
+merge closes the issue once.
+
+**Open question kept at its default.** Whether a home may deliver no PR is
+undecided; adoption keeps today's rule that every member, the home included,
+needs its own merged PR.
+
+**Supported modes.** The first version supports registered single-repository
+projects on the same machine, with the `claude-code` and `codex` (with
+`codex.transport: tui`) harnesses, and agent isolation off. `kimi-code` is
+wired but refused until its `--add-dir` passes a live write probe.
+Nested polyrepos, remote or container workspaces, swarm slots, strike
+reviews, merge trains and UAT batch promotion refuse a spanning issue with
+"Issues with attached member projects cannot use <path>". See
+[MERGE-WORKFLOW.md](MERGE-WORKFLOW.md) for the merge path and
+[PIPELINE-GATES.md](PIPELINE-GATES.md) for per-member verification.
+
+## Finding a ticket's work (PAN-6984)
+
+`GET /api/tickets/:key/work` (scope `read:state`) answers, from a ticket key
+alone, every PR and branch across every registered project's forge that
+names it — without a tracker connection. #6979's ticket page and gather
+dialog build on this result.
+
+**The key grammar.** A ticket key is `<PREFIX>-<digits>`: Jira `ABC-123`,
+Linear `MIN-7`, GitHub `PAN-12`. The matcher finds it inside free text with
+word-like boundaries: no ASCII letter or digit immediately before it, and no
+digit immediately after. So `ABC-123` matches `feature/abc-123-login`,
+`ABC-123: fix` and `[ABC-123]`, but not `ABC-12` (a shorter number) or
+`XABC-123` (a letter right before it).
+
+**What is searched.** Every registered project that sets `github_repo` or
+`gitlab_repo`, one source per listing repo: a single-repo project reads its
+one checkout; a polyrepo project reads each of its writable member repos
+(never its wrapper root), through the same `projectListingRepos` reader the
+ready set uses. Two sources naming the same forge repository are read once,
+as the first project in registry order. Read-only polyrepo members are never
+searched.
+
+**What each forge reads.** GitHub: one `gh api graphql` search for the
+quoted key (at most 50 PRs, each with up to 100 commit messages), then one
+aliased GraphQL query per 20 remote branches that match the key with no PR
+already found. GitLab: one merge-request search (`search=<key>`, at most 50
+rows), one merge-request read per matching branch with no PR already found,
+and a commits read for search rows that name the key nowhere else (at most
+10 per search, to stay inside GitLab.com's per-user burst limit). Remote
+branches come from `git ls-remote --heads origin` in the registered
+checkout; nothing is ever fetched or cloned.
+
+**Pacing.** At most 4 sources are read at once, each with a 20-second
+budget. A source that throws or runs out of time answers with an empty
+result and a one-line `error`; every other source still answers.
+
+**The result.** One row per source: `projectKey`, `repoKey`, `forge`,
+`repository`, `prs` (each PR's number, URL, title, state, branches,
+`isCrossRepository` and `matchedBy` — the fields, among `branch`, `title`,
+`body` and `commit`, that matched), `branchesWithoutPr` (matching branches
+with no PR), `truncated` (the forge had more matches than it returned) and,
+on failure, `error`. `home` is the one registered project whose prefix
+matches the key, or an error naming no owner or several. `commitMessageScope:
+'candidate-prs'` means commit messages are matched only on PRs the forge
+search or a matching branch already returned — on GitLab, only on search
+rows that name the key nowhere else (D-15) — never by reading a repository's
+full commit history.
+
+**Known limit.** A merged PR whose branch was deleted, and whose title, body
+and comments do not name the key, is not found: neither the forge search nor
+`ls-remote` can see it. Reading every repository's full PR history to catch
+this case is out of scope.
+
+**It writes nothing.** No fetch, no file, no database row, no tracker or
+membership change, and nothing is attached. #6979 builds the ticket page and
+gather dialog on top of this read.
+
 ## Disk floor and in-flight reservations (PAN-4961)
 
 Below 10 GiB free (`DISK_SAFETY_FLOOR_BYTES` in `src/lib/disk-floor.ts`, equal
@@ -1431,6 +1641,84 @@ no-agent tiers, name matching and grace windows, but before either tier stops
 anything it skips an issue whose workspace is pinned or whose containers show
 an inbound connection, an exec session or an unreadable probe, and restarts
 that issue's grace clock.
+
+## Linking a conversation to an issue (PAN-6985)
+
+A conversation shows on an issue page only if it was linked when it
+started (`--issue`, or started in the issue's workspace). `PATCH
+/api/conversations/:name/issue`, body `{ "issueId": string | null }`, sets
+or clears `conversations.issue_id` on an existing row after the fact, so a
+conversation that worked a ticket from elsewhere can be gathered onto it.
+`null` unlinks.
+
+The door, `linkConversationIssue` (`src/lib/overdeck/conversation-issue-link.ts`),
+runs in this order: 404 `Conversation not found` for an unknown name; 409
+with the write-refusal body for a Session Vault copy (`vault-browse-copy`)
+or a row released to another machine (`conversation-released`); 409
+`lane-conversation` for a lane; 409 `pipeline-conversation` for a row whose
+name starts `agent-`, `planning-`, `specialist-`, `strike-` or `inspect-`,
+or for which `getAgentState` finds live agent state (a respawn would
+otherwise overwrite a manual link on such a row); 400 for a body with no
+own `issueId` key, or one that is neither a string nor `null`; 400 `Invalid
+ticket key: <value>` when `parseIssueId` rejects the trimmed string. The
+stored form is the trimmed key in upper case (`pan-6985` → `PAN-6985`);
+a same-value link (case-insensitive, `null` to `null`) answers 200 with no
+write. A changed link clears the list enrichment cache and emits
+`conversation.issue-linked` through `getEventStore().emitOnly` inside
+try/catch, since the event store throws before `initEventStore()` in CLI
+and test contexts.
+
+**Operator only.** The route scope is `operate`, but every isolated agent
+credential gets 403 from the handler whether or not agent isolation is
+switched on — an agent that links itself to an issue would widen its own
+reach, because the isolated fence lets a conversation reach the agents of
+its own `issueId`. The isolated fence (`isolated-agent-fence.ts`) refuses
+every non-GET request to the route outright, the caller itself included;
+the link fence (`link-fence.ts`) refuses it for a linked machine's agent
+actor, even for a conversation that machine started, because linking is
+operator only.
+
+**What a link changes.** Every reader below exists today for a conversation
+started with `--issue`; linking after the fact turns each effect on at
+once, also for a conversation that is already running, and unlinking turns
+it off:
+
+1. The issue page lists conversations whose `issueId` matches
+   (`useIssueConversations.ts`).
+2. `feedback-target.ts`'s `findLiveIssueConversation` delivers review
+   feedback to a live linked conversation when no work agent for the issue
+   is live.
+3. `flywheel-startable-watch.ts`'s `defaultHasActiveHandoff` keeps the
+   Flywheel's "ready to start but not started" reminder off while a linked
+   conversation is active.
+4. `pr-outside-pipeline.ts` names a live linked conversation in a worktree
+   as the one still working the issue's PR.
+5. `src/lib/flywheel/derive-status.ts` reads the issue's linked
+   conversations.
+6. The isolated fence lets an isolated conversation reach the agents of its
+   own `issueId` (`isolated-agent-fence.ts`); this is why the route is
+   operator only and fenced for every caller.
+7. `handoff-successors.ts`'s `listHandoffSuccessorNames` archives a handoff
+   successor whose `issue_id` names the issue at close-out, once the
+   issue's last turn has ended. Only handoff successors qualify.
+8. `resource-discovery.ts` counts a non-archived linked conversation as a
+   resource of the issue on the Command Deck.
+9. `conversation-forks.ts` copies `issueId` into a summary fork or handoff
+   successor.
+10. `src/lib/browser/agent-caller.ts` adds the issue scope to the
+    conversation's browser caller, and `dev-servers/attribution.ts`
+    attributes the conversation's dev servers to the issue.
+11. `self-caller.ts` gives a conversation token the conversation's
+    `issueId`; `routes/self-workflow.ts` and `routes/self-workers.ts` use it
+    for `task_claim`, `task_done`, `task_block`, `done`, `handoff` and
+    `delegate_task`. Without a link these answer 409 (no issue); with one
+    they act on the linked issue's checklist and pipeline.
+12. `conversation-changes.ts`'s `rootIdForConversationRow` files the
+    conversation's changes under `issue:<KEY>` in the Changes view.
+
+Not changed: cost events already recorded are never re-attributed, and
+`reactivateConversationForSpawn` (agent spawn's own `issue_id` rewrite on
+respawn) never touches a row this route refuses — a pipeline agent row.
 
 ## No-loss discipline
 

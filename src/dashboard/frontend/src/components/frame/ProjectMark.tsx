@@ -32,19 +32,33 @@ const SIZE_CLASSES = {
   fill: 'h-full w-full rounded-[10px] text-[1em]',
 } as const;
 
-export function ProjectMark({ name, projectKey, size = 'md', muted = false, glyph }: {
+export function ProjectMark({ name, projectKey, size = 'md', muted = false, glyph, noProject = false }: {
   name: string;
   projectKey?: string;
   size?: keyof typeof SIZE_CLASSES;
   muted?: boolean;
   /** PAN-5343 H-D2: a glyph on the muted background instead of initials or '–' (e.g. ✱ for All projects). */
   glyph?: string;
+  /** PAN-6990: the No project mark in the conversation list — a dashed neutral outline, visible on every surface. */
+  noProject?: boolean;
 }) {
   const sizeClasses = SIZE_CLASSES[size];
 
+  if (noProject) {
+    return (
+      <span
+        aria-hidden="true"
+        data-mark="no-project"
+        className={`flex shrink-0 items-center justify-center border border-dashed border-muted-foreground bg-transparent text-muted-foreground ${sizeClasses}`}
+      >
+        –
+      </span>
+    );
+  }
+
   if (muted || glyph) {
     return (
-      <span aria-hidden="true" className={`flex shrink-0 items-center justify-center bg-muted text-muted-foreground ${sizeClasses}`}>
+      <span aria-hidden="true" data-mark="muted" className={`flex shrink-0 items-center justify-center bg-muted text-muted-foreground ${sizeClasses}`}>
         {glyph ?? '–'}
       </span>
     );
@@ -53,6 +67,7 @@ export function ProjectMark({ name, projectKey, size = 'md', muted = false, glyp
   return (
     <span
       aria-hidden="true"
+      data-mark="project"
       className={`flex shrink-0 items-center justify-center font-mono font-semibold text-white ${sizeClasses}`}
       style={{ backgroundColor: projectMarkColor(projectKey ?? name) }}
     >

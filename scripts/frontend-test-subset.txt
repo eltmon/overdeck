@@ -77,7 +77,9 @@ src/components/CommandDeck/__tests__/DeckEmptyState.test.tsx
 src/components/CommandDeck/__tests__/ForkModal.test.tsx
 src/components/CommandDeck/__tests__/TriageMenuItems.test.tsx
 src/components/CommandDeck/__tests__/UnscopedConversationChip.test.tsx
+src/components/CommandDeck/__tests__/conversation-origin.cutLinks.test.ts
 src/components/CommandDeck/__tests__/conversation-origin.test.ts
+src/components/CommandDeck/__tests__/conversation-tree.groupLinks.test.ts
 src/components/CommandDeck/__tests__/conversation-tree.test.ts
 src/components/CommandDeck/__tests__/conversation-triage.test.ts
 src/components/CommandDeck/__tests__/conversationMeta.test.ts
@@ -85,6 +87,8 @@ src/components/CommandDeck/__tests__/conversationStatus.test.ts
 src/components/CommandDeck/__tests__/handoffComposerArgs.test.ts
 src/components/CommandDeck/__tests__/modelLabels.test.ts
 src/components/CommandDeck/__tests__/pipeline-helpers.test.ts
+src/components/CommandDeck/__tests__/ProjectGroupHeader.test.tsx
+src/components/CommandDeck/__tests__/projectsData.conversationProjectRef.test.ts
 src/components/CommandDeck/__tests__/projectsData.isRealProjectKey.test.ts
 src/components/CommandDeck/__tests__/projectsData.origin.test.ts
 src/components/CommandDeck/__tests__/useConversationMutations.archive.test.tsx
@@ -98,6 +102,7 @@ src/components/DeaconPauseToggle.test.tsx
 src/components/DialogProvider.test.tsx
 src/components/GodView/AgentCard.output-interest.test.tsx
 src/components/GodView/__tests__/AgentCard.render-count.test.tsx
+src/components/IssueActionMenu/__tests__/EpicOrderBookDialog.test.tsx
 src/components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx
 src/components/KanbanBoard/columns/__tests__/ColumnContent.test.tsx
 src/components/KanbanBoard/views/__tests__/VirtualizedIssueList.test.tsx
@@ -151,6 +156,12 @@ src/components/arch-map/__tests__/ArchMapPane.test.tsx
 src/components/arch-map/__tests__/ArchMapToolbar.test.tsx
 src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx
 src/components/arch-map/__tests__/archMapLayout.test.ts
+src/components/backlog/list/__tests__/BacklogPanel.test.tsx
+src/components/backlog/list/__tests__/BacklogPickupMenuItems.test.tsx
+src/components/backlog/list/__tests__/IssueRow.test.tsx
+src/components/backlog/list/__tests__/backlogRows.test.ts
+src/components/backlog/list/__tests__/rowStatus.test.ts
+src/components/backlog/list/__tests__/useProjectBacklog.test.tsx
 src/components/browser-import/__tests__/ConfigureStep.test.tsx
 src/components/browser-import/__tests__/DoneStep.test.tsx
 src/components/browser-import/__tests__/ProgressStep.test.tsx
@@ -214,6 +225,7 @@ src/components/loop/__tests__/LoopIssuesColumn.test.tsx
 src/components/loop/__tests__/LoopPage.test.tsx
 src/components/loop/__tests__/LoopPrsColumn.test.tsx
 src/components/loop/__tests__/LoopQueueColumn.test.tsx
+src/components/merge-train/train/__tests__/MergeTrainLine.test.tsx
 src/components/needsYou/__tests__/answerDrafts.test.tsx
 src/components/needsYou/__tests__/PendingQuestionForm.test.tsx
 src/components/orders/__tests__/AddIssuesPanel.test.tsx
@@ -223,6 +235,7 @@ src/components/orders/__tests__/BookList.test.tsx
 src/components/orders/__tests__/MoreSettings.test.tsx
 src/components/orders/__tests__/OrderBookIssueChip.test.tsx
 src/components/orders/__tests__/itemStatus.test.ts
+src/components/orders/__tests__/startable-parity.test.ts
 src/components/palette/__tests__/fileProvider.test.tsx
 src/components/StaleBuildChip.test.tsx
 src/components/SystemHealthPill.test.tsx
@@ -272,6 +285,7 @@ src/components/Settings/__tests__/ColorThemeImportPreview.test.tsx
 src/components/Settings/__tests__/ColorThemeSection.test.tsx
 src/components/Settings/__tests__/ModelPresetsBar.test.tsx
 src/components/Settings/__tests__/gemini-qwen-glm-catalog.test.ts
+src/components/Settings/__tests__/saveSettings.test.ts
 src/components/Settings/anywhere/__tests__/AddSshMachineDialog.test.tsx
 src/components/Settings/anywhere/__tests__/AddTriggerDialog.test.tsx
 src/components/Settings/anywhere/__tests__/AccessTokensPanel.test.tsx
@@ -461,9 +475,12 @@ src/components/backlog/__tests__/BacklogForecast.render.test.tsx
 src/components/backlog/__tests__/BacklogIssueActions.test.tsx
 src/components/backlog/__tests__/BacklogPickupCell.test.tsx
 src/components/backlog/__tests__/PickupGateControls.test.tsx
+src/components/backlog/__tests__/SortableHeader.test.tsx
 src/components/backlog/__tests__/backlogTableSort.test.ts
 src/components/backlog/__tests__/pickupStatus.test.ts
+src/components/backlog/__tests__/unrankedNodes.test.ts
 src/components/backlog/__tests__/usePickupState.test.tsx
+src/components/backlog/__tests__/useStoredBacklogSort.test.tsx
 src/components/bots/__tests__/BotConnectDialog.test.tsx
 src/components/bots/__tests__/BotRow.test.tsx
 src/components/bots/__tests__/BotTaskDialog.test.tsx
@@ -576,6 +593,7 @@ src/components/chat/header/__tests__/OpenFolderMenuItems.test.tsx
 src/components/chat/header/__tests__/headerChanges.test.tsx
 src/components/chat/header/__tests__/headerBrowserButton.test.tsx
 src/components/chat/messagesTimeline/__tests__/backgroundTaskOutput.test.tsx
+src/components/chat/messagesTimeline/__tests__/BackgroundTaskWaitingStrip.test.tsx
 src/components/chat/messagesTimeline/__tests__/CommandResultRow.test.tsx
 src/components/chat/messagesTimeline/__tests__/TurnChangesCard.test.tsx
 src/components/chat/messagesTimeline/__tests__/UserMessageAttachments.test.tsx
@@ -719,10 +737,12 @@ src/components/home/__tests__/homeSendPlan.test.ts
 src/components/home/__tests__/homeSkills.test.ts
 src/components/home/__tests__/pendingTerminal.test.ts
 src/components/home/__tests__/useTypeToFocus.test.tsx
+src/components/issue-detail/AddMemberRepository.test.tsx
 src/components/issue-detail/IssueDetail.test.tsx
 src/components/issue-detail/IssueDetailSections.test.tsx
 src/components/issue-detail/IssueDetailTabBodies.test.tsx
 src/components/issue-detail/IssueDrawerDetails.test.tsx
+src/components/issue-detail/MemberChanges.test.tsx
 src/components/issue-detail/useIssueConversations.test.ts
 src/components/issue-detail/SpecialistStrip.test.tsx
 src/components/issue-detail/issue-session-tabs.no-loss.test.tsx
@@ -910,6 +930,7 @@ src/components/workspace-rail-filter.test.tsx
 src/components/workspace/__tests__/WorkspaceView.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts
 src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
+src/components/xbrief/XBriefFullscreen.test.tsx
 src/hooks/__tests__/useColorTheme.test.ts
 src/hooks/__tests__/useCostStream.test.tsx
 src/hooks/__tests__/useRollingSpend.test.tsx
@@ -1075,3 +1096,8 @@ src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx
 src/components/Stage/Stage.test.tsx
 src/lib/uiCommands/revealBrowserTab.test.ts
 src/components/Settings/sections/JiraConnection.test.tsx
+src/components/explorer/code/__tests__/CodePane.xbrief.test.tsx
+src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx
+src/components/xbrief/XBriefFile.test.tsx
+src/components/xbrief/document/DocumentViewer.test.tsx
+src/components/xbrief/usePlanVerdict.test.tsx
