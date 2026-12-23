@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7001",
   "created": "2026-12-23T08:20:36.795Z",
-  "updated": "2026-12-23T08:35:16.445Z",
+  "updated": "2026-12-23T08:35:20.838Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "name-marker-in-rule.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T08:35:16.444Z"
+    },
+    "document-trace-coverage": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7001",
+      "claimedAt": "2026-12-23T08:35:20.838Z"
     }
   }
 }
