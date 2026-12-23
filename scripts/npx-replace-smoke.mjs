@@ -14,8 +14,9 @@
  * 2. Install A into an npx-style folder and run its `serve --no-open`: the
  *    dashboard must run from a dashboard copy and report version A.
  * 3. Install B into the same folder: same pid, health ok, and creating a
- *    conversation and summary-forking it answer below 500, with no
- *    ERR_MODULE_NOT_FOUND in the dashboard output.
+ *    conversation and summary-forking it (after writing it a one-line Claude
+ *    transcript, so the fork reaches its lazy session-fork chunk) answer
+ *    below 500, with no ERR_MODULE_NOT_FOUND in the dashboard output.
  * 4. B's `serve --no-open` exits 0 with one line naming both versions, and
  *    the pid is unchanged.
  * 5. B's `restart --now` moves the dashboard to version B in another copy.
@@ -174,11 +175,24 @@ async function post(port, path, body) {
   }
 }
 
-/** Create a conversation, then summary-fork it; the two answers. */
-async function conversationRequests(port) {
-  const created = await post(port, '/api/conversations', { message: 'npx replace smoke', harness: 'claude-code' });
-  const name = typeof created.json?.name === 'string' ? created.json.name : 'npx-replace-smoke-missing';
-  const forked = await post(port, `/api/conversations/${encodeURIComponent(name)}/summary-fork`, { fresh: true });
+/**
+ * Create a conversation, give it a one-line Claude transcript, then
+ * summary-fork it; the two answers. With a source transcript the fork gets
+ * past its 400 checks to reserveSummaryForkSession, whose first-time
+ * import('./session-fork.js') is the lazy chunk the PAN-7119 incident lost.
+ */
+async function conversationRequests(port, home) {
+  const model = 'claude-sonnet-5-6';
+  const created = await post(port, '/api/conversations', { message: 'npx replace smoke', harness: 'claude-code', model });
+  const conv = created.json ?? {};
+  if (typeof conv.cwd === 'string' && typeof conv.claudeSessionId === 'string') {
+    const dir = join(home, '.claude', 'projects', conv.cwd.replace(/[^a-zA-Z0-9-]/g, '-'));
+    mkdirSync(dir, { recursive: true });
+    const entry = { type: 'user', uuid: 'npx-replace-smoke-1', timestamp: new Date().toISOString(), message: { role: 'user', content: 'npx replace smoke' } };
+    writeFileSync(join(dir, `${conv.claudeSessionId}.jsonl`), `${JSON.stringify(entry)}\n`);
+  }
+  const name = typeof conv.name === 'string' ? conv.name : 'npx-replace-smoke-missing';
+  const forked = await post(port, `/api/conversations/${encodeURIComponent(name)}/summary-fork`, { model, summaryModel: model, harness: 'claude-code' });
   return [created, forked];
 }
 
@@ -273,7 +287,9 @@ async function main() {
     throw new CheckFailed(`after the replace, health is ${JSON.stringify(after?.body ?? null).slice(0, 300)}; expected ok from pid ${pid}`, serveLog);
   }
   pass('after npm replaced the folder, health is ok from the same pid');
-  for (const answer of await conversationRequests(API_PORT)) {
+  const copyAnswers = await conversationRequests(API_PORT, home);
+  writeFileSync(join(workDir, 'requests.log'), `copy-run dashboard:\n${copyAnswers.map(describe).join('\n')}\n`, { flag: 'a' });
+  for (const answer of copyAnswers) {
     if (answer.status === 0 || answer.status >= 500) throw new CheckFailed(`a conversation request answered ${describe(answer)}`, serveLog);
   }
   if (readFileSync(serveLog, 'utf8').includes('ERR_MODULE_NOT_FOUND')) {
@@ -314,7 +330,8 @@ async function main() {
   }));
   await waitForHealth(CONTROL_PORT, (answer) => answer.status === 200, controlLog);
   await npmInstall(controlPrefix, tarballB, controlEnv, installLog);
-  const answers = await conversationRequests(CONTROL_PORT);
+  const answers = await conversationRequests(CONTROL_PORT, controlHome);
+  writeFileSync(join(workDir, 'requests.log'), `in-place control:\n${answers.map(describe).join('\n')}\n`, { flag: 'a' });
   const failures = answers.filter((answer) => answer.status >= 500);
   if (failures.length === 0) throw new CheckFailed(`the in-place control never answered 500: ${answers.map(describe).join(' | ')}`, controlLog);
   const untyped = failures.filter((answer) => answer.json?.code !== FILES_CHANGED_CODE);
