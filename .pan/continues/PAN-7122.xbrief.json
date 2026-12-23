@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7122",
   "created": "2026-12-23T19:48:03.209Z",
-  "updated": "2026-12-23T19:52:48.549Z",
+  "updated": "2026-12-23T19:58:53.751Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,18 @@
       "doneAt": "2026-12-23T19:52:41.864Z"
     },
     "gateway-close-stops-sweep": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7122",
-      "claimedAt": "2026-12-23T19:52:48.548Z"
+      "claimedAt": "2026-12-23T19:52:48.548Z",
+      "doneAt": "2026-12-23T19:58:53.751Z"
+    },
+    "gateway-close-stops-sweep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:58:53.751Z"
+    },
+    "gateway-close-stops-sweep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:58:53.751Z"
     }
   }
 }
