@@ -26,7 +26,9 @@ const { createConversation, getConversationByName } = await import('../../overde
 const { writeWorkerReport } = await import('../../agents/worker/report.js');
 const { workerDir } = await import('../../agents/worker/ids.js');
 const { launchLane } = await import('../launch.js');
-const { readCriticLink, readRemoteLane, remoteLanesRoot, writeRemoteLaneMirror } = await import('../remote-lanes.js');
+const { readCriticLink, readRemoteLane, remoteLaneNameTaken, remoteLanesRoot, writeRemoteLaneMirror } = await import('../remote-lanes.js');
+const { generateConversationName } = await import('../../overdeck/conversation-runtime.js');
+const { listAllLaneRows } = await import('../lane-rows.js');
 const { LaneLaunchError } = await import('../types.js');
 const assessCpuPressure = vi.mocked((await import('../../cloister/cpu-pressure.js')).assessCpuPressure);
 
@@ -115,7 +117,13 @@ async function rejection(promise: Promise<unknown>): Promise<InstanceType<typeof
   return error as InstanceType<typeof LaneLaunchError>;
 }
 
+// Names stay taken in both stores, and a CI retry keeps file-level state, so
+// every attempt starts from an empty home (PAN-6959). Close first: the database
+// handle is cached by path and would keep serving the removed file.
 beforeEach(() => {
+  closeOverdeckDatabase();
+  rmSync(TEST_HOME, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  mkdirSync(process.env.OVERDECK_HOME!, { recursive: true });
   mkdirSync(PROJECT_PATH, { recursive: true });
   assessCpuPressure.mockReset().mockResolvedValue(CPU_SATURATED);
 });
@@ -308,7 +316,12 @@ describe('launchLane on another machine (PAN-4638 WI-4)', () => {
     const parent = root();
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.25);
     try {
-      await launchLane(request(parent, { run: 'full', key: 'r1', machine: 'desk' }), deps);
+      const pinned = generateConversationName();
+      expect(await listAllLaneRows({})).toEqual([]);
+      expect(getConversationByName(pinned)).toBeNull();
+      expect(await remoteLaneNameTaken(pinned)).toBe(false);
+      const holder = await launchLane(request(parent, { run: 'full', key: 'r1', machine: 'desk' }), deps);
+      expect(holder.conversation.name).toBe(pinned);
       const local = harness();
       const error = await rejection(launchLane(
         request(parent, { run: 'full', key: 'l1', role: 'play', model: 'claude-opus-5-5' }),
