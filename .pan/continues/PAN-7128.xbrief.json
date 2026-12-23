@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7128",
   "created": "2026-12-23T21:16:42.973Z",
-  "updated": "2026-12-23T23:50:38.768Z",
+  "updated": "2026-12-23T23:50:47.938Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -356,6 +356,11 @@
     "push-patrol.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T23:50:38.767Z"
+    },
+    "issue-branch-push-doors": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7128",
+      "claimedAt": "2026-12-23T23:50:47.938Z"
     }
   },
   "agentModel": "claude-opus-5-5"
