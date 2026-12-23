@@ -4,17 +4,17 @@
     "created": "2026-12-23T06:04:03Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7051: pan scope show: stack trace on unmapped issue keys, --project path vs key, silent pick between duplicate specs",
-    "updated": "2026-12-23T06:04:07.411Z"
+    "updated": "2026-12-23T06:05:30.219Z"
   },
   "plan": {
     "id": "pan-7051",
     "title": "pan scope show: stack trace on unmapped issue keys, --project path vs key, silent pick between duplicate specs",
-    "status": "proposed",
+    "status": "running",
     "uid": "3af8764c-dbab-496f-9940-52678dba94a8",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T06:04:03Z",
-    "updated": "2026-12-23T06:04:07.411Z",
+    "updated": "2026-12-23T06:05:30.219Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7051",
@@ -610,5 +610,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
