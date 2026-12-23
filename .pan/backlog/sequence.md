@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-23T03:19:42.000Z · model: claude-opus-5-6 · open: 795_
+_Last sequenced: 2026-12-23T03:50:26.000Z · model: claude-opus-5-6 · open: 795_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -28,7 +28,7 @@ _Last sequenced: 2026-12-23T03:19:42.000Z · model: claude-opus-5-6 · open: 795
 | 21 | PAN-5381 | S | high | ok |  |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 22 | PAN-7053 | M | high | ok |  | PAN-7052 | conversation-runtime (0.60), terminal-delivery (0.60) | Fix is built on the PAN-7052 branch, now in review (no tmux fallback, dead rows end with Resume); hold, then verify and close. |
 | 23 | PAN-5913 | S | high | needs-refinement |  |  | merge-door (0.50), pipeline-state (0.50), spanning-members (0.50) | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
-| 24 | PAN-6423 | S | high | ok |  |  | xbrief-planning (0.50) | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
+| 24 | PAN-6423 | S | high | needs-refinement |  |  | xbrief-planning (0.90) | Same hasTrailerCommit fix as PAN-6987, which is in progress; when that merges, verify and close this as a duplicate. |
 | 25 | PAN-6009 | S | high | ok |  |  | merge-door (0.50) | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
 | 26 | PAN-5899 | S | high | ok |  |  | connect-integrations (0.50), pipeline-state (0.50), review-pipeline (0.50) | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 27 | PAN-4544 | S | high | ok |  |  | costs (0.50) | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
@@ -119,8 +119,8 @@ _Last sequenced: 2026-12-23T03:19:42.000Z · model: claude-opus-5-6 · open: 795
 | 112 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
 | 113 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
 | 114 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
-| 115 | PAN-4392 | XS | high | ok |  |  | xbrief-planning (0.50) | pan task done accepts an Item: trailer from another issue's merged commit (history-wide grep); gate passes with no evidence |
-| 116 | PAN-6987 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Duplicate of PAN-4392 and PAN-6423 (Item: trailer on main satisfies pan task done); fold into one of them. |
+| 115 | PAN-4392 | XS | high | needs-refinement |  |  | xbrief-planning (0.90) | Same hasTrailerCommit fix as PAN-6987, which is in progress; when that merges, verify and close this as a duplicate. |
+| 116 | PAN-6987 | XS | medium | ok |  |  | xbrief-planning (0.90) | Duplicate of PAN-4392 and PAN-6423 (Item: trailer on main satisfies pan task done); fold into one of them. |
 | 117 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
 | 118 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
 | 119 | PAN-6991 | S | medium | ok |  |  | xbrief-planning (0.60) | pan plan finalize finds no spec in a worktree not named feature-<issue>; accept --issue or plan.id and say why. |
@@ -897,7 +897,7 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
 
 ### PAN-6423 (rank 24)
 
-New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
+Rank unchanged; the condition moved to needs-refinement because PAN-6987 entered the pipeline with the same fix to the same function, so separate work here would be duplicate.
 
 ### PAN-6009 (rank 25)
 
@@ -1130,7 +1130,7 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-23T03:19:42.000Z",
+  "generatedAt": "2026-12-23T03:50:26.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 795,
@@ -2114,17 +2114,17 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "size": "S",
       "importance": "high",
       "score": 66,
-      "condition": "ok",
+      "condition": "needs-refinement",
       "dependsOn": [],
       "zones": [
         {
           "zone": "xbrief-planning",
           "source": "ai-inferred",
-          "confidence": 0.5
+          "confidence": 0.9
         }
       ],
-      "why": "pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only.",
-      "rationale": "New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.",
+      "why": "Same hasTrailerCommit fix as PAN-6987, which is in progress; when that merges, verify and close this as a duplicate.",
+      "rationale": "Rank unchanged; the condition moved to needs-refinement because PAN-6987 entered the pipeline with the same fix to the same function, so separate work here would be duplicate.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4121,17 +4121,17 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "size": "XS",
       "importance": "high",
       "score": 82,
-      "condition": "ok",
+      "condition": "needs-refinement",
       "dependsOn": [],
       "zones": [
         {
           "zone": "xbrief-planning",
           "source": "ai-inferred",
-          "confidence": 0.5
+          "confidence": 0.9
         }
       ],
-      "why": "pan task done accepts an Item: trailer from another issue's merged commit (history-wide grep); gate passes with no evidence",
-      "rationale": "New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.",
+      "why": "Same hasTrailerCommit fix as PAN-6987, which is in progress; when that merges, verify and close this as a duplicate.",
+      "rationale": "Rank unchanged; the condition moved to needs-refinement because PAN-6987 entered the pipeline with the same fix to the same function, so separate work here would be duplicate.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4141,13 +4141,13 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "size": "XS",
       "importance": "medium",
       "score": 40,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
       "zones": [
         {
           "zone": "xbrief-planning",
           "source": "ai-inferred",
-          "confidence": 0.5
+          "confidence": 0.9
         }
       ],
       "why": "Duplicate of PAN-4392 and PAN-6423 (Item: trailer on main satisfies pan task done); fold into one of them.",
