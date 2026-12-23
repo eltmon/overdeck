@@ -23,7 +23,7 @@
  * | backlog           | issue open, no spec file                                          |
  * | parked            | tracker label `parked`, or listed in `.pan/parked.md`             |
  * | planned           | spec file exists                                                  |
- * | working           | a live pane whose `issue` token is this issue, or feature branch ahead of main with no PR |
+ * | working           | a live pane whose `issue` token is this issue, or (tracker open) feature branch ahead of main with no PR |
  * | in-review         | PR open (any review state but changes-requested), or a reviewer pane live |
  * | changes-requested | latest PR review state is `CHANGES_REQUESTED`                     |
  * | ready             | PR approved, checks green, `mergeable` true                       |
@@ -242,7 +242,8 @@ function deriveState(facts: IssueStateFacts): IssueState {
   if (livePanes.length > 0) return 'working';
   // A squash-merged slice leaves its own commits ahead of main, so for a
   // merged-slice epic the branch says nothing about new work.
-  if (!mergedSlice && facts.branch && facts.branch.aheadOfMain > 0) return 'working';
+  // PAN-7130: a squash merge leaves the branch ahead of main for good, so with no tracker answer commits prove nothing.
+  if (!mergedSlice && facts.issueOpen !== null && facts.branch && facts.branch.aheadOfMain > 0) return 'working';
 
   if (facts.labels.includes('parked') || facts.parkedListed) return 'parked';
   if (facts.specExists) return 'planned';
@@ -287,6 +288,8 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   };
   if (attention) derived.attention = attention;
   if (facts.issueOpen === null) derived.trackerUnknown = true;
+  // PAN-7130: present only when a live pane carries this issue's token.
+  if (facts.panes.some(isLive)) derived.agentLive = true;
   if (facts.pr && isOpenEpicWithMergedSlice(facts)) derived.mergedSlice = { number: facts.pr.number, url: facts.pr.url };
   else if (facts.pr) derived.pr = facts.pr;
   if (facts.branch) derived.branch = facts.branch;

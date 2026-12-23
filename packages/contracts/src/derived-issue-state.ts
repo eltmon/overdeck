@@ -143,6 +143,8 @@ export const DerivedIssueState = Schema.Struct({
    */
   landedCount: Schema.optional(Schema.Number),
   requiredCount: Schema.optional(Schema.Number),
+  /** PAN-7130: a live pane carries this issue's token right now. Present only when true. */
+  agentLive: Schema.optional(Schema.Literal(true)),
 })
 export type DerivedIssueState = typeof DerivedIssueState.Type
 

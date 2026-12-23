@@ -278,6 +278,43 @@ describe('the backend owns liveness', () => {
   });
 });
 
+// PAN-7130: with no tracker answer, leftover commits on a branch ahead of
+// main prove nothing — a squash merge leaves that forever — and the
+// dashboard needs to tell "a live agent" from "unmerged commits, no agent".
+describe('an unknown tracker does not derive working from leftover commits (PAN-7130)', () => {
+  const workPane = {
+    id: 'w1:p1', issue: 'PAN-3917', role: 'work' as const, harness: 'claude-code',
+    model: 'opus', state: 'working' as const, stateSince: NOW, terminalId: 'w1:p1',
+  };
+  const exitedPane = {
+    id: 'w1:p1', issue: 'PAN-3917', role: 'work' as const, harness: 'claude-code',
+    model: 'opus', state: 'exited' as const, stateSince: NOW, terminalId: 'w1:p1',
+  };
+  const branch = { name: 'feature/pan-3917', aheadOfMain: 2, pushed: true };
+
+  it('(ac1) an unknown tracker with a branch ahead of main and no pane is not working', () => {
+    const derived = deriveIssueState(facts({ issueOpen: null, branch }));
+    expect(derived.state).not.toBe('working');
+    expect(derived.trackerUnknown).toBe(true);
+  });
+
+  it('(ac2) an open tracker with a branch ahead of main and no pane is working, with no agentLive', () => {
+    const derived = deriveIssueState(facts({ issueOpen: true, branch }));
+    expect(derived.state).toBe('working');
+    expect(derived.agentLive).toBeUndefined();
+  });
+
+  it('(ac3) a live work pane is working with agentLive true, whether the tracker is open or unknown', () => {
+    expect(deriveIssueState(facts({ issueOpen: true, panes: [workPane] }))).toMatchObject({ state: 'working', agentLive: true });
+    expect(deriveIssueState(facts({ issueOpen: null, panes: [workPane] }))).toMatchObject({ state: 'working', agentLive: true });
+  });
+
+  it('(ac4) an exited pane carries no agentLive', () => {
+    const derived = deriveIssueState(facts({ issueOpen: true, panes: [exitedPane] }));
+    expect(derived.agentLive).toBeUndefined();
+  });
+});
+
 // PAN-4383: an open `pan ask` decision is the operator's move.
 describe('the pipeline journal owns an open operator decision', () => {
   const idleWithUnpushedWork = {
