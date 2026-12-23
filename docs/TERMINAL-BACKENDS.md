@@ -311,9 +311,9 @@ restart of Overdeck itself (step 5):
    in-window session that is paused, held, stopped on purpose, or ended more than 60 s before the run
    ended is **not listed**: the dialog shows it, with the reason, under "N not listed". An unclean
    boot that finds nothing the offer does not already hold changes nothing, so the saved offer keeps
-   its loss time. While the backend does not answer, the boot keeps asking (every 5 s for the first
-   minute, then every 15 s) and never gives up (PAN-7052), so the offer also appears when Herdr
-   starts late.
+   its loss time. When the backend does not answer yet, the offer is saved unsettled and shows nothing
+   (PAN-7052). The first read the backend answers drops the sessions that are live and shows the rest,
+   however late that is, also after another dashboard restart.
 
 The offer (never the run) is saved to `<OVERDECK_HOME>/restart-recovery-offer.json` on every change
 and loaded at primary boot, so a dashboard restart such as the Flywheel's `pan reload` keeps it. A
@@ -1065,7 +1065,7 @@ exited before kickoff.
 **The tmux tier on a Herdr host (PAN-7053)** serves only a legacy agent whose tmux session still
 exists. Without that session, `failMissingTmuxTargetOnHerdr` (`src/lib/agents/delivery-herdr-host.ts`)
 fails the delivery with `MessageDeliveryFailed` and Herdr's own answer: it did not answer, or the
-agent is not running and needs a resume. It never runs `tmux`, which may not be installed.
+agent is not running and needs a resume. It types nothing into tmux, which may not be installed.
 
 Spawn guards are backend-aware too: "is this agent already running" is `agentPaneExists`, a live
 tmux session or a live Herdr agent of that name, and the tmux-only session options

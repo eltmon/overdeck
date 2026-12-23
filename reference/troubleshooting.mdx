@@ -435,7 +435,7 @@ pan sync                   # start the Herdr session server
 pan restart --full --now   # or restart the whole stack; this also starts Herdr
 ```
 
-The dialog with the conversations to resume appears once Herdr runs. You do not need to restart the dashboard for it. If `pan doctor` says a Herdr server process still exists but does not answer, Overdeck does not start a second one: stop that process yourself, then run `pan sync`. Stopping it closes every terminal it still holds.
+The dialog with the conversations to resume appears once Herdr runs. You do not need to restart the dashboard for it. If `pan sync` reports that no second server was started because a server process still exists, that server hangs: stop the process it names yourself, then run `pan sync` again. Stopping it closes every terminal it still holds.
 
 ### `pan restart --full` seems to hang
 

@@ -67,8 +67,9 @@
  *    cause `reboot`. It resumes them with cause `system`, like a backend
  *    restart. Sessions a skip rule drops are listed as not listed. An unclean
  *    boot that finds nothing new keeps the saved offer, its loss time and so
- *    its incident. The offer waits for the backend to answer, however late
- *    (PAN-7052): `terminal-backend-boot.ts` starts a dead Herdr server.
+ *    its incident. When the backend does not answer yet, the offer is saved
+ *    unsettled and appears once it does (PAN-7052); `terminal-backend-boot.ts`
+ *    starts a dead Herdr server.
  *
  * The offer (never the run) is saved to `<OVERDECK_HOME>/restart-recovery-offer.json`
  * on every change and loaded at primary boot (PAN-5803, D-8), so a dashboard
@@ -117,12 +118,6 @@ export const RESTART_EXIT_WINDOW_MS = 60_000;
 const LOSS_SCAN_SLACK_MS = 30_000;
 /** How long Resume all waits before it asks the resource governor again. */
 export const PRESSURE_WAIT_MS = 15_000;
-/** At an unclean boot, how long to wait for the backend to answer before asking again, and how often. */
-export const BOOT_LIVE_RETRY_MS = 5_000;
-export const BOOT_LIVE_ATTEMPTS = 12;
-/** After those attempts: how often to keep asking until the backend answers (PAN-7052). */
-export const BOOT_LIVE_LATE_RETRY_MS = 15_000;
-
 /** The conversation fields this service reads. */
 export interface RecoveryConversationRow {
   readonly name: string;
@@ -874,24 +869,6 @@ export function seedRebootOffer(lostAtMs: number, found: RestartCandidates, reas
   persist();
 }
 
-/**
- * Ask the backend which sessions and agents run now, until it answers. It never
- * gives up (PAN-7052): after a host reboot the operator may start Herdr minutes
- * later, and that is when the offer is needed. Null only when superseded.
- */
-async function liveAtBoot(generation: number, reason: string): Promise<{ sessions: ReadonlySet<string>; agents: ReadonlySet<string> } | null> {
-  for (let attempt = 1; ; attempt += 1) {
-    const [sessions, agents] = await Promise.all([deps.liveSessions(), deps.liveAgentIds()]);
-    if (generation !== bootGeneration) return null;
-    if (sessions && agents) return { sessions, agents };
-    if (attempt === BOOT_LIVE_ATTEMPTS) {
-      console.warn(`[backend-restart-recovery] unclean restart (${reason}): the terminal backend has not answered yet; the resume offer waits until it does`);
-    }
-    await deps.sleep(attempt < BOOT_LIVE_ATTEMPTS ? BOOT_LIVE_RETRY_MS : BOOT_LIVE_LATE_RETRY_MS);
-    if (generation !== bootGeneration) return null;
-  }
-}
-
 async function bootRestartRecovery(shutdownPending: boolean): Promise<void> {
   const generation = bootGeneration;
   let persisted: PersistedOffer | null = null;
@@ -907,11 +884,19 @@ async function bootRestartRecovery(shutdownPending: boolean): Promise<void> {
   if (generation !== bootGeneration || !verdict.unclean || shutdownPending) return;
   const found = await deps.selectCandidates({ endedAtMs: verdict.endedAtMs, windowEndMs: verdict.windowEndMs, kinds: ['conversation', 'agent'] });
   if (generation !== bootGeneration) return;
-  const live = await liveAtBoot(generation, verdict.reason);
-  if (!live) return;
+  const [sessions, agents] = await Promise.all([deps.liveSessions(), deps.liveAgentIds()]);
+  if (generation !== bootGeneration) return;
+  if (!sessions || !agents) {
+    // PAN-7052: Herdr may come back in a second or, started by hand, in an hour. The offer is saved
+    // now, so a dashboard restart meanwhile keeps it, and stays unsettled: `settle` drops what turns
+    // out to be live and shows the rest on the first read the backend answers.
+    console.warn(`[backend-restart-recovery] unclean restart (${verdict.reason}): the terminal backend does not answer yet; the offer appears when it does`);
+    seedRebootOffer(verdict.endedAtMs, found, verdict.reason);
+    return;
+  }
   seedRebootOffer(verdict.endedAtMs, {
-    conversations: found.conversations.filter((conversation) => !live.sessions.has(conversation.session ?? `conv-${conversation.name}`)),
-    agents: found.agents.filter((agent) => !live.agents.has(agent.id)),
+    conversations: found.conversations.filter((conversation) => !sessions.has(conversation.session ?? `conv-${conversation.name}`)),
+    agents: found.agents.filter((agent) => !agents.has(agent.id)),
     notListed: found.notListed,
   }, verdict.reason);
 }

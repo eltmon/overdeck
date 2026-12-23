@@ -3,7 +3,7 @@
  *
  * There, tmux serves only a legacy agent whose tmux session still exists.
  * Without that session the message fails here, naming Herdr's own answer:
- * running `tmux` on a host that may not have it reported `spawn tmux ENOENT`.
+ * typing into tmux on a host that may not have it reported `spawn tmux ENOENT`.
  */
 import type { TerminalBackendName } from '../terminal-backends/types.js';
 

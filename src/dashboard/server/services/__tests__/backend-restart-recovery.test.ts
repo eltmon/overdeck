@@ -11,9 +11,6 @@ import type { BackendRestartItemDetails, BackendRestartPressure } from '@overdec
 import type { MemoryPressureBand } from '../../../../lib/cloister/memory-governor.js';
 import {
   ADMIT_ALL_ENV,
-  BOOT_LIVE_ATTEMPTS,
-  BOOT_LIVE_LATE_RETRY_MS,
-  BOOT_LIVE_RETRY_MS,
   PRESSURE_WAIT_MS,
   RESTART_EXIT_WINDOW_MS,
   _resetBackendRestartRecoveryForTests,
@@ -1116,35 +1113,40 @@ describe('the unclean-restart offer (PAN-5803)', () => {
     expect((await getBackendRestartRecoverySnapshot()).cause).toBe('reboot');
   });
 
-  it('offers nothing while the backend does not answer, and offers once it finally does (PAN-7052)', async () => {
-    const w = world([row('a')]);
+  it('shows nothing while the backend does not answer, then offers what is not live (PAN-7052)', async () => {
+    const w = world([row('a'), row('b')]);
     w.live = null;
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     w.verdict = unclean;
-    w.candidates = candidates(['a']);
+    w.candidates = candidates(['a', 'b']);
     await boot(w);
-    await vi.advanceTimersByTimeAsync(BOOT_LIVE_ATTEMPTS * BOOT_LIVE_RETRY_MS + 20 * BOOT_LIVE_LATE_RETRY_MS);
+    let snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations).toEqual([]);
+    expect(snapshot.lostAt).toBeNull();
 
-    expect((await getBackendRestartRecoverySnapshot()).conversations).toEqual([]);
-    expect(w.saved).toEqual([]);
-    expect(warn.mock.calls.filter(([line]) => String(line).includes('has not answered yet'))).toHaveLength(1);
-
-    w.live = new Set();
-    await vi.advanceTimersByTimeAsync(BOOT_LIVE_LATE_RETRY_MS);
-    const snapshot = await getBackendRestartRecoverySnapshot();
+    w.live = new Set(['conv-b']);
+    snapshot = await getBackendRestartRecoverySnapshot();
     expect(snapshot.cause).toBe('reboot');
+    expect(snapshot.lostAt).toBe(new Date(ENDED).toISOString());
     expect(snapshot.conversations.map((c) => c.name)).toEqual(['a']);
   });
 
-  it('seeds once the backend answers within the retries', async () => {
+  it('keeps the offer when the dashboard restarts before the backend answers (PAN-7052)', async () => {
     const w = world([row('a')]);
     w.live = null;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     w.verdict = unclean;
     w.candidates = candidates(['a']);
     await boot(w);
-    await vi.advanceTimersByTimeAsync(2 * BOOT_LIVE_RETRY_MS);
-    w.live = new Set();
-    await vi.advanceTimersByTimeAsync(BOOT_LIVE_RETRY_MS);
+    const saved = w.saved.at(-1);
+    expect(saved).toMatchObject({ cause: 'reboot', names: ['a'], settled: false });
+
+    // `pan restart` ends the first run cleanly; the next one loads the file.
+    _resetBackendRestartRecoveryForTests();
+    const next = world([row('a', { status: 'ended', endedAt: new Date(ENDED).toISOString() })]);
+    next.persisted = saved ?? null;
+    next.verdict = { unclean: false, reason: 'clean-exit' };
+    await boot(next);
 
     expect((await getBackendRestartRecoverySnapshot()).conversations.map((c) => c.name)).toEqual(['a']);
   });
