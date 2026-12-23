@@ -946,9 +946,13 @@ membership record refuses the merge.
   target, or has unpushed commits, refuses the merge with "adopted PR …
   Overdeck never pushes an adopted PR's branch". Bring the PR up to date on
   its forge and request review again. An automatic merge still needs a review
-  run; merging every PR on its forge by hand closes a GitHub or GitLab issue once.
-  On Jira, Linear and Rally the ticket keeps its own workflow's status (PAN-6979,
-  see WORKSPACES-AND-PROJECTS.md "One ticket, many repos").
+  run. When every PR is merged on its forge by hand, the post-merge lifecycle
+  runs once and moves the issue to *merged, verifying on main*, but close-out
+  does not close it yet: DoD rows 1-3 find no Overdeck review, tests or
+  verification, so the operator closes it by hand with `pan close <id>
+  --accept-review --accept-tests --accept-verification` ([PAN-7123](https://github.com/eltmon/overdeck/issues/7123)). On Jira,
+  Linear and Rally the ticket keeps its own workflow's status (PAN-6979, see
+  WORKSPACES-AND-PROJECTS.md "One ticket, many repos").
 - **Teardown.** Worktrees are removed only after the full merge proof and a
   cleanliness check of every member (local changes, untracked files, an
   operation in progress, commits outside the merged change). Members go

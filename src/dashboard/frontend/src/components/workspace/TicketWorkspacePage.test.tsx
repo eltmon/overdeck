@@ -177,6 +177,9 @@ describe('TicketWorkspacePage (PAN-6979 W4)', () => {
     expect(trackerOwnsStatus('github', [{ adopted: true }])).toBe(false);
     expect(mergeFootnote({ issueId: 'PAN-1', tracker: 'GitHub', allMerged: false, ownsStatus: false })).toBe('Each PR merges on its own. Overdeck closes PAN-1 in GitHub when the last one merges.');
     expect(mergeFootnote({ issueId: 'ABC-1', tracker: 'Jira', allMerged: false, ownsStatus: true })).toBe("Each PR merges on its own. Overdeck leaves ABC-1's status to Jira's own workflow.");
+    expect(mergeFootnote({ issueId: 'OTC-1', tracker: 'GitHub', allMerged: true, ownsStatus: false, gathered: true })).toBe('OTC-1 is merged, verifying on main, and stays open: Overdeck ran no review or tests on gathered PRs, so close it by hand with pan close OTC-1 --accept-review --accept-tests --accept-verification.');
+    expect(mergeFootnote({ issueId: 'OTC-1', tracker: 'GitHub', allMerged: false, ownsStatus: false, gathered: true })).toBe('Each PR merges on its own. When the last one merges, OTC-1 moves to merged, verifying on main, and you close it by hand.');
+    expect(mergeFootnote({ issueId: 'PAN-1', tracker: 'GitHub', allMerged: true, ownsStatus: false })).toBe('This workspace moved to Finished.');
   });
 
   it('shows the ticket facts with the cost in the money column', async () => {

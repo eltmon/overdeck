@@ -797,7 +797,10 @@ for every new worktree before the first one is added.
 **What attach refuses.** Before any worktree exists, attach refuses a remote
 or Docker workspace, a `workspace.docker.compose_template` or Traefik
 container runtime, `workspace_command`, a polyrepo member, a project that
-merges through the merge train or holds merges for UAT batch promotion, a
+merges through the merge train (the refusal names the fix: set
+`merge_train: disabled` under the project in `~/.overdeck/projects.yaml`;
+with the merge train on globally, every project joins it until it opts out)
+or holds merges for UAT batch promotion, a
 caller without permission for either project, and insufficient disk. The set
 freezes on the first claimed task or the first member PR. Attaching after the
 plan finished marks it `draft`, so `pan plan finalize` must run again.
@@ -868,10 +871,16 @@ their own branches; Overdeck agents do not work on them."
 
 **Review and merge.** Adoption runs no review and no verification. An
 automatic merge of the set still needs a review run (`pan review request`).
-Merging the PRs on their forges by hand is proven by the existing closure path:
-each member's merged PR is looked up from its adopted branch, and the last
-merge closes a GitHub or GitLab issue once. On Jira, Linear and Rally Overdeck
-writes no status for such a ticket (PAN-6979, "One ticket, many repos" below).
+Merging the PRs on their forges by hand is proven by the existing merge path:
+each member's merged PR is looked up from its adopted branch, and after the
+last merge the post-merge lifecycle runs once and moves the issue to *merged,
+verifying on main*. Close-out does not close it yet. The automatic close-out
+reads the issue's PR from `feature/<id>` only, so it never sees the adopted
+PRs, and DoD rows 1-3 find no Overdeck review, tests or verification. So
+for now the operator closes a gathered ticket by hand with `pan close <id>
+--accept-review --accept-tests --accept-verification` ([PAN-7123](https://github.com/eltmon/overdeck/issues/7123)). On Jira,
+Linear and Rally Overdeck writes no status for such a ticket (PAN-6979, "One
+ticket, many repos" below).
 
 **Open question kept at its default.** Whether a home may deliver no PR is
 undecided; adoption keeps today's rule that every member, the home included,
@@ -978,8 +987,9 @@ comment. One predicate, `trackerOwnsTicketStatus` in
 spawn-time transition (`src/lib/agents/spawn-prep.ts`). An unreadable
 membership record counts as gathered, so Overdeck leaves the tracker alone
 when it cannot tell. Close-out still runs its other steps. The merge-status
-panel shows that the PRs merged and the tracker's own status beside it. GitHub
-and GitLab issues still close when the last PR merges. A per-project setting
+panel shows that the PRs merged and the tracker's own status beside it. A
+gathered GitHub or GitLab ticket stops at *merged, verifying on main* and is
+closed by hand for now, and the panel says so ([PAN-7123](https://github.com/eltmon/overdeck/issues/7123)). A per-project setting
 for every ticket is separate work
 ([PAN-7108](https://github.com/eltmon/overdeck/issues/7108)).
 

@@ -126,7 +126,7 @@ function MergeStatusPanel({ issueId, tracker, trackerStatus, ownsStatus, members
         ))}
       </div>
       <p data-testid="ticket-merge-footnote" className="mt-2 pb-2 text-[12px] text-muted-foreground">
-        {mergeFootnote({ issueId, tracker, allMerged, ownsStatus })}
+        {mergeFootnote({ issueId, tracker, allMerged, ownsStatus, gathered: members.some((member) => member.adopted === true) })}
       </p>
       {rows.length > 0 ? <ul>{rows.map((row) => <AttentionItem key={row.key} row={row} />)}</ul> : null}
     </section>

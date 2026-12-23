@@ -25,12 +25,23 @@ export function trackerOwnsStatus(source: IssueSource | undefined, members: read
   return source !== undefined && WORKFLOW_TRACKERS.has(source) && members.some((member) => member.adopted === true);
 }
 
-/** The line under the merge meter: what happens to the ticket when its PRs merge. */
-export function mergeFootnote({ issueId, tracker, allMerged, ownsStatus }: { issueId: string; tracker: string; allMerged: boolean; ownsStatus: boolean }): string {
+/**
+ * The line under the merge meter: what happens to the ticket when its PRs
+ * merge. A gathered ticket (an adopted member) is not closed by Overdeck yet:
+ * close-out wants an Overdeck review, tests and verification that adoption
+ * never ran, so the ticket waits at "merged, verifying on main" for a close
+ * by hand.
+ */
+export function mergeFootnote({ issueId, tracker, allMerged, ownsStatus, gathered = false }: { issueId: string; tracker: string; allMerged: boolean; ownsStatus: boolean; gathered?: boolean }): string {
   if (ownsStatus) {
     return allMerged
       ? `Overdeck does not close ${issueId}: ${tracker}'s own workflow moves it.`
       : `Each PR merges on its own. Overdeck leaves ${issueId}'s status to ${tracker}'s own workflow.`;
+  }
+  if (gathered) {
+    return allMerged
+      ? `${issueId} is merged, verifying on main, and stays open: Overdeck ran no review or tests on gathered PRs, so close it by hand with pan close ${issueId} --accept-review --accept-tests --accept-verification.`
+      : `Each PR merges on its own. When the last one merges, ${issueId} moves to merged, verifying on main, and you close it by hand.`;
   }
   return allMerged
     ? 'This workspace moved to Finished.'

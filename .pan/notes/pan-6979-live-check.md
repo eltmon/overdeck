@@ -50,9 +50,11 @@ operator approved the throwaway repositories and the three merges.
    (`post-merge-lifecycle`, 16:03:13), and the issue got the `merged` and
    `verifying-on-main` labels (16:03:17 and 16:03:24) and stayed open,
    waiting for close-out. **Pass.**
-7. **Close-out**: **Blocked: the check found a bug.** By 17:20 UTC, an hour after the
-   last merge, the automatic close-out had not closed OTC-1, and the
-   deacon log named it nowhere. Two causes:
+7. **Close-out**: **Blocked: the check found a bug.** At 17:03 UTC, 63 minutes after the
+   last merge (16:00:34), OTC-1 was still open and `deacon.log` had never
+   named it. That was barely past the 60-minute delay, so the open state on
+   its own proves little. The evidence is the `pan close` refusal below and
+   the code it points to. Two causes:
    - The patrol's `readMerge` (`auto-close-out-deps.ts`) reads the issue
      PR through `resolveIssuePullRequestRef`, which tries only
      `feature/otc-1`, `strike/otc-1` and the review branch. The adopted home
@@ -67,12 +69,23 @@ operator approved the throwaway repositories and the three merges.
      issue stayed open and untouched.
 
    So the PAN-6983 promise that "the last merge closes the issue once" does
-   not hold. A gathered GitHub ticket stops at verifying-on-main. Which
-   evidence close-out should accept for PRs Overdeck did not write or
-   review is a product decision, and the operator has been asked.
+   not hold: a gathered GitHub ticket stops at *merged, verifying on main*.
+
+   **Decision (operator, 2026-12-23):** in this PR, the docs, the changelog
+   and the ticket page say plainly that a gathered GitHub or GitLab ticket
+   is closed by hand for now (`pan close <id> --accept-review
+   --accept-tests --accept-verification`). The fix is
+   [PAN-7123](https://github.com/eltmon/overdeck/issues/7123). It holds
+   both causes at file:line and the design: rows 1-3 pass only when every
+   member PR is merged on its forge, they read "merged by your team;
+   Overdeck ran no review or tests", both branch lookups get fixed, and the
+   patrol logs the row it waits on. OTC-1 stays open as its live test.
 
 ## Findings
 
+- **The Flywheel restarted the dashboard at 16:11 UTC** (build `8f18a5a3`),
+  after the 3-of-3 snapshot. The adopted state, the journal and the labels
+  were unaffected.
 - **The merge train blocks gathering by default here.** This machine has
   the merge train on globally, so every new project joins it unless it sets
   `merge_train: disabled`. The adopt dry run first returned 409, "project
@@ -80,7 +93,8 @@ operator approved the throwaway repositories and the three merges.
   member projects cannot use". That is the documented rule (PAN-6983).
   Setting `merge_train: disabled` on the three test projects let it pass. An
   operator with the merge train on must do the same for every project a
-  gathered ticket spans.
+  gathered ticket spans. The refusal now names that setting and the file
+  (`mergeTrainRefusal` in `member-attach.ts`).
 - **New members' PR facts can lag by up to 15 minutes.** Right after the
   adopt, members b and c showed PR state `unknown`. Their PR listing had
   been read at registration, before the PRs existed, and an empty listing
@@ -118,12 +132,18 @@ light and dark, at 1440 and 390 px. They were not committed.
   (true for all three, from the adopt response), `memberProjects` and the
   counts. Review therefore reads "Review unknown". In the isolated build
   the issue store is empty, so the title falls back to the key.
-- The existing spec `tests/ticket-workspace.spec.ts` passed again (6
-  tests) on the same build, after the merge-panel change.
+- The existing spec `tests/ticket-workspace.spec.ts` passed again on the
+  same build, after the merge-panel change, and gained a test for the
+  tracker-status panel (7 tests).
 
 ## Cleanup
 
-CLEANUP_RESULT
+At the operator's request, nothing was cleaned up. OTC-1 stays open at
+*merged, verifying on main*, and the three test projects stay registered,
+with their clones under `~/Projects/overdeck-ticket-check-{a,b,c}`, the
+OTC-1 workspace and `~/.overdeck/issue-members/otc-1.json`. They are the
+live test for PAN-7123. Each test project has `merge_train: disabled` in
+`~/.overdeck/projects.yaml`; no other project entry changed.
 
 The three GitHub repositories were kept for the operator:
 
