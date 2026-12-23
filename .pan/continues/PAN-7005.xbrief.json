@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7005",
+  "created": "2026-12-23T06:48:49.805Z",
+  "updated": "2026-12-23T06:48:49.805Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "commit-route-orders-dir": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7005",
+      "claimedAt": "2026-12-23T06:48:49.805Z"
+    }
+  }
+}
