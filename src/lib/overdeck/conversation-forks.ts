@@ -64,6 +64,7 @@ import {
   type SummaryForkMode,
 } from '../conversations/summary-fork.js';
 import { HandoffAuthorModelError, resolveHandoffAuthorModel } from '../conversations/handoff-author-model.js';
+import { discardFailedHandoff } from './handoff-discard.js';
 import { UnknownModelError } from '../providers.js';
 import { sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
@@ -955,15 +956,20 @@ export async function handleConversationSummaryFork(
       ...(fresh ? { fresh: true } : {}),
       ...(throughMessageId ? { throughMessageId } : {}),
     });
-    // Every later spawn of this conversation reads its pane role from here.
-    await writeConversationPaneRole(newTmux, paneRole);
-    setForkRequest(newConv.name, JSON.stringify(forkRequest));
-    markConversationActive(newConv.name);
-    registerInFlightForkPipeline(
-      runForkPipeline(newConv.name, conv, sessionId, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, summaryHarness, handoffFocus, handoffAuthor, authorModel, handoffAuthorHarness, customTitle, hold, fresh, cutAt),
-    ).catch((err) => {
+    // PAN-7121 FR-6: a failed handoff that started nothing leaves no row.
+    const failFork = async (err: unknown): Promise<void> => {
+      if (forkMode === 'handoff' && await discardFailedHandoff({ name: newConv.name, source: conv, error: err })) return;
       handleForkPipelineFailure(newConv.name, err);
-    });
+    };
+    try {
+      // Every later spawn of this conversation reads its pane role from here.
+      await writeConversationPaneRole(newTmux, paneRole);
+      setForkRequest(newConv.name, JSON.stringify(forkRequest));
+    } catch (err) { await failFork(err); throw err; }
+    markConversationActive(newConv.name);
+    void registerInFlightForkPipeline(
+      runForkPipeline(newConv.name, conv, sessionId, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, summaryHarness, handoffFocus, handoffAuthor, authorModel, handoffAuthorHarness, customTitle, hold, fresh, cutAt).catch(failFork),
+    );
     return jsonResponse({
       success: true,
       conversation: newConv,

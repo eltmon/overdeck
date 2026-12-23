@@ -656,6 +656,19 @@ describe('handoffCommand', () => {
       expect(exitSpy).toHaveBeenCalledWith(1);
     });
 
+    it('says no conversation was kept when the server removed the row', async () => {
+      forkMocks.forkConversationViaServer.mockResolvedValue({
+        id: 9, name: 'n', tmuxSession: 'conv-n', forkStatus: 'failed', forkError: 'spawn failed', removed: true,
+      });
+      const { handoffCommand } = await import('../handoff.js');
+      await expect(handoffCommand('src', ['carry', 'on'], {})).rejects.toThrow('process.exit');
+      const output = logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+      expect(output).toContain('Handoff failed: spawn failed');
+      expect(output).toContain('No conversation was kept.');
+      expect(output).not.toContain('Conv ID:');
+      expect(exitSpy).toHaveBeenCalledWith(1);
+    });
+
     it('prints no line for --fresh', async () => {
       forkMocks.forkConversationViaServer.mockResolvedValue({ id: 9, name: 'n', tmuxSession: 'conv-n', forkStatus: null });
       const { handoffCommand } = await import('../handoff.js');

@@ -235,7 +235,9 @@ export async function handoffCommand(
   }
   if (newConv.forkStatus === 'failed') {
     console.log(chalk.red(`Handoff failed: ${newConv.forkError ?? 'unknown error'}`));
-    console.log(chalk.gray(`  Conv ID: ${newConv.id} (Dashboard: https://overdeck.localhost/conv/${newConv.id})`));
+    console.log(chalk.gray(newConv.removed
+      ? '  No conversation was kept.'
+      : `  Conv ID: ${newConv.id} (Dashboard: https://overdeck.localhost/conv/${newConv.id})`));
     return exitCli(1);
   }
   if (isForkResultInProgress(newConv)) {

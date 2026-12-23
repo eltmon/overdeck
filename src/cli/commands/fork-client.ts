@@ -76,6 +76,8 @@ export interface ForkResultConv {
   projectKey?: string | null;
   /** Only the POST answer carries it; forkConversationViaServer adds it after polling. */
   handoffAuthorModel?: HandoffAuthorAnswer;
+  /** PAN-7121: the server removed the failed handoff's row. */
+  removed?: boolean;
 }
 
 export class ForkServerError extends Error {}
@@ -111,7 +113,18 @@ export async function waitForForkPipeline(
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, pollMs));
     try {
-      const g = await fetch(`${base}/api/conversations/${conv.id}`);
+      // PAN-7121 D11: poll by name; a removed row's numeric id can be reused.
+      const g = await fetch(`${base}/api/conversations/${encodeURIComponent(conv.name)}`);
+      if (g.status === 410 || g.status === 404) {
+        const reason = g.status === 410 ? ((await g.json().catch(() => ({}))) as { error?: string }).error : undefined;
+        return {
+          ...latest,
+          forkStatus: 'failed',
+          forkError: reason ?? 'the new conversation no longer exists; see the dashboard log',
+          removed: true,
+          timedOut: false,
+        };
+      }
       if (!g.ok) continue;
       latest = (await g.json()) as ForkResultConv;
     } catch {
