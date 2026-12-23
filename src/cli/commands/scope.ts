@@ -11,7 +11,7 @@ import { Command } from 'commander';
 import chalk from 'chalk';
 import { Effect } from 'effect';
 import { existsSync, readdirSync, statSync } from 'fs';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import {
   findXBriefByIssueSync,
   resolveIssueWorkspacePlanHome,
@@ -314,8 +314,7 @@ async function showCommand(issueId: string, options: { project?: string }): Prom
   const upperId = issueId.toUpperCase();
   const found = findXBriefByIssueSync(projectPath, upperId);
   if (!found) {
-    console.log(chalk.red(`No xBRIEF found for ${upperId} in ${projectPath}`));
-    return exitCli(1);
+    throw new Error(`No xBRIEF found for ${upperId} in ${resolve(projectPath)}`);
   }
 
   const plan = found.document.plan;
@@ -473,16 +472,28 @@ async function restoreCommand(issueId: string, options: { project?: string }): P
   const target = resolveScopeTarget(projectPath, issueId);
   const found = findXBriefByIssueSync(target.planHome, issueId);
   if (!found) {
-    console.log(chalk.red(`No xBRIEF found for ${issueId}`));
-    return exitCli(1);
+    throw new Error(`No xBRIEF found for ${issueId.toUpperCase()} in ${resolve(target.planHome)}`);
   }
   if (found.lifecycleDir !== 'completed' && found.lifecycleDir !== 'cancelled') {
-    console.log(chalk.yellow(`xBRIEF is in ${found.lifecycleDir} — restore only works from completed/ or cancelled/`));
-    return exitCli(1);
+    throw new Error(`xBRIEF is in ${found.lifecycleDir} — restore only works from completed/ or cancelled/`);
   }
   const result = await transitionIssueXBrief(target.planHome, issueId, 'active', 'approved');
   console.log(formatTransition(result, issueId));
   await printScopeWarning(target, result.toPath, `scope: restore ${issueId.toUpperCase()} xBRIEF`);
+}
+
+/** Reports a failure as one line, not as an uncaught exception with a stack trace (PAN-7051). */
+function scopeAction<A extends unknown[]>(
+  run: (...args: A) => Promise<void>,
+): (...args: A) => Promise<void> {
+  return async (...args) => {
+    try {
+      await run(...args);
+    } catch (error) {
+      console.error(chalk.red(`Error: ${error instanceof Error ? error.message : String(error)}`));
+      await exitCli(1);
+    }
+  };
 }
 
 export function registerScopeCommands(program: Command): void {
@@ -492,41 +503,41 @@ export function registerScopeCommands(program: Command): void {
     .command('list')
     .description('List all scope xBRIEFs across registered projects (lifecycle dirs + in-flight worktrees)')
     .option('--project <path>', 'Limit to a single project path (defaults to all registered projects)')
-    .action(listCommand);
+    .action(scopeAction(listCommand));
 
   scope
     .command('show <issueId>')
     .description('Display xBRIEF plan + items + continue-state summary')
     .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(showCommand);
+    .action(scopeAction(showCommand));
 
   scope
     .command('propose <issueId>')
     .description('Move xBRIEF to proposed/')
     .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(proposeCommand);
+    .action(scopeAction(proposeCommand));
 
   scope
     .command('approve <issueId>')
     .description('Move xBRIEF to active/ and set status approved')
     .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(approveCommand);
+    .action(scopeAction(approveCommand));
 
   scope
     .command('complete <issueId>')
     .description('Move xBRIEF to completed/')
     .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(completeCommand);
+    .action(scopeAction(completeCommand));
 
   scope
     .command('cancel <issueId>')
     .description('Move xBRIEF to cancelled/')
     .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(cancelCommand);
+    .action(scopeAction(cancelCommand));
 
   scope
     .command('restore <issueId>')
     .description('Restore xBRIEF from completed/ or cancelled/ to active/')
     .option('--project <path>', 'Project path (defaults to resolved from issue)')
-    .action(restoreCommand);
+    .action(scopeAction(restoreCommand));
 }
