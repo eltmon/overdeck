@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6961",
   "created": "2026-12-23T09:24:55.770Z",
-  "updated": "2026-12-23T09:57:54.449Z",
+  "updated": "2026-12-23T10:00:59.021Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,9 +122,30 @@
       "doneAt": "2026-12-23T09:57:49.352Z"
     },
     "docs-commit-policy": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6961",
-      "claimedAt": "2026-12-23T09:57:54.448Z"
+      "claimedAt": "2026-12-23T09:57:54.448Z",
+      "doneAt": "2026-12-23T10:00:59.021Z"
+    },
+    "docs-commit-policy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:00:59.021Z"
+    },
+    "docs-commit-policy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:00:59.021Z"
+    },
+    "docs-commit-policy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:00:59.021Z"
+    },
+    "docs-commit-policy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:00:59.021Z"
+    },
+    "docs-commit-policy.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T10:00:59.021Z"
     }
   }
 }
