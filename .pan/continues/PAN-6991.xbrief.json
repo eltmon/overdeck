@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6991",
   "created": "2026-12-23T04:49:08.322Z",
-  "updated": "2026-12-23T05:40:57.021Z",
+  "updated": "2026-12-23T05:47:06.615Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,6 +58,62 @@
       "claimedBy": "agent-pan-6991",
       "claimedAt": "2026-12-23T05:28:41.352Z",
       "doneAt": "2026-12-23T05:40:57.020Z"
+    },
+    "finalize-issue-option.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-issue-option.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-issue-option.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-issue-option.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-issue-option.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-promotion-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-promotion-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-promotion-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-promotion-guard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "forwarded-finalize-issue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "forwarded-finalize-issue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
     }
   }
 }
