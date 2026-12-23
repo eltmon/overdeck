@@ -275,6 +275,7 @@ src/components/IssueActionMenu/__tests__/IssueActionInlineBody.test.tsx
 src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx
 src/components/KanbanBoard.test.tsx
 src/components/KanbanBoard/NeedsYouStrip.test.tsx
+src/components/KanbanBoard/__tests__/BoardColumnNav.test.tsx
 src/components/KanbanBoard/__tests__/board-review.test.tsx
 src/components/KanbanBoard/__tests__/factory-answers.test.tsx
 src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx

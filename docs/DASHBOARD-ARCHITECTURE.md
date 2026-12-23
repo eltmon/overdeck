@@ -5142,6 +5142,37 @@ Board, List, Loop and Analytics are the four tabs of one **Work** page. They kee
 
 Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both in the CI frontend subset) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
 
+## Work at narrow widths (PAN-7061)
+
+Board gave its five columns an equal, unbounded share of the page; below a certain width that
+shrank card titles to a few pixels and clipped badges and buttons. The fix is CSS-only breakpoints
+read off each view's own width, never a `ResizeObserver` in React state:
+
+| Breakpoint | Element it is measured on | What changes below it |
+| --- | --- | --- |
+| **220px** per column | `DroppableColumn` (`min-w-[min(220px,100%)]`) | A column never shrinks below 220px; once five of them (plus the 16px gaps) stop fitting, the board (`[data-testid="board-columns"]`, `overflow-x-auto`) scrolls sideways instead. |
+| **1164px** board width | `KanbanBoard.tsx`'s `board-columns` element (5 × 220px + 4 × 16px gaps) | Below it, `BoardColumnNav` (its own `@container` wrapper) shows a row of buttons, one per column with its title and count, that scroll the board to a column scrolled out of view; from 1164px the row is hidden (`@[1164px]:hidden`) and takes no height. |
+| **1100px** list width | `IssueRow`'s `@container` ancestor, the `pipeline-view` section in `PipelineView.tsx` | Below it, `IssueRow` (List) stacks into a wrapping flex row with the title on its own clamped line, and `MetricStrip`/`MetricTile` shrink into a compact, self-scrolling row with their sub-lines hidden; `IssueRow`'s grid layout and `GRID_TEMPLATES` need this `@container` ancestor or it stays stacked at every width. |
+| **700px** list width | `ListIssueRow`'s `@container` ancestor, the `virtualized-issue-list` element in `VirtualizedIssueList.tsx` | Below it, Board's list views (Cycle: All, Backlog, Canceled) stack `ListIssueRow`'s title onto its own clamped line the same way. |
+
+Card badge rows and action rows wrap (`flex-wrap`) at every width, not only narrow ones: even a
+1600px-wide card clipped "Review changes" by 10px before this change, because the action row's
+buttons never wrapped onto a second line.
+
+**Why `MouseSensor`, not `PointerSensor`.** `useDragDrop.ts`'s drag sensor used to take touch input
+after 8px of movement, so a swipe over a card started a drag instead of letting the now-wider board
+scroll. Swapping it for `MouseSensor` leaves touch alone — a swipe scrolls, a tap opens the issue,
+and a long press opens the card's menu — while mouse and keyboard dragging are unchanged. Touch
+dragging of cards is gone; it only reordered cards in memory within one column. The same change
+swaps the drag-over highlight from a `scale-[1.02]` transform to an outline, so dragging over the
+last column on a wide board never grows `board-columns`'s `scrollWidth` past its `clientWidth`.
+
+Tests: `KanbanBoard.test.tsx`, `BoardColumnNav.test.tsx`, `IssueRow.test.tsx`, `MetricTile.test.tsx`,
+`PipelineView.test.tsx`, `VirtualizedIssueList.test.tsx` (all in the CI frontend subset) and the
+browser check `src/dashboard/frontend/tests/pan-7061-work-width.spec.ts`, which sweeps Board, List
+and the Board list views across their narrow-to-wide breakpoints in a real browser — Vitest applies
+no layout, so only a browser can prove a card or row stays inside its own edges.
+
 ## Board decisions (PAN-6511)
 
 A Needs-you card for a question, a plan approval or a single permission request answers itself on
