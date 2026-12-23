@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7061",
   "created": "2026-12-23T14:46:13.498Z",
-  "updated": "2026-12-23T15:51:05.915Z",
+  "updated": "2026-12-23T15:51:10.888Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "list-tiles-and-search.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T15:51:05.915Z"
+    },
+    "work-width-browser-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7061",
+      "claimedAt": "2026-12-23T15:51:10.887Z"
     }
   }
 }
