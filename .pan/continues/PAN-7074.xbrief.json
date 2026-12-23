@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7074",
   "created": "2026-12-23T14:46:34.996Z",
-  "updated": "2026-12-23T15:15:18.678Z",
+  "updated": "2026-12-23T15:15:30.597Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "plan-pane-newer-draft.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T15:15:18.677Z"
+    },
+    "path-viewer-newer-draft": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7074",
+      "claimedAt": "2026-12-23T15:15:30.597Z"
     }
   }
 }
