@@ -385,7 +385,7 @@ describe('reapIssueResidue', () => {
     expect(mocks.reapWorkerWorktrees).not.toHaveBeenCalled();
   });
 
-  it('PAN-5233: archives the issue workspace row once the worktree directory is gone', async () => {
+  it('PAN-5233/PAN-7130: archives a merged issue\'s row exactly once once the worktree directory is gone', async () => {
     const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');
     mkdirSync(workspacePath, { recursive: true });
     mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
@@ -393,8 +393,21 @@ describe('reapIssueResidue', () => {
     const actions = await reapIssueResidue(projectPath, 'pan-2054');
 
     expect(mocks.getWorkspaceForIssue).toHaveBeenCalledWith('PAN-2054');
+    expect(mocks.archiveWorkspace).toHaveBeenCalledTimes(1);
     expect(mocks.archiveWorkspace).toHaveBeenCalledWith('ws-1');
     expect(actions).toContain('archived workspace row feature-pan-2054');
+  });
+
+  it('PAN-7130: archives the row of an unmerged issue whose folder is already gone', async () => {
+    // No mkdirSync: the folder is gone before the reap runs at all.
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
+    mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['unmerged']);
+
+    const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(mocks.archiveWorkspace).toHaveBeenCalledWith('ws-1');
+    expect(actions).toContain('archived workspace row feature-pan-2054');
+    expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
   });
 
   it('PAN-5233: archives the row when the directory was already removed', async () => {
