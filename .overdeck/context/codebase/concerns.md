@@ -1247,4 +1247,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   PAN-7099) — in an agent pane 28 of 32 tests in `tests/unit/cli/orders.test.ts` fail in `gitFixture` with
   "Overdeck refused git push". The file is also quarantined, so put a proof that must gate in another file.
 
+- **A removed workspace folder can leave its registry row live** (found planning PAN-7130): only the
+  dashboard's single-issue close-out archived the row. Automatic, bulk and CLI close-out did not, and
+  `reapIssueResidue` returns before its archive step when the merge is not proven. On 2026-12-23, 184 of
+  203 live issue rows had no folder. Never read an unarchived issue row as "work in flight".
+- **An issue closed over 14 days ago has no cached tracker row** (found planning PAN-7130):
+  `closedWindowDays` is 14 and the closed PR listing holds 100 rows, so `issueOpen` is null and no PR is
+  found. A squash-merged branch stays ahead of main for good; commits ahead do not prove open work.
+
 <!-- last-verified: 2026-11-04 -->
