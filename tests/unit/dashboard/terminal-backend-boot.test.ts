@@ -1,10 +1,12 @@
-/** The terminal backend at dashboard start (PAN-3956, PAN-6557). Every dependency is injected. */
+/** The terminal backend at dashboard start (PAN-3956, PAN-6557, PAN-7052). Every dependency is injected. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   startTerminalBackendBoot,
   type TerminalBackendBootDeps,
 } from '../../../src/dashboard/server/services/terminal-backend-boot.js';
+import type { EnsureHerdrReport } from '../../../src/lib/herdr-setup/ensure.js';
+import type { HerdrServerState } from '../../../src/lib/herdr-setup/server-probe.js';
 import type { HerdrAvailability, TerminalBackendSelection } from '../../../src/lib/terminal-backends/select.js';
 
 const HERDR = { backend: 'herdr', source: 'default', diagnostic: 'default' } as TerminalBackendSelection;
@@ -20,15 +22,18 @@ const MISSING: HerdrAvailability = {
 
 function boot(overrides: Partial<TerminalBackendBootDeps> = {}) {
   const start = vi.fn();
+  const startServer = vi.fn(async (): Promise<EnsureHerdrReport> => ({ skipped: 'test' }));
   const deps: TerminalBackendBootDeps = {
     select: async () => HERDR,
     probe: async () => MISSING,
     installer: () => ({ start }),
+    probeServer: async () => ({ state: 'listening', detail: 'accepts connections' }),
+    startServer,
     uid: 501,
     env: {},
     ...overrides,
   };
-  return { start, run: () => startTerminalBackendBoot(deps) };
+  return { start, startServer, run: () => startTerminalBackendBoot(deps) };
 }
 
 const log = vi.spyOn(console, 'log');
@@ -68,7 +73,61 @@ describe('startTerminalBackendBoot (PAN-6557)', () => {
       },
     });
     await expect(run()).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalledWith('[terminal] backend selection could not be logged:', 'EACCES');
+    expect(warn).toHaveBeenCalledWith('[terminal] backend boot check failed:', 'EACCES');
     expect(start).not.toHaveBeenCalled();
+  });
+});
+
+describe('a Herdr session server that is not running (PAN-7052)', () => {
+  /** After a reboot: the binary and the socket file exist, so the availability probe passes. */
+  const INSTALLED: HerdrAvailability = {
+    binary: '/home/op/.local/bin/herdr',
+    session: 'overdeck',
+    socket: MISSING.socket,
+    socketExists: true,
+    available: true,
+  };
+  const report = (server: { running: boolean; reason?: string; hint?: string }) => ({ session: 'overdeck', server, warnings: [] }) as unknown as EnsureHerdrReport;
+  const withServer = (state: HerdrServerState, overrides: Partial<TerminalBackendBootDeps> = {}) =>
+    boot({ probe: async () => INSTALLED, probeServer: async () => ({ state, detail: `probe says ${state}` }), ...overrides });
+
+  it('starts a dead server once and says so', async () => {
+    const startServer = vi.fn(async () => report({ running: true }));
+    const { start, run } = withServer('dead', { startServer });
+    await run();
+    expect(startServer).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('is running again'));
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it.each<HerdrServerState>(['listening', 'process-only', 'unknown'])('starts nothing while the server is %s', async (state) => {
+    const { startServer, run } = withServer(state);
+    await run();
+    expect(startServer).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<TerminalBackendBootDeps>]>([
+    ['a non-default home', { probe: async () => ({ ...INSTALLED, session: 'overdeck-1a2b3c4d' }) }],
+    ['a peer dashboard', { env: { OVERDECK_DISABLE_DEACON: '1' } }],
+    ['CI', { env: { CI: 'true' } }],
+    ['root', { uid: 0 }],
+    ['the tmux backend', { select: async () => TMUX }],
+  ])('never probes or starts a server for %s', async (_case, overrides) => {
+    const probeServer = vi.fn(async () => ({ state: 'dead' as const, detail: '' }));
+    const { startServer, run } = withServer('dead', { probeServer, ...overrides });
+    await run();
+    expect(probeServer).not.toHaveBeenCalled();
+    expect(startServer).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, TerminalBackendBootDeps['startServer']]>([
+    ['reports a failure', async () => report({ running: false, reason: 'session socket did not appear within 10s' })],
+    ['throws', async () => { throw new Error('session socket did not appear within 10s'); }],
+  ])('names the reason and the next step when the start %s', async (_case, startServer) => {
+    await withServer('dead', { startServer }).run();
+    const line = String(error.mock.calls.at(-1)?.[0]);
+    expect(line).toContain('could not be started: session socket did not appear within 10s');
+    expect(line).toContain('pan sync');
   });
 });

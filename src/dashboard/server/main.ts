@@ -131,7 +131,7 @@ initDashboardLogFile();
 // spawn→listen window attributable. See server.ts for the matching listen mark.
 console.log(`[boot-timing] module graph loaded at +${Math.round(performance.now())}ms (since process start)`);
 console.log(`[overdeck] Boot gates: ${formatBootGateState(resolveBootGates())}`);
-void startTerminalBackendBoot(); // PAN-3956: names the terminal backend once; PAN-6557: installs a missing Herdr
+void startTerminalBackendBoot(); // PAN-3956: names the terminal backend once; PAN-6557: installs a missing Herdr; PAN-7052: starts one a reboot left dead
 
 // Ensure OVERDECK_HOME exists before any service that needs it (e.g. CacheService opening cache.db)
 await mkdir(getOverdeckHome(), { recursive: true, mode: 0o700 }).then(() => import('../../lib/home-permissions.js')).then((m) => m.tightenOverdeckHomeDirectory(getOverdeckHome())); // PAN-5743: owner-only

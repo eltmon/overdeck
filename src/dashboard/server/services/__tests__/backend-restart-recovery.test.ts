@@ -12,6 +12,7 @@ import type { MemoryPressureBand } from '../../../../lib/cloister/memory-governo
 import {
   ADMIT_ALL_ENV,
   BOOT_LIVE_ATTEMPTS,
+  BOOT_LIVE_LATE_RETRY_MS,
   BOOT_LIVE_RETRY_MS,
   PRESSURE_WAIT_MS,
   RESTART_EXIT_WINDOW_MS,
@@ -1115,18 +1116,24 @@ describe('the unclean-restart offer (PAN-5803)', () => {
     expect((await getBackendRestartRecoverySnapshot()).cause).toBe('reboot');
   });
 
-  it('seeds nothing when the backend never answers at boot', async () => {
+  it('offers nothing while the backend does not answer, and offers once it finally does (PAN-7052)', async () => {
     const w = world([row('a')]);
     w.live = null;
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     w.verdict = unclean;
     w.candidates = candidates(['a']);
     await boot(w);
-    await vi.advanceTimersByTimeAsync(BOOT_LIVE_ATTEMPTS * BOOT_LIVE_RETRY_MS);
+    await vi.advanceTimersByTimeAsync(BOOT_LIVE_ATTEMPTS * BOOT_LIVE_RETRY_MS + 20 * BOOT_LIVE_LATE_RETRY_MS);
 
-    w.live = new Set();
     expect((await getBackendRestartRecoverySnapshot()).conversations).toEqual([]);
     expect(w.saved).toEqual([]);
+    expect(warn.mock.calls.filter(([line]) => String(line).includes('has not answered yet'))).toHaveLength(1);
+
+    w.live = new Set();
+    await vi.advanceTimersByTimeAsync(BOOT_LIVE_LATE_RETRY_MS);
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.cause).toBe('reboot');
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['a']);
   });
 
   it('seeds once the backend answers within the retries', async () => {
