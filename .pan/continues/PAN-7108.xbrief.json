@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T17:31:31.165Z",
+  "updated": "2026-12-23T17:31:37.295Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -204,6 +204,11 @@
     "honest-tracker-rows.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T17:31:31.164Z"
+    },
+    "closed-out-signal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T17:31:37.294Z"
     }
   }
 }
