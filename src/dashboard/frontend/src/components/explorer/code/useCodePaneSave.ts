@@ -65,7 +65,7 @@ export const codeSaveQueue = createSaveQueue({
 const isDirty = (key: string) => isDraftDirty(useCodeDrafts.getState().drafts[key])
 
 /** Save a draft a root switch marked for a pending save, once. */
-function savePending(key: string): void {
+export function savePending(key: string): void {
   if (!useEditWorkspaceStore.getState().consumePendingSave(key) || !isDirty(key)) return
   const draft = useCodeDrafts.getState().drafts[key]
   if (draft) codeSaveQueue.enqueue(key, { text: draft.text, allowMissing: false })

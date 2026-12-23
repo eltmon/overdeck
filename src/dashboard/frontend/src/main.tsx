@@ -25,6 +25,7 @@ import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
 import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
+import { XBriefFileHost } from './components/xbrief/XBriefFileHost';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import { normalizeCurrentRoute } from './App/routes';
@@ -100,6 +101,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <RestartRecoveryDialogHost />
           <ExtensionDialogHost />
           <ImageLightboxHost />
+          <XBriefFileHost />
         </DialogProvider>
         )}
       </QueryClientProvider>

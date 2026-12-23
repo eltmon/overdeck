@@ -1,7 +1,8 @@
 // Exercise the packed CLI in a new project with no dependencies installed.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import { mkdtemp, copyFile, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, copyFile, readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
@@ -11,7 +12,8 @@ const exec = promisify(execFile);
 const root = resolve(import.meta.dirname, '../../..');
 const scratch = join(root, '.tmp');
 await mkdir(scratch, { recursive: true });
-const cwd = await mkdtemp(join(scratch, 'xbrief-test-'));
+// Outside the repository, so no import can resolve from its node_modules.
+const cwd = await mkdtemp(join(tmpdir(), 'xbrief-test-'));
 await writeFile(join(cwd, 'package.json'), JSON.stringify({ private: true }));
 const fixture =
   '.pan/specs/2026-12-05-PAN-6039-browser-p3-browser-chrome-tabs-omnibox-history-navigation-find-zoom-viewport-menus-downloads-pip.xbrief.json';
@@ -103,6 +105,18 @@ try {
         await p.getByText(/changed on disk/).waitFor();
         assert.equal(await readFile(join(cwd, input), 'utf8'), source);
         await click('Close');
+        // A reload loads the file as it is now, and saves again.
+        p.once('dialog', (d) => d.accept());
+        await p.reload();
+        await p
+          .locator('.item strong')
+          .filter({ hasText: /^find-bar$/ })
+          .click();
+        await edit('Saved after a reload');
+        await p.locator('dialog').waitFor({ state: 'detached' });
+        updated.plan.items[26].items[1].title = 'Saved after a reload';
+        assert.deepEqual(JSON.parse(await readFile(join(cwd, input), 'utf8')), updated);
+        await writeFile(join(cwd, input), source);
         await p.setViewportSize({ width: 390, height: 840 });
         assert.equal(await p.locator('header').evaluate((el) => el.scrollWidth <= el.clientWidth), true);
         await p.screenshot({ path: join(scratch, 'xbrief-phone.png') });
@@ -133,4 +147,5 @@ try {
   }
 } finally {
   await browser.close();
+  await rm(cwd, { recursive: true, force: true });
 }

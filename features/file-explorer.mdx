@@ -112,6 +112,14 @@ A previewed markdown file, and the PRD in an issue's Plan tab and cockpit PRD ta
 
 A file that starts with YAML front matter shows it as a short list of keys and values above the content, with `title` and `description` first. Front matter is recognized only when the first line is `---`, a later `---` closes it, and at least one `key: value` line sits between them; a `---` anywhere else is still a horizontal rule. MDX `import` lines still show as text; MDX component tags are removed and their text is kept.
 
+## xBRIEF plans
+
+An [xBRIEF plan](/features/planning#read-and-edit-a-plan-file) opens in the plan viewer instead of as JSON. Overdeck recognizes it by its name (`*.xbrief.json`, `*.vbrief.json`) or by its content, whether or not an issue owns it. **JSON / Plan** in the tab's header switches between the text and the viewer. To go straight to the text, right-click the file and choose **Open as JSON**, or **Open in editor** for your external editor.
+
+You can edit a plan in the viewer when you can edit the file here. Nothing is written until you choose **Review & save** and then **Save to file**. In a project's main checkout, the save goes to an [edit workspace](#edit-workspaces), like any other edit.
+
+A file that claims to be a plan and isn't a valid one opens as JSON, with the reason above the text.
+
 ## When a file changes on disk
 
 If an agent or another program changes a file you have open and you have no unsaved edits, the pane reloads the new content. If you do have unsaved edits, a banner offers **Compare**, **Reload from disk**, **Keep my edits** and **Overwrite**, so nothing is overwritten without your choice. A file that is deleted or renamed on disk is marked as such in its pane.

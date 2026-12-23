@@ -6149,6 +6149,29 @@ directory and commits with link-then-unlink, so a name that exists, or appears
 while the body streams, answers `409 ALREADY_EXISTS` and is never replaced. A
 project root answers `409 EDIT_WORKSPACE_REQUIRED`.
 
+**Plan viewer (PAN-6949, PAN-7058).** The document viewer in
+`src/dashboard/frontend/src/components/xbrief/document/` takes a parsed xBRIEF
+document and callbacks and does no file I/O. `packages/xbrief` bundles it for
+`npx @overdeck/xbrief`; in the dashboard `PlanFrame.tsx` gives it a shadow root,
+so its palette stays its own in both color modes. Its layout uses container
+queries, because a pane is narrower than the window. Parsing, validation and
+recognition live in `packages/xbrief/model.mjs` for every host.
+
+- **In a code pane:** `usePlanVerdict` recognizes a plan by name or content
+  and `CodePane` shows `PlanPane` as the `preview` view (labelled **Plan**) and
+  Monaco as `edit` (**JSON**). `PlanPane` saves through `explorerWriteFile` with
+  the signature of the text it loaded, so a changed file is refused; on a
+  `project:` root the save moves to an edit workspace. Unsaved edits are in
+  `planDrafts.ts`, keyed like the code drafts.
+- **By absolute path:** a chat link outside the conversation's root, `pan open`
+  and `/open` for a file with no explorer root use `XBriefFile.tsx` and the
+  file-at-path door (`docs/MARKDOWN-EDITOR-PANE.md`). `POST /api/ui/open` never
+  reads the file: `pan open` recognizes the plan and sends `xbrief: true`, and
+  the route publishes an `open-xbrief` UI command with the path.
+- `packages/xbrief/COVERAGE.tsv` lists the section and control of every
+  declared field. `tests/unit/xbrief/coverage.test.ts` proves each row and fails
+  when a schema or `src/lib/xbrief/persisted-fields.ts` gains an unmapped field.
+
 **Viewers** live in `src/dashboard/frontend/src/components/explorer/viewers/`
 and read bytes only through the download route (`explorer-http.ts` builds the
 URLs and posts uploads). `viewer-router.ts` `pickViewer(path, read)` chooses

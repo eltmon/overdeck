@@ -90,17 +90,48 @@ const fields = {
   timing: 'startDate dueDate endDate timezone recurrence reminders location',
   people: 'participants classification relatedComments',
   provenance: 'uid sequence created updated completed lastModifiedBy lockedBy',
-  links: 'planRef planRefs uris tags',
+  links: 'planRef planRefs uris tags releasePrereqs',
   scope: 'files_scope files_scope_confidence',
   tests: 'verify_commands expected_outputs requiresInspection inspectionDepth',
   work: 'kind difficulty readiness phase issueLabel requiresSynthesis parallelSafeReason foundationFor',
   requirements: 'traces',
-  about: 'title id status author tags reviewers timezone',
+  about: 'title id status author tags reviewers timezone memberProjects',
   revision: 'uid sequence created updated agent lastModifiedBy changeLog fork',
   refs: 'references uris',
   decisions: 'autoDecisions',
   policy: 'canonicalFilename promotionIntent docsJustification sizeJustification tiered_execution',
 };
+/** Where a path leads, in the names the viewer shows. */
+const crumbs = (doc, path) =>
+  path.map((k, i) => {
+    const v = at(doc, path.slice(0, i + 1));
+    return /^\d+$/.test(k) ? v?.id || v?.title || v?.summary || '#' + (+k + 1) : k === 'items' ? 'Work items' : human(k);
+  });
+/** Whether a field's name, or anything inside it, contains the search text. */
+function mentions(name, value, text) {
+  if (!text) return true;
+  const q = text.trim().toLowerCase();
+  if ([String(name), human(name)].some((s) => s.toLowerCase().includes(q))) return true;
+  if (nested(value)) return Object.entries(value).some(([k, v]) => mentions(Array.isArray(value) ? '' : k, v, text));
+  return value !== undefined && String(value).toLowerCase().includes(q);
+}
+/** A copy of a list entry. A copied work item gets new IDs, because IDs are unique in a plan. */
+function duplicate(entry, ids) {
+  const copy = structuredClone(entry);
+  if (typeof entry?.id !== 'string' || !('title' in entry)) return copy;
+  const free = (id) => {
+    let next = id + '-copy';
+    for (let n = 2; ids.includes(next); n++) next = id + '-copy-' + n;
+    return next;
+  };
+  const root = free(entry.id);
+  (function rename(item) {
+    if (item.id === entry.id || item.id?.startsWith(entry.id + '.')) item.id = root + item.id.slice(entry.id.length);
+    else if (item.id) item.id = free(item.id);
+    [...list(item.items), ...list(item.subItems)].forEach(rename);
+  })(copy);
+  return copy;
+}
 const arr = { type: 'array', items: { type: 'string' } },
   choices = (str) => ({ enum: words(str) });
 const extra = {
@@ -122,6 +153,9 @@ const extra = {
   readiness: choices('ready sequential needs_refinement'),
   promotionIntent: choices('automatic manual'),
   tiered_execution: choices('on off'),
+  kind: choices('docs api backend frontend infra test refactor design spike acceptance_criterion'),
+  memberProjects: arr,
+  releasePrereqs: { type: 'array', items: { type: 'object' } },
   metadata: { type: 'object' },
 };
 function schemaAt(root, path) {
@@ -138,6 +172,9 @@ function schemaAt(root, path) {
 }
 
 export {
+  crumbs,
+  duplicate,
+  mentions,
   fields,
   words,
   countAC,

@@ -22,6 +22,7 @@
     "bin",
     "dist",
     "model.mjs",
+    "names.mjs",
     "fields.json",
     "server.mjs",
     "README.md",

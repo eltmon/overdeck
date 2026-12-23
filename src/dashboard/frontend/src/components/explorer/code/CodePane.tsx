@@ -39,6 +39,8 @@ import { selectCanStep, useDocHistoryStore } from '../../../lib/docHistory'
 import { navigatePreviewInPlace, stepPreviewHistory } from './preview-navigation'
 import { applyPreviewScrollRatio, takePendingPreviewScroll } from './preview-scroll'
 import { CodeAtRefPane } from './CodeAtRefPane'
+import { usePlanVerdict } from '../../xbrief/usePlanVerdict'
+import { invalidPlanMessage } from '../../xbrief/planText'
 
 type LoadState =
   | { status: 'loading' }
@@ -49,6 +51,9 @@ type LoadState =
 // PAN-5188's viewer host: images, PDFs, audio, fonts, tables, archives and
 // large text. Its viewers lazy-load in turn (PAN-5188 D-1, the §6.7 seam).
 const FileViewer = lazy(() => import('../viewers/FileViewer'))
+// PAN-7058: an xBRIEF plan opens in the plan viewer; its JSON is the other view.
+const PlanPane = lazy(() => import('../../xbrief/PlanPane'))
+const PLAN_VIEW_LABELS = { edit: 'JSON', preview: 'Plan' }
 
 function Placeholder({ title, hint, testId }: { title: string; hint?: string; testId: string }) {
   return (
@@ -200,6 +205,8 @@ function CodePaneForFile({
     editor.focus()
   }, [editor, diff])
 
+  const verdict = usePlanVerdict(path, load.status === 'ready' && load.result.kind === 'text' ? (text ?? load.result.text) : undefined)
+
   const rootRef = parseRootId(rootId)
   const isProjectRoot = rootRef?.kind === 'project'
   // PAN-5191: a project root is editable; the first save moves the edit to an edit workspace.
@@ -333,7 +340,7 @@ function CodePaneForFile({
   if (load.status === 'stale' || statusStale) {
     return <StaleCodeTab rootId={rootId} path={path} deckKey={workspaceId} paneId={pane.paneId} />
   }
-  if (load.status === 'loading') return <Placeholder title="Loading…" testId="code-pane-loading" />
+  if (load.status === 'loading' || verdict === 'checking') return <Placeholder title="Loading…" testId="code-pane-loading" />
   if (load.status === 'error') return <Placeholder title="Couldn’t open file" hint={load.message} testId="code-pane-error" />
   const { result } = load
   const viewer = pickViewer(path, result)
@@ -349,8 +356,9 @@ function CodePaneForFile({
     )
   }
   const viewerPreview = viewer.kind !== 'text' && viewer.textEditable
-  const previewable = viewerPreview || isMarkdownPath(path)
-  const view = chosenView ?? (viewerPreview ? 'preview' : 'edit')
+  const isPlan = verdict?.plan !== undefined
+  const previewable = viewerPreview || isPlan || isMarkdownPath(path)
+  const view = chosenView ?? (viewerPreview || isPlan ? 'preview' : 'edit')
   const showPreview = previewable && view === 'preview'
   // Compare shows the disk text only while the banner reports it.
   const diskDiff = diff === 'disk' && externalState.kind === 'changed' ? externalState.diskText : undefined
@@ -367,6 +375,7 @@ function CodePaneForFile({
         onReveal={onReveal}
         previewable={previewable}
         view={view}
+        viewLabels={isPlan ? PLAN_VIEW_LABELS : undefined}
         onView={setView}
         wordWrap={wordWrap}
         onToggleWrap={toggleWrap}
@@ -388,6 +397,11 @@ function CodePaneForFile({
         onOverwrite={onOverwrite}
         onOpen={onOpenRenamed}
       />
+      {verdict?.reason !== undefined ? (
+        <p role="status" className="border-b border-border px-3 py-1.5 text-xs text-warning-foreground" data-testid="code-pane-invalid-plan">
+          {invalidPlanMessage(verdict.reason)}
+        </p>
+      ) : null}
       {/* PAN-5290 C-D9: the editor bar on project and edit-workspace roots only. */}
       {isProjectRoot || rootRef?.kind === 'workspace' ? (
         <EditorBar rootId={rootId} deckKey={workspaceId} path={path} paneId={pane.paneId} onStale={markStale} />
@@ -408,6 +422,12 @@ function CodePaneForFile({
             onSaveShortcut={save.saveNow}
             onMount={onDiffMount}
           />
+        </div>
+      ) : showPreview && verdict?.plan !== undefined ? (
+        <div className="min-h-0 flex-1" data-testid="code-pane-plan">
+          <Suspense fallback={<Placeholder title="Loading…" testId="code-pane-loading" />}>
+            <PlanPane rootId={rootId} path={path} paneId={pane.paneId} plan={verdict.plan} text={verdict.text} writable={writable} />
+          </Suspense>
         </div>
       ) : showPreview && viewerPreview ? (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="code-pane-viewer">

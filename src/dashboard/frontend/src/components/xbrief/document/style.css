@@ -32,7 +32,13 @@ body,
   color: var(--ink);
   letter-spacing: -0.008em;
 }
+:host #app {
+  height: 100%;
+}
 #app {
+  /* The viewer also runs inside a dashboard pane, so widths follow the viewer. */
+  container: viewer / inline-size;
+  position: relative;
   height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -151,7 +157,7 @@ header button:hover {
   font-size: 15px;
   gap: 12px;
   min-width: 0;
-  max-width: 42vw;
+  max-width: 42cqw;
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -194,7 +200,7 @@ nav {
   display: flex;
   flex-direction: column;
   background: var(--pale);
-  width: clamp(265px, 22.6vw, 365px);
+  width: clamp(265px, 22.6cqw, 365px);
   border-right: 1px solid var(--line);
   flex: none;
 }
@@ -408,7 +414,7 @@ main {
 }
 .paper {
   max-width: 875px;
-  padding: clamp(25px, 2.5vw, 44px) clamp(26px, 3.25vw, 64px) 80px;
+  padding: clamp(25px, 2.5cqw, 44px) clamp(26px, 3.25cqw, 64px) 80px;
   margin: auto;
 }
 .context {
@@ -446,7 +452,7 @@ footer button,
   background: white;
 }
 h1 {
-  font-size: clamp(26px, 2.15vw, 38px);
+  font-size: clamp(26px, 2.15cqw, 38px);
   line-height: 1.18;
   letter-spacing: -0.037em;
   font-weight: 650;
@@ -590,9 +596,9 @@ summary::-webkit-details-marker {
   border-radius: 4px;
 }
 aside {
-  width: clamp(255px, 21vw, 355px);
+  width: clamp(255px, 21cqw, 355px);
   border-left: 1px solid var(--line);
-  padding: 25px clamp(16px, 1.85vw, 36px) 50px;
+  padding: 25px clamp(16px, 1.85cqw, 36px) 50px;
   flex: none;
   background: #fcfdfe;
 }
@@ -861,6 +867,38 @@ dialog input {
   gap: 6px;
   padding: 10px 0;
 }
+.path {
+  color: var(--muted);
+  font: 12px var(--mono);
+  overflow-wrap: anywhere;
+}
+.find {
+  margin-top: 16px;
+}
+.date {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+  margin: 0 !important;
+}
+.impact {
+  background: #fff7e5;
+  color: #6d4d0d;
+  border-top: 1px solid #f0dcae;
+  padding: 11px 23px;
+  font-size: 13px;
+}
+.impact strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.impact ul {
+  margin: 7px 0 9px;
+  padding-left: 19px;
+  max-height: 20dvh;
+  overflow: auto;
+}
 .primary {
   background: var(--green);
   color: white;
@@ -890,7 +928,7 @@ dialog input {
   padding: 8px 14px;
   justify-content: space-between;
 }
-@media (max-width: 1110px) {
+@container viewer (max-width: 1110px) {
   .body {
     display: block;
     overflow: auto;
@@ -918,7 +956,7 @@ dialog input {
     opacity: 1;
   }
 }
-@media (min-width: 1111px) {
+@container viewer (min-width: 1111px) {
   .body {
     overflow: hidden;
   }
@@ -929,12 +967,12 @@ dialog input {
     padding-top: 30px;
   }
 }
-@media (max-width: 800px) {
+@container viewer (max-width: 800px) {
   nav {
-    position: fixed;
+    position: absolute;
     z-index: 3;
     inset: 0 auto 0 0;
-    width: min(340px, 90vw);
+    width: min(340px, 90cqw);
     display: none;
   }
   .drawer nav,
@@ -943,8 +981,8 @@ dialog input {
   }
   .drawer .scrim {
     display: block;
-    position: fixed;
-    inset: 0 0 0 min(340px, 90vw);
+    position: absolute;
+    inset: 0 0 0 min(340px, 90cqw);
     background: #0c263e66;
     z-index: 2;
     border-radius: 0;
@@ -1104,7 +1142,7 @@ dialog input {
 .mapwrap .context .pen {
   margin-left: auto;
 }
-@media (max-width: 1110px) {
+@container viewer (max-width: 1110px) {
   .mobileDetail {
     display: flex;
     color: var(--green);
@@ -1119,13 +1157,13 @@ dialog input {
     margin: 0;
   }
 }
-@media (min-width: 801px) {
+@container viewer (min-width: 801px) {
   .scrim {
     display: none;
   }
 }
 .snapshot {
-  max-width: 28vw;
+  max-width: 28cqw;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1141,7 +1179,7 @@ header .changes {
   margin-right: 10px;
 }
 
-@media (max-width: 480px) {
+@container viewer (max-width: 480px) {
   header {
     gap: 3px;
     padding: 0 5px;
@@ -1153,7 +1191,7 @@ header .changes {
     display: none;
   }
 }
-@media (max-width: 355px) {
+@container viewer (max-width: 355px) {
   header:has(.changes) .brand {
     display: none;
   }

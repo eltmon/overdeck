@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardUnreachableError } from '../../../src/cli/commands/dashboard-call.js';
-import { runOpen, type OpenDeps } from '../../../src/cli/commands/open.js';
+import { isPlanFile, runOpen, type OpenDeps } from '../../../src/cli/commands/open.js';
 import type { CodeLinkResult } from '../../../src/lib/code-links.js';
 
 class ExitError extends Error {
@@ -34,6 +34,7 @@ function makeDeps(
     }),
     openBrowser: vi.fn(async () => {}),
     openInEditor: vi.fn(async () => {}),
+    isPlanFile,
     dashboardUrl: async () => 'http://localhost:3011',
     cwd: () => dir,
     home: () => join(dir, 'home'),
@@ -102,6 +103,27 @@ describe('pan open', () => {
     const deps = makeDeps(json({ projectKey: 'demo', relPath: 'README.md', delivered: 1 }));
     await runOpen('README.md:3', { line: '7', column: '2' }, deps);
     expect(deps.callDashboard.mock.calls[0]?.[1]).toMatchObject({ body: { line: 7, column: 2 } });
+  });
+
+  it('tells the dashboard a file is an xBRIEF plan, by content as well as name (PAN-7058)', async () => {
+    writeFileSync(join(dir, 'my plan.json'), '{"xBRIEFInfo":{"version":"0.8"},"plan":{"title":"T","status":"draft","items":[]}}');
+    writeFileSync(join(dir, 'broken.xbrief.json'), '{');
+    writeFileSync(join(dir, 'package.json'), '{"name":"x"}');
+    for (const [file, xbrief] of [['my plan.json', true], ['broken.xbrief.json', true], ['package.json', undefined], ['README.md', undefined]] as const) {
+      const deps = makeDeps(json({ xbrief: true, path: join(dir, file), delivered: 1 }));
+      await runOpen(file, {}, deps);
+      expect(deps.callDashboard.mock.calls[0]?.[1].body.xbrief, file).toBe(xbrief);
+      expect(deps.openBrowser).not.toHaveBeenCalled();
+    }
+    expect(logs[0]).toBe(`Opened ${join(dir, 'my plan.json')} in the plan viewer`);
+  });
+
+  it('still opens an external editor for a plan with --editor (PAN-7058)', async () => {
+    writeFileSync(join(dir, 'a.xbrief.json'), '{}');
+    const deps = makeDeps(json({}));
+    await runOpen('a.xbrief.json', { editor: 'code' }, deps);
+    expect(deps.openInEditor).toHaveBeenCalledWith(join(dir, 'a.xbrief.json'), 'code');
+    expect(deps.callDashboard).not.toHaveBeenCalled();
   });
 
   it('exits 1 when the dashboard is not running', async () => {

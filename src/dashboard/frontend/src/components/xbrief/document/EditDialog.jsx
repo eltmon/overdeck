@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
+import { DateField, EdgeType, FieldFinder, LinkImpact, NumberField } from './EditFields.jsx';
 import { Check, X, Plus, Undo2, ArrowUp, Copy } from 'lucide-react';
-import { schemaFor, resolve, validate, parse } from '../../../../../../../packages/xbrief/model.mjs';
+import { brokenLinks, schemaFor, resolve, validate, parse } from '../../../../../../../packages/xbrief/model.mjs';
 import {
   words,
   kids,
@@ -15,8 +16,11 @@ import {
   nested,
   diff,
   schemaAt,
+  crumbs,
+  duplicate,
+  mentions,
 } from './fields.js';
-function Control({ data, schema, on, root, label, path = [], options, ids, top = false }) {
+function Control({ data, schema, on, root, label, path = [], options, ids, top = false, find = '' }) {
   const typ = typeOf(schema, data),
     isList = Array.isArray(data);
   const [adding, add] = useState(false),
@@ -30,7 +34,9 @@ function Control({ data, schema, on, root, label, path = [], options, ids, top =
       ...(['xBRIEFInfo', 'vBRIEFInfo'].includes(path.at(-1)) ? { inspectionPolicy: 1 } : {}),
     });
   const keys = options ? opts.filter((k) => Object.hasOwn(data, k)) : Object.keys(data || {});
-  const missing = opts.filter((k) => k !== 'x-extension' && !Object.hasOwn(data || {}, k));
+  const missing = opts.filter(
+    (k) => k !== 'x-extension' && !Object.hasOwn(data || {}, k) && mentions(k, undefined, find),
+  );
   const spec = (k) => resolve(root, nested(prop(schema, k)) ? prop(schema, k) : extra[k]);
   const set = (k, v) => on(put(data, [k], v));
   const selectType = (
@@ -66,7 +72,11 @@ function Control({ data, schema, on, root, label, path = [], options, ids, top =
         ) : typ === 'null' ? (
           <button onClick={() => on('')}>Null · Set a value</button>
         ) : typ === 'number' ? (
-          <input type="number" value={data} step="any" onChange={(e) => on(+e.target.value)} />
+          <NumberField label={human(label)} value={data} on={on} />
+        ) : schema.format === 'date-time' ? (
+          <DateField label={human(label)} value={data} on={on} />
+        ) : label === 'type' && path.includes('edges') ? (
+          <EdgeType label={human(label)} value={data} on={on} />
         ) : (
           <textarea
             aria-label={human(label)}
@@ -84,6 +94,7 @@ function Control({ data, schema, on, root, label, path = [], options, ids, top =
         const v = data[k],
           required = !isList && schema.required?.includes(k),
           name = isList ? v?.title || v?.summary || v?.name || v?.uri || 'Entry ' + (i + 1) : k;
+        if (!mentions(name, v, find)) return null;
         return (
           <div key={k} className="formrow">
             <Control
@@ -94,6 +105,7 @@ function Control({ data, schema, on, root, label, path = [], options, ids, top =
               schema={spec(k)}
               on={(v) => set(k, v)}
               ids={ids}
+              find={mentions(name, undefined, find) ? '' : find}
             />
             <div className="ops">
               {isList && (
@@ -101,8 +113,7 @@ function Control({ data, schema, on, root, label, path = [], options, ids, top =
                   title="Duplicate entry"
                   onClick={() => {
                     const a = data.slice();
-                    const copy = structuredClone(v);
-                    a.splice(i + 1, 0, copy);
+                    a.splice(i + 1, 0, duplicate(v, ids));
                     on(a);
                   }}
                 >
@@ -181,7 +192,7 @@ function Control({ data, schema, on, root, label, path = [], options, ids, top =
   return top ? (
     objectBody
   ) : (
-    <details className="nested" open={!keys.length || undefined}>
+    <details className="nested" open={!keys.length || !!find || undefined}>
       <summary>
         {human(label)} <small>{keys.length}</small>
       </summary>
@@ -194,7 +205,9 @@ export function Editor({ doc, config: c, save, close, readOnly, onSave }) {
   const [draft, write] = useState(c.seed ?? doc),
     [raw, code] = useState(txt(doc)),
     [error, warn] = useState(''),
-    [review, show] = useState(!!c.diff);
+    [review, show] = useState(!!c.diff),
+    [find, search] = useState(''),
+    [linked, relinked] = useState(doc);
   const [saving, busy] = useState(false);
   const dialog = useRef(null),
     body = useRef(null);
@@ -206,7 +219,9 @@ export function Editor({ doc, config: c, save, close, readOnly, onSave }) {
     if (t.id) ids.push(t.id);
     kids(t).forEach(walk);
   }
-  doc.plan.items.forEach(walk);
+  draft.plan.items.forEach(walk);
+  // Renaming or removing an item breaks its links. Show them before anything is applied.
+  const broken = c.raw || c.diff ? { links: [] } : brokenLinks(linked, draft);
   function submit() {
     try {
       if (readOnly) return;
@@ -257,11 +272,14 @@ export function Editor({ doc, config: c, save, close, readOnly, onSave }) {
             onChange={(e) => code(e.target.value)}
           />
         ) : (
-          c.parts.map(([path, keys, label], index) => {
+          <>
+            <FieldFinder value={find} on={search} />
+            {c.parts.map(([path, keys, label], index) => {
             const schema = schemaAt(root, path);
             const opts = typeof keys === 'string' ? words(keys) : keys;
             return (
               <section key={index}>
+                <div className="path">{crumbs(draft, path).join(' › ')}</div>
                 {label && <h3>{label}</h3>}
                 <Control
                   top
@@ -271,13 +289,23 @@ export function Editor({ doc, config: c, save, close, readOnly, onSave }) {
                   schema={schema}
                   options={opts}
                   ids={ids}
+                  find={find}
                   on={(v) => write(put(draft, path, v))}
                 />
               </section>
             );
-          })
+            })}
+          </>
         )}
       </div>
+      <LinkImpact
+        links={broken.links}
+        on={() => {
+          const next = broken.fix();
+          write(next);
+          relinked(next);
+        }}
+      />
       {error && <div role="alert">{error}</div>}
       <footer>
         {readOnly ? (

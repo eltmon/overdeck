@@ -1095,3 +1095,6 @@ src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx
 src/components/Stage/Stage.test.tsx
 src/lib/uiCommands/revealBrowserTab.test.ts
 src/components/Settings/sections/JiraConnection.test.tsx
+src/components/explorer/code/__tests__/CodePane.xbrief.test.tsx
+src/components/xbrief/XBriefFile.test.tsx
+src/components/xbrief/document/DocumentViewer.test.tsx

@@ -9,6 +9,7 @@ export const REQUIRED_FILES = [
   'bin/xbrief.mjs',
   'server.mjs',
   'model.mjs',
+  'names.mjs',
   'fields.json',
   'dist/index.html',
   'dist/app.js',

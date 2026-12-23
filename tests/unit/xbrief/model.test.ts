@@ -1,20 +1,8 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { brokenLinks, canSave, parse, recognize, rollup, validate, schemas, resolve } from '../../../packages/xbrief/model.mjs';
-import {
-  at,
-  diff,
-  put,
-  schemaAt,
-  fields,
-  words,
-} from '../../../src/dashboard/frontend/src/components/xbrief/document/fields.js';
+import { brokenLinks, canSave, parse, recognize, rollup, validate } from '../../../packages/xbrief/model.mjs';
+import { diff, put } from '../../../src/dashboard/frontend/src/components/xbrief/document/fields.js';
 
-const fixture = await readFile(
-  new URL('../../../docs/design/mockups/xbrief/source/all.xbrief.json', import.meta.url),
-  'utf8',
-);
 function sample() {
   return { xBRIEFInfo: { version: '0.8' }, plan: { title: 'One', status: 'draft', items: [] } };
 }
@@ -154,73 +142,3 @@ test('finds the links an ID rename or a removal breaks and repairs them on reque
   assert.deepEqual(removed.plan.edges, [doc.plan.edges[1]]);
   assert.deepEqual(removed.plan.items[0], node('b'));
 });
-
-function section([top, group, index, field]) {
-  if (top === 'xBRIEFInfo') return 'Document';
-  if (group === 'edges') return 'Dependency map / Relationships';
-  if (group === 'narratives') return 'Plan overview / Narratives';
-  if (group === 'items') {
-    if (!field) return 'Organize work items';
-    if (['items', 'subItems'].includes(field)) return 'Child items';
-    if (field === 'metadata') return 'Work item metadata';
-    if (field === 'narrative') return 'Item narratives';
-    for (const [name, label] of Object.entries({
-      title: 'Edit item',
-      props: 'Work details',
-      timing: 'Schedule & location',
-      people: 'People & comments',
-      provenance: 'Revision & locks',
-      links: 'Related plans & links',
-    }))
-      if (words(fields[name]).includes(field)) return label;
-    assert.fail('Missing item section for ' + field);
-  }
-  if (!group) return 'Plan overview';
-  if (group === 'metadata') return 'Plan metadata';
-  if (words(fields.about).includes(group)) return 'Plan details';
-  if (words(fields.revision).includes(group)) return 'Revision history';
-  if (words(fields.refs).includes(group)) return 'References';
-  assert.fail('Missing plan section for ' + group);
-}
-
-// Exercise the same immutable path, control lookup, diff and reopen as the editor.
-for (const [version, root] of Object.entries(schemas)) {
-  test('every declared property has a populated control path in ' + version, () => {
-    const original = JSON.parse(fixture);
-    original.xBRIEFInfo.version = version;
-    const doc = parse(JSON.stringify(original));
-    const rows = [];
-    function check(schema, path, visited) {
-      const rule = resolve(root, schema);
-      if (visited.has(rule)) return;
-      const next = new Set(visited).add(rule);
-      for (const key of Object.keys(rule.properties || {})) {
-        const where = [...path, key];
-        const value = at(doc, where);
-        assert.notEqual(value, undefined, where.join('/'));
-        assert.deepEqual(schemaAt(root, where), resolve(root, rule.properties[key]), where.join('/'));
-        const control = schemaAt(root, where);
-        rows.push([
-          version,
-          '/' + where.join('/'),
-          section(where),
-          control.enum ? 'select' : control.type || typeof value,
-          rule.required?.includes(key) ? 'required' : 'optional',
-          control.enum?.join(' | ') ?? control.pattern ?? control.format ?? '',
-        ]);
-
-        const changed = put(doc, where, undefined);
-        assert.equal(diff(doc, changed).length, 1);
-        const restored = put(changed, where, value);
-        assert.deepEqual(parse(JSON.stringify(restored), doc), original);
-        check(rule.properties[key], where, next);
-      }
-      if (rule.items) check(rule.items, [...path, '0'], next);
-    }
-    check(root, [], new Set());
-    assert.equal(rows.length, { 0.6: 163, 0.7: 162, 0.8: 168 }[version]);
-    if (process.env.XBRIEF_COVERAGE === '1') {
-      for (const row of rows) console.log(row.join('\t'));
-    }
-  });
-}

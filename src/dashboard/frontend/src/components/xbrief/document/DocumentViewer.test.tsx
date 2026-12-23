@@ -1,0 +1,179 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import fixtureText from '../../../../../../../docs/design/mockups/xbrief/source/all.xbrief.json?raw';
+import { parse } from '../../../../../../../packages/xbrief/model.mjs';
+import { DocumentViewer } from './DocumentViewer.jsx';
+import { human } from './fields.js';
+
+type Json = Record<string, any>;
+const plan = (over: Json = {}, info: Json = {}): Json => ({
+  xBRIEFInfo: { version: '0.8', ...info },
+  plan: { title: 'Plan', status: 'draft', items: [], ...over },
+});
+const item = (id: string, over: Json = {}): Json => ({ id, title: `Title ${id}`, status: 'pending', ...over });
+
+function show(doc: Json, props: Partial<Parameters<typeof DocumentViewer>[0]> = {}) {
+  return render(<DocumentViewer initial={doc} filename="plan.xbrief.json" modeLabel="Test" {...props} />);
+}
+const click = (name: string | RegExp) => fireEvent.click(screen.getAllByRole('button', { name })[0]!);
+const page = () => document.body.textContent ?? '';
+
+/** The text of every page of the open document: overview, decisions, map, and each item at any depth. */
+function readEverything(): string {
+  const seen: string[] = [];
+  for (const name of [/^Plan overview/, /^Decisions/, /^Dependency map/]) {
+    click(name);
+    seen.push(page());
+  }
+  const visit = () => {
+    seen.push(page());
+    const children = () => document.querySelectorAll<HTMLElement>('main .criterionMain, main .rowlink');
+    for (let i = 0; i < children().length; i++) {
+      fireEvent.click(children()[i]!);
+      visit();
+      click('Parent');
+    }
+  };
+  for (let i = 0; i < document.querySelectorAll('nav .item').length; i++) {
+    fireEvent.click(document.querySelectorAll<HTMLElement>('nav .item')[i]!);
+    visit();
+  }
+  return seen.join('\n');
+}
+
+function leaves(value: unknown, path: string[] = []): Array<[string, unknown]> {
+  if (value === null || typeof value !== 'object') return [[path.join('/'), value]];
+  return Object.entries(value).flatMap(([key, child]) => leaves(child, [...path, key]));
+}
+
+afterEach(cleanup);
+
+describe('DocumentViewer', () => {
+  it.each(['0.6', '0.7', '0.8'])('shows every value of a fully populated %s document outside the source view', (version) => {
+    const doc = JSON.parse(fixtureText);
+    doc.xBRIEFInfo.version = version;
+    show(parse(JSON.stringify(doc)) as Json, { readOnly: true });
+    const text = readEverything();
+    const missing = leaves(doc)
+      .filter(([, value]) => value !== '' && !text.includes(String(value)) && !text.includes(human(value)))
+      .map(([path, value]) => `${path} = ${String(value)}`);
+    expect(missing).toEqual([]);
+  });
+
+  it('keeps markup, scripts and links in a document inert', () => {
+    const hostile = '<img src=x onerror="window.pwned=1"><script>window.pwned=1</script>';
+    const link = 'javascript:window.pwned=1';
+    show(
+      plan({
+        title: hostile,
+        narratives: { [hostile]: hostile },
+        references: [{ uri: link, type: 'x-xbrief/plan', label: hostile }],
+        metadata: { [hostile]: { [hostile]: [hostile, link] } },
+        autoDecisions: [{ summary: hostile, rationale: hostile }],
+        items: [
+          item('a', { title: hostile, narrative: { Action: hostile }, metadata: { verify_commands: [hostile], files_scope: [link] } }),
+          item('b', { title: hostile }),
+        ],
+        edges: [{ from: 'a', to: 'b', type: 'blocks' }],
+      }),
+      { modeLabel: hostile },
+    );
+    const text = readEverything();
+    expect(text).toContain(hostile);
+    expect(document.querySelectorAll('img, script, a, iframe, object, embed')).toHaveLength(0);
+    expect((window as unknown as Json)['pwned']).toBeUndefined();
+  });
+
+  it('offers no editing control in read-only mode', () => {
+    show(JSON.parse(fixtureText), { readOnly: true });
+    readEverything();
+    expect(screen.queryAllByRole('button', { name: /^(Edit|Add|Manage|Organize)/ })).toHaveLength(0);
+    click(/^Document source/);
+    expect(screen.getByRole('textbox', { name: 'Document source' })).toHaveAttribute('readonly');
+    expect(screen.queryByRole('button', { name: 'Apply changes' })).toBeNull();
+  });
+
+  it('opens a document of an unknown version read-only and says why', () => {
+    show(parse(JSON.stringify(plan({}, { version: '0.9' }))) as Json, { onSave: vi.fn() });
+    expect(page()).toContain('Version 0.9 is not supported');
+    expect(screen.queryAllByRole('button', { name: /^Edit/ })).toHaveLength(0);
+  });
+
+  it('shows the derived status of an auto container', () => {
+    show(plan({ items: [item('g', { type: 'group', status: 'auto', items: [item('g.1', { status: 'running' })] })] }));
+    expect(page()).toContain('Auto · Running');
+  });
+
+  it('shows what an ID rename breaks and updates the links before applying it', async () => {
+    const save = vi.fn(async (_doc: unknown) => {});
+    const doc = plan({ items: [item('a'), item('b')], edges: [{ from: 'a', to: 'b', type: 'blocks' }] });
+    show(doc, { onSave: save });
+    click('Edit item');
+    fireEvent.change(screen.getByLabelText('Id'), { target: { value: 'z' } });
+    expect(screen.getByRole('status')).toHaveTextContent('a → b will use z');
+    click('Apply changes');
+    expect(screen.getByRole('alert')).toHaveTextContent('points to a missing item');
+    click('Update links');
+    click('Apply changes');
+    click('Review & save');
+    expect(save).not.toHaveBeenCalled();
+    click('Save to file');
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![0]).toEqual(plan({ items: [{ ...doc['plan'].items[0], id: 'z' }, item('b')], edges: [{ from: 'z', to: 'b', type: 'blocks' }] }));
+  });
+
+  it('gives a duplicated work item and its children new IDs', () => {
+    const onDraft = vi.fn();
+    show(plan({ items: [item('a', { items: [item('a.1')] })] }), { onDraft });
+    click(/^Plan overview/);
+    click('Organize work items');
+    fireEvent.click(screen.getAllByTitle('Duplicate entry').at(-1)!);
+    click('Apply changes');
+    const ids = (onDraft.mock.lastCall![0] as Json)['plan'].items.map((i: Json) => [i['id'], i['items'][0].id]);
+    expect(ids).toEqual([['a', 'a.1'], ['a-copy', 'a-copy.1']]);
+  });
+
+  it('finds a field by name, shows its path, and never turns an empty number into zero', () => {
+    const onDraft = vi.fn();
+    show(plan({ items: [item('a', { percentComplete: 40, sequence: 3 })] }), { onDraft });
+    click('Edit item');
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getAllByText('Plan › Work items › a')).not.toHaveLength(0);
+    fireEvent.change(dialog.getByLabelText('Find a field'), { target: { value: 'percent' } });
+    expect(dialog.queryByLabelText('Title')).toBeNull();
+    const field = dialog.getByLabelText('Percent Complete');
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.blur(field);
+    expect(field).toHaveValue(40);
+    fireEvent.change(field, { target: { value: '55' } });
+    click('Apply changes');
+    expect((onDraft.mock.lastCall![0] as Json)['plan'].items[0].percentComplete).toBe(55);
+  });
+
+  it('keeps an exact timestamp and lets the picker write UTC', () => {
+    const created = '2026-01-02T03:04:05.678+02:00';
+    const onDraft = vi.fn();
+    show(plan({ created }), { onDraft });
+    click('Edit Revision history');
+    expect(screen.getByLabelText('Created')).toHaveValue(created);
+    fireEvent.change(screen.getByLabelText('Pick created'), { target: { value: '2026-05-06T07:08' } });
+    click('Apply changes');
+    expect((onDraft.mock.lastCall![0] as Json)['plan'].created).toBe(new Date('2026-05-06T07:08').toISOString().replace('.000Z', 'Z'));
+  });
+
+  it('keeps the draft when a save is refused, and undo and reset return to the saved document', async () => {
+    const onDraft = vi.fn();
+    show(plan({ items: [item('a')] }), { onDraft, onSave: async () => { throw new Error('The file changed on disk.'); } });
+    click('Edit item');
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Mine' } });
+    click('Apply changes');
+    click('Review & save');
+    click('Save to file');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The file changed on disk.');
+    expect((onDraft.mock.lastCall![0] as Json)['plan'].items[0].title).toBe('Mine');
+    click('Close');
+    click('Undo');
+    expect(onDraft.mock.lastCall![0]).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review & save' })).toBeNull();
+  });
+});

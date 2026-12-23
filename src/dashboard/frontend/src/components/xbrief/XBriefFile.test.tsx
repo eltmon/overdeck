@@ -1,0 +1,82 @@
+// PAN-7058: an xBRIEF file opened by absolute path.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { PanRpcError } from '@overdeck/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ readFileAtPath: vi.fn(), writeFileAtPath: vi.fn(), openInPreferredEditor: vi.fn() }));
+vi.mock('../../lib/fileAtPath', () => mocks);
+vi.mock('../../lib/openInEditor', () => mocks);
+
+import { useXbriefFileStore } from '../../lib/xbriefFileStore';
+import { XBriefFileHost } from './XBriefFileHost';
+
+const path = '/home/me/a plan.json';
+const planText = (title: string) =>
+  JSON.stringify({ xBRIEFInfo: { version: '0.8' }, plan: { title, status: 'draft', items: [] } }, null, 2) + '\n';
+const file = (over = {}) => ({ text: planText('Before'), mtimeMs: 10, writable: true, lang: 'json', totalLines: 1, ...over });
+const open = (json?: boolean) => act(() => useXbriefFileStore.getState().open({ path, json }));
+
+async function viewer() {
+  const host = await screen.findByRole('dialog', { name: 'a plan.json xBRIEF viewer' });
+  await waitFor(() => expect(host.shadowRoot?.querySelector('h1')).toBeTruthy());
+  return within(host.shadowRoot as unknown as HTMLElement);
+}
+
+beforeEach(() => {
+  for (const mock of Object.values(mocks)) mock.mockReset();
+  mocks.readFileAtPath.mockResolvedValue(file());
+  useXbriefFileStore.getState().close();
+  render(<XBriefFileHost />);
+});
+afterEach(cleanup);
+
+describe('XBriefFile', () => {
+  it('edits a writable plan and saves it at the version it was read', async () => {
+    mocks.writeFileAtPath.mockResolvedValueOnce({ mtimeMs: 20 }).mockRejectedValueOnce(new PanRpcError({ message: 'x', code: 'WRITE_CONFLICT' }));
+    open();
+    const plan = await viewer();
+    const save = async (title: string) => {
+      fireEvent.click(plan.getByRole('button', { name: 'Edit plan details' }));
+      fireEvent.change(plan.getByLabelText('Title'), { target: { value: title } });
+      fireEvent.click(plan.getByRole('button', { name: 'Apply changes' }));
+      fireEvent.click(plan.getByRole('button', { name: 'Review & save' }));
+      await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Save to file' })); });
+    };
+    await save('After');
+    expect(mocks.writeFileAtPath).toHaveBeenCalledWith(path, planText('After'), 10);
+    await save('Again');
+    expect(mocks.writeFileAtPath).toHaveBeenLastCalledWith(path, planText('Again'), 20);
+    expect(plan.getByRole('alert')).toHaveTextContent('The file changed on disk. Export a copy to preserve your draft.');
+  });
+
+  it('opens a plan outside the write roots read-only, and closes', async () => {
+    mocks.readFileAtPath.mockResolvedValue(file({ writable: false }));
+    open();
+    const plan = await viewer();
+    expect(plan.getByText('Read only · a plan.json')).toBeTruthy();
+    expect(plan.queryAllByRole('button', { name: /^Edit/ })).toHaveLength(0);
+    fireEvent.click(plan.getByRole('button', { name: 'Close document' }));
+    expect(useXbriefFileStore.getState().target).toBeNull();
+  });
+
+  it('shows an invalid document as JSON with the reason and an editor button', async () => {
+    mocks.readFileAtPath.mockResolvedValue(file({ text: '{"xBRIEFInfo":{"version":"0.8"},"plan":{}}' }));
+    open();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Shown as JSON because this isn’t a valid xBRIEF plan: plan.title is required');
+    expect(screen.getByText(/"plan":\{\}/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in editor' }));
+    expect(mocks.openInPreferredEditor).toHaveBeenCalledWith(path);
+  });
+
+  it('shows a valid plan as JSON when asked to', async () => {
+    open(true);
+    expect(await screen.findByText(/"title": "Before"/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says how to view a file the server will not read', async () => {
+    mocks.readFileAtPath.mockRejectedValue(new PanRpcError({ message: 'outside', code: 'PATH_NOT_ALLOWED' }));
+    open();
+    expect(await screen.findByRole('alert')).toHaveTextContent(`npx @overdeck/xbrief view "${path}"`);
+  });
+});

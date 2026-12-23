@@ -1,6 +1,7 @@
 // JSON document boundary shared by the local server and both browser hosts.
 // Core field definitions extracted from deftai/xBRIEF@56824ed4 (0.6, 0.7, 0.8).
 import schemas from './fields.json' with { type: 'json' };
+import { isXbriefName, mayBeXbrief } from './names.mjs';
 export { schemas };
 export const infoKey = (d) => (d?.xBRIEFInfo ? 'xBRIEFInfo' : 'vBRIEFInfo');
 export const versionOf = (d) => d?.[infoKey(d)]?.version;
@@ -254,16 +255,13 @@ export function parse(text, original) {
   return d;
 }
 
-const NAMED = /(^|[./\\-])[xv]brief\.json$/i;
-/** True when a file name alone says the file is an xBRIEF document. */
-export const isXbriefName = (name) => NAMED.test(name);
 /**
  * What a file holds, from its name and text: `{ plan }` for a valid document, `{ reason }` for a
  * file that claims to be one and is not, and null for any other file.
  */
 export function recognize(name, text) {
+  if (!mayBeXbrief(name, text)) return null;
   const claimed = isXbriefName(name);
-  if (!claimed && !(/\.json$/i.test(name) && /"[xv]BRIEFInfo"/.test(text))) return null;
   try {
     return { plan: parse(text) };
   } catch (error) {

@@ -35,19 +35,23 @@ import {
   Settings2,
   ArrowUp,
 } from 'lucide-react';
-import { infoKey, parse, validate } from '../../../../../../../packages/xbrief/model.mjs';
+import { canSave, infoKey, parse, rollup, validate } from '../../../../../../../packages/xbrief/model.mjs';
 import { fields, words, countAC, kids, childKey, human, list, txt, put, at, diff } from './fields.js';
 import { Fold, Mark, Data } from './Details.jsx';
-// All file operations belong to the host. The dashboard edits an isolated copy.
+// The status shown for an item. A container marked `auto` takes its children's.
+const stateOf = (t) => (t.status === 'auto' ? rollup(t) || 'auto' : t.status);
+// All file operations belong to the host. `draft` restores edits a host kept through `onDraft`.
 export function DocumentViewer({
   initial,
+  draft = initial,
   filename: originalName,
-  readOnly = false,
+  readOnly: locked = false,
   onSave: persist,
+  onDraft,
   onClose,
   modeLabel,
 }) {
-  const [doc, set] = useState(initial),
+  const [doc, set] = useState(draft),
     [base, load] = useState(initial),
     [page, view] = useState(initial.plan.items.length ? 'item' : 'plan'),
     [path, select] = useState(['plan', 'items', '0']),
@@ -60,6 +64,7 @@ export function DocumentViewer({
   const [opened, setOpened] = useState(null);
   const [notice, report] = useState('');
   const filename = opened ?? originalName;
+  const readOnly = locked || !canSave(doc);
   const onSave = opened ? undefined : persist;
   const input = useRef(null);
   const main = useRef(null),
@@ -76,6 +81,9 @@ export function DocumentViewer({
     mp = [...path, 'metadata'],
     idx = +path[2],
     modified = doc !== base && diff(base, doc).length > 0;
+  useEffect(() => {
+    onDraft?.(modified ? doc : null);
+  }, [doc, modified, onDraft]);
   const index = new Map();
   function add(item, path) {
     if (item.id) index.set(item.id, path);
@@ -164,8 +172,10 @@ export function DocumentViewer({
         else if (onClose && (!modified || confirm('Discard draft edits?'))) onClose();
       }
     }
-    window.addEventListener('keydown', keys);
-    return () => window.removeEventListener('keydown', keys);
+    // In the dashboard, keys pressed outside the viewer belong to other panes.
+    const target = main.current.getRootNode().host ?? window;
+    target.addEventListener('keydown', keys);
+    return () => target.removeEventListener('keydown', keys);
   });
   useEffect(() => {
     if (!modified) return;
@@ -301,7 +311,7 @@ export function DocumentViewer({
     return (
       <div className="criterion" key={child.join('.')}>
         <button className="criterionMain" onClick={() => go('item', child)}>
-          <Mark s={a.status} />
+          <Mark s={stateOf(a)} />
           <span>{a.title}</span>
         </button>
         {pen('criterion ' + (ac.indexOf(a) + 1), [
@@ -456,8 +466,9 @@ export function DocumentViewer({
           )}
           <code>{t.id || 'Item ' + (idx + 1)}</code>
           <span className="state">
-            <Mark s={t.status} />
-            {human(t.status)}
+            <Mark s={stateOf(t)} />
+            {t.status === 'auto' && 'Auto · '}
+            {t.status === 'auto' ? human(rollup(t) || 'mixed') : human(t.status)}
           </span>
           <b />
           {pen(
@@ -523,7 +534,7 @@ export function DocumentViewer({
                     key={i}
                     onClick={() => go('item', [...path, childKey(t), String(i)])}
                   >
-                    <Mark s={a.status} />
+                    <Mark s={stateOf(a)} />
                     {a.title}
                     <b />
                     <ChevronRight />
@@ -638,7 +649,7 @@ export function DocumentViewer({
       id: v.id ?? '@' + i,
       title: v.title,
       assignee: v.id && v.id.length < 20 ? v.id : undefined,
-      status: { completed: 'done', running: 'in-progress', blocked: 'blocked' }[v.status] || 'waiting',
+      status: { completed: 'done', running: 'in-progress', blocked: 'blocked' }[stateOf(v)] || 'waiting',
     })),
     blocks = edges.filter(
       (e) => e.type === 'blocks' && dag.some((n) => n.id === e.to) && dag.some((n) => n.id === e.from),
