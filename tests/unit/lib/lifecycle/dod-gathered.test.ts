@@ -221,41 +221,64 @@ describe('DoD rows 1-3 of a gathered ticket (PAN-7123)', () => {
 });
 
 describe('DoD row 6 of a gathered ticket (PAN-7123)', () => {
-  const none = { total: 0, names: [], successful: [], failed: [], pending: [] };
-  const red = { total: 1, names: ['ci'], successful: [], failed: ['ci'], pending: [] };
-  const gathered = { merged: true, observed: '', targetBranch: 'main' };
-  const row6 = async (landing: typeof gathered | null, runs: Record<string, typeof none | typeof red>, required: string[] = [], otherCi = 0) => {
-    const deps = {
-      readRequiredChecks: async () => required,
-      readCheckRuns: async (_ctx: unknown, ref: string) => {
-        if (!runs[ref]) throw new Error('unreadable');
-        return runs[ref]!;
-      },
-      readContainingDefaultBranchCommits: async () => [],
-      readOtherCi: async () => otherCi,
-    };
+  const HEAD = 'a'.repeat(40);
+  const gathered = { merged: true, observed: '', targetBranch: 'main', homeHead: HEAD };
+  const zero = JSON.stringify({ total_count: 0 });
+  const failure = (stderr: string) => Object.assign(new Error(`Command failed: gh api\n${stderr}`), { stderr });
+  const notProtected = failure('gh: Branch not protected (HTTP 404)');
+  const ACTIONS = '/actions/runs?per_page=1';
+  const PROTECTION = '/branches/main/protection/required_status_checks';
+
+  /** Row 6 against a repository without CI, except for `answers` per path suffix. */
+  const row6 = async (answers: Record<string, string | Error> = {}, landing: typeof gathered | null = gathered, required: string[] = []) => {
+    state.runGh.mockImplementation(async ([, path]: string[]) => {
+      const key = Object.keys(answers).find((suffix) => path!.endsWith(suffix));
+      const answer = key ? answers[key]! : path!.endsWith(PROTECTION) ? notProtected : zero;
+      if (answer instanceof Error) throw answer;
+      return { stdout: answer };
+    });
+    const none = { total: 0, names: [], successful: [], failed: [], pending: [] };
+    const deps = { readRequiredChecks: async () => required, readCheckRuns: async () => none, readContainingDefaultBranchCommits: async () => [] };
     return settleGatheredMainVerify(ctx, MERGE_COMMIT, landing, await checkMainVerifyRow(ctx, MERGE_COMMIT, deps), deps);
   };
 
-  it('is skipped only when the home repository has no CI at all', async () => {
-    const row = await row6(gathered, { [MERGE_COMMIT]: none, main: none });
+  it('is skipped when GitHub answers that the home repository has no CI', async () => {
+    const row = await row6();
     expect(row.status).toBe('skip');
     expect(row.observed).toContain('nothing was verified on main');
   });
 
-  it('still misses when the repository has commit statuses or past Actions runs', async () => {
-    expect((await row6(gathered, { [MERGE_COMMIT]: none, main: none }, [], 1)).status).toBe('miss');
+  it.each([
+    ['Actions runs', ACTIONS],
+    ['check runs on the merge commit', `/commits/${MERGE_COMMIT}/check-runs`],
+    ['commit statuses on the merge commit', `/commits/${MERGE_COMMIT}/status`],
+    ['check runs on main', '/commits/main/check-runs'],
+    ['branch protection', PROTECTION],
+  ])('still misses when GitHub fails to answer, or answers nonsense, about %s', async (_what, path) => {
+    for (const answer of [failure('gh: Server Error (HTTP 502)'), failure('gh: Not Found (HTTP 404)'), '{}', 'not json']) {
+      const row = await row6({ [path]: answer });
+      expect(row.status).toBe('miss');
+      expect(row.observed).toContain('cannot tell whether the home repository has CI');
+    }
   });
 
   it.each([
-    ['the merge commit is red', gathered, { [MERGE_COMMIT]: red, main: none }, []],
-    ['main carries check runs', gathered, { [MERGE_COMMIT]: none, main: red }, []],
-    ['main cannot be read', gathered, { [MERGE_COMMIT]: none }, []],
-    ['a check is required', gathered, { [MERGE_COMMIT]: none, main: none }, ['test']],
-    ['a member is not merged', { ...gathered, merged: false }, { [MERGE_COMMIT]: none, main: none }, []],
-    ['the issue is ordinary', null, { [MERGE_COMMIT]: none, main: none }, []],
-  ] as const)('still misses when %s', async (_what, landing, runs, required) => {
-    expect((await row6(landing, runs as never, [...required])).status).toBe('miss');
+    ['Actions runs on some other commit', { [ACTIONS]: '{"total_count":12}' }],
+    ['a check run on the PR only', { [`/commits/${HEAD}/check-runs`]: '{"total_count":1}' }],
+    ['a commit status on the PR only', { [`/commits/${HEAD}/status`]: '{"total_count":1}' }],
+    ['a commit status on main only', { '/commits/main/status': '{"total_count":1}' }],
+    ['a required check that never ran', { [PROTECTION]: '{"contexts":["test"]}' }],
+  ])('still misses when CI exists but not on the merge commit: %s', async (_what, answers) => {
+    expect((await row6(answers)).status).toBe('miss');
+  });
+
+  it.each([
+    ['the project names a required check', gathered, ['test']],
+    ['a member is not merged', { ...gathered, merged: false }, []],
+    ['the issue is ordinary', null, []],
+  ])('still misses when %s, without asking GitHub', async (_what, landing, required) => {
+    expect((await row6({}, landing, required)).status).toBe('miss');
+    expect(state.runGh).not.toHaveBeenCalled();
   });
 });
 

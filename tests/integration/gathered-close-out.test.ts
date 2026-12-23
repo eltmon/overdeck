@@ -64,7 +64,7 @@ vi.mock('../../src/lib/github-quota/run-gh.js', () => ({
     if (line.startsWith('issue edit') && args.includes('--add-label')) issue.labels.push(args[args.indexOf('--add-label') + 1]!);
     if (line.startsWith('pr view')) return { stdout: JSON.stringify({ number: 2, state: 'MERGED', mergedAt: '2026-12-23T11:00:00Z', mergeCommit: { oid: state.mergeCommit } }) };
     if (line.startsWith('pr list')) return { stdout: '[]' };
-    if (line.includes('/protection/')) throw new Error('404 Branch not protected');
+    if (line.includes('/protection/')) throw new Error('gh: Branch not protected (HTTP 404)');
     if (line.includes('/check-runs')) return { stdout: JSON.stringify({ total_count: 0, check_runs: [] }) };
     if (line.includes('/actions/runs') || line.endsWith('/status')) return { stdout: JSON.stringify({ total_count: 0 }) };
     return { stdout: '' };

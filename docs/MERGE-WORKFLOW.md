@@ -1304,8 +1304,9 @@ rows `MISS`. An issue with even one member that Overdeck built keeps the ordinar
 a gathered ticket (`pan review request`), a newest review verdict that requests changes or a `failed`
 verification makes the rows `MISS`, and a passed one is named in the text. The issue's PR is read by its adopted number, never from
 `feature/<issue>`. That gives row 6 the home PR's merge commit. Row 6 is `SKIP` for a gathered ticket only
-when no CI is found in the home repository: no required check, no check run or commit status on the merge
-commit or on the target branch, and no GitHub Actions run ever. Otherwise it is judged as for any issue. Only the home repository's checks are read.
+when GitHub shows that the home repository has no CI: no required check, no GitHub Actions run on any commit,
+and no check run or commit status on the merge commit, the home PR's head or the target branch. CI that ran
+on another commit, or any answer GitHub failed to give, keeps the miss and the ticket open. Otherwise it is judged as for any issue. Only the home repository's checks are read.
 
 Row 1 passes on the forge's `reviewDecision: APPROVED`. When the forge reached no decision — the
 reviewer could not submit a formal GitHub review, so the review agent posted its verdict as a

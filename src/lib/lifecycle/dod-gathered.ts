@@ -20,7 +20,6 @@ import { listReviewRunRecords } from '../cloister/review-run-records.js';
 import { readVerificationArtifact } from '../cloister/verification-artifact.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
-import type { CommitCheckRuns } from '../overdeck/pull-requests.js';
 import { readIssueMembersSync } from '../workspace-manager/issue-members.js';
 import { dodRowResult, type DodRowResult } from './dod.js';
 import type { LifecycleContext } from './types.js';
@@ -31,6 +30,8 @@ export interface GatheredLanding {
   observed: string;
   /** The branch the home PR targets; row 6 looks there for any CI. */
   targetBranch: string;
+  /** The head commit of the merged home PR. */
+  homeHead?: string;
 }
 
 /** What Overdeck itself concluded about the ticket: a refusal, else the words for what it ran. */
@@ -55,7 +56,8 @@ export async function readGatheredLanding(issueId: string): Promise<GatheredLand
     if (!proof.merged) return { merged: false, targetBranch, observed: proof.reason };
     const judgment = overdeckJudgment(issueId);
     if ('refusal' in judgment) return { merged: false, targetBranch, observed: judgment.refusal };
-    return { merged: true, targetBranch, observed: `merged by your team; ${judgment.ran} (${proof.landed} of ${proof.required} member PRs merged on their forges)` };
+    const homeHead = proof.repos.find((repo) => repo.repoKey === members[0]!.key)?.mergedHeadSha;
+    return { merged: true, targetBranch, ...(homeHead ? { homeHead } : {}), observed: `merged by your team; ${judgment.ran} (${proof.landed} of ${proof.required} member PRs merged on their forges)` };
   } catch (error) {
     return { merged: false, targetBranch, observed: `cannot tell whether every member PR is merged: ${error instanceof Error ? error.message : String(error)}` };
   }
@@ -65,48 +67,67 @@ export function gatheredRow(id: 'review' | 'tests' | 'verification', landing: Ga
   return dodRowResult(id, landing.merged ? 'skip' : 'miss', landing.observed);
 }
 
-/** Commit statuses on `refs` plus GitHub Actions runs the repository ever had: the CI that check runs do not show. */
-async function readOtherCi(ctx: LifecycleContext, refs: readonly string[]): Promise<number> {
+async function readJson(path: string): Promise<Record<string, unknown>> {
+  const { stdout } = await runGh(['api', path], { caller: 'lifecycle', timeout: 15000 });
+  return JSON.parse(stdout) as Record<string, unknown>;
+}
+
+/** GitHub's own words for "no required checks here". Any other failure is an unread answer. */
+const NO_REQUIRED_CHECKS = /Branch not protected|Required status checks not enabled|Upgrade to GitHub/;
+
+async function requiresChecks(repo: string, branch: string): Promise<boolean> {
+  try {
+    const { contexts } = await readJson(`${repo}/branches/${encodeURIComponent(branch)}/protection/required_status_checks`);
+    if (!Array.isArray(contexts)) throw new Error('branch protection gave no contexts');
+    return contexts.length > 0;
+  } catch (error) {
+    const { stderr, message } = (error ?? {}) as { stderr?: unknown; message?: unknown };
+    if (NO_REQUIRED_CHECKS.test(`${String(stderr ?? '')} ${String(message ?? '')}`)) return false;
+    throw error;
+  }
+}
+
+/**
+ * Whether the home repository shows any CI: a required check, a GitHub Actions
+ * run on any commit, or a check run or commit status on one of `refs`. Throws
+ * when GitHub fails to answer any of these, so an unread answer is never "no CI".
+ */
+async function homeHasCi(ctx: LifecycleContext, targetBranch: string, refs: readonly string[]): Promise<boolean> {
   const repo = `repos/${ctx.github!.owner}/${ctx.github!.repo}`;
-  const paths = [`${repo}/actions/runs?per_page=1`, ...refs.map((ref) => `${repo}/commits/${encodeURIComponent(ref)}/status`)];
-  const counts = await Promise.all(paths.map(async (path) => {
-    const { stdout } = await runGh(['api', path], { caller: 'lifecycle', timeout: 15000 });
-    const total = (JSON.parse(stdout) as { total_count?: unknown }).total_count;
+  const count = async (path: string): Promise<number> => {
+    const { total_count: total } = await readJson(path);
     if (typeof total !== 'number') throw new Error(`${path} gave no total_count`);
     return total;
-  }));
-  return counts.reduce((sum, count) => sum + count, 0);
+  };
+  const [required, ...counts] = await Promise.all([
+    requiresChecks(repo, targetBranch),
+    count(`${repo}/actions/runs?per_page=1`),
+    ...refs.flatMap((ref) => ['check-runs', 'status'].map((kind) => count(`${repo}/commits/${encodeURIComponent(ref)}/${kind}`))),
+  ]);
+  return required || counts.some((total) => total > 0);
 }
 
 /**
  * Row 6 of a gathered ticket whose home repository has no CI. Such a merge can
  * never be verified on main, so the ticket would wait forever. The row is
- * skipped only when no check is required, neither the merge commit nor the
- * target branch carries a check run or a commit status, and the repository
- * never had a GitHub Actions run. Any of those, or a failed read, keeps the
- * ordinary miss.
+ * skipped only when the project names no required check and {@link homeHasCi}
+ * finds none, looking at the merge commit, the home PR's head and the target
+ * branch. CI on any other commit, or a failed read, keeps the ordinary miss.
  */
 export async function settleGatheredMainVerify(
   ctx: LifecycleContext,
   mergeCommit: string | undefined,
   gathered: GatheredLanding | null | undefined,
   row: DodRowResult,
-  deps: {
-    readRequiredChecks?: (ctx: LifecycleContext) => Promise<string[]>;
-    readCheckRuns: (ctx: LifecycleContext, ref: string) => Promise<CommitCheckRuns>;
-    readOtherCi?: (ctx: LifecycleContext, refs: readonly string[]) => Promise<number>;
-  },
+  deps: { readRequiredChecks?: (ctx: LifecycleContext) => Promise<string[]> },
 ): Promise<DodRowResult> {
-  if (row.status !== 'miss' || !gathered?.merged || !mergeCommit || !deps.readRequiredChecks) return row;
+  if (row.status !== 'miss' || !ctx.github || !gathered?.merged || !gathered.homeHead || !mergeCommit || !deps.readRequiredChecks) return row;
   try {
     if ((await deps.readRequiredChecks(ctx)).length > 0) return row;
-    const refs = [mergeCommit, gathered.targetBranch];
-    for (const ref of refs) {
-      if ((await deps.readCheckRuns(ctx, ref)).total > 0) return row;
-    }
-    if (await (deps.readOtherCi ?? readOtherCi)(ctx, refs) > 0) return row;
-  } catch {
-    return row;
+    if (await homeHasCi(ctx, gathered.targetBranch, [mergeCommit, gathered.homeHead, gathered.targetBranch])) return row;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
+    return { ...row, observed: `${row.observed}; cannot tell whether the home repository has CI: ${reason}` };
   }
-  return dodRowResult('main-verify', 'skip', `no CI found in the home repository (no Actions run ever, no check or status on merge ${mergeCommit.slice(0, 12)} or on ${gathered.targetBranch}), so nothing was verified on main`);
+  return dodRowResult('main-verify', 'skip', `the home repository has no CI (no Actions run ever, no check or status on merge ${mergeCommit.slice(0, 12)}, its PR or ${gathered.targetBranch}), so nothing was verified on main`);
 }
