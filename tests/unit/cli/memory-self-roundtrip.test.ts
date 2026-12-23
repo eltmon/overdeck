@@ -4,7 +4,8 @@
  * SelfJobRunner, so a flag-format mismatch between the route and the CLI
  * fails here rather than only in the routes' own argv-only tests.
  */
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -193,5 +194,23 @@ describe('self-memory routes through the real pan memory program (PAN-4940 WI-4,
     expect(body.status).toBe('done');
     expect(body.exitCode).toBe(1);
     expect(body.stderr).toContain('already exists');
+  });
+
+  it('a git-ignored project store is a done answer with exitCode 1 that says Not saved', async () => {
+    execFileSync('git', ['init', '-q'], { cwd: workspace });
+    writeFileSync(join(workspace, '.gitignore'), '.overdeck/\n', 'utf8');
+    const jobs = makeJobs();
+    const addResult = await handleSelfMemoryAdd(
+      credential,
+      JSON.stringify({ id: 'round-trip-fact', type: 'project', description: 'Releases need a signed tag.' }),
+      undefined,
+      { jobs, caller: callerDeps },
+    );
+    const body = addResult.body as { status: string; exitCode: number; stdout: string; stderr: string };
+    expect(body.status).toBe('done');
+    expect(body.exitCode).toBe(1);
+    expect(body.stdout).toBe('');
+    expect(body.stderr).toContain('Not saved: .overdeck/memory/');
+    expect(existsSync(join(workspace, '.overdeck'))).toBe(false);
   });
 });
