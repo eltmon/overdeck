@@ -9,7 +9,7 @@
 // and Go to file still work. It must not import Stage/index.tsx; it reaches
 // the deck through useStageDeck().
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { FolderTree, GitCompare, Home, MessageSquare, Pencil, Radio, Search, CircleDot, X, type LucideIcon } from 'lucide-react'
 
 import type { WorkspacePane } from '../../lib/panesStore'
@@ -17,6 +17,7 @@ import type { Conversation } from '../CommandDeck/ConversationList'
 import { useRootContext, useRootLabel } from '../explorer/rootForConversation'
 import { useExplorerShortcuts } from '../explorer/search/useExplorerShortcuts'
 import { useStageDeck } from '../Stage/StageDeckContext'
+import { PANE_MIN_WIDTH, fitSidePanel, useHostWidth } from '../frame/sidePanelFit'
 import { useActiveDock } from './activeDock'
 import { ChangesTab, useChangesCount } from './ChangesTab'
 import { DockQuickOpen } from './DockQuickOpen'
@@ -25,7 +26,7 @@ import { FilesTab } from './FilesTab'
 import { LiveTab, useLiveTab } from './LiveTab'
 import { SearchTab } from './SearchTab'
 import { useScopeChangedPaths } from './useConversationChanges'
-import { DOCK_MAX_WIDTH, DOCK_MIN_WIDTH, useWorkDockStore, type DockTab } from './workDockStore'
+import { DOCK_DEFAULT_WIDTH, DOCK_MAX_WIDTH, DOCK_MIN_WIDTH, useWorkDockStore, type DockTab } from './workDockStore'
 
 export interface WorkDockProps {
   deckKey: string
@@ -101,6 +102,29 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
     useWorkDockStore.getState().ensureDeck(deckKey)
   }, [deckKey])
 
+  // ─── Fit (PAN-6977) ───────────────────────────────────────────────────────
+  // The dock shrinks to leave the pane 400 px of the Stage, and overlays the pane when its own minimum no longer fits.
+  const [dragWidth, setDragWidth] = useState<number | null>(null)
+  const { hostRef, hostWidth } = useHostWidth()
+  const saved = dragWidth ?? state?.width ?? DOCK_DEFAULT_WIDTH
+  const fit = fitSidePanel({ host: hostWidth, saved, min: DOCK_MIN_WIDTH, neighbourMin: PANE_MIN_WIDTH })
+  const { overlay } = fit
+
+  // A dock nobody asked for never covers the page: one restored from storage, or one that was inline, closes when
+  // the Stage gets too narrow for it. A dock opened while the Stage is narrow (openSeq > 0) shows as an overlay.
+  const wasInline = useRef(false)
+  useLayoutEffect(() => {
+    if (!overlay) {
+      wasInline.current = hostWidth > 0
+      return
+    }
+    const store = useWorkDockStore.getState()
+    // ensureDeck hydrates: this effect runs before the passive one that does it on mount.
+    const deckState = store.ensureDeck(deckKey)
+    if (deckState.open && (wasInline.current || deckState.openSeq === 0)) store.closeDock(deckKey)
+    wasInline.current = false
+  }, [overlay, hostWidth, deckKey])
+
   const rootContext = useRootContext()
   const rootOverride = state?.rootOverride
   const rootOverrideAnchor = state?.rootOverrideAnchor
@@ -129,6 +153,17 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
   const live = useLiveTab(deckKey)
 
   const open = state?.open ?? false
+
+  // Picking something in an overlay dock closes it, so the opened file is visible: the active tab or the layout
+  // changed without a new openDock.
+  const viewKey = `${activePane?.paneId ?? ''}|${layoutLeafIds.join(',')}`
+  const openSeq = state?.openSeq ?? 0
+  const seenView = useRef({ viewKey, openSeq })
+  useEffect(() => {
+    const picked = seenView.current.viewKey !== viewKey && seenView.current.openSeq === openSeq
+    seenView.current = { viewKey, openSeq }
+    if (picked && overlay && open) useWorkDockStore.getState().closeDock(deckKey)
+  }, [viewKey, openSeq, overlay, open, deckKey])
   const changedPaths = useScopeChangedPaths(scope, { open })
   const changesCount = useChangesCount(scope, { open })
   // A persisted 'live' tab with nothing to watch shows Files (B-D9).
@@ -185,12 +220,13 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
   useEffect(() => () => useActiveDock.getState().clear(deckKey), [deckKey])
 
   // ─── Resize ───────────────────────────────────────────────────────────────
-  const [dragWidth, setDragWidth] = useState<number | null>(null)
+  const shownWidth = fit.width
   const onResizeStart = useCallback(
     (event: ReactMouseEvent) => {
       event.preventDefault()
       const startX = event.clientX
-      const startWidth = useWorkDockStore.getState().byDeck[deckKey]?.width ?? DOCK_MIN_WIDTH
+      // Start from the width on screen, which the pane's 400 px may hold below the saved one.
+      const startWidth = shownWidth
       let latest = startWidth
       const onMove = (e: MouseEvent) => {
         // The handle is on the left edge: moving left widens the dock.
@@ -206,20 +242,19 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
       window.addEventListener('mousemove', onMove)
       window.addEventListener('mouseup', onUp)
     },
-    [deckKey],
+    [deckKey, shownWidth],
   )
 
   const quickOpen = <DockQuickOpen deckKey={deckKey} scope={scope} open={state?.quickOpen ?? false} onClose={closeQuickOpen} />
 
   if (!state || !open) {
     return (
-      <div className="w-0 shrink-0" data-testid="work-dock-closed">
+      <div ref={hostRef} className="w-0 shrink-0" data-testid="work-dock-closed">
         {quickOpen}
       </div>
     )
   }
 
-  const width = dragWidth ?? state.width
   const store = useWorkDockStore.getState()
   const HeaderIcon = HEADER_ICON[scope.header.kind]
 
@@ -272,17 +307,24 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
   else body = <LiveTab deckKey={deckKey} />
 
   return (
+    <>
+    {overlay && (
+      <div data-testid="work-dock-scrim" className="absolute inset-0 z-[25] bg-black/40" onClick={() => store.closeDock(deckKey)} />
+    )}
     <aside
+      ref={hostRef}
       data-testid="work-dock"
       aria-label="Work dock"
-      className="relative flex h-full min-h-0 shrink-0 flex-col border-l border-border bg-card"
-      style={{ width }}
+      className={`flex h-full min-h-0 shrink-0 flex-col border-l border-border bg-card ${overlay ? 'absolute inset-y-0 right-0 z-30 shadow-overlay' : 'relative'}`}
+      style={{ width: fit.width }}
     >
-      <div
-        data-testid="work-dock-resize"
-        className="absolute inset-y-0 -left-[3px] z-10 w-1.5 cursor-col-resize hover:bg-primary"
-        onMouseDown={onResizeStart}
-      />
+      {!overlay && (
+        <div
+          data-testid="work-dock-resize"
+          className="absolute inset-y-0 -left-[3px] z-10 w-1.5 cursor-col-resize hover:bg-primary"
+          onMouseDown={onResizeStart}
+        />
+      )}
       <div className="flex h-[38px] shrink-0 items-center border-b border-border px-1">
         <div role="tablist" aria-label="Work dock tabs" className="flex min-w-0 items-center">
           {tabs.map(({ id, label, icon: Icon, extra }) => (
@@ -331,5 +373,6 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
       <div className="min-h-0 flex-1 overflow-auto">{body}</div>
       {quickOpen}
     </aside>
+    </>
   )
 }
