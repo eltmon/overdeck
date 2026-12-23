@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7030",
+  "created": "2026-12-23T06:58:50.658Z",
+  "updated": "2026-12-23T06:58:50.658Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "container-peer-origin": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7030",
+      "claimedAt": "2026-12-23T06:58:50.658Z"
+    }
+  }
+}
