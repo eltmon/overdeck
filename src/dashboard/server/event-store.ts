@@ -305,6 +305,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function stampWorkspaceId(event: Omit<DomainEvent, 'sequence'>): Omit<DomainEvent, 'sequence'> {
+    event = stampTicketStatus(event);
     if (!WORKSPACE_INVALIDATING_TYPES.has(event.type)) return withWorkspaceId(event, cachedResolveWorkspaceId);
     const payload = (event as Record<string, unknown>)['payload'];
     const issueId = payload && typeof payload === 'object' ? (payload as Record<string, unknown>)['issueId'] : undefined;
@@ -495,7 +496,6 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function append(event: Omit<DomainEvent, 'sequence'>): number {
-    event = stampTicketStatus(event);
     event = withActivityIssueTitle(stampWorkspaceId(event), resolveIssueTitle);
     const timestamp = eventTimestampMillis(event);
     const payload = JSON.stringify((event as Record<string, unknown>)['payload'] ?? {});
@@ -520,7 +520,6 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function appendAsync(event: Omit<DomainEvent, 'sequence'>): Promise<number> {
-    event = stampTicketStatus(event);
     event = withActivityIssueTitle(stampWorkspaceId(event), resolveIssueTitle);
     return new Promise((resolve) => {
       const timestamp = eventTimestampMillis(event);
@@ -645,7 +644,6 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     event: Omit<DomainEvent, 'sequence'>,
     idempotencyKey: string,
   ): { outcome: 'appended' | 'duplicate'; sequence: number } {
-    event = stampTicketStatus(event);
     event = withActivityIssueTitle(stampWorkspaceId(event), resolveIssueTitle);
     const stmts = getIdempotencyStmts();
     const timestamp = eventTimestampMillis(event);
