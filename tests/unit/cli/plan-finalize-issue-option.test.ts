@@ -4,7 +4,7 @@
  * from the spec's `plan.id`, and refuse when those sources disagree.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'fs/promises';
+import { mkdtemp, mkdir, readFile, symlink, writeFile, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -203,5 +203,44 @@ describe('plan-finalize --issue (PAN-6991)', () => {
     expect(lines.some(line => line.includes('--no-promote'))).toBe(true);
     const after = await specBytes(workspace);
     expect(after).toBe(before);
+  });
+
+  it('a symlink named feature-<issue> finalizes and promotes for that issue, even though it points elsewhere', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'plan-finalize-issue-option-'));
+    tmpDirs.push(root);
+    const target = join(root, 'elsewhere');
+    await mkdir(join(target, '.overdeck'), { recursive: true });
+    await mkdir(join(target, '.pan', 'drafts'), { recursive: true });
+    await writeFile(join(target, '.overdeck', 'spec.vbrief.json'), JSON.stringify(makeDoc('PAN-9999', makeItem()), null, 2), 'utf8');
+    await writeFile(join(target, '.pan', 'drafts', 'pan-9999.md'), prdDraft('PAN-9999'), 'utf8');
+    const link = join(root, 'feature-pan-9999');
+    await symlink(target, link, 'dir');
+
+    await planFinalizeCommand({ workspace: link, json: true });
+
+    expect(exits).toEqual([]);
+    expect(fetchMock).toHaveBeenCalled();
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toContain('/api/issues/PAN-9999/complete-planning');
+  });
+
+  it('the --no-promote hint for an unnamed folder names the issue-named folder and says pan plan done reads it there', async () => {
+    const workspace = await makeWorkspace('fix-login', 'PAN-9999', 'PAN-9999');
+
+    await planFinalizeCommand({ workspace, promote: false });
+
+    expect(exits).toEqual([]);
+    const lines = capturedLines();
+    expect(lines.some(line => line.includes('feature-pan-9999') && line.includes('pan plan done PAN-9999') && line.includes('read'))).toBe(true);
+  });
+
+  it('the --no-promote hint for a feature-<issue> folder keeps the existing pan plan done line', async () => {
+    const workspace = await makeWorkspace('feature-pan-9999', 'PAN-9999', 'PAN-9999');
+
+    await planFinalizeCommand({ workspace, promote: false });
+
+    expect(exits).toEqual([]);
+    const lines = capturedLines();
+    expect(lines.some(line => line.includes('Run `pan plan done PAN-9999` or click Done in the dashboard to promote.'))).toBe(true);
   });
 });
