@@ -1284,3 +1284,11 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - PR #7113 (PAN-6953 mockups) is approved and held open on purpose until the operator decides on the theme and the unread mark.
 - Learning: with about 10 GB free, the 10 GB gate reserve makes tests run one at a time after a 5 minute wait. Agents should collect browser specs into one run and go on with other items meanwhile. Reading what a PR changes before calling it "the fix" would have avoided a wrong promise on PAN-7088.
 - Next release (0.101.0): ask the operator once PAN-7110, PAN-6979 and PAN-7108 are merged. The @overdeck/xbrief trusted publisher must be set just before the tag.
+
+## 2026-12-23 20:35 UTC, operator decisions
+
+- PAN-7109: A, the epic page. Attachments stay on one machine at first. "Waits for" never blocks a merge. conv-20261223-0b66 records this, files three issues (Read, Store, Show), opens a docs PR and reports the numbers; put them in the order book in that order.
+- PAN-6953: build both extras. The theme gets its own name because it is a third Overdeck theme: PAN-7134 "Blueprint" (my name, the operator may change it). The unread mark is PAN-7135. Both wait for PAN-7110. PR #7113 with the mockups is merged.
+- From the work laptop: PAN-7119 (npx replaced a running dashboard's files) and PAN-7121 (handoff needs an author model after 0.100.0) are started and belong in 0.101.0. PAN-7128 (close items without a push) is next when a slot frees.
+- PAN-7123: a gathered ticket whose home repository provably has no CI skips "verified on main" (Flywheel decision; the operator was told).
+- The weekly limit stopped every agent at once and none came back by itself after the reset; each needed a pan tell.
