@@ -57,6 +57,7 @@ vi.mock('../../overdeck/plan-artifact-commit.js', async importOriginal => ({
   pushPlanArtifacts: vi.fn(async () => ({ pushed: false, skipped: true, reason: 'main has no upstream' })),
 }));
 
+import { pushPlanArtifacts } from '../../overdeck/plan-artifact-commit.js';
 import { invalidateProjectsConfigCache } from '../../projects.js';
 import { SAGEOX_DISCLOSURE } from '../../sageox/disclosure.js';
 import { listPackCatalog, listSkillCatalog } from '../catalog.js';
@@ -171,7 +172,12 @@ describe('issue overrides', () => {
   it('writes the YAML file and commits it with the expected subject', async () => {
     const result = await setSkillOverride({ level: 'issue', issueId: 'tst-1', skill: 'grilling', enabled: false });
 
-    expect(result).toMatchObject({ committed: true, pushed: false, reason: 'main has no upstream' });
+    expect(result).toMatchObject({
+      committed: true,
+      pushed: false,
+      reason: 'main has no upstream',
+      sha: git('rev-parse', 'HEAD').trim(),
+    });
     expect(readFileSync(issuePath(), 'utf8')).toContain('issue: TST-1');
     expect(git('log', '-1', '--format=%s')).toBe('chore(workspace): skill overrides for TST-1\n');
     expect(git('show', '--name-only', '--format=', 'HEAD')).toContain('.pan/skill-overrides/TST-1.yaml');
@@ -217,6 +223,14 @@ describe('issue overrides', () => {
 
   it('rejects an issue no project owns', async () => {
     await expectCode(setSkillOverride({ level: 'issue', issueId: 'ZZZ-1', skill: 'grilling', enabled: false }), 'unknown-issue');
+  });
+
+  it('PAN-6961: returns the pushed SHA, not the local commit SHA, when the push lands', async () => {
+    vi.mocked(pushPlanArtifacts).mockResolvedValueOnce({ pushed: true, sha: 'b'.repeat(40), rebased: true });
+
+    const result = await setSkillOverride({ level: 'issue', issueId: 'TST-1', skill: 'grilling', enabled: false });
+
+    expect(result).toMatchObject({ committed: true, pushed: true, sha: 'b'.repeat(40) });
   });
 
   it('PAN-6945: commit_project_artifacts: false keeps the write local', async () => {

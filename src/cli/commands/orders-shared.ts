@@ -84,7 +84,9 @@ export async function commitOrders({ panDir, projectConfig }: OrdersProjectResol
   }
   const push = await pushPlanArtifacts(planHome);
   const description = await surfacePlanArtifactPush(push, { planHome, command: 'pan orders' });
-  if (commit.committed) console.error(committedMessage('Order book', decision.branch, commit.sha, push.pushed ? decision.upstream : undefined));
+  if (commit.committed) {
+    console.error(committedMessage('Order book', decision.branch, push.pushed ? push.sha : commit.sha, push.pushed ? decision.upstream : undefined));
+  }
   if (description) console.error(chalk.yellow(`⚠ Order book push: ${description.message}`));
 }
 

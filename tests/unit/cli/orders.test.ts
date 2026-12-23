@@ -585,6 +585,7 @@ describe('pan orders pushes its order-book commits', () => {
     const deps = { panDir, now: () => new Date(at), actor: 'operator' };
     commitElsewhere(panDir, 'README.md', 'moved on origin\n');
     const moved = originMain(panDir);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const created = await runOrdersCreate('Replayed', deps);
 
@@ -593,6 +594,8 @@ describe('pan orders pushes its order-book commits', () => {
     expect(git(['show', `${tip}:README.md`], originOf(panDir))).toBe('moved on origin');
     expect(git(['ls-tree', '-r', '--name-only', tip, '--', '.pan/orders'], originOf(panDir))).toContain(created.id);
     expect(git(['rev-parse', 'HEAD'], home)).toBe(tip);
+    expect(errorSpy.mock.calls.map((call) => String(call[0])))
+      .toContain(`Order book committed on main (${tip.slice(0, 7)}) and pushed to origin/main.`);
   });
 
   it('warns and leaves origin alone when local main carries a commit outside .pan/', async () => {

@@ -545,7 +545,7 @@ async function persistIssueFile(
   }
   const push = await pushPlanArtifacts(planHome);
   return push.pushed
-    ? { committed: true, sha: commit.sha, pushed: true }
+    ? { committed: true, sha: push.sha, pushed: true }
     : { committed: true, sha: commit.sha, pushed: false, reason: push.reason };
 }
 
