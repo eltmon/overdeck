@@ -18,7 +18,8 @@ export async function requeueTestsForApprovedPr(issueId: string, onDispatchFaile
         `[request-review] No project configured for ${issueId} — cannot spawn test role`
       );
     } else {
-      const workspacePath = externalReviewCheckout(issueId)?.path ?? join(
+      const external = externalReviewCheckout(issueId);
+      const workspacePath = external?.path ?? join(
         resolved.projectPath,
         'workspaces',
         `feature-${issueId.toLowerCase()}`
@@ -33,6 +34,7 @@ export async function requeueTestsForApprovedPr(issueId: string, onDispatchFaile
       try {
         const testRun = await spawnRun(issueId, 'test', {
           workspace: workspacePath,
+          ...(external ? { allowHost: true } : {}), // PAN-7003: no workspace stack belongs to it
           startedBy: 'dashboard:review-pipeline',
           effort: testEffort.effort,
           effortSource: testEffort.source,

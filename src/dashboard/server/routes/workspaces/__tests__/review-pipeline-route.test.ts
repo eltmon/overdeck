@@ -1149,11 +1149,12 @@ describe('POST /api/review/:issueId/request — a worktree pan start did not cre
     expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
   });
 
-  it('needs a credential, and never lets an agent choose the folder', async () => {
+  it('needs a credential, and never lets an agent or the Flywheel choose the folder', async () => {
     expect((await request({ workspace: PATH }, { 'Content-Type': 'application/json' })).status).toBe(401);
     for (const credential of [
       { kind: 'token', agentId: 'agent-pan-3342', agentKind: 'agent', role: 'work', scopes: ['operate'] },
       { kind: 'machine', access: 'agent' },
+      { kind: 'token', agentId: 'flywheel', agentKind: 'conversation', role: 'flywheel', scopes: ['operate'] },
     ]) {
       routeMocks.resolveRequestCredential.mockReturnValue(credential);
       expect(await request({ workspace: PATH })).toMatchObject({ status: 403, body: { reason: 'not-operator' } });

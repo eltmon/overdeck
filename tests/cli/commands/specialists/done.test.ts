@@ -106,7 +106,7 @@ vi.mock('../../../../src/lib/cloister/pipeline-journal.js', () => ({
 }));
 
 vi.mock('../../../../src/lib/overdeck/issue-projects.js', () => ({
-  getIssueWorkspacePath: mockGetIssueWorkspacePath,
+  getReviewWorkspacePath: mockGetIssueWorkspacePath,
 }));
 
 // PAN-4753 WI-5: no strike workspace unless a test says so (done-strike-target.test.ts covers it).

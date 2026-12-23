@@ -4237,20 +4237,23 @@ worktree, and every later review of the issue reads it.
   `resolveReviewTarget` or the route's `reviewWorkspaceInfo`. Everything that
   merges, cleans or deletes keeps asking `getIssueWorkspacePath` and never sees
   the external folder. `spawnReviewRoleForIssue`, the one door every dispatcher
-  passes, replaces the workspace and branch its caller derived from the issue id.
+  passes, replaces the workspace and branch its caller derived from the issue id;
+  `dispatchTestAgentAndNotify` does the same for the test role.
 - **The checks** run on every request and every dispatch, against
   `git worktree list` of the registered checkout, never against the folder's own
   `.git`: absolute path, existing folder, a worktree of the registered
   repository, not the primary checkout, not under a project's `workspaces/`, on
   a plain branch that is not the target branch or another issue's. A refusal
   answers 409 with `error`, `hint` and `reason`.
-- **Who may name one.** `workspace` and `branch` in the request body need a
-  credential of the operator or of an operator conversation. An agent token and
-  an agent-fenced machine link get 403, and the forwarded `review request` verb
+- **Who may name one.** `workspace` and `branch` in the request body need
+  the credential that attaching a member project needs (`membersMutationCaller`):
+  the operator, or a conversation of the issue's own project. An agent token, the
+  Flywheel and an agent-fenced machine link get 403, and the forwarded `review request` verb
   does not pass the flags.
 - **Overdeck does not own the folder.** Verification runs with
   `syncTargetBranch: false` (no merge of the target branch, no reset to the PR
-  head), skips the plan checklist, which `pan task` cannot tick there, and
+  head), skips the plan checklist and the acceptance-criteria check, which
+  `pan task` cannot tick there (the review judges the criteria), and
   installs packages without writing a lockfile. The conflict gate names the fix
   and starts no resolver. `isExternalReviewWorktree` guards
   `findAllWorkspacePaths` (teardown), `removeWorkspaceDirectory`, the handoff
@@ -4263,8 +4266,9 @@ worktree, and every later review of the issue reads it.
   `evaluateConflictRepairGate` and `isAutoMergeEligible`: the merge doors write in
   the pipeline workspace. The PR is merged on the forge (follow-up: #7097).
 - **Webhooks** match a PR to an issue by its pipeline branch name, so a push to
-  such a branch starts no re-review. Deacon-lite's stalled and undispatched
-  review recovery does walk the recorded worktrees.
+  such a branch starts no re-review. Deacon-lite does walk the recorded worktrees
+  to recover a stalled or undispatched review and to announce a failed or
+  deferred verification.
 
 Command Deck groups the attention into Needs you with the subline
 "review never started — <fix>" and the state badge "Review never started",

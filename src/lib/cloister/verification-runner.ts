@@ -684,7 +684,9 @@ export async function runVerificationForIssueInProcess(
     // actionable feedback rather than falling through to a generic infrastructure error.
     let acStatus: ReturnType<typeof getXBriefACStatus>;
     try {
-      acStatus = getXBriefACStatus(workspacePath);
+      // PAN-7003: `pan task` ticks criteria in the pipeline workspace, so in an external worktree they
+      // are open however complete the work is. The review judges the PR against them.
+      acStatus = isExternalReviewWorktree(workspacePath) ? null : getXBriefACStatus(workspacePath);
     } catch (xbriefErr: any) {
       if (xbriefErr instanceof XBriefMergeConflictError) {
         const newCycleCount = currentCycles + 1;

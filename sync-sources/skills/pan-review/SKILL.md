@@ -57,7 +57,7 @@ change it. See `docs/REVIEW-AGENT-ARCHITECTURE.md` "Review modes".
     branch, finds or opens the PR and posts the verdict there. It never commits
     in, updates, switches or deletes the folder, and it never merges the PR:
     merge it on the forge. A push does not start a re-review; request one.
-    Operator or operator conversation only; an agent gets 403.
+    Operator or a conversation of the issue's project only; an agent gets 403.
 - **`abort <id>`** — Kills any currently running reviewer sessions but
   leaves the work agent alone. Use when reviewers are stuck or running
   against the wrong commit and you want to halt without waiting them out.

@@ -27,6 +27,7 @@ import { existsSync } from 'node:fs';
 import type { ActivityAudience } from '@overdeck/contracts';
 import { emitActivityEntryOnce } from '../activity-logger.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
+import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
 import {
   openVerificationDeferral,
@@ -176,7 +177,7 @@ export async function surfaceVerificationDeferrals(now = Date.now(), tick?: Deac
     return [];
   }
   const actions: string[] = [];
-  for (const workspace of workspaces) {
+  for (const workspace of withExternalReviewCheckouts(workspaces)) {
     const issueId = workspace.issueId?.toUpperCase();
     if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
     try {

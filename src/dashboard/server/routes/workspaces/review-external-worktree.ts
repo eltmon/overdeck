@@ -8,11 +8,12 @@ import { existsSync } from 'node:fs';
 
 import type { HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
-import { isIsolatedAgentCredential } from '../../../../lib/agent-isolation/config.js';
 import { requestReviewPipeline } from '../../../../lib/cloister/request-review-pipeline.js';
+import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { recheckExternalReviewWorktree, recordExternalReviewWorktree } from '../../../../lib/workspace-manager/external-review-worktree.js';
 import { externalReviewCheckout } from '../../../../lib/workspace-manager/issue-members.js';
-import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential, type DashboardCredential } from '../dashboard-auth.js';
+import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from '../dashboard-auth.js';
+import { membersMutationCaller } from '../issue-members.js';
 
 /**
  * The recorded external worktree of the issue as a review route's workspace, or
@@ -32,21 +33,11 @@ export async function externalWorktreeRefusal(issueId: string): Promise<{ status
   return { status: 409, body: { success: false, error: `Review refused: ${check.error}`, hint: check.hint, reason: check.reason } };
 }
 
-/** PAN-7003: the operator, or a conversation that acts for them; never an agent's token or an agent-fenced link. */
-function mayChooseReviewWorktree(credential: DashboardCredential | null): boolean {
-  switch (credential?.kind) {
-    case 'internal-token':
-    case 'root-session':
-    case 'device':
-    case 'phone':
-      return true;
-    case 'machine':
-      return credential.access === 'operator';
-    case 'token':
-      return !isIsolatedAgentCredential(credential);
-    default:
-      return false;
-  }
+/** The callers that may attach member projects: the operator, or a conversation of the issue's own project. */
+function mayChooseReviewWorktree(request: HttpServerRequest.HttpServerRequest, issueId: string): boolean {
+  const caller = membersMutationCaller(resolveRequestCredential(request));
+  return caller.kind === 'operator'
+    || (caller.kind === 'conversation' && caller.projectKey !== null && caller.projectKey === resolveProjectFromIssueSync(issueId)?.projectKey);
 }
 
 /**
@@ -55,8 +46,8 @@ function mayChooseReviewWorktree(credential: DashboardCredential | null): boolea
  * request names none. Null means "continue with the review"; anything else is
  * the whole answer.
  *
- * Naming a worktree needs a credential that speaks for the operator or an
- * operator conversation, although the plain request needs none. An isolated
+ * Naming a worktree needs the credential that attaching a member project needs,
+ * although the plain request needs none. An isolated
  * agent may not name one at all: `isolatedAgentFence` and the forwarded verb
  * limit it to its own issue, but the folder could hold another issue's work.
  * Its plain re-request still reviews the worktree the operator recorded.
@@ -74,8 +65,8 @@ export async function applyExternalWorktreeRequest(
   }
   const unauthorized = rejectUnsafeDashboardMutationRequest(request);
   if (unauthorized) return unauthorized;
-  if (!mayChooseReviewWorktree(resolveRequestCredential(request))) {
-    return refuse(403, 'An agent cannot choose the worktree a review reads', 'Ask the operator to run pan review request with --workspace.', 'not-operator');
+  if (!mayChooseReviewWorktree(request, issueId)) {
+    return refuse(403, `Only the operator or a conversation of the project of ${issueId} can choose the worktree its reviews read`, 'Ask the operator to run pan review request with --workspace.', 'not-operator');
   }
   if (requestReviewPipeline.isInFlight(issueId)) {
     return refuse(409, `A review request for ${issueId} is already running`, 'Wait for it to finish, then ask again with --workspace.', 'already-running');

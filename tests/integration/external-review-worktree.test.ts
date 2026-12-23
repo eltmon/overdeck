@@ -68,6 +68,33 @@ vi.mock('../../src/lib/cloister/merge-verification.js', async (importOriginal) =
   ...(await importOriginal<typeof import('../../src/lib/cloister/merge-verification.js')>()),
   shouldSkipDispatchAsMerged: async () => ({ skip: false }),
 }));
+// No test here may reach GitHub or revive an agent.
+vi.mock('../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/github-quota/run-gh.js')>()),
+  runGh: async () => { throw new Error('gh is stubbed'); },
+}));
+vi.mock('../../src/lib/cloister/verification-check-run.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/cloister/verification-check-run.js')>()),
+  postVerificationCheckRun: async () => undefined,
+}));
+vi.mock('../../src/lib/github-app.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/github-app.js')>()),
+  postOverdeckTestsStatus: async () => undefined,
+}));
+vi.mock('../../src/lib/cloister/feedback-target.js', () => ({
+  resolveIssueFeedbackTarget: async () => ({ needsYou: true, reason: 'no agent' }),
+  surfaceIssueFeedbackNeedsYou: async () => undefined,
+}));
+const spawnRun = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ id: 'agent-svc-42-test' })));
+vi.mock('../../src/lib/agents/spawn.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/agents/spawn.js')>()),
+  spawnRun,
+}));
+const prFacts = vi.hoisted(() => ({ open: false }));
+vi.mock('../../src/lib/cloister/pr-facts.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/lib/cloister/pr-facts.js')>();
+  return { ...actual, getPrFacts: async (issueId: string) => ({ ...actual.emptyPrFacts(issueId), exists: prFacts.open, open: prFacts.open }) };
+});
 vi.mock('../../src/lib/sageox/merge-guard.js', () => ({ sageoxMergeGuardForIssue: async () => ({ ok: true }) }));
 vi.mock('../../src/lib/cloister/factory-proof-load.js', () => ({ readAcceptanceMergeDecision: async () => ({ mode: 'disabled', ok: true }) }));
 
@@ -87,8 +114,10 @@ const { buildRealConflictGateDeps } = await import('../../src/lib/cloister/confl
 const { evaluateIssueMergeGate } = await import('../../src/lib/cloister/merge-gate.js');
 const { emptyPrFacts } = await import('../../src/lib/cloister/pr-facts.js');
 const { isAutoMergeEligible } = await import('../../src/lib/cloister/auto-merge-eligibility.js');
+const { getXBriefACStatus } = await import('../../src/lib/xbrief/acceptance-criteria.js');
 const { runVerificationForIssue } = await import('../../src/lib/cloister/verification-runner.js');
 const { spawnReviewRoleForIssue } = await import('../../src/lib/cloister/review-agent.js');
+const { dispatchTestAgentAndNotify } = await import('../../src/lib/cloister/test-agent-queue.js');
 const { reapIssueResidue } = await import('../../src/lib/cloister/reap-issue-residue.js');
 const { teardownWorkspace } = await import('../../src/lib/lifecycle/teardown-workspace.js');
 const { removeHandoffWorktrees } = await import('../../src/lib/lifecycle/handoff-worktree.js');
@@ -129,6 +158,9 @@ async function snapshot() {
 const record = () => recordExternalReviewWorktree(ISSUE, { path: external() }, idle);
 
 beforeEach(async () => {
+  spawnRun.mockClear();
+  prFacts.open = false;
+  vi.stubEnv('npm_config_offline', 'true');
   root = realpathSync(mkdtempSync(join(tmpdir(), 'external-review-')));
   odb = setupOverdeckTestDb();
   vi.stubEnv('OVERDECK_PIPELINE_NOTIFY', 'off');
@@ -283,6 +315,34 @@ describe('what Overdeck does in a folder it does not own', () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it('passes a planned issue whose checklist nobody ticked: the plan is still in the branch', async () => {
+    state.projects.service!.quality_gates = { check: { command: 'true' } };
+    mkdirSync(join(external(), '.pan', 'specs'), { recursive: true });
+    writeFileSync(join(external(), '.pan', 'specs', '2026-12-01-SVC-42-login.xbrief.json'), JSON.stringify({
+      xBRIEFInfo: { version: '0.8' },
+      plan: { id: ISSUE, title: 'Login', status: 'approved', items: [{ id: 'login', title: 'Login form', status: 'pending', subItems: [{ id: 'login.ac1', title: 'The form shows', status: 'pending', metadata: { kind: 'acceptance_criterion' } }] }] },
+    }));
+    await git(external(), 'add', '.pan');
+    await git(external(), 'commit', '-q', '-m', 'plan');
+    // The fixture is a plan the gate reads, with one open criterion.
+    expect(getXBriefACStatus(external())).toMatchObject({ allCompleted: false, totalPending: 1 });
+    await record();
+
+    vi.stubEnv('OVERDECK_VERIFICATION_WORKER', '1');
+    expect(await Effect.runPromise(runVerificationForIssue(ISSUE, external(), { exists: true, isRemote: false, localPath: external() }, 'request-review'))).toEqual({ outcome: 'passed' });
+  });
+
+  it('runs the test role an approval starts in that worktree, or not at all', async () => {
+    prFacts.open = true;
+    await record();
+    const dispatch = () => Effect.runPromise(dispatchTestAgentAndNotify(ISSUE, join(clone(), 'workspaces', 'feature-svc-42'), 'feature/svc-42'));
+    expect((await dispatch()).delivered).toBe(true);
+    expect(spawnRun).toHaveBeenCalledWith(ISSUE, 'test', expect.objectContaining({ workspace: external(), allowHost: true, prompt: expect.stringContaining(BRANCH) }));
+    await git(external(), 'switch', '-q', '--detach');
+    expect((await dispatch()).delivered).toBe(false);
+    expect(spawnRun).toHaveBeenCalledTimes(1);
+  });
+
   it('hides its own files, so a second request does not see a dirty tree', async () => {
     await record();
     appendPipelineEntry(external(), { type: 'review.requested', issueId: ISSUE, source: 'pan-review-request' });
@@ -294,7 +354,6 @@ describe('what Overdeck does in a folder it does not own', () => {
 
   it('starts no work agent there, not even to resolve a conflict', async () => {
     await record();
-    const spawnRun = vi.fn();
     const deps = buildRealConflictGateDeps({ spawnRun: spawnRun as never, hasPlan: () => true, emitActivityEntry: vi.fn() as never });
     const answer = await deps.dispatchResolver({ issueId: ISSUE, workspacePath: external(), targetBranch: 'main', mergeability: 'conflicts', reason: 'conflict' } as never);
     expect(answer).toBe('unavailable');
