@@ -1238,4 +1238,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   does `Number(getAttribute('aria-valuemax'))` right after `toBeVisible()` gets `0` under load. Wait on
   `data-composer-height-restored` and read the limit and the height in one `evaluate`.
 
+- **`GET /api/plan-usage` answers a test process with the operator's real usage** (found planning PAN-7099) —
+  the dashboard on 3011 answered this loopback GET with 200 and no token, so the temporary `OVERDECK_HOME`
+  does not isolate a test from it. `fetchSnapshotForCli` (`src/lib/plan-usage/headroom.ts`) is the reader
+  behind the CLI headroom lines; PAN-7099 plans a Vitest guard there. Inject or mock it in tests.
+- **The agent git shim refuses `git push origin main` to a test's local bare remote** (found planning
+  PAN-7099) — in an agent pane 28 of 32 tests in `tests/unit/cli/orders.test.ts` fail in `gitFixture` with
+  "Overdeck refused git push". The file is also quarantined, so put a proof that must gate in another file.
+
 <!-- last-verified: 2026-11-04 -->
