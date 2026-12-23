@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T17:16:56.762Z",
+  "updated": "2026-12-23T17:31:31.165Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -184,9 +184,26 @@
       "doneAt": "2026-12-23T17:16:49.336Z"
     },
     "honest-tracker-rows": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7108",
-      "claimedAt": "2026-12-23T17:16:56.762Z"
+      "claimedAt": "2026-12-23T17:16:56.762Z",
+      "doneAt": "2026-12-23T17:31:31.164Z"
+    },
+    "honest-tracker-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:31.164Z"
+    },
+    "honest-tracker-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:31.164Z"
+    },
+    "honest-tracker-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:31.164Z"
+    },
+    "honest-tracker-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:31.164Z"
     }
   }
 }
