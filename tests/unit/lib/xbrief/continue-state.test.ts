@@ -22,6 +22,7 @@ import {
 
 const ISSUE = 'PAN-3917';
 const ITEM = 'w1-plan-home';
+const BRANCH = 'feature/pan-3917';
 
 let root: string;
 let planHome: string;
@@ -53,6 +54,8 @@ beforeEach(() => {
   git(planHome, 'add', '-A');
   git(planHome, 'commit', '-q', '-m', 'chore: seed');
   git(planHome, 'push', '-q', '-u', 'origin', 'main');
+  git(planHome, 'switch', '-q', '-c', BRANCH);
+  git(planHome, 'push', '-q', '-u', 'origin', BRANCH);
 });
 
 afterEach(() => {
@@ -97,7 +100,7 @@ describe('markItemsDone', () => {
 
   it('refuses when no commit carries the Item trailer, and writes nothing', async () => {
     commitWithItemTrailer(planHome, 'w2-other-item', 'other.ts');
-    git(planHome, 'push', '-q', 'origin', 'main');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
 
     await expect(markItemsDone(planHome, ISSUE, [ITEM], options)).rejects.toBeInstanceOf(ItemNotVerifiable);
     expect(existsSync(continueStatePath(planHome, ISSUE))).toBe(false);
@@ -105,7 +108,7 @@ describe('markItemsDone', () => {
 
   it('does not match a trailer by prefix', async () => {
     commitWithItemTrailer(planHome, `${ITEM}-extra`, 'extra.ts');
-    git(planHome, 'push', '-q', 'origin', 'main');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
 
     await expect(markItemsDone(planHome, ISSUE, [ITEM], options)).rejects.toThrow(/Item: w1-plan-home/);
   });
@@ -138,7 +141,7 @@ describe('markItemsDone', () => {
 
   it('records the item when the trailer is present and the branch is pushed', async () => {
     commitWithItemTrailer(planHome, ITEM, 'work.ts');
-    git(planHome, 'push', '-q', 'origin', 'main');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
 
     const done = (await markItemsDone(planHome, ISSUE, [ITEM], options))[ITEM];
     expect(done.status).toBe('completed');
@@ -149,7 +152,7 @@ describe('markItemsDone', () => {
   it('preserves an existing claim on the item it completes', async () => {
     claimItem(planHome, ISSUE, ITEM, 'agent-7');
     commitWithItemTrailer(planHome, ITEM, 'work.ts');
-    git(planHome, 'push', '-q', 'origin', 'main');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
 
     const done = (await markItemsDone(planHome, ISSUE, [ITEM], options))[ITEM];
     expect(done.claimedBy).toBe('agent-7');
@@ -171,7 +174,7 @@ describe('markItemsDone', () => {
       '-m',
       `feat(cli): work.ts\n\nItem: ${ITEM}\n\nItem: ${ITEM}.ac1\n\nItem: ${ITEM}.ac2\n\nCo-Authored-By: Claude <noreply@anthropic.com>`,
     );
-    git(planHome, 'push', '-q', 'origin', 'main');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
 
     const ids = [ITEM, `${ITEM}.ac1`, `${ITEM}.ac2`];
     const done = await markItemsDone(planHome, ISSUE, ids, options);
@@ -192,7 +195,7 @@ describe('markItemsDone', () => {
       '-m',
       `feat(cli): work.ts\n\nItem: ${ITEM}\n\nItem: ${ITEM}.ac1\n\nCo-Authored-By: Claude <noreply@anthropic.com>`,
     );
-    git(planHome, 'push', '-q', 'origin', 'main');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
 
     const ids = [ITEM, `${ITEM}.ac1`, `${ITEM}.ac2`, `${ITEM}.ac3`];
     const error: ItemNotVerifiable = await markItemsDone(planHome, ISSUE, ids, options).then(
@@ -232,10 +235,92 @@ describe('markItemsDone', () => {
 
   it('processes a repeated id once', async () => {
     commitWithItemTrailer(planHome, ITEM, 'work.ts');
-    git(planHome, 'push', '-q', 'origin', 'main');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
 
     const done = await markItemsDone(planHome, ISSUE, [ITEM, ITEM], options);
     expect(Object.keys(done)).toEqual([ITEM]);
+  });
+});
+
+describe("markItemsDone counts only the branch's own commits (PAN-6987)", () => {
+  const options = { requirePushed: true };
+
+  /** Another issue's commit for `ids` lands on the target branch and is merged into this issue's branch. */
+  function landForeignItems(ids: string[], target = 'main'): void {
+    git(planHome, 'switch', '-q', target);
+    for (const id of ids) commitWithItemTrailer(planHome, id, `foreign-${id}.ts`);
+    git(planHome, 'push', '-q', 'origin', target);
+    git(planHome, 'switch', '-q', BRANCH);
+    git(planHome, 'merge', '-q', '--no-edit', `origin/${target}`);
+    git(planHome, 'push', '-q', 'origin', BRANCH);
+  }
+
+  it('refuses ids whose trailers exist only on the target branch, and writes nothing', async () => {
+    landForeignItems(['docs', 'docs.ac1']);
+
+    const error: ItemNotVerifiable = await markItemsDone(planHome, ISSUE, ['docs', 'docs.ac1'], options).then(
+      () => {
+        throw new Error('expected rejection');
+      },
+      (caught: unknown) => caught as ItemNotVerifiable,
+    );
+
+    expect(error).toBeInstanceOf(ItemNotVerifiable);
+    expect(error.failures.map((failure) => failure.kind)).toEqual(['missing-trailer', 'missing-trailer']);
+    expect(error.failures.flatMap((failure) => failure.itemIds)).toEqual(['docs', 'docs.ac1']);
+    expect(existsSync(continueStatePath(planHome, ISSUE))).toBe(false);
+  });
+
+  it("accepts the branch's own commit for the same id after the target branch was merged in", async () => {
+    commitWithItemTrailer(planHome, 'docs', 'docs.ts');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
+    landForeignItems(['docs']);
+
+    const done = (await markItemsDone(planHome, ISSUE, ['docs'], options))['docs'];
+    expect(done.status).toBe('completed');
+  });
+
+  it('excludes the configured target branch when it is not main', async () => {
+    git(planHome, 'switch', '-q', 'main');
+    git(planHome, 'switch', '-q', '-c', 'master');
+    git(planHome, 'push', '-q', '-u', 'origin', 'master');
+    git(planHome, 'switch', '-q', BRANCH);
+    landForeignItems(['docs'], 'master');
+    const targetBranchByRoot = new Map([[planHome, 'master']]);
+
+    await expect(markItemsDone(planHome, ISSUE, ['docs'], { ...options, targetBranchByRoot }))
+      .rejects.toBeInstanceOf(ItemNotVerifiable);
+
+    commitWithItemTrailer(planHome, 'docs', 'docs-own.ts');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
+    const done = (await markItemsDone(planHome, ISSUE, ['docs'], { ...options, targetBranchByRoot }))['docs'];
+    expect(done.status).toBe('completed');
+  });
+});
+
+describe('markItemsDone refuses when the target branch ref is missing (PAN-6987)', () => {
+  const options = { requirePushed: true };
+
+  it('names the missing target branch ref instead of searching the whole history', async () => {
+    commitWithItemTrailer(planHome, 'docs', 'docs.ts');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
+
+    const targetBranchByRoot = new Map([[planHome, 'develop']]);
+    const error: ItemNotVerifiable = await markItemsDone(
+      planHome, ISSUE, ['docs', 'docs.ac1'], { ...options, targetBranchByRoot },
+    ).then(
+      () => {
+        throw new Error('expected rejection');
+      },
+      (caught: unknown) => caught as ItemNotVerifiable,
+    );
+
+    expect(error.failures).toHaveLength(1);
+    expect(error.failures[0]!.kind).toBe('no-base');
+    expect(error.failures[0]!.itemIds).toEqual(['docs', 'docs.ac1']);
+    expect(error.failures[0]!.reason).toContain(`no origin/develop in ${planHome}`);
+    expect(error.failures[0]!.reason).toContain('pan sync-main');
+    expect(existsSync(continueStatePath(planHome, ISSUE))).toBe(false);
   });
 });
 
@@ -256,6 +341,8 @@ describe('markItemsDone across a polyrepo workspace', () => {
     git(dir, 'add', '-A');
     git(dir, 'commit', '-q', '-m', 'chore: seed');
     git(dir, 'push', '-q', '-u', 'origin', 'main');
+    git(dir, 'switch', '-q', '-c', BRANCH);
+    git(dir, 'push', '-q', '-u', 'origin', BRANCH);
   }
 
   beforeEach(() => {
@@ -270,7 +357,7 @@ describe('markItemsDone across a polyrepo workspace', () => {
 
   it('accepts a commit in a sibling repository and writes the continue file in the plan home', async () => {
     commitWithItemTrailer(apiRepo, ITEM, 'handler.ts');
-    git(apiRepo, 'push', '-q', 'origin', 'main');
+    git(apiRepo, 'push', '-q', 'origin', BRANCH);
 
     const done = (await markItemsDone(planHome, ISSUE, [ITEM], options([planHome, apiRepo])))[ITEM];
 

@@ -48,7 +48,7 @@ function hintMissingPan() {
 
   console.log(
     'Overdeck: pan is not on your PATH. After npm run build, run npm link in this checkout, ' +
-    'or add ~/.overdeck/cli-bin to PATH after pan install. Until then: node dist/cli/index.js doctor',
+    'or node dist/cli/index.js install, which adds pan to your shell PATH.',
   );
 }
 
