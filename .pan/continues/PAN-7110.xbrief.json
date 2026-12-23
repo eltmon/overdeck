@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7110",
   "created": "2026-12-23T15:10:41.032Z",
-  "updated": "2026-12-23T17:31:22.156Z",
+  "updated": "2026-12-23T17:31:29.610Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,6 +196,11 @@
     "archived-rows.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T17:31:22.155Z"
+    },
+    "details-card": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7110",
+      "claimedAt": "2026-12-23T17:31:29.610Z"
     }
   }
 }
