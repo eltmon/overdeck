@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7073",
   "created": "2026-12-23T06:47:18.619Z",
-  "updated": "2026-12-23T07:40:20.745Z",
+  "updated": "2026-12-23T07:40:24.815Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,6 +124,11 @@
     "dock-overlay-focus.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T07:40:20.744Z"
+    },
+    "browser-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:40:24.815Z"
     }
   }
 }
