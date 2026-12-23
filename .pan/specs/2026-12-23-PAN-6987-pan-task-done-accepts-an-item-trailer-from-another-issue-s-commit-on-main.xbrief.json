@@ -1,0 +1,286 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T03:37:55Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6987: pan task done accepts an Item: trailer from another issue's commit on main",
+    "updated": "2026-12-23T03:38:33.091Z"
+  },
+  "plan": {
+    "id": "pan-6987",
+    "title": "pan task done accepts an Item: trailer from another issue's commit on main",
+    "status": "proposed",
+    "uid": "658563be-04d7-4f59-9492-ac0a093eab3b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T03:37:55Z",
+    "updated": "2026-12-23T03:38:33.091Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6987",
+        "label": "PAN-6987",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "xbrief",
+      "pan-task",
+      "git",
+      "verification"
+    ],
+    "narratives": {
+      "Problem": "pan task done searches the whole history of HEAD for an Item: <id> trailer, including the target branch. Another issue's merged commit with a common item id, such as docs, therefore completes this issue's item even when its work was never committed.",
+      "Proposal": "Search only commits reachable from HEAD and not from the root's origin/<target branch>. task.ts passes each root's target branch to markItemsDone. When that ref is missing, refuse and name it.",
+      "NonGoals": "- No change to the push check, pan task push or upstream configuration\n- No rewrite of item statuses that a foreign trailer already completed\n- No detection of another issue's commits that reached the branch from a feature branch not yet on the target branch\n- No support for completing an item after its branch reached the target branch through a merge commit\n- No flag, environment variable or setting that restores the old search\n- No edit to roles/work.md or to the pan task done command description"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Exclude each root's origin/<target branch> rather than a literal origin/main",
+        "rationale": "One registered project targets master, polyrepo roots can differ, and pan sync-main merges exactly this ref into the feature branch."
+      },
+      {
+        "summary": "Use 'HEAD ^<base ref>' instead of a computed merge base",
+        "rationale": "It is one git call and stays correct when the branches have several merge bases."
+      },
+      {
+        "summary": "Fail closed when origin/<target branch> is missing, with a message that names it",
+        "rationale": "Falling back to the whole history would bring the bug back; a generic message would tell the agent to commit work it already committed."
+      },
+      {
+        "summary": "Add no second check that the found commit is pushed",
+        "rationale": "The existing check requires that HEAD has no commits the pushed ref lacks, which already covers the found commit."
+      },
+      {
+        "summary": "Do not repair statuses that foreign trailers already completed",
+        "rationale": "Those issues are merged or in review, and the issue asks only for the check to be fixed."
+      }
+    ],
+    "items": [
+      {
+        "id": "own-branch-trailer-range",
+        "title": "Search only the issue branch's own commits for Item: trailers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T03:37:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6987",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/continue-state.ts",
+            "src/cli/commands/task.ts",
+            "tests/unit/lib/xbrief/continue-state.test.ts",
+            "tests/unit/lib/member-task-evidence.test.ts",
+            "src/cli/commands/__tests__/task.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/xbrief/continue-state.test.ts tests/unit/lib/member-task-evidence.test.ts tests/unit/lib/orders/release-task-gates.test.ts src/cli/commands/__tests__/task.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "All four test files pass, including the three new PAN-6987 tests in continue-state.test.ts",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. In continue-state.ts give hasTrailerCommit a baseRef parameter and search 'HEAD ^refs/remotes/origin/<target branch>' instead of all of HEAD's history. Add targetBranchByRoot to MarkItemsDoneOptions, with 'main' for a root that is not listed. In task.ts make issueRepoRoots return targetBranchByRoot from each WorkspaceRepoRoot.targetBranch (resolveDefaultBranchForRepo for a plan home that is not a root) and pass it to markItemsDone. Extend the missing-trailer reason, update the header comments, move the existing test fixtures from main to a feature branch, and add the three new tests with the landForeignItems helper from the PRD."
+        },
+        "items": [
+          {
+            "id": "own-branch-trailer-range.ac1",
+            "title": "Given 'Item: docs' and 'Item: docs.ac1' exist only on origin/main and origin/main is merged into the pushed feature branch, when both ids are completed, then markItemsDone rejects with ItemNotVerifiable naming both ids and writes no continue file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-branch-trailer-range.ac2",
+            "title": "Given the feature branch has its own pushed 'Item: docs' commit and a foreign one was merged in from origin/main, when docs is completed, then markItemsDone records it as completed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-branch-trailer-range.ac3",
+            "title": "Given a root whose target branch is master, when the trailer exists only on origin/master, then markItemsDone rejects the id, and it accepts an id whose trailer is on the branch's own pushed commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-branch-trailer-range.ac4",
+            "title": "When pan task done runs on a polyrepo workspace, then it passes each root's configured target branch, and the plan home's default branch, to markItemsDone in targetBranchByRoot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-branch-trailer-range.ac5",
+            "title": "The missing-trailer refusal still contains 'carries the trailer \"Item: <id>\"' and also shows that commits already on the target branch do not count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "missing-target-ref-refusal",
+        "title": "Name a missing origin/<target branch> ref in the refusal",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T03:37:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6987",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/continue-state.ts",
+            "src/cli/commands/task.ts",
+            "tests/unit/lib/xbrief/continue-state.test.ts",
+            "src/cli/commands/__tests__/task.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/xbrief/continue-state.test.ts src/cli/commands/__tests__/task.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both test files pass, including the no-base tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Add the failure kind 'no-base' and the hasCommitRef helper to continue-state.ts. Resolve each searched root's base ref once before the id loop, skip roots without one, and push one no-base failure for the ids whose searched roots all lack a base ref. In task.ts make notDoneMessage print no-base reasons and leave out the 'Commit the work' advice when no-base is the only failure kind."
+        },
+        "items": [
+          {
+            "id": "missing-target-ref-refusal.ac1",
+            "title": "Given no searched root has its origin/<target branch> ref, when two ids are completed, then markItemsDone rejects with exactly one 'no-base' failure that names both ids, the missing ref, the root and pan sync-main, and writes no continue file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing-target-ref-refusal.ac2",
+            "title": "When pan task done fails only with no-base, for one id or several, then stderr shows the missing ref and 'Nothing was written.', contains no 'Commit the' advice, and the command exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing-target-ref-refusal.ac3",
+            "title": "Given several ids in one call, markItemsDone resolves each root's base ref in one rev-parse before the id loop, never inside it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "own-branch-evidence-docs",
+        "title": "Document that only the issue branch's own commits count as evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T03:37:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6987",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/XBRIEF.md",
+            "features/planning.mdx",
+            "sync-sources/skills/pan-task/SKILL.md",
+            "configuration/mcp.mdx",
+            "changelog.d/pan-6987.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:skills",
+            "grep -c 'already on the target branch' docs/XBRIEF.md features/planning.mdx sync-sources/skills/pan-task/SKILL.md configuration/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs and lint:skills exit 0",
+            "grep prints a count of at least 1 for each of the four pages"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. State in docs/XBRIEF.md (lines 9 and 31), features/planning.mdx (line 371), the pan task done paragraph of the pan-task skill and the task_done row of configuration/mcp.mdx that the Item: commit must be one of the issue branch's own commits. Document the refusal for a missing origin/<target branch> ref in docs/XBRIEF.md and the skill. Add changelog.d/pan-6987.md with the text from the PRD. Leave roles/work.md unchanged."
+        },
+        "items": [
+          {
+            "id": "own-branch-evidence-docs.ac1",
+            "title": "Each of docs/XBRIEF.md, features/planning.mdx, the pan-task SKILL.md and configuration/mcp.mdx contains the phrase 'already on the target branch' in a sentence that says such a commit does not count as evidence for pan task done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-branch-evidence-docs.ac2",
+            "title": "Each of docs/XBRIEF.md and the pan-task SKILL.md contains the rule that pan task done refuses when the origin/<target branch> ref is missing, and SKILL.md shows pan sync-main <issue> as the remedy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-branch-evidence-docs.ac3",
+            "title": "changelog.d/pan-6987.md contains one '#### Fixed' bullet that links issue #6987, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "own-branch-trailer-range",
+        "to": "missing-target-ref-refusal",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One bug fix in two source files (continue-state.ts and task.ts). The other eight files are their three test files and one- or two-sentence updates in four documentation pages plus the changelog entry. The subsystem count comes from those test and doc folders; splitting would ship the fix without its tests or docs.",
+      "canonicalFilename": "2026-12-23-PAN-6987-pan-task-done-accepts-an-item-trailer-from-another-issue-s-commit-on-main.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
