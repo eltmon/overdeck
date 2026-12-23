@@ -1097,6 +1097,12 @@ describe('XTerminal - patient reconnect', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
     await act(async () => vi.advanceTimersByTimeAsync(0));
     expect(MockWebSocket.instances).toHaveLength(3);
+
+    // A manual attempt gets its own one retry.
+    act(() => MockWebSocket.instances[2].onclose?.({ code: 4404, reason: 'missing' }));
+    expect(screen.getByRole('status')).toHaveTextContent('reconnecting');
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(MockWebSocket.instances).toHaveLength(4);
   });
 
   it('names Herdr and keeps retrying while the terminal backend is down (PAN-7053)', async () => {

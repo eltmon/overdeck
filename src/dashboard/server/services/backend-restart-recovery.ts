@@ -269,6 +269,8 @@ interface Capture {
   details: Map<string, BackendRestartItemDetails>;
   /** Sessions the offer leaves out, with the reason, keyed by name or agent id. */
   notListed: Map<string, BackendRestartNotListed>;
+  /** No inventory has confirmed yet which agents are live: keep them, but do not offer them (PAN-7052). */
+  agentsUnverified?: boolean;
   /** A backend loss's work-agent scan has not ended yet: the capture stays even while empty. */
   agentScanPending?: boolean;
 }
@@ -564,9 +566,11 @@ async function offered(): Promise<Offer> {
     return drop === null || drop === 'unknown';
   });
   current.agents = kept;
+  if (liveAgents !== null) current.agentsUnverified = false;
   if (isEmpty(current) && run?.state !== 'running' && !current.agentScanPending) capture = null;
   persist();
-  return { conversations, idle, agents: kept.map((agent) => ({ ...current.details.get(agent.id), ...agent })) };
+  const shownAgents = current.agentsUnverified ? [] : kept;
+  return { conversations, idle, agents: shownAgents.map((agent) => ({ ...current.details.get(agent.id), ...agent })) };
 }
 
 export async function getBackendRestartRecoverySnapshot(): Promise<BackendRestartRecoverySnapshot> {
@@ -794,6 +798,7 @@ function adoptPersisted(offer: PersistedOffer): void {
     stopped: offer.stopped ?? null,
     restored: true,
     settled: offer.settled,
+    agentsUnverified: !offer.settled,
     endedAtSeen: new Map(Object.entries(offer.endedAtSeen)),
     rebaseline: new Set(),
     details: new Map(Object.entries(offer.details)),
@@ -892,6 +897,7 @@ async function bootRestartRecovery(shutdownPending: boolean): Promise<void> {
     // out to be live and shows the rest on the first read the backend answers.
     console.warn(`[backend-restart-recovery] unclean restart (${verdict.reason}): the terminal backend does not answer yet; the offer appears when it does`);
     seedRebootOffer(verdict.endedAtMs, found, verdict.reason);
+    if (capture) capture.agentsUnverified = true;
     return;
   }
   seedRebootOffer(verdict.endedAtMs, {

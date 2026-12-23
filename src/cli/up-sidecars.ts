@@ -67,6 +67,7 @@ export async function ensureHerdrBeforeDashboard(
       for (const warning of herdr.warnings) console.log(chalk.dim(`  ⚠ ${warning}`));
     } else if (herdr.binary?.action === 'missing' && herdrAutoInstallAllowed({ session: herdr.session, ...host })) {
       console.log(chalk.dim('Herdr is not installed yet; the dashboard installs it when it starts.'));
+      return 'Herdr is not installed yet; the dashboard installs it when it starts';
     } else {
       const state = herdr.server.stateUnknown ? 'state unknown' : 'not running';
       console.log(chalk.yellow(`⚠ Herdr session server ${state}: ${herdr.server.reason ?? 'unknown reason'}`));

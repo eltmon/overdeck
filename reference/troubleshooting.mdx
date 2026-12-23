@@ -435,11 +435,11 @@ pan sync                   # start the Herdr session server
 pan restart --full --now   # or restart the whole stack; this also starts Herdr
 ```
 
-The dialog with the conversations to resume appears once Herdr runs. You do not need to restart the dashboard for it. If `pan sync` reports that no second server was started because a server process still exists, that server hangs: stop the process it names yourself, then run `pan sync` again. Stopping it closes every terminal it still holds.
+The dialog with the conversations to resume appears once Herdr runs. You do not need to restart the dashboard for it. If `pan sync` reports that no second server was started because a server process still exists, that server may only be slow. Look at the process it names and run `pan doctor` again after a minute. Stop the process only if it stays unresponsive, because that closes every terminal it holds; then run `pan sync` again.
 
 ### `pan restart --full` seems to hang
 
-It waits for your approval, because it interrupts live work: click **Restart now** in the dashboard banner, or run it with `--now`. It prints this, gives up after 10 minutes, and limits each later step too. Every run leaves an entry in `~/.overdeck/restart-events.jsonl` that says how it ended.
+It waits for your approval, because it interrupts live work: click **Restart now** in the dashboard banner, or run it with `--now`. It prints this, gives up after 10 minutes, and limits each later step too. `~/.overdeck/restart-events.jsonl` says how each run ended; a run that another approved restart already covered shares that restart's entry.
 
 ### Agent keeps failing
 

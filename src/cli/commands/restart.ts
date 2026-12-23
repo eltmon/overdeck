@@ -47,6 +47,7 @@ import {
   recordFullRestartInterrupts,
   recordFullRestartNotStarted,
   runRestartStage,
+  SUBPROCESS_MARGIN_MS,
   StageTimeoutError,
 } from './restart-full.js';
 import { refuseIfRestartHeld } from './restart-hold.js';
@@ -362,6 +363,11 @@ export function spawnDashboardDetached(config: PlatformConfig, opts?: DashboardS
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const SYSTEMD_MAIN_PID_POLL_MS = 100;
 const SYSTEMD_MAIN_PID_TIMEOUT_MS = 5_000;
+/** PAN-7054: these calls are synchronous, so only their own timeout can end one that hangs. */
+const SYSTEMD_QUERY_LIMIT_MS = 5_000;
+const SYSTEMD_RUN_LIMIT_MS = 30_000;
+/** Above systemd's default 90 s before it kills a unit that does not stop. */
+const SYSTEMD_STOP_LIMIT_MS = 100_000;
 
 async function resolveSystemdMainPid(unit: string, runSystemctl: SystemctlRunner): Promise<number | null> {
   const deadline = Date.now() + SYSTEMD_MAIN_PID_TIMEOUT_MS;
@@ -394,7 +400,7 @@ function spawnDashboardSystemdUnit(
     mkdirSync(dirname(DASHBOARD_LOG_FILE), { recursive: true });
     const unitName = `overdeck-dashboard-${Date.now()}`;
     const runSystemctl = systemctlRunner ?? ((args: readonly string[]) =>
-      execFileSync('systemctl', [...args], { encoding: 'utf8' }));
+      execFileSync('systemctl', [...args], { encoding: 'utf8', timeout: SYSTEMD_QUERY_LIMIT_MS }));
     const setenvArgs = Object.entries(fullEnv)
       .filter(([k, v]) => v !== undefined && ENV_NAME_RE.test(k))
       .flatMap(([k, v]) => ['--setenv', `${k}=${v}`]);
@@ -415,16 +421,16 @@ function spawnDashboardSystemdUnit(
         ...setenvArgs,
         resolveNode22(), serverPath,
       ],
-      { stdio: 'ignore' },
+      { stdio: 'ignore', timeout: SYSTEMD_RUN_LIMIT_MS },
     );
     return {
       stop: () => {
         const unit = `${unitName}.service`;
         try {
-          execFileSync('systemctl', ['--user', 'stop', unit], { stdio: 'ignore' });
+          execFileSync('systemctl', ['--user', 'stop', unit], { stdio: 'ignore', timeout: SYSTEMD_STOP_LIMIT_MS });
         } catch (stopError) {
           try {
-            execFileSync('systemctl', ['--user', 'is-active', '--quiet', unit], { stdio: 'ignore' });
+            execFileSync('systemctl', ['--user', 'is-active', '--quiet', unit], { stdio: 'ignore', timeout: SYSTEMD_QUERY_LIMIT_MS });
           } catch {
             return; // The unit already exited and was collected.
           }
@@ -433,7 +439,11 @@ function spawnDashboardSystemdUnit(
       },
       pid: () => resolveSystemdMainPid(`${unitName}.service`, runSystemctl),
     };
-  } catch {
+  } catch (error) {
+    // A call that timed out may still have started the unit: a detached spawn would then be a second dashboard.
+    if ((error as NodeJS.ErrnoException).code === 'ETIMEDOUT') {
+      throw new StageError({ stage: 'dashboard', reason: `systemd-run did not answer within ${SYSTEMD_RUN_LIMIT_MS / 1000}s` });
+    }
     return null;
   }
 }
@@ -653,7 +663,7 @@ async function runRestart(options: RestartOptions, scope: 'dashboard' | 'cliprox
     }
   }
 
-  const herdrFailure = scope === 'full' ? await ensureHerdrForFullRestart() : null;
+  const herdrFailure = scope === 'full' ? await ensureHerdrForFullRestart(options) : null;
 
   const lockInherited = process.env.OVERDECK_RESTART_LOCK_HELD === '1';
   const needsRestartLock = (scope === 'dashboard' || scope === 'full') && !lockInherited;
@@ -811,14 +821,14 @@ async function runFullRestart(
   }
 
   if (config.traefikEnabled) {
-    await runRestartStage('Stopping Traefik', 'traefik', FULL_RESTART_STAGE_LIMIT_MS.stopTraefik, () => stopTraefik(config));
+    await runRestartStage('Stopping Traefik', 'traefik', FULL_RESTART_STAGE_LIMIT_MS.stopTraefik, () => stopTraefik(config, FULL_RESTART_STAGE_LIMIT_MS.stopTraefik - SUBPROCESS_MARGIN_MS));
   }
 
   // ── Start phase ──
   // Traefik first so routes exist before anything binds; CLIProxy before
   // dashboard so GPT-backed agents have their router from t=0.
   if (config.traefikEnabled) {
-    await runRestartStage('Starting Traefik', 'traefik', FULL_RESTART_STAGE_LIMIT_MS.startTraefik, () => startTraefik(config));
+    await runRestartStage('Starting Traefik', 'traefik', FULL_RESTART_STAGE_LIMIT_MS.startTraefik, () => startTraefik(config, FULL_RESTART_STAGE_LIMIT_MS.startTraefik - SUBPROCESS_MARGIN_MS));
   }
 
   // restartCliproxy handles stop-sleep-start-verify in one shot.

@@ -920,6 +920,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
 
   const handleReconnect = () => {
     reconnectPolicy.current = null;
+    sessionNotFoundRetried.current = false;
     setStatusIfChanged('reconnecting');
     connectRef.current?.();
   };

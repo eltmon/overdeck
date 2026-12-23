@@ -273,6 +273,11 @@ export async function waitForRestartApproval(
       inEpoch = true; // an approval landed since the last poll: claim it below
     }
     if (options.maxWaitMs !== undefined && Date.now() - waitStartedAt >= options.maxWaitMs + APPROVED_CLAIM_GRACE_MS) {
+      // The other requester's restart may have finished since the last poll.
+      const last = await gatePost<RestartGatePollResponse>('/api/restart-gate/requests', request, options, GATE_CALL_TIMEOUT_MS);
+      if (last.kind === 'ok' && last.payload.status === 'satisfied') {
+        return { proceed: false, reason: 'satisfied', detail: 'another approved requester already restarted the dashboard' };
+      }
       // The gate drops an epoch whose requesters stop polling, so leaving is safe.
       return { proceed: false, reason: 'timed-out', detail: `the restart was approved but could not run: ${heldText ?? 'another restart holds the claim'}` };
     }

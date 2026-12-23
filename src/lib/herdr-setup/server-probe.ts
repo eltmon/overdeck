@@ -69,9 +69,13 @@ export function connectHerdrSocket(socketPath: string): Promise<HerdrSocketAnswe
   });
 }
 
-/** POSIX `ps` flags, so one call serves Linux and macOS; `-ww` keeps macOS from cutting long paths. */
+/**
+ * This user's processes: another user's default home also has a session called `overdeck`.
+ * The flags are the same on Linux and macOS; `-ww` keeps macOS from cutting long paths.
+ */
 async function listProcesses(): Promise<string> {
-  const { stdout } = await execFileAsync('ps', ['-A', '-ww', '-o', 'pid=,args='], {
+  const uid = process.getuid?.();
+  const { stdout } = await execFileAsync('ps', [...(uid === undefined ? ['-A'] : ['-U', String(uid)]), '-ww', '-o', 'pid=,args='], {
     encoding: 'utf8',
     timeout: PS_TIMEOUT_MS,
     killSignal: 'SIGKILL',
@@ -107,9 +111,9 @@ export async function probeHerdrServer(
   try {
     processes = await (deps.listProcesses ?? listProcesses)();
   } catch (error) {
-    // No socket file means no server was ever reachable here, so a host without
-    // `ps` can still start its first one. A refused socket needs the process proof.
-    if (answer === 'absent') return { state: 'dead', detail: socketDetail };
+    // A minimal container without `ps` must still be able to start its first server, so there
+    // a missing socket file is enough. A `ps` that fails or times out proves nothing.
+    if (answer === 'absent' && (error as NodeJS.ErrnoException).code === 'ENOENT') return { state: 'dead', detail: socketDetail };
     const reason = error instanceof Error ? error.message : String(error);
     return { state: 'unknown', detail: `${socketDetail}, but the process table could not be read (${reason})` };
   }

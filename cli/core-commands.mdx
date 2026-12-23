@@ -480,7 +480,8 @@ waiting and restarts immediately, the same as the dashboard banner's Restart now
 `pan restart --full` prints each step and always ends: it gives up after 10 minutes without an
 approval, and when a step takes too long. It starts the Herdr session server when it is down, before
 it asks for approval, and never restarts a running one, because that closes every agent terminal. How
-each run ended is in `~/.overdeck/restart-events.jsonl`.
+each run ended is in `~/.overdeck/restart-events.jsonl`; a run that another approved restart already
+covered shares that restart's entry.
 
 | Command | What it does |
 | --- | --- |

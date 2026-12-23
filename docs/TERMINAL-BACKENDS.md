@@ -171,13 +171,13 @@ has no unit, so `startTerminalBackendBoot` starts it, under the same conditions 
 (`herdrAutoInstallAllowed`: default home, primary dashboard, not root, not CI or Vitest). It starts
 nothing until `probeHerdrServer` (`src/lib/herdr-setup/server-probe.ts`) proves the server dead:
 
-| Connection to the session socket | `herdr --session <session> server` process | State | A server is started |
+| Connection to the session socket | `herdr --session <session> server` process of this user | State | A server is started |
 | --- | --- | --- | --- |
 | accepted (also a frozen server: the kernel queues the connection) | not checked | `listening` | no |
 | refused, or no socket file | exists | `process-only` | no |
 | refused, or no socket file | none | `dead` | yes |
-| no socket file | process table unreadable | `dead` | yes |
-| refused | process table unreadable | `unknown` | no |
+| no socket file | the host has no `ps` | `dead` | yes |
+| refused, or no socket file | `ps` failed or timed out | `unknown` | no |
 | any other error, or no answer in 2 s | not checked | `unknown` | no |
 
 `ensureHerdrServer` applies the same rule for every caller (`pan up`, `pan sync`, `pan install`,

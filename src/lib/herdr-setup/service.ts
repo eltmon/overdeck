@@ -230,11 +230,11 @@ export async function ensureHerdrServer(deps: EnsureHerdrServerDeps): Promise<En
   const persistent = deps.persistentUnit ?? herdrPersistentUnitWanted(deps.session);
   const onSystemd = persistent && (await systemd.available().catch(() => false));
 
-  if (await answering()) {
+  // A server this call did not start: keep the unit current and enabled so a
+  // reboot brings it back — plain `enable`, because a server started outside the
+  // unit must not get a twin. Upkeep failures are warnings: the server runs.
+  const alreadyRunning = async (): Promise<EnsureHerdrServerResult> => {
     if (!onSystemd) return { running: true, managedBy: 'already-running' };
-    // Keep the unit current and enabled so a reboot brings the server back —
-    // plain `enable`: a server started outside the unit must not get a twin.
-    // Upkeep failures are warnings: the server itself is running.
     try {
       await systemd.installUserUnit(unit, renderHerdrUnit(deps.binary, deps.session, deps.configPathEnv));
       await systemd.enableUserUnit(unit);
@@ -248,7 +248,8 @@ export async function ensureHerdrServer(deps: EnsureHerdrServerDeps): Promise<En
       };
     }
     return { running: true, managedBy: 'already-running', unit };
-  }
+  };
+  if (await answering()) return alreadyRunning();
 
   // `herdr status` also reads "not running" when a loaded server misses its deadline.
   const probe = await (deps.probeServer ?? probeHerdrServer)({ session: deps.session, socket: deps.socket });
@@ -272,7 +273,8 @@ export async function ensureHerdrServer(deps: EnsureHerdrServerDeps): Promise<En
   while (now() < deadline) {
     await sleep(HERDR_SERVER_POLL_MS);
     if (await answering()) {
-      return { running: true, managedBy: managedBy ?? 'already-running', ...(managedBy === 'systemd' ? { unit } : {}) };
+      if (managedBy === undefined) return alreadyRunning();
+      return { running: true, managedBy, ...(managedBy === 'systemd' ? { unit } : {}) };
     }
   }
   if (managedBy === undefined) {

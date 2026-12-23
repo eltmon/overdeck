@@ -546,7 +546,7 @@ export async function waitForTraefikHealth(
   return false;
 }
 
-async function startTraefikBody(config: PlatformConfig): Promise<void> {
+async function startTraefikBody(config: PlatformConfig, limitMs?: number): Promise<void> {
   if (!config.traefikEnabled) return;
   if (!existsSync(config.traefikDir)) {
     throw new StageError({
@@ -563,20 +563,22 @@ async function startTraefikBody(config: PlatformConfig): Promise<void> {
     console.warn(`[platform-lifecycle] Traefik compose migration failed: ${err instanceof Error ? err.message : String(err)}`);
   }
   try {
-    await execAsync('docker compose up -d', { cwd: config.traefikDir });
+    await execAsync('docker compose up -d', { cwd: config.traefikDir, timeout: limitMs });
   } catch (err: any) {
     throw new StageError({
       stage: 'traefik',
-      reason: `docker compose up failed: ${err?.stderr || err?.message || String(err)}`,
+      reason: err?.killed
+        ? `docker compose up did not finish within ${(limitMs ?? 0) / 1000}s and was stopped; check that Docker is running`
+        : `docker compose up failed: ${err?.stderr || err?.message || String(err)}`,
     });
   }
 }
 
-/** Stop the Traefik container (best effort). Never rejects. */
-export async function stopTraefik(config: PlatformConfig): Promise<void> {
+/** Stop the Traefik container (best effort). Never rejects. `limitMs` ends a `docker` that hangs (PAN-7054). */
+export async function stopTraefik(config: PlatformConfig, limitMs?: number): Promise<void> {
   if (!existsSync(config.traefikDir)) return;
   try {
-    await execAsync('docker compose down', { cwd: config.traefikDir });
+    await execAsync('docker compose down', { cwd: config.traefikDir, timeout: limitMs });
   } catch {
     // non-fatal: traefik may already be down
   }
@@ -773,9 +775,9 @@ export function waitForDashboardHealth(
   return asStage('waitForDashboardHealth', () => waitForDashboardHealthBody(apiPort, opts));
 }
 
-/** Start the Traefik container. Rejects only with {@link StageError}. */
-export function startTraefik(config: PlatformConfig): Promise<void> {
-  return asStage('startTraefik', () => startTraefikBody(config));
+/** Start the Traefik container. Rejects only with {@link StageError}. `limitMs` ends a `docker` that hangs (PAN-7054). */
+export function startTraefik(config: PlatformConfig, limitMs?: number): Promise<void> {
+  return asStage('startTraefik', () => startTraefikBody(config, limitMs));
 }
 
 /** Restart the dashboard and wait for it to be healthy. Rejects only with {@link StageError}. */

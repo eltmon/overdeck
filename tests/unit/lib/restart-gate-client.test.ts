@@ -519,6 +519,18 @@ describe('a bounded approval wait (PAN-7054, pan restart --full)', () => {
     await expect(outcome).resolves.toMatchObject({ proceed: true, reason: 'claimed' });
   });
 
+  it('reports a restart another requester finished right before the final limit as satisfied', async () => {
+    let polls = 0;
+    const { outcome } = wait(async (url: string) => {
+      if (url.endsWith('/withdraw')) return jsonResponse(200, { withdrawn: false });
+      polls += 1;
+      // The poll at 16 minutes is the last one: 192 polls at 5 s come before it.
+      return jsonResponse(200, { status: polls > 192 ? 'satisfied' : 'claimed', mayClaim: false, pendingCount: 1 });
+    });
+    await vi.advanceTimersByTimeAsync(LIMIT.maxWaitMs + 6 * 60_000);
+    await expect(outcome).resolves.toMatchObject({ proceed: false, reason: 'satisfied' });
+  });
+
   it('ends even when a restart hold keeps an approved restart from running', async () => {
     const restartHold = { reason: 'demo', who: 'op', setAt: '2026-12-22T00:00:00.000Z' };
     const { outcome } = wait(async (url: string) => {

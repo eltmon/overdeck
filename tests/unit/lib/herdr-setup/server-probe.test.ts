@@ -86,8 +86,13 @@ describe('probeHerdrServer', () => {
     expect(listProcesses).not.toHaveBeenCalled();
   });
 
-  it('without a readable process table, a refused socket is undecided and a missing one is dead', async () => {
-    const fail = async () => { throw new Error('spawn ps ENOENT'); };
+  it('a failing process check decides nothing', async () => {
+    const fail = async () => { throw new Error('ps timed out'); };
+    for (const answer of ['refused', 'absent'] as const) expect((await probe(answer, fail)).state).toBe('unknown');
+  });
+
+  it('on a host without ps, only a missing socket file reads as dead', async () => {
+    const fail = async () => { throw Object.assign(new Error('spawn ps ENOENT'), { code: 'ENOENT' }); };
     expect(await probe('refused', fail)).toMatchObject({ state: 'unknown', detail: expect.stringContaining('spawn ps ENOENT') });
     expect((await probe('absent', fail)).state).toBe('dead');
   });

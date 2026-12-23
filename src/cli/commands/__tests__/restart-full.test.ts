@@ -127,6 +127,15 @@ describe('pan restart --full', () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it('does not call a Herdr that is still to be installed a success', async () => {
+    mocks.ensureHerdr.mockResolvedValue({ ...herdr({ running: false }), binary: { action: 'missing' } });
+    vi.stubEnv('CI', '');
+    vi.stubEnv('VITEST', '');
+    await restartCommand({ full: true });
+    expect((await readRestartEvents()).at(-1)).toMatchObject({ success: false, error: '[herdr] Herdr is not installed yet; the dashboard installs it when it starts' });
+    expect(process.exitCode).toBe(1);
+  });
+
   it('bounds the approval wait, touches nothing and records why it ended', async () => {
     mocks.waitForRestartApproval.mockResolvedValue({ proceed: false, reason: 'timed-out', detail: 'nobody approved the restart within 10 minutes' });
 

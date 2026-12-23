@@ -207,9 +207,9 @@ describe('ensureHerdrServer', () => {
     assertNeverStopsOrRestarts(h.calls);
   });
 
-  it('waits for a slow server that answers in time instead of starting a second one (PAN-7052)', async () => {
+  it.each([false, true])('waits for a slow server instead of starting a second one, and keeps its unit enabled (systemd: %s, PAN-7052)', async (systemd) => {
     vi.useFakeTimers();
-    const h = harness({ running: false, systemd: false });
+    const h = harness({ running: false, systemd });
     h.probeServer.mockResolvedValue({ state: 'process-only', detail: 'still starting' });
     let up = false;
     h.exists.mockImplementation(async () => up);
@@ -218,8 +218,10 @@ describe('ensureHerdrServer', () => {
     await vi.advanceTimersByTimeAsync(3_000);
     up = true;
     await vi.advanceTimersByTimeAsync(250);
-    await expect(pending).resolves.toEqual({ running: true, managedBy: 'already-running' });
+    await expect(pending).resolves.toEqual({ running: true, managedBy: 'already-running', ...(systemd ? { unit: 'overdeck-herdr.service' } : {}) });
     expect(h.spawnDetached).not.toHaveBeenCalled();
+    expect(h.systemd.enableUserUnitNow).not.toHaveBeenCalled();
+    expect(h.systemd.enableUserUnit).toHaveBeenCalledTimes(systemd ? 1 : 0);
   });
 
   it('keeps reporting a running server when unit upkeep fails (review finding 9)', async () => {

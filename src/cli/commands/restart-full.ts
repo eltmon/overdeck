@@ -11,11 +11,18 @@
 import chalk from 'chalk';
 
 import { exitCli } from '../exit.js';
+import { applyBootGateEnv, type BootGateOptions } from '../../lib/boot-gates.js';
 import { StageError, type StageFailure } from '../../lib/platform-lifecycle.js';
 import { writeRestartEvent } from '../../lib/restart-status.js';
 
 /** How long `pan restart --full` waits for the operator's approval. Other scopes wait without limit (PAN-3729). */
 export const FULL_RESTART_APPROVAL_LIMIT_MS = 10 * 60_000;
+
+/**
+ * A stage's own subprocess gets this much less than the stage, so it is stopped
+ * and reported by the stage itself and never outlives the command.
+ */
+export const SUBPROCESS_MARGIN_MS = 5_000;
 
 /** Limits per stage: well above a slow but healthy run, so passing one means the stage is stuck. */
 export const FULL_RESTART_STAGE_LIMIT_MS = {
@@ -91,11 +98,11 @@ export function recordFullRestartInterrupts(startedAt: number, exit: (code: numb
  * approval wait, because it interrupts nothing. Resolves to why Herdr is still
  * down, or null.
  */
-export async function ensureHerdrForFullRestart(): Promise<string | null> {
+export async function ensureHerdrForFullRestart(options: BootGateOptions): Promise<string | null> {
   try {
     return await runRestartStage('Checking the Herdr session server', 'herdr', FULL_RESTART_STAGE_LIMIT_MS.herdr, async () => {
       const { ensureHerdrBeforeDashboard } = await import('../up-sidecars.js');
-      return await ensureHerdrBeforeDashboard();
+      return await ensureHerdrBeforeDashboard({ uid: process.getuid?.(), env: applyBootGateEnv({ ...process.env }, options) });
     });
   } catch (error) {
     const reason = error instanceof StageError ? error.failure.reason : String(error);

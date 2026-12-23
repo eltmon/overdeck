@@ -1,11 +1,14 @@
 import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { uptime } from 'node:os';
 import { dirname, join } from 'node:path';
 import { getOverdeckHome } from './paths.js';
 
 const MAX_JOURNAL_ENTRIES = 200;
 const LOCK_POLL_MS = 10;
-/** The lock is held for one append or one compaction; an older one lost its owner (PAN-7054). */
-const LOCK_STALE_MS = 10_000;
+/** The lock is held for one append or one compaction; never wait longer than this for it (PAN-7054). */
+const LOCK_WAIT_LIMIT_MS = 5_000;
+/** Slack for clock and uptime rounding when a lock is dated against the host boot. */
+const BOOT_CLOCK_SLACK_MS = 5_000;
 
 function restartEventsLockPath(): string {
   return `${restartEventsPath()}.lock`;
@@ -23,8 +26,8 @@ function isProcessAlive(pid: number): boolean {
 async function removeStaleRestartEventsLock(lockPath: string): Promise<boolean> {
   const pidFile = join(lockPath, 'pid');
   try {
-    // A live pid is no proof after a crash or a reboot: another process may have it now.
-    if (Date.now() - (await stat(lockPath)).mtimeMs > LOCK_STALE_MS) {
+    // A lock from before this host boot has no owner, even when its pid is in use again.
+    if ((await stat(lockPath)).mtimeMs < Date.now() - uptime() * 1000 - BOOT_CLOCK_SLACK_MS) {
       await rm(lockPath, { recursive: true, force: true });
       return true;
     }
@@ -41,8 +44,10 @@ async function removeStaleRestartEventsLock(lockPath: string): Promise<boolean> 
   }
 }
 
+/** False when the lock could not be taken, also after `LOCK_WAIT_LIMIT_MS`. A live owner is never evicted. */
 async function acquireRestartEventsLock(): Promise<boolean> {
   const lockPath = restartEventsLockPath();
+  const giveUpAt = Date.now() + LOCK_WAIT_LIMIT_MS;
   while (true) {
     try {
       await mkdir(lockPath);
@@ -55,6 +60,7 @@ async function acquireRestartEventsLock(): Promise<boolean> {
       }
       // Lock is held. If it is stale (owner dead or malformed), remove it.
       if (await removeStaleRestartEventsLock(lockPath)) continue;
+      if (Date.now() >= giveUpAt) return false;
       await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS));
     }
   }
@@ -148,16 +154,16 @@ function parseRestartEventLine(line: string): RestartStatus | null {
 }
 
 async function appendRestartEvent(entry: RestartStatus): Promise<void> {
+  const path = restartEventsPath();
+  await mkdir(dirname(path), { recursive: true }).catch(() => undefined);
+  // Without the lock the append still happens: only a compaction running right now could drop the line.
   const locked = await acquireRestartEventsLock();
-  if (!locked) return; // Could not acquire lock; skip best-effort journal append.
   try {
-    const path = restartEventsPath();
-    await mkdir(dirname(path), { recursive: true });
     await appendFile(path, `${JSON.stringify(entry)}\n`, 'utf8');
   } catch {
     // Journal append is best-effort and must never fail the primary status write.
   } finally {
-    await releaseRestartEventsLock();
+    if (locked) await releaseRestartEventsLock();
   }
 }
 

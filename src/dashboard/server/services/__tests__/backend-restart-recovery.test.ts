@@ -1131,6 +1131,23 @@ describe('the unclean-restart offer (PAN-5803)', () => {
     expect(snapshot.conversations.map((c) => c.name)).toEqual(['a']);
   });
 
+  it('keeps agents hidden until the agent inventory answers, then offers the ones not running (PAN-7052)', async () => {
+    const w = world([row('a')]);
+    w.agentStates = new Set(['agent-pan-1', 'agent-pan-2']);
+    w.liveAgents = null;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    w.verdict = unclean;
+    w.candidates = candidates(['a'], ['agent-pan-1', 'agent-pan-2']);
+    await boot(w);
+    let snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['a']);
+    expect(snapshot.agents).toEqual([]);
+
+    w.liveAgents = new Set(['agent-pan-1']);
+    snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.agents.map((agent) => agent.id)).toEqual(['agent-pan-2']);
+  });
+
   it('keeps the offer when the dashboard restarts before the backend answers (PAN-7052)', async () => {
     const w = world([row('a')]);
     w.live = null;
