@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-23T22:40:58.803Z",
+  "updated": "2026-12-23T23:04:42.040Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -161,6 +161,9 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7130",
       "claimedAt": "2026-12-23T22:40:58.802Z"
+    },
+    "ticket-row-rules.ac1": {
+      "status": "cancelled"
     }
   },
   "agentModel": "claude-sonnet-5"
