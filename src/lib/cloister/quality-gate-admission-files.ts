@@ -69,3 +69,47 @@ export async function fileAgeMs(path: string): Promise<number | null> {
     throw error
   }
 }
+
+function validSince(value: unknown): number | null {
+  const since = (value as { since?: unknown } | null)?.since
+  return typeof since === 'number' && Number.isFinite(since) && since > 0 ? since : null
+}
+
+/** `since` of a queue marker file `{"since": <epoch ms>}` (PAN-5588, PAN-7146), or null when absent or invalid. Never throws. */
+export async function readSinceMarker(path: string): Promise<number | null> {
+  return validSince(await readJson(path))
+}
+
+/**
+ * Write a queue marker unless a valid one is recorded. Published
+ * create-exclusive, so of two heads racing, the first marker stays. An invalid
+ * marker is replaced. Never throws.
+ */
+export async function writeSinceMarker(path: string, since: number): Promise<void> {
+  try {
+    let raw: string | null = null
+    try {
+      raw = await readFile(path, 'utf8')
+    } catch (error) {
+      if (!isErrnoException(error) || error.code !== 'ENOENT') return
+    }
+    if (raw !== null) {
+      let parsed: unknown = null
+      try { parsed = JSON.parse(raw) } catch { /* invalid: replace it */ }
+      if (validSince(parsed) != null) return
+      await unlinkIfExists(path)
+    }
+    await publishExclusive(path, { since })
+  } catch {
+    // EEXIST (another head won) or any fs error: best effort.
+  }
+}
+
+/** Delete a queue marker. Never throws. */
+export async function clearSinceMarker(path: string): Promise<void> {
+  try {
+    await unlinkIfExists(path)
+  } catch {
+    // Best effort.
+  }
+}
