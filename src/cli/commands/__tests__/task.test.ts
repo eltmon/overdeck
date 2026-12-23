@@ -27,7 +27,11 @@ vi.mock('../../../lib/pan-dir/paths.js', () => ({ resolvePlanHome: (p: string) =
 vi.mock('../../../lib/project-repos.js', () => ({
   resolveProjectReposForIssue: () => mocks.repos(),
   computeWorkspaceRepoRoots: (_repos: unknown, _issue: string, workspacePath: string) =>
-    mocks.repoRoots().map((dir: string) => ({ dir: dir === '.' ? workspacePath : `${workspacePath}/${dir}` })),
+    mocks.repoRoots().map((dir: string) => ({
+      dir: dir === '.' ? workspacePath : `${workspacePath}/${dir}`,
+      targetBranch: dir === 'api' ? 'master' : 'main',
+    })),
+  resolveDefaultBranchForRepo: () => 'trunk',
 }));
 vi.mock('../../../lib/xbrief/io.js', () => ({ readWorkspacePlanSync: mocks.readPlan }));
 vi.mock('../../../lib/xbrief/continue-state.js', () => ({
@@ -97,6 +101,7 @@ describe('pan task CLI', () => {
       {
         requirePushed: true,
         repoRoots: ['/tmp/test/workspaces/feature-pan-1'],
+        targetBranchByRoot: new Map([['/tmp/test/workspaces/feature-pan-1', 'main']]),
       },
     );
     expect(mocks.commit).toHaveBeenCalled();
@@ -118,6 +123,11 @@ describe('pan task CLI', () => {
           '/tmp/test/workspaces/feature-pan-1/web',
           '/tmp/test/workspaces/feature-pan-1',
         ],
+        targetBranchByRoot: new Map([
+          ['/tmp/test/workspaces/feature-pan-1/api', 'master'],
+          ['/tmp/test/workspaces/feature-pan-1/web', 'main'],
+          ['/tmp/test/workspaces/feature-pan-1', 'trunk'],
+        ]),
       }),
     );
   });
