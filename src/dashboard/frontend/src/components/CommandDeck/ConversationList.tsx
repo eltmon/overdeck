@@ -494,6 +494,12 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
         key: row.key,
         conversationName: row.conv.name,
         estimate: threadRowEstimate(row),
+        // The loading or error row of an archived line is not a stop for the arrow keys.
+        nav: row.kind === 'archive-state' ? undefined : {
+          level: row.level,
+          expanded: row.expanded,
+          toggle: () => (row.kind === 'archive-line' ? toggleArchived(row.conv.name) : toggleThreadRow(row)),
+        },
         node: (
           <ConversationThreadRow
             row={row}
