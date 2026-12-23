@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7073",
+  "created": "2026-12-23T06:47:18.619Z",
+  "updated": "2026-12-23T06:47:18.619Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "feed-overlay-focus": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T06:47:18.619Z"
+    }
+  }
+}
