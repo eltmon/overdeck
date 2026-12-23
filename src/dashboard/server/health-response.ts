@@ -4,9 +4,12 @@ import { resolve } from 'node:path';
 
 import { resolveBootGates, type BootGateState } from '../../lib/boot-gates.js';
 import { getDashboardIdentity, type DashboardIdentity } from './identity.js';
+import { getOverdeckVersion } from './routes/misc/shared.js';
 
 export interface DashboardHealthBody extends DashboardIdentity {
   readonly status: 'ok' | 'incoherent';
+  /** This server's `@overdeck/core` version; `up` and `serve` compare it with their own (PAN-7119). */
+  readonly version: string;
   readonly deploymentCoherent: boolean;
   readonly serverPath: string;
   readonly processStartedAtMs: number;
@@ -26,6 +29,7 @@ interface DashboardHealthDependencies {
   readonly processStartedAtMs?: number;
   readonly statEntrypoint?: (path: string) => Promise<{ readonly mtimeMs: number }>;
   readonly bootGates?: BootGateState;
+  readonly readVersion?: () => Promise<string>;
 }
 
 /**
@@ -41,6 +45,7 @@ export async function buildDashboardHealthResponse(
   const serverPath = resolve(dependencies.serverPath ?? process.argv[1] ?? '');
   const statEntrypoint = dependencies.statEntrypoint ?? stat;
   const bootGates = dependencies.bootGates ?? resolveBootGates();
+  const version = await (dependencies.readVersion ?? getOverdeckVersion)();
   let serverMtimeMs: number | null = null;
 
   try {
@@ -51,6 +56,7 @@ export async function buildDashboardHealthResponse(
       httpStatus: 503,
       body: {
         status: 'incoherent',
+        version,
         ...getDashboardIdentity(),
         deploymentCoherent: false,
         serverPath,
@@ -67,6 +73,7 @@ export async function buildDashboardHealthResponse(
       httpStatus: 503,
       body: {
         status: 'incoherent',
+        version,
         ...getDashboardIdentity(),
         deploymentCoherent: false,
         serverPath,
@@ -82,6 +89,7 @@ export async function buildDashboardHealthResponse(
     httpStatus: 200,
     body: {
       status: 'ok',
+      version,
       ...getDashboardIdentity(),
       deploymentCoherent: true,
       serverPath,
