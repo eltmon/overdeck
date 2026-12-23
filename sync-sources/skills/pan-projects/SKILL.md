@@ -114,6 +114,16 @@ pan project remove-target myproject --path /path/to/primary/checkout --primary
 
 The target directory need not exist on disk — this is how you clear a stale row after the worktree behind it is gone. Removing the primary target needs `--primary`, since it leaves the project with no primary target. Either form only deletes the registry row; it never deletes files.
 
+### Who Owns the Ticket Status (PAN-7108)
+
+```bash
+pan project status-owner myproject             # print the current owner and tracker
+pan project status-owner myproject tracker     # Overdeck stops writing the ticket's status
+pan project status-owner myproject overdeck    # back to the default
+```
+
+`status_owner: tracker` works only for a project whose issues live in Jira, Linear or Rally — a deploy pipeline or QA that moves the ticket through its own workflow. With it set, Overdeck never writes the ticket's status at start, `pan done`, merge handoff, close-out, reopen, reset or cancel; it still attaches pull request links on Jira and posts `pan done --comment`. GitHub and GitLab projects refuse the setting, since their status is Overdeck's own labels and the closed state. `pan project show` prints `Ticket status: owned by Jira` (or Linear/Rally) when set, `written by Overdeck` otherwise.
+
 ## Project Requirements
 
 For a project to work well with Overdeck:
