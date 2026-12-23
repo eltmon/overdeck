@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7073",
   "created": "2026-12-23T06:47:18.619Z",
-  "updated": "2026-12-23T07:13:34.657Z",
+  "updated": "2026-12-23T07:13:38.776Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "left-drawer-focus.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T07:13:34.657Z"
+    },
+    "dock-click-width": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:13:38.775Z"
     }
   }
 }
