@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6993",
   "created": "2026-12-23T04:52:03.190Z",
-  "updated": "2026-12-23T05:12:36.582Z",
+  "updated": "2026-12-23T05:12:49.024Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "file-versions-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T05:12:36.581Z"
+    },
+    "dock-uncommitted-diff": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6993",
+      "claimedAt": "2026-12-23T05:12:49.024Z"
     }
   }
 }
