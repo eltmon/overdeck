@@ -3203,6 +3203,31 @@ Auto-resume is intentionally suppressible:
   hysteresis; these defaults are also scaled, `min(4, RAM/8)` GB warn and
   `min(2, RAM/16)` GB block. This is separate from `--no-resume`, which
   suppresses resume outright regardless of memory.
+- **Shedding is reported and recorded (PAN-7055):** the `shedding` level stops
+  nothing, because `shed()` has no caller. On entry the patrol does this, in
+  order: (1) it writes two deacon log lines, `shedding-level (…)` and `shed
+  nothing (…)`, and repeats the second once a minute while the level lasts;
+  (2) it starts the durable record; (3) it waits at most 5 s for the runtime
+  census and emits the feed row, which opens with the available memory and says
+  that Overdeck stopped nothing. Only the first shedding row of an episode has
+  `desktop: true`. An episode ends when the governor releases its hold, and a
+  Deacon restart also starts a new one. The dashboard skips a desktop
+  notification only for an id that already asked for one, so a row that was
+  `holding` when the page loaded still notifies when it becomes critical. If
+  `shed()` ever gets a caller, it logs one `memory-shed:` line for each stack or
+  agent it stops, with the reason and the memory before, or one line for nothing.
+  **The record** (`cloister/memory-pressure-record.ts`) is
+  `~/.overdeck/metrics/memory-pressure.jsonl` (mode 0600): one JSON line per
+  entry with `at`, `availableBytes`, `totalBytes`, `swapFreeBytes`,
+  `swapTotalBytes`, `trigger` and `groups`, the 10 largest process groups by
+  resident memory. A group has `pgid`, up to 3 process `names`, `processes`,
+  `rssBytes` and `owner` (an agent or conversation id). It never holds
+  command-line arguments. The reading is appended and fsynced at once with
+  `groups: null`; the line with the groups follows under the same `at`, and the
+  last line wins. The file keeps 20 entries, and one episode adds at most one
+  every 5 minutes. The process table is the shared single-flight census, whose
+  `ps` is killed after 10 s; if it fails, one `ps` without command lines runs
+  after it. A failed record is one log line and never stops the patrol.
 - **CPU pressure (PAN-4311):** the signal is CPU PSI `some avg60` from
   `/proc/pressure/cpu` (`system-health/cpu-psi.ts`), the share of the last
   minute during which a runnable task waited for a CPU. Unlike load average
