@@ -449,6 +449,16 @@ function requestPeerAddress(request: HttpServerRequest.HttpServerRequest): strin
 }
 
 /**
+ * PAN-7030: true when this dashboard runs in a container and the TCP peer sits on one of the
+ * container's own networks. Such a peer may be a proxy (Traefik, the stack's Vite frontend) for a
+ * client on any machine, and a dashboard in a container cannot check which one.
+ */
+export function peerIsOnContainerNetwork(request: HttpServerRequest.HttpServerRequest): boolean {
+  return dashboardRunsInContainer()
+    && peerIsLocalContainerNetwork(stripMappedPrefix(requestPeerAddress(request)), networkInterfaces());
+}
+
+/**
  * PAN-6283: the address of a direct caller (no Funnel, no relay) for the MCP sign-in card:
  * the TCP peer without its IPv4-mapped prefix, or, when a loopback peer or the managed Traefik
  * forwards for someone, the last X-Forwarded-For entry (the one that proxy appended). Never
@@ -456,7 +466,8 @@ function requestPeerAddress(request: HttpServerRequest.HttpServerRequest): strin
  */
 export function directCallerIp(request: HttpServerRequest.HttpServerRequest): string {
   const peer = stripMappedPrefix(requestPeerAddress(request));
-  if (peer === '') return 'unknown';
+  // PAN-7030: a container-network peer's address is its own, not the client's it may forward for.
+  if (peer === '' || peerIsOnContainerNetwork(request)) return 'unknown';
   const proxy = peer === '127.0.0.1' || peer === '::1' || managedTraefikIdentity()?.addresses.has(peer) === true;
   if (proxy) {
     const forwardedFor = getHeaderFromMap(request.headers as HeaderMap, 'x-forwarded-for');

@@ -39,7 +39,7 @@ import { publicMcpRelayHostname, type PublicIngress } from '../../../lib/mcp/pub
 import { triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
 import { jsonResponse } from '../http-helpers.js';
 import { publicClientIp, publicIngressOf } from '../public-ingress.js';
-import { directCallerIp, isTrustedLocalCaller, peerIsLoopback } from './dashboard-auth.js';
+import { directCallerIp, isTrustedLocalCaller, peerIsLoopback, peerIsOnContainerNetwork } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './origin-validation.js';
 
@@ -53,7 +53,9 @@ export function signInOriginOf(request: HttpServerRequest.HttpServerRequest): { 
     const ip = publicClientIp(request);
     return { ingress, clientIp: isIP(ip) !== 0 ? ip : 'unknown', fromThisMachine: false };
   }
-  if (ingress === null && isTrustedLocalCaller(request)) return { ingress: null, clientIp: 'unknown', fromThisMachine: true };
+  // PAN-7030: stricter than the session mint, which trusts these peers (PAN-5810): one may forward for another device.
+  const provenLocal = ingress === null && !peerIsOnContainerNetwork(request) && isTrustedLocalCaller(request);
+  if (provenLocal) return { ingress: null, clientIp: 'unknown', fromThisMachine: true };
   return { ingress: null, clientIp: directCallerIp(request), fromThisMachine: false };
 }
 

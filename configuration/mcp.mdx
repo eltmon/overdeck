@@ -407,9 +407,10 @@ names it.
 The page itself can never approve anything, because anyone who can reach the
 port can open it. Approve only a sign-in whose page you opened yourself:
 typing its code is the proof. A sign-in from the LAN or the tailnet says
-another device; a few local setups (an isolated agent, or overdeck.localhost
-while agent isolation is on) can also say another device, so treat that label
-as a reason to check, not as proof of an attacker.
+another device; a few local setups (an isolated agent, overdeck.localhost
+while agent isolation is on, or a dashboard that runs in a container) can also
+say another device, so treat that label as a reason to check, not as proof of
+an attacker.
 
 | Level | Label | Scopes |
 | --- | --- | --- |
