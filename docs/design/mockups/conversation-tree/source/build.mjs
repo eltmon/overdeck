@@ -7,9 +7,9 @@ const face = (family, file) =>
   `@font-face{font-family:'${family}';font-weight:100 900;src:url(data:font/woff2;base64,${readFileSync(here(fonts + file)).toString('base64')}) format('woff2')}`;
 const parts = {
   FONTS: face('Geist Variable', 'Geist-Variable.woff2') + '\n' + face('DM Sans', 'DMSans-Variable.woff2'),
-  STYLE: read('tokens.css') + read('style.css'),
+  STYLE: ['tokens.css', 'page.css', 'rows.css'].map(read).join(''),
   ICONS: read('icons.svg'),
-  SCRIPT: read('data.js') + read('app.js'),
+  SCRIPT: ['data.js', 'rows.js', 'behavior.js', 'app.js'].map(read).join(''),
 };
 let page = read('page.html');
 for (const [name, text] of Object.entries(parts)) page = page.replace(`/*${name}*/`, () => text);

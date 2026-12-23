@@ -56,24 +56,6 @@ main{flex:1;min-height:0;display:flex;gap:20px;padding:14px 16px 16px;overflow-x
 .sec.needs-t{color:var(--state-needs-you-foreground)}.sec span{color:var(--muted-foreground)}
 .gap{height:6px}.empty{padding:12px 24px;font-size:12px;color:var(--muted-foreground)}
 
-/* Shared pieces */
-.st{flex:none;display:inline-flex;align-items:center;justify-content:center;width:14px}
-.live{color:var(--state-live)}.needs{color:var(--state-needs-you)}.stuck{color:var(--state-stuck)}
-.spin{animation:spin 1.4s linear infinite}.pulse{animation:pulse 1.5s ease-in-out infinite}
-@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.spin,.pulse{animation:none}}
-.dot{width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted-foreground)}
-.dot.full{background:var(--state-waiting);border-color:var(--state-waiting)}
-.model{display:inline-flex;align-items:center;gap:3px;min-width:0;font-size:10px;color:var(--muted-foreground)}
-.mn{font-family:var(--font-mono-ui);max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.badge{flex:none;padding:0 4px;border:1px solid color-mix(in srgb,var(--muted-foreground) 40%,transparent);border-radius:var(--badge-radius);font-size:9px;line-height:14px;letter-spacing:.04em;color:var(--muted-foreground);white-space:nowrap}
-.badge.done{background:color-mix(in srgb,var(--state-done) 8%,var(--background));border-color:color-mix(in srgb,var(--state-done) 32%,transparent);color:var(--state-done-foreground)}
-.badge.needs{background:color-mix(in srgb,var(--state-needs-you) 8%,var(--background));border-color:color-mix(in srgb,var(--state-needs-you) 32%,transparent);color:var(--state-needs-you-foreground)}
-.badge.stuck{background:color-mix(in srgb,var(--state-stuck) 8%,var(--background));border-color:color-mix(in srgb,var(--state-stuck) 32%,transparent);color:var(--state-stuck-foreground)}
-.chip{display:inline-flex;align-items:center;gap:3px;min-width:0;max-width:160px;padding:0 5px;border:1px solid var(--border);border-radius:4px;font-size:10px;color:var(--muted-foreground)}
-.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pr{display:inline-flex;align-items:center;gap:2px;font-family:var(--font-mono-ui)}
-
 /* Today: values from command-deck.module.css and conversation-successors.module.css */
 .p-today{line-height:1.6}
 .tflat{display:flex;align-items:center;gap:6px;width:100%;padding:4px 8px 4px 24px;position:relative;font-size:12px}
@@ -110,13 +92,32 @@ button:hover>.tstar{opacity:1}
 .tlabel{flex:1;min-width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tlane .chip{min-width:24px}.tfail{display:inline-flex;gap:4px;align-items:center;flex:none;font-size:10px;color:var(--destructive)}
 
+@media (max-width:759px){.top{padding:8px 10px;gap:6px}.controls{gap:6px 10px}main{padding:8px 0 0}.panel{width:min(var(--w),100vw)}.about{padding:0 10px 8px;min-height:0!important}.frame{border-radius:0;border-inline:0}fieldset button,.reset{height:32px}}
+/* Shared pieces */
+.st{flex:none;display:inline-flex;align-items:center;justify-content:center;width:14px}
+.live{color:var(--state-live)}.needs{color:var(--state-needs-you)}.stuck{color:var(--state-stuck)}
+.spin{animation:spin 1.4s linear infinite}.pulse{animation:pulse 1.5s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.spin,.pulse{animation:none}}
+.dot{width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted-foreground)}
+.dot.full{background:var(--state-waiting);border-color:var(--state-waiting)}
+.model{display:inline-flex;align-items:center;gap:3px;min-width:0;font-size:10px;color:var(--muted-foreground)}
+.mn{font-family:var(--font-mono-ui);max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{flex:none;padding:0 4px;border:1px solid color-mix(in srgb,var(--muted-foreground) 40%,transparent);border-radius:var(--badge-radius);font-size:9px;line-height:14px;letter-spacing:.04em;color:var(--muted-foreground);white-space:nowrap}
+.badge.done{background:color-mix(in srgb,var(--state-done) 8%,var(--background));border-color:color-mix(in srgb,var(--state-done) 32%,transparent);color:var(--state-done-foreground)}
+.badge.needs{background:color-mix(in srgb,var(--state-needs-you) 8%,var(--background));border-color:color-mix(in srgb,var(--state-needs-you) 32%,transparent);color:var(--state-needs-you-foreground)}
+.badge.stuck{background:color-mix(in srgb,var(--state-stuck) 8%,var(--background));border-color:color-mix(in srgb,var(--state-stuck) 32%,transparent);color:var(--state-stuck-foreground)}
+.chip{display:inline-flex;align-items:center;gap:3px;min-width:0;max-width:160px;padding:0 5px;border:1px solid var(--border);border-radius:4px;font-size:10px;color:var(--muted-foreground)}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr{display:inline-flex;align-items:center;gap:2px;font-family:var(--font-mono-ui)}
+
 /* Rows in the three directions */
 .row{--py:5px;--lh:18px;--cy:14px;--pad:6px;--step:16px;--line:color-mix(in srgb,var(--foreground) 36%,var(--card));--lit:color-mix(in srgb,var(--foreground) 90%,var(--card));position:relative;display:flex;align-items:flex-start;padding:var(--py) 8px var(--py) var(--pad);font-size:12px;line-height:var(--lh);cursor:pointer;color:var(--foreground)}
 [data-w="240"] .row{--step:13px}
 .picking .row{--pad:28px}
 .pick{position:absolute;left:8px;top:0;height:calc(var(--cy)*2);display:flex;align-items:center;color:var(--muted-foreground)}.multi .pick{color:var(--primary)}
 .row:hover{background:var(--accent)}
-.row.sel{background:color-mix(in srgb,var(--primary) 14%,transparent);box-shadow:inset 2px 0 0 var(--primary)}
+.row.sel{background:var(--sel,color-mix(in srgb,var(--primary) 14%,var(--card)));box-shadow:inset var(--rail-w,2px) 0 0 var(--rail,var(--primary))}
 .row.multi{background:color-mix(in srgb,var(--primary) 8%,transparent)}
 .row.sel,.row.multi{--muted-foreground:var(--body-foreground)}
 .row .st,.chev{height:var(--lh)}
@@ -147,7 +148,7 @@ a{color:inherit;text-decoration:none;cursor:pointer}a:hover{color:var(--foregrou
 .arch .tt,.off .tt{color:var(--muted-foreground)}
 [data-w="240"] .wide,[data-w="240"] .acts .wide{display:none}
 .acts{position:absolute;right:4px;top:2px;height:calc(var(--py) + var(--lh) - 2px);display:flex;align-items:center;gap:1px;padding-left:18px;opacity:0;pointer-events:none;background:linear-gradient(90deg,transparent,var(--rowbg) 16px)}
-.row{--rowbg:color-mix(in srgb,var(--foreground) 5%,var(--card))}.row.sel{--rowbg:color-mix(in srgb,var(--primary) 14%,var(--card))}.row.multi{--rowbg:color-mix(in srgb,var(--primary) 8%,var(--card))}
+.row{--rowbg:color-mix(in srgb,var(--foreground) 5%,var(--card))}.row.sel{--rowbg:var(--sel,color-mix(in srgb,var(--primary) 14%,var(--card)))}.row.multi{--rowbg:color-mix(in srgb,var(--primary) 8%,var(--card))}
 .row:hover>.acts,.row:focus-visible>.acts{opacity:1}.row:hover>.acts button,.row:focus-visible>.acts button{pointer-events:auto}
 .acts button{display:flex;align-items:center;justify-content:center;width:21px;height:21px;border-radius:4px;color:var(--body-foreground)}.acts button:hover{background:color-mix(in srgb,var(--foreground) 12%,transparent);color:var(--foreground)}.acts .on{color:var(--primary)}
 
@@ -217,7 +218,6 @@ a{color:inherit;text-decoration:none;cursor:pointer}a:hover{color:var(--foregrou
 .details dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:9px 0 0}.details dt{color:var(--muted-foreground)}.details dd{margin:0;overflow-wrap:anywhere}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:7px 13px;border-radius:var(--radius);background:var(--foreground);color:var(--background);font-size:12.5px;opacity:0;transition:opacity .15s;pointer-events:none;z-index:30}#toast.on{opacity:1}
 
-@media (max-width:759px){.top{padding:8px 10px;gap:6px}.controls{gap:6px 10px}main{padding:8px 0 0}.panel{width:min(var(--w),100vw)}.about{padding:0 10px 8px;min-height:0!important}.frame{border-radius:0;border-inline:0}fieldset button,.reset{height:32px}}
 </style>
 </head>
 <body>
@@ -537,66 +537,9 @@ function dirC() {
     return `<div class="family ${open ? 'open' : ''}" role="presentation">${head}${open ? `<div class="body" role="presentation">${laneGroups(c, 1)}${members}${a}</div>` : ''}</div>`;
   });
 }
-
-// ── Render ───────────────────────────────────────────────────────────────────
-const RENDER = { today, a: dirA, b: dirB, c: dirC };
-const narrow = () => innerWidth < 760;
-const shown = () => (narrow() ? [S.solo] : Object.keys(PANELS).filter((k) => S.show.has(k)));
-function controls() {
-  const seg = (label, name, opts) => `<fieldset><legend>${label}</legend>${opts.map(([v, t]) => `<button data-set="${name}" data-v="${v}" aria-pressed="${String(S[name]) === String(v)}">${t}</button>`).join('')}</fieldset>`;
-  const lanes = isOpen('pol');
-  document.getElementById('controls').innerHTML = seg('Theme', 'dark', [[false, 'Light'], [true, 'Dark']]) + seg('Look', 'look', [['broadsheet', 'Broadsheet'], ['ledger', 'Ledger']]) + seg('Width', 'width', [[240, '240'], [320, '320'], [420, '420'], [390, 'Phone 390']])
-    + `<fieldset><legend>Show</legend>${Object.entries(PANELS).map(([k, p]) => `<button data-panel="${k}" aria-pressed="${shown().includes(k)}">${p.name.split(' · ').pop()}</button>`).join('')}</fieldset>`
-    + `<fieldset><legend>21 lanes</legend><button data-lanes="0" aria-pressed="${!lanes}">Closed</button><button data-lanes="1" aria-pressed="${lanes}">Open</button></fieldset>`
-    + '<button class="reset" data-reset>Reset</button>';
-}
-function listChrome() {
-  const favs = CONVS.filter((c) => c.fav && !c.gone).length;
-  return `<div class="bar2"><button data-tab="all" class="${S.tab === 'all' ? 'on' : ''}">All</button><button data-tab="fav" class="${S.tab === 'fav' ? 'on' : ''}">Favorites${favs ? `<span class="fc">${favs}</span>` : ''}</button><select data-sort aria-label="Sort conversations">${[['activity', 'Last activity'], ['created', 'Created'], ['alpha', 'Alphabetical']].map(([v, t]) => `<option value="${v}" ${S.sort === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`
-    + (S.multi.size ? `<div class="bulk" role="toolbar" aria-label="Selected conversations"><span>${S.multi.size} selected</span><button data-bulk="settle">Settle</button><button data-bulk="unsettle">Unsettle</button><button data-bulk="snooze">Snooze</button><button data-bulk="clear">Clear</button></div>` : '');
-}
-function render(reveal) {
-  document.documentElement.classList.toggle('dark', S.dark);
-  document.documentElement.dataset.theme = S.look;
-  controls();
-  const main = document.getElementById('panels');
-  const scroll = Object.fromEntries([...main.querySelectorAll('.list')].map((l) => [l.dataset.p, l.scrollTop]));
-  const act0 = document.activeElement, focus = act0 && act0.closest('.list') ? [act0.closest('.list').dataset.p, act0.dataset.id] : null;
-  main.innerHTML = shown().map((k) => `<section class="panel" data-w="${S.width}" style="--w:${S.width}px"><div class="about"><h2>${PANELS[k].name}</h2><p>${PANELS[k].best}</p><p class="cost">${PANELS[k].cost}</p></div><div class="frame ${S.width === 390 ? 'phone' : ''}">${listChrome()}<div class="list p-${k} ${S.multi.size ? 'picking' : ''}" data-p="${k}" ${k === 'today' ? '' : 'role="tree" aria-multiselectable="true" aria-label="Conversations"'}>${RENDER[k]()}</div></div></section>`).join('');
-  main.querySelectorAll('.list').forEach((l) => {
-    l.scrollTop = scroll[l.dataset.p] || 0;
-    const stop = l.querySelector(`.row[data-id="${S.sel}"]`) || l.querySelector('.row');
-    if (stop) stop.tabIndex = 0;
-    if (reveal) l.querySelector(`[data-id="${reveal}"]`)?.scrollIntoView({ block: 'nearest' });
-  });
-  if (focus?.[1]) main.querySelector(`.list[data-p="${focus[0]}"] [data-id="${CSS.escape(focus[1])}"]`)?.focus({ preventScroll: true });
-  light(S.sel);
-}
-/** Darkens the line from one row up to its parents, and the line down to its own children. */
-function light(id) {
-  document.querySelectorAll('.lit').forEach((x) => x.classList.remove('lit'));
-  document.querySelectorAll('.list:not(.p-today)').forEach((list) => {
-    const rows = [...list.querySelectorAll('.row')], at = rows.findIndex((r) => r.dataset.id === id);
-    if (at < 0) return;
-    const lv = (r) => Number(r.dataset.level), mark = (r, sel) => r.querySelectorAll(sel).forEach((x) => x.classList.add('lit'));
-    if (list.dataset.p !== 'a') return;
-    let want = lv(rows[at]);
-    if (want) mark(rows[at], `.e[data-k="${want}"]`);
-    for (let j = at - 1; j >= 0 && want > 0; j--) {
-      if (lv(rows[j]) < want) { mark(rows[j], '.stub'); want = lv(rows[j]); if (want) mark(rows[j], `.e[data-k="${want}"]`); } else mark(rows[j], `.v[data-k="${want}"]:not(.stub)`), lv(rows[j]) === want && mark(rows[j], `.v.half[data-k="${want}"]`);
-      if (lv(rows[j]) > want) mark(rows[j], `.v[data-k="${want}"]`);
-    }
-    const mine = lv(rows[at]);
-    mark(rows[at], '.stub');
-    let lastKid = at;
-    for (let j = at + 1; j < rows.length && lv(rows[j]) > mine; j++) if (lv(rows[j]) === mine + 1) lastKid = j;
-    for (let j = at + 1; j <= lastKid; j++) mark(rows[j], `[data-k="${mine + 1}"]:not(.stub)`);
-  });
-}
-
-// ── Behaviour ────────────────────────────────────────────────────────────────
+// ── Behavior: pages supply render() ────────────────────────────────────────────────────────────────
 const toast = (text) => { const t = document.getElementById('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); };
-function select(id) { const c = byId.get(id); if (!c) return; S.sel = id; S.multi.clear(); S.anchor = id; c.unread = false; render(id); }
+function select(id) { const c = byId.get(id); if (!c) return; S.sel = id; S.multi.clear(); S.anchor = id; c.unread = false; window.onOpen?.(id); render(id); }
 function reveal(id) { pathOf(byId.get(id)).slice(0, -1).forEach((c) => S.open.add(c.id)); select(id); }
 const toggle = (id) => { S.open.has(id) ? S.open.delete(id) : S.open.add(id); render(); };
 function pick(id, range, list) {
@@ -642,7 +585,7 @@ function showCard(id, row, pinned = true) {
   const facts = [['Status', STATUS[c.st] + (c.tool ? `: ${c.tool.toLowerCase()}` : '')], c.lane && ['Lane', `${ROLE[c.role]} ${c.key}, iteration ${c.it}`], c.lane && ['Run', c.run], c.verdict && ['Verdict', verdictText(c.verdict)], c.latestVerdict && ['Critic says', verdictText(c.latestVerdict)], c.report && ['Report', c.report], ['Model', `${c.m} in ${HARNESS[c.h]}`], ['Last activity', c.ago], c.add && ['Changes', `+${c.add} −${c.del}`], c.cost && ['Cost', `$${c.cost.toFixed(2)}`], c.tok && ['Tokens', c.tok], c.branch && ['Branch', c.branch], c.machine && ['Machine', `${c.machine}, offline, no saved copy`], c.fallback && ['Handoff', `Failed (${c.fallback}). It started from a summary instead.`], c.archived && ['Archived', 'Yes']].filter(Boolean);
   card.innerHTML = `<strong>${esc(c.t)}</strong>${parent ? `<ol class="path">${pathOf(c).slice(0, -1).map((x) => `<li>${esc(x.t)}</li>`).join('')}<li class="me">${rel} the line above</li></ol>` : ''}<dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
   card.hidden = false; showCard.at = performance.now();
-  const r = row.getBoundingClientRect(), f = row.closest('.frame').getBoundingClientRect(), w = card.offsetWidth, hgt = card.offsetHeight;
+  const r = row.getBoundingClientRect(), f = (row.closest('.frame') || row.closest('.list')).getBoundingClientRect(), w = card.offsetWidth, hgt = card.offsetHeight;
   const side = f.right + w + 8 < innerWidth ? f.right + 6 : f.left - w - 6 > 0 ? f.left - w - 6 : null;
   card.style.left = `${side ?? Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
   card.style.top = `${side === null ? (r.bottom + hgt + 12 < innerHeight ? r.bottom + 6 : Math.max(8, r.top - hgt - 6)) : Math.max(8, Math.min(r.top, innerHeight - hgt - 8))}px`;
@@ -715,6 +658,62 @@ document.addEventListener('keydown', (e) => {
   if (keys[k] && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (k.startsWith('Arrow')) hideCard(); keys[k](); }
 });
 document.addEventListener('scroll', (e) => { if (e.target.classList?.contains('list')) { if (performance.now() - (showCard.at || -999) > 300) hideCard(); closeMenu(false); } }, true);
+
+/** Darkens the line from one row up to its parents, and the line down to its own children. */
+function light(id) {
+  document.querySelectorAll('.lit').forEach((x) => x.classList.remove('lit'));
+  document.querySelectorAll('.list:not(.p-today)').forEach((list) => {
+    const rows = [...list.querySelectorAll('.row')], at = rows.findIndex((r) => r.dataset.id === id);
+    if (at < 0) return;
+    const lv = (r) => Number(r.dataset.level), mark = (r, sel) => r.querySelectorAll(sel).forEach((x) => x.classList.add('lit'));
+    if (list.dataset.p !== 'a') return;
+    let want = lv(rows[at]);
+    if (want) mark(rows[at], `.e[data-k="${want}"]`);
+    for (let j = at - 1; j >= 0 && want > 0; j--) {
+      if (lv(rows[j]) < want) { mark(rows[j], '.stub'); want = lv(rows[j]); if (want) mark(rows[j], `.e[data-k="${want}"]`); } else mark(rows[j], `.v[data-k="${want}"]:not(.stub)`), lv(rows[j]) === want && mark(rows[j], `.v.half[data-k="${want}"]`);
+      if (lv(rows[j]) > want) mark(rows[j], `.v[data-k="${want}"]`);
+    }
+    const mine = lv(rows[at]);
+    mark(rows[at], '.stub');
+    let lastKid = at;
+    for (let j = at + 1; j < rows.length && lv(rows[j]) > mine; j++) if (lv(rows[j]) === mine + 1) lastKid = j;
+    for (let j = at + 1; j <= lastKid; j++) mark(rows[j], `[data-k="${mine + 1}"]:not(.stub)`);
+  });
+}
+// ── Render ───────────────────────────────────────────────────────────────────
+const RENDER = { today, a: dirA, b: dirB, c: dirC };
+const narrow = () => innerWidth < 760;
+const shown = () => (narrow() ? [S.solo] : Object.keys(PANELS).filter((k) => S.show.has(k)));
+function controls() {
+  const seg = (label, name, opts) => `<fieldset><legend>${label}</legend>${opts.map(([v, t]) => `<button data-set="${name}" data-v="${v}" aria-pressed="${String(S[name]) === String(v)}">${t}</button>`).join('')}</fieldset>`;
+  const lanes = isOpen('pol');
+  document.getElementById('controls').innerHTML = seg('Theme', 'dark', [[false, 'Light'], [true, 'Dark']]) + seg('Look', 'look', [['broadsheet', 'Broadsheet'], ['ledger', 'Ledger']]) + seg('Width', 'width', [[240, '240'], [320, '320'], [420, '420'], [390, 'Phone 390']])
+    + `<fieldset><legend>Show</legend>${Object.entries(PANELS).map(([k, p]) => `<button data-panel="${k}" aria-pressed="${shown().includes(k)}">${p.name.split(' · ').pop()}</button>`).join('')}</fieldset>`
+    + `<fieldset><legend>21 lanes</legend><button data-lanes="0" aria-pressed="${!lanes}">Closed</button><button data-lanes="1" aria-pressed="${lanes}">Open</button></fieldset>`
+    + '<button class="reset" data-reset>Reset</button>';
+}
+function listChrome() {
+  const favs = CONVS.filter((c) => c.fav && !c.gone).length;
+  return `<div class="bar2"><button data-tab="all" class="${S.tab === 'all' ? 'on' : ''}">All</button><button data-tab="fav" class="${S.tab === 'fav' ? 'on' : ''}">Favorites${favs ? `<span class="fc">${favs}</span>` : ''}</button><select data-sort aria-label="Sort conversations">${[['activity', 'Last activity'], ['created', 'Created'], ['alpha', 'Alphabetical']].map(([v, t]) => `<option value="${v}" ${S.sort === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`
+    + (S.multi.size ? `<div class="bulk" role="toolbar" aria-label="Selected conversations"><span>${S.multi.size} selected</span><button data-bulk="settle">Settle</button><button data-bulk="unsettle">Unsettle</button><button data-bulk="snooze">Snooze</button><button data-bulk="clear">Clear</button></div>` : '');
+}
+function render(reveal) {
+  document.documentElement.classList.toggle('dark', S.dark);
+  document.documentElement.dataset.theme = S.look;
+  controls();
+  const main = document.getElementById('panels');
+  const scroll = Object.fromEntries([...main.querySelectorAll('.list')].map((l) => [l.dataset.p, l.scrollTop]));
+  const act0 = document.activeElement, focus = act0 && act0.closest('.list') ? [act0.closest('.list').dataset.p, act0.dataset.id] : null;
+  main.innerHTML = shown().map((k) => `<section class="panel" data-w="${S.width}" style="--w:${S.width}px"><div class="about"><h2>${PANELS[k].name}</h2><p>${PANELS[k].best}</p><p class="cost">${PANELS[k].cost}</p></div><div class="frame ${S.width === 390 ? 'phone' : ''}">${listChrome()}<div class="list p-${k} ${S.multi.size ? 'picking' : ''}" data-p="${k}" ${k === 'today' ? '' : 'role="tree" aria-multiselectable="true" aria-label="Conversations"'}>${RENDER[k]()}</div></div></section>`).join('');
+  main.querySelectorAll('.list').forEach((l) => {
+    l.scrollTop = scroll[l.dataset.p] || 0;
+    const stop = l.querySelector(`.row[data-id="${S.sel}"]`) || l.querySelector('.row');
+    if (stop) stop.tabIndex = 0;
+    if (reveal) l.querySelector(`[data-id="${reveal}"]`)?.scrollIntoView({ block: 'nearest' });
+  });
+  if (focus?.[1]) main.querySelector(`.list[data-p="${focus[0]}"] [data-id="${CSS.escape(focus[1])}"]`)?.focus({ preventScroll: true });
+  light(S.sel);
+}
 let wasNarrow = narrow();
 addEventListener('resize', () => { if (narrow() !== wasNarrow) { wasNarrow = narrow(); render(); } });
 if (narrow()) S.width = 390;
