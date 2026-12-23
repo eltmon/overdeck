@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7073",
   "created": "2026-12-23T06:47:18.619Z",
-  "updated": "2026-12-23T07:30:11.850Z",
+  "updated": "2026-12-23T07:30:17.381Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "dock-beside-memory.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T07:30:11.850Z"
+    },
+    "dock-file-pick": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:30:17.381Z"
     }
   }
 }
