@@ -710,7 +710,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
         >
-          <div className="flex gap-4 overflow-hidden pb-4">
+          <div className="flex gap-4 overflow-x-auto overflow-y-hidden pb-4" data-testid="board-columns">
             {(() => {
               // PAN-2908 C-BOARD v2: Plan column split lives in planColumns.ts.
               const columns = buildBoardColumns(sortedGrouped, agents, planningStateById);
@@ -895,7 +895,8 @@ export function DroppableColumn({ status, activeDragStatus, overId, issueIds, ch
     <div
       ref={setNodeRef}
       data-testid={`droppable-column-${status}`}
-      className={`flex-1 min-w-0 transition-all ${isBlocked ? 'cursor-not-allowed opacity-60' : isOverColumn ? 'scale-[1.02]' : ''}`}
+      // 220 px is the least a card needs; the board scrolls sideways when five do not fit (PAN-7061)
+      className={`flex-1 min-w-[min(220px,100%)] transition-all ${isBlocked ? 'cursor-not-allowed opacity-60' : isOverColumn ? 'rounded-lg outline outline-2 -outline-offset-2 outline-primary/40' : ''}`}
     >
       {children}
     </div>
