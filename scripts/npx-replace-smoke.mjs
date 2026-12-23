@@ -236,10 +236,13 @@ async function makeVersionB(tarballA, workDir) {
   };
   walk(join(pkgDir, 'dist'));
 
-  const packed = await run('npm', ['pack', pkgDir, '--pack-destination', workDir, '--ignore-scripts'], { timeout: NPM_TIMEOUT_MS });
-  if (packed.code !== 0) throw new SetupError(`npm pack of version B failed: ${packed.stderr}`);
-  const file = packed.stdout.trim().split('\n').at(-1);
-  return { tarballB: join(workDir, file), versionA, versionB: pkg.version, chunks: renames.size };
+  // A package tarball is a gzipped `package/` folder. tar packs it without
+  // npm pack, which runs the package's prepare script (husky) even with
+  // --ignore-scripts and fails on a runner without the dev dependencies.
+  const tarballB = join(workDir, `overdeck-core-${pkg.version}.tgz`);
+  const packed = await run('tar', ['-czf', tarballB, '-C', dir, 'package'], {});
+  if (packed.code !== 0) throw new SetupError(`packing version B failed: ${packed.stderr}`);
+  return { tarballB, versionA, versionB: pkg.version, chunks: renames.size };
 }
 
 function tail(path, lines = 40) {
