@@ -5,6 +5,8 @@ const rpc = vi.hoisted(() => ({ gitStage: vi.fn() }))
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
 vi.mock('sonner', () => ({ toast: toastMock }))
+const openInEditorMock = vi.hoisted(() => vi.fn())
+vi.mock('../../../../lib/openInEditor', () => ({ openInPreferredEditor: openInEditorMock }))
 vi.mock('../../explorer-rpc', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../explorer-rpc')>()
   return { ...actual, gitStage: rpc.gitStage }
@@ -61,6 +63,21 @@ function renderMenu(over: Partial<ExplorerContextMenuProps> = {}) {
 const item = (name: string) => screen.getByRole('menuitem', { name })
 
 describe('ExplorerContextMenu', () => {
+  it('offers JSON and the external editor for an xBRIEF plan only (PAN-7058)', () => {
+    const onOpenAsJson = vi.fn()
+    const plan: ExplorerMenuTarget = { path: 'plans/a.xbrief.json', kind: 'file', absPath: '/ws/plans/a.xbrief.json' }
+    const props = renderMenu({ targets: [plan], onOpenAsJson })
+    fireEvent.click(item('Open as JSON'))
+    expect(onOpenAsJson).toHaveBeenCalledWith('plans/a.xbrief.json')
+    expect(props.onOpen).not.toHaveBeenCalled()
+    fireEvent.contextMenu(screen.getByText('tree'))
+    fireEvent.click(item('Open in editor'))
+    expect(openInEditorMock).toHaveBeenCalledWith('/ws/plans/a.xbrief.json')
+    cleanup()
+    renderMenu({ onOpenAsJson })
+    expect(screen.queryByRole('menuitem', { name: 'Open as JSON' })).toBeNull()
+  })
+
   it('discards only after the confirm dialog is accepted', async () => {
     const props = renderMenu()
     fireEvent.click(item('Discard changes'))

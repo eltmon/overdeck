@@ -930,6 +930,7 @@ src/components/workspace-rail-filter.test.tsx
 src/components/workspace/__tests__/WorkspaceView.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts
 src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
+src/components/xbrief/XBriefFullscreen.test.tsx
 src/hooks/__tests__/useColorTheme.test.ts
 src/hooks/__tests__/useCostStream.test.tsx
 src/hooks/__tests__/useRollingSpend.test.tsx
@@ -1095,3 +1096,8 @@ src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx
 src/components/Stage/Stage.test.tsx
 src/lib/uiCommands/revealBrowserTab.test.ts
 src/components/Settings/sections/JiraConnection.test.tsx
+src/components/explorer/code/__tests__/CodePane.xbrief.test.tsx
+src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx
+src/components/xbrief/XBriefFile.test.tsx
+src/components/xbrief/document/DocumentViewer.test.tsx
+src/components/xbrief/usePlanVerdict.test.tsx

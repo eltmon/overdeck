@@ -1,0 +1,161 @@
+// PAN-7058: an xBRIEF file opened by absolute path.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { PanRpcError } from '@overdeck/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ readFileAtPath: vi.fn(), writeFileAtPath: vi.fn(), openInPreferredEditor: vi.fn() }));
+vi.mock('../../lib/fileAtPath', () => mocks);
+vi.mock('../../lib/openInEditor', () => mocks);
+const toastMock = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: toastMock }));
+
+import { useXbriefFileStore } from '../../lib/xbriefFileStore';
+import { usePlanDrafts } from './planDrafts';
+import { XBriefFileHost } from './XBriefFileHost';
+
+// Load the lazy chunks up front, so the first test does not wait for them on a busy machine.
+await import('./XBriefFile');
+
+const path = '/home/me/a plan.json';
+const planText = (title: string) =>
+  JSON.stringify({ xBRIEFInfo: { version: '0.8' }, plan: { title, status: 'draft', items: [] } }, null, 2) + '\n';
+const file = (over = {}) => ({ text: planText('Before'), mtimeMs: 10, writable: true, lang: 'json', totalLines: 1, ...over });
+const open = (json?: boolean) => act(() => useXbriefFileStore.getState().open({ path, json }));
+
+async function viewer() {
+  const host = await screen.findByRole('dialog', { name: 'a plan.json xBRIEF viewer' });
+  await waitFor(() => expect(host.shadowRoot?.querySelector('h1')).toBeTruthy());
+  return within(host.shadowRoot as unknown as HTMLElement);
+}
+
+beforeEach(() => {
+  for (const mock of Object.values(mocks)) mock.mockReset();
+  mocks.readFileAtPath.mockResolvedValue(file());
+  toastMock.mockReset();
+  usePlanDrafts.setState({ drafts: {} });
+  useXbriefFileStore.getState().close();
+  render(<XBriefFileHost />);
+});
+afterEach(cleanup);
+
+describe('XBriefFile', () => {
+  it('edits a writable plan and saves it at the version it was read', async () => {
+    mocks.writeFileAtPath.mockResolvedValueOnce({ mtimeMs: 20 }).mockRejectedValueOnce(new PanRpcError({ message: 'x', code: 'WRITE_CONFLICT' }));
+    open();
+    const plan = await viewer();
+    const save = async (title: string) => {
+      fireEvent.click(plan.getByRole('button', { name: 'Edit plan details' }));
+      fireEvent.change(plan.getByLabelText('Title'), { target: { value: title } });
+      fireEvent.click(plan.getByRole('button', { name: 'Apply changes' }));
+      fireEvent.click(plan.getByRole('button', { name: 'Review & save' }));
+      await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Save to file' })); });
+    };
+    await save('After');
+    expect(mocks.writeFileAtPath).toHaveBeenCalledWith(path, planText('After'), 10);
+    await save('Again');
+    expect(mocks.writeFileAtPath).toHaveBeenLastCalledWith(path, planText('Again'), 20);
+    expect(plan.getByRole('alert')).toHaveTextContent('The file changed on disk. Export a copy to preserve your draft.');
+  });
+
+  it('keeps the edits when another plan takes its place, and still refuses a stale save', async () => {
+    open();
+    const plan = await viewer();
+    fireEvent.click(plan.getByRole('button', { name: 'Edit plan details' }));
+    fireEvent.change(plan.getByLabelText('Title'), { target: { value: 'Mine' } });
+    fireEvent.click(plan.getByRole('button', { name: 'Apply changes' }));
+    act(() => useXbriefFileStore.getState().open({ path: '/home/me/other.json' }));
+    expect(toastMock).toHaveBeenCalledWith(`Your unsaved edits to ${path} are kept. Open it again to continue.`);
+    await screen.findByRole('dialog', { name: 'other.json xBRIEF viewer' });
+
+    // The file changed while the other plan was open.
+    mocks.readFileAtPath.mockResolvedValue(file({ text: planText('Theirs'), mtimeMs: 99 }));
+    mocks.writeFileAtPath.mockRejectedValue(new PanRpcError({ message: 'x', code: 'WRITE_CONFLICT' }));
+    open();
+    const again = await viewer();
+    expect(again.getByRole('heading', { level: 1 })).toHaveTextContent('Mine');
+    fireEvent.click(again.getByRole('button', { name: 'Review & save' }));
+    await act(async () => { fireEvent.click(again.getByRole('button', { name: 'Save to file' })); });
+    expect(mocks.writeFileAtPath).toHaveBeenCalledWith(path, planText('Mine'), 10);
+
+    vi.stubGlobal('confirm', () => true);
+    fireEvent.click(again.getByRole('button', { name: 'Close document' }));
+    vi.unstubAllGlobals();
+    expect(usePlanDrafts.getState().drafts).toEqual({});
+  });
+
+  async function retitle(plan: Awaited<ReturnType<typeof viewer>>, title: string) {
+    fireEvent.click(plan.getByRole('button', { name: 'Edit plan details' }));
+    fireEvent.change(plan.getByLabelText('Title'), { target: { value: title } });
+    fireEvent.click(plan.getByRole('button', { name: 'Apply changes' }));
+  }
+  const openAnother = async () => {
+    act(() => useXbriefFileStore.getState().open({ path: '/home/me/other.json' }));
+    await screen.findByRole('dialog', { name: 'other.json xBRIEF viewer' });
+  };
+
+  it('never offers to save an edited copy of another file over the plan', async () => {
+    open();
+    let plan = await viewer();
+    const input = screen.getByRole('dialog').shadowRoot!.querySelector<HTMLInputElement>('input[type=file]')!;
+    await act(async () => { fireEvent.change(input, { target: { files: [new File([planText('Copy')], 'copy.xbrief.json')] } }); });
+    await waitFor(() => expect(plan.getByText('Copy only · copy.xbrief.json')).toBeTruthy());
+    await retitle(plan, 'Copy edited');
+    await openAnother();
+    open();
+    plan = await viewer();
+    expect(plan.getByText('Copy only · copy.xbrief.json')).toBeTruthy();
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Copy edited');
+    expect(plan.queryByRole('button', { name: 'Review & save' })).toBeNull();
+    expect(mocks.writeFileAtPath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['is gone', () => mocks.readFileAtPath.mockRejectedValue(new PanRpcError({ message: 'x', code: 'FILE_NOT_FOUND' })), 'This file no longer exists.'],
+    ['is no longer a plan', () => mocks.readFileAtPath.mockResolvedValue(file({ text: '{' })), 'The file on disk is no longer a valid plan.'],
+  ])('shows kept edits when the file %s', async (_label, breakFile, message) => {
+    open();
+    await retitle(await viewer(), 'Mine');
+    await openAnother();
+    breakFile();
+    open();
+    const plan = await viewer();
+    expect(plan.getByRole('alert')).toHaveTextContent(`${message} Your unsaved edits are here. Export a copy to keep them.`);
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Mine');
+    expect(plan.queryByRole('button', { name: 'Review & save' })).toBeNull();
+    vi.stubGlobal('confirm', () => true);
+    fireEvent.click(plan.getByRole('button', { name: 'Close document' }));
+    vi.unstubAllGlobals();
+    expect(usePlanDrafts.getState().drafts).toEqual({});
+  });
+
+  it('opens a plan outside the write roots read-only, and closes', async () => {
+    mocks.readFileAtPath.mockResolvedValue(file({ writable: false }));
+    open();
+    const plan = await viewer();
+    expect(plan.getByText('Read only · a plan.json')).toBeTruthy();
+    expect(plan.queryAllByRole('button', { name: /^Edit/ })).toHaveLength(0);
+    fireEvent.click(plan.getByRole('button', { name: 'Close document' }));
+    expect(useXbriefFileStore.getState().target).toBeNull();
+  });
+
+  it('shows an invalid document as JSON with the reason and an editor button', async () => {
+    mocks.readFileAtPath.mockResolvedValue(file({ text: '{"xBRIEFInfo":{"version":"0.8"},"plan":{}}' }));
+    open();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Shown as JSON because this isn’t a valid xBRIEF plan: plan.title is required');
+    expect(screen.getByText(/"plan":\{\}/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in editor' }));
+    expect(mocks.openInPreferredEditor).toHaveBeenCalledWith(path);
+  });
+
+  it('shows a valid plan as JSON when asked to', async () => {
+    open(true);
+    expect(await screen.findByText(/"title": "Before"/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says how to view a file the server will not read', async () => {
+    mocks.readFileAtPath.mockRejectedValue(new PanRpcError({ message: 'outside', code: 'PATH_NOT_ALLOWED' }));
+    open();
+    expect(await screen.findByRole('alert')).toHaveTextContent(`npx @overdeck/xbrief view "${path}"`);
+  });
+});

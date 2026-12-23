@@ -2,7 +2,7 @@
  * Delete with confirmation and an undo toast (PAN-5190, FR-E5, D-E8, D-E9).
  *
  * One clean item deletes at once. Two or more items, or any item with an
- * unsaved code-pane draft at or under it, confirm first. After a delete, an
+ * unsaved code-pane or plan draft at or under it, confirm first. After a delete, an
  * 8-second toast offers Undo, which undoes that op even when newer ops sit
  * above it in the history.
  */
@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 
 import { useConfirm } from '../../DialogProvider'
 import { isDraftDirty, useCodeDrafts } from '../code/code-drafts'
+import { planPathsIn, usePlanDrafts } from '../../xbrief/planDrafts'
 import { baseName } from '../tree/explorer-tree-model'
 import { isAtOrUnder, topLevelPaths } from './name-rules'
 import { peekLabel } from './undo-stack'
@@ -21,14 +22,14 @@ export const DELETE_TOAST_MS = 8000
 
 /** Paths of this root's dirty drafts at or under any of `top`. */
 function dirtyDraftPaths(rootId: string, top: readonly string[]): string[] {
-  const out: string[] = []
+  const out = planPathsIn(usePlanDrafts.getState().drafts, rootId).filter((path) => top.some((base) => isAtOrUnder(path, base)))
   for (const [key, draft] of Object.entries(useCodeDrafts.getState().drafts)) {
     const at = key.indexOf('\u0000')
     if (key.slice(0, at) !== rootId || !isDraftDirty(draft)) continue
     const path = key.slice(at + 1)
     if (top.some((base) => isAtOrUnder(path, base))) out.push(path)
   }
-  return out.sort()
+  return [...new Set(out)].sort()
 }
 
 /** "a.ts" or "3 items", from the op's label, so a partial delete reports what moved. */

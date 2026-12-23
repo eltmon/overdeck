@@ -513,7 +513,7 @@ export const ReadFileAtPathResult = Schema.Struct({
 export type ReadFileAtPathResult = typeof ReadFileAtPathResult.Type
 
 /**
- * 10b-2. Read an allowlisted markdown file by absolute path (PAN-3260).
+ * 10b-2. Read an allowlisted markdown file or xBRIEF plan by absolute path (PAN-3260, PAN-7058).
  *
  * Unlike ReadWorkspaceFileRpc this takes no issueId — the internal markdown
  * editor pane opens files reached from surfaces with no workspace context
@@ -521,7 +521,9 @@ export type ReadFileAtPathResult = typeof ReadFileAtPathResult.Type
  * existing markdown file whose realpath is inside the operator's home
  * directory or a write root (registered project roots + OVERDECK_HOME), and
  * sets `writable` to whether it is inside a write root (PAN-4583). Writes
- * stay limited to the write roots — see WriteFileAtPathRpc.
+ * stay limited to the write roots — see WriteFileAtPathRpc. A `.json` file is
+ * answered only when it is an xBRIEF document; any other rejects with
+ * UNSUPPORTED_FILE_TYPE.
  */
 export const ReadFileAtPathRpc = Rpc.make(WS_METHODS.readFileAtPath, {
   payload: ReadFileAtPathInput,
@@ -542,13 +544,14 @@ export const WriteFileAtPathResult = Schema.Struct({
 export type WriteFileAtPathResult = typeof WriteFileAtPathResult.Type
 
 /**
- * 10b-3. Write an allowlisted markdown file by absolute path (PAN-3260).
+ * 10b-3. Write an allowlisted markdown file or xBRIEF plan by absolute path (PAN-3260, PAN-7058).
  *
  * `expectedMtimeMs` enables optimistic concurrency: a stale value is
  * rejected with a PanRpcError code of WRITE_CONFLICT and nothing is
  * written. Omitting it (e.g. an explicit Overwrite action) skips the check.
  * The path must resolve inside a registered project root or OVERDECK_HOME;
- * anything else rejects with PATH_NOT_ALLOWED.
+ * anything else rejects with PATH_NOT_ALLOWED. A plan is replaced only by a
+ * valid plan (INVALID_PLAN) and only with `expectedMtimeMs`.
  */
 export const WriteFileAtPathRpc = Rpc.make(WS_METHODS.writeFileAtPath, {
   payload: WriteFileAtPathInput,
