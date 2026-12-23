@@ -19,12 +19,18 @@ const osMocks = vi.hoisted(() => ({
   cpus: vi.fn(),
   loadavg: vi.fn(),
 }));
+const logDeaconEventMock = vi.hoisted(() => vi.fn());
 const execFileMock = vi.fn((_cmd: string, _args: string[], _opts: unknown, cb: (err: unknown, res: { stdout: string; stderr: string }) => void) => {
   cb(null, { stdout: '', stderr: '' });
 });
 
 vi.mock('../../../../src/dashboard/server/services/system-health-service.js', () => ({
   readProcMemory: (...args: unknown[]) => readProcMemoryMock(...args),
+}));
+
+vi.mock('../../../../src/lib/persistent-logger.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/persistent-logger.js')>()),
+  logDeaconEvent: logDeaconEventMock,
 }));
 
 vi.mock('../../../../src/lib/config-yaml/load.js', () => ({
@@ -806,6 +812,7 @@ describe('shed() (PAN-2500 tiered-eviction integration)', () => {
     execFileMock.mockClear();
     setAgentPausedMock.mockClear();
     stopAgentMock.mockClear();
+    logDeaconEventMock.mockClear();
     listLiveAgentIdsMock.mockReset();
     listLiveAgentIdsMock.mockResolvedValue(new Set(['agent-pan-3', 'agent-operator']));
   });
@@ -831,6 +838,12 @@ describe('shed() (PAN-2500 tiered-eviction integration)', () => {
     expect(result.pausedAgents).toEqual(['agent-pan-3']);
     expect(setAgentPausedMock).toHaveBeenCalledWith('agent-pan-3', expect.stringContaining('[governor-slot]'), true);
     expect(stopAgentMock).toHaveBeenCalledWith('agent-pan-3');
+    // PAN-7055: one line per thing shed; no reading existed before the first assess.
+    expect(logDeaconEventMock.mock.calls.map(([line]) => line)).toEqual([
+      '[deacon] memory-shed: stopping the Docker stack of PAN-1: its issue is merged (unknown available before)',
+      '[deacon] memory-shed: stopping the Docker stack of PAN-2: its issue is merged (unknown available before)',
+      '[deacon] memory-shed: paused agent-pan-3: it was the next idle work agent (1.0 GiB available before)',
+    ]);
   });
 
   it('never sheds an operator-attached (startedBy not flywheel:-provenanced) agent even under sustained HARD pressure', async () => {
@@ -845,6 +858,9 @@ describe('shed() (PAN-2500 tiered-eviction integration)', () => {
 
     expect(result.pausedAgents).toEqual([]);
     expect(setAgentPausedMock).not.toHaveBeenCalled();
+    expect(logDeaconEventMock.mock.calls).toEqual([
+      ['[deacon] memory-shed: nothing: no merged stack and no idle session was eligible (1.0 GiB available before)'],
+    ]);
   });
 
   it('pauses a live Herdr agent (tmuxActive false) and protects its merged stack (#4109)', async () => {

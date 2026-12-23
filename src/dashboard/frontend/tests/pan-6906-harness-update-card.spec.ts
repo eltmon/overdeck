@@ -10,6 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { HarnessAutoUpdateFailure, HarnessAutoUpdateSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 import { closeContextQuietly } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
@@ -44,6 +45,7 @@ const SNAPSHOT: HarnessAutoUpdateSnapshot = {
 };
 
 async function installHarnessAutoUpdateFixture(page: Page): Promise<void> {
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\//, (ws) => ws.close());
   await page.route('**/api/harness-auto-update', (route) => route.fulfill({ json: SNAPSHOT }));
 }

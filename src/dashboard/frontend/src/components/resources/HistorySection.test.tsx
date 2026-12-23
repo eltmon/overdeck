@@ -112,6 +112,24 @@ describe('HistorySection', () => {
     expect(rows[11]!.textContent).toBe('11:4029.0%59.0%');
   });
 
+  it('draws host memory in its own GiB panel and reads out the low, not the peak (PAN-7055)', () => {
+    const history = historyFixture();
+    history.endsAt = '2026-07-07T11:40:00.000Z'; // an unmeasured hover snaps to the end; put a point there
+    history.series = {
+      ...history.series,
+      memAvailable: history.cpu.map(({ ts }) => ({ ts, value: 9, max: 12, min: 0.7 })),
+    };
+    const { container } = render(<HistorySection history={history} />);
+    expect(screen.queryByText('GiB, whole host')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Memory available GiB' }));
+    expect(screen.getByText('GiB, whole host')).toBeTruthy();
+    expect(container.querySelector('path[data-series="memAvailable"]')).not.toBeNull();
+
+    fireEvent.pointerMove(container.querySelector('[data-hover-layer]')!);
+    expect(container.querySelector('[data-readout-series="memAvailable"]')!.textContent).toBe('Memory available9.0 GiB · low 0.7 GiB');
+  });
+
   it('renders forecast RAM and load with approximate fits verdict', () => {
     render(
       <ForecastBar

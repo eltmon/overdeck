@@ -12,6 +12,7 @@ import { listRunningAgents } from '../agents/queries.js';
 import { isFlywheelStartedBy } from '../agents/provenance.js';
 import { listLiveAgentIds } from '../terminal-backends/inventory.js';
 import { getAgentRuntimeStateSync } from '../agents/runtime-state.js';
+import { logDeaconEvent } from '../persistent-logger.js';
 import { setAgentPaused, GOVERNOR_SLOT_PAUSE_REASON_PREFIX } from '../agents/agent-state.js';
 import { stopAgent } from '../agents/termination.js';
 import {
@@ -465,13 +466,28 @@ async function stopStackContainers(stack: ResourceStack): Promise<void> {
   }
 }
 
+/** PAN-7055: one deacon log line for each thing shed: what, why, and the memory before. */
+function logShed(what: string, why: string, availableBytes: number | null | undefined): void {
+  const before = availableBytes == null ? 'unknown' : `${(availableBytes / GIB).toFixed(1)} GiB`;
+  logDeaconEvent(`[deacon] memory-shed: ${what}: ${why} (${before} available before)`);
+}
+
 /**
  * Reclaim under HARD pressure. Stops ALL merged/closed stacks unconditionally
  * (pure reclaim, cheap), then — only if still HARD afterward — pauses idle
  * work agents one at a time, re-checking memory pressure after each pause,
  * until it clears HARD or no eligible idle agent remains.
+ * Logs every action, or one line when it stopped nothing (PAN-7055).
  */
 export async function shed(): Promise<ShedResult> {
+  const result = await shedUnderPressure();
+  if (result.stoppedStacks.length === 0 && result.pausedAgents.length === 0) {
+    logShed('nothing', 'no merged stack and no idle session was eligible', getCachedMemoryVerdict()?.availableBytes);
+  }
+  return result;
+}
+
+async function shedUnderPressure(): Promise<ShedResult> {
   const result: ShedResult = { stoppedStacks: [], pausedAgents: [] };
 
   const containers = getDockerStatsCollector().getStats() as unknown as StackContainerResource[];
@@ -500,6 +516,8 @@ export async function shed(): Promise<ShedResult> {
   const runningAgents = liveIds === null ? [] : allAgents.filter((a) => liveIds.has(a.id));
 
   for (const stack of selectStackShedCandidates(stacks, agentsLike)) {
+    // No reading is taken between stacks: this is the reading that led to the shed.
+    logShed(`stopping the Docker stack of ${stack.issueId}`, 'its issue is merged', getCachedMemoryVerdict()?.availableBytes);
     await stopStackContainers(stack);
     if (stack.issueId) result.stoppedStacks.push(stack.issueId);
   }
@@ -525,7 +543,7 @@ export async function shed(): Promise<ShedResult> {
       try {
         await Effect.runPromise(killSession(session));
         result.pausedAgents.push(session);
-        console.log(`[memory-governor] Shed warm-idle advancing session ${session} under HARD pressure (PAN-2579; resumable with context)`);
+        logShed(`stopped session ${session}`, 'it was idle and resumes with its context', verdict.availableBytes);
       } catch (err) {
         console.warn(`[memory-governor] Failed to shed warm-idle session ${session}: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -551,6 +569,7 @@ export async function shed(): Promise<ShedResult> {
     if (!next) break;
     await Effect.runPromise(setAgentPaused(next.id, `${GOVERNOR_SLOT_PAUSE_REASON_PREFIX} memory pressure — shed under HARD reserve`, true));
     await Effect.runPromise(stopAgent(next.id));
+    logShed(`paused ${next.id}`, 'it was the next idle work agent', verdict.availableBytes);
     paused.add(next.id);
     result.pausedAgents.push(next.id);
     verdict = await assessMemoryPressure();

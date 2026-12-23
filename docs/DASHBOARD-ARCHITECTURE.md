@@ -1817,7 +1817,8 @@ time of the last `GET /api/resources` or `POST /api/resources/actions/preview`; 
 and the disk breakdown collector both import it, so neither imports the other. While a viewer came in
 the last 90 s (`RESOURCES_VIEWER_TTL_MS`), the service runs a full build every 3 s
 (`RESOURCES_SNAPSHOT_INTERVAL_MS`). Otherwise it runs a light tick every 30 s
-(`RESOURCES_IDLE_INTERVAL_MS`): it reads only the host vitals, records one history sample and feeds the
+(`RESOURCES_IDLE_INTERVAL_MS`): it reads only the host vitals, records one history sample (all metrics
+except memory and swap, see below) and feeds the
 host-process burst retention, and runs no process census, Herdr shell-pid probe or idle-age read: it
 reads agent cost only when a live agent pane exists, for the history's cost-per-hour series (PAN-6484),
 with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
@@ -1831,6 +1832,22 @@ state through it too. A `.venv` delete re-checks its issue through `getDerivedIs
 `rm` and refuses unless the issue is merged or closed; its preview refuses while the disk collector's
 closed-issue answers are older than 10 minutes. `forecast.ts` reads `resource-forecast-peaks.json`
 once and keeps it in memory; `saveForecastStore()` updates the copy.
+
+**Host memory in the resource history (PAN-7055).** Memory and swap do not come from the snapshot tick. A
+tick records only after its Docker, terminal-backend and cost reads settle, and it reads the health
+sampler's accepted snapshot, which keeps old metrics while a state change waits for three samples or a
+collection times out. So on a paging host the history could stop or stay flat. `system-health-service.ts` now hands
+every host reading to `recordHostMemorySample()` (`routes/resources/history.ts`) as soon as it completes
+(`setHostSampleObserver`), with no extra child process. It records `mem` and `swap` (percent) and
+`memAvailable` and `swapUsed` (GiB); `memAvailable` buckets also carry `min`, because an average and a
+maximum both hide a dip. On macOS available memory is `unusedMemoryBytes`, Activity Monitor's sum from
+`vm_stat`: `memory_pressure`'s percentage counts active and inactive pages, so app memory, as free. The
+vitals strip and the memory governor still use `memory_pressure`. The open 5-minute bucket is appended
+to `resources-history.jsonl` about once a minute and fsynced; the loader keeps the last line of a slot, and a restart
+inside a slot continues it. Lines without the new keys still load. An idle tick waits at most 10 s
+(`RESOURCES_READ_DEADLINE_MS`) for the agent cost job and for `statfs`, then records the other metrics
+without them. A full build for a viewer has no such limit, so CPU, disk, agents and cost can still pause
+there; memory and swap do not.
 
 **Resources agent stats (PAN-5843).** On Herdr, an agent row's root pid comes from
 `readPaneShellPid` (`pane.process_info`), not a tmux session lookup. `agents-stats.ts` caches
@@ -4352,6 +4369,13 @@ recent commits. Children B, D1, D2, F and G of the workflow redesign
   `Date.parse` accepts, at most 90 days back; the default is `7d`. Anything
   else is 400, an unknown project 404. It has no route-scopes row, so it
   stays `admin`.
+- `GET /api/conversations/:name/changes/file?file=<repo path>` (PAN-6993) returns a
+  `ConversationFileVersions` — `{ path, kind: 'text', head, work }` (`head` is `''` for
+  a new file, `work` is `null` for a file deleted on disk) or `{ path, kind: 'unsupported'
+  }` for a binary or too-large file — for one file in the conversation's own uncommitted
+  list (`conversation-file-versions.ts`). It is served only when `file` is in that list:
+  400 for a missing `file`, 404 for a path not in the list or an unknown conversation. It
+  has no route-scopes row, so it stays `admin`.
 
 The Changes tab's per-file diffs use `GET /api/diffs/compare`, `GET
 /api/agents/:id/diffs/vs-main` and the explorer's `readFile` (`DockDiffView.tsx`); the
@@ -4359,7 +4383,12 @@ diff window's All turns uses `GET /api/conversations/:name/diffs/full` (PAN-5408
 Markdown file gets the `DiffViewSwitch` from `diff/DiffFileBar.tsx` and renders
 `DiffMarkdownPreview`; `dock/changes/dockDiffPreview.ts` maps the target onto PAN-5338's
 `markdownPreviewSource` (uncommitted → working tree, `committedVsMain` → `HEAD`, a commit
-→ the added file's patch text or the current file with the note) (PAN-5341).
+→ the added file's patch text or the current file with the note) (PAN-5341). When the
+dock's explorer root is `null`, or the target is outside it, an uncommitted file's diff and
+Markdown Preview instead read both versions through `GET
+/api/conversations/:name/changes/file` (`dock/changes/conversationFileDiff.ts`), for a
+local conversation; a linked conversation keeps the "Open this conversation's folder on
+this machine" sentence and sends no request (PAN-6993).
 
 ### Commits
 
@@ -5021,7 +5050,7 @@ any explorer call, dot, filter or reveal.
 
 | Changes source | File list | Diff of a committed file | Diff of an uncommitted file |
 |---|---|---|---|
-| `conversation` (chips This conversation, Last turn, Not committed) | `GET /api/conversations/:name/changes?scope=conversation\|turn\|uncommitted` | `GET /api/diffs/compare?repo=<repoRoot>&base=<sha>^&head=<sha>&file=<repo path>` | explorer `readFile` of HEAD and the working copy, diffed with `parseDiffFromFile` |
+| `conversation` (chips This conversation, Last turn, Not committed) | `GET /api/conversations/:name/changes?scope=conversation\|turn\|uncommitted` | `GET /api/diffs/compare?repo=<repoRoot>&base=<sha>^&head=<sha>&file=<repo path>` | explorer `readFile` of HEAD and the working copy, diffed with `parseDiffFromFile`; or `GET /api/conversations/:name/changes/file` when the root is `null` or the file is outside it (PAN-6993) |
 | `conversation` (chip All of main today) | `…/changes?scope=main` | same compare call | — |
 | `root` (issue or edit workspace) | explorer `gitStatus`: entries → "Not committed yet", committed → "Committed on <branch>" | issue root: `GET /api/agents/<agentId>/diffs/vs-main?file=` | `readFile` × 2 |
 | `project-main` | `GET /api/projects/:projectKey/changes?since=<local midnight>`; a commit's files from compare | compare with `&file=` | `readFile` × 2 |

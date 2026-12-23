@@ -111,7 +111,9 @@
   → `src/dashboard/frontend/scripts/run-playwright-ci.mjs`) unless its first line is `// playwright-ci: exclude <reason>`;
   adding a spec edits no shared file (PAN-6567). To put issues/agents in the store there, seed
   `localStorage['pan-snapshot-cache-v1']` with `addInitScript` and close `/ws/rpc`
-  (`pan-4523-river-bands.spec.ts`); never add a production store hook. Proxy handlers use
+  (`pan-4523-river-bands.spec.ts`); never add a production store hook. A spec that closes
+  `/ws/rpc` and needs no store data calls `seedEmptySnapshot` (`tests/fixtures/snapshot-cache.ts`,
+  PAN-7049). Proxy handlers use
   `fetchForRoute`/`closeContextQuietly` (`tests/fixtures/route-teardown.ts`), never raw
   `route.fetch()` (PAN-6626).
 - An e2e step that depends on async work waits on a ready signal, never a fixed delay or a longer

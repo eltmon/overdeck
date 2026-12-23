@@ -17,6 +17,7 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 import { boxesInOneFrame, type Box } from './fixtures/one-frame-boxes.js';
 
@@ -73,6 +74,7 @@ async function installFixtures(page: Page, mode: Mode, options: FixtureOptions =
   await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/registry/features', (route) => route.fulfill({ json: { entries: [] } }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }
 

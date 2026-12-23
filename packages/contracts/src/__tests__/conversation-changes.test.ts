@@ -5,6 +5,7 @@ import type {
   ChangedFile,
   ConversationChangeTotals,
   ConversationChanges,
+  ConversationFileVersions,
   ProjectChanges,
   ProjectCommit,
   UncommittedFile,
@@ -64,6 +65,16 @@ describe("conversation-changes contracts", () => {
       branch: "main",
       commits: [projectCommit],
     } satisfies ProjectChanges
+    const textVersions = {
+      path: "docs/shared.md",
+      kind: "text",
+      head: "",
+      work: "updated\n",
+    } satisfies ConversationFileVersions
+    const unsupportedVersions = {
+      path: "bin.dat",
+      kind: "unsupported",
+    } satisfies ConversationFileVersions
 
     expect(scope).toBe("uncommitted")
     expect(file.status).toBe("M")
@@ -73,6 +84,8 @@ describe("conversation-changes contracts", () => {
     expect(changes.totals.commitsPushed).toBe(2)
     expect(projectCommit.by.kind).toBe("unattributed")
     expect(project.commits).toHaveLength(1)
+    expect(textVersions.head).toBe("")
+    expect(unsupportedVersions.kind).toBe("unsupported")
   })
 
   it("rejects an unknown change scope at compile time", () => {

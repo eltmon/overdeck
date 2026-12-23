@@ -105,6 +105,21 @@ describe('GET /api/conversations/:name/changes/lines', () => {
   });
 });
 
+describe('GET /api/conversations/:name/changes/file', () => {
+  it('returns 400 for a missing file', async () => {
+    expect(await get(conversationDiffRoutes, '/api/conversations/routes-conv/changes/file'))
+      .toEqual({ status: 400, body: { error: 'Invalid file' } });
+  });
+
+  it('returns 404 for a file that is committed, not uncommitted', async () => {
+    expect((await get(conversationDiffRoutes, '/api/conversations/routes-conv/changes/file?file=a.txt')).status).toBe(404);
+  });
+
+  it('returns 404 for an unknown conversation', async () => {
+    expect((await get(conversationDiffRoutes, '/api/conversations/nobody/changes/file?file=a.txt')).status).toBe(404);
+  });
+});
+
 describe('GET /api/projects/:projectKey/changes', () => {
   it('returns 200 with the project key and its attributed commits', async () => {
     const response = await get(projectChangesRouteLayer, '/api/projects/routes-fixture/changes?since=7d');
@@ -125,5 +140,9 @@ describe('route scopes', () => {
     expect(requiredScopeFor('GET', '/api/conversations/x/changes')).toBe('read:conversations');
     expect(requiredScopeFor('GET', '/api/conversations/x/changes/lines')).toBe('read:conversations');
     expect(requiredScopeFor('GET', '/api/projects/x/changes')).toBe('admin');
+  });
+
+  it('keeps changes/file at the admin default (no route-scopes.ts row, PAN-6993)', () => {
+    expect(requiredScopeFor('GET', '/api/conversations/x/changes/file')).toBe('admin');
   });
 });
