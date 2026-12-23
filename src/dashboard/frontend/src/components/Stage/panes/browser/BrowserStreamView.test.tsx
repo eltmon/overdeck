@@ -130,7 +130,73 @@ describe('BrowserStreamView', () => {
     fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
     fireEvent.keyDown(textarea, { key: 'a', code: 'KeyA' })
     expect(stream.sent).toEqual([])
-    expect(textarea.disabled).toBe(true)
+    expect(textarea.readOnly).toBe(true)
+    expect(textarea.disabled).toBe(false)
+  })
+
+  it('explains a key or a paste on a watched page and sends nothing (PAN-6952)', async () => {
+    const { textarea, container } = await mount('unclaimed')
+
+    fireEvent.keyDown(textarea, { key: 'Tab', code: 'Tab' })
+    fireEvent.keyDown(textarea, { key: 'Shift', code: 'ShiftLeft', shiftKey: true })
+    fireEvent.keyDown(textarea, { key: 'k', code: 'KeyK', ctrlKey: true })
+    expect(container.querySelector('[data-browser-paused]')).toBeNull()
+
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' })
+    expect(container.querySelector('[data-browser-paused]')?.getAttribute('data-placement')).toBe('pinned-bottom')
+
+    fireEvent.keyDown(textarea, { key: 'a', code: 'KeyA' })
+    expect(container.querySelector('[data-browser-paused]')?.getAttribute('data-placement')).toBe('pinned-bottom')
+
+    fireEvent.paste(textarea, { clipboardData: { getData: () => 'pasted words' } })
+    expect(container.querySelector('[data-browser-paused]')?.getAttribute('data-placement')).toBe('pinned-bottom')
+
+    expect(stream.sent).toEqual([])
+  })
+
+  it('Escape closes the prompt from the page or from the card (PAN-6952)', async () => {
+    const { textarea, container } = await mount('unclaimed')
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' })
+    expect(container.querySelector('[data-browser-paused]')).not.toBeNull()
+    fireEvent.keyDown(textarea, { key: 'Escape', code: 'Escape' })
+    expect(container.querySelector('[data-browser-paused]')).toBeNull()
+
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' })
+    const card = container.querySelector('[data-browser-paused]')!
+    fireEvent.keyDown(card, { key: 'Escape', code: 'Escape' })
+    expect(container.querySelector('[data-browser-paused]')).toBeNull()
+    expect(stream.sent).toEqual([])
+  })
+
+  it('returns focus to the page after a keyboard Take control and keeps the held Enter from it (PAN-6952)', async () => {
+    const { canvas, textarea, container } = await mount('unclaimed')
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    fireEvent.click(canvas, { clientX: 500, clientY: 250, detail: 1 })
+    const takeControl = container.querySelector('[data-browser-paused] button')! as HTMLButtonElement
+    takeControl.focus()
+    fireEvent.click(takeControl, { detail: 0 })
+    expect(stream.sent).toEqual([{ type: 'takeControl' }])
+    act(() => stream.events!.onOutput(control('you')))
+    expect(document.activeElement).toBe(textarea)
+    stream.sent = []
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter', repeat: true })
+    fireEvent.keyUp(textarea, { key: 'Enter', code: 'Enter' })
+    expect(stream.sent.filter((input) => input.type === 'key')).toEqual([])
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' })
+    fireEvent.keyUp(textarea, { key: 'Enter', code: 'Enter' })
+    expect(stream.sent.filter((input) => input.type === 'key')).toHaveLength(2)
+  })
+
+  it('leaves focus alone after a tap on Take control (PAN-6952)', async () => {
+    const { canvas, textarea, container } = await mount('unclaimed')
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    fireEvent.click(canvas, { clientX: 500, clientY: 250, detail: 1 })
+    const takeControl = container.querySelector('[data-browser-paused] button')! as HTMLButtonElement
+    fireEvent.click(takeControl, { detail: 1 })
+    act(() => stream.events!.onOutput(control('you')))
+    expect(document.activeElement).not.toBe(textarea)
   })
 
   it('sends the pane size when this viewer takes control', async () => {
