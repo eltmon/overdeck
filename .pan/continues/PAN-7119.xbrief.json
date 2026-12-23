@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7119",
   "created": "2026-12-23T20:47:10.486Z",
-  "updated": "2026-12-23T23:07:53.907Z",
+  "updated": "2026-12-23T23:07:58.296Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -320,6 +320,11 @@
     "error-surfaces.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T23:07:53.907Z"
+    },
+    "background-failures": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T23:07:58.295Z"
     }
   },
   "agentModel": "claude-opus-5-5"
