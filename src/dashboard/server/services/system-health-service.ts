@@ -214,10 +214,25 @@ let cachedSystemHealthConfig: EffectiveSystemHealthConfig | null = null;
 let resourceConfigLoadedAt = 0;
 let resourceConfigInflight: Promise<void> | null = null;
 
+let hostSampleObserver: ((sample: HostMetricSample) => void) | null = null;
+
+/** PAN-7055: called with every host reading as it completes, whatever the collection's other phases do. */
+export function setHostSampleObserver(observer: ((sample: HostMetricSample) => void) | null): void {
+  hostSampleObserver = observer;
+}
+
 /** One host sample at a time (PAN-6177): a timed-out phase leaves its read running; the next collection joins it. */
 function sampleHostMetrics(): Promise<HostMetricSample> {
   hostSampleInFlight ??= hostHealthCollector.sample(previousHostMetricSample)
-    .then((sample) => { previousHostMetricSample = sample; return sample; })
+    .then((sample) => {
+      previousHostMetricSample = sample;
+      try {
+        hostSampleObserver?.(sample);
+      } catch (error) {
+        console.warn('[system-health] host sample observer failed:', error instanceof Error ? error.message : error);
+      }
+      return sample;
+    })
     .finally(() => { hostSampleInFlight = null; });
   return hostSampleInFlight;
 }

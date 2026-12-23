@@ -58,6 +58,8 @@ For every item:
 6. `pan task done <ISSUE-ID> <item-id> <item-id>.ac1 <item-id>.ac2 ...`: one call closes the item and every AC. It verifies each id's `Item:` line on the pushed commit, records them all in the continue file with one commit, and records nothing if any id lacks its line. Do not push again just for this call; your next item's push carries it. It takes no extra flags. Do **not** write to `.overdeck/continue.json` directly.
 7. `metadata.requiresInspection` is a subscription signal for a standing tier-supervisor; it asks nothing of you. Continue with the next ready item.
 
+Finishing an item is not a reason to end your turn. After `pan task done`, run `pan task next` and claim the next item at once. Do not stop to write a progress report between items: report only when every item is done and you have run `pan done`, or when you are blocked. A turn that ends with items left does not wake on its own; the Deacon nudges you after a few idle minutes.
+
 If an item's commit is already pushed without its AC lines, make one `git commit --allow-empty` whose body lists `Item: <item-id>.acN` for each AC, push once, then close the ACs with one `pan task done` call.
 
 Never batch multiple tasks into a single commit. Each commit's `Item:` trailer is how `pan task done` finds its evidence, and a one-item diff is what makes review and rollback tractable. An item's AC sub-items are not separate tasks: they share the item's commit.

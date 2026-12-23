@@ -1,6 +1,6 @@
 ---
 name: pan-skills
-description: "pan skills — turn skills and skill packs on or off, and add known skill packs when a requested skill is missing: the video group (Remotion, HyperFrames, OpenMontage, video-use), pstack, atlassian, sageox, gstack, mattpocock, deft"
+description: "pan skills — turn skills and skill packs on or off, and add known skill packs when a requested skill is missing: the video group (Remotion, HyperFrames, OpenMontage, video-use), pstack, tstack, atlassian, sageox, gstack, mattpocock, deft"
 triggers:
   - skill is missing
   - skill not installed
@@ -39,6 +39,7 @@ If the user asks for a skill that is not in your skill list, do not say it does 
 | `openmontage` | OpenMontage | OpenMontage video production and provider skills | yes | `video` |
 | `video-use` | Browser Use | video-use editing skill (transcribes with ElevenLabs Scribe) | yes | `video` |
 | `pstack` | poteto | pstack workflow skills (Claude Code build) | yes | none |
+| `tstack` | Theo Browne | tstack PR workflow skills (file, modernize, catch up, PR comments; opt-in skills open, watch or merge PRs) | yes | none |
 | `atlassian` | Atlassian | Atlassian Rovo MCP plugin skills for Jira and Confluence | yes | none |
 | `sageox` | SageOx | SageOx session recording skills; adding it builds `ox` | yes | none |
 | `gstack` | Garry Tan | gstack skills and runtime; adding it runs its setup | no | none |

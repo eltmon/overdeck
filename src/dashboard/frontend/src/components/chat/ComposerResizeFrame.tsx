@@ -2,6 +2,8 @@
  * ComposerResizeFrame — PAN-6670: wraps a conversation's composer, renders
  * the resize divider on its top edge, measures the limits and applies the
  * set height. See `composerHeight.ts` for the store and clamp helpers.
+ * `data-composer-height-restored` marks the first render after the first
+ * measurement; e2e specs wait on it before reading the limit.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ColumnDivider, type ColumnDividerHandlers } from '../frame/columnDividers';
@@ -68,6 +70,8 @@ export function ComposerResizeFrame({ resizable, children }: { resizable: boolea
       className={styles.composerResizeFrame}
       data-testid="composer-resize-frame"
       data-composer-height={resizable && applied !== null ? '' : undefined}
+      // PAN-7014: present once the applied height is clamped against a measured limit.
+      data-composer-height-restored={resizable && measure !== null ? '' : undefined}
       style={style}
     >
       {resizable && (

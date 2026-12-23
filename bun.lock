@@ -95,7 +95,7 @@
     },
     "apps/desktop": {
       "name": "@overdeck/desktop",
-      "version": "0.97.0",
+      "version": "0.99.0",
       "bin": {
         "overdeck-desktop": "./bin/overdeck.mjs",
       },
@@ -171,7 +171,7 @@
     },
     "packages/contracts": {
       "name": "@overdeck/contracts",
-      "version": "0.97.0",
+      "version": "0.99.0",
       "dependencies": {
         "effect": "4.0.0-beta.73",
       },
@@ -211,7 +211,7 @@
     },
     "packages/okf": {
       "name": "@overdeck/okf",
-      "version": "0.97.0",
+      "version": "0.99.0",
       "bin": {
         "overdeck-okf": "./bin/overdeck-okf.mjs",
       },
@@ -241,7 +241,7 @@
     },
     "packages/timelapse": {
       "name": "@overdeck/timelapse",
-      "version": "0.97.0",
+      "version": "0.99.0",
       "bin": {
         "overdeck-timelapse": "./bin/overdeck-timelapse.mjs",
       },
@@ -249,6 +249,13 @@
         "@types/node": "^20.19.43",
         "tsdown": "^0.21.10",
         "typescript": "catalog:",
+      },
+    },
+    "packages/xbrief": {
+      "name": "@overdeck/xbrief",
+      "version": "0.1.0",
+      "bin": {
+        "xbrief": "bin/xbrief.mjs",
       },
     },
     "services/account": {
@@ -1098,6 +1105,8 @@
     "@overdeck/share-service": ["@overdeck/share-service@workspace:services/share"],
 
     "@overdeck/timelapse": ["@overdeck/timelapse@workspace:packages/timelapse"],
+
+    "@overdeck/xbrief": ["@overdeck/xbrief@workspace:packages/xbrief"],
 
     "@oxc-project/types": ["@oxc-project/types@0.127.0", "", {}, "sha512-aIYXQBo4lCbO4z0R3FHeucQHpF46l2LbMdxRvqvuRuW2OxdnSkcng5B8+K12spgLDj93rtN3+J2Vac/TIO+ciQ=="],
 

@@ -1613,6 +1613,21 @@ describe('ConversationLifecycleService — poll tick order (PAN-5804)', () => {
     expect(mockPollAgentConversationRows).toHaveBeenCalledWith(expect.objectContaining({ legacyKnown: true }));
   });
 
+  it('names the Herdr error first when Herdr is the backend that did not answer (PAN-7053)', async () => {
+    goneRow();
+    mockHostBackend.mockResolvedValue('herdr');
+    mockListHerdrAgents.mockRejectedValue(new Error('connect ECONNREFUSED herdr.sock'));
+    mockGetRuntimeCensusSnapshot.mockReturnValue({ error: 'spawn tmux ENOENT' });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+
+    await pollConversations();
+
+    expect(log).toHaveBeenCalledWith(
+      '[conversation-lifecycle] skipped tick: backend did not answer (herdr error=connect ECONNREFUSED herdr.sock; census error=spawn tmux ENOENT)',
+    );
+  });
+
   it('logs a skipped tick at most once per five minutes', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-01T12:00:00.000Z'));

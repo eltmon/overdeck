@@ -978,6 +978,18 @@ describe('ConversationRow status slot (PAN-6564)', () => {
     renderRow({ sessionAlive: true });
     expect(document.querySelector('[data-status-kind="idle"]')).toHaveClass(styles.conversationStatusSlot);
   });
+
+  it('shows the waiting-on-background-tasks glyph and label (PAN-7020)', () => {
+    renderRow({ status: 'active', sessionAlive: true, runningBackgroundTaskCount: 1 } as Partial<Conversation>);
+    const glyph = screen.getByLabelText('Waiting on 1 background task: test-conversation');
+    expect(glyph.closest('[data-status-kind]')).toHaveAttribute('data-status-kind', 'live');
+    expect(screen.getByText('Waiting')).toBeInTheDocument();
+  });
+
+  it('shows the idle dot when the background task count is 0 (PAN-7020)', () => {
+    renderRow({ status: 'active', sessionAlive: true, runningBackgroundTaskCount: 0 } as Partial<Conversation>);
+    expect(screen.getByLabelText('Idle: test-conversation')).toBeInTheDocument();
+  });
 });
 
 describe('successor presentation', () => {

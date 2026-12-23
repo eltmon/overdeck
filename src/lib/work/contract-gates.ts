@@ -11,6 +11,8 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { killAllGateProcessGroups, runQualityGates, type QualityGateResult } from '../cloister/validation.js';
+import type { WorkspaceLayout } from '../project-repos.js';
+import { isKeyedRoot } from '../workspace-root-layout.js';
 import type { QualityGateConfig } from '../workspace-config.js';
 import { compileGlob } from '../xbrief/dag.js';
 
@@ -121,6 +123,9 @@ export interface ContractGateRoot {
   dir: string;
   targetBranch: string;
   isPolyrepo?: boolean;
+  /** PAN-6944: the root's workspace layout; a wrapper or member root labels its files by key. */
+  layout?: WorkspaceLayout;
+  degradedPolyrepo?: boolean;
   /** PAN-6702: the repository's trusted git environment (`trustedGitEnv`). */
   gitEnv?: NodeJS.ProcessEnv;
 }
@@ -155,9 +160,9 @@ function formatFailureBlock(
   result: QualityGateResult | undefined,
   dir: string,
   repoKey: string,
-  isPolyrepo: boolean | undefined,
+  keyed: boolean,
 ): string[] {
-  const displayMatched = isPolyrepo ? matched.map((file) => `${repoKey}/${file}`) : matched;
+  const displayMatched = keyed ? matched.map((file) => `${repoKey}/${file}`) : matched;
   const shown = displayMatched.slice(0, 5);
   const more = displayMatched.length - shown.length;
   const triggeredBy = more > 0 ? `${shown.join(', ')} (+${more} more)` : shown.join(', ');
@@ -233,7 +238,7 @@ export async function runContractGateCheck(
       for (const { row, matched } of matches) {
         const result = resultByName.get(row.id);
         if (result?.passed === true) continue;
-        failures.push(...formatFailureBlock(row, matched, result, root.dir, root.repoKey, root.isPolyrepo));
+        failures.push(...formatFailureBlock(row, matched, result, root.dir, root.repoKey, isKeyedRoot(root)));
       }
     }
 

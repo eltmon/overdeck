@@ -25,6 +25,7 @@ import {
   type NonIssueActionInvocation,
 } from './IssueActionGroupedBody';
 import { ActionDialogFrame } from './ActionDialogFrame';
+import { EpicOrderBookDialog } from './EpicOrderBookDialog';
 import formStyles from '../shared/ModalForm.module.css';
 import { IssueOpenInDialog } from './IssueOpenInDialog';
 import { RestartAgentDialog } from './RestartAgentDialog';
@@ -278,6 +279,8 @@ export type { NonIssueActionInvocation };
 
 export type IssueActionContextMenuProps = Omit<IssueActionGroupedBodyProps, 'primitives'> & {
   'data-section'?: string;
+  /** PAN-6397: items rendered before the grouped body, followed by a separator (the backlog Pickup section). */
+  leading?: ReactNode;
 };
 
 /** Right-click presentation of the one grouped body, for ContextMenuRoot hosts. */
@@ -286,9 +289,16 @@ export function IssueActionContextMenu({
   nonIssueActions,
   defaultExplain,
   'data-section': dataSection,
+  leading,
 }: IssueActionContextMenuProps) {
   return (
     <ContextMenuContent className="w-[320px] font-sans" data-section={dataSection}>
+      {leading && (
+        <>
+          {leading}
+          <ContextMenuSeparator />
+        </>
+      )}
       <IssueActionGroupedBody
         actions={actions}
         primitives={contextMenuPrimitives}
@@ -451,6 +461,18 @@ export function IssueActionDialogHost({ actions, onAfterClose }: { issueId?: str
   }
 
   if (activeDialog.key === 'addToOrderBook') {
+    if (actions.isEpic && issue) {
+      const target = activeDialog.orderBookTarget ?? null;
+      return (
+        <EpicOrderBookDialog
+          epicId={issue.identifier}
+          epicTitle={issue.title}
+          target={target}
+          onClose={handleClose}
+          onAddAlone={(name) => (target ? actions.addIssueToOrderBook(target.bookId) : actions.createOrderBookForIssue(name))}
+        />
+      );
+    }
     return <NewOrderBookDialog actions={actions} onClose={handleClose} />;
   }
 

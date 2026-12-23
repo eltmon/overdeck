@@ -11,7 +11,7 @@
  */
 import { execFile as execFileCallback } from 'node:child_process';
 import { readdir, realpath, stat } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import type { DiskBreakdownFilesystem } from '@overdeck/contracts';
@@ -30,6 +30,9 @@ const MAX_BUFFER = 64 * 1024 * 1024;
 const WORKSPACE_ISSUE_DIR_PATTERN = /^feature-([a-z][a-z0-9]*-\d+)(?:-strike|-slot-\d+)?$/i;
 /** An issue id standing alone in a name: `hoff-pan-34` yes, `t3-62a832cd` (a hash) no. */
 const ISSUE_ID_PATTERN = /(?:^|[^a-z0-9])([a-z][a-z0-9]*-\d+)(?![a-z0-9])/i;
+/** PAN-6944: a member worktree, `<workspaces>/.members/<key>/feature-<issue>`; it belongs to the home issue's workspace. */
+const MEMBER_WORKTREE_DIR_PATTERN = /^feature-([a-z][a-z0-9]*-\d+)$/i;
+const MEMBERS_DIR = '.members';
 const TIME_OPTION_REJECTED = /unrecognized option|illegal option|invalid option/i;
 
 export interface ExecFileOptions {
@@ -92,6 +95,27 @@ interface DuLine {
   kib: number;
   epoch: number | null;
   path: string;
+}
+
+/** PAN-6944: the member worktrees under `<workspacesDir>/.members`, each with the home issue's id. */
+async function listMemberWorktrees(deps: MeasureDeps, workspacesDir: string): Promise<WorktreeRecord[]> {
+  const membersDir = join(workspacesDir, MEMBERS_DIR);
+  const records: WorktreeRecord[] = [];
+  for (const key of [...(await deps.readdir(membersDir).catch(() => []))].sort()) {
+    const keyDir = join(membersDir, key);
+    for (const name of [...(await deps.readdir(keyDir).catch(() => []))].sort()) {
+      const match = MEMBER_WORKTREE_DIR_PATTERN.exec(name);
+      if (!match) continue;
+      const path = join(keyDir, name);
+      const isDir = await deps.stat(path).then((entry) => entry.isDirectory(), () => false);
+      if (isDir) records.push({ path, branch: null, issueId: match[1]!.toUpperCase() });
+    }
+  }
+  return records;
+}
+
+function isMemberWorktreePath(path: string): boolean {
+  return MEMBER_WORKTREE_DIR_PATTERN.test(basename(path)) && basename(dirname(dirname(path))) === MEMBERS_DIR;
 }
 
 function errorText(error: unknown): string {
@@ -270,6 +294,8 @@ export function createDiskMeasurer(deps: MeasureDeps = defaultMeasureDeps): Disk
         }
         found.push({ path, branch: null, issueId: match[1]!.toUpperCase() });
       }
+      // PAN-6944: `.members` is no issue workspace; each member worktree in it counts once, under the home issue.
+      for (const member of await listMemberWorktrees(deps, workspacesDir)) found.push(member);
 
       // (b) out-of-tree worktrees; the first record is the primary checkout.
       let records: Array<{ path: string; branch: string | null }> = [];
@@ -281,6 +307,8 @@ export function createDiskMeasurer(deps: MeasureDeps = defaultMeasureDeps): Disk
       }
       for (const record of records) {
         if (isPathInside(record.path, workspacesDir) || isPathInside(record.path, overdeckHome)) continue;
+        // A member worktree of another project's issue: that project's workspaces listing (a) owns it.
+        if (isMemberWorktreePath(record.path)) continue;
         try {
           await deps.stat(record.path);
         } catch {

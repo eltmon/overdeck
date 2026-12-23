@@ -28,7 +28,7 @@ import {
 import { setWebhookHealthProvider } from '../../../../src/lib/overdeck/pr-freshness.js';
 
 function openRow(number: number, mergeable = 'MERGEABLE', headRefName = 'feature/pan-7') {
-  return { number, state: 'OPEN', mergeable, headRefName };
+  return { number, state: 'OPEN', mergeable, headRefName, isCrossRepository: false };
 }
 
 describe('PR listing webhook-health TTLs (PAN-5224)', () => {
@@ -105,18 +105,18 @@ describe('PR listing webhook-health TTLs (PAN-5224)', () => {
     mocks.runGh.mockImplementation((args: string[]) => {
       const stateIndex = args.indexOf('--state');
       if (args[stateIndex + 1] === 'open') return Promise.resolve({ stdout: '[]' });
-      return Promise.resolve({ stdout: JSON.stringify([{ number: 1, state: 'MERGED' }]) });
+      return Promise.resolve({ stdout: JSON.stringify([{ number: 1, state: 'MERGED', isCrossRepository: false }]) });
     });
 
-    await expect(readRepoPullRequests(repo)).resolves.toEqual([{ number: 1, state: 'MERGED' }]);
+    await expect(readRepoPullRequests(repo)).resolves.toEqual([{ number: 1, state: 'MERGED', isCrossRepository: false }]);
     expect(mocks.runGh).toHaveBeenCalledTimes(2);
 
     await vi.advanceTimersByTimeAsync(10 * 60_000);
-    await expect(readRepoPullRequests(repo)).resolves.toEqual([{ number: 1, state: 'MERGED' }]);
+    await expect(readRepoPullRequests(repo)).resolves.toEqual([{ number: 1, state: 'MERGED', isCrossRepository: false }]);
     expect(mocks.runGh).toHaveBeenCalledTimes(2);
 
     await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000);
-    await expect(readRepoPullRequests(repo)).resolves.toEqual([{ number: 1, state: 'MERGED' }]);
+    await expect(readRepoPullRequests(repo)).resolves.toEqual([{ number: 1, state: 'MERGED', isCrossRepository: false }]);
     expect(mocks.runGh).toHaveBeenCalledTimes(4);
   });
 

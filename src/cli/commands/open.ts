@@ -15,6 +15,7 @@ import { exitCli } from '../exit.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { execSync } from 'node:child_process';
 import chalk from 'chalk';
@@ -117,6 +118,8 @@ export interface OpenDeps {
   callDashboard: typeof callDashboard;
   openBrowser: (url: string) => Promise<void>;
   openInEditor: (targetPath: string, editor: string | true) => Promise<void>;
+  /** True when the file is, or claims to be, an xBRIEF plan (PAN-7058). */
+  isPlanFile: (abs: string) => Promise<boolean>;
   buildCodeLink: (abs: string, position: { line?: number; column?: number }) => Promise<CodeLinkResult>;
   dashboardUrl: () => Promise<string>;
   cwd: () => string;
@@ -135,11 +138,27 @@ async function openUrlInBrowser(url: string): Promise<void> {
   await Effect.runPromise(openBrowser(url).pipe(Effect.provide(nodeServicesLayer)));
 }
 
+/** The dashboard reads plans up to this size by path (file-at-path.ts). */
+const MAX_PLAN_BYTES = 1024 * 1024;
+
+export async function isPlanFile(abs: string): Promise<boolean> {
+  if (!/\.json$/i.test(abs)) return false;
+  try {
+    const { size } = await stat(abs);
+    if (size > MAX_PLAN_BYTES) return false;
+    const { recognize } = await import('../../../packages/xbrief/model.mjs');
+    return recognize(abs, await readFile(abs, 'utf8')) !== null;
+  } catch {
+    return false; // The dashboard reports a missing or unreadable file.
+  }
+}
+
 const defaultDeps: OpenDeps = {
   callDashboard,
   openBrowser: openUrlInBrowser,
   openInEditor,
   buildCodeLink: async (abs, position) => (await import('../../lib/code-links.js')).codeLinkForPath(abs, position),
+  isPlanFile,
   dashboardUrl: async () => (await import('../../lib/config.js')).getDashboardApiUrl(),
   cwd: () => process.cwd(),
   home: () => homedir(),
@@ -170,8 +189,9 @@ export async function openInDashboard(
 ): Promise<void> {
   const { line, column, newTab = false } = position;
   let response: Response;
+  const xbrief = await deps.isPlanFile(abs);
   try {
-    response = await deps.callDashboard('/api/ui/open', { method: 'POST', body: { path: abs, line, column, dryRun: newTab } });
+    response = await deps.callDashboard('/api/ui/open', { method: 'POST', body: { path: abs, line, column, dryRun: newTab, ...(xbrief ? { xbrief } : {}) } });
   } catch (error) {
     if (isDashboardUnreachable(error)) {
       deps.error("Overdeck isn't running. Start it with: pan up");
@@ -196,6 +216,10 @@ export async function openInDashboard(
     const url = openLinkUrl(await deps.dashboardUrl(), abs, line, column);
     deps.log(`Opening ${url} in your browser`);
     await deps.openBrowser(url);
+    return;
+  }
+  if (body['xbrief'] === true) {
+    deps.log(`Opened ${abs} in the plan viewer`);
     return;
   }
   const { uiOpenSummary } = await import('@overdeck/contracts');

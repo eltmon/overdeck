@@ -99,7 +99,7 @@ const rejection = async (promise: Promise<unknown>): Promise<KnownPackError> => 
 
 describe('notAddableReason', () => {
   it('lets the dashboard add packs with a default ref and no build step', () => {
-    for (const id of ['remotion', 'hyperframes', 'openmontage', 'video-use', 'pstack', 'atlassian']) {
+    for (const id of ['remotion', 'hyperframes', 'openmontage', 'video-use', 'pstack', 'tstack', 'atlassian']) {
       expect(notAddableReason(id), id).toBeNull();
     }
   });
@@ -118,6 +118,7 @@ describe('notAddableReason', () => {
 describe('packAddCommand', () => {
   it('omits --ref when the known pack defaults it', () => {
     expect(packAddCommand('remotion')).toBe('pan skills pack add remotion');
+    expect(packAddCommand('tstack')).toBe('pan skills pack add tstack');
   });
 
   it('asks for --ref when the known pack has no default', () => {
@@ -130,7 +131,7 @@ describe('listAvailablePacks', () => {
     const listing = await listAvailablePacks();
 
     expect(listing.packs.map((pack) => pack.id)).toEqual(Object.keys(KNOWN_PACKS).sort((a, b) => a.localeCompare(b)));
-    expect(listing.packs).toHaveLength(10);
+    expect(listing.packs).toHaveLength(11);
     expect(listing.packs.every((pack) => !pack.added)).toBe(true);
 
     const video = listing.groups.find((group) => group.name === 'video');
@@ -252,7 +253,7 @@ describe('formatAvailablePackLines', () => {
     const lines = formatAvailablePackLines(await listAvailablePacks());
     const width = Math.max(...Object.keys(KNOWN_PACKS).map((id) => id.length));
 
-    expect(lines[0]).toBe('Known packs not added (10)');
+    expect(lines[0]).toBe('Known packs not added (11)');
     expect(lines).toContain(`${'video-use'.padEnd(width)}  pan skills pack add video-use`);
     expect(lines).toContain(`${'gstack'.padEnd(width)}  pan skills pack add gstack --ref <ref>`);
     expect(lines).toContain('');

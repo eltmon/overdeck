@@ -122,6 +122,8 @@ describe('ProjectMembershipBoundary', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Pipeline membership refresh failed: Linear 503 connection termination',
     );
+    // PAN-6977: the left column gives the pane that holds the banner room to read it.
+    expect(screen.getByRole('alert')).toHaveAttribute('data-membership-alert', '');
     expect(refreshMembership).toHaveBeenCalledTimes(1);
     queryClient.clear();
   });

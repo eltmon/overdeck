@@ -7,12 +7,16 @@
  * Drag and drop: rows move within and between lanes (`PATCH …/items/:issue`
  * with `{ lane, order }`). A drop carrying `ADD_ISSUE_DRAG_TYPE` comes from the
  * Add issues panel and adds that issue to the lane it lands in.
+ *
+ * A row's ID or title opens the issue drawer through the store's `openIssue`,
+ * in `readOnly` too.
  */
 import { useRef, useState, type DragEvent } from 'react';
 import type { OrderBookItem, OrderBookLane } from '@overdeck/contracts';
 
 import { selectIssues, useDashboardStore } from '../../lib/store';
 import type { Issue } from '../../types';
+import { prereqLabel, type PrereqReasoner } from '../../../../../lib/orders/prereq-reason.js';
 import { isLanded, itemStatus, orderBookContext, unmetPrerequisites, type OrderBookContext } from './itemStatus';
 import { IssueRow, type IssueRequirements } from './IssueRow';
 import { bookPath, errorMessage, orderBookRequest, type OrderBookEditorProps } from './orderBookApi';
@@ -29,21 +33,38 @@ interface BookIssueListProps extends OrderBookEditorProps {
   readOnly?: boolean;
   /** Whether the Flywheel loop is running; decides "Starts next" vs "Ready, Flywheel is stopped". */
   flywheelRunning?: boolean;
+  /** PAN-6398: names why each unmet prereq is one ("dependency", "same area: …"); null keeps plain ids. */
+  prereqReasoner?: PrereqReasoner | null;
 }
 
-function rowNotes(context: OrderBookContext, item: OrderBookItem, book: OrderBookView): string[] {
+function rowNotes(
+  context: OrderBookContext,
+  item: OrderBookItem,
+  book: OrderBookView,
+  prereqReasoner: PrereqReasoner | null | undefined,
+): string[] {
   const unmet = unmetPrerequisites(context, item);
+  const labels = unmet.map((prereq) => prereqLabel(prereq, prereqReasoner?.(prereq, item.issue) ?? null));
   return [
-    unmet.length > 0 ? `after ${unmet.join(', ')}` : '',
+    unmet.length > 0 ? `after ${labels.join(', ')}` : '',
     item.reVerify ? 're-check PRD first' : '',
     item.planAtPickup ? 'plan when it starts' : '',
     book.itemReadiness?.[item.issue]?.hasPrd === false ? 'no PRD' : '',
   ].filter(Boolean);
 }
 
-export function BookIssueList({ book, project, onBookChange, onError, readOnly = false, flywheelRunning = false }: BookIssueListProps) {
+export function BookIssueList({
+  book,
+  project,
+  onBookChange,
+  onError,
+  readOnly = false,
+  flywheelRunning = false,
+  prereqReasoner = null,
+}: BookIssueListProps) {
   const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const issues = useDashboardStore(selectIssues) as Issue[];
+  const openIssue = useDashboardStore((s) => s.openIssue);
   const [draggedIssue, setDraggedIssue] = useState<string | null>(null);
   const [showLanded, setShowLanded] = useState<Record<OrderBookLane, boolean>>({ A: false, B: false });
   const [pendingConcurrency, setPendingConcurrency] = useState<number | null>(null);
@@ -159,13 +180,14 @@ export function BookIssueList({ book, project, onBookChange, onError, readOnly =
                 item={item}
                 title={titles.get(item.issue.toUpperCase())}
                 status={itemStatus(context, item)}
-                notes={rowNotes(context, item, book)}
+                notes={rowNotes(context, item, book, prereqReasoner)}
                 readOnly={readOnly}
                 onDragStart={setDraggedIssue}
                 onDrop={drop}
                 onSwapLane={swapLane}
                 onRemove={(issueId) => void mutate(itemPath(issueId), 'DELETE').catch(() => undefined)}
                 onSaveOptions={saveOptions}
+                onOpenIssue={(issueId) => openIssue(issueId)}
               />
             ))}
             {items.length === 0 && <p className="px-3 py-4 text-xs text-muted-foreground">{empty}</p>}

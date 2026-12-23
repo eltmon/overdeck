@@ -44,6 +44,8 @@ import { agentPaneExists, closeAgentPane } from '../terminal-backends/launch.js'
 import { isAlive, isLiveOnRecordEvidence } from '../agents/liveness.js';
 import { findPlan, findWorkspaceDraftPlan, readPlan, serializeXBriefDocument } from '../xbrief/io.js';
 import { assertPlanQuality, PlanQualityLintError } from '../xbrief/quality-lint.js';
+import { resolveScopeKinds } from '../xbrief/files-scope-kinds.js';
+import { assertSpanningHomeWorkspace, resolvePlanMembershipContext } from '../xbrief/plan-membership.js';
 import { checkPlanFactoryPolicy } from '../xbrief/factory-recipes-load.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
 import { commitCompletePlanningWorkspaceGit, resolvePlanningWorkspaceGit, type PlanningWorkspaceGit } from './planning-workspace-git.js';
@@ -186,7 +188,8 @@ export async function completePlanningArtifacts(options: {
   if (workspaceIssueId && workspaceIssueId.toLowerCase() !== issueLower) {
     throw new Error(`Workspace xBRIEF is for ${workspaceIssueId.toUpperCase()}, not ${upperIssueId}`);
   }
-  assertPlanQuality(workspaceDoc);
+  const members = resolvePlanMembershipContext(issueId, workspaceDoc);
+  assertPlanQuality(workspaceDoc, { issueId, members, scopeKind: await resolveScopeKinds(workspaceDoc, { workspacePath, issueId, home: members.home }) });
   const scenarioCheck = await checkPlanFactoryPolicy(workspacePath, workspaceDoc); // PAN-6512/PAN-6516: validate and pin scenario references and the workflow
   if (scenarioCheck.issues.length > 0) throw new PlanQualityLintError(scenarioCheck.issues);
   if (scenarioCheck.changed) { // keep the pins in the draft, so a later completion reports drift instead of re-pinning
@@ -568,6 +571,8 @@ export async function completePlanningForIssue(options: {
 
     const workspacePath = projectPath ? join(projectPath, 'workspaces', `feature-${issueLower}`) : '';
     if (workspacePath) {
+      // PAN-6944: a spanning issue promotes only into its pinned home workspace.
+      try { assertSpanningHomeWorkspace(id, workspacePath); } catch (error) { return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, { status: 409 }); }
       // PRD-first gate (PAN-2234): refuse promotion without a non-trivial PRD
       // draft. Runs before the xBRIEF quality-lint pre-check so a missing PRD
       // short-circuits before any spec read. noPrd bypass is loud (phase event).
@@ -610,7 +615,8 @@ export async function completePlanningForIssue(options: {
       if (workspacePlanPath) {
         const workspaceDoc = await Effect.runPromise(readPlan(workspacePlanPath));
         try {
-          assertPlanQuality(workspaceDoc);
+          const members = resolvePlanMembershipContext(id, workspaceDoc);
+          assertPlanQuality(workspaceDoc, { issueId: id, members, scopeKind: await resolveScopeKinds(workspaceDoc, { workspacePath, issueId: id, home: members.home }) });
         } catch (error) {
           if (error instanceof PlanQualityLintError) {
             return jsonResponse({ error: 'xBRIEF quality lint failed', qualityIssues: error.issues }, { status: 422 });

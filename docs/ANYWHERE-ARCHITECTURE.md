@@ -75,9 +75,9 @@ failure path can be checked (it then fails at `no-http`).
 it is down, keeps B's `forward` dev server (`hello from b`) running, prints
 `HOLD a=http://127.0.0.1:3041 b=http://127.0.0.1:3042 dev=<port> conversation=@<B>/smoke-desk`,
 and cleans up on `SIGINT` or `SIGTERM` (exit 0). The servers always start through
-`.tmp/anywhere-node/serve.js`, a symlink to `dist/dashboard/server.js`, because the host's
-orphan reaper matches `dist/dashboard/server.js` in a command line and would kill a held
-server after 120 s. The work agent runs the
+`.tmp/anywhere-node/serve.js`, a symlink to `dist/dashboard/server.js`: before PAN-7008 the
+host's orphan reaper killed any older `dist/dashboard/server.js` process. It now takes only
+servers with its own `OVERDECK_HOME` and API port. The work agent runs the
 script before `pan done` and pastes the output into the PR description.
 
 ## Running the directory smoke
@@ -1486,7 +1486,9 @@ instead of this machine's path (PAN-4872). `conversations` runs
   `/issues/:id/start`, `/lanes`) and `POST /api/machines/work/lanes/:name/reap`, which
   checks the lane's provenance itself;
 - a write under `/api/conversations/<name>`, and `POST /api/lanes/<name>/stop`, when the
-  conversation's provenance is the caller's own environment;
+  conversation's provenance is the caller's own environment. A lane stop is judged on the
+  one name the route stops: `<ref>` with one leading `conv-` removed (`lanes/lane-ref.ts`,
+  PAN-6258), so owning `conv-foo` never authorizes stopping `foo`;
 - `POST /api/agents/conv-<name>/message`, `/tell` and `/send-now`, judged as a write to
   the conversation `<name>`; any other agent id is refused;
 - `POST /api/workers/:id/stop`, which checks `worker.json` itself;
@@ -1610,7 +1612,10 @@ free in `conversations` and claimed in the stand-in store (`reserveRemoteLane`, 
 directory), and calls the owner with a precomputed `OwnerLaneSpec`: name, iteration,
 branch, base, `at`, brief header, the verdict a builder answers. `name-taken` retries with
 a new name up to 3 times; any other refusal, or an unreached owner, removes the claim.
-On 201 home writes `lane.json` with the owner's cwd, which only the owner knows.
+On 201 home writes `lane.json` with the owner's cwd, which only the owner knows. The
+owner lane door refuses a *new* name starting with `conv-` with 400 `conversation name
+<name> must not start with conv-`, because lane doors read a leading `conv-` as the agent
+prefix; home's generated names never start with it (PAN-6258).
 
 `POST /api/lanes` (`routes/lanes.ts`) gives `launchLane` a `resolveMachine` dependency:
 `resolveTargetMachine` (`fly` answers 400 `fly-unavailable`, #4743), the project's git
@@ -1670,8 +1675,12 @@ unreachable owner as alive. `POST /api/lanes/:name/stop` and `…/reap` forward 
 to the owner's conversation stop door and lane reap door; reap archives the stand-in after
 the owner's 200 (unless `keep`) or its 404 `unknown-lane` (with a warning), and archives
 nothing when the owner is unreachable. The agent fence refuses an agent actor on
-`POST /api/lanes/<name>/reap` here; the owner reap door checks provenance instead. A
-remote lane is messaged as `@<label>/<name>`.
+`POST /api/lanes/<name>/reap` here; the owner reap door checks provenance instead, on the
+same resolved name `reapLane` acts on (`laneNameOfRef`). Home's `POST /api/lanes/:name/reap`
+resolves the name once before it chooses local or remote, reaps a local lane with a ref
+that resolves to that same name exactly once, and forwards that same ref to the owner
+(`laneRefOfName`, PAN-6258), so an existing `conv-<x>` row stays reachable by both machines
+under one name. A remote lane is messaged as `@<label>/<name>`.
 
 ### Nesting (FR-8)
 

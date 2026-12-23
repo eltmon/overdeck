@@ -56,7 +56,7 @@ const mockTransitionState = vi.hoisted(() => ({ shouldFail: false }));
 const mockExecAsync = vi.hoisted(() =>
   vi.fn(async (cmd: string) => {
     if (cmd.includes('gh pr list')) {
-      return { stdout: '[{"number":399,"state":"closed","mergedAt":"2026-07-12T00:00:00Z"}]', stderr: '' };
+      return { stdout: '[{"number":399,"state":"closed","mergedAt":"2026-07-12T00:00:00Z","isCrossRepository":false}]', stderr: '' };
     }
     if (cmd.includes('gh label create')) return { stdout: '', stderr: '' };
     if (mockTransitionState.shouldFail && cmd.includes('gh issue edit') && cmd.includes('--add-label')) {

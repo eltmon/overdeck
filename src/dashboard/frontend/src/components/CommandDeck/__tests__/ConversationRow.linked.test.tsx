@@ -89,6 +89,16 @@ describe('linked conversation rows (PAN-4650 WI-13)', () => {
     await waitFor(() => expect(setMachineHidden).toHaveBeenCalledWith('env-desk', true));
   });
 
+  it('PAN-6985: hides Link to ticket… on a linked row and shows it on a local row', async () => {
+    renderRow();
+    fireEvent.click(screen.getByLabelText('More actions for Desk conversation'));
+    expect(screen.queryByTestId('conversation-menu-link-ticket')).toBeNull();
+
+    renderRow({ origin: 'local', name: 'conv-x', environmentId: null, remoteName: null, machineLabel: null, machineState: null });
+    fireEvent.click(screen.getAllByLabelText('More actions for Desk conversation')[1]);
+    expect(screen.getAllByTestId('conversation-menu-link-ticket')[0]).toBeInTheDocument();
+  });
+
   it('ac4: the footer lists each hidden machine with a Show action', async () => {
     renderWithClient(<HiddenMachinesFooter />);
     const footer = await screen.findByTestId('hidden-machines-footer');

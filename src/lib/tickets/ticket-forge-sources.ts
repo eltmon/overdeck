@@ -1,0 +1,101 @@
+import { inferProjectForge } from '../project-repos.js';
+import { listProjectsAsync, type ProjectConfig } from '../projects.js';
+import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
+import { resolveGitLabRepoTarget } from '../overdeck/gitlab-http-client.js';
+import { projectListingRepos } from '../overdeck/project-pr-listing.js';
+import type { ReadySetRepo } from '../overdeck/ready-set.js';
+import { createGitHubTicketSource } from './ticket-github-source.js';
+import { createGitLabTicketSource } from './ticket-gitlab-source.js';
+import type { TicketWorkSource } from './ticket-work-search.js';
+
+export interface BuildTicketWorkSourcesDeps {
+  projects?: () => Promise<Array<{ key: string; config: ProjectConfig }>>;
+  githubSlug?: (repoPath: string) => Promise<string | null>;
+  gitlabSlug?: (repoPath: string) => Promise<string | null>;
+}
+
+function failedGitHubSource(projectKey: string, repo: ReadySetRepo, detail?: string | null): TicketWorkSource {
+  const message = `Cannot read the GitHub repository from the origin remote of ${repo.repoPath}${detail ? `: ${detail}` : ''}`;
+  const reject = (): Promise<never> => Promise.reject(new Error(message));
+  return {
+    projectKey,
+    repoKey: repo.repoKey,
+    forge: 'github',
+    repository: repo.repoKey,
+    candidatePullRequests: reject,
+    pullRequestsForBranches: reject,
+    remoteBranches: reject,
+  };
+}
+
+/** The first non-empty line of a rejection's message, so a multi-line git failure stays terse. */
+function firstErrorLine(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  return raw.split('\n').find((line) => line.trim().length > 0) ?? raw;
+}
+
+export async function buildTicketWorkSources(deps: BuildTicketWorkSourcesDeps = {}): Promise<TicketWorkSource[]> {
+  const projectsFn = deps.projects ?? listProjectsAsync;
+  const githubSlugFn = deps.githubSlug ?? gitHubRepoForListing;
+  const gitlabSlugFn =
+    deps.gitlabSlug ?? ((repoPath: string) => resolveGitLabRepoTarget(repoPath).then((target) => target?.projectPath ?? null));
+
+  const projects = await projectsFn();
+  const sources: TicketWorkSource[] = [];
+  const seen = new Set<string>();
+
+  for (const { key: projectKey, config } of projects) {
+    if (!config.github_repo && !config.gitlab_repo) continue;
+
+    const repos = projectListingRepos(config.path, {
+      projectConfig: () => config,
+      forgeOf: () => inferProjectForge(config) ?? 'github',
+    });
+
+    for (const repo of repos) {
+      if (repo.forge === 'github') {
+        let slug: string | null;
+        let slugError: string | null = null;
+        if (config.workspace?.type !== 'polyrepo' && config.github_repo) {
+          slug = config.github_repo;
+        } else {
+          try {
+            slug = await githubSlugFn(repo.repoPath);
+          } catch (error) {
+            // FR-6/D-12: a slug lookup that rejects (missing, corrupt or slow checkout) is
+            // treated like a null slug, so it never takes down every other source's search.
+            slug = null;
+            slugError = firstErrorLine(error);
+          }
+        }
+        const dedupeKey = slug ? `github:${slug.toLowerCase()}` : null;
+        if (dedupeKey && seen.has(dedupeKey)) continue;
+        if (dedupeKey) seen.add(dedupeKey);
+        sources.push(
+          slug
+            ? createGitHubTicketSource({ projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug })
+            : failedGitHubSource(projectKey, repo, slugError),
+        );
+      } else if (repo.forge === 'gitlab') {
+        let slug: string | null;
+        if (config.workspace?.type !== 'polyrepo' && config.gitlab_repo) {
+          slug = config.gitlab_repo;
+        } else {
+          try {
+            slug = await gitlabSlugFn(repo.repoPath);
+          } catch {
+            slug = null;
+          }
+        }
+        const dedupeKey = slug ? `gitlab:${slug.toLowerCase()}` : `gitlab-path:${repo.repoPath}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+        sources.push(
+          createGitLabTicketSource({ projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug ?? repo.repoKey }),
+        );
+      }
+    }
+  }
+
+  return sources;
+}

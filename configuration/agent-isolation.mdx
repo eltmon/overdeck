@@ -52,6 +52,7 @@ agent cannot reach" below for the full list.
 | Promoting a UAT batch merged and pushed from a folder in `/tmp`, which agents can write | [#6876](https://github.com/eltmon/overdeck/issues/6876) | fixed: it merges and pushes from a private folder under `~/.overdeck/host-git` |
 | A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | fixed: Overdeck writes git config in place (same file), deletes branches without `git branch -D`, and never sets an upstream by push or tracking; `npm run lint:git-config-writes` blocks the old forms |
 | Recording a review, test or UAT verdict found the single-repo PR or MR with `gh`/`glab` reading the workspace's `.git` file | [#6782](https://github.com/eltmon/overdeck/issues/6782) | fixed: the lookup, the verdict comment and the forge's remote read use the git dir the registered checkout records for the workspace |
+| An isolated agent could read another workspace's memory briefing, and add observations to it, by naming that workspace in a memory hook request | [#6287](https://github.com/eltmon/overdeck/issues/6287) | fixed: the memory hook routes use the workspace of the agent's own token |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
 
 ### Who is isolated
@@ -149,6 +150,16 @@ writable paths.
   `~/.local/share/com.vercel.cli`. Inside the sandbox npm therefore reads no `~/.npmrc` (a private registry
   token there is out of reach), and commit signing with gpg does not work. The Read tool follows a symlink to
   its target, so a link in the workspace does not get past these rules.
+- **Hidden settings file.** `~/.overdeck.env` and any copy beside it (`~/.overdeck.env*`), because it holds provider
+  keys and tracker tokens. The `pan` CLI inside the sandbox gets four settings from it by name and nothing else:
+  `GITHUB_REPOS`, `SHADOW_MODE`, `OVERDECK_DASHBOARD_URL` and `DASHBOARD_URL`. Hooks and forwarded commands run
+  outside the sandbox and still read the file.
+- **Hidden conversations.** Every directory in `~/.claude/projects` except the agent's own, `~/.claude/history.jsonl`
+  and `~/.claude/paste-cache`, and the session stores of Codex, Pi, Oh My Pi, Kimi, Grok, OpenCode, Gemini and
+  Antigravity in your home directory. Also Overdeck's conversation search index (at `~/.overdeck/conversations/embeddings.db`, also when `OVERDECK_HOME` names another directory, and where `conversationSearch.dbPath` puts it), `archived-transcripts/` and
+  `antigravity/` under `~/.overdeck`. The agent can read its own directory, where Claude Code saves long tool
+  output, but not write to it. Starting, resuming and compacting a session work as before. Claude Code still loads
+  the project's `MEMORY.md` index, but the agent cannot open the memory files it points to.
 - **Hidden browser profiles.** A browser profile is a credential store (cookies and saved logins), so every
   known profile location is hidden: Chrome, Chromium, Firefox, Brave, Edge, Vivaldi, Opera, Thorium, LibreWolf and Zen under
   `~/.config` and your home directory, the Firefox, Chromium and Brave snaps under `~/snap`, the flatpak
@@ -171,7 +182,12 @@ writable paths.
   an existing one is read-only, and the agent's git runs with `rerere.enabled=false`, so git does not write
   one; the agent could still create one by hand, like any new top-level file (R-13).
   A plain clone's whole `.git` is read-only, because its admin files sit beside its data. The workspace's
-  `.git` pointer file, `.claude/` and `.mcp.json` are read-only too.
+  `.git` pointer file, `.claude/` and `.mcp.json` are read-only too, and so is every `.claude/` and `.mcp.json` in a
+  subdirectory when the agent starts, except inside directories git ignores. The Edit and Write tools are refused those two names in every directory, so a
+  branch that has to change such a file needs you, or an agent that is not isolated.
+- **Project settings for Claude Code.** An isolated agent starts without the project's own Claude Code settings,
+  because their hooks and MCP servers run outside the sandbox. See
+  [What an isolated agent loads from the project](#what-an-isolated-agent-loads-from-the-project).
 - **Shared package caches.** Your caches (`~/.cache`, `~/.bun`, `~/.npm`, pnpm, yarn, Gradle, Cargo, Go) hold
   programs that run outside the sandbox, so they are read-only. Package managers in the agent use a private
   cache at `~/.overdeck/agent-caches/<kind>/<id>/` instead (through `XDG_CACHE_HOME`, `BUN_INSTALL_CACHE_DIR`,
@@ -196,6 +212,22 @@ writable paths.
   so run TypeScript with `node --import tsx <file>` instead. Node's own child-process IPC still works.
 - **Packed branches.** Deleting a branch that git has packed fails, because `packed-refs` is read-only.
 - **Fetching and merging `main`.** `git fetch` works; `pan sync-main` and `pan done` run on the dashboard.
+
+## What an isolated agent loads from the project
+
+An isolated Claude Code agent reads your user settings (`~/.claude`) and the settings Overdeck writes for it, and no
+project settings, whichever directory of the workspace it starts in:
+
+| In the repository | In an isolated agent |
+| --- | --- |
+| `CLAUDE.md` and `.claude/CLAUDE.md`, from the repository's top directory down to the agent's | Loaded: Overdeck passes their text along. `@path` imports are not expanded, and a file that links outside the repository or is larger than 256 KiB is skipped. In a workspace of several repositories, that is the workspace folder's own file; the agent reads a member repository's `CLAUDE.md` itself. |
+| `.claude/settings.json`, `.claude/settings.local.json` (hooks, permissions, environment, plugins) | Not loaded |
+| `.mcp.json` | Not loaded. Use [`mcp_servers`](/configuration/mcp#project-mcp-servers) in `projects.yaml` instead. |
+| `.claude/skills/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/` | Not loaded. Put rules every agent needs in `CLAUDE.md`, and skills in `~/.overdeck/skills/`, which `pan sync` installs for every agent. |
+| `.pan/skills/` ([project skills](/features/skills#project-skills)) | Not loaded, because Overdeck copies them into the workspace's `.claude/skills/`. |
+
+Overdeck's hooks, permission rules, bundled skills and MCP server load as before. Agents that are not isolated, and your own
+conversations, load project settings as they always did.
 
 ## Waiting on GitHub
 
@@ -408,6 +440,31 @@ Agent isolation does not cover these. Each needs its own fix.
   still add other new files at the top of the repository's shared git directory (a deny on a missing name would
   make it unreadable inside the sandbox and break git there), and it can write the shared object store. Tracked
   in [#6002](https://github.com/eltmon/overdeck/issues/6002) and [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
+- **R-14. Project settings created while an agent runs.** On Linux the sandbox can protect only paths that exist when
+  the agent starts, so a command can still create `.claude/` or `.mcp.json` in a directory that had none. No isolated
+  agent loads them. A Claude Code session that is not isolated does when it starts in that directory, so review such
+  files in an agent's branch before you start one there.
+- **R-15. Conversation text in other places.** The hidden stores are the harnesses' own transcripts. Parts of a
+  conversation also end up elsewhere, and an agent can still read, for example:
+  - the transcripts of sessions that ran in its own working directory, yours included, because Claude Code keeps
+    them in one directory;
+  - what Overdeck keeps for each agent under `~/.overdeck/agents/<id>/` (R-9): logs, and the transcripts of agents on
+    other harnesses; and its `conversations/<name>/`, `handoffs/`, `launch/`, `memory/` and
+    `conversation-attachments/` folders;
+  - Claude Code's other folders in `~/.claude`, such as `file-history/`, `plans/`, `tasks/` and `debug/`, and temporary files in `/tmp` and
+    `~/.overdeck/tmp`.
+
+  A store that did not exist when the agent started is hidden from its next launch. The Read tool compares names
+  without regard to case, so it can open a project directory whose name differs from the agent's own only by case;
+  Bash cannot.
+- **R-16. Keys in the agent's environment.** Hiding `~/.overdeck.env` does not remove variables the agent's terminal
+  already has. When Overdeck starts the terminal server itself, instead of a system service, that server inherits the
+  provider keys and tracker tokens Overdeck loaded, and so does every pane in it. `OVERDECK_EVENTS_TOKEN` and
+  `OVERDECK_INTERNAL_TOKEN` are always removed.
+- **R-17. The shared events token.** The dashboard refuses `/events/stream` to a request it knows comes from an
+  isolated agent, even with `OVERDECK_EVENTS_TOKEN`. It cannot tell on macOS (R-6), for a request that Traefik or
+  another local process passes on (R-11), or when the agent's process was never registered or has left its process
+  tree. The agent would first need the token, which it can no longer read from the file.
 
 The workspace `.env` (`workspace.env.load`) is never exported by an isolated launcher, because the agent can write
 it: an isolated Claude Code agent gets its values in sandboxed Bash only, and its tools see them there. Host quality

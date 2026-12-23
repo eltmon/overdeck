@@ -43,7 +43,7 @@ export interface ProviderEnvConflict {
 // (`rm .claude/agents/...`, `rm ~/.overdeck/...`). They cannot cover
 // `cd .claude && rm -rf agents/`. The proper guard is a PreToolUse hook
 // — tracked separately. These rules are the cheap belt-and-suspenders.
-const OVERDECK_INFRA_DENY_PATTERNS = [
+export const OVERDECK_INFRA_DENY_PATTERNS: readonly string[] = [
   // Agent definitions / launch templates
   'Bash(rm .claude/agents/:*)',
   'Bash(rm -rf .claude/agents/:*)',

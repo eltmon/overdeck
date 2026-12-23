@@ -79,6 +79,7 @@ describe('resolveReleaseManifestPaths', () => {
       contracts: '/tmp/release-checkout/packages/contracts/package.json',
       okf: '/tmp/release-checkout/packages/okf/package.json',
       timelapse: '/tmp/release-checkout/packages/timelapse/package.json',
+      xbrief: '/tmp/release-checkout/packages/xbrief/package.json',
     });
   });
 });

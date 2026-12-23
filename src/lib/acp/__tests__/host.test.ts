@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
@@ -23,7 +24,8 @@ import {
   main as acpHostMain,
   parseAcpHostArgs,
   parseTurnStallTimeoutMs,
-  reserveOpenCodePort} from "../host.js";
+} from "../host.js";
+import { openCodeServerAuthHeaders, reserveOpenCodePort } from "../opencode-server-auth.js";
 import { resolveAcpProviderSupport } from "../providers.js";
 import { AntigravityModelNotServedError } from "../antigravity.js";
 import { ANTIGRAVITY_AUTH_REQUIRED, AntigravityCredentialError } from "../../antigravity-auth.js";
@@ -78,6 +80,7 @@ interface StubRuntime {
   readonly requestPermission: (
     request: EffectAcpSchema.RequestPermissionRequest,
   ) => Promise<EffectAcpSchema.RequestPermissionResponse>;
+  readonly sessionUpdate: (update: EffectAcpSchema.SessionNotification["update"]) => Promise<void>;
 }
 
 async function makeStubRuntime(options: StubRuntimeOptions = {}): Promise<StubRuntime> {
@@ -208,6 +211,7 @@ async function makeStubRuntime(options: StubRuntimeOptions = {}): Promise<StubRu
     startCalls: () => starts,
     requestPermission: (permissionRequest) =>
       Effect.runPromise(permissionHandler!(permissionRequest)),
+    sessionUpdate: (update) => Effect.runPromise(sessionUpdateHandler!({ sessionId, update })),
   };
 }
 
@@ -269,12 +273,20 @@ function makeOutput(): { readonly writable: Writable; readonly text: () => strin
   };
 }
 
-/** Serves GET /session/status from `status`; every other URL takes the next queued response. */
+const OPENCODE_PASSWORD = randomBytes(32).toString("hex");
+
+/**
+ * Serves GET /session/status from `status`; every other URL takes the next queued response.
+ * Like OpenCode 1.x with a server password, it answers 401 to a request without it (PAN-6256).
+ */
 function openCodeFetchMock(
   queued: Response[],
   status: () => unknown = () => ({}),
 ): ReturnType<typeof vi.fn> {
-  return vi.fn(async (url: string) => {
+  return vi.fn(async (url: string, init?: RequestInit) => {
+    if (new Headers(init?.headers).get("authorization") !== openCodeServerAuthHeaders(OPENCODE_PASSWORD).authorization) {
+      return new Response("", { status: 401 });
+    }
     if (url.endsWith("/session/status")) {
       return new Response(JSON.stringify(status()), {
         status: 200,
@@ -1080,7 +1092,7 @@ describe("AcpHost", () => {
       workspace: process.cwd(),
       overdeckHome,
       runtime: stub.runtime,
-      openCodePort: 43123,
+      openCodeServer: { port: 43123, password: OPENCODE_PASSWORD },
       fetch: fetchMock,
     });
     hosts.push(host);
@@ -1101,7 +1113,7 @@ describe("AcpHost", () => {
     await host.waitForIdle();
 
     expect(permissionCalls(fetchMock)).toEqual([
-      ["http://127.0.0.1:43123/permission"],
+      ["http://127.0.0.1:43123/permission", expect.anything()],
       [
         "http://127.0.0.1:43123/permission/per-stuck/reply",
         expect.objectContaining({ method: "POST", body: JSON.stringify({ reply: "always" }) }),
@@ -1124,6 +1136,46 @@ describe("AcpHost", () => {
     });
   });
 
+  it("keeps the OpenCode server password out of the transcript, the pane and the launch error (PAN-6256)", async () => {
+    const overdeckHome = await makeHome();
+    const stub = await makeStubRuntime({ assistantResponse: `the variable is ${OPENCODE_PASSWORD}` });
+    const output = makeOutput();
+    const openCodeServer = { port: 43126, password: OPENCODE_PASSWORD };
+    const host = new AcpHost({
+      agentId: "agent-opencode-redact",
+      provider: "opencode",
+      workspace: process.cwd(),
+      overdeckHome,
+      runtime: stub.runtime,
+      stdout: output.writable,
+      openCodeServer,
+    });
+    hosts.push(host);
+    await host.start();
+    await host.handleOp({ op: "message", content: "print your environment" });
+    await host.waitForIdle();
+
+    const transcript = await readFile(join(overdeckHome, "agents", "agent-opencode-redact", "acp-session.jsonl"), "utf-8");
+    for (const text of [transcript, output.text()]) {
+      expect(text).toContain("the variable is <REDACTED>");
+      expect(text).not.toContain(OPENCODE_PASSWORD);
+    }
+
+    const failing = new AcpHost({
+      agentId: "agent-opencode-redact-error",
+      provider: "opencode",
+      workspace: process.cwd(),
+      overdeckHome,
+      runtime: { ...stub.runtime, start: () => Effect.die(new Error(`child said ${OPENCODE_PASSWORD}`)) },
+      openCodeServer,
+    });
+    hosts.push(failing);
+    await expect(failing.start()).rejects.toThrow();
+    const launchError = await readFile(acpLaunchErrorPath(overdeckHome, "agent-opencode-redact-error"), "utf-8");
+    expect(launchError).toContain("child said <REDACTED>");
+    expect(launchError).not.toContain(OPENCODE_PASSWORD);
+  });
+
   it("does not run the OpenCode permission watchdog while idle or for Kimi", async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn();
@@ -1134,7 +1186,7 @@ describe("AcpHost", () => {
         workspace: process.cwd(),
         overdeckHome: await makeHome(),
         runtime: (await makeStubRuntime()).runtime,
-        openCodePort: 43123,
+        openCodeServer: { port: 43123, password: OPENCODE_PASSWORD },
         fetch: fetchMock,
       });
       hosts.push(host);
@@ -1163,7 +1215,7 @@ describe("AcpHost", () => {
       workspace: process.cwd(),
       overdeckHome,
       runtime: stub.runtime,
-      openCodePort: 43124,
+      openCodeServer: { port: 43124, password: OPENCODE_PASSWORD },
       fetch: fetchMock,
     });
     hosts.push(host);
@@ -1204,7 +1256,7 @@ describe("AcpHost", () => {
       overdeckHome,
       runtime,
       stdout: output.writable,
-      openCodePort: 43125,
+      openCodeServer: { port: 43125, password: OPENCODE_PASSWORD },
       fetch: fetchMock,
     });
     hosts.push(host);
@@ -1214,7 +1266,7 @@ describe("AcpHost", () => {
     await host.handleOp({ op: "message", content: "hello muse" });
     await Effect.runPromise(Deferred.await(promptStarted));
     await vi.advanceTimersByTimeAsync(ACP_TURN_STALL_CHECK_INTERVAL_MS);
-    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:43125/session/status");
+    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:43125/session/status", expect.anything());
     const transcriptPath = join(overdeckHome, "agents", "agent-opencode-stall", "acp-session.jsonl");
     expect(await readFile(transcriptPath, "utf-8")).not.toContain("prompt_stalled");
 
@@ -1238,6 +1290,96 @@ describe("AcpHost", () => {
     expect(output.text()).toContain(`[error] opencode is retrying the turn (attempt 4): ${retryMessage}`);
     expect(cancel).not.toHaveBeenCalled();
     expect(entries.at(-1)).toMatchObject({ event: "turn_completed", stopReason: "end_turn" });
+  });
+
+  it("records a stalled turn from the retry OpenCode 2.x reports over ACP (PAN-7028)", async () => {
+    const overdeckHome = await makeHome();
+    const promptStarted = await Effect.runPromise(Deferred.make<void>());
+    const promptGate = await Effect.runPromise(Deferred.make<void>());
+    const stub = await makeStubRuntime({ promptStarted, promptGate });
+    const fetchMock = vi.fn();
+    const host = new AcpHost({
+      agentId: "agent-opencode2-stall", provider: "opencode", workspace: process.cwd(), overdeckHome,
+      runtime: stub.runtime, openCodeVersion: "2.6.6", fetch: fetchMock,
+    });
+    hosts.push(host);
+    await host.start();
+    vi.useFakeTimers();
+
+    const retrying = (retry: unknown) => stub.sessionUpdate({ sessionUpdate: "session_info_update", _meta: { "opencode/retry": retry } });
+    await host.handleOp({ op: "message", content: "hello" });
+    await Effect.runPromise(Deferred.await(promptStarted));
+    const transcriptPath = join(overdeckHome, "agents", "agent-opencode2-stall", "acp-session.jsonl");
+    await retrying({ attempt: 2, error: { message: "Rate limit exceeded." } });
+    await retrying(null);
+    await vi.advanceTimersByTimeAsync(ACP_TURN_STALL_CHECK_INTERVAL_MS);
+    expect(await readFile(transcriptPath, "utf-8")).not.toContain("prompt_stalled");
+
+    await retrying({ attempt: 4, error: { message: "Rate limit exceeded." } });
+    await vi.advanceTimersByTimeAsync(ACP_TURN_STALL_CHECK_INTERVAL_MS * 3);
+    vi.useRealTimers();
+    await Effect.runPromise(Deferred.succeed(promptGate, undefined));
+    await host.waitForIdle();
+
+    const stalled = (await readTranscriptEntries(transcriptPath)).filter((entry) => entry.event === "prompt_stalled");
+    expect(stalled).toEqual([expect.objectContaining({ content: "opencode is retrying the turn (attempt 4): Rate limit exceeded." })]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("answers an OpenCode 2.x subagent's permission request once, and shows it in the conversation (PAN-7028)", async () => {
+    const overdeckHome = await makeHome();
+    const stub = await makeStubRuntime();
+    const agentDir = join(overdeckHome, "agents", "agent-opencode2-permission");
+    const fetchMock = vi.fn();
+    const host = new AcpHost({
+      agentId: "agent-opencode2-permission", provider: "opencode", workspace: process.cwd(), overdeckHome,
+      runtime: stub.runtime, openCodeVersion: "2.6.6", fetch: fetchMock,
+    });
+    hosts.push(host);
+    // What an earlier launch on 1.x recorded.
+    await mkdir(agentDir, { recursive: true });
+    await writeFile(join(agentDir, "opencode-port"), "43123\n");
+    await host.start();
+    await expect(readFile(join(agentDir, "opencode-port"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(join(agentDir, "opencode-version"), "utf-8")).resolves.toBe("2.6.6\n");
+
+    // Recorded from OpenCode 2.6.6: a background subagent asks to read .env after the parent's turn ended.
+    const response = await stub.requestPermission({
+      sessionId: "acp-session-1",
+      toolCall: { toolCallId: "ses_child:call_1", title: "Read .env COLOR value: .env", kind: "read", status: "pending", rawInput: { path: ".env" } },
+      options: [
+        { optionId: "once", kind: "allow_once", name: "Allow once" },
+        { optionId: "always", kind: "allow_always", name: "Always allow" },
+        { optionId: "reject", kind: "reject_once", name: "Reject" },
+      ],
+    });
+    // "always" would save a permanent rule in the user's own OpenCode project.
+    expect(response).toEqual({ outcome: { outcome: "selected", optionId: "once" } });
+    await host.waitForIdle();
+
+    const transcriptPath = join(agentDir, "acp-session.jsonl");
+    const shown = (await parseAcpConversationMessages(transcriptPath)).messages.map((message) => message.text).join("\n");
+    expect(shown).toContain('"type":"permission_request","toolCallId":"ses_child:call_1"');
+    expect(shown).toContain('"chosenOptionId":"once"');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reports an unsupported OpenCode version as the launch error, and starts nothing (PAN-7028)", async () => {
+    const overdeckHome = await makeHome();
+    process.env.OVERDECK_HOME = overdeckHome;
+    const binary = join(overdeckHome, "opencode.cjs");
+    await writeFile(binary, `#!${process.execPath}\nconsole.log(process.argv[2] === "--version" ? "opencode v3.0.0" : "FLAGS")\n`, { mode: 0o755 });
+    const makeRuntime = vi.spyOn(resolveAcpProviderSupport("opencode"), "makeRuntime");
+    try {
+      await expect(acpHostMain([
+        "--agent", "agent-opencode3", "--provider", "opencode", "--workspace", process.cwd(), "--binary-path", binary,
+      ])).rejects.toThrow("does not support OpenCode 3.0.0");
+      await expect(readFile(acpLaunchErrorPath(overdeckHome, "agent-opencode3"), "utf-8"))
+        .resolves.toMatch(/does not support OpenCode 3\.0\.0 .*It supports OpenCode 1\.x and 2\.x/);
+      expect(makeRuntime).not.toHaveBeenCalled();
+    } finally {
+      makeRuntime.mockRestore();
+    }
   });
 
   it("records a stalled turn after the configured inactivity timeout for non-OpenCode providers", async () => {

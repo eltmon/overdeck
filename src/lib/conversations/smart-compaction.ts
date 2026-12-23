@@ -673,11 +673,13 @@ const CHUNK_BUDGET_CHARS_BY_MODEL: Record<string, number> = {
   // tokenizer yields ~30% more tokens per char: keep each chunk under 100K.
   // Kept by PAN-5124 D1.
   'claude-haiku-5-5': 240_000,
+  'claude-sonnet-5-6': 1_200_000,         // ~300k tokens content, 1M window
   'claude-sonnet-5-5': 1_200_000,         // ~300k tokens content, 1M window
   'claude-sonnet-5': 1_200_000,           // ~300k tokens content, 1M window
   'claude-sonnet-4-6': 1_200_000,         // ~300k tokens content, 1M window
   'claude-fable-5-2': 1_200_000,          // ~300k tokens content, 1M window
   'claude-fable-5': 1_200_000,            // ~300k tokens content, large window
+  'claude-opus-5-6': 1_200_000,           // ~300k tokens content, 1M window
   'claude-opus-5': 1_200_000,             // ~300k tokens content, 1M window
   'claude-opus-4-8': 1_200_000,           // ~300k tokens content, 1M window
   'claude-opus-4-7': 1_200_000,           // ~300k tokens content, 1M window

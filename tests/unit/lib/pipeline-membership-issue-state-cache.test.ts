@@ -136,7 +136,7 @@ describe('gatherProjectLensSignals with the issue-state cache enabled (ac5)', ()
       ]),
       listPhaseLabeledIssues: vi.fn().mockResolvedValue([]),
       listOpenPullRequests: vi.fn().mockResolvedValue([{
-        headRefName: 'feature/pan-2', headRepoFullName: 'eltmon/overdeck',
+        headRefName: 'feature/pan-2',
       }]),
       listOpenMergeRequests: vi.fn().mockResolvedValue([]),
       listMergedPullRequestHeads: vi.fn().mockResolvedValue(['feature/pan-1']),

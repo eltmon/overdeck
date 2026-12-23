@@ -1,0 +1,752 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T12:34:17Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6398: Order book from an epic: Add to order book builds the book in build order with conflict zones serialized",
+    "updated": "2026-12-21T13:45:52.122Z"
+  },
+  "plan": {
+    "id": "pan-6398",
+    "title": "Order book from an epic: Add to order book builds the book in build order with conflict zones serialized",
+    "status": "running",
+    "uid": "20414d9b-c93d-4057-95da-23418f766057",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-21T12:34:17Z",
+    "updated": "2026-12-21T13:45:52.122Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6398",
+        "label": "PAN-6398",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6398.md",
+        "label": "PRD pan-6398",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-6393.md",
+        "label": "Parent PRD pan-6393 (WI-5, section 8)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "orders",
+      "backlog",
+      "sequencing",
+      "epic",
+      "mcp",
+      "cli",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "The parent epic PAN-6393 assigned WI-5 (FR-20 to FR-23) to this one issue, and the issue requires the same action three ways (dashboard, CLI, MCP) plus the Orders page reason. The code core is four new modules (prereq-reason.ts, from-epic.ts, orders-from-epic.ts, orders-add-epic.ts) and two frontend files; most of the remaining files are one-line registrations that repo contract tests require for any new route or MCP tool (route-scopes, no-loss matrix, telemetry lists, fence classes, annotation and visibility tests), the regenerated slash-command manifest, and the required docs. Splitting the CLI, MCP tool or dialog into sibling issues would ship an action that exists in one surface and not the others, which the order-book docs promise never happens ('Every action, three ways'). The items are already split into eight vertical slices with a DAG that lets the CLI, MCP, dialog, Orders-note and docs items run in parallel.",
+      "canonicalFilename": "2026-12-21-PAN-6398-order-book-from-an-epic-add-to-order-book-builds-the-book-in-build-order-with-conflict-zones-serialized.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Add to order book adds one issue. For an epic with many children the operator must add each child by hand and work out the build order and which children must not run together. Nothing turns the sequence's hard dependencies and conflict zones into book prerequisites, and the Orders page does not say why an item waits for another.",
+      "Proposal": "A pure planBookFromEpic (src/lib/orders/from-epic.ts) collects the epic's children at any depth, skips what cannot join, orders the rest by pickupOrder from pickup.ts, reduces redundant hard prerequisites, chains children that share a conflict zone, and labels every prerequisite with one shared pure reasoner (src/lib/orders/prereq-reason.ts). POST /api/orders/from-epic (new route module) previews it (dryRun) and writes it into a new draft book or an existing one, every item in Lane A. pan orders add-epic and the MCP tool add_order_book_epic call the route; the dashboard's Add to order book opens a preview dialog for an epic; the Orders page row note names each prerequisite's reason from the backlog sequence.",
+      "NonGoals": "- Changing order-book lanes, the meaning of a prereq, or evaluateOrderDispatchEligibility\n- Using Lane B for generated books (parent D-7)\n- Storing prereq reasons in the book file\n- Re-ordering or changing prereqs of items already in the target book\n- Committing book changes made through dashboard routes or the MCP tool\n- A delete-book door; an orphan empty draft after a rare membership race is reported, not removed\n- Fetching GET /api/backlog/sequence from useIssueActions or any per-row menu code\n- Detecting parents without the epic label or [EPIC] prefix in the dashboard menu\n- Adding any route to src/dashboard/server/routes/orders.ts or growing it past its current 967 lines\n- A second pickup-order or blocker computation outside src/lib/backlog/pickup.ts\n- Changing the itemStatus label text ('Waiting for PAN-9')\n- The backlog redesign and focus graph (#6396)\n- Refusing an ordinary prereq cycle formed with hand-set prereqs of existing target-book items (validateBookForStart's prerequisite-cycle start block covers it, as for pan orders add)\n- Changing a new book's parallel limit automatically"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Order the epic's children with pickupOrder(doc, lk) filtered to the kept members.",
+        "rationale": "Parent NFR-3 makes pickup.ts the only code that decides pickup order, the effective key is private there, and the global order also respects dependencies that pass through issues outside the epic, which a member-only sort would miss."
+      },
+      {
+        "summary": "Keep the parent PRD's 'no second reduction' after zone serialization.",
+        "rationale": "The parent PRD's worked zone example explicitly keeps both PAN-6146 and PAN-6150 as PAN-6141's prereqs; the unit test must reproduce it exactly."
+      },
+      {
+        "summary": "Put the route in a new module routes/orders-from-epic.ts and only add export keywords to routes/orders.ts.",
+        "rationale": "routes/orders.ts is 967 lines against the 1000-line file-size ceiling that agents cannot raise."
+      },
+      {
+        "summary": "Detect an epic in the dashboard menu by the epic label or [EPIC] title prefix, with the dry run as the authority (hasChildren).",
+        "rationale": "useIssueActions runs per issue row; fetching GET /api/backlog/sequence there would run the full selection over ~800 nodes per menu. The label/prefix rule is the glossary's definition of an epic and detectIsEpic's rule; CLI and MCP cover unlabelled parents."
+      },
+      {
+        "summary": "Derive Orders-page prereq reasons in the browser from the shared ['backlog-sequence'] query through the same pure reasoner the preview uses.",
+        "rationale": "The parent PRD says the Orders page derives the reason when it renders; the sequence route already sends edges, zones and server-computed effective zones, and one reasoner keeps the preview and the page from disagreeing."
+      },
+      {
+        "summary": "Put the reason in BookIssueList's rowNotes ('after PAN-P (dependency)') and leave the itemStatus label unchanged.",
+        "rationale": "rowNotes already renders 'after …'; the label 'Waiting for PAN-9' is pinned by existing tests and the parent PRD's wording is 'after PAN-P (…)'."
+      },
+      {
+        "summary": "The route requires dryRun explicitly; the CLI writes unless --dry-run; the MCP tool's dryRun defaults to false like the CLI.",
+        "rationale": "A required field prevents accidental writes from any caller, while the CLI and MCP tool keep the same semantics; the tool description tells agents to preview first."
+      },
+      {
+        "summary": "pan orders add-epic commits the orders directory after a real write with commitOrders; the dashboard and MCP paths do not commit.",
+        "rationale": "Every other pan orders write verb commits locally after writing, and no dashboard order route commits today."
+      },
+      {
+        "summary": "Compute and validate everything before createBook; refuse with 409 when nothing can be added.",
+        "rationale": "An empty new book is the wrong result, and the order-book write door has no delete operation to undo one."
+      },
+      {
+        "summary": "Treat a member skipped for another book, a vetoed member and a sub-epic blocker as external prerequisites with inEpic true; a closed member never appears as a prereq.",
+        "rationale": "unsatisfiedBlockers already treats closed blockers as satisfied and vetoed/parked ones as unsatisfied (parent D-6), and order books accept a prereq that is not a book item."
+      },
+      {
+        "summary": "A generated new book keeps createBook's default parallel limit of 1; the preview, CLI, dialog and docs say how to raise it.",
+        "rationale": "Prereq chains keep the order safe at any limit, but more parallel agents is the operator's cost decision; the parent's 'limit of 2' was an illustration, not a requirement."
+      },
+      {
+        "summary": "The CLI always sends ?project=<key> for the project it resolved and commits that same project's orders directory.",
+        "rationale": "Without it the dashboard would write its own project's books while the CLI committed another project's directory."
+      },
+      {
+        "summary": "The route reads the pickup context from resolveProjectPath(projectConfig) (else process.cwd()), as GET /api/backlog/next does.",
+        "rationale": "One root resolution for every pickup reader keeps the preview's sequence and lookups the same ones pan backlog next sees."
+      }
+    ],
+    "items": [
+      {
+        "id": "prereq-reason",
+        "title": "Add buildPrereqReasoner and prereqLabel in src/lib/orders/prereq-reason.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T12:34:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6398",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/prereq-reason.ts",
+            "tests/unit/lib/orders/prereq-reason.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/prereq-reason.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "prereq-reason.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6398.md WI-1 and section 'buildPrereqReasoner'. Create the pure module with exports PrereqReason, PrereqReasonInput, PrereqReasoner, buildPrereqReasoner(input), prereqLabel(prereq, reason). It imports ONLY ../backlog/types.js (isEnforcedEdge, SequenceEdge, SequenceZone) and ../backlog/sequence-canonical.js (epicMembers) so the frontend can import it (pickup.ts cannot be imported by the frontend: it pulls xbrief/dag.ts which imports fs). Rules, ids compared upper-case: 'dependency' when an isEnforcedEdge edge has from=prereq and to=issue or an epic containing the issue at any depth (epicMembers computed once per build); else 'zone' for the first catalog zone present in both effectiveZones(prereq) and effectiveZones(issue), zoneTitle from the catalog (fallback id); else null. prereqLabel returns exactly 'PAN-P (dependency)', 'PAN-P (same area: <title>)' or 'PAN-P'. Write the tests listed in WI-1."
+        },
+        "items": [
+          {
+            "id": "prereq-reason.ac1",
+            "title": "Given an enforced unblocks edge PAN-1 -> PAN-2, when the reasoner is asked about (PAN-1, PAN-2), then it returns { kind: 'dependency' }; given the edge points into an epic that contains PAN-2 two levels down, it also returns dependency",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prereq-reason.ac2",
+            "title": "Given only a dismissed edge or an ai-inferred edge with confidence 0.5, when asked, then it returns null, not dependency",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prereq-reason.ac3",
+            "title": "Given PAN-1 and PAN-2 share zones z2 and z1 and the catalog lists z1 first, when asked, then it returns { kind: 'zone', zone: 'z1', zoneTitle: <z1 catalog title> }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prereq-reason.ac4",
+            "title": "prereqLabel returns 'PAN-1 (dependency)', 'PAN-1 (same area: Connect Worker)' and 'PAN-1' for the three reason shapes, and prereq-reason.ts has no import other than ../backlog/types.js and ../backlog/sequence-canonical.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "from-epic-planner",
+        "title": "Add the pure planBookFromEpic in src/lib/orders/from-epic.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T12:34:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6398",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/from-epic.ts",
+            "tests/unit/lib/orders/from-epic.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/from-epic.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "from-epic.test.ts passes including the PAN-6139 worked-example case",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "from-epic-route",
+            "add-epic-cli",
+            "add-epic-mcp",
+            "epic-order-book-dialog"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6398.md WI-2 and section 'The algorithm'. Implement planBookFromEpic(input) and describeEpicSkip exactly as steps 1-9 with the input/output types given there. Members: epicMembers(doc.edges).get(epic) minus the epic; buckets in order not-in-sequence, nested-epic (classifyIssue(...).epic), closed (lk.isClosed), vetoed, else K (parked stays). Cycle check: DFS over memoized hard(x)=unsatisfiedBlockers(x, doc, lk).blockers reachable from K; first back edge -> { ok:false, kind:'cycle', cycle (starts and ends on same id), message:'dependency cycle: A → B → A' }. Order = pickupOrder(doc, lk) filtered to K (D-1; never write a second ordering). Reduce: drop P from hard(m) when P is in reach(Q) for another Q in hard(m); sort with compareIssueIds. Zone serialization over order with last: Map<zone, issue> using effectiveZones in catalog order; add last[z] only if not in bookReach(m); then last[z]=m; NO second reduction (D-3). Split K into W / in-target-book / other-book (skipped members still took part in ordering and zones). Reasons for every prereq come from buildPrereqReasoner (FR-9) fed with effectiveZones from pickup.ts. External = prereqs of W items not in W and not already in the target book, with inEpic and sorted neededBy. Skipped sorted, sentences from the table in the PRD. Write every test case listed in WI-2 as its own it(). Also test: a nested epic E2 inside the tree with an enforced edge E2 -> M (M a member outside E2) is skipped as nested-epic and is M's prereq, listed in external with inEpic true."
+        },
+        "items": [
+          {
+            "id": "from-epic-planner.ac1",
+            "title": "Given the PAN-6139 fixture (six children, ranks 285-292, nine enforced edges, no target book), when planBookFromEpic runs, then items are PAN-6146, 6147, 6148, 6149, 6150, 6141 at positions 1-6 with prereqs none, 6146, 6147, 6148, 6149, 6146, each reason { kind: 'dependency' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "from-epic-planner.ac2",
+            "title": "Given the same fixture plus zone connect-worker on PAN-6150 and PAN-6141, when it runs, then the order is unchanged and PAN-6141's prereqs are PAN-6146 (dependency) then PAN-6150 (zone connect-worker, title Connect Worker)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "from-epic-planner.ac3",
+            "title": "Given a nested epic, a vetoed child, a closed child, a child in another book and a child already in the target book, when it runs, then each is in skipped with reasons nested-epic, vetoed, closed, other-book (with bookId) and in-target-book, the nested epic's children are items, and a closed child never appears as a prereq; and a nested epic E2 with an enforced edge E2 -> M is M's prereq and appears in external with inEpic true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "from-epic-planner.ac4",
+            "title": "Given M1 (rank 20) unblocks X outside the epic and X unblocks M2 (rank 10), when it runs, then M1 is placed before M2, M2's only prereq is X, and external lists X with inEpic false and neededBy [M2]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "from-epic-planner.ac5",
+            "title": "Given an enforced edge into an epic that creates a cycle among its members, when it runs, then it returns ok: false with kind 'cycle' and a message starting 'dependency cycle: ' whose path starts and ends on the same id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "from-epic-route",
+        "title": "Add POST /api/orders/from-epic in a new route module with its route contracts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T12:34:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6398",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/orders-from-epic.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/__tests__/route-scopes-orders.test.ts",
+            "src/dashboard/server/routes/__tests__/orders-from-epic.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/orders-from-epic.test.ts src/dashboard/server/__tests__/route-scopes-orders.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run lint:changed",
+            "npm run lint:effect-diagnostics",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "orders-from-epic.test.ts passes",
+            "route-list, route-guard and telemetry-docs contract tests pass",
+            "lint:effect-diagnostics reports no new violation",
+            "typecheck completes without errors",
+            "wc -l src/dashboard/server/routes/orders.ts prints 967 or less"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "add-epic-cli",
+            "add-epic-mcp",
+            "epic-order-book-dialog"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6398.md WI-3 and decisions D-4, D-5, D-6, D-7, D-12, D-13, D-14, D-15. routes/orders.ts is 967 lines against the 1000-line ceiling: only add the export keyword to resolveOrdersStateRoot, nextBookId, routeResult, resultResponse, readJsonBody, projectParam, mutationAuth and the RouteResult interface; add no route there. Create routes/orders-from-epic.ts with OrdersFromEpicDeps (extends OrdersRouteDeps; pickupContext?, titles?), postOrderFromEpicPayload(body, deps, projectKey) and makeOrdersFromEpicRouteLayer/ordersFromEpicRouteLayer. Handler shape copies routes/orders.ts (mutationAuth -> readJsonBody -> resultResponse(yield* Effect.promise(() => payload(...)))); never Effect.fail(new Error()). Map errors with a module-local EpicBookError { status } (400/404/409 per D-12). Validate body, resolve state root, read the pickup context (deps.pickupContext, else buildPickupContext(root) where root = resolveProjectPath(resolved.projectConfig) when a project config resolved, else process.cwd() — the same resolution GET /api/backlog/next uses, PRD D-17), refuse absent/invalid sequence (409), resolve target (404 unknown, 409 archived, also in dry run), membership(stateRoot), planBookFromEpic, refuse a cycle (409 with its message). Response shape exactly as the PRD, including laneAConcurrency (existing book's value, 1 for a new book; D-16); order = existing Lane A count + position. Before addItems run assertNoReleaseCycle(proposedBook(stateRoot, book, items), listBooks(stateRoot)) as postOrderItemsPayload does (D-19). Write: compute everything first, then createBook (new; id from nextBookId, name per D-14) and ONE addItems with lane 'A', reVerify false; zero writable members -> 409 'Nothing to add from PAN-X: ...' and no book. Mount the layer in server.ts next to ordersRouteLayer. Add the route-scopes row (POST, operate), the no-loss-matrix row, /api/orders/from-epic in TELEMETRY_PROPERTY_DOMAINS.client_route and the docs/TELEMETRY.md client_route row (sorted), 'POST /api/orders/from-epic': 'fenced' in ISOLATED_ROUTE_CLASS, 'refused' in LINK_AGENT_ROUTE_CLASS, and a requiredScopeFor assertion in route-scopes-orders.test.ts. Write the route tests listed in WI-3."
+        },
+        "items": [
+          {
+            "id": "from-epic-route.ac1",
+            "title": "Given the worked-example sequence and no bookId, when POST /api/orders/from-epic runs with dryRun true, then it returns 200 with six items in table order with order 1-6 and written false, and no file under the orders dir is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "from-epic-route.ac2",
+            "title": "Given dryRun false and no bookId, when the route runs, then it creates exactly one draft book named from the epic title whose six items are all lane A with the table's prereqs and reVerify false, and returns written true with that bookId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "from-epic-route.ac3",
+            "title": "Given an existing book holding two lane A items, when the route writes into it, then the new items get orders 3 to 8 after the existing two",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "from-epic-route.ac4",
+            "title": "Given a cycle, an archived target book or zero writable members, when the route runs with dryRun false, then it answers 409 with the PRD's message and no book file is created or changed; given a missing dryRun or both bookId and name, it answers 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "from-epic-route.ac5",
+            "title": "requiredScopeFor('POST', '/api/orders/from-epic') returns 'operate', the http-route-lists and dashboard-route-guards contract tests pass, and src/dashboard/server/routes/orders.ts stays at 967 lines or fewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "add-epic-cli",
+        "title": "Add pan orders add-epic that calls the route and commits after a write",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:34:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6398",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/orders-add-epic.ts",
+            "src/cli/commands/orders.ts",
+            "src/cli/commands/__tests__/orders-add-epic.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "sync-sources/skills/pan-orders/SKILL.md",
+            "cli/pipeline-commands.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/orders-add-epic.test.ts",
+            "npm run lint:changed",
+            "bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "orders-add-epic.test.ts passes",
+            "lint:changed reports no errors",
+            "lint-slash-commands reports the manifest in step"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-6",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6398.md WI-4 and D-7, D-11. New module orders-add-epic.ts exporting registerOrdersAddEpicCommand(orders), runOrdersAddEpic(epic, options, deps) and formatEpicBookPreview(body); options --book <id>, --name <name>, --dry-run, --project <key>, --json. Resolve the project per PRD D-18 (resolveOrdersProject({ projectKey: options.project }); key = options.project or the listProjectsSync() entry whose config.path equals the resolved config's path; none -> error 'No registered project contains <cwd>; pass --project <key>.') and POST { epic, bookId?, name?, dryRun: options.dryRun === true } to /api/orders/from-epic?project=<key> with dashboardFetch (src/lib/dashboard-client/agent-credential.ts), JSON content type, 30 s AbortController + setTimeout deadline (never AbortSignal.timeout). Thrown fetch -> print 'The dashboard is not running; start it with `pan up`.' and exit 1; non-2xx -> 'Could not build the order book: <error>' and exit 1. Print the preview in the exact line format the PRD gives, including the line 'Parallel limit: <laneAConcurrency>. Raise it with pan orders set <bookId> --parallel <n>.', ending 'Dry run: nothing was written.' or 'Added <n> issues to <bookId> in the parallel lane.'; prereq lines use the response's label. After a real write call commitOrders(panDirFor({ projectKey: key }), 'chore(orders): add epic PAN-X to <bookId>'). Register it in createOrdersCommand next to registerOrdersEditCommands(orders). Run node scripts/generate-slash-commands.mjs --from-source and commit the regenerated manifest; add the verb to sync-sources/skills/pan-orders/SKILL.md and a row in the cli/pipeline-commands.mdx pan orders table. Tests inject fetch and commitOrders."
+        },
+        "items": [
+          {
+            "id": "add-epic-cli.ac1",
+            "title": "Given --dry-run, when runOrdersAddEpic runs against a fake route, then it sends dryRun true, prints the preview with the 'Parallel limit: 1.' line and ending 'Dry run: nothing was written.', and does not call commitOrders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-epic-cli.ac2",
+            "title": "Given no --dry-run, when the fake route answers written true with bookId B, then the command sends dryRun false, prints 'Added 6 issues to B in the parallel lane.' and calls commitOrders once with subject 'chore(orders): add epic PAN-6139 to B'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-epic-cli.ac3",
+            "title": "Given no --project and a cwd inside registered project P, when the command runs, then the request URL carries ?project=<P's key> and a write commits with panDirFor({ projectKey: <P's key> })",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-epic-cli.ac4",
+            "title": "Given a fetch that throws, when the command runs, then it prints 'The dashboard is not running; start it with `pan up`.' and exits 1; given a 409 cycle answer, it prints 'Could not build the order book: dependency cycle: ...' and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-epic-cli.ac5",
+            "title": "bash scripts/lint-slash-commands.sh --from-source passes and composer-commands.generated.ts contains the id pan-orders-add-epic; the pan-orders SKILL.md and cli/pipeline-commands.mdx name pan orders add-epic",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "add-epic-mcp",
+        "title": "Add the MCP tool add_order_book_epic with its registrations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:34:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6398",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-orders.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/isolated-mcp-tools.test.ts",
+            "tests/unit/lib/mcp/visibility.test.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts",
+            "tests/unit/lib/mcp/tools-orders.test.ts",
+            "configuration/mcp.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-orders.test.ts tests/unit/lib/mcp/visibility.test.ts tests/unit/lib/mcp/tool-annotations.test.ts src/dashboard/server/__tests__/isolated-mcp-tools.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the five MCP and telemetry test files pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6398.md WI-5 and D-7. In tools-orders.ts add tool add_order_book_epic (title 'Add epic to order book', scope operate, audience any, fencedForIsolated true, input { epic required, book?, name?, dryRun?, project? }, the description text in the PRD). It POSTs { epic, bookId: book, name, dryRun: dryRun ?? false } to withProject('/api/orders/from-epic', project) and returns routeResult(...). Append it to ORDER_TOOLS. Register the name in TELEMETRY_MCP_TOOLS (sorted) and the docs/TELEMETRY.md mcp_tool row, a CASES entry in isolated-mcp-tools.test.ts, FENCED_FOR_ISOLATED_TOOLS in visibility.test.ts, the title in tool-annotations.test.ts, the route map and two new cases in tools-orders.test.ts, and a configuration/mcp.mdx row after add_order_book_issues. Shares telemetry.ts and docs/TELEMETRY.md with from-epic-route, so it runs after that item."
+        },
+        "items": [
+          {
+            "id": "add-epic-mcp.ac1",
+            "title": "Given a call with epic PAN-6139 and no dryRun, when the tool runs against the fake API, then it sends POST /api/orders/from-epic with body dryRun false; given dryRun true it sends dryRun true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-epic-mcp.ac2",
+            "title": "Given a call without epic, when the tool runs, then it returns an error result and sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-epic-mcp.ac3",
+            "title": "tools/list includes add_order_book_epic for an operate caller and drops it for an isolated caller (visibility.test.ts), and telemetry-docs.test.ts passes with the new mcp_tool name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-prereq-reasons",
+        "title": "Show the reason of each unmet prereq in the Orders page row note",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:34:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6398",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/orders/usePrereqReasons.ts",
+            "src/dashboard/frontend/src/components/orders/BookIssueList.tsx",
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookIssueList.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/orders/__tests__/BookIssueList.test.tsx src/components/orders/__tests__/itemStatus.test.ts src/pages/__tests__/OrderBookPage.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BookIssueList.test.tsx, itemStatus.test.ts and OrderBookPage.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6398.md WI-6 and D-9, D-10. Extend the frontend sequence types in BacklogDAG.tsx with optional fields only (edge source/confidence, node effectiveZones, response zones). New hook usePrereqReasoner() in components/orders/usePrereqReasons.ts: useQuery({ queryKey: ['backlog-sequence'], queryFn: fetchBacklogSequence, staleTime: 60_000 }); null until data or on error; else buildPrereqReasoner imported from '../../../../../lib/orders/prereq-reason.js' (as itemStatus.ts imports eligibility.js) over the response's edges, zones ?? [] and node effectiveZones. BookIssueList gets an optional prop prereqReasoner and NEVER calls useQuery itself (its tests render without a QueryClientProvider; FlywheelOrderBookCard and AddIssuesPanel also render it and keep today's notes). rowNotes' unmet-prereq note becomes 'after ' + unmet.map(p => prereqLabel(p, prereqReasoner?.(p, item.issue) ?? null)).join(', '). OrderBookPage.tsx (already uses useQuery) calls usePrereqReasoner() once and passes it to its <BookIssueList>. The itemStatus label 'Waiting for PAN-9' does not change. Extend BookIssueList.test.tsx (reasoner passed as a prop) and OrderBookPage.test.tsx (mocked /api/backlog/sequence) with the cases in WI-6."
+        },
+        "items": [
+          {
+            "id": "orders-prereq-reasons.ac1",
+            "title": "Given BookIssueList receives a reasoner built from an enforced edge PAN-1 -> PAN-2, when it renders a book where PAN-2 waits on PAN-1, then the PAN-2 row shows the note 'after PAN-1 (dependency)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-prereq-reasons.ac2",
+            "title": "Given a reasoner where PAN-1 and PAN-2 share effective zone z with title T and no edge, when BookIssueList renders, then the PAN-2 row shows 'after PAN-1 (same area: T)'; given no reasoner, it shows 'after PAN-1' and the status label is still 'Waiting for PAN-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-prereq-reasons.ac3",
+            "title": "Given OrderBookPage with /api/backlog/sequence mocked to return an enforced edge between two book items, when the page renders, then the waiting row shows 'after <blocker> (dependency)'; given that request fails, the page still renders the row with 'after <blocker>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-order-book-dialog",
+        "title": "Route Add to order book on an epic through a preview dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:34:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6398",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/IssueActionMenu/EpicOrderBookDialog.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/__tests__/EpicOrderBookDialog.test.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/IssueActionMenu/__tests__/EpicOrderBookDialog.test.tsx src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "EpicOrderBookDialog.test.tsx and IssueActionMenu.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6398.md WI-7 and D-8. New EpicOrderBookDialog.tsx (props epicId, epicTitle, target {bookId, bookName} | null, onClose, onAddAlone): dry-run POST on mount via useQuery key ['order-book-epic-preview', epicId, target?.bookId ?? null], retry false, headers from dashboardMutationJsonHeaders(); ActionDialogFrame + formStyles only (no new CSS file, no pills; follow the pan-style-guide skill). States: loading 'Working out the build order…'; server error text with only Cancel; hasChildren false -> 'PAN-X has no child issues in the backlog sequence.' with Cancel and 'Add PAN-X alone'; else ordered items with 'after <label>' lines, 'Prerequisites outside this book', 'Skipped' sentences, hint 'Every issue goes to the parallel lane; prerequisites keep the order.' followed by 'It runs <laneAConcurrency> at a time; raise the parallel limit on the Orders page.', confirm 'Create book and add <n> issues' or 'Add <n> issues to <bookName>' (disabled when n is 0; name input prefilled with epicTitle || epicId for a new book). Confirm POSTs dryRun false, invalidates ['order-books'], toast.success, closes; failure -> alert and stay open. useIssueActions: isEpicIssue(title, labels) helper (/^\\s*\\[EPIC\\]/i or label 'epic'); IssueActionDialogState gains orderBookTarget?; for an epic each book submenu entry opens the addToOrderBook dialog with that target instead of addIssueToOrderBook; + New book… opens it with no target; expose isEpic and addIssueToOrderBook. IssueActionDialogHost renders EpicOrderBookDialog when actions.isEpic, else NewOrderBookDialog unchanged; onAddAlone uses addIssueToOrderBook(bookId) or createOrderBookForIssue(name). Add the new test file to scripts/frontend-test-subset.txt in sorted position and the two IssueActionMenu.test.tsx cases from WI-7."
+        },
+        "items": [
+          {
+            "id": "epic-order-book-dialog.ac1",
+            "title": "Given an issue labelled epic, when the operator picks an existing book in the Add to order book submenu, then the preview dialog opens and no POST to /api/orders/:id/items is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-order-book-dialog.ac2",
+            "title": "Given a dry-run answer with six items, when the dialog renders, then it shows positions 1-6, the line 'after PAN-6146 (dependency)' and the skipped sentences, and Confirm sends exactly one POST with dryRun false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-order-book-dialog.ac3",
+            "title": "Given a dry-run answer with hasChildren false, when the dialog renders, then it shows 'PAN-X has no child issues in the backlog sequence.' and an 'Add PAN-X alone' button; given a 409 cycle answer it shows the cycle text and no confirm button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-order-book-dialog.ac4",
+            "title": "Given an issue without the epic label or [EPIC] prefix, when the operator picks an existing book, then the menu posts to /api/orders/<id>/items directly as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the epic-to-order-book action in the sequencing and order-book docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:34:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6398",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BACKLOG-SEQUENCING.md",
+            "features/backlog-sequencing.mdx",
+            "configuration/order-books.mdx",
+            "changelog.d/pan-6398.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6398.md WI-8. docs/BACKLOG-SEQUENCING.md: status row for the epic book becomes Live (PAN-6398); rewrite the section 'An epic's sub-tree becomes an order book' to describe steps 1-9, the route body and status codes (D-12), pan orders add-epic, add_order_book_epic, the dashboard dialog and its label/[EPIC]-prefix detection (D-8), the Orders page note (D-9, D-10), and a new book's parallel limit of 1 with how to raise it (D-16). features/backlog-sequencing.mdx: replace the 'There is no \"turn an epic's children into an order book\" action yet' bullet with a '## Make an order book from an epic' section. configuration/order-books.mdx: 'Add from other surfaces' names the epic preview; the 'Every action, three ways' table gains the row for adding an epic's children (Add to order book on an epic | pan orders add-epic | add_order_book_epic). Add changelog.d/pan-6398.md per changelog.d/README.md. Write in plain STE-style prose."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/BACKLOG-SEQUENCING.md's status table marks the epic order-book row Live (PAN-6398) and its epic section names POST /api/orders/from-epic with the 400, 404 and 409 cases",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/backlog-sequencing.mdx no longer contains the sentence 'There is no \"turn an epic's children into an order book\" action yet' and has a 'Make an order book from an epic' section that names pan orders add-epic",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "configuration/order-books.mdx's three-ways table has a row containing pan orders add-epic and add_order_book_epic, changelog.d/pan-6398.md exists, and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "prereq-reason",
+        "to": "from-epic-planner",
+        "type": "blocks"
+      },
+      {
+        "from": "prereq-reason",
+        "to": "orders-prereq-reasons",
+        "type": "blocks"
+      },
+      {
+        "from": "from-epic-planner",
+        "to": "from-epic-route",
+        "type": "blocks"
+      },
+      {
+        "from": "from-epic-route",
+        "to": "add-epic-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "from-epic-route",
+        "to": "add-epic-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "from-epic-route",
+        "to": "epic-order-book-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "from-epic-route",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

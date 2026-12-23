@@ -21,10 +21,15 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     ['3 awaiting permission', { isAwaitingPermission: true }, 'needs-you', 'Waiting for your permission', 'Needs you'],
     ['4 usage limited', { usageLimited: true }, 'limited', 'Blocked on usage limit', 'Limited'],
     ['5 pending input', { pendingInputCount: 2 }, 'needs-you', 'Needs your input', 'Needs you'],
+    // PAN-7006: a live, idle-looking session whose first message never started a turn.
+    ['5 first message unsent', { firstMessageUnsent: true, sessionAlive: true }, 'needs-you', 'First message not sent: open the terminal', 'Needs you'],
     ['6 stalled', { stalledSince: '2026-12-14T10:00:00Z' }, 'stuck', 'Agent stalled', null],
     ['7 compacting', { isCompacting: true }, 'live', 'Compacting', 'Working'],
     ['8 working, no tool', { isWorking: true }, 'live', 'Thinking', 'Working'],
     ['8 working, bash tool', { isWorking: true, currentTool: 'Bash' }, 'live', 'Running command', 'Working'],
+    // PAN-7020: the turn ended but a background command it started still runs.
+    ['9 background tasks (2)', { runningBackgroundTaskCount: 2, sessionAlive: true }, 'live', 'Waiting on 2 background tasks', 'Waiting'],
+    ['9 background tasks (1)', { runningBackgroundTaskCount: 1, sessionAlive: true }, 'live', 'Waiting on 1 background task', 'Waiting'],
     ['9 offline linked', { offlineLinked: true, sessionAlive: true }, 'offline', 'Offline', null],
     ['10 idle', { sessionAlive: true }, 'idle', 'Idle', null],
     ['11 ended', {}, 'ended', 'Ended', null],
@@ -35,9 +40,10 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     expect(result.activityWord).toBe(activityWord);
   });
 
-  it('pulses the permission alert, the pending-input mark and compacting only', () => {
+  it('pulses the permission alert, the pending-input and unsent marks, and compacting only', () => {
     expect(resolveConversationStatus({ ...base, isAwaitingPermission: true }).pulse).toBe(true);
     expect(resolveConversationStatus({ ...base, pendingInputCount: 1 }).pulse).toBe(true);
+    expect(resolveConversationStatus({ ...base, firstMessageUnsent: true, sessionAlive: true }).pulse).toBe(true);
     expect(resolveConversationStatus({ ...base, isCompacting: true }).pulse).toBe(true);
     expect(resolveConversationStatus({ ...base, isWorking: true }).pulse).toBe(false);
     expect(resolveConversationStatus({ ...base, sessionAlive: true }).pulse).toBe(false);
@@ -48,6 +54,9 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     expect(resolveConversationStatus({ ...base, isCompacting: true }).variant).toBe('compacting');
     expect(resolveConversationStatus({ ...base, isAwaitingPermission: true }).variant).toBe('permission');
     expect(resolveConversationStatus({ ...base, pendingInputCount: 1 }).variant).toBe('pending-input');
+    expect(resolveConversationStatus({ ...base, firstMessageUnsent: true, sessionAlive: true }).variant).toBe('unsent');
+    // An ended row never asks for the terminal, even with a stale flag (CodeRabbit 5006852492).
+    expect(resolveConversationStatus({ ...base, firstMessageUnsent: true }).variant).toBe('ended');
     expect(resolveConversationStatus({ ...base, isWorking: true }).variant).toBe('working');
     expect(resolveConversationStatus({ ...base, forkStatus: 'failed' }).variant).toBe('fork-failed');
   });
@@ -70,6 +79,20 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
 
     it('usageLimited beats pendingInputCount', () => {
       expect(resolveConversationStatus({ ...base, usageLimited: true, pendingInputCount: 1 }).kind).toBe('limited');
+    });
+
+    it('isWorking beats runningBackgroundTaskCount', () => {
+      expect(resolveConversationStatus({ ...base, isWorking: true, runningBackgroundTaskCount: 2, sessionAlive: true }).variant)
+        .toBe('working');
+    });
+
+    it('a dead session with runningBackgroundTaskCount reads as ended', () => {
+      expect(resolveConversationStatus({ ...base, runningBackgroundTaskCount: 2, sessionAlive: false }).kind).toBe('ended');
+    });
+
+    it('pendingInputCount beats runningBackgroundTaskCount', () => {
+      expect(resolveConversationStatus({ ...base, pendingInputCount: 1, runningBackgroundTaskCount: 2, sessionAlive: true }).variant)
+        .toBe('pending-input');
     });
   });
 });

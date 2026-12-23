@@ -1,0 +1,1104 @@
+{
+  "version": "1",
+  "issueId": "PAN-6944",
+  "created": "2026-12-21T03:02:35.236Z",
+  "updated": "2026-12-21T09:58:01.976Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T09:50Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-21T09:50:25.041Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T09:58Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-21T09:58:01.975Z"
+    }
+  ],
+  "items": {
+    "members-record": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T03:02:35.235Z",
+      "doneAt": "2026-12-21T03:21:16.758Z"
+    },
+    "members-record.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:21:16.758Z"
+    },
+    "members-record.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:21:16.758Z"
+    },
+    "members-record.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:21:16.758Z"
+    },
+    "members-record.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:21:16.758Z"
+    },
+    "spawn-admission": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T03:21:18.434Z",
+      "doneAt": "2026-12-21T03:22:31.057Z"
+    },
+    "spawn-admission.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:22:31.057Z"
+    },
+    "spawn-admission.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:22:31.057Z"
+    },
+    "members-layout": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T03:38:49.408Z",
+      "doneAt": "2026-12-21T03:42:18.191Z"
+    },
+    "members-layout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:42:18.191Z"
+    },
+    "members-layout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:42:18.191Z"
+    },
+    "members-layout.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:42:18.191Z"
+    },
+    "members-layout.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:42:18.191Z"
+    },
+    "merge-ops-extract": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T03:44:29.200Z",
+      "doneAt": "2026-12-21T03:45:04.534Z"
+    },
+    "merge-ops-extract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:45:04.534Z"
+    },
+    "merge-ops-extract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:45:04.534Z"
+    },
+    "attach-core": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T03:50:15.936Z",
+      "doneAt": "2026-12-21T03:50:59.397Z"
+    },
+    "attach-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:50:59.397Z"
+    },
+    "attach-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:50:59.397Z"
+    },
+    "attach-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:50:59.397Z"
+    },
+    "attach-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:50:59.397Z"
+    },
+    "attach-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:50:59.397Z"
+    },
+    "attach-preflight": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T03:58:49.679Z",
+      "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "attach-preflight.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "attach-preflight.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "attach-preflight.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "attach-preflight.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "attach-preflight.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "layout-roots-workspace": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:10:37.914Z",
+      "doneAt": "2026-12-21T04:11:19.552Z"
+    },
+    "layout-roots-workspace.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:11:19.552Z"
+    },
+    "layout-roots-workspace.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:11:19.552Z"
+    },
+    "layout-roots-workspace.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:11:19.552Z"
+    },
+    "attach-provision": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:16:51.343Z",
+      "doneAt": "2026-12-21T04:17:31.550Z"
+    },
+    "attach-provision.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:17:31.550Z"
+    },
+    "attach-provision.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:17:31.550Z"
+    },
+    "attach-provision.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:17:31.550Z"
+    },
+    "verify-extract": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:21:32.199Z",
+      "doneAt": "2026-12-21T04:26:10.924Z"
+    },
+    "contracts-order-fields": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:27:04.725Z",
+      "doneAt": "2026-12-21T04:27:48.169Z"
+    },
+    "xbrief-member-fields": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:28:30.727Z",
+      "doneAt": "2026-12-21T04:29:13.944Z"
+    },
+    "layout-exclude": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:29:55.232Z",
+      "doneAt": "2026-12-21T04:30:41.007Z"
+    },
+    "git-guard-multi-root": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:31:26.392Z",
+      "doneAt": "2026-12-21T04:32:15.784Z"
+    },
+    "planning-home": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:33:04.362Z",
+      "doneAt": "2026-12-21T04:33:50.963Z"
+    },
+    "verify-extract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:26:10.924Z"
+    },
+    "verify-extract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:26:10.924Z"
+    },
+    "contracts-order-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:27:48.169Z"
+    },
+    "contracts-order-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:27:48.169Z"
+    },
+    "contracts-order-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:27:48.169Z"
+    },
+    "xbrief-member-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:29:13.944Z"
+    },
+    "xbrief-member-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:29:13.944Z"
+    },
+    "xbrief-member-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:29:13.944Z"
+    },
+    "layout-exclude.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:30:41.007Z"
+    },
+    "layout-exclude.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:30:41.007Z"
+    },
+    "layout-exclude.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:30:41.007Z"
+    },
+    "git-guard-multi-root.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:32:15.784Z"
+    },
+    "git-guard-multi-root.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:32:15.784Z"
+    },
+    "git-guard-multi-root.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:32:15.784Z"
+    },
+    "git-guard-multi-root.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:32:15.784Z"
+    },
+    "planning-home.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:33:50.963Z"
+    },
+    "planning-home.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:33:50.963Z"
+    },
+    "planning-home.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:33:50.963Z"
+    },
+    "layout-roots-heads": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:35:53.872Z",
+      "doneAt": "2026-12-21T04:36:45.647Z"
+    },
+    "layout-roots-heads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:36:45.647Z"
+    },
+    "layout-roots-heads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:36:45.647Z"
+    },
+    "layout-roots-heads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:36:45.647Z"
+    },
+    "orders-home-prd": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:37:32.582Z",
+      "doneAt": "2026-12-21T04:38:14.335Z"
+    },
+    "orders-home-prd.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:38:14.335Z"
+    },
+    "orders-home-prd.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:38:14.335Z"
+    },
+    "orders-home-prd.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:38:14.335Z"
+    },
+    "orders-home-prd.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:38:14.335Z"
+    },
+    "merge-set-members": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:38:59.737Z",
+      "doneAt": "2026-12-21T04:39:41.721Z"
+    },
+    "merge-set-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:39:41.721Z"
+    },
+    "merge-set-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:39:41.721Z"
+    },
+    "merge-set-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:39:41.721Z"
+    },
+    "review-context-members": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:57:40.809Z",
+      "doneAt": "2026-12-21T04:58:27.435Z"
+    },
+    "review-context-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:58:27.435Z"
+    },
+    "review-context-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:58:27.435Z"
+    },
+    "review-context-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:58:27.435Z"
+    },
+    "work-prompt-members": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:00:19.479Z",
+      "doneAt": "2026-12-21T05:01:06.682Z"
+    },
+    "work-prompt-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:01:06.682Z"
+    },
+    "work-prompt-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:01:06.682Z"
+    },
+    "work-prompt-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:01:06.682Z"
+    },
+    "release-evidence": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:18:14.632Z",
+      "doneAt": "2026-12-21T05:18:56.693Z"
+    },
+    "release-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:18:56.693Z"
+    },
+    "release-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:18:56.693Z"
+    },
+    "release-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:18:56.693Z"
+    },
+    "release-evidence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:18:56.693Z"
+    },
+    "task-member-roots": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:19:38.699Z",
+      "doneAt": "2026-12-21T05:20:23.151Z"
+    },
+    "task-member-roots.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:20:23.151Z"
+    },
+    "task-member-roots.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:20:23.151Z"
+    },
+    "task-member-roots.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:20:23.151Z"
+    },
+    "task-member-roots.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:20:23.151Z"
+    },
+    "xbrief-member-lint": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:21:08.753Z",
+      "doneAt": "2026-12-21T05:21:53.737Z"
+    },
+    "xbrief-member-lint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:21:53.737Z"
+    },
+    "xbrief-member-lint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:21:53.737Z"
+    },
+    "xbrief-member-lint.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:21:53.737Z"
+    },
+    "xbrief-member-lint.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:21:53.737Z"
+    },
+    "xbrief-member-lint.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:21:53.737Z"
+    },
+    "members-route": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:24:20.551Z",
+      "doneAt": "2026-12-21T05:25:07.837Z"
+    },
+    "members-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:25:07.837Z"
+    },
+    "members-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:25:07.837Z"
+    },
+    "members-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:25:07.837Z"
+    },
+    "members-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:25:07.837Z"
+    },
+    "layout-roots-start": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:41:19.318Z",
+      "doneAt": "2026-12-21T05:42:46.363Z"
+    },
+    "layout-roots-start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:42:46.363Z"
+    },
+    "layout-roots-start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:42:46.363Z"
+    },
+    "layout-roots-start.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:42:46.363Z"
+    },
+    "orders-pickup-index": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:44:06.904Z",
+      "doneAt": "2026-12-21T05:45:12.724Z"
+    },
+    "orders-pickup-index.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:45:12.724Z"
+    },
+    "orders-pickup-index.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:45:12.724Z"
+    },
+    "orders-pickup-index.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:45:12.724Z"
+    },
+    "done-member-prs": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:46:07.395Z",
+      "doneAt": "2026-12-21T05:46:58.593Z"
+    },
+    "done-member-prs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:46:58.593Z"
+    },
+    "done-member-prs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:46:58.593Z"
+    },
+    "done-member-prs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:46:58.593Z"
+    },
+    "verify-per-member": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:47:49.938Z",
+      "doneAt": "2026-12-21T05:48:50.860Z"
+    },
+    "verify-per-member.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:48:50.860Z"
+    },
+    "verify-per-member.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:48:50.860Z"
+    },
+    "verify-per-member.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:48:50.860Z"
+    },
+    "orders-release-cli": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:49:37.771Z",
+      "doneAt": "2026-12-21T05:50:28.597Z"
+    },
+    "orders-release-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:50:28.597Z"
+    },
+    "orders-release-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:50:28.597Z"
+    },
+    "orders-release-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:50:28.597Z"
+    },
+    "orders-release-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:50:28.597Z"
+    },
+    "harness-add-dirs": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:55:52.514Z",
+      "doneAt": "2026-12-21T05:56:40.372Z"
+    },
+    "harness-add-dirs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:56:40.372Z"
+    },
+    "harness-add-dirs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:56:40.372Z"
+    },
+    "harness-add-dirs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:56:40.372Z"
+    },
+    "harness-add-dirs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:56:40.372Z"
+    },
+    "add-repo-ui": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T06:05:37.414Z",
+      "doneAt": "2026-12-21T06:06:28.104Z"
+    },
+    "add-repo-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:06:28.104Z"
+    },
+    "add-repo-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:06:28.104Z"
+    },
+    "add-repo-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:06:28.104Z"
+    },
+    "docs-orders-release": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T06:07:22.047Z",
+      "doneAt": "2026-12-21T06:08:13.310Z"
+    },
+    "docs-orders-release.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:13.310Z"
+    },
+    "docs-orders-release.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:13.310Z"
+    },
+    "release-eligibility": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T06:11:19.536Z",
+      "doneAt": "2026-12-21T06:12:07.872Z"
+    },
+    "release-eligibility.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:12:07.872Z"
+    },
+    "release-eligibility.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:12:07.872Z"
+    },
+    "release-eligibility.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:12:07.872Z"
+    },
+    "release-consume": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T06:25:11.740Z",
+      "doneAt": "2026-12-21T06:26:00.206Z"
+    },
+    "attach-cli": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T06:26:50.795Z",
+      "doneAt": "2026-12-21T06:27:40.089Z"
+    },
+    "docs-workspaces": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T06:28:25.192Z",
+      "doneAt": "2026-12-21T06:29:11.074Z"
+    },
+    "release-consume.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:26:00.206Z"
+    },
+    "release-consume.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:26:00.206Z"
+    },
+    "attach-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:27:40.089Z"
+    },
+    "attach-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:27:40.089Z"
+    },
+    "attach-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:27:40.089Z"
+    },
+    "docs-workspaces.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:29:11.074Z"
+    },
+    "docs-workspaces.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:29:11.074Z"
+    },
+    "docs-workspaces.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:29:11.074Z"
+    },
+    "merge-proof": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T06:29:56.518Z",
+      "doneAt": "2026-12-21T06:30:43.075Z"
+    },
+    "merge-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:30:43.075Z"
+    },
+    "merge-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:30:43.075Z"
+    },
+    "merge-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:30:43.075Z"
+    },
+    "merge-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:30:43.075Z"
+    },
+    "orders-mcp-fields": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T06:52:06.584Z",
+      "doneAt": "2026-12-21T06:52:52.525Z"
+    },
+    "orders-mcp-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:52:52.525Z"
+    },
+    "orders-mcp-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:52:52.525Z"
+    },
+    "orders-mcp-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:52:52.525Z"
+    },
+    "orders-mcp-fields.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:52:52.525Z"
+    },
+    "release-dispatch-evidence": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T06:53:38.789Z",
+      "doneAt": "2026-12-21T06:54:23.123Z"
+    },
+    "release-dispatch-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:54:23.123Z"
+    },
+    "release-dispatch-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:54:23.123Z"
+    },
+    "release-dispatch-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:54:23.123Z"
+    },
+    "release-task-gates": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T07:11:45.569Z",
+      "doneAt": "2026-12-21T07:12:31.988Z"
+    },
+    "release-task-gates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:12:31.988Z"
+    },
+    "release-task-gates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:12:31.988Z"
+    },
+    "release-task-gates.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:12:31.988Z"
+    },
+    "merge-scheduler-members": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T07:13:27.980Z",
+      "doneAt": "2026-12-21T07:14:22.469Z"
+    },
+    "merge-scheduler-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:14:22.469Z"
+    },
+    "merge-scheduler-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:14:22.469Z"
+    },
+    "merge-scheduler-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:14:22.469Z"
+    },
+    "detach-member": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T07:28:32.723Z",
+      "doneAt": "2026-12-21T07:29:25.491Z"
+    },
+    "detach-member.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:29:25.491Z"
+    },
+    "detach-member.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:29:25.491Z"
+    },
+    "detach-member.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:29:25.491Z"
+    },
+    "docs-skills": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T07:30:11.109Z",
+      "doneAt": "2026-12-21T07:30:56.355Z"
+    },
+    "docs-skills.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:30:56.355Z"
+    },
+    "docs-skills.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:30:56.355Z"
+    },
+    "docs-skills.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:30:56.355Z"
+    },
+    "merge-door-members": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T07:39:43.983Z",
+      "doneAt": "2026-12-21T07:40:28.601Z"
+    },
+    "merge-door-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:40:28.601Z"
+    },
+    "merge-door-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:40:28.601Z"
+    },
+    "merge-door-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:40:28.601Z"
+    },
+    "merge-door-members.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:40:28.601Z"
+    },
+    "release-start-door": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T07:42:30.621Z",
+      "doneAt": "2026-12-21T07:43:14.423Z"
+    },
+    "release-start-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:43:14.423Z"
+    },
+    "release-start-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:43:14.423Z"
+    },
+    "release-start-door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:43:14.423Z"
+    },
+    "flywheel-skill-release": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T07:48:22.369Z",
+      "doneAt": "2026-12-21T07:48:59.544Z"
+    },
+    "flywheel-skill-release.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:48:59.544Z"
+    },
+    "flywheel-skill-release.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:48:59.544Z"
+    },
+    "teardown-members": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:05:58.056Z",
+      "doneAt": "2026-12-21T08:06:32.232Z"
+    },
+    "teardown-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:06:32.232Z"
+    },
+    "teardown-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:06:32.232Z"
+    },
+    "teardown-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:06:32.232Z"
+    },
+    "orders-progress-spanning": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:07:07.492Z",
+      "doneAt": "2026-12-21T08:07:42.520Z"
+    },
+    "orders-progress-spanning.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:07:42.520Z"
+    },
+    "orders-progress-spanning.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:07:42.520Z"
+    },
+    "orders-progress-spanning.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:07:42.520Z"
+    },
+    "release-reconcile": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:10:00.186Z",
+      "doneAt": "2026-12-21T08:10:32.007Z"
+    },
+    "release-reconcile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:10:32.007Z"
+    },
+    "release-reconcile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:10:32.007Z"
+    },
+    "release-reconcile.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:10:32.007Z"
+    },
+    "release-reconcile.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:10:32.007Z"
+    },
+    "orders-snapshot-release": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:11:04.818Z",
+      "doneAt": "2026-12-21T08:11:37.857Z"
+    },
+    "orders-snapshot-release.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:11:37.857Z"
+    },
+    "orders-snapshot-release.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:11:37.857Z"
+    },
+    "orders-snapshot-release.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:11:37.857Z"
+    },
+    "merge-queue-slots": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:12:12.514Z",
+      "doneAt": "2026-12-21T08:12:45.107Z"
+    },
+    "merge-queue-slots.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:12:45.107Z"
+    },
+    "merge-queue-slots.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:12:45.107Z"
+    },
+    "merge-queue-slots.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:12:45.107Z"
+    },
+    "book-start-members": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:13:19.051Z",
+      "doneAt": "2026-12-21T08:13:52.233Z"
+    },
+    "book-start-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:13:52.233Z"
+    },
+    "book-start-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:13:52.233Z"
+    },
+    "book-start-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:13:52.233Z"
+    },
+    "derived-state-members": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:36:47.880Z",
+      "doneAt": "2026-12-21T08:37:19.085Z"
+    },
+    "derived-state-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:37:19.085Z"
+    },
+    "derived-state-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:37:19.085Z"
+    },
+    "derived-state-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:37:19.085Z"
+    },
+    "docs-merge-gates": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:37:49.751Z",
+      "doneAt": "2026-12-21T08:38:21.332Z"
+    },
+    "docs-merge-gates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:38:21.332Z"
+    },
+    "docs-merge-gates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:38:21.332Z"
+    },
+    "members-route-blockers": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T09:06:41.926Z",
+      "doneAt": "2026-12-21T09:07:15.106Z"
+    },
+    "members-route-blockers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T09:07:15.106Z"
+    },
+    "members-route-blockers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T09:07:15.106Z"
+    },
+    "members-route-blockers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T09:07:15.106Z"
+    },
+    "member-changes-ui": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T09:16:00.173Z",
+      "doneAt": "2026-12-21T09:16:33.720Z"
+    },
+    "member-changes-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T09:16:33.720Z"
+    },
+    "member-changes-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T09:16:33.720Z"
+    },
+    "member-changes-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T09:16:33.720Z"
+    },
+    "member-changes-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T09:16:33.720Z"
+    },
+    "e2e-registered-project": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T09:17:05.760Z",
+      "doneAt": "2026-12-21T09:17:37.243Z"
+    },
+    "e2e-registered-project.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T09:17:37.243Z"
+    },
+    "e2e-registered-project.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T09:17:37.243Z"
+    },
+    "e2e-registered-project.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T09:17:37.243Z"
+    },
+    "e2e-registered-project.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T09:17:37.243Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-21T09:50:25Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6944\n\nPull request: https://github.com/eltmon/overdeck/pull/6973 (head `413d6e59`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/156677527691/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50772237059/job/156677527691  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-21T09:58:01Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6944\n\n# Review — PAN-6944\n## Verdict: CHANGES REQUESTED — the book start door ignores the spanning landing rule, so a dependent of a merged spanning issue can never start (and an early-closed one lets it start); CI test shards 1 and 2 are red\n\n## Context\n- Run ID: agent-pan-6944-review-413d6e59\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6944/.pan/review/agent-pan-6944-review-413d6e59/context.json\n- Branch / workspace: feature/pan-6944 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6944\n- PR: https://github.com/eltmon/overdeck/pull/6973\n- HEAD reviewed: 413d6e59555d6fcd045a17d0b01e8ccd4cd3b747\n- Base / prior cycle SHA: merge base f83c263760edfdbd53f777c033023ee5d64e9ba2 (origin/main); no prior review cycle\n- Note: during this review the workspace gained uncommitted edits (moving `homeWorkspacePath` from `member-attach.ts` into `issue-members.ts` across 9 files). They are not part of the reviewed HEAD and were not reviewed.\n\n## Blocking Findings\n\n### [correctness] The start door ignores the spanning landing rule — `src/lib/orders/release-prereqs.ts:641`, `:656`\n- Severity: `!`\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-4, FR-7; PRD item 3 \"For spanning issues require verified completion as well as tracker closure before counting a landing … Apply this rule to external prerequisite lookup too\", item 7 \"A premature external close must … prevent cleanup or dependent dispatch\"). Two manifest criteria cover it. AC155 reads \"Given both PRs merged and the issue closed, book progress counts SVC-42 as landed\". The book index and the orders route meet it, but the door that actually starts the dependent still treats SVC-42 as not landed. AC154 reads \"Given SVC-42 closed in the tracker with deploy unmerged, book progress reports SVC-42 as incomplete and a dependent item stays blocked\". It fails at the door whenever the dependent holds SVC-42 as an external prerequisite (consequence 2).\n- Trigger and changed-code connection: `bookStartRefusal` is the one start door. It runs for `pan start` (`src/cli/commands/start.ts:688`), `POST /api/agents` (`src/dashboard/server/routes/agents/spawn-issue.ts:359`), every plan/work `spawnRun` (`src/lib/agents/spawn-admission.ts:26`), and Flywheel/reactive dispatch (`src/lib/cloister/autonomous-work-dispatch.ts:354`). It recomputes progress as `computeBookProgress(book, lookup)` with no `landings` argument (line 641). It also builds `prerequisiteTerminal` from raw tracker state, `!entry.open || entry.parked` (line 656). This PR's `orderIssueLanding` (`src/lib/orders/resolver.ts`) treats a tracker-closed spanning issue without a landing entry as `incomplete` and never terminal. The orders route applies that rule correctly (`src/dashboard/server/routes/orders.ts`, `orderIssueLanding(issue, state, landings).terminal`), so the door and the dashboard disagree.\n- Expected / observed / impact:\n  1. A book holds SVC-42 (spanning, both member PRs merged, tracker closed) and SVC-43 with `prereqs: ['SVC-42']`. Expected: SVC-43 may start. Observed: `Issue SVC-43 cannot start because prerequisite SVC-42 has not landed or been parked. (order book b1 of service)`. The book index's own progress, computed with landings, reports SVC-42 `terminal: true`. Every entry point refuses, and the door documents no override, so the dependent stays blocked permanently.\n  2. SVC-43's prerequisite SVC-42 sits outside the book, is closed early on the tracker, and has no merged member PRs. Expected: refuse. Observed: `null`, so the start is allowed. That is the \"premature external close\" case the PRD says must prevent dependent dispatch.\n- Evidence: two isolated `tsx` probes against the HEAD source with a scratch `OVERDECK_HOME` holding one two-member record (`issue-members/svc-42.json`) and injected `index` and `issueLookup` deps. No live state was touched. Probe 1 printed `index progress SVC-42 terminal: true` and then the refusal above. Probe 2 printed `null`. Evidence limit: the injected index and lookup mirror what production passes. The Flywheel path's `snapshotIssueLookup` reports SVC-42 closed once its landing is proven, which is exactly probe 1's input. The CLI and route paths use `liveOrderIssueLookup`, which reports tracker state. `tests/unit/lib/orders/book-start-door.test.ts` has no case with a spanning prerequisite, only the ordinary LIB-7 one.\n- Sibling sites: `git grep \"computeBookProgress(\"` shows `release-prereqs.ts:641` is the only dispatch-relevant caller that omits `landings`. `src/cli/commands/orders.ts:154` omits it too, but only for display phases, so a book holding a merged spanning issue never reads as finished in the CLI list. `src/lib/flywheel/order-book-summary.ts:76` builds external `prerequisiteTerminal` from raw tracker state as well, so the Flywheel brief shows an early-closed external spanning prerequisite as terminal. Fix all three in one cycle.\n- Fix: in `bookStartRefusal`, read `const landings = await readSpanningLandings([...book.items.map(i => i.issue), ...needed], lookup)`, or `readBookSpanningLandings([book], lookup)` plus the external prerequisites. Pass it to `computeBookProgress(book, lookup, landings)`. Build `prerequisiteTerminal` with `orderIssueLanding(issue, entry, landings).terminal`, as `routes/orders.ts` does. Add door tests for \"dependent of a merged spanning issue starts\" and \"early-closed external spanning prerequisite refuses\".\n\n### [requirements/validation] The required CI test jobs are red at HEAD: test shards 1 and 2 fail on partial mocks this PR broke\n- Severity: `!`\n- Classification / requirement scope: validation gap (this PR caused a test-suite regression); in_pr_scope. Both test files are unchanged from main, but this PR changed the imports of the code under test. Baseline: the merge base f83c263760ed has all four `test-shard` check runs at `success`.\n- Trigger and changed-code connection:\n  1. **Shard 1, `src/cli/commands/__tests__/task.test.ts`.** `task.ts` now imports `release-task-evidence.js` and `release-waits.js`. That graph loads `src/lib/pan-dir/specs.ts`, which calls `getProjectPanPaths` at module scope (`specs.ts:26`). The test's pre-existing partial mock, `vi.mock('../../../lib/pan-dir/paths.js', () => ({ resolvePlanHome }))`, has no such export, so `claim` and `done` throw before they reach the mocked continue-state.\n  2. **Shard 2, `src/lib/__tests__/review-artifacts-title.test.ts`.** `review-artifacts.ts:120` now calls `mergeSetLayout`, which that test's `../merge-set.js` mock does not export.\n- Expected / observed / impact: CI `test-shard (1/4)` and `test-shard (2/4)` fail on the PR head (run 50772237059). Shard 1's annotation reads `[vitest] No \"getProjectPanPaths\" export is defined on the \"../../../lib/pan-dir/paths.js\" mock … ❯ src/lib/pan-dir/specs.ts:26:25`. Shard 2's reads `[vitest] No \"mergeSetLayout\" export is defined on the \"../merge-set.js\" mock … ❯ createReviewArtifactsForIssue src/lib/review-artifacts.ts:120:19 ❯ src/lib/__tests__/review-artifacts-title.test.ts:108:5`. Production code is unaffected, because the real modules export these functions. But the required test jobs are red, so the PR cannot merge.\n- Evidence: `npx vitest run src/cli/commands/__tests__/task.test.ts` gives `Tests 15 failed | 14 passed (29)`, with the same \"No getProjectPanPaths export\" error. That run used the working tree, where `task.ts` already has the uncommitted `homeWorkspacePath` import move, so the move alone does not fix it. The release-evidence imports keep the failing edge.\n- Fix: in both tests, spread `importOriginal()` in the mock or add the missing exports (`getProjectPanPaths`, `mergeSetLayout`, plus whatever else the new imports read). Alternatively, cut the new static edges. Commit and let CI re-run on the new head.\n\n## Non-blocking Findings\n- `~` [requirements/UX, spec concern] **One unreadable book anywhere refuses every fresh start on the machine.** `holderOf` (`release-prereqs.ts:577`) refuses whenever `index.unreadable` is non-empty, before it looks up holders. So one malformed book, or an index entry pointing at a missing book, in any registered project refuses every fresh plan or work start in every project. That includes ordinary issues that no book holds, with the flag off. PRD 5.4 does say \"An unavailable eligibility read blocks pickup\", so this follows the spec, but the blast radius is wide and the message names no repair command. Suggest naming the file to fix, or limiting the refusal to owners that plausibly hold the issue.\n- `~` [spec-mandated behavior change, operator awareness] **Book gates now apply to manual starts of ordinary issues, flag on or off.** For an issue a current book holds, `--force` and `--off-book` no longer bypass unmet ordinary prerequisites, DRAIN posture or `reVerify`. Reactive planning (`service-reactive` → `spawnRun('plan')`) is refused for unmet book prerequisites too. This reverses PAN-3917 D12 (\"a spawn request is simply honoured\") and follows PRD 5.4. The changelog entry and `configuration/order-books.mdx` should state plainly that ordinary book items are gated too.\n- `~` [performance/NFR-2] **The attach route's git and install calls are unbounded.** Inside `POST /api/issues/:id/members`, member attach runs `git ls-remote`, `git remote get-url`, the strict fetch and `sh -c <install>` (`member-attach.ts:137`, `:454`) with no timeout and no `GIT_TERMINAL_PROMPT=0`. Only the 30-minute attach lock bounds them. The calls are asynchronous, so the event loop is not blocked, but a credential prompt or a hung install holds the HTTP request open indefinitely.\n- `~` [performance] **Historical spanning issues are read on every scheduler pass.** `spanningIssueHomes()` (`src/lib/overdeck/spanning-issues.ts:42`) lists every retained membership record, and records survive teardown by design. Each auto-merge scheduler pass and each ready-set read therefore lists every historical spanning issue of the home and reads member PR listings for it. This is small today because the feature is gated, but it grows without bound. Skip issues whose tracker is closed and whose merge proof is memoized.\n- `?` [security, not a vulnerability under the threat model] **A home-bound conversation can attach any project.** `callerMayUse` (`issue-members.ts:233`) lets a conversation bound to the home attach any registered project, not only projects it is bound to. The PRD says \"Authorize home and requested projects independently\". Conversations already have shell access, so this is not an exposure, but the route's project-permission check is effectively a home check only for conversations.\n- `~` [requirements, PRD item 2 \"Refuse planning or launch until all are ready\"] **Manual planning can run while a member is still `preparing`.** Interactive and route planning (`spawn-planning-session.ts`, `routes/misc/planning.ts`) never reaches `assertSpawnAdmitted`, so the `preparing` refusal covers only `spawnRun` launches (reactive plan, work). The finalize lint checks `plan.memberProjects` against the ready keys only (`quality-lint.ts:448`), so a plan can finalize without a member that was still preparing. Resuming that member's attach later does not invalidate the plan, because the member is already in the record. The work then omits that member, and the gap surfaces only at `pan done` (\"member … has no changes\"). This is bounded and recoverable, but planning should refuse with the same message as `assertMembersReady`.\n- `?` **The members verification path skips two gates.** `verifyMembers` (`verification-member.ts`) does not run the decided-stop checks (merged, superseded, CI red mid-run) or the Semgrep SAST gate that the single-repo path runs. A spanning issue can therefore get a verdict for a head that moved during verification.\n- `?` [UX gap] **An abandoned spanning workspace cannot be removed.** All three teardown doors refuse until every member PR is proven merged. Detach refuses once any PR exists. So an abandoned spanning issue (one PR open, never merging) has no documented removal path. This preserves data, as the spec intends, but needs a documented operator procedure.\n- Note: kimi-code is refused as \"unprobed\" although NonGoal 5 lists it as allowed. The code records this as an explicit implementation checkpoint (`member-harness.ts`). Acceptable.\n- Stub UI findings (4): false positives. `attaching` and `open` in `AddMemberRepository.tsx` (112, 195) and both `open` states in `MemberChanges.tsx` (112, 163) all have writers (`setAttaching` in `confirm`, `setOpen` in click handlers).\n- CodeRabbit: skipped (248 files over its 100-file limit). Semgrep: absent. No candidates to verify.\n\n## Coverage\nChanged-file ledger (249 files; risk from the manifest):\n- **High (6), changed regions reviewed with their callers traced:** `spawn-issue.ts`, `registered-slot-spawn.ts`, `spawn-admission.ts` (new, read in full), `spawn.ts`, `mcp/agent-injection.ts`, `planning/spawn-planning-session.ts`.\n- **`merge-ops.ts` and `merge-ops-polyrepo.ts`:** I compared the 318 lines deleted from `merge-ops.ts` with the extracted module using `diff -w` (`git show f83c263:…merge-ops.ts`, the \"Polyrepo detected\" block, against `git show HEAD:…merge-ops-polyrepo.ts`). The umbrella (wrapper) path is unchanged apart from optional chaining on `projectConfig`; every other change is behind `spanning` (NonGoal 3 is preserved). In `runMerge` at HEAD, no return path lies between a successful `reserveMergeSlots` and the `try` (`busyMergeRefusal` returns null when the reservation succeeded), so `finally` → `releaseSlots()` always runs. A synchronous throw from `getWorkspaceInfoForIssue` or `appendPipelineEntry` before the `try` would still leave the slots and the processing mark set until restart recovery. That is the same exposure the processing mark already had before this PR. The callers traced include `release-prereqs.ts` (read in full), `flywheel.ts` `activeOrderBookIndex`, the `orders/io.ts` readers, `service-reactive.ts`, `member-harness.ts` (in full) and every `prepareAgentLaunchAccess` and `runtimeLaunchIsolation` caller.\n- **Medium (14), reviewed:** `route-scopes.ts`, `lifecycle-restart.ts`, `diff-compare.ts`, `issue-members.ts` route (in full), `issue-members-status.ts` (header and data flow), `merge-train.ts` route, `orders.ts` route, `merge-ops-polyrepo.ts`, `merge-ops.ts`, `polyrepo-merge-members.ts`, `trusted-git-env.ts`, `workspace-env-file.ts`. The docs `configuration/order-books.mdx` and `progressive-polyrepo.mdx` were not read line by line; they are docs only.\n- **Low-risk source, reviewed by diff:** `workspace-manager/issue-members.ts` and `member-attach.ts` (both in full), `member-teardown.ts` (gate), `project-repos.ts`, `git-utils.ts`, `workspace-root-layout.ts`, `merge-set.ts`, `merge-sync.ts`, `merge.ts`, `merge-slots.ts`, `infra.ts`, `server.ts`, `main.ts`, `merge-completeness.ts`, `merge-verification.ts`, `verify-merged.ts`, `verification-runner.ts`, `verification-member.ts` (in full), `launcher-git-guard*.ts`, `launcher-generator.ts`, `launcher-codex-command.ts`, `runtime-launch.ts`, `runtimes/codex.ts`, `autonomous-work-dispatch.ts`, `eligibility.ts`, `resolver.ts`, `validate.ts`, `order-read-scope.ts`, `release-reconcile.ts` (header), `deacon-lite.ts`, `stuck-work-nudge.ts`, `done.ts`, `member-prs.ts`, `task.ts`, `claim-check.ts`, `continue-state.ts`, `start.ts`, `derived-issue-state.ts`, `derived-member-state.ts`, `auto-merge-scheduler.ts`, `ready-set.ts`, `spanning-issues.ts`, `auto-merge-policy.ts`, `teardown-workspace.ts`, `remove.ts`, `reap-issue-residue.ts`, `closed-issue-workspaces.ts`, `create.ts`, `worktree-ops.ts`, `book-members.ts`, `merge-set-gate.ts`, `sync-main-workspace.ts`, `deacon-swarm.ts`, `isolated-agent-fence.ts`, plus the review, verification and helper layout edits (`review-context`, `review-run-head`, `verified-head`, `sast-run`, `test-skip-run`, `workspace-pr-head-sync`, `workspace-worktree-check`, `review-records-legacy-import`, `factory-proof-load`, `factory-verification`, `verification-decided-stop`, `verification-worker-supervisor`, `rebase-helper`, `review-artifacts`). Frontend: `AddMemberRepository.tsx` (Picker and component) and the `MemberChanges.tsx` state sites.\n- **Not individually read (low risk):** the remaining small layout edits (`factory-*`, `uat-*`, `delivery-attempts`, `merge-path-owner`, `pr-webhook-freshness`, `strike-review`, `out-of-band-merge-sweep`, `dod-closing-pr`, `disk-breakdown/measure`, `uncommitted-work`, `contract-gates`, `sageox/merge-guard`, `plan-finalize`, `workspace-create/list/maintenance/members-call`, `orders-edit/shared`, `tools-orders`, `quality-lint`, `plan-membership`, `release-waits`, `release-evidence-cache`, `release-task-evidence`, `release-dispatch-evidence`, `work-agent-prompt*`, contracts, skills, docs, changelog), the `.pan/` plan artifacts and the new test files (examined only where cited). These are covered by CI's lint, typecheck and test jobs, apart from the shards still pending.\n\nDimensions:\n- **Correctness:** blocking finding 1. The other traced paths (membership fail-closed, the merge-set door, merge slots, the member merge proof, derived state, teardown gates, the git guard, harness refusal) behave as specified.\n- **Security:** no reachable exposure. Member routes validate issue IDs and keys and use the exact registered checkout for `?repo=`. The isolated-agent fence and order read scope hold. The membership record lives outside checkouts. The conversation attach scope is advisory.\n- **Performance:** advisory only (unbounded attach subprocesses, growth in the historical spanning list). Server paths use async git; no `execSync` was added on server paths.\n- **Requirements/UX:** FR-4 and FR-7 dependent-dispatch semantics are broken by finding 1. Other FRs are implemented as traced. The stub UI hits are false positives.\n\nAcceptance criteria (182 in the manifest; key ones mapped):\n- **AC1, AC2, AC3, AC5:** met. The named tests exist in `tests/unit/lib/issue-members.test.ts` and `tests/unit/lib/workspace-member-layout.test.ts`. Code traced: `resolveIssueMembers` checks run before git; `hasRegisteredMembers` throws on plan or set evidence without a record; `computeWorkspaceRepoRoots` handles members before the length check.\n- **AC4:** met. `updateIssueMembers` calls `assertRegisteredMembersEnabled` unless maintenance; reads are not gated.\n- **AC6:** met. `registeredCheckout` throws for a members layout without an exact key.\n- **AC7:** met. `mergeSetLayout` infers `wrapper` or `single` from the stored `workspaceType`; `rowToMergeSet` maps `members`.\n- **AC154 and AC155** (spanning prerequisite landing): UNMET at the start door (finding 1). Book progress itself meets them; the door that acts on it does not.\n- **Mechanical test-title check:** 44 criteria quote a test title in the form `(\"<title>\" passes)`. A `git grep` at HEAD over `tests/` and `src/` finds every one of the 44. `vitest.config.ts` includes `tests/**/*.test.ts`, so the new `tests/integration/*` files run in the normal suite. No criterion names `tests/integration/member-release.test.ts`, which PRD item 5 proposed; the release tests live in `tests/unit/lib/orders/release-*.test.ts`.\n- **The remaining criteria** (no quoted test title): not individually mapped. They are unverified until the CI test jobs pass on a fixed head.\n- **NonGoals:** reviewed all eight. NonGoal 3 (umbrella workflow unchanged) is confirmed by the merge-ops diff above. NonGoal 5: kimi-code is refused as unprobed, which is more restrictive than the non-goal allows and is documented. NonGoal 8 (no same-issue release waits, no tag globs or ranges) is enforced by `assertOrderItemLists` and `exactTagError`.\n\n## Verification\n- CI on the exact HEAD (run 50772237059, last read just before signaling):\n  - **Fail:** `test-shard (1/4)` (`task.test.ts`) and `test-shard (2/4)` (`review-artifacts-title.test.ts`).\n  - **Pass:** `test-shard (3/4)`, `test-shard (4/4)`, `test-frontend`, `test-browser`, `build (22)`, `lint`, all four `lint-group` jobs (core, effect, skills, state), `Clean install + server smoke test`, `bare-host-linux`, `bare-host-macos`, `integrations`, `mobile-android`, `bare-host-changes` and `Prompt change trailer gate`.\n  - **Pending (unverified):** `test-e2e`.\n- Baseline: merge base f83c263760ed has all four `test-shard` runs at `success`.\n- `overdeck/verification` (`overdeck/test`): passed for head 413d6e59 (install and typecheck).\n- `npm run lint:effect-diagnostics`: reused the passing `lint-group (effect)` CI job for this exact HEAD.\n- Local: `npx vitest run src/cli/commands/__tests__/task.test.ts` gave 15 failed and 14 passed. The run used the working tree, which carries the uncommitted `homeWorkspacePath` move. The failing edge (`release-task-evidence` → `specs.ts`) is present at HEAD and in the working tree alike, and the CI annotation on HEAD shows the same error.\n- Isolated probes (scratch `OVERDECK_HOME`, `npx tsx` against the HEAD source, no live state) reproduced finding 1 in both directions.\n- Not run: the full suite (per role rules), and live workspace endpoint checks (not needed to settle the findings).\n\n## Scope Note\nThis is a very large changeset: 249 files and about 30k changed lines, in one PR. High- and medium-risk source was reviewed. Many low-risk files were reviewed by diff skim only (ledger above). The work agent is editing the workspace concurrently: there are uncommitted changes, so the next review cycle must review the new committed head.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6944/.pan/review/agent-pan-6944-review-413d6e59/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6944 -m \"Fixed review issues\"`"
+    }
+  ]
+}

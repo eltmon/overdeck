@@ -78,17 +78,23 @@ to the next newline, so a task launched earlier than that window is never tracke
 most the newest **20** tracked tasks, evicting the oldest. A transcript rewritten shorter than
 the already-scanned offset resets the scanner from scratch.
 
-The poller (`startBackgroundTaskPolling`) runs every 2 seconds. A task's wire `status` is its
-notification status as-is (`completed`, `failed`, `killed`), `unknown` when the notification
-carried an unrecognized status, or, for a task with no notification yet, `running` unless it has
-been quiet for **30 minutes** (no output-file change and no new launch record), when it reads
-`unknown` too. Once a task reaches a final status its output file is read once more and never
-reopened.
+The poller (`startBackgroundTaskPolling`) runs every 2 seconds. A task's wire `status` comes
+from one pure function, `backgroundTaskWireStatus(task, outputMtimeMs, nowMs)`
+(`background-tasks.ts`): its notification status as-is (`completed`, `failed`, `killed`),
+`unknown` when the notification carried an unrecognized status, or, for a task with no
+notification yet, `running` unless it has been quiet for **30 minutes** (no output-file change
+and no new launch record), when it reads `unknown` too. Once a task reaches a final status its
+output file is read once more and never reopened. The list counter (PAN-7020, "List count"
+below) calls the same function, so the panel and the conversation list never disagree about
+whether a task still counts as running.
 
 ## Event and upsert semantics
 
 The conversation stream (`pan.subscribeConversationMessages`) emits
-`{ kind: 'backgroundTasks', tasks }` — no new HTTP route, no frontend polling. Tasks are an
+`{ kind: 'backgroundTasks', tasks }` — no new HTTP route, no frontend polling. Each task's wire
+fields include `toolUseId`, `taskId`, `status`, `tail`, `outputBytes`, `truncated`, the optional
+`exitCode` and `unavailable`, and (PAN-7020) the optional `launchedAt`: the launch record's
+timestamp as an ISO 8601 string, used by the waiting strip's duration display. Tasks are an
 upsert list keyed by `toolUseId`: the first emission after subscribe carries every tracked task;
 later emissions carry only tasks whose wire value changed. A transcript reset (a fork switch)
 clears the server's last-emitted state, so the next emission re-sends every currently tracked
@@ -110,6 +116,58 @@ A task's `toolUseId` equals the Bash work-log entry's `id` — the same join sub
 tracked tasks; `SimpleWorkEntryRow` (`messagesTimeline/workLogRows.tsx`) looks up the task for a
 terminal-tool entry's id and renders the collapsed live tail, the header status text, and, when
 expanded, the full tail.
+
+## Waiting strip
+
+`BackgroundTaskWaitingStrip` (`messagesTimeline/BackgroundTaskWaitingStrip.tsx`) renders below
+the timeline and above the composer, naming the background Bash tasks a turn left running after
+it ended. It is gated on `conversation.sessionAlive` being true, the turn having ended
+(`!turnActive`), and at least one tracked task reading wire status `running` — `unknown`,
+`completed`, `failed` and `killed` never show, and a task leaves the strip the moment its status
+changes.
+
+Each row joins a task to its Bash work-log entry by `toolUseId`. The description is
+`entry.detail`, else the first line of `entry.command`, else `Background command` when no entry
+is loaded; an unjoined row is not a button and reveals nothing. At most **3** rows show, newest
+launch first; a fourth line reads `+N more`. The running duration
+(`formatRunningDuration`) is seconds under a minute (`"12s"`), minutes and seconds under an
+hour (`"4m 12s"`), otherwise hours and zero-padded minutes (`"1h 05m"`); a non-finite or
+negative value reads as `0s`. One `setInterval(…, 1000)` ticks the displayed duration while the
+strip renders at least one row, clearing itself when it renders nothing or unmounts.
+
+Clicking a row with a loaded entry calls `onReveal(toolUseId)` — the Reveal mechanism: a React
+context `WorkEntryRevealContext` (`messagesTimeline/backgroundTaskOutput.tsx`), owned per
+conversation panel by `useWorkEntryRevealState()` and provided around both the timeline and the
+strip. `MessagesTimeline` finds the work-log row carrying the id, scrolls it into view and
+flashes it, expanding a collapsed `WorkLogGroup` and opening the entry's body
+(`SimpleWorkEntryRow`) along the way; a request naming an id no row carries is consumed at once
+so it cannot resolve later. There is no paging of older history to find a reveal target outside
+the loaded window.
+
+## List count
+
+`countRunningBackgroundTasks` (`src/dashboard/server/services/conversation/background-task-count.ts`)
+answers how many background tasks a transcript has running, for the conversation list row —
+without opening or reading any output file. It keeps a bounded LRU of at most **64** transcripts,
+each an incremental `createBackgroundTaskScanner`; calls on one transcript are serialized through
+a promise chain, since the scanner's read offset is not safe to share across concurrent calls.
+For each `running` task it takes one `lstat` of the task's already-validated output path for its
+mtime (a missing or failed `lstat` counts as `-1`, so only `launchedAt` applies), then calls
+`backgroundTaskWireStatus` with that mtime to decide whether the task still counts.
+
+The conversation list (`src/lib/overdeck/conversation-list.ts`) carries the result as
+`runningBackgroundTaskCount: number` on each enriched row. It is computed only for a live row
+(`sessionAlive`) whose harness capability `supportsBackgroundTasks` is true (Claude Code only)
+and whose transcript exists; a counter rejection reads as `0`. A row that ended since the
+enrichment snapshot (`withCurrentRows`) is forced to `0`; unenriched rows, vault browse copies
+and linked rows omit the field entirely, and the frontend reads an absent value as `0`.
+
+`resolveConversationStatus` (`CommandDeck/conversationStatus.ts`) turns a positive count into the
+`background` status variant — `kind: 'live'`, label `Waiting on N background task(s)`,
+`activityWord: 'Waiting'` — directly below the `isWorking` priority and above `offline`/`idle`,
+so a live row with no other higher-priority status still says what it is waiting on instead of
+reading as idle. The glyph is lucide `Hourglass` (`ConversationStatusSlot.tsx`), styled like the
+existing working-pulse icons; both flat and nested rows get it through the shared status slot.
 
 ## NonGoals
 

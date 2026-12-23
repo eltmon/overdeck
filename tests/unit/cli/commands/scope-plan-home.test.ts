@@ -1,9 +1,17 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+
+const mockDecideProjectArtifactCommit = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/lib/overdeck/project-artifact-policy.js', async () => {
+  const actual = await vi.importActual<typeof import('../../../../src/lib/overdeck/project-artifact-policy.js')>(
+    '../../../../src/lib/overdeck/project-artifact-policy.js',
+  );
+  return { ...actual, decideProjectArtifactCommit: mockDecideProjectArtifactCommit };
+});
 
 import {
   finishScopeTransition,
@@ -16,6 +24,7 @@ let TEST_DIR: string;
 
 beforeEach(() => {
   TEST_DIR = mkdtempSync(join(tmpdir(), 'scope-plan-home-'));
+  mockDecideProjectArtifactCommit.mockReset().mockResolvedValue({ commit: true, basis: 'config', branch: 'main' });
 });
 
 afterEach(() => {
@@ -83,5 +92,27 @@ describe('finishScopeTransition (PAN-4225)', () => {
 
     expect(warning).toBeNull();
     expect(existsSync(join(TEST_DIR, '.git'))).toBe(false);
+  });
+
+  it('PAN-6945: a kept-local decision returns the kept-local line and adds no commit', async () => {
+    mockDecideProjectArtifactCommit.mockResolvedValue({ commit: false, basis: 'upstream', reason: 'main has no upstream' });
+    await execFileAsync('git', ['init', '-q', '-b', 'main'], { cwd: TEST_DIR });
+    await execFileAsync('git', ['config', 'user.email', 'test@test.local'], { cwd: TEST_DIR });
+    await execFileAsync('git', ['config', 'user.name', 'Test'], { cwd: TEST_DIR });
+    writeFileSync(join(TEST_DIR, 'README.md'), '# test\n');
+    await execFileAsync('git', ['add', 'README.md'], { cwd: TEST_DIR });
+    await execFileAsync('git', ['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'init'], { cwd: TEST_DIR });
+    const { stdout: before } = await execFileAsync('git', ['log', '--format=%H'], { cwd: TEST_DIR });
+
+    const specDir = join(TEST_DIR, '.pan', 'specs');
+    mkdirSync(specDir, { recursive: true });
+    const specPath = join(specDir, 'PAN-9.xbrief.json');
+    writeFileSync(specPath, '{}\n', 'utf-8');
+
+    const warning = await finishScopeTransition({ planHome: TEST_DIR, onMain: true }, specPath, 'scope: approve PAN-9 xBRIEF');
+
+    expect(warning).toContain('xBRIEF spec saved in');
+    const { stdout: after } = await execFileAsync('git', ['log', '--format=%H'], { cwd: TEST_DIR });
+    expect(after.trim().split('\n')).toHaveLength(before.trim().split('\n').length);
   });
 });

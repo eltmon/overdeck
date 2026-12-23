@@ -211,7 +211,7 @@ Access the dashboard at: **http://localhost:3001** (after running `pan up`)
 ## Troubleshooting
 
 **Problem:** `pan` command not found
-**Solution:** Run `npm install -g` in the Overdeck directory, or add `./node_modules/.bin` to PATH
+**Solution:** Run `npx @overdeck/core install`, which adds `pan` to your shell PATH, then open a new terminal
 
 **Problem:** Dashboard won't start
 **Solution:** Check ports 3001/3002 aren't in use, run `pan doctor` to verify dependencies

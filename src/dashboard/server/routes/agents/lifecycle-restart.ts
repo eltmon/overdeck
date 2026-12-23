@@ -11,6 +11,7 @@ import {
 import { findPlanSync, readTierOverrides, readWorkspacePlanSync } from '../../../../lib/xbrief/io.js';
 import { resolveTieredExecutionEnabled, resolveTieredExecutionEnabledForIssue } from '../../../../lib/agents/tier-table.js';
 import { getDispatchableItems } from '../../../../lib/xbrief/dag.js';
+import { pinnedReleaseEvidence } from '../../../../lib/orders/release-dispatch-evidence.js';
 import { loadConfigSync } from '../../../../lib/config-yaml.js';
 import { getIssueStage, isTerminalIssueStage } from '../../../../lib/overdeck/agents.js';
 
@@ -883,7 +884,7 @@ async function resolveCurrentStaffing(agentId: string, agentState: any, issueId:
       }
     } else {
       // Single-work agent: use first dispatchable item (same as spawn-prep)
-      const dispatchableItems = getDispatchableItems(plan, new Set());
+      const dispatchableItems = getDispatchableItems(plan, new Set(), pinnedReleaseEvidence(issueId, workspacePath, plan.plan));
       workItem = dispatchableItems[0];
       if (!workItem) {
         return { newModel: agentState.model, newHarness: agentState.harness ?? 'claude-code', error: 'No dispatchable items in plan' };

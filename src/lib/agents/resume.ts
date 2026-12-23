@@ -64,6 +64,7 @@ import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { withReviewLifecycleGuardForAgent } from '../review-lifecycle-guard.js';
 import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
 import { admitWorkLaunch, isBudgetedWorkAgent, isBudgetRefusal } from '../cloister/factory-limits-gate.js';
+import { adoptedRelaunchRefusal } from '../workspace-manager/issue-members.js';
 
 /**
  * Resume a suspended agent (PAN-80)
@@ -157,6 +158,9 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
     logAgentLifecycle(normalizedId, `resumeAgent BLOCKED: ${reason}`);
     return { success: false, error: reason };
   }
+  // PAN-6983: no agent works on an adopted PR's own branch; callers such as feedback delivery then spawn, which refuses too.
+  const adopted = adoptedRelaunchRefusal(agentState);
+  if (adopted) return { success: false, error: adopted };
   if (gateDecision.decision === 'proceed' && gateDecision.warning) {
     logAgentLifecycle(normalizedId, `resumeAgent: ${gateDecision.warning}`);
   }

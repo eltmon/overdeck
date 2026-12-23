@@ -351,6 +351,12 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
       emitActivityEntry({ source: 'cloister', level: 'info', audience: 'diagnostic', message: skipMessage, issueId: normalizedIssueId });
       return;
     }
+    if (error instanceof Error && error.name === 'BookStartRefusedError') {
+      // PAN-6944: the start door (spawnRun → assertBookStartAllowed) refused: the book holds the issue back.
+      console.log(`[cloister] ${normalizedIssueId}: ${message}`);
+      emitActivityEntry({ source: 'cloister', level: 'warn', audience: 'timeline', message: `${normalizedIssueId}: ${message}`, issueId: normalizedIssueId });
+      return;
+    }
     console.error(`[cloister] Failed to start ${role} role for ${normalizedIssueId}:`, error);
     emitActivityEntry({ source: 'cloister', level: 'error', audience: 'feed', message: `${normalizedIssueId}: failed to start ${role} role: ${message}`, issueId: normalizedIssueId });
   }

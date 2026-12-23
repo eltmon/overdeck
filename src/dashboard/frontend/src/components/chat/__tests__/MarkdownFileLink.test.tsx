@@ -39,6 +39,7 @@ vi.mock('../conversationChanges/ConversationChangesScope', () => ({
 import { MarkdownFileLink, fileLinkIconForPath } from '../MarkdownFileLink';
 import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext';
 import { CitationTargetContext } from '../../../lib/composerCitations';
+import { useXbriefFileStore } from '../../../lib/xbriefFileStore';
 
 const meta = {
   filePath: '/home/eltmon/project/src/App.tsx',
@@ -781,6 +782,80 @@ describe('MarkdownFileLink inside a Stage with conversation changes (PAN-5295)',
     fireEvent.contextMenu(screen.getByRole('link'));
     await waitFor(() => {
       expect(screen.getAllByRole('menuitem').map((item) => item.textContent).slice(0, 3)).toEqual(['Open beside', 'Reveal in files', 'Open in internal editor']);
+    });
+  });
+
+  describe('xBRIEF plans (PAN-7058)', () => {
+    const readFileAtPath = vi.fn();
+    const link = (filePath: string, line?: number) => ({
+      filePath, targetPath: line ? `${filePath}:${line}` : filePath, displayPath: filePath, basename: filePath.split('/').at(-1)!, ...(line ? { line } : {}),
+    });
+    const inside = link(`${REPO}/plans/a b.xbrief.json`);
+    const outside = link('/home/eltmon/Downloads/plan.xbrief.json');
+    const opened = () => useXbriefFileStore.getState().target;
+
+    beforeEach(() => {
+      useXbriefFileStore.getState().close();
+      readFileAtPath.mockReset();
+      wsTransportMock.request.mockImplementation((connect: (client: Record<string, unknown>) => unknown) => connect({
+        [WS_METHODS.getAvailableEditors]: wsTransportMock.getAvailableEditors,
+        [WS_METHODS.shellOpenInEditor]: wsTransportMock.shellOpenInEditor,
+        [WS_METHODS.readFileAtPath]: readFileAtPath,
+      }));
+    });
+
+    it('opens a plan in the conversation root beside the chat, in the plan view', () => {
+      render(<MarkdownFileLink {...inside} />);
+      fireEvent.click(screen.getByRole('link'));
+      expect(stage.openBeside).toHaveBeenCalledWith('plans/a b.xbrief.json', undefined, 'preview');
+      expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled();
+    });
+
+    it('opens a changed plan as a plan and keeps Open diff in the menu', () => {
+      const path = 'plans/new.xbrief.json';
+      changesCtxMock.value = { conversation: { name: 'c1' }, rootId: 'project:p', stage, openDiffWindow: vi.fn(),
+        changes: { ...changes, uncommitted: [{ path, status: 'A', additions: 2, deletions: 0, attribution: 'lines', turnIds: [] }] } };
+      render(<MarkdownFileLink {...link(`${REPO}/${path}`)} />);
+      fireEvent.click(screen.getByRole('link'));
+      expect(stage.openBeside).toHaveBeenCalledWith(path, undefined, 'preview');
+      expect(stage.openDiff).not.toHaveBeenCalled();
+      fireEvent.contextMenu(screen.getByRole('link'));
+      expect(screen.getAllByRole('menuitem').map((entry) => entry.textContent).slice(0, 6)).toEqual([
+        'Open in plan viewer', 'Open as JSON', 'Open diff', 'Open beside', 'Reveal in files', 'Open in editor',
+      ]);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Open as JSON' }));
+      expect(stage.openBeside).toHaveBeenLastCalledWith(path, undefined, 'edit');
+    });
+
+    it('opens a link to a line of a plan in the JSON', () => {
+      render(<MarkdownFileLink {...link(`${REPO}/plans/a.xbrief.json`, 7)} />);
+      fireEvent.click(screen.getByRole('link'));
+      expect(stage.openBeside).toHaveBeenCalledWith('plans/a.xbrief.json', 7);
+    });
+
+    it('opens a plan outside every root by path, without an external editor', () => {
+      render(<MarkdownFileLink {...outside} />);
+      fireEvent.click(screen.getByRole('link'));
+      expect(opened()).toEqual({ path: outside.filePath, json: false });
+      expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled();
+      fireEvent.contextMenu(screen.getByRole('link'));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Open as JSON' }));
+      expect(opened()).toEqual({ path: outside.filePath, json: true });
+    });
+
+    it('recognizes a plan by its content, and sends any other .json file to the editor', async () => {
+      const file = link('/home/eltmon/Downloads/plan.json');
+      readFileAtPath.mockResolvedValueOnce({ text: '{}', mtimeMs: 1, writable: false });
+      render(<MarkdownFileLink {...file} />);
+      fireEvent.click(screen.getByRole('link'));
+      await waitFor(() => expect(opened()).toEqual({ path: file.filePath, json: false }));
+      expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled();
+
+      useXbriefFileStore.getState().close();
+      readFileAtPath.mockRejectedValueOnce(new Error('Unsupported file type'));
+      fireEvent.click(screen.getByRole('link'));
+      await waitFor(() => expect(wsTransportMock.shellOpenInEditor).toHaveBeenCalledWith({ cwd: file.targetPath, editor: 'vscode' }));
+      expect(opened()).toBeNull();
     });
   });
 });

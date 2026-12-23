@@ -45,7 +45,8 @@ own. A conversation whose starter wasn't recorded counts as Mine. A group of
 nested conversations (a conversation's successors and lanes) shows under a
 filter when any conversation in the group matches it, so handing a
 conversation off to an agent, or an agent handing one back to you, never hides
-the group. The row holding whatever needs you, and the row holding the
+the group. A successor listed in another project's group still shows whenever
+its source does. The row holding whatever needs you, and the row holding the
 conversation you have open, stay visible under every filter. When the filter
 hides rows, a line above the list reads how many and switches to All when
 clicked.
@@ -55,6 +56,7 @@ The glyph before the title shows the conversation's state:
 | Glyph | Meaning |
 |:------|:--------|
 | Blue spinner or pulse | Working: the agent is thinking, running a tool, compacting its history, or forking (including writing a handoff) |
+| Blue hourglass | Waiting: the turn ended but a background command it started (a tick timer, `pan pr wait`, a build) is still running |
 | Amber alert | Needs you: the agent asked a question or is waiting for your permission. When it asked a question, click the alert to answer it |
 | Red alert | Spawn failed, fork failed, or the agent stalled |
 | Gauge | Paused at a usage limit |
@@ -83,7 +85,9 @@ colleague.
 A **successor** is a conversation created by forking or handing off another
 conversation. Successors appear beneath their source with connecting lines and a
 **Continued from** link. Their model and harness appear on a compact metadata
-line. Lane agents keep their compact rows.
+line. Lane agents keep their compact rows. In the **All projects** list a
+successor in a different project from its source appears in its own
+project's group, still showing **Continued from**.
 
 The disclosure button shows the number of displayed successors. Click it, or
 focus it and press Enter or Space, to expand or collapse the group. A selected
@@ -229,6 +233,23 @@ even though the command is working.
 This live view is for the conversation you are watching. An ended
 conversation and a Shared Sessions viewer show the command and its final
 result, but not this live output box.
+
+### Waiting on a background command after the turn ends
+
+When a turn ends with a background command still running — a Flywheel tick
+timer, `pan pr wait`, a build, a long test run — the conversation does not
+read as idle. Below the timeline, a strip names each still-running command
+(its description, or **Background command** when the entry has not loaded
+yet) with a running duration that ticks every second, up to 3 at once with a
+**+N more** line past that. Click a named row to jump to its card in the
+timeline and expand it.
+
+The conversation list shows the same thing at a glance: a live row with a
+background command still running draws an hourglass instead of the idle dot,
+labelled **Waiting on N background task(s)** — below the working spinner in
+priority, so a row that is actually working never flips to the waiting icon,
+but above idle, so a quiet-looking conversation still says what it is
+waiting on.
 
 ### File paths in replies
 
@@ -632,7 +653,10 @@ in the left column and pick the project from **Move**.
 
 ### Native OpenCode CLI in Terminal
 
-For an OpenCode conversation, **Terminal** attaches OpenCode's own interactive
+This needs OpenCode 1.x. OpenCode 2.x keeps a running conversation's server private, so
+Terminal shows **Native CLI unavailable** with the reason, and **Runtime log** stays available.
+
+For an OpenCode 1.x conversation, **Terminal** attaches OpenCode's own interactive
 CLI to the same running server and the same session, instead of showing the
 Overdeck host log. What you type there and what you send from the composer land
 in one session and one transcript; no second OpenCode server or session starts.
@@ -1297,6 +1321,30 @@ that mounts the issue drawer; in a pop-out window (`/popout/conversation/<id>`,
 `/popout/flywheel-conversation`) or the mobile app (`/m`), an issue link always
 opens the tracker in a new tab.
 
+### Linking a conversation to a ticket
+
+A conversation shows on an issue page only if it was linked when it started.
+To gather a conversation that worked on a ticket from elsewhere onto that
+ticket's page, open the conversation row's ⋮ menu or the conversation
+header's ⋯ menu, choose **Link to ticket…**, type a key such as `PAN-123`,
+and choose **Link**. **Unlink** removes the link again.
+
+The item is missing on another machine's conversations, Session Vault
+copies, conversations continued on another device, lanes, and pipeline
+agent conversations — these are not gathered this way.
+
+Linking takes effect immediately, also for a conversation that is still
+running, and unlinking turns the same effects off: the conversation shows on
+the ticket's issue page and counts toward the Flywheel's status for that
+ticket; review feedback for the ticket may be delivered to the linked
+conversation when no work agent for the ticket is live; while the
+conversation is live, the Flywheel treats the ticket as busy; a linked
+conversation can be named as the one still working the ticket's pull
+request; a fork or handoff successor of the conversation inherits the link;
+a handoff successor's link lets close-out archive it once the ticket closes
+and its last turn ends; and the conversation's own task and done tools act
+on the linked ticket's checklist and pipeline.
+
 ### Conversation links
 
 Inside a conversation transcript, text that names another conversation
@@ -1579,7 +1627,7 @@ what the consolidating conversation owns in its place.
 
 Settling and archiving only tidy the list. Consolidation reads each
 conversation before it archives it, and carries forward the commitments it
-finds there.
+finds there. To tidy only the conversation you are in and what it started, use [`/pan-catch-up`](#catching-up-one-conversation-tree) instead.
 
 ### When to use it
 
@@ -1639,7 +1687,7 @@ dashboard must be running, because archiving goes through it.
 ### What it never touches
 
 - **Itself**, and **system conversations**: rows whose names do not start
-  with a `YYYYMMDD-` date, such as `sequencer-runner`.
+  with a `YYYYMMDD-` date, such as `sequencer-overdeck` (each project's backlog sequencer is `sequencer-<project>`).
 - **Running conversations**, as described in step 2.
 - **Other projects.** Only conversations in the current project's scope are
   read or archived.
@@ -1655,6 +1703,67 @@ The ledger lists every archived name so you can find it again.
 
 Agents that were reporting to an archived conversation with `pan tell` keep
 running but now have no listener. Check on them with `pan show`.
+
+## Catching up one conversation tree
+
+Catching up does what consolidation does, but only for the conversation you
+are in and everything it started: the conversations it handed off to or
+started, its `/clear` continuations, its critic lanes, the workers it ran,
+and the issues and pull requests those opened. Other conversations in the
+project are not read.
+
+### When to use it
+
+Use it when one work stream has spread across several conversations and
+workers and you want it back in one place, without touching the rest of the
+project. Coming back to a conversation after a few days is the usual case:
+its children may have finished, stalled or been overtaken by other work. To
+take over every conversation in a project, use
+[consolidation](#consolidating-conversations) instead.
+
+### Running it
+
+Catching up is the `pan-catch-up` skill. Type `/pan-catch-up` in the
+composer, or ask in plain words, for example "catch up this conversation".
+Run it in the conversation whose work you want to tidy. The dashboard must
+be running, because archiving goes through it.
+
+To see the scope first, run `pan conv tree`. It prints the same tree the
+skill works from and changes nothing; see
+[pan conv tree](/cli/conversation-commands#pan-conv-tree).
+
+### What it does
+
+1. **Maps the tree** with `pan conv tree --json`.
+2. **Leaves running nodes alone.** A child conversation that is mid-turn or
+   still has background work, a running worker, and an issue whose work
+   agent is running all stay as they are. The report names each one.
+3. **Digests and verifies.** It reads each child conversation, lists what
+   it still owed you, and checks each item against live state (the issue,
+   the pull request, CI on `main`, the deployed build) before acting on it.
+4. **Drops or continues each work stream.** A stream is dropped only on
+   clear evidence: its pull requests merged or closed, the problem fixed on
+   `main`, or newer work superseding it. Dropping closes the pull requests
+   and issues the tree itself opened and stops the stream's idle workers.
+   Any doubt means the stream continues, and this conversation takes over
+   its next step.
+5. **Archives** the finished child conversations that are not running.
+6. **Reports** a ledger with one row per conversation, worker, linked entry
+   and issue, then a four-line summary for each continued stream: what it
+   is, where it stands, what is left, and the next step.
+
+### What it never touches
+
+- **Merges, deep-wipes, rebases and force-pushes.** It never does any of them.
+- **Pull requests and issues the tree did not open.** It closes only what a
+  conversation in the tree created, and it brings a pipeline issue with an
+  open pull request to you as a question instead of dropping it.
+- **This conversation**, including its own `/clear` predecessors and
+  continuations, the conversations above it, and system conversations.
+- **Conversations and workers on other machines.** They are listed but not
+  read or archived.
+
+Archived children come back with `pan unarchive-conversation <name>`.
 
 ## Resuming a stopped conversation
 

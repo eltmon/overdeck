@@ -5,20 +5,19 @@
  * In the All projects deck the Inbox rows render under one header per
  * project: the project mark, its name and, right-aligned, "N working" or
  * "idle". Groups sort by name, case-insensitive; conversations under no
- * registered project come last under "No project". A handoff tree groups
- * under its root conversation's project. The headers do not collapse. A real
- * project's header opens that project's deck when the list is given
- * `onOpenProject` (PAN-5883); "No project" has no page and stays inert.
+ * registered project come last under "No project". A row groups under its
+ * own project: the list cuts tree links across projects (PAN-6990), so a
+ * cross-project successor lists in its own group. The No project header
+ * shows a visible dashed outline mark, not a grey-on-grey one. The headers
+ * do not collapse. A real project's header opens that project's deck when
+ * the list is given `onOpenProject` (PAN-5883); "No project" has no page and
+ * stays inert.
  */
 import { ProjectMark } from '../frame/ProjectMark';
-import { isRealProjectKey, NO_PROJECT_KEY } from './projectsData';
+import { isRealProjectKey, NO_PROJECT_KEY, type ConversationProjectRef } from './projectsData';
 import styles from './styles/command-deck.module.css';
 
-/** The project a conversation is grouped under. */
-export interface ConversationProjectRef {
-  key: string;
-  label: string;
-}
+export type { ConversationProjectRef } from './projectsData';
 
 export interface ProjectGroup<N> {
   key: string;
@@ -62,7 +61,7 @@ export function ProjectGroupHeader({ projectKey, label, working, onOpenProject }
   working: number;
   onOpenProject?: (projectKey: string) => void;
 }) {
-  const mark = <ProjectMark size="sm" name={label} projectKey={projectKey} muted={projectKey === NO_PROJECT_KEY} />;
+  const mark = <ProjectMark size="sm" name={label} projectKey={projectKey} noProject={projectKey === NO_PROJECT_KEY} />;
   const name = <span className="min-w-0 flex-1 truncate">{label}</span>;
   return (
     <div
@@ -79,16 +78,17 @@ export function ProjectGroupHeader({ projectKey, label, working, onOpenProject }
           className={`${styles.convProjectGroupOpen} list-row`}
           aria-label={`Open ${label} project`}
           data-testid={`conversation-project-group-open-${projectKey}`}
+          data-group-label=""
           onClick={() => onOpenProject(projectKey)}
         >
           {mark}
           {name}
         </button>
       ) : (
-        <>
+        <span className={styles.convProjectGroupInert} data-group-label="">
           {mark}
           {name}
-        </>
+        </span>
       )}
       <span className={styles.convSectionCount}>{working > 0 ? `${working} working` : 'idle'}</span>
     </div>

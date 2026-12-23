@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Circle, Wrench } from 'lucide-react';
 import { hasToolResult } from '@overdeck/contracts';
 import type { SubagentSummary, WorkLogEntry } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
-import { BackgroundTaskLiveTail, BackgroundTaskOutputBlock, backgroundTaskStatusText, useBackgroundTask } from './backgroundTaskOutput';
+import { BackgroundTaskLiveTail, BackgroundTaskOutputBlock, WorkEntryRevealContext, backgroundTaskStatusText, useBackgroundTask } from './backgroundTaskOutput';
 import { formatResultSize, MAX_VISIBLE_WORK_LOG_ENTRIES } from './helpers';
 import { useToolBody } from './toolBodyLoader';
 
@@ -19,8 +19,25 @@ interface WorkLogGroupProps {
 
 export function WorkLogGroup({ entries, hideToolCalls, cwd, issueId, subagentByToolUseId, onOpenSubagent }: WorkLogGroupProps) {
   const [expanded, setExpanded] = useState(false);
+  const workEntryReveal = useContext(WorkEntryRevealContext);
+  const handledRevealNonceRef = useRef<number | null>(null);
 
   const onlyToolEntries = entries.every((entry) => entry.tone === 'tool' || entry.tone === 'error');
+
+  // PAN-7020: a reveal request for an entry this group is hiding expands the group,
+  // once per nonce (the ref, not `expanded`, guards it — see MessagesTimeline's own reveal effect).
+  useEffect(() => {
+    const request = workEntryReveal?.request;
+    const index = request ? entries.findIndex((entry) => entry.id === request.toolUseId) : -1;
+    const hiddenBehindToolsButton = hideToolCalls && onlyToolEntries;
+    const hiddenBehindOlderCollapse = index >= 0 && index < entries.length - MAX_VISIBLE_WORK_LOG_ENTRIES;
+    if (!request || handledRevealNonceRef.current === request.nonce || index === -1 || (!hiddenBehindToolsButton && !hiddenBehindOlderCollapse)) {
+      return;
+    }
+    handledRevealNonceRef.current = request.nonce;
+    setExpanded(true);
+  }, [workEntryReveal?.request, entries, hideToolCalls, onlyToolEntries]);
+
   if (hideToolCalls && onlyToolEntries && !expanded) {
     const n = entries.length;
     return (
@@ -314,6 +331,16 @@ function SimpleWorkEntryRow({ entry, cwd, issueId, subagentByToolUseId, onOpenSu
   onOpenSubagent?: (toolUseId: string) => void;
 }) {
   const [showResult, setShowResult] = useState(false);
+  const workEntryReveal = useContext(WorkEntryRevealContext);
+  const handledRevealNonceRef = useRef<number | null>(null);
+  // PAN-7020: a reveal request naming this entry opens its body, once per nonce.
+  useEffect(() => {
+    const request = workEntryReveal?.request;
+    if (!request || request.toolUseId !== entry.id || handledRevealNonceRef.current === request.nonce) return;
+    handledRevealNonceRef.current = request.nonce;
+    setShowResult(true);
+    workEntryReveal?.consume(request.nonce);
+  }, [workEntryReveal?.request, entry.id]);
   // PAN-4558: a row whose body the server omitted loads the full entry on expand.
   const body = useToolBody(entry, showResult);
   const shown = body.entry;

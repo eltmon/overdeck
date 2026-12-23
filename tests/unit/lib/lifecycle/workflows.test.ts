@@ -562,7 +562,7 @@ describe('workflows', () => {
         }
         if (command.includes('--head strike/pan-100 ')) {
           return {
-            stdout: '[{"number":3152,"mergedAt":"2026-07-26T12:00:00Z","headRefOid":"strike-head","baseRefName":"main","headRefName":"strike/pan-100","url":"https://github.com/eltmon/overdeck/pull/3152"}]',
+            stdout: '[{"number":3152,"mergedAt":"2026-07-26T12:00:00Z","headRefOid":"strike-head","baseRefName":"main","headRefName":"strike/pan-100","url":"https://github.com/eltmon/overdeck/pull/3152","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -762,7 +762,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list --state merged --head feature/pan-100 ')) {
           return {
-            stdout: '[{"number":12,"mergedAt":"2026-12-02T12:00:00Z","headRefOid":"plugin-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/acme/openclaw-plugin/pull/12"}]',
+            stdout: '[{"number":12,"mergedAt":"2026-12-02T12:00:00Z","headRefOid":"plugin-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/acme/openclaw-plugin/pull/12","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1268,7 +1268,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"abc123","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"abc123","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1306,7 +1306,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1355,7 +1355,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1397,7 +1397,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1437,7 +1437,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }
@@ -1487,7 +1487,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182","isCrossRepository":false}]',
             stderr: '',
           };
         }

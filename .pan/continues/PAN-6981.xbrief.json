@@ -1,0 +1,165 @@
+{
+  "version": "1",
+  "issueId": "PAN-6981",
+  "created": "2026-12-21T14:37:43.082Z",
+  "updated": "2026-12-21T15:48:55.859Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "scope-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6981",
+      "claimedAt": "2026-12-21T14:37:43.082Z",
+      "doneAt": "2026-12-21T14:51:03.170Z"
+    },
+    "scope-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:51:03.170Z"
+    },
+    "scope-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:51:03.170Z"
+    },
+    "route-unranked": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6981",
+      "claimedAt": "2026-12-21T14:51:15.951Z",
+      "doneAt": "2026-12-21T15:00:44.980Z"
+    },
+    "route-unranked.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:00:44.980Z"
+    },
+    "route-unranked.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:00:44.980Z"
+    },
+    "route-unranked.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:00:44.980Z"
+    },
+    "route-unranked.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:00:44.980Z"
+    },
+    "sort-model": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6981",
+      "claimedAt": "2026-12-21T15:00:55.900Z",
+      "doneAt": "2026-12-21T15:05:51.250Z"
+    },
+    "sort-model.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:05:51.250Z"
+    },
+    "sort-model.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:05:51.250Z"
+    },
+    "sort-model.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:05:51.250Z"
+    },
+    "sort-model.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:05:51.250Z"
+    },
+    "page-unranked-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6981",
+      "claimedAt": "2026-12-21T15:05:56.002Z",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "sort-control": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6981",
+      "claimedAt": "2026-12-21T15:32:34.830Z",
+      "doneAt": "2026-12-21T15:38:03.178Z"
+    },
+    "sort-control.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:38:03.178Z"
+    },
+    "sort-control.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:38:03.178Z"
+    },
+    "sort-control.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:38:03.178Z"
+    },
+    "sort-control.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:38:03.178Z"
+    },
+    "header-affordance": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6981",
+      "claimedAt": "2026-12-21T15:38:07.693Z",
+      "doneAt": "2026-12-21T15:41:03.535Z"
+    },
+    "header-affordance.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:41:03.535Z"
+    },
+    "header-affordance.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:41:03.535Z"
+    },
+    "browser-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6981",
+      "claimedAt": "2026-12-21T15:41:12.353Z",
+      "doneAt": "2026-12-21T15:48:07.214Z"
+    },
+    "browser-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:48:07.214Z"
+    },
+    "browser-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:48:07.214Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6981",
+      "claimedAt": "2026-12-21T15:48:11.531Z",
+      "doneAt": "2026-12-21T15:48:55.859Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:48:55.859Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:48:55.859Z"
+    }
+  }
+}

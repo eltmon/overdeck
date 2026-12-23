@@ -18,6 +18,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { isGet, nextLoadResponse } from './fixtures/next-response.js';
 
 test.setTimeout(120_000);
 
@@ -210,7 +211,9 @@ test.describe('PAN-6511 Board answers', () => {
   test('Review changes on a ready card opens the drawer on the Changes tab', async ({ browser }) => {
     const { context, page } = await newPage(browser);
     await installFixtures(page);
+    const shell = nextLoadResponse(page, isGet('/api/registered-projects'));
     await page.goto(`${dashboard.baseUrl}/work/board`);
+    await shell;
 
     await page.getByTestId('board-review-changes-PAN-2').click();
     await expect(page.getByTestId('drawer-tab-changes')).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });

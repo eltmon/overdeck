@@ -1,9 +1,11 @@
 /**
  * One issue in an order-book lane (PAN-5597 WI-6): position, id, the full
  * title, one status tag, and only the notes that apply. Row actions show on
- * hover and on keyboard focus.
+ * hover and on keyboard focus. A plain click on the ID or title opens the
+ * issue drawer (PAN-6954); a modified or middle click on the ID opens the
+ * tracker in a new tab.
  */
-import { useState, type DragEvent } from 'react';
+import { useState, type DragEvent, type MouseEvent } from 'react';
 import type { OrderBookItem } from '@overdeck/contracts';
 import { GripVertical } from 'lucide-react';
 
@@ -41,6 +43,8 @@ interface IssueRowProps {
   onSwapLane?: (item: OrderBookItem) => void;
   onRemove?: (issueId: string) => void;
   onSaveOptions?: (issueId: string, requirements: IssueRequirements) => Promise<void>;
+  /** Opens the issue drawer for this row's issue. */
+  onOpenIssue: (issueId: string) => void;
 }
 
 function parseIds(value: string): string[] {
@@ -58,6 +62,7 @@ export function IssueRow({
   onSwapLane,
   onRemove,
   onSaveOptions,
+  onOpenIssue,
 }: IssueRowProps) {
   const [editing, setEditing] = useState(false);
   const [prereqs, setPrereqs] = useState('');
@@ -66,6 +71,13 @@ export function IssueRow({
   const [saving, setSaving] = useState(false);
   const landed = status.kind === 'landed';
   const url = trackerIssueUrl(item.issue);
+  const open = () => onOpenIssue(item.issue);
+  const openFromLink = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0
+      || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    open();
+  };
 
   const openOptions = () => {
     setPrereqs(item.prereqs.join(', '));
@@ -101,10 +113,10 @@ export function IssueRow({
         {!readOnly && <GripVertical className="hidden h-3.5 w-3.5 shrink-0 cursor-grab text-faint-foreground sm:block" aria-hidden="true" />}
         <span className="hidden w-7 shrink-0 font-mono text-[11px] text-faint-foreground sm:inline">{item.lane}{item.order}</span>
         {url
-          ? <a href={url} target="_blank" rel="noreferrer" className="w-[4.75rem] shrink-0 font-mono text-[11px] text-foreground hover:text-primary hover:underline">{item.issue}</a>
-          : <span className="w-[4.75rem] shrink-0 font-mono text-[11px] text-foreground">{item.issue}</span>}
+          ? <a href={url} target="_blank" rel="noreferrer" onClick={openFromLink} className="w-[4.75rem] shrink-0 font-mono text-[11px] text-foreground hover:text-primary hover:underline">{item.issue}</a>
+          : <button type="button" onClick={open} className="w-[4.75rem] shrink-0 text-left font-mono text-[11px] text-foreground hover:text-primary hover:underline">{item.issue}</button>}
         <div className="min-w-0 flex-1">
-          <div className={`truncate ${landed ? 'text-muted-foreground' : 'text-foreground'}`} title={title ?? item.issue}>{title ?? item.issue}</div>
+          <button type="button" onClick={open} className={`block max-w-full cursor-pointer truncate text-left hover:underline ${landed ? 'text-muted-foreground' : 'text-foreground'}`} title={title ?? item.issue}>{title ?? item.issue}</button>
           {!landed && notes.length > 0 && <div className="truncate text-[11px] text-muted-foreground">{notes.join(' · ')}</div>}
         </div>
         {!readOnly && !landed && (

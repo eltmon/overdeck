@@ -25,6 +25,8 @@ interface FixtureBook {
   name: string;
   status: OrderBookStatus;
   issues?: string[];
+  /** Issue -> its prereqs. */
+  prereqs?: Record<string, string[]>;
   finished?: boolean;
   validation?: { blocks: OrderBookFindingView[]; warns: OrderBookFindingView[] };
 }
@@ -46,7 +48,15 @@ function withPhases(books: FixtureBook[]): OrderBookView[] {
       queuePosition: (phase === 'active' || phase === 'queued') && queue.includes(book) ? queue.indexOf(book) + 1 : null,
       finished: book.finished ?? false,
       settings: { laneAConcurrency: 2, posture: 'open' },
-      items: issues.map((issue, index) => ({ issue, lane: 'A', order: index + 1, prereqs: [], reVerify: false, addedAt: at, addedBy: 'operator' })),
+      items: issues.map((issue, index) => ({
+        issue,
+        lane: 'A',
+        order: index + 1,
+        prereqs: book.prereqs?.[issue] ?? [],
+        reVerify: false,
+        addedAt: at,
+        addedBy: 'operator',
+      })),
       createdAt: at,
       updatedAt: at,
       progress: {
@@ -310,6 +320,34 @@ describe('OrderBookPage', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(bookRow('b')).not.toBeNull();
     expect(bookRow('a')).toBeNull();
+  });
+
+  it('names a dependency prereq in the waiting row from the backlog sequence (PAN-6398)', async () => {
+    const books: FixtureBook[] = [{ id: 'active', name: 'Active book', status: 'ready', issues: ['PAN-1', 'PAN-2'], prereqs: { 'PAN-2': ['PAN-1'] } }];
+    fakeServer(books, {
+      override: (url) => url === '/api/backlog/sequence'
+        ? Response.json({
+          nodes: [],
+          edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }],
+          zones: [],
+        })
+        : undefined,
+    });
+    render(<OrderBookPage />);
+
+    await waitFor(() => expect(document.querySelector('[data-issue="PAN-2"]')).toHaveTextContent('after PAN-1 (dependency)'));
+  });
+
+  it('keeps the plain prereq note when the backlog sequence request fails (PAN-6398)', async () => {
+    const books: FixtureBook[] = [{ id: 'active', name: 'Active book', status: 'ready', issues: ['PAN-1', 'PAN-2'], prereqs: { 'PAN-2': ['PAN-1'] } }];
+    const fetchMock = fakeServer(books, {
+      override: (url) => url === '/api/backlog/sequence' ? Response.json({ error: 'boom' }, { status: 500 }) : undefined,
+    });
+    render(<OrderBookPage />);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/backlog/sequence'));
+    await waitFor(() => expect(document.querySelector('[data-issue="PAN-2"]')).toHaveTextContent('after PAN-1'));
+    expect(document.querySelector('[data-issue="PAN-2"]')).not.toHaveTextContent('(dependency)');
   });
 
   it('refetches books on the 15 second interval', async () => {

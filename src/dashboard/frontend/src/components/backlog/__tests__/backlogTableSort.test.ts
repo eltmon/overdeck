@@ -4,8 +4,10 @@ import {
   DEFAULT_BACKLOG_SORT,
   firstDirection,
   nextSort,
+  parseBacklogSort,
   readinessTier,
   sortBacklogNodes,
+  sortPresetOf,
 } from '../backlogTableSort';
 
 function node(overrides: Partial<SequenceNode> = {}): SequenceNode {
@@ -192,5 +194,64 @@ describe('sortBacklogNodes', () => {
     expect(asc.map((n) => n.issueId)).toEqual(['B', 'A']);
     const desc = sortBacklogNodes([a, b], { key: 'score', direction: 'desc' });
     expect(desc.map((n) => n.issueId)).toEqual(['B', 'A']);
+  });
+});
+
+describe('sortBacklogNodes — unranked rows (PAN-6981, D-4)', () => {
+  function fixture(): SequenceNode[] {
+    return [
+      node({ issueId: 'PAN-10', rank: 1, score: 10 }),
+      node({ issueId: 'PAN-20', rank: 2, score: 20 }),
+      node({ issueId: 'PAN-30', rank: 0, score: 5, unranked: true }),
+      node({ issueId: 'PAN-5', rank: 0, score: 50, unranked: true }),
+    ];
+  }
+
+  it('interleaves unranked rows with ranked ones under issue sort', () => {
+    expect(sortBacklogNodes(fixture(), { key: 'issue', direction: 'desc' }).map((n) => n.issueId))
+      .toEqual(['PAN-30', 'PAN-20', 'PAN-10', 'PAN-5']);
+    expect(sortBacklogNodes(fixture(), { key: 'issue', direction: 'asc' }).map((n) => n.issueId))
+      .toEqual(['PAN-5', 'PAN-10', 'PAN-20', 'PAN-30']);
+  });
+
+  it('puts unranked rows after ranked ones, newest first, under rank and score in both directions', () => {
+    expect(sortBacklogNodes(fixture(), { key: 'rank', direction: 'asc' }).map((n) => n.issueId))
+      .toEqual(['PAN-10', 'PAN-20', 'PAN-30', 'PAN-5']);
+    expect(sortBacklogNodes(fixture(), { key: 'score', direction: 'asc' }).map((n) => n.issueId).slice(-2))
+      .toEqual(['PAN-30', 'PAN-5']);
+    expect(sortBacklogNodes(fixture(), { key: 'score', direction: 'desc' }).map((n) => n.issueId).slice(-2))
+      .toEqual(['PAN-30', 'PAN-5']);
+  });
+
+  it('orders by title, falling back to the issue id when a title is missing', () => {
+    const rows = [
+      node({ issueId: 'PAN-1', title: 'Banana' }),
+      node({ issueId: 'PAN-2' }),
+      node({ issueId: 'PAN-3', title: 'apple' }),
+    ];
+    expect(sortBacklogNodes(rows, { key: 'title', direction: 'asc' }).map((n) => n.issueId))
+      .toEqual(['PAN-3', 'PAN-1', 'PAN-2']);
+  });
+});
+
+describe('sortPresetOf', () => {
+  it('matches a known preset exactly', () => {
+    expect(sortPresetOf({ key: 'issue', direction: 'desc' })).toBe('newest');
+  });
+
+  it('returns null for a sort only a column header can set', () => {
+    expect(sortPresetOf({ key: 'condition', direction: 'asc' })).toBeNull();
+  });
+});
+
+describe('parseBacklogSort', () => {
+  it('accepts a valid stored sort', () => {
+    expect(parseBacklogSort({ key: 'issue', direction: 'desc' })).toEqual({ key: 'issue', direction: 'desc' });
+  });
+
+  it('rejects an unknown key, a string, and null', () => {
+    expect(parseBacklogSort({ key: 'bogus', direction: 'asc' })).toBeNull();
+    expect(parseBacklogSort('x')).toBeNull();
+    expect(parseBacklogSort(null)).toBeNull();
   });
 });

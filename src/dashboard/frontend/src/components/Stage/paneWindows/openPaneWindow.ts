@@ -4,6 +4,7 @@ import { flushPanesPersistence, usePanesStore, type WorkspacePane } from '../../
 import { draftKey, isDraftDirty, useCodeDrafts } from '../../explorer/code/code-drafts'
 import { readPreviewScrollRatio } from '../../explorer/code/preview-scroll'
 import { adoptedStashId, stashViewStateForPane, takeStashedViewState } from '../../explorer/code/view-state-registry'
+import { hasPlanDraft } from '../../xbrief/planDrafts'
 import { isPaneDirty } from './dirtyPanes'
 import { paneWindowName } from './messages'
 import type { PaneWindowTarget } from './poppable'
@@ -30,7 +31,7 @@ export function stashCodePaneViewState(pane: WorkspacePane, forAdoption = false)
 /** The pane's text differs from disk in this window (D7, D19). */
 export function paneHasUnsavedText(pane: WorkspacePane): boolean {
   const key = codePaneDraftKey(pane)
-  if (key) return isDraftDirty(useCodeDrafts.getState().drafts[key])
+  if (key) return isDraftDirty(useCodeDrafts.getState().drafts[key]) || hasPlanDraft(key)
   return pane.paneType === 'editor' && isPaneDirty(pane.paneId)
 }
 

@@ -8,8 +8,10 @@
  * stored here.
  *
  * `markItemsDone` refuses to record a completion that git cannot corroborate:
- * a commit on the current branch must carry the `Item: <id>` trailer, and the
- * branch must not be ahead of its upstream.
+ * a commit of the issue branch's own history — not one already on
+ * `origin/<target branch>`, even when another issue's merge brought it in
+ * (PAN-6987) — must carry the `Item: <id>` trailer, and the branch must not
+ * be ahead of its upstream.
  */
 
 /**
@@ -375,17 +377,32 @@ function escapeRegExp(value: string): string {
  * `%(trailers)`: git only treats the LAST paragraph as a trailer block, and the
  * commit convention puts `Item:` in a paragraph of its own above
  * `Co-Authored-By:`, where `%(trailers:key=Item)` finds nothing.
+ *
+ * PAN-6987: bounded to `HEAD ^baseRef` so a commit already on the target
+ * branch — another issue's work, including what `pan sync-main` merged in —
+ * is never evidence. A missing `baseRef` already corroborates nothing: the
+ * `catch` below returns `false`.
  */
-async function hasTrailerCommit(repoRoot: string, trailer: string): Promise<boolean> {
+async function hasTrailerCommit(repoRoot: string, trailer: string, baseRef: string): Promise<boolean> {
   try {
     const { stdout } = await execFileAsync(
       'git',
-      ['log', '-n', '1', '--format=%H', '-E', `--grep=^${escapeRegExp(trailer)}[[:space:]]*$`],
+      ['log', '-n', '1', '--format=%H', '-E', `--grep=^${escapeRegExp(trailer)}[[:space:]]*$`, 'HEAD', `^${baseRef}`, '--'],
       { cwd: repoRoot, env: await hostGitEnv(repoRoot) },
     );
     return stdout.trim().length > 0;
   } catch {
-    // Not a git checkout, or an empty one: it corroborates nothing.
+    // Not a git checkout, an empty one, or a missing baseRef: it corroborates nothing.
+    return false;
+  }
+}
+
+/** Whether `ref` names a commit in `repoRoot`. PAN-6987: used to tell a missing base ref apart from one with no matching commit. */
+async function hasCommitRef(repoRoot: string, ref: string): Promise<boolean> {
+  try {
+    await execFileAsync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: repoRoot, env: await hostGitEnv(repoRoot) });
+    return true;
+  } catch {
     return false;
   }
 }
@@ -428,20 +445,36 @@ export interface MarkItemsDoneOptions {
   requirePushed: boolean;
   /** Repository roots to search for each id's `Item: <id>` commit; the plan home alone by default. */
   repoRoots?: readonly string[];
+  /**
+   * PAN-6944: for an issue that spans registered projects, the one root each id's
+   * evidence must come from. When set, an id is searched (and its push checked)
+   * only in its own root, and an id missing from the map fails.
+   */
+  rootById?: ReadonlyMap<string, string>;
+  /** PAN-6987: each root's target branch; `main` for a root not listed. Commits on `origin/<target>` are never evidence. */
+  targetBranchByRoot?: ReadonlyMap<string, string>;
 }
 
-/** One reason a set of ids cannot be completed: a missing trailer (one id) or an unpushed repository (every id it corroborates). */
+/**
+ * One reason a set of ids cannot be completed: a missing trailer (one id), an
+ * unpushed repository (every id it corroborates), or, PAN-6987, `no-base` — none
+ * of an id's searched roots has its configured target-branch ref, so this
+ * issue's commits cannot be told apart from the target branch's.
+ */
 export interface ItemVerificationFailure {
-  readonly kind: 'missing-trailer' | 'unpushed';
+  readonly kind: 'missing-trailer' | 'unpushed' | 'no-base';
   readonly itemIds: readonly string[];
   readonly reason: string;
 }
 
 /**
- * Record every id as done, but only once git corroborates each one: a commit in
- * one of the issue's repositories carries the exact line `Item: <id>`, and (when
- * required) that repository's branch is not ahead of its upstream. Every id is
- * checked before anything is written; any failure throws one ItemNotVerifiable
+ * Record every id as done, but only once git corroborates each one: a commit
+ * of the issue branch's own history in one of the issue's repositories (only
+ * its assigned root when `rootById` is set) carries the exact line
+ * `Item: <id>` — a commit already on that root's target branch, per
+ * `targetBranchByRoot`, is never evidence (PAN-6987) — and (when required)
+ * that repository's branch is not ahead of its upstream. Every id is checked
+ * before anything is written; any failure throws one ItemNotVerifiable
  * listing all of them, and nothing is written. On success all ids land in one
  * continue-file write with a shared doneAt.
  */
@@ -454,12 +487,27 @@ export async function markItemsDone(
   const ids = [...new Set(itemIds)];
   if (ids.length === 0) throw new Error('markItemsDone needs at least one item id');
   const repoRoots = options.repoRoots?.length ? [...new Set(options.repoRoots)] : [planHome];
+  const baseRefOf = (root: string) => `refs/remotes/origin/${options.targetBranchByRoot?.get(root) ?? 'main'}`;
+  const searchedRoots = options.rootById ? new Set(ids.flatMap((id) => options.rootById?.get(id) ?? [])) : new Set(repoRoots);
+  const rootsWithBase = new Set<string>();
+  for (const root of searchedRoots) if (await hasCommitRef(root, baseRefOf(root))) rootsWithBase.add(root); // once per root (NFR-1)
+  const idsWithoutBase = new Map<string, string[]>();
   const failures: ItemVerificationFailure[] = [];
   const idsByRoot = new Map<string, string[]>();
   for (const id of ids) {
+    const searchRoots = options.rootById ? [options.rootById.get(id)].filter((root): root is string => !!root) : repoRoots;
+    if (searchRoots.length === 0) {
+      failures.push({ kind: 'missing-trailer', itemIds: [id], reason: `${id} has no assigned repository in this issue` });
+      continue;
+    }
+    if (!searchRoots.some((root) => rootsWithBase.has(root))) {
+      const missing = searchRoots.map((root) => `${baseRefOf(root).slice('refs/remotes/'.length)} in ${root}`).join(', ');
+      idsWithoutBase.set(missing, [...(idsWithoutBase.get(missing) ?? []), id]);
+      continue;
+    }
     let corroborating: string | null = null;
-    for (const root of repoRoots) {
-      if (await hasTrailerCommit(root, `Item: ${id}`)) {
+    for (const root of searchRoots) {
+      if (rootsWithBase.has(root) && (await hasTrailerCommit(root, `Item: ${id}`, baseRefOf(root)))) {
         corroborating = root;
         break;
       }
@@ -468,11 +516,18 @@ export async function markItemsDone(
       failures.push({
         kind: 'missing-trailer',
         itemIds: [id],
-        reason: `no commit in ${repoRoots.join(', ')} carries the trailer "Item: ${id}" — commit the work for ${id} first`,
+        reason: `no commit in ${searchRoots.join(', ')} carries the trailer "Item: ${id}" on this issue's branch (commits already on the target branch do not count) — commit the work for ${id} first`,
       });
       continue;
     }
     idsByRoot.set(corroborating, [...(idsByRoot.get(corroborating) ?? []), id]);
+  }
+  for (const [missing, missingIds] of idsWithoutBase) {
+    failures.push({
+      kind: 'no-base',
+      itemIds: missingIds,
+      reason: `cannot tell this issue's commits from the target branch's: no ${missing} — run \`pan sync-main <issue>\` to fetch it before completing ${missingIds.join(', ')}`,
+    });
   }
   if (options.requirePushed) {
     for (const [root, rootIds] of idsByRoot) {

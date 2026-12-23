@@ -10,6 +10,7 @@ import { removeDnsEntry } from '../dns.js';
 import { removeTunnelIngress } from '../tunnel.js';
 import { deleteHumeConfig } from '../hume.js';
 import { releasePort, removeWorktree } from './worktree-ops.js';
+import { isAdoptedBranch } from './issue-members.js';
 import { getContainersReferencingWorkspacePath, stopWorkspaceDocker } from './docker.js';
 import type { WorkspaceRemoveOptions, WorkspaceRemoveResult } from './types.js';
 import {
@@ -44,10 +45,30 @@ export async function removeWorkspace(options: WorkspaceRemoveOptions): Promise<
     return result;
   }
 
+  // PAN-6944: a spanning issue keeps every worktree (and its volumes) unless
+  // every member is merged and clean; member worktrees go before the home.
+  const memberTeardown = await import('./member-teardown.js');
+  const gate = await memberTeardown.checkSpanningTeardown(featureName.toUpperCase(), workspacePath);
+  if (gate.kind === 'refused') {
+    result.success = false;
+    result.errors.push(`Kept the workspace and every member worktree: ${gate.reason}`);
+    return result;
+  }
+
   // Stop Docker containers and clean up Docker-created files. The workspace is
   // being deleted, so its volumes go too (PAN-5956).
   const dockerResult = await stopWorkspaceDocker(workspacePath, featureName, { wipeVolumes: true });
   result.steps.push(...dockerResult.steps);
+
+  if (gate.kind === 'ready') {
+    const removal = await memberTeardown.removeMemberWorktrees(gate.members);
+    result.steps.push(...removal.actions);
+    if (removal.failure) {
+      result.success = false;
+      result.errors.push(`Kept the home workspace: ${removal.failure}`);
+      return result;
+    }
+  }
 
   // Remove worktrees
   if (workspaceConfig.type === 'polyrepo' && workspaceConfig.repos) {
@@ -80,7 +101,9 @@ export async function removeWorkspace(options: WorkspaceRemoveOptions): Promise<
   } else {
     // Monorepo: remove single worktree
     const branchName = `feature/${featureName}`;
-    const worktreeResult = await removeWorktree(projectConfig.path, workspacePath, branchName);
+    // PAN-6983: an adopted home PR on this branch keeps it.
+    const keepBranch = isAdoptedBranch(featureName, branchName);
+    const worktreeResult = await removeWorktree(projectConfig.path, workspacePath, branchName, keepBranch ? { keepBranch } : {});
     if (worktreeResult.success) {
       result.steps.push('Removed worktree');
     } else {

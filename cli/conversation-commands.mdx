@@ -20,6 +20,7 @@ pan conv list --managed --limit 10                       # list managed sessions
 pan conv show 2972                                        # full detail for one session
 pan conv resume my-session                                 # resume a stopped conversation
 pan conv current                                           # print the conversation you're in
+pan conv tree --json                                       # this conversation and everything it started
 ```
 
 | Command | What it does |
@@ -43,6 +44,7 @@ pan conv current                                           # print the conversat
 | `pan conv schedule` | Runs a prompt in a conversation on a recurring schedule; see [Scheduled runs](/features/conversations#scheduled-runs) |
 | `pan conv heal <query>` | Clears stale fork or spawn failure state for a live conversation |
 | `pan conv current` (alias `whoami`) | Prints the conversation you are currently running inside |
+| `pan conv tree [conv]` | Prints a conversation (default: the one you are in) and everything it started: child conversations, workers, linked-machine entries, issues and pull requests; read-only |
 | `pan conv cost` | Summarizes estimated API costs across discovered sessions; `--by` workspace, model, day or month (default workspace), plus `--since`, `--workspace`, `--json` |
 | `pan conv embed [ids...]` | Generates embeddings for enriched sessions, needed for semantic search; `--status` shows coverage, `--provider` openai, voyage or ollama |
 | `pan conv enrich [ids...]` | Enriches sessions with AI-generated summaries and tags; `--tier` 1, 2 or 3 (default 1), `--yes` skips the cost confirmation |
@@ -111,6 +113,42 @@ exits 1.
 | Option | What it does |
 | --- | --- |
 | `--json` | Prints the resumed conversation as JSON |
+
+### pan conv tree
+
+`pan conv tree [conv]` prints a conversation and everything it started. With no argument (or
+`self`, `current` or `.`) it uses the conversation you are in; otherwise pass a conversation
+number or an exact name. It reads this machine's database and files directly, so it works while
+the dashboard is down, and it changes nothing.
+
+It follows five links from a conversation to its children:
+
+- its `/clear` continuation;
+- the conversation it handed off to;
+- critic lanes that review it;
+- conversations whose parent is it, including a successor moved to the main list, which keeps
+  its original parent (a lane when the child has a lane key, otherwise a successor);
+- conversations it started that have no parent, such as a `pan handoff --fresh` successor.
+
+The conversation's own `/clear` predecessors and continuations count as the same conversation
+and are marked `self`. Archived conversations are walked through and shown. Siblings and
+ancestors are never included: a link back to an ancestor is reported under `warnings`, and a
+link to a conversation that no longer exists is reported under `missing`. Pipeline agent rows
+(`agent-`, `planning-`, `specialist-`) are shown through their issue instead.
+
+The tree also lists the workers these conversations started (and the workers those workers
+started), remote lanes and stand-in workers on linked machines (listed, never read), the issues
+the conversations own or launched with `pan start`, `pan handoff --issue` or `start_issue`, with
+the issue's work agent when one exists, and the pull requests linked to them.
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Outputs as JSON |
+
+Each conversation's `state` is `active`, `ended` or `archived`. Workers and issue agents have a
+`state` of `running`, `stopped` or `unknown`. The JSON output has these top-level keys:
+`root`, `conversations`, `workers`, `linked`, `issues`, `pullRequests`, `missing`,
+`warnings`. The `/pan-catch-up` skill builds on it.
 
 ### pan conv pull
 

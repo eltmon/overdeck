@@ -21,6 +21,7 @@ import { getAgentState, markAgentStoppedState, saveAgentState } from '../agents.
 import { resolveTrackerType } from '../tracker-utils.js';
 import { commentOnJiraIssue, linkJiraPullRequest, transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { ownRepositoryRows } from '../pr-head-repository.js';
 
 const CLOSED_OUT_LABEL = 'closed-out';
 const CLOSED_OUT_COLOR = '1d4ed8';
@@ -205,26 +206,15 @@ async function closeGitHubDirectImpl(ctx: LifecycleContext, comment?: string): P
   // merges the PR first or tells us why the issue should still close.
   const branchName = `feature/${ctx.issueId.toLowerCase()}`;
   try {
-    const { stdout: prRaw } = await runGh(
-      ['pr', 'list', '--repo', `${owner}/${repo}`, '--head', branchName, '--state', 'open', '--json', 'number,mergedAt,mergeCommit', '--jq', '.[0]'],
-      { caller: 'lifecycle', timeout: 0 },
-    );
-    const trimmed = prRaw.trim();
-    if (trimmed) {
-      try {
-        const pr = JSON.parse(trimmed) as { number?: number; mergedAt?: string | null; mergeCommit?: unknown };
-        if (pr.number && !pr.mergedAt && !pr.mergeCommit) {
-          return stepFailed(
-            step,
-            `Refusing to close issue #${number}: open PR #${pr.number} on ${branchName} has not been merged. Merge or close the PR first, or rename the branch if it is unrelated.`,
-          );
-        }
-      } catch {
-        // PR JSON unparseable — continue with the close (don't block on parser error).
-      }
+    const pr = await readOwnOpenPr(owner, repo, branchName);
+    if (pr?.number && !pr.mergedAt && !pr.mergeCommit) {
+      return stepFailed(
+        step,
+        `Refusing to close issue #${number}: open PR #${pr.number} on ${branchName} has not been merged. Merge or close the PR first, or rename the branch if it is unrelated.`,
+      );
     }
   } catch {
-    // gh query failed — don't block close-out on a flaky network call.
+    // gh query failed or its answer was unparseable — don't block close-out on a flaky network call.
   }
 
   try {
@@ -253,6 +243,17 @@ function closeGitHubPr(ctx: LifecycleContext): Effect.Effect<StepResult> {
   );
 }
 
+interface OpenPrRow { number?: number; mergedAt?: string | null; mergeCommit?: unknown; isCrossRepository?: boolean }
+
+/** The open PR on `branch` whose head is in `owner/repo` itself; a fork's PR on the same name is not the issue's (PAN-6285). */
+async function readOwnOpenPr(owner: string, repo: string, branch: string): Promise<OpenPrRow | undefined> {
+  const { stdout } = await runGh(
+    ['pr', 'list', '--repo', `${owner}/${repo}`, '--head', branch, '--state', 'open', '--json', 'number,mergedAt,mergeCommit,isCrossRepository', '--limit', '100'],
+    { caller: 'lifecycle', timeout: 0 },
+  );
+  return ownRepositoryRows(JSON.parse(stdout.trim() || '[]') as OpenPrRow[])[0];
+}
+
 async function closeGitHubPrImpl(ctx: LifecycleContext): Promise<StepResult> {
   const step = 'close-issue:close-pr';
   if (!ctx.github) {
@@ -267,19 +268,9 @@ async function closeGitHubPrImpl(ctx: LifecycleContext): Promise<StepResult> {
     // PAN-1030 state: issue closed + PR left OPEN with real unmerged code,
     // or worse — close a not-yet-merged PR with a "Merged via Overdeck
     // lifecycle" comment that lies about what happened.
-    const { stdout: prListRaw } = await runGh(
-      ['pr', 'list', '--repo', `${owner}/${repo}`, '--head', branchName, '--state', 'open', '--json', 'number,mergedAt,mergeCommit', '--jq', '.[0]'],
-      { caller: 'lifecycle', timeout: 0 },
-    );
-    const prRaw = prListRaw.trim();
-    if (!prRaw) {
+    const pr = await readOwnOpenPr(owner, repo, branchName);
+    if (!pr) {
       return stepSkipped(step, ['No open PR found for branch']);
-    }
-    let pr: { number?: number; mergedAt?: string | null; mergeCommit?: unknown };
-    try {
-      pr = JSON.parse(prRaw);
-    } catch {
-      return stepSkipped(step, [`PR JSON parse failed: ${prRaw.slice(0, 80)}`]);
     }
     if (!pr.number) {
       return stepSkipped(step, ['Open PR query returned no number']);

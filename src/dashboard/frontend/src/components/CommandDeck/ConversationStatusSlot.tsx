@@ -10,7 +10,7 @@
  * whatever the glyph.
  */
 
-import { AlertCircle, Circle, FileCode, Globe, Loader2, Scissors, Search, Terminal, TriangleAlert, Wrench, Zap } from 'lucide-react';
+import { AlertCircle, Circle, FileCode, Globe, Hourglass, Loader2, Scissors, Search, Terminal, TriangleAlert, Wrench, Zap } from 'lucide-react';
 import type { UsageLimitHoldEntry } from '@overdeck/contracts';
 import { AwaitingInputIndicator } from '../AwaitingInputIndicator';
 import { UsageLimitMark } from '../plan-usage/UsageLimitMark';
@@ -127,11 +127,24 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
           }}
         />
       );
+    case 'unsent':
+      // PAN-7006: the first message sits unsent; the terminal is where one Enter sends it.
+      return (
+        <span title={status.label} style={{ display: 'contents' }}>
+          <TriangleAlert size={size} className={styles.conversationPermissionAlert} aria-label={`${status.label}: ${conv.name}`} />
+        </span>
+      );
     case 'usage-limit':
       return limitEntry ? <UsageLimitMark entry={limitEntry} size={size} /> : null;
     case 'stalled':
       // The stalled text badge on the meta line carries the accessible label.
       return <AlertCircle size={size} className={styles.conversationStalledIcon} aria-hidden="true" />;
+    case 'background':
+      return (
+        <span title={status.label} style={{ display: 'contents' }}>
+          <Hourglass size={size} className={styles.conversationWorkingPulse} aria-label={`${status.label}: ${conv.name}`} />
+        </span>
+      );
     case 'idle':
       return <Circle size={dotSize} className={`${styles.conversationDot} ${styles.conversationDotIdle}`} aria-label={`Idle: ${conv.name}`} />;
     case 'offline':

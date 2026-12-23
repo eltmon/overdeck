@@ -447,7 +447,7 @@ export function ExplorerFiles({ rootId, deckKey, changedPaths: scopeChangedPaths
   // Open a file beside the chat (B-D3); with no deck, open it as a code pane.
   const openFile = useCallback(
     (target: CodePaneTarget) => {
-      if (deck?.openBeside) deck.openBeside({ rootId: target.rootId, path: target.path, line: target.line, preview: target.preview })
+      if (deck?.openBeside) deck.openBeside({ rootId: target.rootId, path: target.path, line: target.line, preview: target.preview, view: target.view })
       else openCodePane(deckKey, target)
     },
     [deck, deckKey],
@@ -630,6 +630,7 @@ export function ExplorerFiles({ rootId, deckKey, changedPaths: scopeChangedPaths
         targets={targets}
         decorations={git.decorations}
         onOpen={openFileFromTree}
+        onOpenAsJson={(path) => openFile({ rootId, path, view: 'edit' })}
         // PAN-6052 (T3-5): an issue root's file opens in that issue's browser pane, others in a floating one.
         onOpenInBrowser={(path) =>
           void openBrowserDocument({

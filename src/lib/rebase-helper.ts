@@ -6,10 +6,14 @@
  * `pan done` so work agents don't have to orchestrate rebase → push →
  * submit as a multi-step task that they sometimes drop partway.
  *
+ * PAN-6983: an adopted member of a spanning issue is never rebased or pushed;
+ * its result is `blocked` with "adopted PR: Overdeck does not rebase it" and
+ * the other members still run.
+ *
  * Conflict handling:
  *   - `.pan/*` and legacy `.planning/*` files: auto-resolved to the feature
  *     commit's copy, so the branch's planning edits survive (PAN-6007).
- *   - Project-level `.pan/` paths (`TARGET_OWNED_PAN_PATHS`), which are
+ *   - Project-level `.pan/` paths (`PROJECT_LEVEL_PAN_PATHS`), which are
  *     committed on the target branch: auto-resolved to the target's copy.
  *   - Any other conflicts: abort rebase, surface error, agent resolves manually.
  *
@@ -32,16 +36,22 @@ import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { MergeSet } from './merge-set.js';
+import { memberWorkspaceRoot, type MergeSet, type MergeSetRepoState } from './merge-set.js';
 import { mergeInPrivateWorktree, moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree } from './git/private-worktree.js';
-import { trustedGitEnv } from './git/trusted-git-env.js';
+import { trustedGitEnv, workspaceRootGitEnv } from './git/trusted-git-env.js';
+import { PROJECT_LEVEL_PAN_PATHS } from './pan-dir/types.js';
+import { isAdoptedMember } from './workspace-manager/issue-members.js';
+
+/** PAN-6983: why an adopted member is not rebased. */
+export const ADOPTED_REBASE_BLOCKED = 'adopted PR: Overdeck does not rebase it';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile); // PAN-5702 (F-15): conflicted file names as argv, never through a shell
 
 export interface RebaseResult {
   repoKey: string;
-  outcome: 'rebased' | 'already-current' | 'conflict' | 'error';
+  /** `blocked` (PAN-6983): an adopted member's PR, which Overdeck never rebases or pushes; the others still run. */
+  outcome: 'rebased' | 'already-current' | 'conflict' | 'error' | 'blocked';
   message?: string;
   conflictFiles?: string[];
 }
@@ -69,19 +79,27 @@ export async function rebaseAndPushRepos(
 ): Promise<RebaseAllResult> {
   const results: RebaseResult[] = [];
 
+  // getMergeSet and ensureMergeSetForIssue always set the layout of a stored set.
+  const members = mergeSet.layout === 'members';
   for (const repo of mergeSet.repos) {
-    const repoPath = mergeSet.workspaceType === 'polyrepo'
+    if (members && isAdoptedMember(mergeSet.issueId, repo.repoKey)) {
+      results.push({ repoKey: repo.repoKey, outcome: 'blocked', message: ADOPTED_REBASE_BLOCKED });
+      continue;
+    }
+    let repoPath = mergeSet.workspaceType === 'polyrepo'
       ? join(workspacePath, repo.repoKey)
       : workspacePath;
 
-    if (!existsSync(join(repoPath, '.git'))) {
+    // PAN-6944: a member never reads as current for want of a checkout; a missing worktree is an error.
+    if (!members && !existsSync(join(repoPath, '.git'))) {
       results.push({ repoKey: repo.repoKey, outcome: 'already-current', message: 'No .git directory' });
       continue;
     }
 
     let gitEnv: NodeJS.ProcessEnv;
     try {
-      gitEnv = await trustedGitEnv(repoPath, repo.repoPath, deps.resolveGitDir);
+      if (members) ({ repoPath, gitEnv } = await memberRepoGit(mergeSet.issueId, workspacePath, repo, deps));
+      else gitEnv = await trustedGitEnv(repoPath, repo.repoPath, deps.resolveGitDir);
     } catch (err: any) {
       const failure: RebaseResult = {
         repoKey: repo.repoKey,
@@ -101,6 +119,17 @@ export async function rebaseAndPushRepos(
   }
 
   return { success: true, results };
+}
+
+/** PAN-6944: a member's worktree, found by exact key, with the trusted git environment of its registered checkout. */
+async function memberRepoGit(
+  issueId: string,
+  workspacePath: string,
+  repo: MergeSetRepoState,
+  deps: RebaseHelperDeps,
+): Promise<{ repoPath: string; gitEnv: NodeJS.ProcessEnv }> {
+  const root = memberWorkspaceRoot(issueId, workspacePath, repo.repoKey);
+  return { repoPath: root.dir, gitEnv: await workspaceRootGitEnv(issueId, root, deps.resolveGitDir) };
 }
 
 async function rebaseOneRepo(
@@ -204,9 +233,6 @@ async function rebaseTree(tree: PrivateWorktree, target: string, sourceBranch: s
   return { outcome: 'conflict', message: `Merge conflicts: ${merge.files.join(', ')}`, conflictFiles: merge.files };
 }
 
-/** Plan artifacts committed directly on the target branch (docs/XBRIEF.md, "Canonical plan state"). */
-const TARGET_OWNED_PAN_PATHS = ['.pan/orders/', '.pan/notes/', '.pan/backlog/', '.pan/flywheel/', '.pan/skill-overrides/', '.pan/parked.md'];
-
 /**
  * Auto-resolve rebase conflicts if they are limited to planning artifacts in
  * `.pan/*` or legacy `.planning/*`, one whole side per file (line merging would
@@ -245,7 +271,7 @@ async function tryResolvePlanningConflicts(
     }
 
     for (const { status, file } of conflicts) {
-      const keepTarget = TARGET_OWNED_PAN_PATHS.some((path) => file.startsWith(path));
+      const keepTarget = PROJECT_LEVEL_PAN_PATHS.some((path) => file.startsWith(path));
       // DU: the target deleted the file; UD: the feature commit did. A deleted side has no copy to check out.
       if (status === (keepTarget ? 'DU' : 'UD')) {
         await execFileAsync('git', ['rm', '--quiet', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv });

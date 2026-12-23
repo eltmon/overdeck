@@ -17,7 +17,9 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { boxesInOneFrame, type Box } from './fixtures/one-frame-boxes.js';
 
 test.setTimeout(120_000);
 
@@ -72,6 +74,7 @@ async function installFixtures(page: Page, mode: Mode, options: FixtureOptions =
   await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/registry/features', (route) => route.fulfill({ json: { entries: [] } }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }
 
@@ -90,34 +93,17 @@ async function openHome(page: Page, mode: Mode, options: FixtureOptions = {}): P
  * model's text label, keeping only its icon and cost warning, so the label
  * check only applies at sm and up.
  */
-async function assertPreconditions(card: Locator, viewportWidth: number): Promise<void> {
+async function assertPreconditions(card: Locator, viewportWidth: number, projectName = 'overdeck'): Promise<void> {
   if (viewportWidth >= 640) {
     await expect(card.getByTestId('home-composer-model').getByText('Claude Fable 5 (1M context)')).toBeVisible();
   }
   await expect(card.getByRole('img', { name: 'Expensive model' })).toBeVisible();
   await expect(card.getByTestId('home-composer-send-mode')).toBeVisible();
-  // FallbackModelNotice above the card decides whether to render only once
-  // /api/settings and the model catalog resolve; until then the card's own
-  // Y position on the page can still shift by that banner's height. Wait
-  // for the card's box to stop moving before any geometry read below.
-  await waitForStableLayout(card);
+  await expect(card.getByTestId('home-composer-effort')).toBeVisible();
+  await expect(card.getByTestId('home-composer-project')).toHaveText(`In ${projectName}`);
 }
 
-/** Polls a locator's bounding box until two reads 100ms apart agree. */
-async function waitForStableLayout(locator: Locator, attempts = 20): Promise<void> {
-  let prev = await locator.boundingBox();
-  for (let i = 0; i < attempts; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const next = await locator.boundingBox();
-    if (prev && next && Math.abs(prev.y - next.y) < 0.5 && Math.abs(prev.height - next.height) < 0.5) return;
-    prev = next;
-  }
-}
-
-async function centerY(locator: Locator): Promise<number> {
-  const box = (await locator.boundingBox())!;
-  return box.y + box.height / 2;
-}
+const centerY = (box: Box) => box.y + box.height / 2;
 
 async function box(locator: Locator) {
   const result = await locator.boundingBox();
@@ -132,38 +118,34 @@ async function expectSendOnFirstRow(page: Page, card: Locator, viewportWidth: nu
   const send = card.getByRole('button', { name: 'Start a conversation' });
   const arrow = card.getByRole('button', { name: 'Other ways to send' });
 
-  const attachBox = await box(attach);
-  const sendBox = await box(send);
-  const arrowBox = await box(arrow);
-  const toolbarBox = await box(toolbar);
+  // One frame: the delayed-updates banner moves Home down 35 px about 3 s after load (PAN-7031).
+  const boxes = await boxesInOneFrame(page, {
+    toolbar, attach, send, arrow,
+    model: card.getByTestId('home-composer-model'),
+    effort: card.getByTestId('home-composer-effort'),
+    sendMode: card.getByTestId('home-composer-send-mode'),
+    projectSlot: card.getByTestId('home-composer-project-slot'),
+  });
+  const attachCenterY = centerY(boxes.attach);
+  expect(Math.abs(centerY(boxes.send) - attachCenterY)).toBeLessThanOrEqual(2);
+  expect(Math.abs(centerY(boxes.arrow) - attachCenterY)).toBeLessThanOrEqual(2);
 
-  expect(Math.abs((sendBox.y + sendBox.height / 2) - (attachBox.y + attachBox.height / 2))).toBeLessThanOrEqual(2);
-  expect(Math.abs((arrowBox.y + arrowBox.height / 2) - (attachBox.y + attachBox.height / 2))).toBeLessThanOrEqual(2);
-
-  const arrowRight = arrowBox.x + arrowBox.width;
+  const arrowRight = boxes.arrow.x + boxes.arrow.width;
   for (const button of await toolbar.getByRole('button').all()) {
     const buttonBox = await box(button);
     expect(arrowRight).toBeGreaterThanOrEqual(buttonBox.x + buttonBox.width - 0.5);
   }
-  expect(arrowRight).toBeLessThanOrEqual(toolbarBox.x + toolbarBox.width);
-
-  const attachCenterY = attachBox.y + attachBox.height / 2;
-  const model = card.getByTestId('home-composer-model');
-  const effort = card.getByTestId('home-composer-effort');
-  const sendMode = card.getByTestId('home-composer-send-mode');
-  const projectSlot = card.getByTestId('home-composer-project-slot');
+  expect(arrowRight).toBeLessThanOrEqual(boxes.toolbar.x + boxes.toolbar.width);
 
   if (viewportWidth >= 700) {
-    for (const locator of [model, effort, sendMode, projectSlot]) {
-      expect(Math.abs((await centerY(locator)) - attachCenterY)).toBeLessThanOrEqual(4);
+    for (const name of ['model', 'effort', 'sendMode', 'projectSlot'] as const) {
+      expect(Math.abs(centerY(boxes[name]) - attachCenterY), name).toBeLessThanOrEqual(4);
     }
   } else {
     // PAN-5976: below 640 px the pickers take their own row between the chip and +.
-    const projectCenterY = await centerY(projectSlot);
-    for (const locator of [model, effort, sendMode]) {
-      const y = await centerY(locator);
-      expect(y - projectCenterY).toBeGreaterThan(10);
-      expect(attachCenterY - y).toBeGreaterThan(10);
+    for (const name of ['model', 'effort', 'sendMode'] as const) {
+      expect(centerY(boxes[name]) - centerY(boxes.projectSlot), name).toBeGreaterThan(10);
+      expect(attachCenterY - centerY(boxes[name]), name).toBeGreaterThan(10);
     }
   }
 
@@ -250,7 +232,7 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
     try {
       const page = await context.newPage();
       const card = await openHome(page, 'simple', { longProjectName: true });
-      await assertPreconditions(card, 1280);
+      await assertPreconditions(card, 1280, 'customer-onboarding-analytics-pipeline');
       await expectSendOnFirstRow(page, card, 1280);
 
       // FR-5/FR-6: the model label may be truncated, but its title names the

@@ -545,6 +545,7 @@ All interactive dashboard elements should have `data-testid` attributes for reli
 - Browser specs live in `tests/e2e/browser/<name>.slow.test.ts` and run serially in the `test-browser` CI job (PAN-4733). Each `openRoute()`/`page.goto` in a fresh browser context is a full load of the unbundled Vite dev app, about 5–7 s on a loaded CI runner, so give each route its own `it` and keep an `it` to at most three page loads within its 45 s budget (PAN-4767).
 - Every browser spec that starts its own Vite dev server takes three things (four with Tailwind) from `tests/e2e/fixtures/vite-harness.ts`. `createViteCacheDir` gives it a private `cacheDir` under `.cache/vite-e2e/`, which `afterAll` deletes with `removeViteCacheDir`. `pdfjsAssetsAlias` gives it `vite.config.ts`'s `pdfjs-dist-assets` alias. Without its own cache, every harness shares `src/dashboard/frontend/node_modules/.vite`, and each optimizer commit replaces that `deps/` folder while specs in the same shard are serving from it. Without the alias, the dependency scan fails and Vite re-optimizes during page loads (`504 Outdated Optimize Dep`, then a reload). A harness that runs Tailwind passes `harnessTailwindConfig` to `tailwindcss({ config })`. That config (`tests/e2e/fixtures/tailwind.config.js`) has absolute content globs. The frontend's own globs are relative to the cwd, so from the repo root they scan all of `src/` and the frontend's `node_modules`, and the first page load took 100 s locally and up to 300 s on CI (PAN-6532). `issue-tree.slow.test.ts` records the Vite log, failed requests and page errors, and prints them when its issue view does not render (PAN-5298).
 - The isolated-dashboard fixture (`src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts`) binds an OS-assigned free port, never 3011, and accepts health only from its own child's PID, so specs can run under any Playwright worker count. If its child server still loses the port (`EADDRINUSE`), the fixture retries once on a fresh port with the same home. Passing `port` to `startIsolatedDashboard` (a restart on the same port) turns that retry off (PAN-4805).
+- A spec that closes `/ws/rpc` also calls `seedEmptySnapshot(page)` (`src/dashboard/frontend/tests/fixtures/snapshot-cache.ts`) before `goto`, or seeds its own `pan-snapshot-cache-v1` entry when it needs issues or agents in the store. `/popout/…` and `/team` pages do not need it: `BackendConnectionBoundary` does not wrap them (PAN-7049). Without a snapshot, one `/api/health` probe that misses its 3 s timeout, or two failed `/api/version` polls, make `BackendConnectionBoundary` replace the whole route with the first-load screen ("Can't reach the Overdeck server"), and the located elements detach. Before asserting fixture text, wait on the component's own load state, for example the Integrations panel's `data-state` (`loading`, `ready`, `error`, `idle`); do not rely on the default 5 s text wait (PAN-7000).
 - A route handler that proxies the real server never calls `route.fetch()` itself: it calls `fetchForRoute(route, read)` from `src/dashboard/frontend/tests/fixtures/route-teardown.ts` and returns without fulfilling when that gives `null`. A context made with `browser.newContext()` closes with `closeContextQuietly(context)`, and a `{ page }`-fixture spec calls `page.unrouteAll({ behavior: 'ignoreErrors' })` in `afterEach`. Otherwise a close while a handler is in flight throws `Request context disposed` or `Response has been disposed` and fails the test. ESLint rejects any `.fetch(` method call in `tests/**/*.spec.ts` except `route-teardown.spec.ts` (PAN-6626).
 - A spec that changes server state behind UI that is already open (a row menu, a dialog) keeps that change out of the reads its route handler serves, or the next list refetch re-renders the UI before the click lands. The conversation list refetches every 2 s while any row has a non-failed `forkStatus`, every 1 s while a session is spawning, and every 10 s otherwise (`conversationListPollMs` in `src/dashboard/frontend/src/components/chat/sessionStartSignal.ts`). To prove the stale view survives a refetch, wait for one list request issued after the change (`page.waitForRequest`, then `.response()`) before clicking. Before clicking an item in a conversation row menu, hover the row, wait for `conversation-actions` to reach opacity 1, open the menu and assert it is visible: a click while the actions expand can scroll the list, and the open menu closes on scroll (PAN-6759).
 - A spec that compares `/api/` request sets must leave the exact `/api/health` path out of every set: `buildDrift.ts` (`fetchServerBuildCommit`) and `connectionState.ts`'s `probeServerHealth` both GET it on stream events, not page loads, so it can land in either set nondeterministically; `/api/health/agents` is a real page data load and stays in (PAN-6137).
@@ -564,6 +565,37 @@ await sidebar.evaluate(el => el.scrollTop = el.scrollHeight);
 page.once('dialog', dialog => dialog.accept());
 await page.getByTestId('sync-with-main-btn').click();
 ```
+
+### Writing e2e specs (PAN-7016)
+
+Assert on an observable ready state for anything async: a data load, a restore after reload, a dialog or menu closing after a request, a toast or row after an action, or a poll. Never assert after a fixed delay, and never fix a flake with a longer timeout, `retries` or `.skip`.
+
+Ready signals, best first:
+- the response to the request that produced the state (`nextResponse` from `src/dashboard/frontend/tests/fixtures/next-response.ts`);
+- the component's own state: `data-state`, `aria-busy`, or `data-composer-height-restored`;
+- a loaded element that renders only after the data arrived;
+- a route handler's or fake server's own record, resolved as a promise.
+
+A `toHaveCount(0)` on a loading placeholder passes before the placeholder mounts, so wait for a loaded element instead.
+
+The actionTimeout trap: the runner gives `page.waitForRequest`, `page.waitForResponse` and `page.waitForLoadState` the 10 s `actionTimeout`, so they cannot wait out a 10 s or 15 s poll. `nextResponse` waits with `Request.response()`, which only the test timeout bounds.
+
+Call `nextResponse` before the action that sends the request, then assert the UI with the default timeout.
+- For a poll, pass an `accept` predicate on the response body, so that an answer that left before the change does not count.
+- For an invalidation refetch, call it right after awaiting the mutation's answer, before any other `await`.
+
+More ready signals (PAN-7031):
+- For a request that a `page.goto` or `page.reload` causes, use `nextLoadResponse` (same file): it ignores the old page's polls. `isGet(pathname)` matches a read. The app shell reads `/api/registered-projects` when it mounts, so that read proves the shell is up.
+- For a WebSocket frame, a worker, a report or any other event, log it with `createEventLog` and wait with `until` (`tests/fixtures/event-log.ts`). `recordFrames(page)` logs `/ws/rpc` frames; call it before `goto`.
+- For UI that a page timer removes, drive the page's clock: `page.clock.install()` before `goto`, then `page.clock.runFor(ms)`.
+- To compare positions, read them together with `boxesInOneFrame` (`tests/fixtures/one-frame-boxes.ts`). A spec that closes `/ws/rpc` gets the 35 px "Live updates are delayed" banner 3 s after load, which moves everything below it between two `boundingBox()` calls.
+- A seeded conversation with no transcript stays on "Discovering conversation"; seed a transcript and wait for its text.
+
+After a send, assert the answer's status with its body as the message (`expect(res.status(), await res.text()).toBe(201)`), so a refusal names itself.
+
+`page.waitForTimeout` is only for a negative window, which proves that something does not happen. Wait for a count to reach its value first, then re-check it after the window.
+
+A fix adds no new `timeout:` value; removing one is fine.
 
 ### Browser specs (tests/e2e/browser/)
 
@@ -600,6 +632,20 @@ one that is not on line 1, fails the run loudly instead of silently dropping
 a spec. Run a single spec by hand with `npx playwright test tests/<file>.spec.ts`
 (works for opted-out specs too). `node scripts/run-playwright-ci.mjs --dry-run`
 prints the current selection as JSON without starting Playwright.
+
+**Local runs join the gate queue (PAN-7024).** Run Playwright from
+`src/dashboard/frontend` — a run from the repo root does not load this
+project's config, so it does not join the queue. Outside CI,
+`playwright.config.ts` caps local runs at 4 workers (pass `--workers <n>` to
+override) and loads `tests/playwright-gate-admission.ts` as `globalSetup`, so
+a local run waits for a free slot exactly as a direct Vitest run or a `tsc`
+lane does, and is told to stop after holding its slot for 10 minutes. Split a
+long `--repeat-each` run into a few shorter commands instead of one big one:
+each command queues again, so the gate queue is never starved by a single
+run holding a slot for the whole thing. `--ui`, `--ui-host`, `--ui-port`,
+`--debug`, a `PWDEBUG` value other than `0` or `false`, and the editor
+extension's `test-server` are interactive: a person paces them, so none of
+the queue wait or the 10-minute stop applies to them.
 
 ### Smoke Tests (PAN-249)
 

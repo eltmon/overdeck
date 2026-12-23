@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import type { BacklogSort, BacklogSortKey } from './backlogTableSort';
 
 export interface SortableHeaderProps {
@@ -21,7 +21,9 @@ export function SortableHeader({ label, sortKey, sort, onSort, className, title 
         className="inline-flex items-center gap-1 hover:text-foreground"
       >
         {label}
-        {active ? (sort.direction === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />) : null}
+        {active
+          ? (sort.direction === 'asc' ? <ArrowUp className="h-3 w-3" data-testid={`backlog-sort-${sortKey}-asc`} /> : <ArrowDown className="h-3 w-3" data-testid={`backlog-sort-${sortKey}-desc`} />)
+          : <ArrowUpDown aria-hidden className="h-3 w-3 opacity-40" data-testid={`backlog-sort-${sortKey}-idle`} />}
       </button>
     </th>
   );

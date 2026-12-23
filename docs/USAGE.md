@@ -68,10 +68,10 @@ git clone https://github.com/eltmon/overdeck.git
 cd overdeck
 bun install
 npm run build
-npm link   # or: node dist/cli/index.js install, then export PATH="$HOME/.overdeck/cli-bin:$PATH"
+npm link   # or: node dist/cli/index.js install
 ```
 
-`npm link` is the usual path once the build exists. Without it, `node dist/cli/index.js install` (or `pan sync`) writes a `pan`/`overdeck` shim to `~/.overdeck/cli-bin`; add that directory to your shell profile's PATH to get `pan` in operator shells too. Agents launched by Overdeck get `pan` from `~/.overdeck/cli-bin` automatically — every non-remote launcher writes this shim at spawn time (PAN-2630), so this step is only for your own shell.
+`npm link` is the usual path once the build exists. Without it, `node dist/cli/index.js install` (or `pan sync`) writes a `pan`/`overdeck` shim to `~/.overdeck/cli-bin` and, when your shell doesn't already resolve `pan`, appends a guarded PATH line to its startup file automatically (PAN-7056) — the shim directory goes last on PATH, so it never shadows an `npm install -g` or `npm link`. Open a new terminal afterward. Agents launched by Overdeck get `pan` from `~/.overdeck/cli-bin` automatically regardless — every non-remote launcher writes this shim at spawn time (PAN-2630), so the PATH step is only for your own shell.
 
 `bun install` in the primary checkout also copies the hook scripts into `~/.overdeck/bin`; in a feature workspace or other linked worktree not on `main` it leaves them unchanged. See `docs/BUILD.md` for the full list of writers.
 
@@ -428,7 +428,7 @@ pan skills set <pack>/<skill> on|off|inherit [--project <key> | --issue <id>]
 pan skills add <conversation> [--pack <id>]... [--skill <pack>/<skill>]... [--off <pack>/<skill>]... [--restart]
 
 # Register, update, inspect, and cache skill packs pinned to a commit
-pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]   # known packs default the url; pstack, sageox, atlassian and the four video packs also default the ref
+pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]   # known packs default the url; pstack, tstack, sageox, atlassian and the four video packs also default the ref
 pan skills pack add gstack --ref main   # gstack runtime pack (needs bun)
 pan skills pack add gstack --ref main --browser   # plus the browser runtime (asks twice)
 pan skills pack add --group video   # every pack of a group (video: remotion, hyperframes, openmontage, video-use)

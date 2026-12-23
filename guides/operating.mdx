@@ -38,11 +38,13 @@ Use `pan restart` to relaunch the build you already have: it never builds. It ca
 
 `pan reload` keeps the running dashboard's auto-resume setting unless you pass `--resume` or `--no-resume`. `pan restart` turns auto-resume on unless you pass `--no-resume` or the shell running it sets `OVERDECK_NO_RESUME=1`. See [Core commands](/cli/core-commands) for the full flag tables.
 
+`pan reload --green` builds the newest commit on `origin/main` whose CI passed instead of the tip, so a merge burst that outruns CI does not strand a deployable fix behind a red, running or cancelled head; it changes nothing when none is newer than the running build.
+
 ## Restart approval and the restart hold
 
 ### Approving a restart
 
-Every voluntary dashboard restart (`pan reload`, a dashboard or full-scope `pan restart`, and the post-merge deploy) waits for your approval before it runs. One approval satisfies every request waiting at that moment, with a single restart. If the running dashboard build has no restart gate, or its health check keeps failing for 60 seconds, the restart proceeds without approval.
+Every voluntary dashboard restart (`pan reload`, a dashboard or full-scope `pan restart`, and the post-merge deploy) waits for your approval before it runs. One approval satisfies every request waiting at that moment, with a single restart. If the running dashboard build has no restart gate, or its health check keeps failing for 60 seconds, the restart proceeds without approval. `pan restart --full` gives up after 10 minutes without an approval; the others wait until you decide.
 
 Approve with the "Restart now" button on the dashboard's approval banner, with `pan restart approve`, or with `pan restart --now`, which approves and restarts in one step.
 

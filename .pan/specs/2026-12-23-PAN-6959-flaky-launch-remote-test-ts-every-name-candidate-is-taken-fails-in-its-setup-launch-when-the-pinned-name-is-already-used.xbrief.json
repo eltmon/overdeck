@@ -1,0 +1,189 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T06:33:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6959: Flaky: launch-remote.test.ts 'every name candidate is taken' fails in its setup launch when the pinned name is already used",
+    "updated": "2026-12-23T06:36:11.461Z"
+  },
+  "plan": {
+    "id": "pan-6959",
+    "title": "Flaky: launch-remote.test.ts 'every name candidate is taken' fails in its setup launch when the pinned name is already used",
+    "status": "running",
+    "uid": "202c75e1-12fa-447e-8ef1-fc5273949a32",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T06:33:47Z",
+    "updated": "2026-12-23T06:36:11.461Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6959",
+        "label": "PAN-6959",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "flaky-test",
+      "lanes"
+    ],
+    "metadata": {
+      "docsJustification": "Test-only change to one test file. It alters no user-facing or developer-facing behavior, and docs/TESTING.md already covers CI retries and fixture directory removal.",
+      "canonicalFilename": "2026-12-23-PAN-6959-flaky-launch-remote-test-ts-every-name-candidate-is-taken-fails-in-its-setup-launch-when-the-pinned-name-is-already-used.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "launch-remote.test.ts keeps one database and one stand-in store for all 16 tests. The 'every name candidate is taken' test pins Math.random to 0.25, so its setup launch fails whenever an earlier test in the file randomly drew the same name (about 0.13% of runs). The CI retry cannot help, because the name stays taken.",
+      "Proposal": "Reset the database, the stand-in store and the lane directories before every test, then assert in the pinned test that both stores are empty, the pinned name is free, and the setup launch takes it. Exact code is in .pan/drafts/pan-6959.md.",
+      "NonGoals": "- No change to src/lib/lanes/launch.ts, generateConversationName() or the size of the name space\n- No change to other lane test files\n- No change to vitest.config.ts, the retry count or scripts/flaky-quarantine.txt\n- No removed, skipped or quarantined test and no longer timeout\n- No handling of a UTC date change between two name draws in one test\n- No changelog entry"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Reset both stores before every test instead of giving setup a different random value",
+        "rationale": "The issue offers both. A different value can still collide, and in a forced-retry probe 12 of 16 tests failed their CI-style retry on leftover state; the reset fixed all of them."
+      },
+      {
+        "summary": "Remove the whole TEST_HOME, after closing the database",
+        "rationale": "Local launches leave worktree directories outside .overdeck, and the database handle is cached by path, so removing the file alone would keep old rows."
+      },
+      {
+        "summary": "No documentation item; docsJustification is set",
+        "rationale": "The change is test-only and docs/TESTING.md already covers retries and fixture removal."
+      },
+      {
+        "summary": "Other lane test files stay unchanged",
+        "rationale": "They share state between tests too, but none pins a conversation name, so they do not have this failure."
+      }
+    ],
+    "items": [
+      {
+        "id": "reset-stores-per-test",
+        "title": "Reset both name stores before each launch-remote test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:33:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6959",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lanes/__tests__/launch-remote.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lanes/__tests__/launch-remote.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "launch-remote.test.ts reports 16 passed",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/lanes/__tests__/launch-remote.test.ts (line 118), make beforeEach call closeOverdeckDatabase(), then rmSync(TEST_HOME, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }), then recreate process.env.OVERDECK_HOME and PROJECT_PATH, and keep the assessCpuPressure reset. Use the exact code and comment in WI-1 of .pan/drafts/pan-6959.md. Run the temporary seed checkpoint from WI-1, then remove the seed before committing and paste the seeded run's 'Test Files' and 'Tests' summary lines into the commit body."
+        },
+        "items": [
+          {
+            "id": "reset-stores-per-test.ac1",
+            "title": "beforeEach closes the database, then deletes TEST_HOME, then creates the OVERDECK_HOME and PROJECT_PATH directories, in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reset-stores-per-test.ac2",
+            "title": "The commit body records the summary lines of a full-file run with the temporary WI-1 seed in place, and that run shows 16 passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reset-stores-per-test.ac3",
+            "title": "The committed diff contains no Math.random seed in the first test and preserves all 16 tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "assert-pinned-name-free",
+        "title": "Assert the pinned name is free before setup takes it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:33:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6959",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lanes/__tests__/launch-remote.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lanes/__tests__/launch-remote.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "launch-remote.test.ts reports 16 passed",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In the 'every name candidate is taken' test of src/lib/lanes/__tests__/launch-remote.test.ts, compute the pinned name with generateConversationName() while Math.random is held at 0.25, assert listAllLaneRows({}) is empty, getConversationByName(pinned) is null and remoteLaneNameTaken(pinned) is false, then run the setup launch and assert its conversation name equals the pinned name. Add the imports listed in WI-2 of .pan/drafts/pan-6959.md. Leave the rest of the test unchanged."
+        },
+        "items": [
+          {
+            "id": "assert-pinned-name-free.ac1",
+            "title": "Before the setup launch, the test fails if any local or remote lane exists or if the pinned name is held in either store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "assert-pinned-name-free.ac2",
+            "title": "The setup launch returns a conversation whose name equals the pinned name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "assert-pinned-name-free.ac3",
+            "title": "The second launch still rejects with status 500 and leaves no full-l1-play-i1 directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "reset-stores-per-test",
+        "to": "assert-pinned-name-free",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

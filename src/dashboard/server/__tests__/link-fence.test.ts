@@ -144,6 +144,17 @@ describe('provenance fence (PAN-4651 D-4651-2)', () => {
     expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/conversations/@desk/conv-a/message', deps)).toBe('agent-fenced');
   });
 
+  it('PAN-6948: a numeric conversation id is fenced like any other unowned name, for every write action', () => {
+    for (const action of ['message', 'stop', 'abort', 'plan-action']) {
+      expect(linkActorFence(agentOf('env-laptop'), 'POST', `/api/conversations/42/${action}`, deps), action).toBe('agent-fenced');
+    }
+  });
+
+  it('PAN-6985: an agent actor cannot link even a conversation its own machine started; an operator actor can', () => {
+    expect(linkActorFence(agentOf('env-laptop'), 'PATCH', '/api/conversations/conv-a/issue', deps)).toBe('agent-fenced');
+    expect(linkActorFence(machine('operator'), 'PATCH', '/api/conversations/conv-a/issue', deps)).toBeNull();
+  });
+
   it('ac2: work-door creates pass; bare creates, the project door, terminals and forwards stay refused', () => {
     const agent = agentOf('env-laptop');
     expect(linkActorFence(agent, 'POST', '/api/machines/work/conversations', deps)).toBeNull();
@@ -169,11 +180,22 @@ describe('provenance fence (PAN-4651 D-4651-2)', () => {
   });
 
   it('PAN-4638: an agent actor stops only lanes its own machine started', () => {
-    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-a/stop', deps)).toBeNull();
-    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/a/stop', { conversationStartedBy: (name) => (name === 'a' ? 'env-laptop' : null) })).toBeNull();
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-a/stop', deps)).toBe('agent-fenced');
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-conv-a/stop', deps)).toBeNull();
+    const stripped = { conversationStartedBy: (name: string) => (name === 'a' ? 'env-laptop' : null) };
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/a/stop', stripped)).toBeNull();
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-a/stop', stripped)).toBeNull();
     expect(linkActorFence(agentOf('env-other'), 'POST', '/api/lanes/conv-a/stop', deps)).toBe('agent-fenced');
     expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/unknown-lane/stop', deps)).toBe('agent-fenced');
     expect(linkActorFence(machine('operator'), 'POST', '/api/lanes/unknown-lane/stop', deps)).toBeNull();
+  });
+
+  it('PAN-6258: owning conv-<x> never authorizes a stop of <x>', () => {
+    const owns: Record<string, string> = { 'conv-foo': 'env-laptop', foo: 'env-desk' };
+    const prefixed = { conversationStartedBy: (name: string) => owns[name] ?? null };
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-foo/stop', prefixed)).toBe('agent-fenced');
+    expect(linkActorFence(agentOf('env-desk'), 'POST', '/api/lanes/conv-foo/stop', prefixed)).toBeNull();
+    expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/lanes/conv-/stop', prefixed)).toBe('agent-fenced');
   });
 
   it('ac3: an operator actor keeps every right, provenance or not', () => {
@@ -391,6 +413,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/conversations/:name/control-ack': OWN_CONVERSATION,
   'POST /api/specialists/:name/auto-complete': 'refused',
   'POST /api/issues/:id/complete-planning': 'refused',
+  // PAN-6944: attaching a member project; the handler also refuses an agent-fenced machine link.
+  'POST /api/issues/:id/members': 'refused',
   'POST /api/self/cli': 'refused',
   'POST /api/self/secret-requests': 'refused',
   'POST /api/self/machine-link-requests': 'refused',
@@ -435,6 +459,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'PATCH /api/orders/:id': 'refused',
   'POST /api/orders/:id/start': 'refused',
   'POST /api/orders/:id/items': 'refused',
+  'POST /api/orders/from-epic': 'refused',
   'PATCH /api/orders/:id/items/:issue': 'refused',
   'DELETE /api/orders/:id/items/:issue': 'refused',
   'POST /api/skills/packs/preview': 'refused',
@@ -483,6 +508,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   // PAN-6887: creating a tracker issue or connecting a tracker needs approve; no agent does it, including a linked machine's.
   'POST /api/projects/:projectKey/issue-tracker': 'refused',
   'POST /api/projects/:projectKey/issues': 'refused',
+  // PAN-6985: linking a conversation to a ticket is operator only; refused even for a conversation its own machine started.
+  'PATCH /api/conversations/:name/issue': 'refused',
 };
 
 describe('every write a machine token can reach is classified for an agent actor (PAN-6231)', () => {

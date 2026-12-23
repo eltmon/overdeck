@@ -57,12 +57,14 @@ export interface ProjectScope {
   selectedRegisteredProject: RegisteredProject | undefined;
   resolveConversationProjectName: (conv: Conversation | null | undefined) => string | null;
   membership: ProjectMembership;
+  /** PAN-6397 FR-15: the session trees have answered, so features carry their agents. */
+  sessionTreesLoaded: boolean;
 }
 
 const NO_CONVERSATIONS: Conversation[] = [];
 
 export function useProjectScope(deckKey: string | null, conversationsOverride?: Conversation[]): ProjectScope {
-  const { projectsWithSessions, isFetched: projectsFetched } = useDeckProjects();
+  const { projectsWithSessions, isFetched: projectsFetched, sessionTreesLoaded } = useDeckProjects();
   const showPlannedBacklog = usePlannedBacklogVisibility((state) => state.showPlannedBacklog);
   const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isError: registeredProjectsError } = useQuery({
     queryKey: ['registered-projects'],
@@ -176,5 +178,6 @@ export function useProjectScope(deckKey: string | null, conversationsOverride?: 
     selectedRegisteredProject,
     resolveConversationProjectName,
     membership,
+    sessionTreesLoaded,
   };
 }

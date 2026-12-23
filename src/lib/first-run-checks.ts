@@ -13,6 +13,7 @@
 import { Effect } from 'effect';
 import { getClaudeAuthStatus } from './claude-auth.js';
 import { runGh } from './github-quota/run-gh.js';
+import { connectHerdrSocket } from './herdr-setup/server-probe.js';
 import { hostTerminalBackendName, probeHerdrAvailability } from './terminal-backends/select.js';
 import type { TerminalBackendName } from './terminal-backends/types.js';
 
@@ -89,6 +90,10 @@ async function probeHostBackend(options?: CheckOptions & { tmuxFound?: boolean }
     return { name, available, reason: available ? null : 'tmux is not installed.' };
   }
   const probe = await probeHerdrAvailability();
+  // PAN-7052: after a host reboot the socket file is still there with nothing listening on it.
+  if (probe.available && (await connectHerdrSocket(probe.socket)) === 'refused') {
+    return { name, available: false, reason: `Herdr is installed but its session server is not running: ${probe.socket} refuses connections.` };
+  }
   return { name, available: probe.available, reason: probe.reason ?? null };
 }
 

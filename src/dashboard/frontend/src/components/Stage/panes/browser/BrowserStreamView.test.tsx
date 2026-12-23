@@ -50,11 +50,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const control = (controller: 'you' | 'another-viewer'): BrowserViewerOutput => ({
+const control = (controller: 'you' | 'another-viewer' | 'unclaimed'): BrowserViewerOutput => ({
   type: 'control', canOperate: true, controller, agent: null, generation: 1, dialog: null,
 })
 
-async function mount(controller: 'you' | 'another-viewer' = 'you', props: Partial<Parameters<typeof BrowserStreamView>[0]> = {}) {
+async function mount(controller: 'you' | 'another-viewer' | 'unclaimed' = 'you', props: Partial<Parameters<typeof BrowserStreamView>[0]> = {}) {
   const view = render(<BrowserStreamView tabId="tab-1" {...props} />)
   await waitFor(() => expect(stream.events).not.toBeNull())
   act(() => {
@@ -196,5 +196,19 @@ describe('BrowserStreamView', () => {
     await mount('another-viewer', { sendsResize: false })
     act(() => stream.events!.onOutput(control('you')))
     expect(stream.sent.filter((input) => input.type === 'resize')).toEqual([])
+  })
+
+  it('sends no stale press when control is restored, then one click (PAN-6951)', async () => {
+    const { canvas } = await mount('unclaimed')
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    act(() => stream.events!.onOutput(control('you')))
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    expect(stream.sent.filter((input) => input.type === 'mouse')).toEqual([])
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    expect(stream.sent.filter((input) => input.type === 'mouse')).toEqual([
+      { type: 'mouse', action: 'down', x: 800, y: 800, modifiers: 0, button: 'left', buttons: 1, clickCount: 1 },
+      { type: 'mouse', action: 'up', x: 800, y: 800, modifiers: 0, button: 'left', buttons: 0, clickCount: 1 },
+    ])
   })
 })

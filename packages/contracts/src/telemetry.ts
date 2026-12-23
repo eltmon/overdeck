@@ -79,6 +79,7 @@ const TELEMETRY_CHANNEL_ROUTES = ["lan", "tailnet", "ssh", "public", "direct", "
 
 /** PAN-5083: the Overdeck MCP tool names (ALL_TOOLS in src/lib/mcp/server.ts); a unit test keeps them in step. */
 const TELEMETRY_MCP_TOOLS = [
+  "add_order_book_epic",
   "add_order_book_issues",
   "add_skill_pack",
   "add_skills",
@@ -345,6 +346,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/conversations/:name/diffs/:turnId",
   "/api/conversations/:name/diffs/full",
   "/api/conversations/:name/diffs/vs-main",
+  "/api/conversations/:name/issue",
   "/api/conversations/:name/kickoff",
   "/api/conversations/:name/message",
   "/api/conversations/:name/message-locator",
@@ -415,6 +417,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/issues/:id/check-runs",
   "/api/issues/:id/complete-planning",
   "/api/issues/:id/costs",
+  "/api/issues/:id/members",
   "/api/issues/:id/workspace",
   "/api/issues/resource-allocated",
   "/api/lanes",
@@ -450,6 +453,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/orders/:id/preview-brief",
   "/api/orders/:id/start",
   "/api/orders/backlog-candidates",
+  "/api/orders/from-epic",
   "/api/palette/search",
   "/api/phones/self",
   "/api/phones/self/notification-preferences",
@@ -523,6 +527,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/skills/running-conversations",
   "/api/specialists/:name/auto-complete",
   "/api/telemetry/client-config",
+  "/api/tickets/:key/work",
   "/api/ui/open",
   "/api/usage-limit-hold",
   "/api/usage-limit-hold/:id/auto-continue",
@@ -665,6 +670,7 @@ const TELEMETRY_CLIENT_ROUTE_AREAS = [
   "team",
   "telemetry",
   "terminals",
+  "tickets",
   "tiered",
   "tracker-status",
   "trackers",

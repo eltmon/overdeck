@@ -33,6 +33,7 @@ import { isEffortLevel } from '@overdeck/contracts';
 import { applyCodexPromptMemory, type CodexPromptMemoryInput, type CodexPromptMemoryResult } from './prompt-memory.js';
 import { codexLiveDropName, liveDropDir, writeLiveDrop } from '../plan-usage/live-drop.js';
 import { createWorkerTurnObserver } from './worker-turn-failure.js';
+import { CodexHostHookReview } from './app-server-host-hooks.js';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -128,6 +129,7 @@ export class CodexAppServerHost {
   private exitHandling: Promise<void> = Promise.resolve();
   /** PAN-5567: `codex.permissionMode` from the managed `CODEX_HOME`; undefined without one (Codex's own config decides). */
   private readonly permissions: CodexThreadPermissions | undefined;
+  private readonly hooks = new CodexHostHookReview({ rpc: () => this.manager, cwd: () => this.options.cwd, codexHome: () => this.options.codexHome ?? codexHome(), appendEvent: (type, data) => this.appendEvent(type, data) });
 
   constructor(private readonly options: CodexAppServerHostOptions) {
     this.overdeckHome = options.overdeckHome ?? process.env.OVERDECK_HOME ?? join(homedir(), '.overdeck');
@@ -238,6 +240,7 @@ export class CodexAppServerHost {
       generation: this.generation,
       nativeEndpoint: this.nativeEndpointStatus(),
       navigationEpoch: this.navigationEpoch(),
+      hooksReview: this.hooks.current(),
     };
   }
 
@@ -276,6 +279,7 @@ export class CodexAppServerHost {
       if (name === 'interrupt') return await this.handleInterruptOp();
       if (name === 'revert' || name === 'turn-id') return await handleRewindHostOp(name, body, this.manager, (data) => this.appendEvent('op/revert', data));
       if (name === 'approval') return this.handleApprovalOp(body);
+      if (name === 'hooks-review') return await this.hooks.answer(body);
       if (name === 'user-input') return this.handleUserInputOp(body);
       return { status: 400, body: { error: `unsupported app-server op: ${name || '<missing>'}` } };
     } catch (error) {
@@ -317,6 +321,7 @@ export class CodexAppServerHost {
       memoryContextChars: memory.contextChars,
     });
     this.writePaneLine(`[user] ${content}`);
+    void this.hooks.refresh();
     await this.manager.startTurn(memory.text, {
       ...(requestedModel ? { model: requestedModel } : {}),
       ...(requestedEffort ? { effort: requestedEffort } : {}),

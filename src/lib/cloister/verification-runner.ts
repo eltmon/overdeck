@@ -10,14 +10,12 @@
  * Extracted from dashboard/server to be independently testable.
  */
 
-import { basename, dirname, join } from 'path';
-import { homedir } from 'os';
+import { basename } from 'path';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { Effect } from 'effect';
-import { runQualityGates, DEFAULT_GATES } from './validation.js';
+import { runQualityGates, type QualityGateResult } from './validation.js';
 import { verificationPassDescription } from './verification-status-text.js';
-import { resolveVerificationTestsModeDecision, selectLocalVerificationGates, targetMergeSkipLimit } from './verification-tests-mode.js';
 import {
   markRunningVerificationArtifactSkipped,
   readVerificationArtifact,
@@ -52,7 +50,12 @@ import { restoreReclaimedStack } from '../workspace/stack-restore.js';
 import { resolveIssueFeedbackTarget } from './feedback-target.js';
 import { isAdoptedWorkspaceWithoutPlan, withAdoptedPlanChecklistSkip } from './adopted-plan-checklist.js';
 import { checkWorkspaceIsWorktree, refuseVerificationOutsideWorktree } from './workspace-worktree-check.js';
-import { readPrHeadIdentity, skipCleanTargetMerge, syncSingleRepo, syncWorkspaceRootsToPrHead, type SyncResult } from './workspace-pr-head-sync.js';
+import { readPrHeadIdentity, syncWorkspaceRootsToPrHead } from './workspace-pr-head-sync.js';
+import {
+  buildVerificationPlaceholders, formatMemberFailures, installWorkspaceDependencies, selectVerificationGates, syncRootsToTargetBranch, verifyMembers,
+  type MemberVerificationEvidence,
+} from './verification-member.js';
+import { layoutOfRoot } from '../workspace-root-layout.js';
 import { buildSyncFailureFeedback, getSyncTargetBranch } from './verification-sync.js';
 import { messageAgent } from '../agents.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
@@ -63,7 +66,6 @@ import { XBriefMergeConflictError } from '../xbrief/io.js';
 import { isXBriefFilename } from '../xbrief/lifecycle.js';
 import { checkIncompletePlanItems } from '../work/done-preflight.js';
 import { capturePipelineStageForIssue } from '../telemetry/pipeline.js';
-import { toFeatureIdent, type TemplatePlaceholders } from '../workspace-config.js';
 import { loadWorkspaceEnvForProject } from '../workspace-env.js';
 import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
 import { ciVerdictHead8, primaryShaFromAnchor } from './verified-head.js';
@@ -247,6 +249,8 @@ export async function runVerificationForIssueInProcess(
       console.warn(`[${logPrefix}] ${issueId} needs you: ${reason}`);
     });
 
+  // PAN-6944: per-member results of a spanning issue, journaled with the verdict.
+  let memberEvidence: MemberVerificationEvidence[] | undefined;
   /** Journal the failure at the point of the failing return, then return it. */
   const failedOutcome = (failedCheck: string, cycleCount: number, summary: string): VerificationRunnerOutcome => {
     appendPipelineEntry(workspacePath, {
@@ -259,6 +263,7 @@ export async function runVerificationForIssueInProcess(
         summary: capJournalSummary(summary),
         ...(stuckReason ? { stuck: stuckReason } : {}),
         ...(undeliveredReason ? { undelivered: undeliveredReason } : {}),
+        ...(memberEvidence ? { members: memberEvidence } : {}),
       },
     });
     return { outcome: 'failed', failedCheck, cycleCount, maxCycles: VERIFICATION_MAX_CYCLES };
@@ -268,43 +273,32 @@ export async function runVerificationForIssueInProcess(
     const projectConfig = findProjectByPath(workspacePath);
     const repoRoots = resolveWorkspaceRepoRoots(issueId, workspacePath);
     const isPolyrepo = repoRoots.some(root => root.isPolyrepo);
+    // PAN-6944: a spanning issue verifies each member project with its own checks (verifyMembers).
+    const isMembers = repoRoots[0] !== undefined && layoutOfRoot(repoRoots[0]) === 'members';
+    const keyedRepos = isPolyrepo || isMembers;
 
     // PAN-3906: the head a test-skip waiver is pinned to. Snapshotted BEFORE the
     // sync below, which can merge `origin/<target>` in and move HEAD — that would
     // expire a waiver the operator just recorded. The gate diff is three-dot.
     // PAN-4527: it is also the launch head later heads are classified against.
-    const launchHead = await snapshotWorkspaceHeads(issueId, workspacePath);
+    // PAN-6944: a members snapshot throws on a missing member; verifyMembers then fails that member by key.
+    const launchHead = await snapshotWorkspaceHeads(issueId, workspacePath).catch((err: unknown) => {
+      if (isMembers) return undefined;
+      throw err;
+    });
 
     // === Sync target branch ===
     // PAN-6113: set when the target was left unmerged; the gates then diff from here.
     let unmergedBase: string | undefined;
+    let unmergedBases: ReadonlyMap<string, string> = new Map();
     if (options.syncTargetBranch !== false) {
       if (repoRoots.length === 0) {
         console.log(`[${logPrefix}] No git directories found in workspace ${workspacePath} — skipping sync`);
       } else {
-        const syncResults: SyncResult[] = [...prHeadFailures];
-        // PAN-6113: pushing a merge commit cancels the CI run already testing this PR merged with the target.
-        const maxBehind = isPolyrepo ? null : targetMergeSkipLimit(projectConfig);
-        for (const root of repoRoots) {
-          if (prHeadFailures.some(f => f.repoDir === root.dir)) continue;
-          const repoName = isPolyrepo ? root.repoKey : undefined;
-          const displayName = repoName || basename(workspacePath);
-          console.log(`[${logPrefix}] Syncing ${root.targetBranch} into ${displayName} for ${issueId}...`);
-          // PAN-6772: the merge runs through the root's registered git dir; a refused root fails the sync.
-          let rootEnv: NodeJS.ProcessEnv;
-          try {
-            rootEnv = await workspaceRootGitEnv(issueId, root);
-          } catch (err) {
-            syncResults.push({
-              repoDir: root.dir, repoName: displayName, targetBranch: root.targetBranch, success: false,
-              errorOutput: err instanceof Error ? err.message : String(err),
-            });
-            continue;
-          }
-          const skipped = maxBehind === null ? null : await skipCleanTargetMerge(root.dir, root.targetBranch, maxBehind, rootEnv);
-          unmergedBase = skipped?.mergeBase;
-          syncResults.push(skipped ?? await syncSingleRepo(root.dir, root.targetBranch, rootEnv));
-        }
+        const synced = await syncRootsToTargetBranch(issueId, workspacePath, repoRoots, prHeadFailures, projectConfig, isPolyrepo, logPrefix);
+        const syncResults = synced.syncResults;
+        unmergedBase = synced.unmergedBase;
+        unmergedBases = synced.unmergedBases;
 
         const postSyncMergedOutcome = await skipMergedVerification(issueId, logPrefix);
         if (postSyncMergedOutcome) return postSyncMergedOutcome;
@@ -314,7 +308,7 @@ export async function runVerificationForIssueInProcess(
         if (failures.length > 0) {
           const newCycleCount = currentCycles + 1;
           const failedCheck = 'sync-target-branch';
-          const { summary, feedbackBody } = buildSyncFailureFeedback(issueId, failures, isPolyrepo, newCycleCount);
+          const { summary, feedbackBody } = buildSyncFailureFeedback(issueId, failures, keyedRepos, newCycleCount);
 
           if (shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)) {
             await escalateStuck(failedCheck, newCycleCount);
@@ -326,12 +320,12 @@ export async function runVerificationForIssueInProcess(
               workspacePath,
               specialist: 'verification-gate',
               outcome: 'failed',
-              summary: `Sync FAILED${isPolyrepo ? ` in ${failures.length} repo(s)` : ''} (attempt ${newCycleCount}/${VERIFICATION_MAX_CYCLES})`,
+              summary: `Sync FAILED${keyedRepos ? ` in ${failures.length} repo(s)` : ''} (attempt ${newCycleCount}/${VERIFICATION_MAX_CYCLES})`,
               markdownBody: feedbackBody,
             });
             if (fileResult.success) {
               const hasConflicts = failures.some(f => f.hasConflicts);
-              const repoList = isPolyrepo ? failures.map(f => f.repoName).join(', ') : basename(workspacePath);
+              const repoList = keyedRepos ? failures.map(f => f.repoName).join(', ') : basename(workspacePath);
               const msg = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
                 ? `VERIFICATION STUCK for ${issueId}.\nFailed check: ${failedCheck}${hasConflicts ? ' — merge conflicts' : ''} in ${repoList} after repeated attempts.\n\nMUST READ: ${fileResult.filePath}\n\nFix every reported failure, commit and push the corrections, then run pan done ${issueId} -c "<summary>" to reset verification and return the latest commit to the normal pipeline.`
                 : `VERIFICATION FAILED for ${issueId}.\nFailed check: ${failedCheck}${hasConflicts ? ' — merge conflicts' : ''} in ${repoList}.\n\nMUST READ: ${fileResult.filePath}\n\nUse your Read tool to open this file, read every line, fix the sync issues, commit and push every change, then request a new review with pan review request. Do NOT stop at the prompt — keep working until pan review request completes successfully.`;
@@ -348,7 +342,7 @@ export async function runVerificationForIssueInProcess(
         }
 
         for (const result of syncResults) {
-          const displayName = isPolyrepo ? result.repoName : basename(workspacePath);
+          const displayName = keyedRepos ? result.repoName : basename(workspacePath);
           if (result.alreadyUpToDate) {
             console.log(`[${logPrefix}] ${displayName}: Already up to date with ${result.targetBranch}`);
           } else if (result.commitsBehind) {
@@ -365,246 +359,221 @@ export async function runVerificationForIssueInProcess(
     const postSyncMergedOutcome = await skipMergedVerification(issueId, logPrefix);
     if (postSyncMergedOutcome) return postSyncMergedOutcome;
 
-    // Load project-specific gates or fall back to defaults
-    const configuredGates =
-      projectConfig?.quality_gates && Object.keys(projectConfig.quality_gates).length > 0
-        ? projectConfig.quality_gates
-        : DEFAULT_GATES;
-    // PAN-3965: one full-suite run per push, on CI. In `ci` mode the `test`
-    // gate is not run here; the CI test job on the PR head is the test gate,
-    // merge readiness requires it green, and a red run reaches the agent
-    // through ci-failure-feedback.
-    // Review of #3993: the mode's reason is logged and recorded in the artifact,
-    // so "why did the test gate not run here" has an answer on disk.
-    const testsModeDecision = resolveVerificationTestsModeDecision(projectConfig);
-    const testsMode = testsModeDecision.mode;
-    const { gates, deferredToCi } = selectLocalVerificationGates(configuredGates, testsMode);
-    const artifactExtras = { testsMode: testsModeDecision, ...(deferredToCi.length > 0 ? { deferredToCi } : {}) };
-    console.log(`[${logPrefix}] Project: ${projectConfig?.name || 'NOT FOUND'}, gates: [${Object.keys(gates).join(', ')}], tests: ${testsMode} (${testsModeDecision.reason})${deferredToCi.length > 0 ? ` (deferred to CI: ${deferredToCi.join(', ')})` : ''}, workspace: ${workspacePath}`);
-
-    // Build template placeholders for container name resolution
-    const featureFolder = basename(workspacePath);  // e.g., 'feature-min-574'
-    const featureName = featureFolder.replace(/^feature-/, '');  // e.g., 'min-574'
-    const projectPath = projectConfig?.path || dirname(dirname(workspacePath));
-    const domain = projectConfig?.workspace?.dns?.domain || 'localhost';
-    // PAN-666: the ref a changed-file-scoped gate diffs against: `origin/<target>`
-    // once it is merged in above, else the merge base (PAN-6113). Both are the
-    // pre-PR baseline; `vitest run --changed {{CHANGED_BASE}}` then runs only the
-    // tests affected by the PR and ignores pre-existing failures elsewhere.
-    const changedBase = unmergedBase ?? `origin/${repoRoots[0]?.targetBranch ?? getSyncTargetBranch(workspacePath, projectConfig, undefined)}`;
-    const placeholders: TemplatePlaceholders = {
-      FEATURE_NAME: featureName,
-      FEATURE_IDENT: toFeatureIdent(featureName),
-      FEATURE_FOLDER: featureFolder,
-      BRANCH_NAME: `feature/${featureName}`,
-      COMPOSE_PROJECT: `${basename(projectPath)}-${featureFolder}`,
-      DOMAIN: domain,
-      PROJECT_NAME: basename(projectPath),
-      PROJECT_PATH: projectPath,
-      PROJECTS_DIR: dirname(projectPath),
-      WORKSPACE_PATH: workspacePath,
-      HOME: homedir(),
-      CHANGED_BASE: changedBase,
-    };
-
-    // PAN-666 (AC#3): make changed-file scoping visible so humans know pre-existing
-    // failures in unmodified files were not run and may be accumulating.
-    if (Object.values(gates).some(g => g.command?.includes('CHANGED_BASE'))) {
-      console.log(
-        `[${logPrefix}] Test gate is scoped to files changed since ${changedBase} ` +
-        `(PAN-666). Pre-existing failures in files this PR did not touch are NOT run — ` +
-        `they may be accumulating as tech debt on the target branch.`,
-      );
-    }
-
-    // PAN-4531: a decided run (merged, superseded, CI red) starts no further gate.
-    // PAN-4624: CI verdicts are stored under the PR head, which in a polyrepo
-    // is the primary member repo's sha, not the wrapper's HEAD.
-    const launchCiHeadShort = ciVerdictHead8(repoRoots, launchHead, headShort);
-    const decided = createDecidedStopCheck({
-      issueId, workspacePath, logPrefix, repoRoots, launchHead, launchHeadShort: launchCiHeadShort, testsMode,
-      checkSuperseded: options.syncTargetBranch !== false,
-    });
-    const decidedBeforeGates = await decided.isDecided();
-
-    // Install dependencies for monorepo workspaces.
-    // Polyrepo workspaces manage deps per-repo via quality gate commands or containers.
-    if (decidedBeforeGates) {
-      console.log(`[${logPrefix}] Outcome for ${issueId} already decided (${decided.stop!.kind}) — running no local gate`);
-    } else if (!isPolyrepo) {
-      const packageManager = projectConfig?.package_manager || 'npm';
-      const installCmd = packageManager === 'bun' ? 'bun install' : `${packageManager} install`;
-      try {
-        console.log(`[${logPrefix}] Installing dependencies: ${installCmd}`);
-        await execAsync(installCmd, { cwd: workspacePath, encoding: 'utf-8', timeout: 60000 });
-      } catch (installErr: any) {
-        console.warn(`[${logPrefix}] Dependency install warning: ${installErr.message}`);
-      }
-
-      // Build workspace packages (e.g., @overdeck/contracts) before running gates
-      const workspacePackages = (projectConfig as any)?.workspace_packages as Array<{ path: string; build_command: string }> | undefined;
-      if (workspacePackages) {
-        for (const pkg of workspacePackages) {
-          const pkgPath = join(workspacePath, pkg.path);
-          try {
-            console.log(`[${logPrefix}] Building workspace package: ${pkg.path}`);
-            await execAsync(pkg.build_command, { cwd: pkgPath, encoding: 'utf-8', timeout: 30000 });
-          } catch (buildErr: any) {
-            console.warn(`[${logPrefix}] Workspace package build warning (${pkg.path}): ${buildErr.message}`);
-          }
-        }
-      }
-    } else {
-      console.log(`[${logPrefix}] Polyrepo workspace — per-repo dependencies managed by quality gates`);
-    }
-
-    // PAN-2665: write the artifact incrementally so the dashboard's Test/Lint
-    // node shows gates completing live. Every write is best-effort — a failed
-    // artifact write must never fail verification itself.
-    const liveGateResults: import('./validation.js').QualityGateResult[] = [];
-    let liveGateName: string | undefined;
-    let liveGateTail = '';
-    let lastTailWriteMs = 0;
-    const writeLiveArtifact = () => {
-      try {
-        writeVerificationArtifact(workspacePath, issueId, liveGateResults, {
-          currentGate: liveGateName,
-          currentGateOutput: liveGateTail || undefined,
-          ...artifactExtras,
+    let testsMode: ReturnType<typeof selectVerificationGates>['testsMode'];
+    let artifactExtras: Partial<ReturnType<typeof selectVerificationGates>['artifactExtras']>;
+    let rawGateResults: QualityGateResult[];
+    let gateResults: QualityGateResult[];
+    let notRun: string[] = [];
+    let ciTestRed = false;
+    let verifiedHeadShort: string | undefined;
+    if (isMembers) {
+      // PAN-1728: the spec lives in the home; its integrity is checked once for the issue.
+      const planIntegrityStart = Date.now();
+      const planIntegrity = await evaluatePlanIntegrityGate(issueId, workspacePath, repoRoots);
+      const run = planIntegrity.failed
+        ? { gateResults: [{ name: 'plan-integrity', passed: false, required: true, output: planIntegrity.evidence, durationMs: Date.now() - planIntegrityStart, error: planIntegrity.error ?? 'Diff changes the spec beyond lifecycle status fields' }], evidence: [], testsOnCi: false }
+        : await verifyMembers(repoRoots, unmergedBases, launchHead, {
+          issueId, workspacePath, workspaceInfo, logPrefix,
+          ...(options.onGateLog ? { onGateLog: options.onGateLog } : {}),
+          onAdmissionPhase: (state) => markVerificationWorkerAdmissionPhase(issueId, state),
         });
-      } catch { /* best-effort */ }
-    };
-    writeLiveArtifact();
+      memberEvidence = run.evidence;
+      testsMode = run.testsOnCi ? 'ci' : 'local';
+      artifactExtras = {};
+      rawGateResults = gateResults = run.gateResults;
+    } else {
+      const selected = selectVerificationGates(projectConfig, workspacePath, logPrefix);
+      const gates = selected.gates;
+      testsMode = selected.testsMode;
+      artifactExtras = selected.artifactExtras;
 
-    // PAN-3847 (FR-12): the test-skip gate runs before the quality gates — a diff
-    // that adds skipped/only tests, or removes more test calls across the whole
-    // diff than it adds (PAN-3906), fails verification as a required `test-skip`
-    // gate without burning a full suite run. PR #3872 finding 4: a diff that
-    // cannot be computed fails the gate too. Finding 6: the gate runs once per
-    // repository root and violations aggregate, so a skipped test in a secondary
-    // repo cannot slip past it.
-    const testSkipStart = Date.now();
-    const testSkip = decidedBeforeGates ? null : await evaluateTestSkipGate(workspacePath, repoRoots, launchHead);
-    // PAN-1728: the spec is immutable after planning; a work-agent edit to it fails
-    // a required `plan-integrity` check before the quality gates run.
-    const planIntegrityStart = Date.now();
-    const planIntegrity = !testSkip || testSkip.failed ? null : await evaluatePlanIntegrityGate(issueId, workspacePath, repoRoots);
+      // PAN-666: the ref a changed-file-scoped gate diffs against: `origin/<target>`
+      // once it is merged in above, else the merge base (PAN-6113). Both are the
+      // pre-PR baseline; `vitest run --changed {{CHANGED_BASE}}` then runs only the
+      // tests affected by the PR and ignores pre-existing failures elsewhere.
+      const changedBase = unmergedBase ?? `origin/${repoRoots[0]?.targetBranch ?? getSyncTargetBranch(workspacePath, projectConfig, undefined)}`;
+      const placeholders = buildVerificationPlaceholders(workspacePath, projectConfig, changedBase);
 
-    const rawGateResults = !testSkip ? [] : !testSkip.failed && !planIntegrity?.failed
-      ? await runQualityGates(gates, workspacePath, 'pre_push', {
-      issueId,
-      shouldStop: () => decided.isDecided(),
-      isRemote: workspaceInfo.isRemote,
-      vmName: workspaceInfo.vmName,
-      placeholders,
-      workspaceEnv: loadWorkspaceEnvForProject(projectConfig, workspacePath),
-      ...(options.onGateLog ? { onLog: options.onGateLog } : {}),
-      onAdmissionPhase: (state) => markVerificationWorkerAdmissionPhase(issueId, state),
-      onGateStart: (name) => {
-        liveGateName = name;
-        liveGateTail = '';
-        writeLiveArtifact();
-      },
-      onGateOutput: (_name, chunk) => {
-        // Rolling ANSI-stripped tail, flushed at most once per second so the
-        // Test/Lint panel streams the running gate without hammering the disk.
-        // eslint-disable-next-line no-control-regex
-        liveGateTail = (liveGateTail + chunk.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '')).slice(-4000);
-        const now = Date.now();
-        if (now - lastTailWriteMs >= 1000) {
-          lastTailWriteMs = now;
-          writeLiveArtifact();
-        }
-      },
-      onGateResult: (result) => {
-        liveGateResults.push(result);
-        liveGateName = undefined;
-        liveGateTail = '';
-        writeLiveArtifact();
-      },
-    })
-      : planIntegrity?.failed
-        ? [{ name: 'plan-integrity', passed: false, required: true, output: planIntegrity.evidence, durationMs: Date.now() - planIntegrityStart, error: planIntegrity.error ?? 'Diff changes the spec beyond lifecycle status fields' }]
-        : [{ name: 'test-skip', passed: false, required: true, output: testSkip.evidence, durationMs: Date.now() - testSkipStart, error: testSkip.error ?? 'Diff adds skipped or only-tests or removes test cases' }];
+      // PAN-666 (AC#3): make changed-file scoping visible so humans know pre-existing
+      // failures in unmodified files were not run and may be accumulating.
+      if (Object.values(gates).some(g => g.command?.includes('CHANGED_BASE'))) {
+        console.log(
+          `[${logPrefix}] Test gate is scoped to files changed since ${changedBase} ` +
+          `(PAN-666). Pre-existing failures in files this PR did not touch are NOT run — ` +
+          `they may be accumulating as tech debt on the target branch.`,
+        );
+      }
 
-    // PAN-4590: the Semgrep `sast` gate runs once every other local gate passed.
-    // Null when off; advisory (never blocking) unless the mode is `blocking`.
-    const sastGate = testSkip && !rawGateResults.some((r) => !r.passed && r.required !== false) && !await decided.isDecided()
-      ? await runSastGate({
-        issueId, workspacePath, repoRoots, projectOverride: projectConfig?.verification?.sast, logPrefix,
+      // PAN-4531: a decided run (merged, superseded, CI red) starts no further gate.
+      // PAN-4624: CI verdicts are stored under the PR head, which in a polyrepo
+      // is the primary member repo's sha, not the wrapper's HEAD.
+      const launchCiHeadShort = ciVerdictHead8(repoRoots, launchHead, headShort);
+      const decided = createDecidedStopCheck({
+        issueId, workspacePath, logPrefix, repoRoots, launchHead, launchHeadShort: launchCiHeadShort, testsMode,
+        checkSuperseded: options.syncTargetBranch !== false,
+      });
+      const decidedBeforeGates = await decided.isDecided();
+
+      // Install dependencies for monorepo workspaces.
+      // Polyrepo workspaces manage deps per-repo via quality gate commands or containers.
+      if (decidedBeforeGates) {
+        console.log(`[${logPrefix}] Outcome for ${issueId} already decided (${decided.stop!.kind}) — running no local gate`);
+      } else if (!isPolyrepo) {
+        await installWorkspaceDependencies(workspacePath, projectConfig, logPrefix);
+      } else {
+        console.log(`[${logPrefix}] Polyrepo workspace — per-repo dependencies managed by quality gates`);
+      }
+
+      // PAN-2665: write the artifact incrementally so the dashboard's Test/Lint
+      // node shows gates completing live. Every write is best-effort — a failed
+      // artifact write must never fail verification itself.
+      const liveGateResults: import('./validation.js').QualityGateResult[] = [];
+      let liveGateName: string | undefined;
+      let liveGateTail = '';
+      let lastTailWriteMs = 0;
+      const writeLiveArtifact = () => {
+        try {
+          writeVerificationArtifact(workspacePath, issueId, liveGateResults, {
+            currentGate: liveGateName,
+            currentGateOutput: liveGateTail || undefined,
+            ...artifactExtras,
+          });
+        } catch { /* best-effort */ }
+      };
+      writeLiveArtifact();
+
+      // PAN-3847 (FR-12): the test-skip gate runs before the quality gates — a diff
+      // that adds skipped/only tests, or removes more test calls across the whole
+      // diff than it adds (PAN-3906), fails verification as a required `test-skip`
+      // gate without burning a full suite run. PR #3872 finding 4: a diff that
+      // cannot be computed fails the gate too. Finding 6: the gate runs once per
+      // repository root and violations aggregate, so a skipped test in a secondary
+      // repo cannot slip past it.
+      const testSkipStart = Date.now();
+      const testSkip = decidedBeforeGates ? null : await evaluateTestSkipGate(workspacePath, repoRoots, launchHead);
+      // PAN-1728: the spec is immutable after planning; a work-agent edit to it fails
+      // a required `plan-integrity` check before the quality gates run.
+      const planIntegrityStart = Date.now();
+      const planIntegrity = !testSkip || testSkip.failed ? null : await evaluatePlanIntegrityGate(issueId, workspacePath, repoRoots);
+
+      rawGateResults = !testSkip ? [] : !testSkip.failed && !planIntegrity?.failed
+        ? await runQualityGates(gates, workspacePath, 'pre_push', {
+        issueId,
+        shouldStop: () => decided.isDecided(),
+        isRemote: workspaceInfo.isRemote,
+        vmName: workspaceInfo.vmName,
+        placeholders,
+        workspaceEnv: loadWorkspaceEnvForProject(projectConfig, workspacePath),
+        ...(options.onGateLog ? { onLog: options.onGateLog } : {}),
         onAdmissionPhase: (state) => markVerificationWorkerAdmissionPhase(issueId, state),
+        onGateStart: (name) => {
+          liveGateName = name;
+          liveGateTail = '';
+          writeLiveArtifact();
+        },
+        onGateOutput: (_name, chunk) => {
+          // Rolling ANSI-stripped tail, flushed at most once per second so the
+          // Test/Lint panel streams the running gate without hammering the disk.
+          // eslint-disable-next-line no-control-regex
+          liveGateTail = (liveGateTail + chunk.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '')).slice(-4000);
+          const now = Date.now();
+          if (now - lastTailWriteMs >= 1000) {
+            lastTailWriteMs = now;
+            writeLiveArtifact();
+          }
+        },
+        onGateResult: (result) => {
+          liveGateResults.push(result);
+          liveGateName = undefined;
+          liveGateTail = '';
+          writeLiveArtifact();
+        },
       })
-      : null;
-    // PAN-3906: an operator override stays visible in the verification artifact
-    // even though it let the gate pass.
-    const localGateResults = [
-      ...(testSkip && !testSkip.failed && testSkip.waiverApplied
-        ? [{ name: 'test-skip', passed: true, required: true, output: testSkip.evidence, durationMs: Date.now() - testSkipStart }]
-        : []),
-      ...rawGateResults,
-      ...(sastGate ? [sastGate] : []),
-    ];
-    // PAN-4531: a commit that landed during the last gate is caught here, before
-    // the verdict, rather than producing a verdict for a tree that moved. A
-    // failed gate is checked too: a commit during it supersedes the failure.
-    // Red CI only replaces a clean local run; a local failure keeps its verdict.
-    const localFailed = localGateResults.some((r) => !r.passed && r.required !== false);
-    await decided.isDecided();
-    const decidedStop = decided.stop?.kind === 'ci-red' && localFailed ? undefined : decided.stop;
-    if (decidedStop?.kind === 'merged') return decidedStop.outcome;
-    if (decidedStop?.kind === 'superseded') {
-      const reason = `HEAD moved from ${launchCiHeadShort ?? 'the launch head'} to ${decidedStop.head ?? 'a new commit'} during verification`;
-      try { markRunningVerificationArtifactSkipped(workspacePath, reason); } catch { /* best-effort */ }
-      console.log(`[${logPrefix}] Verification of ${issueId} superseded: ${reason}`);
-      return { outcome: 'deferred', reason, superseded: { from: launchCiHeadShort, to: decidedStop.head } };
-    }
-    const notRun = decidedStop?.kind === 'ci-red'
-      ? Object.entries(gates)
-        .filter(([name, gate]) => (gate.phase || 'pre_push') === 'pre_push' && !localGateResults.some((r) => r.name === name))
-        .map(([name]) => name)
-      : [];
-    if (notRun.length > 0) {
-      console.log(`[${logPrefix}] CI test job already red for ${issueId} — local gates not run: ${notRun.join(', ')}`);
-    }
+        : planIntegrity?.failed
+          ? [{ name: 'plan-integrity', passed: false, required: true, output: planIntegrity.evidence, durationMs: Date.now() - planIntegrityStart, error: planIntegrity.error ?? 'Diff changes the spec beyond lifecycle status fields' }]
+          : [{ name: 'test-skip', passed: false, required: true, output: testSkip.evidence, durationMs: Date.now() - testSkipStart, error: testSkip.error ?? 'Diff adds skipped or only-tests or removes test cases' }];
 
-    // PAN-3965: in `ci` mode the test gate's verdict for this head is the CI
-    // test job. When it is already known red, re-requesting review on the same
-    // head fails `test` again instead of passing on typecheck+lint alone — so a
-    // resubmit without a fix counts against the attempt budget as it always did.
-    // PAN-4527: the verdict is for the head being verified now. The worker's own
-    // sync merge keeps the launch head (CI never sees that local merge commit);
-    // an agent commit since launch makes the new commit the verified head.
-    const verifiedHeadShort = testsMode === 'ci'
-      ? (await readVerifiedHead(repoRoots, launchHead, launchCiHeadShort, issueId, workspacePath)).short
-      : headShort;
-    const ciGate = ciTestGateVerdict({
-      stoppedCiRed: decidedStop?.kind === 'ci-red',
-      newestCiTestFailed: testsMode === 'ci' && readLatestCiTestResult(workspacePath, verifiedHeadShort) === 'failed',
-      notRunCount: notRun.length,
-      localFailed: localGateResults.some((r) => !r.passed && r.required !== false),
-    });
-    if (ciGate === 'rerun') {
-      // PAN-6178: the supervisor restarts a superseded run; the same head, now green.
-      const reason = `the CI test job for ${verifiedHeadShort ?? 'the head'} re-ran green after this run skipped gates`;
-      try { markRunningVerificationArtifactSkipped(workspacePath, reason); } catch { /* best-effort */ }
-      console.log(`[${logPrefix}] Verification of ${issueId} superseded: ${reason}`);
-      return { outcome: 'deferred', reason, superseded: { from: verifiedHeadShort, to: verifiedHeadShort } };
+      // PAN-4590: the Semgrep `sast` gate runs once every other local gate passed.
+      // Null when off; advisory (never blocking) unless the mode is `blocking`.
+      const sastGate = testSkip && !rawGateResults.some((r) => !r.passed && r.required !== false) && !await decided.isDecided()
+        ? await runSastGate({
+          issueId, workspacePath, repoRoots, projectOverride: projectConfig?.verification?.sast, logPrefix,
+          onAdmissionPhase: (state) => markVerificationWorkerAdmissionPhase(issueId, state),
+        })
+        : null;
+      // PAN-3906: an operator override stays visible in the verification artifact
+      // even though it let the gate pass.
+      const localGateResults = [
+        ...(testSkip && !testSkip.failed && testSkip.waiverApplied
+          ? [{ name: 'test-skip', passed: true, required: true, output: testSkip.evidence, durationMs: Date.now() - testSkipStart }]
+          : []),
+        ...rawGateResults,
+        ...(sastGate ? [sastGate] : []),
+      ];
+      // PAN-4531: a commit that landed during the last gate is caught here, before
+      // the verdict, rather than producing a verdict for a tree that moved. A
+      // failed gate is checked too: a commit during it supersedes the failure.
+      // Red CI only replaces a clean local run; a local failure keeps its verdict.
+      const localFailed = localGateResults.some((r) => !r.passed && r.required !== false);
+      await decided.isDecided();
+      const decidedStop = decided.stop?.kind === 'ci-red' && localFailed ? undefined : decided.stop;
+      if (decidedStop?.kind === 'merged') return decidedStop.outcome;
+      if (decidedStop?.kind === 'superseded') {
+        const reason = `HEAD moved from ${launchCiHeadShort ?? 'the launch head'} to ${decidedStop.head ?? 'a new commit'} during verification`;
+        try { markRunningVerificationArtifactSkipped(workspacePath, reason); } catch { /* best-effort */ }
+        console.log(`[${logPrefix}] Verification of ${issueId} superseded: ${reason}`);
+        return { outcome: 'deferred', reason, superseded: { from: launchCiHeadShort, to: decidedStop.head } };
+      }
+      notRun = decidedStop?.kind === 'ci-red'
+        ? Object.entries(gates)
+          .filter(([name, gate]) => (gate.phase || 'pre_push') === 'pre_push' && !localGateResults.some((r) => r.name === name))
+          .map(([name]) => name)
+        : [];
+      if (notRun.length > 0) {
+        console.log(`[${logPrefix}] CI test job already red for ${issueId} — local gates not run: ${notRun.join(', ')}`);
+      }
+
+      // PAN-3965: in `ci` mode the test gate's verdict for this head is the CI
+      // test job. When it is already known red, re-requesting review on the same
+      // head fails `test` again instead of passing on typecheck+lint alone — so a
+      // resubmit without a fix counts against the attempt budget as it always did.
+      // PAN-4527: the verdict is for the head being verified now. The worker's own
+      // sync merge keeps the launch head (CI never sees that local merge commit);
+      // an agent commit since launch makes the new commit the verified head.
+      verifiedHeadShort = testsMode === 'ci'
+        ? (await readVerifiedHead(repoRoots, launchHead, launchCiHeadShort, issueId, workspacePath)).short
+        : headShort;
+      const ciGate = ciTestGateVerdict({
+        stoppedCiRed: decidedStop?.kind === 'ci-red',
+        newestCiTestFailed: testsMode === 'ci' && readLatestCiTestResult(workspacePath, verifiedHeadShort) === 'failed',
+        notRunCount: notRun.length,
+        localFailed: localGateResults.some((r) => !r.passed && r.required !== false),
+      });
+      if (ciGate === 'rerun') {
+        // PAN-6178: the supervisor restarts a superseded run; the same head, now green.
+        const reason = `the CI test job for ${verifiedHeadShort ?? 'the head'} re-ran green after this run skipped gates`;
+        try { markRunningVerificationArtifactSkipped(workspacePath, reason); } catch { /* best-effort */ }
+        console.log(`[${logPrefix}] Verification of ${issueId} superseded: ${reason}`);
+        return { outcome: 'deferred', reason, superseded: { from: verifiedHeadShort, to: verifiedHeadShort } };
+      }
+      ciTestRed = ciGate === 'red';
+      gateResults = ciTestRed
+        ? [...localGateResults, {
+          name: 'test',
+          passed: false,
+          required: true,
+          durationMs: 0,
+          output: `The CI test job already failed on this head (${verifiedHeadShort}). Fix it and push a new commit; see .pan/feedback/ for the CI failure details.`,
+        }]
+        : localGateResults;
     }
-    const ciTestRed = ciGate === 'red';
-    const gateResults = ciTestRed
-      ? [...localGateResults, {
-        name: 'test',
-        passed: false,
-        required: true,
-        durationMs: 0,
-        output: `The CI test job already failed on this head (${verifiedHeadShort}). Fix it and push a new commit; see .pan/feedback/ for the CI failure details.`,
-      }]
-      : localGateResults;
 
     const postGateMergedOutcome = await skipMergedVerification(issueId, logPrefix, workspacePath);
     if (postGateMergedOutcome) return postGateMergedOutcome;
 
-    const failedGate = gateResults.find(r => !r.passed && r.required !== false);
+    // PAN-6944: across members a code failure outranks another member's infra-unavailable gate.
+    const failedGate = (memberEvidence && gateResults.find(r => !r.passed && r.required !== false && !r.infraUnavailable))
+      || gateResults.find(r => !r.passed && r.required !== false);
 
     // PAN-2461: an infra-unavailable gate (container/docker missing) is NOT a code
     // failure — it must not consume a verification attempt or pause the agent.
@@ -664,7 +633,7 @@ export async function runVerificationForIssueInProcess(
       const newCycleCount = currentCycles + 1;
       const failedCheck = failedGate.name;
       const fullOutputPath = runArtifactPath ?? verificationArtifactPath(workspacePath);
-      const summary = `Verification FAILED at ${failedCheck} (${failedGate.durationMs}ms).\n\nFull gate output: ${fullOutputPath}`;
+      const summary = `Verification FAILED at ${failedCheck} (${failedGate.durationMs}ms).${memberEvidence ? `\n\nFailed member checks:\n${formatMemberFailures(gateResults)}` : ''}\n\nFull gate output: ${fullOutputPath}`;
 
       await reportVerificationCheckRun(workspacePath, issueId, headShort, 'failure', `verification failed at ${failedCheck}`, summary, logPrefix);
 
@@ -915,7 +884,7 @@ export async function runVerificationForIssueInProcess(
       type: 'verification.passed',
       issueId,
       source: logPrefix,
-      data: { head: passedHead8 },
+      data: { head: passedHead8, ...(memberEvidence ? { members: memberEvidence } : {}) },
     });
     await deliverVerificationPass(issueId, passedHead8, logPrefix);
 

@@ -38,10 +38,47 @@ Rank answers one question: what is the most valuable thing to do next, if nothin
 
 **Re-rank all** re-reads every open issue and rebuilds dependencies and zones from scratch. An incremental pass only re-reads issues that changed since the last pass, so it can miss a zone or dependency between two issues neither of which changed recently. Run **Re-rank all** when you want the most accurate zones — for example, after a long stretch of incremental passes, or before relying on the graph to plan a batch of parallel work.
 
+## Why an issue is waiting
+
+The Flywheel and automatic work dispatch start an issue only when nothing holds it back. Two things do: a hard dependency that has not landed, and a conflict zone that another in-flight issue holds. A third, a full set of agent slots, holds back the rest of a batch. Each wait has one sentence:
+
+- `Not startable yet: PAN-A must land first.`
+- `Not startable yet: PAN-H is working in <zone title>. It starts when PAN-H lands.`
+- `Not startable yet: every agent slot is in use.`
+
+Run `pan backlog next` to see what may start now and why each other issue waits. The issue header's pickup chip shows the same wait as **Waiting for PAN-A** or **Waiting: same area**.
+
+An issue holds its zones only while its work is in flight: a work agent or an open pull request exists and the work has not landed. Planning creates a workspace too, but a planned issue that no work agent has touched holds no zone, so it never blocks another issue in its area.
+
+`pan start` overrides both waits. On a planned issue it prints a warning and starts the work agent anyway. On an unplanned issue it prints a warning and plans it; when planning finishes the work agent does not start on its own while the wait holds, so run `pan start` again after planning to start it anyway.
+
+## Make an order book from an epic
+
+An order book can hold an epic's children in the order they must be built. Hard dependencies become prerequisites, and children in the same conflict zone run one after another, so two of them never work on the same area at once. Every child goes to the parallel lane; its prerequisites keep the order.
+
+In the dashboard:
+
+1. Open the action menu on the epic and choose **Add to order book**.
+2. Pick an existing book, or **+ New book…**.
+3. Read the preview: the children in build order, what each one waits for, prerequisites outside the book, and the children that are skipped (closed, vetoed, nested epics, or already in a book).
+4. Click **Create book and add n issues** or **Add n issues to the book**.
+
+The menu treats an issue as an epic when it has the `epic` label or a title that starts with `[EPIC]`. For any other parent, use the CLI or the `add_order_book_epic` MCP tool.
+
+From the terminal, preview first and then write:
+
+```bash
+pan orders add-epic PAN-6139 --dry-run
+pan orders add-epic PAN-6139 --name "Connect rollout"
+pan orders add-epic PAN-6139 --book <id>
+```
+
+On the Orders page, a waiting row says why it waits: `after PAN-6146 (dependency)` for a hard dependency, or `after PAN-6150 (same area: Connect Worker)` for a shared conflict zone.
+
+A new book runs one issue at a time. To run more at once, raise its parallel limit with `pan orders set <id> --parallel <n>` or the stepper on the Orders page.
+
 ## What this does not do yet
 
-- **The Flywheel does not hold work back for a conflict zone.** Two issues in the same zone can both start today; nothing in the pickup path checks zones. Enforcement, plus a plain-English reason when something is waiting, is tracked in [#6395](https://github.com/eltmon/overdeck/issues/6395).
 - **There is no UI yet to confirm, dismiss or add a dependency, or add/remove a zone, by hand.** The sequencer's own guesses are all you see today. That correction UI, plus a one-issue focus graph, is tracked in [#6396](https://github.com/eltmon/overdeck/issues/6396).
-- **There is no "turn an epic's children into an order book" action yet.** Tracked in [#6398](https://github.com/eltmon/overdeck/issues/6398).
 
-A hard dependency that is genuinely violated (B started before A landed) is not undone by any of this — rank and the dependency graph are advisory until #6395 lands.
+A hard dependency that was already violated (B started before A landed) is not undone: the waits apply to what starts next, never to work already in flight.

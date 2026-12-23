@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createSettledTtlPromiseCache } from './concurrency.js';
 import { gitLabCall } from './gitlab-quota/gate.js';
+import { ownProjectMergeRequests } from './pr-head-repository.js';
 import { type GlabMrRow, listOpenRepoMergeRequests, listRecentMergedRepoMergeRequests } from './overdeck/gitlab-mr-rows.js';
 
 const execFileAsync = promisify(execFile);
@@ -15,6 +16,8 @@ export interface GitLabMergeRequestRow {
   target_branch?: string;
   sha?: string;
   draft?: boolean;
+  source_project_id?: number | null;
+  target_project_id?: number | null;
 }
 
 const MERGED_MR_CACHE_TTL_MS = 30_000;
@@ -77,7 +80,7 @@ async function readAllMergedPages(repoPath: string, runner: GitLabRunner): Promi
     if (!stdout.trim()) return seen; // Empty page signals end of results
     const rows = JSON.parse(stdout) as GitLabMergeRequestRow[];
     if (!Array.isArray(rows)) throw new Error(`Expected array from glab mr list, got ${typeof rows}`);
-    addMerged(seen, rows);
+    addMerged(seen, ownProjectMergeRequests(rows));
     // Fewer than a full page of rows is the last page.
     if (rows.length < MERGED_PAGE_SIZE) return seen;
   }

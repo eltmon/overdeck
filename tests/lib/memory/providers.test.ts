@@ -17,6 +17,9 @@ interface ExtractedPayload {
   summary: string;
 }
 
+const STUB_CLIENT_KEY = ['memory', 'client', 'key'].join('-');
+const stubReadKey = async (): Promise<string> => STUB_CLIENT_KEY;
+
 class StubExtractionProvider implements ExtractionProvider {
   readonly name = 'stub';
   readonly defaultModel = 'stub-model';
@@ -94,12 +97,13 @@ describe('memory extraction providers', () => {
       content: [{ type: 'text', text: '{"summary":"cliproxy ok"}' }],
       usage: { input_tokens: 10, output_tokens: 4 },
     }), { status: 200 }));
-    const provider = new CliproxyExtractionProvider('http://127.0.0.1:8317', fetchFn as typeof fetch);
+    const provider = new CliproxyExtractionProvider('http://127.0.0.1:8317', fetchFn as typeof fetch, stubReadKey);
 
     const result = await provider.extract<ExtractedPayload>('summarize', { type: 'object' });
 
     expect(fetchFn).toHaveBeenCalledOnce();
     expect(fetchFn.mock.calls[0][0]).toBe('http://127.0.0.1:8317/v1/messages');
+    expect((fetchFn.mock.calls[0][1]!.headers as Record<string, string>)['x-api-key']).toBe(STUB_CLIENT_KEY);
     expect(result).toMatchObject({
       data: { summary: 'cliproxy ok' },
       model: 'gpt-4.1-nano',
@@ -117,7 +121,7 @@ describe('memory extraction providers', () => {
       content: [{ type: 'text', text: '{"summary":"ok"}' }],
       usage: { input_tokens: 10, output_tokens: 4 },
     }), { status: 200 }));
-    const provider = new CliproxyExtractionProvider('http://127.0.0.1:8317', fetchFn as typeof fetch);
+    const provider = new CliproxyExtractionProvider('http://127.0.0.1:8317', fetchFn as typeof fetch, stubReadKey);
 
     await provider.extract<ExtractedPayload>('summarize', { type: 'object' }, { model: 'claude-sonnet-5-5' });
 
@@ -131,7 +135,7 @@ describe('memory extraction providers', () => {
       content: [{ type: 'text', text: '{"summary":"ok"}' }],
       usage: { input_tokens: 10, output_tokens: 4 },
     }), { status: 200 }));
-    const provider = new CliproxyExtractionProvider('http://127.0.0.1:8317', fetchFn as typeof fetch);
+    const provider = new CliproxyExtractionProvider('http://127.0.0.1:8317', fetchFn as typeof fetch, stubReadKey);
 
     await provider.extract<ExtractedPayload>('summarize', { type: 'object' }, { model: 'gpt-4.1-nano' });
 
@@ -224,14 +228,27 @@ describe('memory extraction providers', () => {
     expect(result.data).toEqual({ summary: 'ok' });
   });
 
+  it('reports a missing CLIProxy client key as an auth error', async () => {
+    const fetchFn = vi.fn(async () => new Response('{}', { status: 200 }));
+    const provider = new CliproxyExtractionProvider(
+      'http://127.0.0.1:8317',
+      fetchFn as typeof fetch,
+      async () => { throw new Error('no client key'); },
+    );
+
+    await expect(provider.extract<ExtractedPayload>('summarize', { type: 'object' }))
+      .rejects.toSatisfy((error: unknown) => isExtractionProviderAuthError(error));
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
   it('rejects with ExtractionProviderAuthError on cliproxy HTTP 401, and a plain Error (not the auth class) on HTTP 400', async () => {
     const unauthorizedFetch = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'invalid key' } }), { status: 401 }));
-    const unauthorizedProvider = new CliproxyExtractionProvider('http://127.0.0.1:8317', unauthorizedFetch as typeof fetch);
+    const unauthorizedProvider = new CliproxyExtractionProvider('http://127.0.0.1:8317', unauthorizedFetch as typeof fetch, stubReadKey);
 
     await expect(unauthorizedProvider.extract<ExtractedPayload>('summarize', { type: 'object' })).rejects.toSatisfy((error: unknown) => isExtractionProviderAuthError(error));
 
     const badRequestFetch = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'unknown provider for model X' } }), { status: 400 }));
-    const badRequestProvider = new CliproxyExtractionProvider('http://127.0.0.1:8317', badRequestFetch as typeof fetch);
+    const badRequestProvider = new CliproxyExtractionProvider('http://127.0.0.1:8317', badRequestFetch as typeof fetch, stubReadKey);
 
     await expect(badRequestProvider.extract<ExtractedPayload>('summarize', { type: 'object' })).rejects.toSatisfy((error: unknown) => error instanceof Error && !isExtractionProviderAuthError(error));
   });

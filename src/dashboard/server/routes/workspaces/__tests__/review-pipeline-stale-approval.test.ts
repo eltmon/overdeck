@@ -78,7 +78,8 @@ vi.mock('../../../../../lib/overdeck/conversation-retrospective.js', () => ({}))
 vi.mock('../../../../../lib/cloister/flywheel.js', () => ({}));
 vi.mock('../../../../../lib/agents/spawn.js', () => ({ spawnRun: vi.fn(), spawnAgent: vi.fn(), spawnRunPromise: vi.fn() }));
 
-import { _resetAutoRequeueCountsForTests, requestReviewGuarded } from '../review-pipeline.js';
+import { _resetAutoRequeueCountsForTests } from '../../../../../lib/cloister/review-request-breaker.js';
+import { requestReviewGuarded } from '../review-pipeline.js';
 
 function approved(checks: 'green' | 'pending'): DerivedIssueState {
   return {

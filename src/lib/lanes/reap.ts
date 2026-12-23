@@ -30,6 +30,7 @@ import { stopConversationRuntime } from '../overdeck/conversation-runtime.js';
 import { getConversationByName, markConversationEnded, type LegacyConversation } from '../overdeck/conversations.js';
 import { recordConversationStop } from '../overdeck/conversation-stop-marks.js';
 import { resolveLaneConfig, type LaneConfig } from './config.js';
+import { laneNameOfRef } from './lane-ref.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -116,7 +117,7 @@ export async function reapLane(name: string, options: LaneReapOptions, deps: Lan
   const warnings: string[] = [];
 
   // 1. The lane row.
-  const lane = getConversationByName(name.startsWith('conv-') ? name.slice('conv-'.length) : name);
+  const lane = getConversationByName(laneNameOfRef(name));
   if (!lane?.laneKey || !lane.laneRole) throw new LaneReapError(404, `${name} is not a lane`);
 
   // 2. Stop a live harness through the stop door.

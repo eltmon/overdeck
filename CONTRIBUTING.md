@@ -488,8 +488,8 @@ pan start <PAN-XXX>
                          │   (resolves conflicts if any, pushes rebased branch)
                          ├─ gh pr merge --squash (squash commit to main)
                          ▼
-                    pan reload (flywheel, after green CI on main)
-                    (builds origin/main, waits on the restart gate, restarts)
+                    pan reload --green (flywheel)
+                    (builds the newest green commit on main, waits on the restart gate, restarts)
 ```
 
 ### Review status state machine

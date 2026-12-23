@@ -196,14 +196,15 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it('compacts the brand and search box below sm (PAN-5585)', () => {
+  it('compacts the brand and search box before the crumb gives way (PAN-5585, PAN-6977)', () => {
     renderChrome();
     expect(screen.getByTestId('topbar')).toBeInTheDocument();
     const brand = screen.getByTestId('topbar-brand');
-    expect(within(brand).getByText('Overdeck')).toHaveClass('max-sm:hidden');
+    expect(within(brand).getByText('Overdeck')).toHaveClass('max-lg:hidden');
     const search = screen.getByTestId('topbar-search');
-    expect(within(search).getByText(PALETTE_SEARCH_PLACEHOLDER)).toHaveClass('max-sm:hidden');
-    expect(within(search).getByText(paletteKeycap())).toHaveClass('max-sm:hidden');
+    expect(search).toHaveClass('flex-1', 'basis-0');
+    expect(within(search).getByText(PALETTE_SEARCH_PLACEHOLDER)).toHaveClass('max-[899px]:hidden');
+    expect(within(search).getByText(paletteKeycap())).toHaveClass('max-lg:hidden');
   });
 
   it('hosts the quota, auto-resume, stopped-agents, old-account and system-controls sections in the health dot', () => {

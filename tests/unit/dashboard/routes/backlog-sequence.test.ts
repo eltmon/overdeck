@@ -12,7 +12,7 @@
  */
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +22,31 @@ const mocks = vi.hoisted(() => ({
   loadIssueStatesForProject: vi.fn(),
   execFile: vi.fn(),
   isFlywheelAutoPickupBacklog: vi.fn(() => false),
+  labels: {} as Record<string, string[]>,
+  issues: [] as Array<Record<string, unknown>>,
+  // PAN-1999: the fake registry; empty unless a test registers projects.
+  registry: [] as Array<{ key: string; config: Record<string, unknown> }>,
+  dashboardKey: null as string | null,
+  // PAN-6981: controls resolveProjectFromIssueSync for the unranked-issue tests.
+  // Defaults to null for every issue, matching the PAN-1999 default mock with
+  // no project registered.
+  projectForIssue: ((): string | null => null) as (ref: string) => string | null,
 }));
+
+vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/projects.js')>();
+  return {
+    ...actual,
+    listProjectsSync: () => mocks.registry,
+    resolveProjectKeyForCwdAsync: async () => mocks.dashboardKey,
+    findProjectByPath: (path: string) =>
+      (mocks.registry.find((entry) => path.startsWith(String(entry.config['path'])))?.config ?? null),
+    resolveProjectFromIssueSync: (ref: string) => {
+      const key = mocks.projectForIssue(ref);
+      return key ? { projectKey: key } : null;
+    },
+  };
+});
 
 // Tripwire: the route must not derive per-issue FR-6 state. If the import and
 // the call ever come back, this mock intercepts it and the assertions fail.
@@ -31,12 +55,24 @@ vi.mock('../../../../src/dashboard/server/services/derived-issue-state.js', () =
 }));
 
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
-  getSharedIssueService: () => ({ getIssues: () => [] }),
+  getSharedIssueService: () => ({ getIssues: () => mocks.issues }),
 }));
+
+// PAN-6395: the lookups read labels through a CJS require that vi.mock does
+// not intercept, so tests that need labels hand them in here.
+vi.mock('../../../../src/lib/backlog/lookups.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/backlog/lookups.js')>();
+  return {
+    ...actual,
+    buildClassifyLookups: (root: string, opts: Parameters<typeof actual.buildClassifyLookups>[1] = {}) =>
+      actual.buildClassifyLookups(root, { labels: (id: string) => mocks.labels[id.toUpperCase()] ?? [], issueStates: () => new Map(), ...opts }),
+  };
+});
 
 // Side-effect-heavy route deps the GET sequence path never touches.
 vi.mock('../../../../src/lib/backlog/sequencer-agent.js', () => ({
-  SEQUENCER_AGENT_ID: 'sequencer-runner',
+  LEGACY_SEQUENCER_AGENT_ID: 'sequencer-runner',
+  sequencerProjectKeyForRoot: vi.fn(async () => 'overdeck'),
   getSequencerRunStatus: vi.fn(),
   spawnSequencerAgent: vi.fn(),
 }));
@@ -78,12 +114,18 @@ vi.mock('../../../../src/lib/backlog/sequence-io.js', async (importOriginal) => 
 });
 
 import { backlogRouteLayer } from '../../../../src/dashboard/server/routes/backlog.js';
+import { _resetBacklogProjectForTests } from '../../../../src/dashboard/server/routes/backlog-project.js';
 
 function node(issue: string, rank: number): Record<string, unknown> {
   return {
     issue, rank, size: 'S', importance: 'high', score: 50, condition: 'ok',
     dependsOn: [], why: `rank ${rank}`, gate: 'auto', planning: 'auto',
   };
+}
+
+/** A raw dashboard read-model issue, shaped as `getSharedIssueService().getIssues()` returns (PAN-6981). */
+function readModelIssue(identifier: string, overrides?: { title?: string; canonicalStatus?: string }): Record<string, unknown> {
+  return { identifier, title: overrides?.title ?? `Issue ${identifier}`, canonicalStatus: overrides?.canonicalStatus ?? 'open' };
 }
 
 function writeSequenceDoc(root: string, doc: Record<string, unknown>): void {
@@ -96,7 +138,7 @@ function writeSequenceDoc(root: string, doc: Record<string, unknown>): void {
   );
 }
 
-function writeSequence(root: string, issues: string[], extra?: { edges?: unknown[]; zones?: unknown[] }): void {
+function writeSequence(root: string, issues: string[], extra?: { edges?: unknown[]; zones?: unknown[]; nodeZones?: Record<string, unknown[]> }): void {
   writeSequenceDoc(root, {
     version: 2,
     project: 'test',
@@ -105,7 +147,7 @@ function writeSequence(root: string, issues: string[], extra?: { edges?: unknown
     pass: 'creation',
     openCount: issues.length,
     zones: extra?.zones ?? [],
-    nodes: issues.map((issue, i) => ({ ...node(issue, i + 1), zones: [] })),
+    nodes: issues.map((issue, i) => ({ ...node(issue, i + 1), zones: extra?.nodeZones?.[issue] ?? [] })),
     edges: extra?.edges ?? [],
   });
 }
@@ -133,6 +175,10 @@ describe('GET /api/backlog/sequence', () => {
     mocks.loadIssueStatesForProject.mockReset();
     mocks.execFile.mockReset();
     mocks.isFlywheelAutoPickupBacklog.mockReset().mockReturnValue(false);
+    mocks.labels = {};
+    mocks.issues = [];
+    mocks.dashboardKey = null;
+    mocks.projectForIssue = () => null;
   });
 
   afterEach(() => {
@@ -177,6 +223,8 @@ describe('GET /api/backlog/sequence', () => {
 
   it('emits no pipelineState field and never derives per-issue state', async () => {
     writeSequence(projectRoot, ['PAN-1', 'PAN-2']);
+    scopeIssuesToDashboardProject();
+    mocks.issues = [readModelIssue('PAN-1'), readModelIssue('PAN-3'), readModelIssue('PAN-4')];
 
     const { status, body } = await requestSequence();
 
@@ -187,6 +235,56 @@ describe('GET /api/backlog/sequence', () => {
     expect(mocks.loadIssueStatesForProject).not.toHaveBeenCalled();
     const gitCalls = mocks.execFile.mock.calls.filter((call) => call[0] === 'git');
     expect(gitCalls).toEqual([]);
+  });
+
+  /** PAN-6981: scopes every issue whose ref starts with `PAN-` to the dashboard project, mirroring PAN-1999's own project resolution for the unranked-issue tests below. */
+  function scopeIssuesToDashboardProject(): void {
+    mocks.dashboardKey = 'overdeck';
+    mocks.projectForIssue = (ref: string) => (ref.toUpperCase().startsWith('PAN-') ? 'overdeck' : null);
+  }
+
+  it('returns open in-scope issues missing from the sequence as unranked (PAN-6981)', async () => {
+    writeSequence(projectRoot, ['PAN-1', 'PAN-2', 'PAN-3']);
+    scopeIssuesToDashboardProject();
+    mocks.issues = [
+      readModelIssue('PAN-1'), readModelIssue('PAN-2'), readModelIssue('PAN-3'),
+      readModelIssue('PAN-4'), readModelIssue('PAN-5'),
+      readModelIssue('PAN-6', { canonicalStatus: 'done' }),
+      readModelIssue('MIN-7'),
+    ];
+
+    const { status, body } = await requestSequence();
+
+    expect(status).toBe(200);
+    expect(body.nodes).toHaveLength(3);
+    const unranked = (body as unknown as { unranked: Array<Record<string, unknown>> }).unranked;
+    expect(unranked.map((u) => u['issueId'])).toEqual(['PAN-5', 'PAN-4']);
+    expect(typeof unranked[0]?.['state']).toBe('object');
+    expect((unranked[0]?.['state'] as Record<string, unknown>)['planned']).toBe(false);
+  });
+
+  it('returns unranked issues when sequence.md is absent (PAN-6981)', async () => {
+    scopeIssuesToDashboardProject();
+    mocks.issues = [readModelIssue('PAN-8'), readModelIssue('PAN-9')];
+
+    const { status, body } = await requestSequence();
+
+    expect(status).toBe(200);
+    expect(body.nodes).toEqual([]);
+    const unranked = (body as unknown as { unranked: Array<Record<string, unknown>> }).unranked;
+    expect(unranked.map((u) => u['issueId'])).toEqual(['PAN-9', 'PAN-8']);
+  });
+
+  it('classifies an unranked issue from its labels (PAN-6981)', async () => {
+    writeSequence(projectRoot, ['PAN-1']);
+    scopeIssuesToDashboardProject();
+    mocks.issues = [readModelIssue('PAN-1'), readModelIssue('PAN-4')];
+    mocks.labels = { 'PAN-4': ['ready'] };
+
+    const { body } = await requestSequence();
+
+    const unranked = (body as unknown as { unranked: Array<Record<string, unknown>> }).unranked;
+    expect((unranked[0]?.['state'] as Record<string, unknown>)['ready']).toBe(true);
   });
 
   it('returns autoPickupBacklog', async () => {
@@ -306,5 +404,139 @@ describe('GET /api/backlog/sequence', () => {
     }).catch((error: unknown) => ({ status: 500, body: { error: String(error) } }));
     expect(result.status).toBeGreaterThanOrEqual(400);
     expect(JSON.stringify(result.body)).toContain('sequence.md not found');
+  });
+});
+
+describe('pickup verdicts on the sequence and forecast routes (PAN-6395)', () => {
+  let projectRoot: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+  const zones = [{ id: 'z', title: 'Zone Z', paths: ['src/z/**'], source: 'operator' }];
+
+  function planned(ids: string[], scope?: string[]): void {
+    const dir = join(projectRoot, '.pan', 'specs');
+    mkdirSync(dir, { recursive: true });
+    const body = scope ? JSON.stringify({ plan: { items: [{ id: 'i1', status: 'pending', metadata: { files_scope: scope } }] } }) : '{}';
+    for (const id of ids) writeFileSync(join(dir, `2026-12-01-${id}-x.xbrief.json`), body);
+  }
+
+  beforeEach(() => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'backlog-verdict-route-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
+    mocks.execFile.mockReset();
+    mocks.isFlywheelAutoPickupBacklog.mockReset().mockReturnValue(false);
+    mocks.labels = {};
+    mocks.issues = [];
+    mocks.dashboardKey = null;
+    mocks.projectForIssue = () => null;
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  it('reports a plan-scope zone as effective', async () => {
+    writeSequence(projectRoot, ['PAN-1'], { zones });
+    planned(['PAN-1'], ['src/z/a.ts']);
+
+    const { body } = await requestSequence();
+
+    expect(body.nodes[0]?.['effectiveZones']).toEqual([{ zone: 'z', source: 'plan' }]);
+    expect(body.nodes[0]?.['suggestedZones']).toEqual([]);
+  });
+
+  it('gives a blocked pickable node a waiting verdict, writes nothing and spawns no git', async () => {
+    writeSequence(projectRoot, ['PAN-2', 'PAN-1'], { edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }] });
+    planned(['PAN-1', 'PAN-2']);
+    mocks.labels = { 'PAN-1': ['ready', 'released'], 'PAN-2': ['ready', 'released'] };
+    const path = join(projectRoot, '.pan', 'backlog', 'sequence.md');
+    const before = readFileSync(path);
+
+    const { body } = await requestSequence();
+
+    const byIssue = new Map(body.nodes.map((n) => [n['issueId'], n]));
+    expect(byIssue.get('PAN-2')?.['verdict']).toEqual({ kind: 'waiting', reason: { kind: 'blocked-by', blockers: ['PAN-1'] } });
+    expect(byIssue.get('PAN-1')?.['verdict']).toEqual({ kind: 'startable' });
+    expect(readFileSync(path).equals(before)).toBe(true);
+    expect(mocks.execFile.mock.calls.filter((call) => call[0] === 'git')).toEqual([]);
+  });
+
+  it('puts two pickable zone-mates in different forecast waves', async () => {
+    const inZone = [{ zone: 'z', source: 'operator', confidence: 1 }];
+    writeSequence(projectRoot, ['PAN-1', 'PAN-2'], { zones, nodeZones: { 'PAN-1': inZone, 'PAN-2': inZone } });
+    planned(['PAN-1', 'PAN-2']);
+    mocks.labels = { 'PAN-1': ['ready', 'released'], 'PAN-2': ['ready', 'released'] };
+
+    const { status, body } = await requestSequence('/api/backlog/forecast?n=5');
+
+    expect(status).toBe(200);
+    const waves = (body as unknown as { waves: Array<Array<{ issue: string }>> }).waves;
+    expect(waves.map((wave) => wave.map((entry) => entry.issue))).toEqual([['PAN-1'], ['PAN-2']]);
+  });
+});
+
+describe('a project per request (PAN-1999)', () => {
+  let dashboardRoot: string;
+  let mynRoot: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    dashboardRoot = mkdtempSync(join(tmpdir(), 'backlog-od-'));
+    mynRoot = mkdtempSync(join(tmpdir(), 'backlog-myn-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(dashboardRoot);
+    mocks.registry = [
+      { key: 'overdeck', config: { name: 'Overdeck', path: dashboardRoot } },
+      {
+        key: 'mind-your-now',
+        config: { name: 'Mind Your Now', path: mynRoot, pan_records: { repo: 'infra' }, workspace: { repos: [{ name: 'infra', path: 'infra' }] } },
+      },
+    ];
+    mocks.dashboardKey = 'overdeck';
+    mocks.labels = {};
+    _resetBacklogProjectForTests();
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    mocks.registry = [];
+    mocks.dashboardKey = null;
+    _resetBacklogProjectForTests();
+    rmSync(dashboardRoot, { recursive: true, force: true });
+    rmSync(mynRoot, { recursive: true, force: true });
+  });
+
+  it('reads the named project\'s plan-home sequence and names the project', async () => {
+    writeSequence(dashboardRoot, ['PAN-1']);
+    writeSequence(join(mynRoot, 'infra'), ['MIN-2', 'MIN-3']);
+
+    const { status, body } = await requestSequence('/api/backlog/sequence?project=mind-your-now');
+
+    expect(status).toBe(200);
+    expect(body.nodes.map((n) => n['issueId'])).toEqual(['MIN-2', 'MIN-3']);
+    expect((body as { project?: unknown }).project).toBe('mind-your-now');
+  });
+
+  it('answers 404 for an unknown project key', async () => {
+    const { status, body } = await requestSequence('/api/backlog/sequence?project=nope');
+    expect(status).toBe(404);
+    expect(JSON.stringify(body)).toContain('nope');
+  });
+
+  it('reads the dashboard project with no key', async () => {
+    writeSequence(dashboardRoot, ['PAN-1']);
+    writeSequence(join(mynRoot, 'infra'), ['MIN-2']);
+
+    const { status, body } = await requestSequence('/api/backlog/sequence');
+
+    expect(status).toBe(200);
+    expect(body.nodes.map((n) => n['issueId'])).toEqual(['PAN-1']);
+    expect((body as { project?: unknown }).project).toBe('overdeck');
+  });
+
+  it('builds the forecast from the named project', async () => {
+    writeSequence(join(mynRoot, 'infra'), ['MIN-2']);
+    const { status } = await requestSequence('/api/backlog/forecast?n=5&project=mind-your-now');
+    expect(status).toBe(200);
+    expect((await requestSequence('/api/backlog/forecast?project=nope')).status).toBe(404);
   });
 });

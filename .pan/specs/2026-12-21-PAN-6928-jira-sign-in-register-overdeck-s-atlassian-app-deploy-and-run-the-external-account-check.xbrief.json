@@ -1,0 +1,1039 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T10:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6928: Jira sign-in: register Overdeck's Atlassian app, deploy, and run the external-account check",
+    "updated": "2026-12-21T10:08:05.154Z"
+  },
+  "plan": {
+    "id": "pan-6928",
+    "title": "Jira sign-in: register Overdeck's Atlassian app, deploy, and run the external-account check",
+    "status": "running",
+    "uid": "2a128689-57e4-45f2-9b98-80adbe670212",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T10:30:00Z",
+    "updated": "2026-12-21T10:08:05.154Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6928",
+        "label": "PAN-6928",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6924",
+        "label": "PAN-6924",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6957",
+        "label": "PAN-6957",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "jira",
+      "oauth",
+      "connect-worker",
+      "rollout",
+      "live-check"
+    ],
+    "narratives": {
+      "Problem": "PAN-6924 shipped Jira OAuth sign-in dark and PAN-6957 shipped the install-link owner check, but neither is deployed: production /healthz has no jira key and account.overdeck.ai has no /auth/connect-install. Atlassian's docs leave open whether two refresh chains of one person are independent (PRD 6924 D-3), no production Atlassian app exists, and nobody outside the publisher's organization has connected.",
+      "Proposal": "Settle D-3 first with a private dev app driven by a new local check tool (scripts/anywhere/jira-live-check.mjs), with no deploy. Then register the production 3LO app, set the two Jira Worker secrets from request_secret, have the operator apply account migration 0014 and deploy overdeck-account then overdeck-connect, and prove the flow live with two test machines on this host, two disposable Jira sites and an external identity: read, create, comment, transition, link, renewal, revoke, reconnect, disconnect and the owner check. Record redacted evidence under .pan/uat/pan-6928/, update the runbook, checklist and user docs, add the changelog entry only when every external check passed, and post the summary on the issue. PRD: .pan/drafts/PAN-6928.md.",
+      "NonGoals": "- No change to services/connect, services/account, the dashboard server or the frontend; product defects found live become new issues\n- No agent-run wrangler deploy, wrangler rollback or D1 migration\n- No implementation of Atlassian's personal data reporting API or of a privacy policy page; file them if the console requires them\n- No change to the install store (one install per account per machine) in this issue; a D-3 failure files it\n- No Atlassian Marketplace listing\n- No removal of the Jira API-token path and no token-user migration\n- No real customer, Mind Your Now or Auricle Jira site\n- No change to the main dashboard's Jira bindings or tracker_keys, and no restart of the main dashboard\n- No Slack app registration (PAN-6604), although the deploy ships the dark Slack intake\n- No changelog entry or announcement when any external or lifecycle check is not passed"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The issue's 'Decide before the rollout' item (sign-in links not tied to the starting browser) is treated as settled by PAN-6957 (merged #6970); this plan only proves it live in external-check.",
+        "rationale": "The issue body names the owner-check option; PAN-6957 implemented exactly that on main, so re-deciding it would duplicate shipped work."
+      },
+      {
+        "summary": "The only code is a local check tool under scripts/anywhere/ with unit tests; no Worker code changes.",
+        "rationale": "An agent may never deploy the Worker, so Worker-side check code could not be verified; PAN-6150 set this precedent."
+      },
+      {
+        "summary": "The D-3 probe calls Atlassian directly from a localhost:8719 callback with a private dev app, mirroring production's audience, prompt=consent and scopes.",
+        "rationale": "The issue requires settling D-3 with a private development app and no deployment; a local 3LO client is the only way to do that without the Worker."
+      },
+      {
+        "summary": "'A free overdeck.ai account outside the publisher's organization' means Person B: an Atlassian account outside the app owner's Atlassian organization plus a free-plan overdeck.ai account (second GitHub identity) with no organization membership.",
+        "rationale": "Both readings must hold for the check to prove that sharing and the free tier work for an outsider."
+      },
+      {
+        "summary": "Two peer test dashboards on this host (~/.odk-ja:3421, ~/.odk-jb:3422) stand in for the two people's machines; the main dashboard is never used.",
+        "rationale": "The install key includes the overdeck.ai account and environment id, and the PAN-6150 peer-dashboard pattern keeps the operator's real Jira bindings untouched."
+      },
+      {
+        "summary": "Jira operations are exercised through the dashboard's POST /api/anywhere/integrations/jira/request route plus one pan issues --tracker jira read.",
+        "rationale": "That route is the product path every non-dashboard process uses, so it exercises Worker token custody, renewal and binding checks without new code."
+      },
+      {
+        "summary": "The operator's deploy order is account migration 0014, overdeck-account, then overdeck-connect, verified with a Linear regression health check.",
+        "rationale": "docs/CONNECT-SERVICE.md Deploy step 12 requires it, and the deploy changes live Linear install links."
+      },
+      {
+        "summary": "The changelog entry (the announcement) is written only when every external and lifecycle check passed; a failure applies JIRA_INSTALLS_PAUSED through the operator.",
+        "rationale": "The rollout checklist says add the changelog entry and only then announce; no PAN-6924 entry exists, so this entry is the announcement."
+      }
+    ],
+    "items": [
+      {
+        "id": "live-check-tool",
+        "title": "Local Jira live-check tool: health, consent, resources, refresh, exercise and scan commands with a pure library and four named tests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6928",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/anywhere/jira-live-check-lib.mjs",
+            "scripts/anywhere/jira-live-check.mjs",
+            "tests/unit/scripts/jira-live-check.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/jira-live-check.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "jira-live-check.test.ts passes with 4 tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "d3-probe",
+            "deploy-health",
+            "connect-test-site",
+            "external-check"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6928.md WI-1. Create scripts/anywhere/jira-live-check-lib.mjs (pure functions with injected fetch: checkHealth, authorizeUrl, exchangeCode, refreshGrant, readResources, exerciseGrant, scanText) and scripts/anywhere/jira-live-check.mjs (argument parsing, mode-0600 grant files, the one-shot localhost:8719 listener) copying the shape of scripts/anywhere/linear-live-check.mjs: 'ok   <step>' / 'FAILED <step>: <detail>' lines, exit 0/1, secrets only from files, no retries. The scope list is a literal array, not an import from services/connect. Write tests/unit/scripts/jira-live-check.test.ts with the four named tests from WI-1; build secret-shaped fixtures at runtime; use fake timers for any delay."
+        },
+        "items": [
+          {
+            "id": "live-check-tool.ac1",
+            "title": "Given a fake Worker with jira true, install 400 and owner check 400, `jiraLive health accepts the deployed shape and refuses the old one` prints three ok lines; given no jira key and owner 404 it prints FAILED lines naming jira and owner check, and each run sends exactly three requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-check-tool.ac2",
+            "title": "`jiraLive authorize URL mirrors production` asserts the URL contains audience=api.atlassian.com, prompt=consent, response_type=code, the scopes read:jira-work write:jira-work read:jira-user offline_access, and the given state and redirect_uri",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-check-tool.ac3",
+            "title": "`jiraLive exercise sends the fixed sequence and stops on refusal` records seven calls in the PRD D-6 order with the x-overdeck-internal-token header, stops after two calls when POST /issue answers 401, and prints no response body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-check-tool.ac4",
+            "title": "`jiraLive scan flags tokens and allows workspace ids` flags a JWT, the word refresh_token and a 48-character mixed-case run, and accepts a 64-character hex id and a UUID cloudId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "preflight",
+        "title": "Preflight: record both Workers' deployed versions, health, owner-check status, privacy URL status and the main dashboard's Jira-state hashes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "spike",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/preflight.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928/preflight.md"
+          ],
+          "expected_outputs": [
+            "scan prints ok and exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Record wrangler whoami (account name only), `npx wrangler deployments status` for services/connect and services/account, the connect /healthz body, the account /auth/connect-install status code, SHA-256 of ~/.overdeck/integrations/jira-sites.json (or 'absent') and of the tracker_keys block of ~/.overdeck/config.yaml via a node one-liner that prints only the hash, and the status of https://overdeck.ai/privacy, /privacy/app and /privacy-policy. Also record (read-only) `npx wrangler d1 migrations list overdeck-account --remote` and, per PRD D-18, the commit ranges since each Worker's last code upload. If no privacy page answers 200, file an issue in eltmon/overdeck-landing (PRD D-11, D-13) and link it."
+        },
+        "items": [
+          {
+            "id": "preflight.ac1",
+            "title": "preflight.md records both Workers' active version ids and creation times, the connect /healthz body and the account /auth/connect-install status code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preflight.ac2",
+            "title": "preflight.md records two SHA-256 values (jira-sites.json and the tracker_keys block) and contains no secret value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preflight.ac3",
+            "title": "preflight.md records the pending overdeck-account migrations and the git log range since each Worker's last code upload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preflight.ac4",
+            "title": "When no overdeck.ai privacy URL answers 200, preflight.md records the filed overdeck-landing issue link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "test-identities",
+        "title": "Create test sites S1 and S2 and the external identity Person B (Atlassian account, GitHub account, free overdeck.ai account, browser profile jira-check-b)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/identities.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928/identities.md"
+          ],
+          "expected_outputs": [
+            "scan exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and D-4. pan ask the operator for a second GitHub account, Atlassian account B and permission to create two free Jira sites; give the exact steps. Create S1 and S2 (each with project ODK) in the dashboard browser default profile; invite Atlassian account B to S1. Create browser profile jira-check-b; the operator signs in there to GitHub B and Atlassian B and accepts the invite; sign in to overdeck.ai with GitHub B and confirm no plan and no organization. If Person B is not provided, record every Person B row pending (D-4)."
+        },
+        "items": [
+          {
+            "id": "test-identities.ac1",
+            "title": "identities.md records the S1 and S2 hostnames and cloudIds and names no person or email",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-identities.ac2",
+            "title": "identities.md records that the overdeck.ai account of Person B shows no plan and no organization, or marks Person B pending with the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "d3-probe",
+        "title": "Settle PRD 6924 D-3 with a private dev app: three consents and six interleaved refreshes judged by the PRD D-2 pass rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "spike",
+          "issueLabel": "pan-6928",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/d3-probe.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928/d3-probe.md"
+          ],
+          "expected_outputs": [
+            "scan exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "register-app"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4, D-2, D-3. Create the private 3LO app 'Overdeck Jira probe' (three Jira scopes, callback http://localhost:8719/callback; resource-level consent checkpoint per D-2). Get its id and secret with request_secret into ~/.overdeck-jira-check/secrets/. Run consent C1 (S1), C2 (S2), C3 (S1); after each consent re-read resources on every older chain; then refresh C1,C2,C3,C1,C2,C3 with the newest rotated token and re-read resources after each. Judge with the D-2 pass rule. On a fail apply D-3 exactly: commit evidence, gh issue create the store-change follow-up, gh issue comment 6928 with the result, pan ask, and pan task block every later item (docs and evidence-summary included) naming the issue; the issue parks. Delete the dev app and remove the grant and secret files by literal path."
+        },
+        "items": [
+          {
+            "id": "d3-probe.ac1",
+            "title": "d3-probe.md records 3 consent rows and 6 refresh rows, each with status, site count, cloudIds and UTC time, plus the console's authorization options",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "d3-probe.ac2",
+            "title": "d3-probe.md records a verdict of pass only when every consent returns exactly one site, no older chain's site list changes, and all six refreshes return 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "d3-probe.ac3",
+            "title": "When the verdict is fail, the agent creates the store-change follow-up issue, comments the result on PAN-6928, marks every later item blocked, and creates no production app",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "register-app",
+        "title": "Register the production Atlassian 3LO app with resource-level consent, the three Jira scopes and the single connect callback, sharing off",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/production-app.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928/production-app.md"
+          ],
+          "expected_outputs": [
+            "scan exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In developer.atlassian.com under Person A's organization create OAuth 2.0 (3LO) app 'Overdeck': resource-level consent (or record its absence per D-2), scopes read:jira-work, write:jira-work, read:jira-user, exactly one callback https://connect.overdeck.ai/i/jira/callback, no admin or webhook scopes, sharing off. Never snapshot a page that shows the secret. Then open the distribution (sharing) and review pages and record every required field without enabling anything (PRD D-17); file and pan ask for anything Overdeck lacks (for example a privacy policy page)."
+        },
+        "items": [
+          {
+            "id": "register-app.ac1",
+            "title": "production-app.md records exactly the scopes read:jira-work, write:jira-work and read:jira-user and exactly one callback, https://connect.overdeck.ai/i/jira/callback",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "register-app.ac2",
+            "title": "production-app.md records the app id, the consent setting and sharing off, and contains no client secret",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "register-app.ac3",
+            "title": "production-app.md records every field the distribution and review pages require, and links a filed issue for each one Overdeck cannot yet fill",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-secrets",
+        "title": "Set JIRA_CLIENT_ID and JIRA_CLIENT_SECRET on the connect Worker from request_secret files",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/secrets.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928/secrets.md"
+          ],
+          "expected_outputs": [
+            "scan exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6, D-7, D-8. request_secret for both values into ~/.overdeck-jira-check/secrets/; run `npx wrangler whoami`, then `npx wrangler secret put JIRA_CLIENT_ID < <file>` and the same for JIRA_CLIENT_SECRET in services/connect; record `npx wrangler secret list` names only and the new version ids; remove both files by literal path. Never run wrangler deploy."
+        },
+        "items": [
+          {
+            "id": "worker-secrets.ac1",
+            "title": "secrets.md records JIRA_CLIENT_ID and JIRA_CLIENT_SECRET in `wrangler secret list` with exit code 0 for both puts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-secrets.ac2",
+            "title": "secrets.md records the Worker version ids the puts created and contains no secret value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-secrets.ac3",
+            "title": "secrets.md records the /healthz body after the puts, which still contains no jira key, proving the puts left the pre-6924 code in place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deploy-health",
+        "title": "Ask the operator to apply account migration 0014 and deploy overdeck-account then overdeck-connect; verify Jira, Linear and the hosted smoke",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/health.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs health",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928/health.txt"
+          ],
+          "expected_outputs": [
+            "three ok lines and exit 0",
+            "scan exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, D-9. Only when every field register-app recorded can be filled (PRD D-17), pan ask the operator with the D-18 lists (pending migrations, both commit ranges, the checked order) and the ordered commands: `npx wrangler d1 migrations apply overdeck-account --remote` and `npx wrangler deploy` in services/account, then `npx wrangler deploy` in services/connect, and why the account Worker goes first. After the answer run jira-live-check.mjs health, linear-live-check.mjs health (Linear regression) and scripts/anywhere/smoke-hosted.mjs, and record both Workers' new deployment versions. A failure here applies PRD D-12."
+        },
+        "items": [
+          {
+            "id": "deploy-health.ac1",
+            "title": "health.txt shows three ok lines from `jira-live-check.mjs health`: /healthz returns jira true, /i/jira/install returns 400 and /auth/connect-install returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deploy-health.ac2",
+            "title": "health.txt records `linear-live-check.mjs health` exits 0, which preserves the live Linear sign-in, and `smoke-hosted.mjs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deploy-health.ac3",
+            "title": "health.txt records both Workers' new active version ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "test-machines",
+        "title": "Stand up test machines A (~/.odk-ja, port 3421) and B (~/.odk-jb, port 3422) with the odk Jira project and distinct environment ids",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/test-machines.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928/test-machines.md"
+          ],
+          "expected_outputs": [
+            "scan exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8, D-5. npm run build; create both homes, server.js symlinks to dist/dashboard/server.js, the two run wrappers (mode 0700) and ~/Projects/odk-jira-check (git init); write config.yaml (main config without tracker_keys, mode 0600, by a silent node script) and projects.yaml (project odk, tracker jira, issue_prefix ODK, jira.site S1); start both with setsid nohup via the wrappers; sign A in with the default browser profile and B with profile jira-check-b via `<home>/run pan account login`. Never touch the main dashboard."
+        },
+        "items": [
+          {
+            "id": "test-machines.ac1",
+            "title": "test-machines.md records three different environment ids from /api/environment on ports 3011, 3421 and 3422",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-machines.ac2",
+            "title": "test-machines.md records the build sha and the odk project config for each machine, and `pan machines directory` on each machine shows it online",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-test-site",
+        "title": "Connect S1 as Person A on machine A before sharing and exercise the grant through the dashboard request route and pan issues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/test-site.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928/test-site.md"
+          ],
+          "expected_outputs": [
+            "scan exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9, D-6, D-10. Run this immediately after deploy-health, so the gap until sharing stays short. On http://127.0.0.1:3421 Settings → Tracker Keys → Connect Jira; pass the owner check; approve S1. Confirm the install list shows the grant. Run `jira-live-check.mjs exercise --dashboard http://127.0.0.1:3421 --token-file ~/.odk-ja/internal-token --workspace <id> --project ODK` and `~/.odk-ja/run pan issues --tracker jira`."
+        },
+        "items": [
+          {
+            "id": "connect-test-site.ac1",
+            "title": "test-site.md records that GET http://127.0.0.1:3421/api/anywhere/integrations returns jiraSignIn available and lists the S1 grant",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-test-site.ac2",
+            "title": "test-site.md records seven 2xx exercise lines for the A/S1 grant and the created issue key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-test-site.ac3",
+            "title": "test-site.md records `pan issues --tracker jira` on machine A exits 0 and lists the created ODK issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "external-check",
+        "title": "Enable sharing, connect S1 as external Person B and S2 as Person A, exercise all three grants and prove the owner check refuses another account",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/external.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928/external.md"
+          ],
+          "expected_outputs": [
+            "scan exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10, D-13. Enable sharing; record every required field and what was entered (personal-data question answered truthfully; a missing requirement is filed and pan-asked per D-13). Person B connects S1 on machine B in profile jira-check-b; copy the consent warning text exactly (names replaced). Person A connects S2 on machine A. Run exercise on A/S1, B/S1, A/S2. Then start a sign-in on machine A and open its link in profile jira-check-b. A failure applies D-12."
+        },
+        "items": [
+          {
+            "id": "external-check.ac1",
+            "title": "external.md records seven 2xx exercise lines for each of the grants A/S1, B/S1 and A/S2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "external-check.ac2",
+            "title": "external.md records the sharing fields the console required, the values entered, and the consent-screen warning text as shown to Person B",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "external-check.ac3",
+            "title": "When a machine A sign-in link opens in profile jira-check-b, external.md records that the page shows 'This sign-in link belongs to a different overdeck.ai account' and machine A's install list stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lifecycle",
+        "title": "Check renewal, an Atlassian-side revoke, reconnect and disconnect for Person B while Person A's grants keep working",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/lifecycle.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928/lifecycle.md"
+          ],
+          "expected_outputs": [
+            "scan exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11, D-14. Renewal: wait (background Monitor until-loop, never a foreground sleep) until more than expires_in + 300 s after the last call, then exercise A/S1 and B/S1. Revoke: Person B removes Overdeck under Atlassian Connected apps; apply PRD D-19 (if the first call still answers 2xx, wait past expires_in + 300 s after the grant's last refresh and judge only the second call); GET /myself through machine B's route returns reconnect_required; exercise A/S1 and A/S2. Reconnect B/S1 and exercise. Disconnect B/S1 in Settings; check machine B's install list and jira-sites.json marker; exercise A/S1 and A/S2. A failure applies D-12."
+        },
+        "items": [
+          {
+            "id": "lifecycle.ac1",
+            "title": "lifecycle.md records a successful exercise on A/S1 and B/S1 made more than expires_in + 300 seconds after the previous call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle.ac2",
+            "title": "lifecycle.md records that after the Atlassian revoke machine B returns reconnect_required while A/S1 and A/S2 exercises still return 2xx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle.ac3",
+            "title": "lifecycle.md records a successful reconnect of B/S1, then a disconnect that leaves the disconnected marker in machine B's jira-sites.json, with A/S1 and A/S2 still returning 2xx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "submit-review",
+        "title": "Submit the production app for Atlassian review and record the route, required fields and status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/review.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928/review.md"
+          ],
+          "expected_outputs": [
+            "scan exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12, D-13. Submit the app for Atlassian review (or the console's equivalent for a shared 3LO app). Record the route used, required fields, submission UTC time and status. If the console offers no review, record that and the exact text it shows."
+        },
+        "items": [
+          {
+            "id": "submit-review.ac1",
+            "title": "review.md records the submission route, the required fields, the UTC submission time and the status the console shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "submit-review.ac2",
+            "title": "When the console offers no review for a 3LO app, review.md records that and the exact console text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs: Jira sign-in live-check runbook, connect rollout checklist, the observed consent warning in Connect Jira, and the changelog entry when D-15 allows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/JIRA-SIGN-IN-LIVE-CHECK.md",
+            "docs/CONNECT-SERVICE.md",
+            "configuration/issue-trackers.mdx",
+            "changelog.d/pan-6928.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. (1) New docs/JIRA-SIGN-IN-LIVE-CHECK.md: identity matrix, test machines, the D-2 probe sequence and pass rule, every jira-live-check.mjs command, evidence location. (2) docs/CONNECT-SERVICE.md 'Jira rollout checklist (PAN-6924)': step 1 names consent/refresh/resources; step 3 says a secret put before the deploy is harmless (D-8); add a post-deploy step running jira-live-check.mjs health and linear-live-check.mjs health; step 5 names exercise; link the runbook and PAN-6928. (3) configuration/issue-trackers.mdx 'Connect Jira': one paragraph with the observed consent warning (or that Atlassian shows none) and the review status. (4) changelog.d/pan-6928.md with one '#### New' bullet only when every FR-5 and FR-6 row passed (D-15); otherwise no file and the evidence summary says why."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/JIRA-SIGN-IN-LIVE-CHECK.md exists, contains a section for each jira-live-check.mjs command, and the CONNECT-SERVICE.md Jira rollout checklist links it and names the health and exercise commands",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/issue-trackers.mdx 'Connect Jira' contains the consent warning text recorded in external.md (or says Atlassian shows none) and the review status recorded in review.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6928.md exists with one '#### New' bullet only when every FR-5 and FR-6 evidence row passed, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "evidence-summary",
+        "title": "Evidence summary: re-check the main dashboard hashes, scan the evidence, write README.md and post it on PAN-6928 with the passed checkboxes ticked",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T10:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6928/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-6928"
+          ],
+          "expected_outputs": [
+            "scan exits 0 over the whole evidence directory"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-9",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14, D-16. Recompute the two NFR-2 hashes and compare with preflight.md; run the scan over .pan/uat/pan-6928; write README.md with one row per issue checkbox and per FR (passed/failed/pending, evidence file, UTC time), both Workers' version ids, the main sha, the date and the review status; `gh issue comment 6928 --body-file .pan/uat/pan-6928/README.md`; tick passed checkboxes with `gh issue edit 6928 --body-file` keeping every other body line. Clean up: disconnect S1 and S2 on machine A, stop both test machines by listening pid, and remove ~/.odk-ja, ~/.odk-jb, ~/Projects/odk-jira-check and ~/.overdeck-jira-check by literal path; keep the Jira sites and the production app."
+        },
+        "items": [
+          {
+            "id": "evidence-summary.ac1",
+            "title": "README.md records one status row per issue checkbox and per FR, each passed row citing its evidence file and each failed row linking a filed issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-summary.ac2",
+            "title": "README.md records equal before and after SHA-256 values for jira-sites.json and the tracker_keys block, which preserves the main dashboard's Jira state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-summary.ac3",
+            "title": "PAN-6928 shows a comment with the README.md table and `jira-live-check.mjs scan .pan/uat/pan-6928` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-summary.ac4",
+            "title": "When cleanup finishes, ports 3421 and 3422 have no listener and machine A's install list returns no Jira grant",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "live-check-tool",
+        "to": "preflight",
+        "type": "blocks"
+      },
+      {
+        "from": "live-check-tool",
+        "to": "test-identities",
+        "type": "blocks"
+      },
+      {
+        "from": "live-check-tool",
+        "to": "d3-probe",
+        "type": "blocks"
+      },
+      {
+        "from": "preflight",
+        "to": "d3-probe",
+        "type": "blocks"
+      },
+      {
+        "from": "test-identities",
+        "to": "d3-probe",
+        "type": "blocks"
+      },
+      {
+        "from": "d3-probe",
+        "to": "register-app",
+        "type": "blocks"
+      },
+      {
+        "from": "register-app",
+        "to": "worker-secrets",
+        "type": "blocks"
+      },
+      {
+        "from": "worker-secrets",
+        "to": "deploy-health",
+        "type": "blocks"
+      },
+      {
+        "from": "live-check-tool",
+        "to": "deploy-health",
+        "type": "blocks"
+      },
+      {
+        "from": "preflight",
+        "to": "test-machines",
+        "type": "blocks"
+      },
+      {
+        "from": "test-identities",
+        "to": "test-machines",
+        "type": "blocks"
+      },
+      {
+        "from": "deploy-health",
+        "to": "connect-test-site",
+        "type": "blocks"
+      },
+      {
+        "from": "test-machines",
+        "to": "connect-test-site",
+        "type": "blocks"
+      },
+      {
+        "from": "live-check-tool",
+        "to": "connect-test-site",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-test-site",
+        "to": "external-check",
+        "type": "blocks"
+      },
+      {
+        "from": "external-check",
+        "to": "lifecycle",
+        "type": "blocks"
+      },
+      {
+        "from": "external-check",
+        "to": "submit-review",
+        "type": "blocks"
+      },
+      {
+        "from": "external-check",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "lifecycle",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "submit-review",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "d3-probe",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "docs",
+        "to": "evidence-summary",
+        "type": "blocks"
+      },
+      {
+        "from": "lifecycle",
+        "to": "evidence-summary",
+        "type": "blocks"
+      },
+      {
+        "from": "submit-review",
+        "to": "evidence-summary",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "14 items but 21 distinct files, 16 of them redacted evidence files under .pan/uat/pan-6928; the live items are an inherently serial rollout (probe, register, secrets, operator deploy, external checks) and cannot ship as sibling issues because each step needs the previous step's live state.",
+      "canonicalFilename": "2026-12-21-PAN-6928-jira-sign-in-register-overdeck-s-atlassian-app-deploy-and-run-the-external-account-check.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

@@ -13,6 +13,15 @@
 # npm view answers E404 for the package name the script prints a ::warning::
 # and exits 0 instead of publishing; any other npm view error fails the step.
 #
+# --secondary (PAN-6997): for @overdeck/okf, @overdeck/timelapse and
+# @overdeck/xbrief. A publish
+# that npm refuses with ENEEDAUTH, E401 or E404 records "failed <code>"; any
+# other publish error records "unconfirmed <code>" unless npm then lists the
+# version. Either way the script prints a ::warning:: with the cause and the
+# recovery and exits 0, so the other packages, the wait step and the GitHub
+# Release still go ahead. With --skip-unpublished, an npm view error other
+# than E404 no longer fails the step: the normal publish flow decides.
+#
 # --mode publish|wait (PAN-6593): the release job publishes every package
 # with --mode publish (no polling; it records what it did in --state-dir),
 # then one --mode wait call polls all packages in shared rounds, so npm's
@@ -23,21 +32,22 @@
 # seconds; the default is attempts x interval, and 0 turns the cap off.
 #
 # Usage:
-#   scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
-#   scripts/npm-publish-retry-safe.sh --mode publish --state-dir <dir> --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
+#   scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] [--secondary] <package.tgz|package-dir>
+#   scripts/npm-publish-retry-safe.sh --mode publish --state-dir <dir> --tag <dist-tag> [--skip-unpublished] [--secondary] <package.tgz|package-dir>
 #   scripts/npm-publish-retry-safe.sh --mode wait --state-dir <dir> <package.tgz|package-dir>...
 set -euo pipefail
 
 usage() {
   cat <<'USAGE' >&2
-usage: scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
-       scripts/npm-publish-retry-safe.sh --mode publish --state-dir <dir> --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
+usage: scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] [--secondary] <package.tgz|package-dir>
+       scripts/npm-publish-retry-safe.sh --mode publish --state-dir <dir> --tag <dist-tag> [--skip-unpublished] [--secondary] <package.tgz|package-dir>
        scripts/npm-publish-retry-safe.sh --mode wait --state-dir <dir> <package.tgz|package-dir>...
 USAGE
 }
 
 tag=""
 skip_unpublished=0
+secondary=0
 run_mode=""
 state_dir=""
 pkgs=()
@@ -54,6 +64,10 @@ while [ $# -gt 0 ]; do
       ;;
     --skip-unpublished)
       skip_unpublished=1
+      shift
+      ;;
+    --secondary)
+      secondary=1
       shift
       ;;
     --mode)
@@ -102,7 +116,7 @@ elif [ -n "$state_dir" ]; then
 fi
 
 if [ "$run_mode" = wait ]; then
-  if [ -n "$tag" ] || [ "$skip_unpublished" -eq 1 ] || [ "${#pkgs[@]}" -lt 1 ]; then
+  if [ -n "$tag" ] || [ "$skip_unpublished" -eq 1 ] || [ "$secondary" -eq 1 ] || [ "${#pkgs[@]}" -lt 1 ]; then
     usage
     exit 2
   fi
@@ -219,6 +233,53 @@ Do not publish ${name}@${version} again: npm already has it.
 EOF
 }
 
+# PAN-6997: the first "npm error code <CODE>" in npm's output, or "unknown".
+npm_error_code() {
+  local code
+  code=$(printf '%s\n' "$1" | grep -oE 'npm error code [A-Z0-9]+' | head -1 | awk '{print $4}' || true)
+  printf '%s' "${code:-unknown}"
+}
+
+# PAN-6997: ENEEDAUTH, E401 and E404 on a publish mean npm did not accept
+# this workflow's OIDC identity for the package.
+is_auth_code() {
+  case "$1" in
+    ENEEDAUTH|E401|E404) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+print_trusted_publisher_cause() {
+  local level="$1" code="$2"
+  echo "::${level}::${name}@${version} was not published: npm refused the publish with ${code}. ${name} has no Trusted Publisher for eltmon/overdeck release.yml, or its Trusted Publisher does not allow npm publish."
+}
+
+print_job_rerun() {
+  local run="${GITHUB_RUN_ID:-<run-id>}"
+  echo "  gh run rerun ${run} --job \"\$(gh run view ${run} --json jobs --jq '.jobs[] | select(.name == \"npm\") | .databaseId')\""
+}
+
+# PAN-6997: a refused publish of a --secondary package. Exits 0.
+secondary_failed() {
+  local code="$1"
+  print_trusted_publisher_cause warning "$code"
+  echo "The other packages and the GitHub Release go ahead without it. To publish it: save the Trusted Publisher at https://www.npmjs.com/package/${name}/access (organization eltmon, repository overdeck, workflow release.yml, Allow npm publish checked), then re-run the npm job, which also re-runs the release job and rewrites the release notes:"
+  print_job_rerun
+  write_record failed "$code"
+  exit 0
+}
+
+# PAN-6997: a --secondary publish error that does not prove the version is
+# absent. Exits 0.
+secondary_unconfirmed() {
+  local code="$1"
+  echo "::warning::npm did not confirm the publish of ${name}@${version}: npm failed with ${code} (see the npm output above), and npm view does not list the version yet."
+  echo "The other packages and the GitHub Release go ahead without it. Check https://www.npmjs.com/package/${name}?activeTab=versions: if ${version} is there or shows Validating, npm has it and nothing more is needed. Otherwise fix the cause, then re-run the npm job (it skips versions npm already lists):"
+  print_job_rerun
+  write_record unconfirmed "$code"
+  exit 0
+}
+
 w_name=()
 w_version=()
 w_staged=()
@@ -320,7 +381,11 @@ if [ "$run_mode" != wait ]; then
         exit 0
       fi
       printf '%s\n' "$exists_out" >&2
-      exit 1
+      if [ "$secondary" -eq 1 ]; then
+        echo "npm view ${name} failed; checking ${name}@${version} and publishing as usual."
+      else
+        exit 1
+      fi
     fi
   fi
 
@@ -351,7 +416,23 @@ if [ "$run_mode" != wait ]; then
         staged=1
         echo "${name}@${version} is already staged on npm. Skipping the publish and waiting for it to become visible."
       else
-        exit "$status"
+        code=$(npm_error_code "$output")
+        if [ "$secondary" -eq 1 ]; then
+          if is_auth_code "$code"; then
+            secondary_failed "$code"
+          fi
+          check_registry
+          if [ "$listed" -eq 0 ]; then
+            secondary_unconfirmed "$code"
+          fi
+          echo "${name}@${version} is visible on npm despite the publish error. The wait step checks its tarball."
+        else
+          if is_auth_code "$code"; then
+            print_trusted_publisher_cause error "$code"
+            echo "Save the Trusted Publisher at https://www.npmjs.com/package/${name}/access (organization eltmon, repository overdeck, workflow release.yml, Allow npm publish checked), then re-run the failed npm job: gh run rerun ${GITHUB_RUN_ID:-<run-id>} --failed"
+          fi
+          exit "$status"
+        fi
       fi
     fi
   fi
@@ -372,9 +453,14 @@ fi
 if [ "$run_mode" = wait ]; then
   # D-3: each package's record (written by the --mode publish step) tells
   # the wait step what the publish step already knows and this step never
-  # re-checks: an unpublished package is skipped entirely, a staged one
-  # keeps the E409 wording on timeout, and a listed one starts already
-  # seen (PAN-6425's "never forget a pre-publish listing").
+  # re-checks: an unpublished, failed or unconfirmed package is skipped
+  # entirely (PAN-6997), a staged one keeps the E409 wording on timeout,
+  # and a listed one starts already seen (PAN-6425's "never forget a
+  # pre-publish listing").
+  not_published_lines=()
+  not_published_who=()
+  not_confirmed_lines=()
+  not_confirmed_who=()
   for p in "${pkgs[@]}"; do
     read_identity "$p"
     rec_status=""
@@ -385,6 +471,20 @@ if [ "$run_mode" = wait ]; then
     fi
     if [ "$rec_status" = unpublished ]; then
       echo "Skipping the wait for ${name}@${version}: the publish step skipped it because ${name} is not on npm yet."
+      not_published_lines+=("- \`${name}@${version}\` was not published: ${name} is not on npm yet (its one-time bootstrap publish has not been done).")
+      not_published_who+=("${name}@${version}")
+      continue
+    fi
+    if [ "$rec_status" = failed ]; then
+      echo "Skipping the wait for ${name}@${version}: npm refused its publish (${rec_url})."
+      not_published_lines+=("- \`${name}@${version}\` was not published: npm refused the publish with ${rec_url} (no Trusted Publisher for this workflow).")
+      not_published_who+=("${name}@${version}")
+      continue
+    fi
+    if [ "$rec_status" = unconfirmed ]; then
+      echo "Skipping the wait for ${name}@${version}: npm did not confirm its publish (${rec_url})."
+      not_confirmed_lines+=("- \`${name}@${version}\`: npm failed with ${rec_url}, so this release cannot confirm it is on npm. Check https://www.npmjs.com/package/${name}?activeTab=versions.")
+      not_confirmed_who+=("${name}@${version}")
       continue
     fi
     w_name+=("$name")
@@ -403,6 +503,53 @@ if [ "$run_mode" = wait ]; then
     fi
     w_done+=(0)
   done
+
+  # PAN-6997 FR-6: report every skipped package before polling the rest.
+  for who in "${not_published_who[@]}"; do
+    echo "::warning::${who} was not published to npm in this release."
+  done
+  for who in "${not_confirmed_who[@]}"; do
+    echo "::warning::npm did not confirm ${who} in this release."
+  done
+
+  if [ "${#not_published_lines[@]}" -gt 0 ] || [ "${#not_confirmed_lines[@]}" -gt 0 ]; then
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+      {
+        if [ "${#not_published_lines[@]}" -gt 0 ]; then
+          echo "### npm packages not published"
+          echo
+          printf '%s\n' "${not_published_lines[@]}"
+          echo
+          echo 'Recovery: for a refused publish, docs/RELEASING.md "A secondary package was not published". For a package not on npm yet, docs/RELEASING.md "One-time setup per new package".'
+          echo
+        fi
+        if [ "${#not_confirmed_lines[@]}" -gt 0 ]; then
+          echo "### npm publishes not confirmed"
+          echo
+          printf '%s\n' "${not_confirmed_lines[@]}"
+          echo
+          echo 'Recovery: docs/RELEASING.md "A secondary package was not published".'
+        fi
+      } >> "$GITHUB_STEP_SUMMARY"
+    fi
+    if [ -n "${GITHUB_OUTPUT:-}" ]; then
+      {
+        echo "not_published_notes<<NOT_PUBLISHED_NOTES_EOF"
+        if [ "${#not_published_lines[@]}" -gt 0 ]; then
+          echo "## Not published to npm"
+          echo
+          printf '%s\n' "${not_published_lines[@]}"
+          echo
+        fi
+        if [ "${#not_confirmed_lines[@]}" -gt 0 ]; then
+          echo "## npm publish not confirmed"
+          echo
+          printf '%s\n' "${not_confirmed_lines[@]}"
+        fi
+        echo "NOT_PUBLISHED_NOTES_EOF"
+      } >> "$GITHUB_OUTPUT"
+    fi
+  fi
 else
   # Carry over the pre-publish check_registry result (PAN-6425 review): a
   # version already seen listed before the publish step must not be

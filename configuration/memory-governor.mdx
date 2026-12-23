@@ -56,6 +56,33 @@ but simpler: `min(4, totalGb / 8)` and `min(2, totalGb / 16)`:
 Both tables come from `src/lib/config-yaml/governor-reserves.ts`
 (`computeGovernorReserveDefaultsGb`, `computeSpawnMemoryThresholdDefaultsGb`).
 
+## When memory is critical
+
+Below the hard reserve, or when macOS reports critical memory pressure, the governor
+enters its `shedding` level. **Overdeck stops nothing at this level**; you have to free
+memory. Overdeck does three things:
+
+- **It tells you.** The activity feed pins a row to Needs you that opens with the memory
+  available now. The first one also raises a desktop notification, if a dashboard tab or
+  the desktop app is open, allowed to show notifications, and not paused. You get one notification until memory recovers;
+  the next time it runs out, you get another.
+- **It logs it.** `~/.overdeck/logs/deacon.log` gets a line when the level starts, and a
+  `shed nothing` line with the available memory once a minute while it lasts.
+- **It keeps a record.** `~/.overdeck/metrics/memory-pressure.jsonl` holds the last 20
+  times this happened, each with the 10 process groups that used the most memory. It is
+  written to disk at once, so you can read it after a freeze and a hard reset:
+
+  ```bash
+  tail -n 1 ~/.overdeck/metrics/memory-pressure.jsonl | jq .
+  ```
+
+  A record holds process names and agent or conversation ids, never command-line
+  arguments. `"groups": null` means the host froze, or the process list failed, before the
+  groups could be read. Sizes are resident memory, so swapped-out or compressed memory is not counted.
+
+The [Resources page](/features/dashboard-views#resources) history shows the host's available
+memory and swap leading up to it.
+
 ## Normalizing a user-set config
 
 If a `config.yaml` override breaks the reserves' ordering invariants,
@@ -85,6 +112,9 @@ shared by the header collector and the governor's reader
 it prefers `memory_pressure -Q`'s free percentage of total RAM, falling back
 to the Activity Monitor `vm_stat` formula (`total - (anonymous - purgeable +
 wired + compressor) × page size`) when `memory_pressure` is unavailable.
+`memory_pressure` counts the pages apps are using as free, so its figure can be much higher
+than Activity Monitor's. The history chart on the Resources page always uses the Activity
+Monitor formula.
 
 macOS also allocates swap on demand, so a low free-swap share is not
 pressure there; the governor ignores swap runway on darwin
@@ -137,8 +167,9 @@ Runaway processes (for example a tool call that outlived its agent) are
 reported in the activity feed with the `kill -TERM -<pgid>` command to stop
 them; Overdeck never kills them itself.
 
-Quality gates, local Vitest runs and typecheck lanes (`scripts/tsc-admitted.mjs`)
-share an admission queue with `resources.quality_gate_slots` slots (default 2),
+Quality gates, local Vitest runs, local Playwright runs and typecheck lanes
+(`scripts/tsc-admitted.mjs`) share an admission queue with
+`resources.quality_gate_slots` slots (default 2),
 set in `~/.overdeck/config.yaml` only. A gate starts only while CPU is
 unpressured; PSI counts only while CPU utilization is at least 50 %, so a
 workload pinned to a few cores does not hold gates while other cores are
@@ -169,7 +200,7 @@ instead of waiting on it silently (PAN-5621).
 | `resources.governor_cpu_psi_hold_avg60` | `50` | CPU PSI `some avg60` percentage at which the governor holds and the doors above react. |
 | `resources.governor_cpu_psi_recovery_avg60` | `25` | The governor stays held until CPU PSI falls below this. Must be lower than the hold threshold, or both fall back to the defaults with a warning. |
 | `resources.governor_cpu_hold_dispatch` | `false` | Hold Flywheel-started work agents while CPU is saturated. Off until calibration data exists. |
-| `resources.quality_gate_slots` | `2` | Quality gates, local Vitest runs and typecheck lanes that may hold admission at once (1-16). Set it in `~/.overdeck/config.yaml`; a project `.pan.yaml` value is ignored. A gate starts only while CPU is unpressured: utilization below 75 %, and, from 50 % utilization, PSI some avg10 below `resources.quality_gate_psi_start_avg10` (load per core below 1 without PSI). It also waits while starting it would push MemAvailable below `resources.governor_soft_reserve_gb`. Under pressure new gates wait; running gates keep their slots. |
+| `resources.quality_gate_slots` | `2` | Quality gates, local Vitest runs, local Playwright runs and typecheck lanes that may hold admission at once (1-16). Set it in `~/.overdeck/config.yaml`; a project `.pan.yaml` value is ignored. A gate starts only while CPU is unpressured: utilization below 75 %, and, from 50 % utilization, PSI some avg10 below `resources.quality_gate_psi_start_avg10` (load per core below 1 without PSI). It also waits while starting it would push MemAvailable below `resources.governor_soft_reserve_gb`. Under pressure new gates wait; running gates keep their slots. |
 | `resources.quality_gate_psi_start_avg10` | `25` | New quality gates wait while CPU PSI `some avg10` is at or above this percentage and CPU utilization is at least 50 % (above 0, at most 100). Below 50 % utilization PSI is ignored, because workloads pinned to a few cores raise it while other cores sit idle. Global config only. |
 | `resources.quality_gate_cpu_bypass_minutes` | `10` | Minutes the admission queue waits on CPU pressure before its head starts alone, once no other gate holds a slot. The bound counts once per pressure episode, not per gate. Must be above 0 and under 30, the gate wrappers' admission wait. Global config only; queued gates pick up a change on their next poll. |
 | `resources.quality_gate_starvation_minutes` | `15` | Minutes the gate at the head of the admission queue may wait on memory, with no gate running and too little memory to start even alone above `resources.governor_hard_reserve_gb`, before Overdeck reports the queue as starved: one line in `pan status`, one activity entry and one phone push per stall. Must be above 0 and under 30. Global config only. |

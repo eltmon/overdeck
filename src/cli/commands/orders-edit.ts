@@ -5,18 +5,29 @@
  * helpers from orders-shared.ts, not orders.ts, so orders.ts (which imports
  * registerOrdersEditCommands from here) and this file never form a cycle.
  */
-import type { OrderBook } from '@overdeck/contracts';
+import type { OrderBook, ReleasePrereq } from '@overdeck/contracts';
 import { Command, InvalidArgumentError } from 'commander';
 
 import type { SequenceNode } from '../../lib/backlog/types.js';
 import { addedIssueWarnings } from '../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../lib/orders/brief.js';
-import { backlogCandidates, normalizeOrderIssueId } from '../../lib/orders/resolver.js';
+import { backlogCandidates, listBooks, normalizeOrderIssueId } from '../../lib/orders/resolver.js';
 import type { OrderBookFinding } from '../../lib/orders/types.js';
+import { assertNoReleaseCycle, assertOrderItemLists, proposedBook } from '../../lib/orders/validate.js';
 import { renameBook, setItemRequirements, setSettings } from '../../lib/orders/writer.js';
 import { findProjectByPath, listProjectsSync } from '../../lib/projects.js';
 import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js';
-import { commandAction, commitOrders, formatBook, type OrdersCommandDeps, panDirFor, requireBook } from './orders-shared.js';
+import {
+  collectValues,
+  commandAction,
+  commitOrders,
+  formatBook,
+  type ItemListFlags,
+  itemListsFromFlags,
+  type OrdersCommandDeps,
+  panDirFor,
+  requireBook,
+} from './orders-shared.js';
 
 interface OrdersSetOptions {
   parallel?: number;
@@ -35,7 +46,7 @@ interface OrdersPostureOptions {
   project?: string;
 }
 
-interface OrdersItemOptions {
+interface OrdersItemOptions extends ItemListFlags {
   prereqs?: string;
   reverify?: boolean;
   planAtPickup?: boolean;
@@ -148,11 +159,21 @@ export async function runOrdersItem(
   options: OrdersItemOptions,
   deps: OrdersCommandDeps = {},
 ): Promise<OrderBook> {
-  if (options.prereqs === undefined && options.reverify === undefined && options.planAtPickup === undefined) {
-    throw new Error('--prereqs, --reverify, --no-reverify, --plan-at-pickup or --no-plan-at-pickup is required');
+  const lists = itemListsFromFlags(options);
+  if (
+    options.prereqs === undefined && options.reverify === undefined && options.planAtPickup === undefined
+    && lists.memberProjects === undefined && lists.releasePrereqs === undefined
+  ) {
+    throw new Error('--prereqs, --reverify, --no-reverify, --plan-at-pickup or --no-plan-at-pickup is required (or --member-project or --wait-for-release)');
   }
   const panDir = panDirFor(deps);
-  const requirements: { prereqs?: readonly string[]; reVerify?: boolean; planAtPickup?: boolean } = {};
+  const requirements: {
+    prereqs?: readonly string[];
+    reVerify?: boolean;
+    planAtPickup?: boolean;
+    memberProjects?: readonly string[];
+    releasePrereqs?: readonly ReleasePrereq[];
+  } = { ...lists };
   if (options.prereqs !== undefined) {
     requirements.prereqs = options.prereqs
       .split(',')
@@ -162,6 +183,21 @@ export async function runOrdersItem(
   }
   if (options.reverify !== undefined) requirements.reVerify = options.reverify;
   if (options.planAtPickup !== undefined) requirements.planAtPickup = options.planAtPickup;
+  // PAN-6944: only supplied lists are checked (stored ones stay readable); a
+  // changed prerequisite or release list must not close a release cycle.
+  const issue = normalizeOrderIssueId(panDir, issueId).toUpperCase();
+  assertOrderItemLists(issue, lists);
+  if (requirements.prereqs !== undefined || lists.releasePrereqs !== undefined) {
+    const current = await requireBook(panDir, bookId);
+    const stored = current.items.find((item) => item.issue.toUpperCase() === issue);
+    if (stored) {
+      assertNoReleaseCycle(proposedBook(panDir, current, [{
+        issue,
+        prereqs: requirements.prereqs ?? stored.prereqs,
+        releasePrereqs: lists.releasePrereqs ?? stored.releasePrereqs,
+      }]), listBooks(panDir));
+    }
+  }
   const book = await setItemRequirements(panDir, bookId, issueId, requirements);
   await commitOrders(panDir, `chore(orders): update ${issueId.toUpperCase()} in ${bookId}`);
   return book;
@@ -285,12 +321,14 @@ export function registerOrdersEditCommands(orders: Command): void {
 
   orders
     .command('item <id> <issue>')
-    .description('Change an issue\'s prerequisites, re-verify, or plan-at-pickup requirement')
+    .description('Change an issue\'s prerequisites, re-verify or plan-at-pickup requirement, member projects or release waits')
     .option('--prereqs <issues>', 'Comma-separated issues that must land first; "" clears the list')
     .option('--reverify', 'Require PRD re-verification before pickup')
     .option('--no-reverify', 'Do not require PRD re-verification before pickup')
     .option('--plan-at-pickup', 'Write the plan when the issue starts')
     .option('--no-plan-at-pickup', 'Do not write the plan when the issue starts')
+    .option('--wait-for-release <project:issue:tag>', 'Replace the release waits (repeatable; "" clears)', collectValues)
+    .option('--member-project <key>', 'Replace the member projects (repeatable; "" clears)', collectValues)
     .option('--project <key>', 'Resolve the order book in another registered project')
     .action((id: string, issue: string, options: OrdersItemOptions) => commandAction(async () => {
       console.log(formatBook(await runOrdersItem(id, issue, options, { projectKey: options.project })));
