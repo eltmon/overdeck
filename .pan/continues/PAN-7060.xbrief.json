@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7060",
   "created": "2026-12-23T15:06:37.146Z",
-  "updated": "2026-12-23T17:03:05.518Z",
+  "updated": "2026-12-23T17:54:25.836Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,9 +120,22 @@
       "doneAt": "2026-12-23T17:03:01.133Z"
     },
     "flywheel-width-spec": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7060",
-      "claimedAt": "2026-12-23T17:03:05.517Z"
+      "claimedAt": "2026-12-23T17:03:05.517Z",
+      "doneAt": "2026-12-23T17:54:25.836Z"
+    },
+    "flywheel-width-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:54:25.836Z"
+    },
+    "flywheel-width-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:54:25.836Z"
+    },
+    "flywheel-width-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:54:25.836Z"
     }
   }
 }
