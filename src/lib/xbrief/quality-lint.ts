@@ -395,9 +395,16 @@ function lintProjectedSurface(doc: XBriefDocument): QualityIssue[] {
     const filesScope = item.metadata?.files_scope;
     if (Array.isArray(filesScope)) {
       for (const scope of filesScope) {
+        const path = scope.replace(/^(?:\.\/)+/, '');
         // Strip wildcard tails from globs (e.g., 'src/**/*' → 'src')
-        const normalized = scope.replace(/\/\*+$/, '');
+        const normalized = path.replace(/\/\*+$/, '');
         files.add(normalized);
+
+        // PAN-6955: all root-level files together are one subsystem
+        if (!path.includes('/')) {
+          subsystems.add('(root)');
+          continue;
+        }
 
         // Extract subsystem (first two path segments)
         const parts = normalized.split('/');

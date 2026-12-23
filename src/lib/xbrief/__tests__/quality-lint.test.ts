@@ -627,4 +627,61 @@ describe('lintPlanQuality projected-surface (PAN-3151)', () => {
     // 26 files (not counting the cancelled one), so should error
     expect(issues.map(i => i.rule)).toContain('projected-surface');
   });
+
+  it('counts all root-level files as one subsystem, so 8 root files plus one package pass (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([item({
+      metadata: {
+        requiresInspection: false,
+        files_scope: ['Makefile', 'README', 'LICENSE', 'VERSION', 'CHANGELOG', 'go.mod', 'package.json', 'tsconfig.json', 'src/lib/a.ts'],
+        files_scope_confidence: 'high',
+        readiness: 'sequential',
+      },
+    })]));
+    expect(issues.map(i => i.rule)).not.toContain('projected-surface');
+  });
+
+  it('fails at 7 subsystems when root files are counted alongside 6 others, and the message says 7 (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([item({
+      metadata: {
+        requiresInspection: false,
+        files_scope: ['Makefile', 'a/file.ts', 'b/file.ts', 'c/file.ts', 'd/file.ts', 'e/file.ts', 'f/file.ts'],
+        files_scope_confidence: 'high',
+        readiness: 'sequential',
+      },
+    })]));
+    const projectedSurface = issues.find(i => i.rule === 'projected-surface');
+    expect(projectedSurface?.message).toContain('7 subsystems');
+  });
+
+  it('still fails on 7 glob directory entries (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([item({
+      metadata: {
+        requiresInspection: false,
+        files_scope: Array.from({ length: 7 }, (_, i) => `dir-${i}/*`),
+        files_scope_confidence: 'high',
+        readiness: 'sequential',
+      },
+    })]));
+    expect(issues.map(i => i.rule)).toContain('projected-surface');
+  });
+
+  it('counts Makefile and ./Makefile as one file (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ id: 'item-0', metadata: {
+        requiresInspection: false,
+        // Three segments so every entry shares the 'src/pkg' subsystem (first two segments).
+        files_scope: Array.from({ length: 24 }, (_, i) => `src/pkg/file-${i}.ts`),
+        files_scope_confidence: 'high',
+        readiness: 'sequential',
+      } }),
+      item({ id: 'item-1', metadata: {
+        requiresInspection: false,
+        files_scope: ['Makefile', './Makefile'],
+        files_scope_confidence: 'high',
+        readiness: 'sequential',
+      } }),
+    ]));
+    // 24 + 1 deduplicated file = 25, at the limit but not over it.
+    expect(issues.map(i => i.rule)).not.toContain('projected-surface');
+  });
 });
