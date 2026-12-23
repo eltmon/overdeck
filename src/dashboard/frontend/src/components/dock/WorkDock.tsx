@@ -18,6 +18,7 @@ import { useRootContext, useRootLabel } from '../explorer/rootForConversation'
 import { useExplorerShortcuts } from '../explorer/search/useExplorerShortcuts'
 import { useStageDeck } from '../Stage/StageDeckContext'
 import { PANE_MIN_WIDTH, fitSidePanel, useHostWidth } from '../frame/sidePanelFit'
+import { useOverlayPanel } from '../frame/useOverlayPanel'
 import { useActiveDock } from './activeDock'
 import { ChangesTab, useChangesCount } from './ChangesTab'
 import { DockQuickOpen } from './DockQuickOpen'
@@ -105,7 +106,7 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
   // ─── Fit (PAN-6977) ───────────────────────────────────────────────────────
   // The dock shrinks to leave the pane 400 px of the Stage, and overlays the pane when its own minimum no longer fits.
   const [dragWidth, setDragWidth] = useState<number | null>(null)
-  const { hostRef, hostWidth } = useHostWidth()
+  const { hostRef, hostWidth, panelRef } = useHostWidth()
   const saved = dragWidth ?? state?.width ?? DOCK_DEFAULT_WIDTH
   const fit = fitSidePanel({ host: hostWidth, saved, min: DOCK_MIN_WIDTH, neighbourMin: PANE_MIN_WIDTH })
   const { overlay } = fit
@@ -124,6 +125,10 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
     if (!overlay) store.noteBeside(deckKey)
     else if (deckState.openSeq === 0 || deckState.besideSeq === deckState.openSeq) store.closeDock(deckKey)
   }, [overlay, hostWidth, deckKey, open, openSeq])
+
+  // A dock that the effect above is about to close never takes the focus (WI-6, PAN-7073).
+  const asked = openSeq > 0 && state?.besideSeq !== openSeq
+  useOverlayPanel({ panelRef, active: open && overlay && asked, level: 0, onClose: () => useWorkDockStore.getState().closeDock(deckKey) })
 
   const rootContext = useRootContext()
   const rootOverride = state?.rootOverride
@@ -315,7 +320,8 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
       ref={hostRef}
       data-testid="work-dock"
       aria-label="Work dock"
-      className={`flex h-full min-h-0 shrink-0 flex-col border-l border-border bg-card ${overlay ? 'absolute inset-y-0 right-0 z-30 shadow-overlay' : 'relative'}`}
+      tabIndex={overlay ? -1 : undefined}
+      className={`flex h-full min-h-0 shrink-0 flex-col border-l border-border bg-card outline-none ${overlay ? 'absolute inset-y-0 right-0 z-30 shadow-overlay' : 'relative'}`}
       style={{ width: fit.width }}
     >
       {!overlay && (

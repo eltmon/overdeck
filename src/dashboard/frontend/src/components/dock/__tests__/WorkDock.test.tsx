@@ -552,6 +552,42 @@ describe('WorkDock fit (PAN-6977)', () => {
     expect(screen.getByTestId('work-dock')).toHaveClass('relative')
   })
 
+  it('takes the focus as an overlay and closes once on Escape, returning the focus (PAN-7073)', () => {
+    stubStage(500)
+    render(inStage())
+    const opener = document.createElement('button')
+    document.body.appendChild(opener)
+    opener.focus()
+    openDock()
+    expect(document.activeElement).toBe(screen.getByTestId('work-dock'))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('work-dock')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
+  it('the search box keeps the focus when opened on the search tab (PAN-7073)', async () => {
+    stubStage(500)
+    render(inStage())
+    openDock('search')
+    expect(screen.getByTestId('work-dock')).toBeInTheDocument()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByPlaceholderText('Search in files')))
+  })
+
+  it('does not move the focus or close on Escape while inline (PAN-7073)', () => {
+    stubStage(1200)
+    render(inStage())
+    const opener = document.createElement('button')
+    document.body.appendChild(opener)
+    opener.focus()
+    openDock()
+    expect(document.activeElement).toBe(opener)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByTestId('work-dock')).toBeInTheDocument()
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
   it('closes an open overlay dock when the active tab changes', () => {
     stubStage(500)
     const view = render(inStage())
