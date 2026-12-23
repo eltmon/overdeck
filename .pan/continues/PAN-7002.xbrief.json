@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7002",
   "created": "2026-12-23T07:52:26.214Z",
-  "updated": "2026-12-23T07:56:56.158Z",
+  "updated": "2026-12-23T07:57:03.875Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "sort-key-resolved-project.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T07:56:56.158Z"
+    },
+    "keep-active-unranked-chip": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7002",
+      "claimedAt": "2026-12-23T07:57:03.874Z"
     }
   }
 }
