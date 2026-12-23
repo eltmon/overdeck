@@ -104,16 +104,22 @@ pan scope approve PAN-1148
 
 | Command | What it does |
 | --- | --- |
-| `pan scope list` | Lists every scope xBRIEF across registered projects; `--project <path>` |
-| `pan scope show <issueId>` | Displays the xBRIEF plan, items and continue-state summary; `--project <path>` |
-| `pan scope propose <issueId>` | Sets the xBRIEF status to proposed; `--project <path>` |
-| `pan scope approve <issueId>` | Sets the xBRIEF status to approved; `--project <path>` |
-| `pan scope complete <issueId>` | Sets the xBRIEF status to completed; `--project <path>` |
-| `pan scope cancel <issueId>` | Sets the xBRIEF status to cancelled; `--project <path>` |
-| `pan scope restore <issueId>` | Restores a completed or cancelled xBRIEF back to active; `--project <path>` |
+| `pan scope list` | Lists every scope xBRIEF across registered projects; `--project <key\|path>` |
+| `pan scope show <issueId>` | Displays the xBRIEF plan, items and continue-state summary; `--project <key\|path>` |
+| `pan scope propose <issueId>` | Sets the xBRIEF status to proposed; `--project <key\|path>` |
+| `pan scope approve <issueId>` | Sets the xBRIEF status to approved; `--project <key\|path>` |
+| `pan scope complete <issueId>` | Sets the xBRIEF status to completed; `--project <key\|path>` |
+| `pan scope cancel <issueId>` | Sets the xBRIEF status to cancelled; `--project <key\|path>` |
+| `pan scope restore <issueId>` | Restores a completed or cancelled xBRIEF back to active; `--project <key\|path>` |
 
-On every subcommand except `list`, `--project <path>` defaults to the project resolved from the
-issue; `pan scope list` without it lists every registered project. See
+On every subcommand except `list`, `--project <key|path>` defaults to the project resolved from
+the issue; `pan scope list` without it lists every registered project. A registered project key
+wins; any other value must resolve to an existing directory (`./name` forces a directory even
+when `name` is also a registered key). An issue key that no registered project claims fails with
+an error that names the key and says to pass `--project <key|path>`. When `.pan/specs/` holds more
+than one spec file for the issue, every subcommand prints a warning on stderr naming each
+duplicate before it shows or changes the first one by filename — `pan scope` never changes which
+spec it picks. See
 [Change lifecycle status with pan scope](/features/planning#change-lifecycle-status-with-pan-scope).
 
 ## pan map
