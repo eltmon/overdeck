@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6955",
+  "created": "2026-12-23T04:27:03.542Z",
+  "updated": "2026-12-23T04:27:03.542Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "extensionless-scope-lint": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6955",
+      "claimedAt": "2026-12-23T04:27:03.542Z"
+    }
+  }
+}
