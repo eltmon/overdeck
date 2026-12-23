@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T16:08:24.209Z",
+  "updated": "2026-12-23T16:12:26.706Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-23T16:08:15.707Z"
     },
     "jira-seam-gate": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7108",
-      "claimedAt": "2026-12-23T16:08:24.209Z"
+      "claimedAt": "2026-12-23T16:08:24.209Z",
+      "doneAt": "2026-12-23T16:12:26.705Z"
+    },
+    "jira-seam-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:12:26.705Z"
+    },
+    "jira-seam-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:12:26.705Z"
+    },
+    "jira-seam-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:12:26.705Z"
     }
   }
 }
