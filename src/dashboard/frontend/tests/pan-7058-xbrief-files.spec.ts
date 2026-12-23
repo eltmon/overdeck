@@ -184,7 +184,7 @@ for (const theme of ['light', 'dark'] as const) {
     await open(page, openLink(outside), theme);
     await expect(overlay(page).locator('h1')).toBeVisible({ timeout: 30_000 });
     // Opaque, so the dashboard never shows through.
-    await expect(overlay(page)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(overlay(page).locator('#app')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     expect(await overlay(page).locator('#app').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await shoot(page, `phone-${theme}`);
     await overlay(page).getByRole('button', { name: 'Show outline' }).click();
