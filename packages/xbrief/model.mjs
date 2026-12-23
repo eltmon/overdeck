@@ -56,8 +56,9 @@ function validateValue(root, s, value, path, warnings) {
         fail(path + '.' + k, 'is required');
       }
     for (const [k, v] of Object.entries(value)) {
-      if (k.startsWith('x-') && !/^x-[a-z0-9-]+\//.test(k))
-        warnings.add('Extension names outside the x-name/ form preserved.');
+      // An extension may hold any JSON value, also where the schema wants text (spec 7.2).
+      if (/^x-[a-z0-9-]+\//.test(k)) continue;
+      if (k.startsWith('x-')) warnings.add('Extension names outside the x-name/ form preserved.');
       if (path.startsWith('plan.references[') && k === 'type' && typeof v === 'string' && !v.startsWith('x-')) {
         warnings.add('Legacy reference types preserved.');
         continue;

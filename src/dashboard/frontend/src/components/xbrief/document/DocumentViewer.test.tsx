@@ -155,7 +155,7 @@ describe('DocumentViewer', () => {
     const onDraft = vi.fn();
     show(plan({ created }), { onDraft });
     click('Edit Revision history');
-    expect(screen.getByLabelText('Created')).toHaveValue(created);
+    expect(screen.getByRole('textbox', { name: 'Created' })).toHaveValue(created);
     fireEvent.change(screen.getByLabelText('Pick created'), { target: { value: '2026-05-06T07:08' } });
     click('Apply changes');
     expect((onDraft.mock.lastCall![0] as Json)['plan'].created).toBe(new Date('2026-05-06T07:08').toISOString().replace('.000Z', 'Z'));

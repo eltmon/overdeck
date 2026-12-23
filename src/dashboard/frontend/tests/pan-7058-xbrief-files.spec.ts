@@ -133,11 +133,11 @@ test('saving a plan of the main checkout writes an edit workspace, not the check
   await pane(page).getByRole('button', { name: 'Review & save' }).click();
   await shoot(page, 'review');
   await pane(page).getByRole('button', { name: 'Save to file' }).click();
+  // Every copy of the plan under the fixture, wherever the server keeps edit workspaces.
   const saved = () =>
-    readdirSync(path.join(repo, 'workspaces'), { recursive: true, encoding: 'utf8' })
+    readdirSync(tmp, { recursive: true, encoding: 'utf8' })
       .filter((name) => name.endsWith(PLAN))
-      .map((name) => readFileSync(path.join(repo, 'workspaces', name), 'utf8'))
-      .filter((text) => text.includes('Edited in the dashboard')).length;
+      .filter((name) => readFileSync(path.join(tmp, name), 'utf8').includes('Edited in the dashboard')).length;
   await expect.poll(saved, { timeout: 30_000 }).toBe(1);
   expect(readFileSync(file, 'utf8')).toBe(before);
   await expect(pane(page).getByRole('button', { name: 'Review & save' })).toHaveCount(0);
