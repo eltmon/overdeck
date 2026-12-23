@@ -8,7 +8,7 @@ const repoRoot = join(import.meta.dirname, '..', '..');
 const tablePath = join(repoRoot, 'scripts', 'contract-gates.json');
 
 describe('scripts/contract-gates.json', () => {
-  it('parses to ok: true with exactly the ten overdeck rows', () => {
+  it('parses to ok: true with exactly the eleven overdeck rows', () => {
     const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
 
     expect(table.ok).toBe(true);
@@ -24,6 +24,7 @@ describe('scripts/contract-gates.json', () => {
       'cli-help-stubs',
       'playwright-ci-specs',
       'dashboard-route-guards',
+      'workflow-installs',
     ]);
   });
 
@@ -51,6 +52,8 @@ describe('scripts/contract-gates.json', () => {
     expect(idsFor(['src/lib/work/done-preflight.ts'])).toEqual([]);
     // PAN-6567: a new or changed Playwright spec needs the marker guard.
     expect(idsFor(['src/dashboard/frontend/tests/pan-9999-x.spec.ts'])).toEqual(['playwright-ci-specs']);
+    // PAN-7089: any workflow file needs the no-direct-install guard.
+    expect(idsFor(['.github/workflows/ci.yml'])).toEqual(['workflow-installs']);
   });
 
   it('maps route-list changes to http-route-lists and nothing unrelated (PAN-6343)', () => {
