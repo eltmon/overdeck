@@ -10,7 +10,8 @@
  */
 
 import { Effect } from 'effect';
-import { loadProjectsConfig, resolveProjectFromIssue } from '../projects.js';
+import { loadProjectsConfig, resolveProjectFromIssue, type ProjectConfig } from '../projects.js';
+import { TICKET_STATUS_KEPT } from './status-owner.js';
 import { createJiraTrackerForProject } from './factory.js';
 import type { JiraTracker } from './jira.js';
 import type { JiraTransitionOutcome, JiraTransitionTarget } from './jira-status.js';
@@ -27,14 +28,19 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
-/** The JiraTracker for an issue's project, or null when the project is not `tracker: jira`. */
-async function jiraTrackerForIssue(issueId: string): Promise<JiraTracker | null> {
+/** An issue's project and tracker, or null when the project is not `tracker: jira`. */
+async function jiraProjectForIssue(issueId: string): Promise<{ project: ProjectConfig; tracker: JiraTracker } | null> {
   const resolved = await Effect.runPromise(resolveProjectFromIssue(issueId));
   if (!resolved) return null;
   const { projects } = await Effect.runPromise(loadProjectsConfig());
   const project = projects[resolved.projectKey];
   if (project?.tracker !== 'jira') return null;
-  return createJiraTrackerForProject(resolved.projectKey, project);
+  return { project, tracker: createJiraTrackerForProject(resolved.projectKey, project) };
+}
+
+/** The JiraTracker for an issue's project, or null when the project is not `tracker: jira`. */
+async function jiraTrackerForIssue(issueId: string): Promise<JiraTracker | null> {
+  return (await jiraProjectForIssue(issueId))?.tracker ?? null;
 }
 
 async function runWrite(
@@ -58,9 +64,13 @@ async function runWrite(
 /** Move a Jira issue toward `target`. Never rejects. */
 export async function transitionJiraIssue(issueId: string, target: JiraTransitionTarget): Promise<JiraTransitionOutcome> {
   try {
-    const tracker = await jiraTrackerForIssue(issueId);
-    if (!tracker) return { kind: 'error', message: NOT_JIRA };
-    const outcome = await Effect.runPromise(tracker.transitionToCanonical(issueId, target));
+    const found = await jiraProjectForIssue(issueId);
+    if (!found) return { kind: 'error', message: NOT_JIRA };
+    if (found.project.status_owner === 'tracker') {
+      console.log(`[jira] ${issueId}: status not moved to ${target}: ${TICKET_STATUS_KEPT}`);
+      return { kind: 'kept', message: `${issueId}: status left to Jira` };
+    }
+    const outcome = await Effect.runPromise(found.tracker.transitionToCanonical(issueId, target));
     if (outcome.kind === 'no-transition') console.warn(`[jira] ${outcome.message}`);
     else console.log(`[jira] ${issueId}: transition to ${target} ok (${outcome.kind})`);
     return outcome;

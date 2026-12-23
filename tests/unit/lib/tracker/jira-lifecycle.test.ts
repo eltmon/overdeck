@@ -24,10 +24,10 @@ import {
   transitionJiraIssue,
 } from '../../../../src/lib/tracker/jira-lifecycle.js';
 
-function registerProject(tracker: string | undefined) {
+function registerProject(tracker: string | undefined, statusOwner?: 'tracker') {
   mockResolveProjectFromIssue.mockReturnValue(Effect.succeed({ projectKey: 'proj', projectName: 'Proj', projectPath: '/p' }));
   mockLoadProjectsConfig.mockReturnValue(Effect.succeed({
-    projects: { proj: { name: 'Proj', path: '/p', issue_prefix: 'PROJ', ...(tracker ? { tracker } : {}) } },
+    projects: { proj: { name: 'Proj', path: '/p', issue_prefix: 'PROJ', ...(tracker ? { tracker } : {}), ...(statusOwner ? { status_owner: statusOwner } : {}) } },
   }));
 }
 
@@ -96,5 +96,23 @@ describe('jira write seam', () => {
 
     await expect(linkJiraPullRequest('NOPE-1', 'https://github.com/o/r/pull/1')).resolves.toEqual({ kind: 'error', message: 'not a Jira issue' });
     expect(mockCreateJiraTrackerForProject).not.toHaveBeenCalled();
+  });
+
+  // PAN-7108: status_owner: tracker — the transition is skipped, links and comments still go through.
+  it('returns kept and makes no transitionToCanonical call for a kept project', async () => {
+    registerProject('jira', 'tracker');
+    const transitionToCanonical = vi.fn();
+    mockCreateJiraTrackerForProject.mockReturnValue({ transitionToCanonical });
+
+    await expect(transitionJiraIssue('PROJ-1', 'done')).resolves.toEqual({ kind: 'kept', message: 'PROJ-1: status left to Jira' });
+    expect(transitionToCanonical).not.toHaveBeenCalled();
+  });
+
+  it('still links and comments on a kept project', async () => {
+    registerProject('jira', 'tracker');
+    mockCreateJiraTrackerForProject.mockReturnValue({ addComment: () => Effect.void, linkPR: () => Effect.void });
+
+    await expect(commentOnJiraIssue('PROJ-1', 'hi')).resolves.toMatchObject({ kind: 'ok' });
+    await expect(linkJiraPullRequest('PROJ-1', 'https://github.com/o/r/pull/1')).resolves.toMatchObject({ kind: 'ok' });
   });
 });
