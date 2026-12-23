@@ -59,7 +59,7 @@ export interface IsolationPolicyInput {
   overdeckSecretPaths: string[];
   /** Files inside a denied home directory the agent still needs (`HOME_ALLOW_READ_ENTRIES`) that exist. */
   homeAllowReadPaths: string[];
-  /** Transcript stores that exist at launch: `HOME_TRANSCRIPT_ENTRIES`, and a search index the config moved. */
+  /** Transcript stores that exist at launch: `HOME_TRANSCRIPT_ENTRIES`, and the search index at its default and configured paths. */
   homeTranscriptPaths: string[];
   /** `~/.claude/projects`: one directory of transcripts per working directory. */
   claudeProjectsDir: string;
