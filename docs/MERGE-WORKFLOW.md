@@ -947,10 +947,8 @@ membership record refuses the merge.
   Overdeck never pushes an adopted PR's branch". Bring the PR up to date on
   its forge and request review again. An automatic merge still needs a review
   run. When every PR is merged on its forge by hand, the post-merge lifecycle
-  runs once and moves the issue to *merged, verifying on main*, but close-out
-  does not close it yet: DoD rows 1-3 find no Overdeck review, tests or
-  verification, so the operator closes it by hand with `pan close <id>
-  --accept-review --accept-tests --accept-verification` ([PAN-7123](https://github.com/eltmon/overdeck/issues/7123)). On Jira,
+  runs once and moves the issue to *merged, verifying on main*, and close-out
+  closes it on the "Gathered tickets" DoD rows below (PAN-7123). On Jira,
   Linear and Rally the ticket keeps its own workflow's status (PAN-6979, see
   WORKSPACES-AND-PROJECTS.md "One ticket, many repos").
 - **Teardown.** Worktrees are removed only after the full merge proof and a
@@ -1295,6 +1293,19 @@ work on the issue's own branch still makes row 4 miss, and row 5 does not read t
 more than one required repository gets no such lookup, since one PR cannot prove every member landed. A
 lookup that fails twice, or fails on an unexpected error (PAN-6841), is a `MISS` on rows 1 and 2, never "no pull request found". Nothing outside close-out
 (the merge gate, the PR tab, the reaper, automatic close-out's merge read) uses the closing PR.
+
+**Gathered tickets (PAN-7123, `src/lib/lifecycle/dod-gathered.ts`).** Adoption runs no Overdeck review, tests
+or verification, so an issue whose every member was adopted from an existing PR settles rows 1, 2 and 3 on
+one fact: each member's own PR is merged on its forge (`verifyEveryMemberPr`, the proof row 4 uses; the
+pipeline journal is never read). The rows are then `SKIP`, never `PASS`, with observed text
+`merged by your team; Overdeck ran no review or tests (N of N member PRs merged on their forges)`. A member
+PR that is open, closed unmerged or unreadable, or a membership record that cannot be read, makes all three
+rows `MISS`. An issue with even one member that Overdeck built keeps the ordinary rows. So does a gathered
+ticket that Overdeck did judge (a recorded review verdict, or a `passed` or `failed` verification artifact),
+so a negative verdict still blocks. The issue's PR is read by its adopted number, never from
+`feature/<issue>`. That gives row 6 the home PR's merge commit. Row 6 is `SKIP` for a gathered ticket only
+when the home repository has no CI at all: no required check, and no check run on the merge commit or on the
+target branch. Otherwise it is judged as for any issue. Only the home repository's checks are read.
 
 Row 1 passes on the forge's `reviewDecision: APPROVED`. When the forge reached no decision — the
 reviewer could not submit a formal GitHub review, so the review agent posted its verdict as a

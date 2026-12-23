@@ -2,7 +2,7 @@
 import { githubPrLookupSource, lookupPullRequestForBranch } from '../github-pr-lookup.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
-import { reviewBranchFor } from '../workspace-manager/issue-members.js';
+import { adoptedHomePullRequest, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import {
   getCachedIssuePrTabResponse,
   getIssuePrTabCacheGeneration,
@@ -191,6 +191,11 @@ async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string
   if (!githubCheck) {
     return { issueId: upper, repoArg: null, prNumber: null };
   }
+  const repoArg = `${githubCheck.owner}/${githubCheck.repo}`;
+
+  // PAN-7123: an adopted home IS one PR, on its own branch. A PR on feature/<id> never stands in for it.
+  const adopted = adoptedHomePullRequest(issueId);
+  if (adopted !== null) return { issueId: upper, repoArg, prNumber: String(adopted) };
 
   // A strike lands from strike/<id>, a normal work item from feature/<id>.
   // Probe feature/ first and strike/ second, then rank OPEN above MERGED above
@@ -210,7 +215,6 @@ async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string
   const branchCandidates = preferBranch
     ? [preferBranch, ...defaultCandidates.filter((branch) => branch !== preferBranch)]
     : defaultCandidates;
-  const repoArg = `${githubCheck.owner}/${githubCheck.repo}`;
 
   try {
     const first = await lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branchCandidates[0]!);
