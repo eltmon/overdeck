@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentType, CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -467,7 +467,7 @@ describe('unranked issues (PAN-6981)', () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === '/api/backlog/sequence') {
-        return Response.json({ nodes: rankedNodes, edges: [], unranked, projectKey: 'overdeck', ...seqOverrides });
+        return Response.json({ nodes: rankedNodes, edges: [], unranked, project: 'overdeck', ...seqOverrides });
       }
       if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
       if (url === '/api/orders') return Response.json({ books: [] });
@@ -559,6 +559,33 @@ describe('unranked issues (PAN-6981)', () => {
     expect(await screen.findByText('Not ranked yet. The next sequencing pass ranks it.')).toBeInTheDocument();
     expect(screen.queryByText('Impact score')).toBeNull();
   });
+
+  it('keeps the chip visible with a zero count after a refetch empties the unranked list, and a click clears the filter (keep-active-unranked-chip.ac1, keep-active-unranked-chip.ac2)', async () => {
+    stubUnrankedSequence();
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findAllByRole('row');
+
+    const chip = screen.getByTestId('backlog-unranked-filter');
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => {
+      expect(screen.getAllByRole('row').filter((row) => row.hasAttribute('data-issue-id'))).toHaveLength(2);
+    });
+
+    stubUnrankedSequence({ unranked: [] });
+    fireEvent.click(screen.getByTitle('Refresh'));
+
+    await waitFor(() => expect(screen.getByTestId('backlog-unranked-filter')).toHaveTextContent('Not ranked yet 0'));
+    expect(screen.getByTestId('backlog-unranked-filter')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryAllByRole('row').filter((row) => row.hasAttribute('data-issue-id'))).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId('backlog-unranked-filter'));
+    await waitFor(() => {
+      expect(screen.getAllByRole('row').filter((row) => row.hasAttribute('data-issue-id'))).toHaveLength(3);
+    });
+    expect(screen.queryByTestId('backlog-unranked-filter')).toBeNull();
+  });
 });
 
 describe('BacklogSequencerPage Sort control (PAN-6981)', () => {
@@ -572,14 +599,14 @@ describe('BacklogSequencerPage Sort control (PAN-6981)', () => {
     { issueId: 'PAN-3004', title: 'Fourth unranked issue', isEpic: false, inPipeline: false, hasPrd: false, ready: false, state: undefined },
   ];
 
-  function stubSortSequence() {
+  function stubSortSequence(seqOverrides: Record<string, unknown> = {}) {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === '/api/backlog/sequence') {
-        return Response.json({ nodes: rankedNodes, edges: [], unranked, projectKey: 'overdeck' });
+      if (url === '/api/backlog/sequence' || url.startsWith('/api/backlog/sequence?')) {
+        return Response.json({ nodes: rankedNodes, edges: [], unranked, project: 'overdeck', ...seqOverrides });
       }
-      if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
-      if (url === '/api/orders') return Response.json({ books: [] });
+      if (url === '/api/backlog/sequencer-status' || url.startsWith('/api/backlog/sequencer-status?')) return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders' || url.startsWith('/api/orders?')) return Response.json({ books: [] });
       return Response.json({});
     }));
   }
@@ -627,6 +654,78 @@ describe('BacklogSequencerPage Sort control (PAN-6981)', () => {
     fireEvent.click(screen.getByTestId('backlog-sort-condition'));
 
     expect(screen.getByTestId('backlog-sort-select')).toHaveTextContent('Column: Condition ↑');
+  });
+
+  it('stores a sort chosen with no ?project= under the response project\'s key, not default, and shows it again at ?project=overdeck (sort-key-resolved-project.ac1)', async () => {
+    stubSortSequence();
+    const { unmount } = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findAllByRole('row');
+
+    fireEvent.change(screen.getByTestId('backlog-sort-select'), { target: { value: 'newest' } });
+    await waitFor(() => expect(issueIdOrder()[0]).toBe('PAN-3005'));
+
+    expect(JSON.parse(localStorage.getItem('overdeck.backlog.sort:overdeck')!)).toEqual({ key: 'issue', direction: 'desc' });
+    expect(localStorage.getItem('overdeck.backlog.sort:default')).toBeNull();
+    unmount();
+
+    window.history.replaceState(null, '', '/backlog?project=overdeck');
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findAllByRole('row');
+    expect(screen.getByTestId('backlog-sort-select')).toHaveValue('newest');
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('stores a sort chosen with a response project of null under the default key (sort-key-resolved-project.ac2)', async () => {
+    stubSortSequence({ project: null });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findAllByRole('row');
+
+    fireEvent.change(screen.getByTestId('backlog-sort-select'), { target: { value: 'newest' } });
+    await waitFor(() => expect(issueIdOrder()[0]).toBe('PAN-3005'));
+
+    expect(JSON.parse(localStorage.getItem('overdeck.backlog.sort:default')!)).toEqual({ key: 'issue', direction: 'desc' });
+  });
+
+  it('disables the Sort select until the sequence response resolves, then shows the sort stored for the response project (sort-key-resolved-project.ac3)', async () => {
+    localStorage.setItem('overdeck.backlog.sort:overdeck', JSON.stringify({ key: 'issue', direction: 'desc' }));
+    let resolveSequence!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence' || url.startsWith('/api/backlog/sequence?')) return new Promise<Response>((resolve) => { resolveSequence = resolve; });
+      if (url === '/api/backlog/sequencer-status' || url.startsWith('/api/backlog/sequencer-status?')) return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders' || url.startsWith('/api/orders?')) return Response.json({ books: [] });
+      return Response.json({});
+    }));
+
+    renderPage();
+    expect(await screen.findByTestId('backlog-sort-select')).toBeDisabled();
+
+    await act(async () => {
+      resolveSequence(Response.json({ nodes: rankedNodes, edges: [], unranked, project: 'overdeck' }));
+    });
+
+    await waitFor(() => expect(screen.getByTestId('backlog-sort-select')).not.toBeDisabled());
+    expect(screen.getByTestId('backlog-sort-select')).toHaveValue('newest');
+  });
+
+  it('enables the Sort select at once with the stored value when the URL names a project, even while the response is pending (sort-key-resolved-project.ac4)', async () => {
+    localStorage.setItem('overdeck.backlog.sort:overdeck', JSON.stringify({ key: 'issue', direction: 'desc' }));
+    window.history.replaceState(null, '', '/backlog?project=overdeck');
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence' || url.startsWith('/api/backlog/sequence?')) return new Promise<Response>(() => {});
+      if (url === '/api/backlog/sequencer-status' || url.startsWith('/api/backlog/sequencer-status?')) return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders' || url.startsWith('/api/orders?')) return Response.json({ books: [] });
+      return Response.json({});
+    }));
+
+    renderPage();
+    expect(await screen.findByTestId('backlog-sort-select')).not.toBeDisabled();
+    expect(screen.getByTestId('backlog-sort-select')).toHaveValue('newest');
+    window.history.replaceState(null, '', '/');
   });
 });
 
