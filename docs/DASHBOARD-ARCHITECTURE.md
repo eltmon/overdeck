@@ -3404,7 +3404,8 @@ opens Home (`/`). After the brand, left to right, the bar holds:
 6. **Exception chips**, each rendered only while its condition is true:
    **Auto-resume frozen** (`DeaconFrozenChip`, while Deacon is paused; click to
    resume), **N stopped** (`StoppedAgentsBanner variant="pill"`), **Low-cost
-   mode** (`LowCostModePill`, while cheap mode is on), **Build behind main**
+   mode** (`LowCostModePill`, while cheap mode is on, which is the default; below
+   1280 px it shows only its icons, so the crumb keeps its room, PAN-6977), **Build behind main**
    (`StaleBuildChip`, while the server build misses build-input commits on
    origin/main; its title names `pan reload`), **Old account · N**
    (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are still

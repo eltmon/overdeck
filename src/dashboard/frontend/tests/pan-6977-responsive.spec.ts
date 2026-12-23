@@ -16,7 +16,6 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { HOME, openSeededHome } from './fixtures/project-home.js';
-import { fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 // Headless Chromium hides scrollbars, which would shift every breakpoint by 15 px.
@@ -35,17 +34,6 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await dashboard?.stop();
-});
-
-// The isolated dashboard runs in low-cost mode, whose top bar pill would take the crumb's room at 768 px.
-test.beforeEach(async ({ page }) => {
-  await page.route('**/api/settings', async (route) => {
-    if (route.request().method() !== 'GET') return route.continue();
-    const fetched = await fetchForRoute(route, (response) => response.json() as Promise<{ background_ai?: Record<string, unknown> }>);
-    if (!fetched) return;
-    const { response, body } = fetched;
-    await route.fulfill({ response, json: { ...body, background_ai: { ...body.background_ai, cheap_mode: false } } });
-  });
 });
 
 test.afterEach(async ({ page }) => {
@@ -96,15 +84,18 @@ function cellProblems({ selector, right }: CellArgs): string[] {
   else if (title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1) found.push(`the title is cut (${title.clientWidth} px)`);
 
   // 5. The crumb ends before the search box; at 768 px and wider it shows in full.
-  const chips = document.querySelector('[data-testid="topbar-exception-chips"]');
-  if (chips && chips.getBoundingClientRect().width > 0) found.push(`an exception chip shows: "${chips.textContent}"`);
+  // Low-cost mode is on by default (PAN-1589), so its pill stays; any other exception chip would make the crumb's room depend on timing.
+  for (const chip of document.querySelectorAll('[data-testid="topbar-exception-chips"] > *')) {
+    if (chip.getAttribute('data-testid') !== 'low-cost-mode-pill' && chip.getBoundingClientRect().width > 0) found.push(`an exception chip shows: "${chip.textContent}"`);
+  }
   const crumb = document.querySelector('[data-testid="topbar-crumb"]');
   const search = document.querySelector('[data-testid="topbar-search"]');
   if (win >= 768 && !shown(crumb)) found.push('the crumb is hidden');
   if (shown(crumb) && search && box(crumb).right > box(search).left + 0.5) found.push('the crumb runs under the search box');
   if (win >= 768 && shown(crumb)) {
     for (const span of crumb.querySelectorAll<HTMLElement>('span:not([aria-hidden])')) {
-      if (span.scrollWidth > span.clientWidth + 1) found.push(`the crumb's "${span.textContent}" is cut`);
+      // Strict: a 1 px shortfall already draws an ellipsis.
+      if (span.scrollWidth > span.clientWidth) found.push(`the crumb's "${span.textContent}" is cut`);
     }
   }
 
@@ -133,6 +124,11 @@ function cellProblems({ selector, right }: CellArgs): string[] {
   for (const fact of home.querySelectorAll<HTMLElement>('[data-fact]')) {
     const line = fact.firstElementChild!;
     if (box(line).right > box(fact).right + 0.5) found.push(`the ${fact.dataset.fact} number line is wider than its fact`);
+  }
+
+  // 9. Nothing in the top bar passes the window's right edge.
+  for (const el of document.querySelectorAll('[data-testid="topbar"] *')) {
+    if (shown(el) && box(el).right > win + 0.5) found.push(`<${el.tagName.toLowerCase()}> in the top bar passes the right edge`);
   }
 
   // 8. The tab counter reads "1 tab".
@@ -220,6 +216,15 @@ test('Home fits every pane width from 240 to 1300 px with the worst-case title a
     return found;
   }, HOME);
   expect(problems).toEqual([]);
+});
+
+test('nothing in the top bar passes the right edge of a 360 px window, with the low-cost pill showing', async ({ page }) => {
+  await openSeededHome(page, dashboard.baseUrl, { theme: 'light' });
+  await expect(page.getByTestId('low-cost-mode-pill')).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 780 });
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('[data-testid="topbar"] *')]
+    .filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > window.innerWidth + 0.5)
+    .map((el) => `<${el.tagName.toLowerCase()} ${el.getAttribute('data-testid') ?? ''}>`))).toEqual([]);
 });
 
 test('Files in a 375 px window opens the dock over the page, and the scrim closes it', async ({ page }) => {
