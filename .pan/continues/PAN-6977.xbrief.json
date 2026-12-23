@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6977",
   "created": "2026-12-23T02:43:31.858Z",
-  "updated": "2026-12-23T04:27:34.806Z",
+  "updated": "2026-12-23T04:27:36.735Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -208,6 +208,11 @@
     "size-matrix.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T04:27:34.805Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6977",
+      "claimedAt": "2026-12-23T04:27:36.735Z"
     }
   }
 }
