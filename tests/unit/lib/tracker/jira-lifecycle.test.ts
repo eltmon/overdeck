@@ -115,4 +115,14 @@ describe('jira write seam', () => {
     await expect(commentOnJiraIssue('PROJ-1', 'hi')).resolves.toMatchObject({ kind: 'ok' });
     await expect(linkJiraPullRequest('PROJ-1', 'https://github.com/o/r/pull/1')).resolves.toMatchObject({ kind: 'ok' });
   });
+
+  // CodeRabbit (thread 5039870518): disconnected/misconfigured Jira credentials
+  // must never turn a skipped (kept) transition into a reported error.
+  it('returns kept, never error, for a kept project even when the adapter construction would throw', async () => {
+    registerProject('jira', 'tracker');
+    mockCreateJiraTrackerForProject.mockImplementation(() => { throw new Error('JIRA_API_TOKEN not set'); });
+
+    await expect(transitionJiraIssue('PROJ-1', 'done')).resolves.toEqual({ kind: 'kept', message: 'PROJ-1: status left to Jira' });
+    expect(mockCreateJiraTrackerForProject).not.toHaveBeenCalled();
+  });
 });
