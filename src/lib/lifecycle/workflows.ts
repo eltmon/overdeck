@@ -32,6 +32,7 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
+import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { clearAgentOperatorGatesForIssue, getIssuePause } from '../agents/agent-state.js';
 import { evaluateDodGate, readCompletedCloseOut } from './dod-gate.js';
 import { closeResidueConventionPrs, extractGitHubCoordinates, extractGitLabProject } from './pr-residue.js';
@@ -629,6 +630,10 @@ function resetIssueToTodo(ctx: LifecycleContext): Effect.Effect<StepResult> {
 async function resetIssueToTodoImpl(ctx: LifecycleContext): Promise<StepResult> {
   const step = 'reset:reset-issue';
   try {
+    if (trackerOwnsStatus(ctx.issueId)) {
+      return stepSkipped(step, [`Ticket left as it is: ${TICKET_STATUS_KEPT}`]);
+    }
+
     if (ctx.github) {
       const { owner, repo, number } = ctx.github;
       // Reopen the issue
@@ -737,6 +742,10 @@ function resetIssueToCanceled(ctx: LifecycleContext): Effect.Effect<StepResult> 
 async function resetIssueToCanceledImpl(ctx: LifecycleContext): Promise<StepResult> {
   const step = 'cancel:reset-issue';
   try {
+    if (trackerOwnsStatus(ctx.issueId)) {
+      return stepSkipped(step, [`Ticket left as it is: ${TICKET_STATUS_KEPT}`]);
+    }
+
     if (ctx.github) {
       const { owner, repo, number } = ctx.github;
       await runGh(
