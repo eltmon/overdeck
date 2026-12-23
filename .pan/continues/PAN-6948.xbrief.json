@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6948",
+  "created": "2026-12-23T02:31:37.759Z",
+  "updated": "2026-12-23T02:31:37.759Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "message-route-by-id": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6948",
+      "claimedAt": "2026-12-23T02:31:37.759Z"
+    }
+  }
+}
