@@ -4,17 +4,17 @@
     "created": "2026-12-23T14:52:07Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7060: Resources, Order books, Flywheel and the issue tab lay out for the window, not for their own width beside the side panels",
-    "updated": "2026-12-23T15:02:56.573Z"
+    "updated": "2026-12-23T15:05:41.362Z"
   },
   "plan": {
     "id": "pan-7060",
     "title": "Resources, Order books, Flywheel and the issue tab lay out for the window, not for their own width beside the side panels",
-    "status": "proposed",
+    "status": "running",
     "uid": "b252e76b-7083-4afb-9169-fbe929f112c2",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T14:52:07Z",
-    "updated": "2026-12-23T15:02:56.573Z",
+    "updated": "2026-12-23T15:05:41.362Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7060",
@@ -1007,5 +1007,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
