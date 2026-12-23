@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6955",
   "created": "2026-12-23T04:27:03.542Z",
-  "updated": "2026-12-23T05:19:49.811Z",
+  "updated": "2026-12-23T05:19:56.249Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "root-files-one-subsystem.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T05:19:49.811Z"
+    },
+    "scope-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6955",
+      "claimedAt": "2026-12-23T05:19:56.249Z"
     }
   }
 }
