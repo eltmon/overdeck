@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7122",
   "created": "2026-12-23T19:48:03.209Z",
-  "updated": "2026-12-23T19:52:41.865Z",
+  "updated": "2026-12-23T19:52:48.549Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "flow-store-sweep.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T19:52:41.864Z"
+    },
+    "gateway-close-stops-sweep": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7122",
+      "claimedAt": "2026-12-23T19:52:48.548Z"
     }
   }
 }
