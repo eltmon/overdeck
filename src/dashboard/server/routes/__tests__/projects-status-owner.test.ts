@@ -166,6 +166,14 @@ projects:
     expect(res.body.error).toContain('GitHub');
   });
 
+  // CodeRabbit (thread 5039870472): JSON `null` must 400, not 500.
+  it('400s for a JSON null body, writes nothing', async () => {
+    const res = await postStatusOwner('acme', null);
+
+    expect(res.status).toBe(400);
+    expect(mockSetProjectStatusOwner).not.toHaveBeenCalled();
+  });
+
   it('ac4: a mutation-guard refusal writes nothing', async () => {
     const res = await postStatusOwner('acme', { value: 'tracker' }, {});
 

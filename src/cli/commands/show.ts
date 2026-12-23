@@ -403,7 +403,7 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
   // PAN-7108: a merged, kept ticket's own status — Overdeck never wrote it.
   if (issueState.ticket) {
     const trackerLabel = { jira: 'Jira', linear: 'Linear', rally: 'Rally' }[issueState.ticket.tracker];
-    console.log(`  Ticket: ${issueState.ticket.status ?? 'open'} in ${trackerLabel} (status owned by the tracker)`);
+    console.log(`  Ticket: ${issueState.ticket.status ?? 'status unknown'} in ${trackerLabel} (status owned by the tracker)`);
     if (issueState.ticket.closedOut) console.log(`  Closed out in Overdeck`);
   }
 

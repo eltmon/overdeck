@@ -43,8 +43,8 @@ const postProjectStatusOwnerRoute = HttpRouter.add(
     const key = params['projectKey'] ?? '';
     const project = getProjectSync(key);
     if (!project) return jsonResponse({ error: 'Project not found' }, { status: 404 });
-    const body = (yield* readProjectJsonBody) as { value?: unknown };
-    const v = body.value;
+    const body = (yield* readProjectJsonBody) as { value?: unknown } | null;
+    const v = body?.value;
     if (v !== 'overdeck' && v !== 'tracker') {
       return jsonResponse({ error: "value must be 'overdeck' or 'tracker'" }, { status: 400 });
     }
