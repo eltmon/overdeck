@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6972",
   "created": "2026-12-23T07:44:16.671Z",
-  "updated": "2026-12-23T07:50:17.567Z",
+  "updated": "2026-12-23T07:50:24.202Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "jira-callback-cookie.ac1": {
       "status": "completed",
       "doneAt": "2026-12-23T07:50:17.567Z"
+    },
+    "slack-callback-cookie": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6972",
+      "claimedAt": "2026-12-23T07:50:24.202Z"
     }
   }
 }
