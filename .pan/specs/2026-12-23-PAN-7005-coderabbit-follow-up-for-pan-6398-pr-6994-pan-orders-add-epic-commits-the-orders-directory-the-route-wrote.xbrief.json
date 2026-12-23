@@ -1,0 +1,146 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T06:45:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7005: pan orders add-epic commits the orders directory the route wrote",
+    "updated": "2026-12-23T06:46:19.800Z"
+  },
+  "plan": {
+    "id": "pan-7005",
+    "title": "CodeRabbit follow-up for PAN-6398 (PR #6994): pan orders add-epic commits the orders directory the route wrote",
+    "status": "proposed",
+    "uid": "5435ada2-ef6d-4f5c-a7d0-0a80840e24f7",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T06:45:16Z",
+    "updated": "2026-12-23T06:46:19.800Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7005",
+        "label": "PAN-7005",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6994#discussion_r5003627583",
+        "label": "CodeRabbit finding",
+        "type": "reference"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5608",
+        "label": "PAN-5608",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "orders",
+      "cli",
+      "coderabbit-followup"
+    ],
+    "narratives": {
+      "Problem": "POST /api/orders/from-epic writes the order book under getProjectPanPaths(project.path), but pan orders add-epic commits getProjectPanPaths(resolveProjectPath(project)). When a project's default issue_routing path is outside project.path, the command reports success but the new book stays uncommitted. Reproduced in an isolated home.",
+      "Proposal": "In orders-add-epic.ts, resolve the commit directory from project.path as the route does, and add a test that compares it with the real resolveOrdersStateRoot so a later change to either side fails.",
+      "NonGoals": "- Do not change resolveOrdersStateRoot, resolveOrdersProject, panDirFor or resolveProjectPath.\n- Do not change which directory any other pan orders verb uses; that difference is PAN-5608.\n- Do not change which root the route reads the backlog sequence from (PAN-6398 D-17).\n- Do not add a response field to POST /api/orders/from-epic.\n- Do not move or migrate existing order books."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix only the add-epic commit directory; leave the shared CLI and dashboard resolvers alone.",
+        "rationale": "The finding covers this one verb. Changing resolveOrdersStateRoot moves books for every /api/orders route, and PAN-5608 already tracks the wider split."
+      },
+      {
+        "summary": "Resolve the commit directory from project.path in the CLI instead of returning it from the route.",
+        "rationale": "It mirrors resolveOrdersStateRoot, adds no API field, and avoids running git in a directory named by an HTTP response."
+      },
+      {
+        "summary": "Decline the finding's side remark that the route reads the backlog sequence from the routed root.",
+        "rationale": "That is decision D-17 of the PAN-6398 PRD and matches GET /api/backlog/next?project=."
+      },
+      {
+        "summary": "Plan one item instead of several.",
+        "rationale": "The fix is one call site; its tests and two doc edits cannot be reviewed usefully apart from it."
+      }
+    ],
+    "items": [
+      {
+        "id": "commit-route-orders-dir",
+        "title": "Commit the orders directory that the from-epic route wrote",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:45:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7005",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/orders-add-epic.ts",
+            "src/cli/commands/__tests__/orders-add-epic.test.ts",
+            "src/cli/commands/__tests__/orders-add-epic-commit-root.test.ts",
+            "docs/BACKLOG-SEQUENCING.md",
+            "changelog.d/pan-7005.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/orders-add-epic.test.ts src/cli/commands/__tests__/orders-add-epic-commit-root.test.ts src/dashboard/server/routes/__tests__/orders-from-epic.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders-add-epic.test.ts, orders-add-epic-commit-root.test.ts and orders-from-epic.test.ts report zero failures",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of the PRD (.pan/drafts/, PAN-7005), which has the exact before/after code. First write orders-add-epic-commit-root.test.ts and see it fail: a real projects.yaml in the test home with a default issue_routing path outside project.path, a fake fetch that records the real resolveOrdersStateRoot({}, key).stateRoot, and only commitOrders mocked. Then add routePanDir(projectKey) to orders-add-epic.ts (getProjectSync, then getProjectPanPaths(project.path).panDir), use it in place of panDirFor in the commit call, and correct the header comment. Update the mocks and expected paths in orders-add-epic.test.ts. Correct the add-epic sentence at docs/BACKLOG-SEQUENCING.md line 127 and add changelog.d/pan-7005.md. Last, reply on PR #6994 thread r5003627583: fixed here, the sequence-read remark declined per PAN-6398 D-17, other verbs tracked in PAN-5608."
+        },
+        "items": [
+          {
+            "id": "commit-route-orders-dir.ac1",
+            "title": "Given a project whose default issue_routing path is outside project.path, when runOrdersAddEpic receives a written answer, then commitOrders receives the directory that the real resolveOrdersStateRoot({}, key) returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-route-orders-dir.ac2",
+            "title": "Given a project without issue_routing, when runOrdersAddEpic receives a written answer, then commitOrders receives <project.path>/.pan and the subject 'chore(orders): add epic <epic> to <bookId>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-route-orders-dir.ac3",
+            "title": "When the request is a dry run, the dashboard is unreachable or the route returns 409, then commitOrders is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-route-orders-dir.ac4",
+            "title": "docs/BACKLOG-SEQUENCING.md shows that add-epic commits the directory the route wrote, under the project's registered path, and changelog.d/pan-7005.md contains one Fixed entry linking #7005",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7005-coderabbit-follow-up-for-pan-6398-pr-6994-pan-orders-add-epic-commits-the-orders-directory-the-route-wrote.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
