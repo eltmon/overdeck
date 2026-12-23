@@ -73,10 +73,13 @@ describe('MobileConversations threads (PAN-7110 WI-12)', () => {
     const beta = await openSection('Beta');
     const successor = rowIn(beta, 'conv-2');
     expect(successor).toHaveAttribute('aria-level', '1');
-    const continued = within(successor).getByRole('link', { name: 'Continued' });
-    expect(continued).toHaveAttribute('href', '/conv/1');
+    // On the phone Continued is text (every control is a 44 px target); the row's tap opens the row.
+    const continued = within(successor).getByText('Continued');
+    // The source is in another section, so the tooltip names it as the desktop does for a split link.
+    expect(continued).toHaveAttribute('title', 'Continued from conv-1');
+    expect(within(successor).queryByRole('link')).toBeNull();
     fireEvent.click(continued);
-    expect(onOpen).toHaveBeenCalledWith('1');
+    expect(onOpen).toHaveBeenCalledWith('2');
   });
 
   it('a tap on the archived line shows archived rows with the archive icon, and a tap opens one', async () => {
@@ -102,8 +105,9 @@ describe('MobileConversations threads (PAN-7110 WI-12)', () => {
     const onOpen = vi.fn();
     renderWithQuery(<MobileConversations conversationId={null} onOpen={onOpen} onBack={() => {}} />);
     const tree = await openSection('Alpha');
-    const mark = within(rowIn(tree, 'conv-5')).getByRole('button', { name: /click to answer/i });
-    fireEvent.click(mark);
+    // No button on the phone (a 14 px target): the mark is labelled, and its tap is the row's tap.
+    expect(within(rowIn(tree, 'conv-5')).queryByRole('button', { name: /click to answer/i })).toBeNull();
+    fireEvent.click(within(rowIn(tree, 'conv-5')).getByLabelText(/Question waiting/i));
     expect(onOpen).toHaveBeenCalledWith('5');
   });
 

@@ -74,10 +74,12 @@ export interface ConversationStatusSlotProps {
   variant: 'flat' | 'nested' | 'thread' | 'thread-small';
   /** Re-opens the conversation's pending dialog (AskUserQuestion, plan mode). */
   onReopenInput: (name: string) => void;
+  /** PAN-7110: false draws the needs-you mark without a button (the phone, where the row tap opens it). */
+  interactive?: boolean;
   onSelect: (name: string) => void;
 }
 
-function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelect }: ConversationStatusSlotProps) {
+function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelect, interactive = true }: ConversationStatusSlotProps) {
   const size = variant === 'nested' ? 10 : variant === 'thread-small' ? 11 : 12;
   const dotSize = variant === 'nested' || variant === 'thread-small' ? 6 : 7;
 
@@ -114,7 +116,7 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
         <AwaitingInputIndicator
           kinds={conv.pendingInputKinds}
           size={size}
-          onClick={() => {
+          onClick={!interactive ? undefined : () => {
             // D13: an agent-request kind has no reopenable dialog payload —
             // requestAskUserQuestionReopen would be a dead click — so open
             // the conversation instead, where the pinned card answers it.

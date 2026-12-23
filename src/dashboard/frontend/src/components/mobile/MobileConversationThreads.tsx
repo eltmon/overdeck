@@ -90,7 +90,7 @@ export function MobileConversationThreads({ rows, openState, archivedChildren, o
                   {failed ? (
                     <span>
                       Couldn’t load archived conversations.{' '}
-                      <button type="button" className={`${css.summary} min-h-11`} onClick={() => onRetryArchived(row.conv.name)}>Retry</button>
+                      <button type="button" className={`${css.summary} min-h-11 min-w-11`} onClick={() => onRetryArchived(row.conv.name)}>Retry</button>
                     </span>
                   ) : <span>Loading archived conversations…</span>}
                 </span>
@@ -145,9 +145,9 @@ export function MobileConversationThreads({ rows, openState, archivedChildren, o
                     <span className="sr-only">Archived</span>
                   </>
                 ) : (
-                  // The needs-you mark is a button: on the phone it opens the conversation, where the question waits.
+                  // No button on the phone: a 14 px target is too small, and the row's own tap opens the conversation, where the question waits.
                   <ConversationStatusSlot conv={conv} status={status} limitEntry={null} variant={row.kind === 'member' ? 'thread' : 'thread-small'}
-                    onReopenInput={() => onOpen(conversationRouteKey(conv))} onSelect={() => onOpen(conversationRouteKey(conv))} />
+                    interactive={false} onReopenInput={() => onOpen(conversationRouteKey(conv))} onSelect={() => onOpen(conversationRouteKey(conv))} />
                 )}
               </span>
               <ConversationRowContent
@@ -155,7 +155,6 @@ export function MobileConversationThreads({ rows, openState, archivedChildren, o
                 status={status}
                 now={now}
                 density="phone"
-                onOpenSource={(event, parentId) => { event.preventDefault(); onOpen(String(parentId)); }}
                 onToggle={toggle}
               />
             </div>

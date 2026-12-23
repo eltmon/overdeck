@@ -177,7 +177,8 @@ test('the phone shell installs, answers a question in two taps and pairs', async
     await page.getByRole('button', { name: 'Conversations' }).tap();
     await expect(page.getByRole('region', { name: 'Conversations' })).toBeVisible();
     await page.getByRole('button', { name: 'No project' }).tap();
-    await expect(page.getByRole('list', { name: 'No project' }).locator('li').first()).toContainText('Ship the phone shell');
+    // PAN-7110: a project section is a tree of thread rows.
+    await expect(page.getByRole('tree', { name: 'No project' }).locator('[data-conversation-name]').first()).toContainText('Ship the phone shell');
     await expectTapTargets(page);
     // The shell never widens or pans the page (the ?subject= scroll stays in the list).
     expect(await page.evaluate(() => [window.innerWidth, window.scrollX, window.scrollY])).toEqual([390, 0, 0]);

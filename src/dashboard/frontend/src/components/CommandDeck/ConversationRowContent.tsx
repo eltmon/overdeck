@@ -62,12 +62,15 @@ const roleAndIteration = (conv: Conversation) =>
   conv.laneRole ? `${LANE_ROLE_WORD[conv.laneRole]} ${conv.laneIteration ?? 1}` : null;
 
 /** One badge: a judge's verdict, a builder's newest critic verdict (a link), else the report. */
-function LaneBadge({ conv }: { conv: Conversation }) {
+function LaneBadge({ conv, linked = true }: { conv: Conversation; linked?: boolean }) {
   const isJudge = conv.laneRole === 'critic' || conv.laneRole === 'verifier';
   if (isJudge && conv.laneVerdict) {
     return <span className={`${css.badge} ${verdictBadgeTone(conv.laneVerdict.value)}`} data-testid="lane-badge">{verdictBadgeText(conv.laneVerdict).replace(/_/g, ' ')}</span>;
   }
   const latest = conv.laneRole === 'builder' ? conv.laneLatestVerdict ?? null : null;
+  if (latest && !linked) {
+    return <span className={`${css.badge} ${verdictBadgeTone(latest.value)}`} data-testid="lane-badge">{verdictBadgeText(latest).replace(/_/g, ' ')}</span>;
+  }
   if (latest) {
     return (
       <a
@@ -185,7 +188,7 @@ export function ConversationRowContent({
           {/* The role and iteration, then the key; at 400 px or narrower the key moves onto its own first line. */}
           {roleAndIteration(conv) && <span className={css.role} data-testid="lane-role">{roleAndIteration(conv)}</span>}
           <span className={css.key} data-testid="lane-key" {...hover}>{conv.laneKey ?? title}</span>
-          <LaneBadge conv={conv} />
+          <LaneBadge conv={conv} linked={density !== 'phone'} />
           <span className={css.model} data-testid="row-model">{leavingItems ?? <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />}</span>
         </span>
         <Notes conv={conv} status={status} />
@@ -196,7 +199,11 @@ export function ConversationRowContent({
   const slots = conversationMetaSlots(conv, status, now, display);
   const linked = conv.origin === 'linked';
   const sourceTitle = row.parentTitle ?? conv.originalParentLabel ?? conv.parentConversationName ?? (row.parentId !== null ? `conversation ${row.parentId}` : null);
-  const lead = row.lead === 'continued' && row.parentId !== null ? (
+  // On the phone every control is a 44 px target, so Continued and the pull request are text there; the row's tap opens it.
+  const phone = density === 'phone';
+  const lead = row.lead === 'continued' && row.parentId !== null && phone ? (
+    <span data-meta="lead" title={`Continued from ${sourceTitle}`}>Continued</span>
+  ) : row.lead === 'continued' && row.parentId !== null ? (
     <a
       className={css.lead}
       href={`/conv/${row.parentId}`}
@@ -223,13 +230,15 @@ export function ConversationRowContent({
   ) : (
     <>
       {roleAndIteration(conv) && <span data-meta="role">{roleAndIteration(conv)}</span>}
-      {conv.laneKey && <LaneBadge conv={conv} />}
+      {conv.laneKey && <LaneBadge conv={conv} linked={!phone} />}
       {/* The phone row has always named its issue. */}
       {density === 'phone' && conv.issueId && <span data-meta="issue" className={css.data}>{conv.issueId}</span>}
       {row.latest && <span className={css.latestTag} data-meta="latest">Latest</span>}
       {lead}
       <span data-meta="activity" className={/\d/.test(slots.activity.text) ? css.data : undefined} title={slots.activity.title}>{slots.activity.text}</span>
-      {conv.pullRequest && <PullRequestBadge link={conv.pullRequest} extraCount={Math.max(0, (conv.pullRequestCount ?? 1) - 1)} quiet />}
+      {conv.pullRequest && (phone
+        ? <span data-meta="pr" className={css.data}>#{conv.pullRequest.number}</span>
+        : <PullRequestBadge link={conv.pullRequest} extraCount={Math.max(0, (conv.pullRequestCount ?? 1) - 1)} quiet />)}
       {slots.cost && <span data-meta="cost" className={css.data} title={slots.cost.title}>{slots.cost.text}</span>}
       {slots.diff && <span data-meta="diff" className={css.data} title={slots.diff.title}>{slots.diff.text}</span>}
       <OwnerChip conv={conv} />
