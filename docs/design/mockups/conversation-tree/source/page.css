@@ -27,7 +27,7 @@ main{flex:1;min-height:0;display:flex;gap:20px;padding:14px 16px 16px;overflow-x
 .about h2{font-size:14px;font-weight:600;color:var(--foreground);margin-bottom:2px}
 .about .cost{color:var(--muted-foreground)}
 [data-w="240"] .about{min-height:126px}
-[data-w="420"] .about,[data-w="390"] .about{min-height:76px}
+[data-w="420"] .about,[data-w="390"] .about{min-height:86px}
 .frame{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
 .bar2{display:flex;align-items:center;gap:2px;padding:4px 8px;border-bottom:1px solid var(--border);font-size:11px;color:var(--muted-foreground)}
 .bar2 button{padding:2px 6px;border-radius:4px}.bar2 button.on{background:color-mix(in srgb,var(--primary) 8%,transparent);color:var(--foreground);font-weight:500}

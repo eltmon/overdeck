@@ -42,7 +42,7 @@ main{flex:1;min-height:0;display:flex;gap:20px;padding:14px 16px 16px;overflow-x
 .about h2{font-size:14px;font-weight:600;color:var(--foreground);margin-bottom:2px}
 .about .cost{color:var(--muted-foreground)}
 [data-w="240"] .about{min-height:126px}
-[data-w="420"] .about,[data-w="390"] .about{min-height:76px}
+[data-w="420"] .about,[data-w="390"] .about{min-height:86px}
 .frame{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
 .bar2{display:flex;align-items:center;gap:2px;padding:4px 8px;border-bottom:1px solid var(--border);font-size:11px;color:var(--muted-foreground)}
 .bar2 button{padding:2px 6px;border-radius:4px}.bar2 button.on{background:color-mix(in srgb,var(--primary) 8%,transparent);color:var(--foreground);font-weight:500}
@@ -175,9 +175,8 @@ a{color:inherit;text-decoration:none;cursor:pointer}a:hover{color:var(--foregrou
 .b.lane .st{margin-left:6px}.b.lane.end .bar{bottom:6px}
 .b.lane.end{padding-bottom:max(6px,var(--py))}.b.lane.end .bar{bottom:8px}
 .b.lane .model{margin-left:2px}.b.lane .l1 .badge{margin-left:auto}.b.lane .l1 .key{flex:1 1 auto}
-.b.lane .mn{max-width:64px}[data-w="240"] .b.lane .mn,[data-w="320"] .b.lane .mn{display:none}
-[data-w="240"] .b.lane .l1{flex-wrap:wrap;height:auto;gap:0 6px}[data-w="240"] .b.lane .key{flex:1 0 85%;order:-1}[data-w="240"] .b.lane .unread{order:-2}[data-w="240"] .b.lane .l1 .badge{margin-left:0}[data-w="240"] .b.lane .model{margin-left:auto}
-.b.lane.d2 .role{opacity:1}
+.b.lane .mn{max-width:64px}:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane:not(.fork) .l1{flex-wrap:wrap;height:auto;gap:0 6px}:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane .key{flex:1 0 calc(100% - 12px);order:-1}:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane .unread{order:-2}:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane .l1 .badge{margin-left:0}
+:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane:not(.fork) .model{flex:1 1 30px;justify-content:flex-end;overflow:hidden}:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane .mn{max-width:none}.b.fork .unread{order:0!important}
 .b.archline .chev{margin-left:5px}
 
 /* C: containment */
@@ -204,7 +203,7 @@ a{color:inherit;text-decoration:none;cursor:pointer}a:hover{color:var(--foregrou
 .phone .row{--py:9px;--lh:20px;--cy:19px;font-size:14px;padding-right:40px}
 .phone .l2,.phone .items{height:18px}.phone .l2,.phone .items,.phone .from,.phone .note{line-height:18px;font-size:12px}.phone .note .i{margin-top:4px}
 .phone .model,.phone .role,.phone .cap{font-size:11.5px}.phone .lt{font-size:12.5px;line-height:18px}.phone .key{font-size:13px}.phone .sum{font-size:12px;line-height:20px}
-.phone .b.lane{--py:12px;--cy:22px}.phone .p-c .cell .row{--py:9px;--cy:19px;padding-right:38px}.phone .set,.phone .archline{--py:12px;--cy:22px;font-size:13px}
+.phone .b.lane{--py:8px;--cy:18px}.phone .archline.b.lane{--py:12px;--cy:22px}.phone .p-c .cell .row{--py:9px;--cy:19px;padding-right:38px}.phone .set,.phone .archline{--py:12px;--cy:22px;font-size:13px}
 .phone .acts button{pointer-events:auto}.phone .acts{top:0;height:calc(var(--cy)*2);opacity:1;background:none;right:0}.phone .acts button:not(.kebab){display:none}.phone .acts .kebab{width:40px;height:38px}
 .phone .bar2,.phone .bulk{font-size:13px;padding-block:8px}.phone .badge{font-size:10px;line-height:16px}
 .phone .pick{height:40px}.phone .quiet{font-size:12.5px}
@@ -303,6 +302,7 @@ const CONVS = [
   lane('p1', 'play', 'first-week-user', 1, 'Use Settings as a person in their first week and write down every pause', 'fable', 'idle', '15m', { p: 'pol', cost: 1.9, tok: '1.0M', report: 'done' }),
 
   conv('views0', 'Create and review the saved views requirements', 'gpt', 'idle', '2d', { cost: 2.96, tok: '1.9M', branch: 'feature/demo-124' }),
+  conv('viewsZ', 'Sketch saved views for a phone screen', 'sonnet', 'ended', '2d', { p: 'views0', cost: 0.94, add: 31, del: 0, tok: '610k', branch: 'feature/demo-124' }),
   conv('views1', 'Review the saved views requirements for issues that span several projects', 'fable', 'ended', '2d', { p: 'views0', branch: 'feature/demo-124', fallback: 'handoff-request-failed', unread: true }),
   conv('viewsX', 'Review the saved views requirements (first try)', 'fable', 'ended', '2d', { p: 'views0', archived: true, cost: 0.31, tok: '190k' }),
   conv('viewsY', 'Review the saved views requirements (wrong branch)', 'opus', 'ended', '2d', { p: 'views0', archived: true, cost: 0.44, tok: '250k' }),
@@ -477,31 +477,40 @@ function dirA() {
 
 // ── B · Thread: successors stay on one spine, lanes hang off their launcher ──
 function dirB() {
-  const laneRow = (c, spine, depth, lastInGroup) => {
+  // depth is how far a row is indented (1 or 2); lv is its real tree level.
+  const laneRow = (c, spine, depth, lastInGroup, lv) => {
     const ks = lanesOf(c);
-    return item(c, { level: depth, cls: `b lane d${depth} ${spine ? 'spine' : ''} ${lastInGroup && !ks.length ? 'end' : ''}`, style: `--d:${depth}`, open: null,
-      body: `<i class="bar"></i>${glyph(c, 11)}<span class="main"><span class="l1">${unread(c)}<span class="role">${ROLE[c.role]}</span>${key(c)}${badge(c)}${model(c)}</span></span>` })
-      + ks.map((k, j) => laneRow(k, spine, depth + 1, lastInGroup && j === ks.length - 1)).join('');
+    return item(c, { level: lv, cls: `b lane d${depth} ${spine ? 'spine' : ''} ${lastInGroup && !ks.length ? 'end' : ''}`, style: `--d:${depth}`, open: null,
+      body: `<i class="bar"></i>${glyph(c, 11)}<span class="main"><span class="l1">${unread(c)}<span class="role">${ROLE[c.role]} ${c.it}</span>${key(c)}${badge(c)}${model(c)}</span></span>` })
+      + ks.map((k, j) => laneRow(k, spine, 2, lastInGroup && j === ks.length - 1, lv + 1)).join('');
+  };
+  // A second successor of the same conversation leaves the thread as a side branch.
+  const sideRow = (c, spine, depth, last, lv) => {
+    const ks = kids(c);
+    return item(c, { level: lv, cls: `b lane fork d${depth} ${spine ? 'spine' : ''} ${last && !ks.length ? 'end' : ''}`, style: `--d:${depth}`, open: null,
+      body: `<i class="bar"></i>${glyph(c, 11)}<span class="main"><span class="l1">${title(c)}</span>${meta(c, '<span>Side branch</span>')}${note(c)}</span>` })
+      + ks.map((k, j) => (k.lane ? laneRow : sideRow)(k, spine, 2, last && j === ks.length - 1, lv + 1)).join('');
   };
   const member = (c, i, root) => {
     const nexts = nextOf(c), lanes = lanesOf(c), arch = archivedOf(c), first = i === 0;
     const has = nexts.length > 0 || lanes.length > 0 || arch.length > 0, open = has && isOpen(c.id);
-    const next = open ? nexts[0] : null, sides = open ? nexts.slice(1) : [];
+    const top = latestOf(root), main = nexts.find((k) => k === top || below(k).includes(top)) || nexts[0];
+    const next = open ? main : null, sides = open ? nexts.filter((k) => k !== main) : [], lv = first ? 0 : 1;
     const inThread = !first || nexts.length > 0;
     const isLatest = latestOf(root) === c;
     const allLanes = lanes.flatMap((k) => [k, ...below(k)]);
     const sumText = first && nexts.length ? counts(c) : !open && has ? counts(c) : allLanes.length ? counts(c, allLanes) : '';
-    let h = item(c, { level: first ? 0 : 1, cls: `b member ${inThread ? 'thread' : ''} ${first ? 'first' : ''} ${next ? '' : 'last'} ${isLatest ? 'newest' : inThread ? 'older' : ''}`, open: has ? open : null,
+    let h = item(c, { level: lv, cls: `b member ${inThread ? 'thread' : ''} ${first ? 'first' : ''} ${next ? '' : 'last'} ${isLatest ? 'newest' : inThread ? 'older' : ''}`, open: has ? open : null,
       body: `${inThread ? '<i class="up"></i><i class="down"></i>' : ''}${chevron(open, !has)}${glyph(c)}<span class="main"><span class="l1">${title(c)}${star(c)}</span>${meta(c, latestTag(c) + (first ? '' : `<a class="cont" data-go="${c.p}" title="Continued from ${esc(byId.get(c.p).t)}">Continued</a>`))}${note(c)}${sumText ? `<button class="sum" tabindex="-1" data-act="toggle">${sumText}</button>` : ''}</span>` });
     if (!open) return h;
     const spine = Boolean(next);
-    h += lanes.map((k, j) => laneRow(k, spine, 1, j === lanes.length - 1)).join('');
+    h += lanes.map((k, j) => laneRow(k, spine, 1, !sides.length && !arch.length && j === lanes.length - 1, lv + 1)).join('');
+    h += sides.map((k, j) => sideRow(k, spine, 1, !arch.length && j === sides.length - 1, lv + 1)).join('');
     if (arch.length) {
       const o = isOpen(`arch:${c.id}`);
-      h += archLine(c, 1, `b lane d1 ${spine ? 'spine' : ''} ${o ? '' : 'end'}`, '--d:1', '<i class="bar"></i>');
-      if (o) h += arch.map((k, j) => item(k, { level: 2, cls: `b lane d2 ${spine ? 'spine' : ''} ${j === arch.length - 1 ? 'end' : ''}`, style: '--d:2', body: `<i class="bar"></i><span class="st">${icon('archive', 11)}</span><span class="main"><span class="l1">${title(k)}${model(k)}</span></span>` })).join('');
+      h += archLine(c, lv + 1, `b lane d1 ${spine ? 'spine' : ''} ${o ? '' : 'end'}`, '--d:1', '<i class="bar"></i>');
+      if (o) h += arch.map((k, j) => item(k, { level: lv + 2, cls: `b lane fork d2 ${spine ? 'spine' : ''} ${j === arch.length - 1 ? 'end' : ''}`, style: '--d:2', body: `<i class="bar"></i><span class="st">${icon('archive', 11)}</span><span class="main"><span class="l1">${title(k)}</span>${meta(k)}</span>` })).join('');
     }
-    h += sides.map((k) => laneRow(k, spine, 1, true)).join('');
     return next ? h + member(next, i + 1, root) : h;
   };
   return sections((c) => `<div class="fam-gap" role="presentation">${member(c, 0, c)}</div>`);

@@ -40,6 +40,7 @@ const CONVS = [
   lane('p1', 'play', 'first-week-user', 1, 'Use Settings as a person in their first week and write down every pause', 'fable', 'idle', '15m', { p: 'pol', cost: 1.9, tok: '1.0M', report: 'done' }),
 
   conv('views0', 'Create and review the saved views requirements', 'gpt', 'idle', '2d', { cost: 2.96, tok: '1.9M', branch: 'feature/demo-124' }),
+  conv('viewsZ', 'Sketch saved views for a phone screen', 'sonnet', 'ended', '2d', { p: 'views0', cost: 0.94, add: 31, del: 0, tok: '610k', branch: 'feature/demo-124' }),
   conv('views1', 'Review the saved views requirements for issues that span several projects', 'fable', 'ended', '2d', { p: 'views0', branch: 'feature/demo-124', fallback: 'handoff-request-failed', unread: true }),
   conv('viewsX', 'Review the saved views requirements (first try)', 'fable', 'ended', '2d', { p: 'views0', archived: true, cost: 0.31, tok: '190k' }),
   conv('viewsY', 'Review the saved views requirements (wrong branch)', 'opus', 'ended', '2d', { p: 'views0', archived: true, cost: 0.44, tok: '250k' }),

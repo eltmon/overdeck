@@ -161,31 +161,40 @@ function dirA() {
 
 // ── B · Thread: successors stay on one spine, lanes hang off their launcher ──
 function dirB() {
-  const laneRow = (c, spine, depth, lastInGroup) => {
+  // depth is how far a row is indented (1 or 2); lv is its real tree level.
+  const laneRow = (c, spine, depth, lastInGroup, lv) => {
     const ks = lanesOf(c);
-    return item(c, { level: depth, cls: `b lane d${depth} ${spine ? 'spine' : ''} ${lastInGroup && !ks.length ? 'end' : ''}`, style: `--d:${depth}`, open: null,
-      body: `<i class="bar"></i>${glyph(c, 11)}<span class="main"><span class="l1">${unread(c)}<span class="role">${ROLE[c.role]}</span>${key(c)}${badge(c)}${model(c)}</span></span>` })
-      + ks.map((k, j) => laneRow(k, spine, depth + 1, lastInGroup && j === ks.length - 1)).join('');
+    return item(c, { level: lv, cls: `b lane d${depth} ${spine ? 'spine' : ''} ${lastInGroup && !ks.length ? 'end' : ''}`, style: `--d:${depth}`, open: null,
+      body: `<i class="bar"></i>${glyph(c, 11)}<span class="main"><span class="l1">${unread(c)}<span class="role">${ROLE[c.role]} ${c.it}</span>${key(c)}${badge(c)}${model(c)}</span></span>` })
+      + ks.map((k, j) => laneRow(k, spine, 2, lastInGroup && j === ks.length - 1, lv + 1)).join('');
+  };
+  // A second successor of the same conversation leaves the thread as a side branch.
+  const sideRow = (c, spine, depth, last, lv) => {
+    const ks = kids(c);
+    return item(c, { level: lv, cls: `b lane fork d${depth} ${spine ? 'spine' : ''} ${last && !ks.length ? 'end' : ''}`, style: `--d:${depth}`, open: null,
+      body: `<i class="bar"></i>${glyph(c, 11)}<span class="main"><span class="l1">${title(c)}</span>${meta(c, '<span>Side branch</span>')}${note(c)}</span>` })
+      + ks.map((k, j) => (k.lane ? laneRow : sideRow)(k, spine, 2, last && j === ks.length - 1, lv + 1)).join('');
   };
   const member = (c, i, root) => {
     const nexts = nextOf(c), lanes = lanesOf(c), arch = archivedOf(c), first = i === 0;
     const has = nexts.length > 0 || lanes.length > 0 || arch.length > 0, open = has && isOpen(c.id);
-    const next = open ? nexts[0] : null, sides = open ? nexts.slice(1) : [];
+    const top = latestOf(root), main = nexts.find((k) => k === top || below(k).includes(top)) || nexts[0];
+    const next = open ? main : null, sides = open ? nexts.filter((k) => k !== main) : [], lv = first ? 0 : 1;
     const inThread = !first || nexts.length > 0;
     const isLatest = latestOf(root) === c;
     const allLanes = lanes.flatMap((k) => [k, ...below(k)]);
     const sumText = first && nexts.length ? counts(c) : !open && has ? counts(c) : allLanes.length ? counts(c, allLanes) : '';
-    let h = item(c, { level: first ? 0 : 1, cls: `b member ${inThread ? 'thread' : ''} ${first ? 'first' : ''} ${next ? '' : 'last'} ${isLatest ? 'newest' : inThread ? 'older' : ''}`, open: has ? open : null,
+    let h = item(c, { level: lv, cls: `b member ${inThread ? 'thread' : ''} ${first ? 'first' : ''} ${next ? '' : 'last'} ${isLatest ? 'newest' : inThread ? 'older' : ''}`, open: has ? open : null,
       body: `${inThread ? '<i class="up"></i><i class="down"></i>' : ''}${chevron(open, !has)}${glyph(c)}<span class="main"><span class="l1">${title(c)}${star(c)}</span>${meta(c, latestTag(c) + (first ? '' : `<a class="cont" data-go="${c.p}" title="Continued from ${esc(byId.get(c.p).t)}">Continued</a>`))}${note(c)}${sumText ? `<button class="sum" tabindex="-1" data-act="toggle">${sumText}</button>` : ''}</span>` });
     if (!open) return h;
     const spine = Boolean(next);
-    h += lanes.map((k, j) => laneRow(k, spine, 1, j === lanes.length - 1)).join('');
+    h += lanes.map((k, j) => laneRow(k, spine, 1, !sides.length && !arch.length && j === lanes.length - 1, lv + 1)).join('');
+    h += sides.map((k, j) => sideRow(k, spine, 1, !arch.length && j === sides.length - 1, lv + 1)).join('');
     if (arch.length) {
       const o = isOpen(`arch:${c.id}`);
-      h += archLine(c, 1, `b lane d1 ${spine ? 'spine' : ''} ${o ? '' : 'end'}`, '--d:1', '<i class="bar"></i>');
-      if (o) h += arch.map((k, j) => item(k, { level: 2, cls: `b lane d2 ${spine ? 'spine' : ''} ${j === arch.length - 1 ? 'end' : ''}`, style: '--d:2', body: `<i class="bar"></i><span class="st">${icon('archive', 11)}</span><span class="main"><span class="l1">${title(k)}${model(k)}</span></span>` })).join('');
+      h += archLine(c, lv + 1, `b lane d1 ${spine ? 'spine' : ''} ${o ? '' : 'end'}`, '--d:1', '<i class="bar"></i>');
+      if (o) h += arch.map((k, j) => item(k, { level: lv + 2, cls: `b lane fork d2 ${spine ? 'spine' : ''} ${j === arch.length - 1 ? 'end' : ''}`, style: '--d:2', body: `<i class="bar"></i><span class="st">${icon('archive', 11)}</span><span class="main"><span class="l1">${title(k)}</span>${meta(k)}</span>` })).join('');
     }
-    h += sides.map((k) => laneRow(k, spine, 1, true)).join('');
     return next ? h + member(next, i + 1, root) : h;
   };
   return sections((c) => `<div class="fam-gap" role="presentation">${member(c, 0, c)}</div>`);

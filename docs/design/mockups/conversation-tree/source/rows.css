@@ -80,9 +80,8 @@ a{color:inherit;text-decoration:none;cursor:pointer}a:hover{color:var(--foregrou
 .b.lane .st{margin-left:6px}.b.lane.end .bar{bottom:6px}
 .b.lane.end{padding-bottom:max(6px,var(--py))}.b.lane.end .bar{bottom:8px}
 .b.lane .model{margin-left:2px}.b.lane .l1 .badge{margin-left:auto}.b.lane .l1 .key{flex:1 1 auto}
-.b.lane .mn{max-width:64px}[data-w="240"] .b.lane .mn,[data-w="320"] .b.lane .mn{display:none}
-[data-w="240"] .b.lane .l1{flex-wrap:wrap;height:auto;gap:0 6px}[data-w="240"] .b.lane .key{flex:1 0 85%;order:-1}[data-w="240"] .b.lane .unread{order:-2}[data-w="240"] .b.lane .l1 .badge{margin-left:0}[data-w="240"] .b.lane .model{margin-left:auto}
-.b.lane.d2 .role{opacity:1}
+.b.lane .mn{max-width:64px}:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane:not(.fork) .l1{flex-wrap:wrap;height:auto;gap:0 6px}:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane .key{flex:1 0 calc(100% - 12px);order:-1}:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane .unread{order:-2}:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane .l1 .badge{margin-left:0}
+:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane:not(.fork) .model{flex:1 1 30px;justify-content:flex-end;overflow:hidden}:is([data-w="240"],[data-w="320"],[data-w="390"]) .b.lane .mn{max-width:none}.b.fork .unread{order:0!important}
 .b.archline .chev{margin-left:5px}
 
 /* C: containment */
@@ -109,7 +108,7 @@ a{color:inherit;text-decoration:none;cursor:pointer}a:hover{color:var(--foregrou
 .phone .row{--py:9px;--lh:20px;--cy:19px;font-size:14px;padding-right:40px}
 .phone .l2,.phone .items{height:18px}.phone .l2,.phone .items,.phone .from,.phone .note{line-height:18px;font-size:12px}.phone .note .i{margin-top:4px}
 .phone .model,.phone .role,.phone .cap{font-size:11.5px}.phone .lt{font-size:12.5px;line-height:18px}.phone .key{font-size:13px}.phone .sum{font-size:12px;line-height:20px}
-.phone .b.lane{--py:12px;--cy:22px}.phone .p-c .cell .row{--py:9px;--cy:19px;padding-right:38px}.phone .set,.phone .archline{--py:12px;--cy:22px;font-size:13px}
+.phone .b.lane{--py:8px;--cy:18px}.phone .archline.b.lane{--py:12px;--cy:22px}.phone .p-c .cell .row{--py:9px;--cy:19px;padding-right:38px}.phone .set,.phone .archline{--py:12px;--cy:22px;font-size:13px}
 .phone .acts button{pointer-events:auto}.phone .acts{top:0;height:calc(var(--cy)*2);opacity:1;background:none;right:0}.phone .acts button:not(.kebab){display:none}.phone .acts .kebab{width:40px;height:38px}
 .phone .bar2,.phone .bulk{font-size:13px;padding-block:8px}.phone .badge{font-size:10px;line-height:16px}
 .phone .pick{height:40px}.phone .quiet{font-size:12.5px}
