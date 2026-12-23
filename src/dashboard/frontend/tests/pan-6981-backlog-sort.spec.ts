@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Browser } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 import { closeContextQuietly } from './fixtures/route-teardown.js';
 
 const SCREENSHOTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results');
@@ -71,6 +72,7 @@ async function openBacklog(browser: Browser, scheme: 'light' | 'dark') {
   await page.route('**/api/orders', (route) => route.fulfill({ json: { books: [] } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${dashboard.baseUrl}/backlog`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('backlog-sort-select')).toBeVisible({ timeout: 30_000 });
