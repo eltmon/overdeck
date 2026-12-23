@@ -57,6 +57,8 @@ The **Changes** tab lists what changed in the dock's scope.
 
 Each file row offers **Open diff**, **Open beside** and **Reveal in files**. An uncommitted file that other sessions also changed carries a note, for example "Shared file. 612 other uncommitted lines come from … Only this conversation's lines are counted."
 
+On a conversation tab, an uncommitted file's diff opens even when the conversation's folder is on this machine but in no registered project; **Open beside** and **Reveal in files** still need a registered project, since both need an explorer root.
+
 The diff view shows one file with previous and next buttons; `J` and `K` move through the list when you are not typing. Back returns to the list.
 
 A Markdown file in the diff view has a **Diff** and **Preview** switch next to its commit tag. Preview shows the document as rendered text, as it is after the change. A file not committed yet shows its current text. A file committed on an issue branch shows the committed version. For a file in a commit, a file the commit added shows as committed; any other file shows its current text, with the note "Showing the current file". A deleted file has no Preview. Moving to another file shows its diff again. See [Markdown preview](#markdown-preview) for the rest of how previewing works.
@@ -102,7 +104,7 @@ A `.md`, `.mdx` or `.markdown` file can be previewed as rendered text instead of
 
 To read a Preview on another monitor, right-click its tab and choose **Open in new window**; see [A tab in its own window](/features/mission-control#a-tab-in-its-own-window).
 
-A preview is not always available. It shows "This file is outside the conversation's folder." or "This file is too large to preview." when either is true, and "Open this conversation's folder on this machine to preview this file." when the conversation's folder is not open locally.
+A preview is not always available. It shows "This file is outside the conversation's folder." or "This file is too large to preview." when either is true, and "This file can be previewed only when its folder is in a registered project on this machine." when the conversation's folder has no explorer root: a conversation that runs on another machine, or (outside the Changes diff view, which reads the file through the conversation instead) one in a folder on this machine that is in no registered project.
 
 In Preview, a relative link to another Markdown file opens that file in Preview in the same tab, and **Back** and **Forward** buttons appear in the tab's header. A link such as `page.md#section` also scrolls to that heading. The file opens beside the tab instead when the current file has unsaved edits, when another tab already shows the target, or when the link is in an editor pane opened from a chat file chip. A link with a line number (`notes.md:12`) and a link to a file that is not Markdown open in the editor view; a link to a folder shows it in Files; a link to a missing file is shown dashed with the tooltip "Link target not found: ...", and opens nothing; and web links open in a new browser tab. Relative links only resolve this way when the preview knows the file's folder. They stay plain or inert in a newly added file shown from its patch, in the standalone diff window, in the Docs pane, and in the issue cockpit's PRD tab.
 
