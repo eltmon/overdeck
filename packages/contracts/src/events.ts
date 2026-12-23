@@ -379,6 +379,7 @@ export const AgentEnrichmentChangedEvent = Schema.Struct({
     pendingQuestionCount: Schema.optional(Schema.Number),
     pendingQuestionPrompt: Schema.optional(Schema.String),
     pendingQuestionReason: Schema.optional(Schema.String),
+    approvalWaitingSince: Schema.optional(Schema.String), // PAN-7057
     // PAN-1520 — unified pending-input surfaces
     pendingInputCount: Schema.optional(Schema.Number),
     pendingInputKinds: Schema.optional(Schema.Array(Schema.String)),

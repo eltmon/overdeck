@@ -354,4 +354,14 @@ describe('pasteAndSubmitHerdrPane', () => {
     expect(pasteSettleMs(Array.from({ length: 200 }, () => 'x'.repeat(25)).join('\n'))).toBe(3000);
     expect(pasteSettleMs(Array.from({ length: 5 }, () => 'x'.repeat(1024)).join('\n'))).toBe(600);
   });
+
+  it('types nothing into a permission prompt whose always-allow row is long or wrapped (PAN-7057)', async () => {
+    const label = 'Yes, and always allow access to a-rather-long-directory-name-for-this-test/ and another-long-directory-name/ from this project';
+    for (const row of [`  2. ${label}`, `  2. ${label.slice(0, 70)}\n     ${label.slice(70)}`]) {
+      const prompt = [RULE, ' Bash command', '', '   touch /tmp/x', '', ' Do you want to proceed?', ' ❯ 1. Yes', row, '   3. No', '', ' Esc to cancel · Tab to amend'].join('\n');
+      const { api, log } = fakeApi(({ method }) => (method === 'pane.read' ? { read: { text: prompt } } : {}));
+      await expect(settle(pasteAndSubmitHerdrPane(api, 'p1', 'status?'))).resolves.toBe('menu-before-paste');
+      expect(log.map((call) => call.method)).toEqual(['pane.read']);
+    }
+  });
 });

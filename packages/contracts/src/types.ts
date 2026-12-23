@@ -361,6 +361,8 @@ export const AgentSnapshot = Schema.Struct({
   pendingQuestionCount: Schema.optional(Schema.Number),
   pendingQuestionPrompt: Schema.optional(Schema.String),
   pendingQuestionReason: Schema.optional(Schema.String),
+  /** PAN-7057 — when the tool call behind the permission prompt on the agent's screen was asked for. */
+  approvalWaitingSince: Schema.optional(Schema.String),
   // PAN-1520 — unified pending-input surfaces. `pendingInputKinds` lists every
   // active blocking surface (askUserQuestion, permissionRequest, exitPlanMode,
   // enterPlanMode, sessionResume). `pendingInputCount` is the count.

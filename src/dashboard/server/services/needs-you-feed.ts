@@ -16,15 +16,11 @@ import { createHash } from 'node:crypto';
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import { isCodexHooksReviewToolUseId } from '../../../lib/overdeck/conversation-delivery.js';
 import type { ConversationReadResult } from '../../../lib/overdeck/conversation-reads.js';
-import { type AgentPendingRow, readAgentSnapshots } from './agent-snapshots-access.js';
+import { type AgentPendingRow, type NeedsYouAgent, readAgentSnapshots } from './agent-snapshots-access.js';
+
+export type { NeedsYouAgent } from './agent-snapshots-access.js';
 
 export const NEEDS_YOU_CACHE_MS = 5_000;
-
-export interface NeedsYouAgent {
-  id: string;
-  issueId: string | null;
-  pendingInputKinds: string[];
-}
 
 export interface NeedsYouFeed {
   hash: string;
@@ -119,7 +115,7 @@ async function build(deps: NeedsYouDeps): Promise<NeedsYouFeed> {
   const [conversations, agents] = await Promise.all([deps.conversations(), deps.agents()]);
   const pending = agents
     .filter((agent) => (agent.pendingInputKinds?.length ?? 0) > 0)
-    .map((agent) => ({ id: agent.id, issueId: agent.issueId ?? null, pendingInputKinds: [...(agent.pendingInputKinds ?? [])] }))
+    .map((agent) => ({ id: agent.id, issueId: agent.issueId ?? null, pendingInputKinds: [...(agent.pendingInputKinds ?? [])], ...(agent.approvalWaitingSince ? { approvalWaitingSince: agent.approvalWaitingSince } : {}) }))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const body = { conversations, agents: pending };
   const hash = needsYouHash(body);

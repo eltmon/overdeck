@@ -133,3 +133,12 @@ export async function waitingToolCall(prompt: PermissionPrompt, transcriptPath: 
   const { text: _text, ...call } = found;
   return call;
 }
+
+/**
+ * When the oldest call without a result was asked for: how long an agent whose
+ * pane shows a permission prompt has waited, for readers that only have the
+ * fact that a prompt is up.
+ */
+export async function oldestOpenCallStart(transcriptPath: string): Promise<string | null> {
+  return (await openCalls(transcriptPath, null))[0]?.startedAt ?? null;
+}

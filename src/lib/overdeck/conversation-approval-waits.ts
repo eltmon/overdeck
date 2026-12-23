@@ -20,17 +20,24 @@ interface WaitRow {
   pendingInputKinds?: unknown;
 }
 
-/** The rows with `permissionRequest` and `approvalWaitingSince` on each live conversation that waits for approval. */
-export async function withApprovalWaits(rows: readonly unknown[]): Promise<readonly unknown[]> {
-  if (!source) return rows;
-  const waits = await source().catch(() => null);
-  if (!waits || waits.size === 0) return rows;
+/** The rows with `permissionRequest` and `approvalWaitingSince` on each live conversation named in `waits`. */
+export function stampApprovalWaits<T>(rows: readonly T[], waits: ReadonlyMap<string, string>): readonly T[] {
+  if (waits.size === 0) return rows;
   return rows.map((value) => {
     const row = value as WaitRow;
     const since = typeof row.name === 'string' ? waits.get(row.name) : undefined;
     if (since === undefined || row.sessionAlive !== true) return value;
     const kinds = Array.isArray(row.pendingInputKinds) ? row.pendingInputKinds as string[] : [];
     const pendingInputKinds = kinds.includes('permissionRequest') ? kinds : [...kinds, 'permissionRequest'];
-    return { ...row, pendingInputKinds, pendingInputCount: pendingInputKinds.length, approvalWaitingSince: since };
+    return { ...value, pendingInputKinds, pendingInputCount: pendingInputKinds.length, approvalWaitingSince: since };
   });
+}
+
+/** Conversation name → when its call began waiting. Empty without a source or when it fails. */
+export async function approvalWaits(): Promise<ReadonlyMap<string, string>> {
+  return source ? source().catch(() => new Map<string, string>()) : new Map<string, string>();
+}
+
+export async function withApprovalWaits(rows: readonly unknown[]): Promise<readonly unknown[]> {
+  return stampApprovalWaits(rows, await approvalWaits());
 }

@@ -66,6 +66,7 @@ import {
   resolveSessionFile,
 } from '../../../lib/overdeck/conversation-reads.js';
 import { readMessagesQuery } from '../services/conversation/window.js';
+import { withApprovalWait } from '../services/conversation-approval-wait.js';
 import { permissionAnswerPathOf } from '../permission-answer-path.js';
 import { guardSessionPermissionAnswer } from '../../../lib/overdeck/session-permission-guard.js';
 import { getMergedConversationList } from '../services/conversation-list-merged.js';
@@ -514,7 +515,8 @@ const getConversationMessagesRoute = HttpRouter.add(
     if (options === 'invalid-cursor') return jsonResponse({ error: 'Invalid cursor' }, { status: 400 });
     return yield* Effect.promise(async () => {
       const agentId = searchParams.get('agentId') ?? undefined;
-      return conversationReadJson(await getConversationMessagesRead(name, conversationReadDependencies, agentId, options));
+      const read = await getConversationMessagesRead(name, conversationReadDependencies, agentId, options);
+      return conversationReadJson(agentId === undefined ? await withApprovalWait(name, read) : read);
     });
   }),
 );

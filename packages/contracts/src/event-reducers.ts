@@ -432,6 +432,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
             pendingQuestionCount: event.payload.pendingQuestionCount ?? 0,
             pendingQuestionPrompt: event.payload.pendingQuestionPrompt,
             pendingQuestionReason: event.payload.pendingQuestionReason,
+            approvalWaitingSince: event.payload.approvalWaitingSince,
             pendingInputCount: event.payload.pendingInputCount,
             pendingInputKinds: event.payload.pendingInputKinds,
             pendingAskUserQuestion: event.payload.pendingAskUserQuestion,
@@ -617,6 +618,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
           delete base['pendingQuestionCount']
           delete base['pendingQuestionPrompt']
           delete base['pendingQuestionReason']
+          delete base['approvalWaitingSince']
           delete base['pendingInputCount']
           delete base['pendingInputKinds']
           delete base['pendingAskUserQuestion']

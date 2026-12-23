@@ -146,4 +146,27 @@ describe('handlePermissionEventBody', () => {
     expect(await handlePermissionEventBody({ session_id: 'nope', hook_event_name: 'PermissionRequest' })).toEqual({ ok: true });
     expect(emittedEvents).toEqual([]);
   });
+
+  it('returns a note for a call that waited over an hour, less its own run time (PAN-7057)', async () => {
+    const record = vi.fn();
+    const at = (event: string, iso: string, extra: Record<string, unknown> = {}) => handlePermissionEventBody(
+      { session_id: SESSION, hook_event_name: event, tool_name: 'Bash', tool_input: { command: 'git status' }, ...extra },
+      { now: () => new Date(iso), record },
+    );
+    await at('PermissionRequest', '2026-12-21T14:56:09.000Z');
+    const late = await at('PostToolUse', '2026-12-22T13:27:20.000Z', { duration_ms: 1000 });
+    expect(late.note).toContain('waited 22 h');
+    expect(record).toHaveBeenCalledTimes(1);
+
+    // Two hours of run time after an answer in one minute is not a two-hour wait.
+    await at('PermissionRequest', '2026-12-22T14:00:00.000Z');
+    const quick = await at('PostToolUseFailure', '2026-12-22T16:01:00.000Z', { duration_ms: 7_200_000 });
+    expect(quick).toEqual({ ok: true, conversationName: CONV, waiting: false });
+  });
+
+  it('keeps the entry when another call of the same thread finishes (PAN-7057)', async () => {
+    await hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'rm -f queue/*' } });
+    const result = await hook('PostToolUse', { tool_name: 'Read', tool_input: { file_path: '/tmp/a' } });
+    expect(result.waiting).toBe(true);
+  });
 });

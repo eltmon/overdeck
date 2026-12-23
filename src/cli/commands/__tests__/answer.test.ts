@@ -40,7 +40,7 @@ describe('answerCommand', () => {
   it('prints the pending menu when no option is supplied', async () => {
     const log = vi.fn()
 
-    await answerCommand('PAN-3228', undefined, {
+    await answerCommand('PAN-3228', undefined, {}, {
       captureSessionPaneChoice: vi.fn(async () => paneChoice),
       log,
       exit: vi.fn(async () => undefined),
@@ -59,7 +59,7 @@ describe('answerCommand', () => {
     const error = vi.fn()
     const exit = vi.fn(async () => undefined)
 
-    await answerCommand('PAN-3228', undefined, {
+    await answerCommand('PAN-3228', undefined, {}, {
       captureSessionPaneChoice: vi.fn(async () => null),
       error,
       exit,
@@ -76,7 +76,7 @@ describe('answerCommand', () => {
     const log = vi.fn()
     const exit = vi.fn(async () => undefined)
 
-    await answerCommand('PAN-3228', '2', {
+    await answerCommand('PAN-3228', '2', {}, {
       captureSessionPaneChoice: vi.fn(async () => paneChoice),
       answerSessionPaneChoice,
       log,
@@ -95,7 +95,7 @@ describe('answerCommand', () => {
     const error = vi.fn()
     const exit = vi.fn(async () => undefined)
 
-    await answerCommand('PAN-3228', '1', {
+    await answerCommand('PAN-3228', '1', {}, {
       captureSessionPaneChoice: vi.fn(async () => paneChoice),
       answerSessionPaneChoice: vi.fn(async () => ({
         body: { error: 'changed', code: 'menu-changed' },
@@ -107,6 +107,33 @@ describe('answerCommand', () => {
 
     expect(error).toHaveBeenCalledWith(expect.stringContaining('menu changed'))
     expect(exit).toHaveBeenCalledWith(1)
+  })
+})
+
+describe('answerCommand on a permission prompt (PAN-7057)', () => {
+  const deps = (answerThroughDashboard: ReturnType<typeof vi.fn>) => ({
+    captureSessionPaneChoice: vi.fn(async () => paneChoice),
+    answerSessionPaneChoice: vi.fn(async () => ({ body: { error: 'x', code: 'permission-prompt' }, status: 409 })),
+    answerThroughDashboard,
+    log: vi.fn(),
+    error: vi.fn(),
+    exit: vi.fn(async () => undefined),
+  })
+
+  it('prints how to confirm a late approval, and allows it only with the printed value', async () => {
+    const since = '2026-12-21T14:56:09.000Z'
+    const refused = deps(vi.fn(async () => ({ body: { error: 'This prompt has waited 22 h.', code: 'late-approval-unconfirmed', since }, status: 409 })))
+    await answerCommand('conv-x', '1', {}, refused)
+    expect(refused.error.mock.calls.flat()).toEqual([
+      'This prompt has waited 22 h.',
+      `To allow it anyway: pan answer conv-x 1 --confirm-wait ${since}`,
+    ])
+    expect(refused.exit).toHaveBeenCalledWith(1)
+
+    const confirmed = deps(vi.fn(async () => ({ body: { ok: true, answeredLabel: 'Yes' } })))
+    await answerCommand('conv-x', '1', { confirmWait: since }, confirmed)
+    expect(confirmed.answerThroughDashboard).toHaveBeenCalledWith('conv-x', { selectedIndex: 0, signature: 'sig-1', confirmedSince: since })
+    expect(confirmed.exit).not.toHaveBeenCalled()
   })
 })
 
@@ -124,7 +151,7 @@ describe('answerCommand through the terminal backend', () => {
     paneIo.read.mockResolvedValue(CLAUDE_TRUST_DIALOG_BACKSTOP)
     const log = vi.fn()
 
-    await answerCommand('planning-cli-2', undefined, { log, exit: vi.fn(async () => undefined) })
+    await answerCommand('planning-cli-2', undefined, {}, { log, exit: vi.fn(async () => undefined) })
 
     expect(paneIo.resolved).toEqual(['planning-cli-2'])
     const lines = log.mock.calls.map(([line]) => line)
@@ -142,7 +169,7 @@ describe('answerCommand through the terminal backend', () => {
     const log = vi.fn()
     const exit = vi.fn(async () => undefined)
 
-    const run = answerCommand('planning-cli-2', '2', { log, exit })
+    const run = answerCommand('planning-cli-2', '2', {}, { log, exit })
     await vi.runAllTimersAsync()
     await run
 
@@ -156,7 +183,7 @@ describe('answerCommand through the terminal backend', () => {
     const error = vi.fn()
     const exit = vi.fn(async () => undefined)
 
-    await answerCommand('planning-cli-2', undefined, { error, exit })
+    await answerCommand('planning-cli-2', undefined, {}, { error, exit })
 
     expect(error).toHaveBeenCalledWith('No pending choice menu for planning-cli-2')
     expect(exit).toHaveBeenCalledWith(1)
