@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T16:31:24.186Z",
+  "updated": "2026-12-23T16:35:51.451Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,9 +108,22 @@
       "doneAt": "2026-12-23T16:31:17.255Z"
     },
     "reset-cancel-label-gate": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7108",
-      "claimedAt": "2026-12-23T16:31:24.186Z"
+      "claimedAt": "2026-12-23T16:31:24.186Z",
+      "doneAt": "2026-12-23T16:35:51.451Z"
+    },
+    "reset-cancel-label-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:35:51.451Z"
+    },
+    "reset-cancel-label-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:35:51.451Z"
+    },
+    "reset-cancel-label-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:35:51.451Z"
     }
   }
 }
