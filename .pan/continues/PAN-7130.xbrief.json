@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-23T20:10:13.696Z",
+  "updated": "2026-12-23T20:18:27.925Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "retire-row-on-teardown": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7130",
-      "claimedAt": "2026-12-23T20:10:13.696Z"
+      "claimedAt": "2026-12-23T20:10:13.696Z",
+      "doneAt": "2026-12-23T20:18:27.924Z"
+    },
+    "retire-row-on-teardown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T20:18:27.924Z"
+    },
+    "retire-row-on-teardown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T20:18:27.924Z"
+    },
+    "retire-row-on-teardown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T20:18:27.924Z"
+    },
+    "retire-row-on-teardown.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T20:18:27.924Z"
+    },
+    "retire-row-on-teardown.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T20:18:27.924Z"
     }
   }
 }
