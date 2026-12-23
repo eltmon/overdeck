@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7143",
   "created": "2026-12-23T21:10:07.965Z",
-  "updated": "2026-12-23T22:46:18.572Z",
+  "updated": "2026-12-23T23:12:15.113Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,9 +176,34 @@
       "doneAt": "2026-12-23T22:46:11.543Z"
     },
     "browser-spec": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7143",
-      "claimedAt": "2026-12-23T22:46:18.571Z"
+      "claimedAt": "2026-12-23T22:46:18.571Z",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
+    },
+    "browser-spec.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:12:15.112Z"
     }
   },
   "agentModel": "claude-opus-5-5"
