@@ -1,0 +1,611 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T07:42:34Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6972: CodeRabbit follow-up for PAN-6957 (PR #6970): 4 unsettled finding(s)",
+    "updated": "2026-12-23T07:42:54.099Z"
+  },
+  "plan": {
+    "id": "pan-6972",
+    "title": "CodeRabbit follow-up for PAN-6957 (PR #6970): 4 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "b376792d-4a42-40c0-ad15-5dc701e08b0e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T07:42:34Z",
+    "updated": "2026-12-23T07:42:54.099Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6972",
+        "label": "PAN-6972",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6970",
+        "label": "PR #6970",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "connect",
+      "integrations",
+      "coderabbit",
+      "follow-up"
+    ],
+    "narratives": {
+      "Problem": "PR #6970 merged with four CodeRabbit findings unsettled. In connect, every provider callback page deletes the per-provider owner cookie, so an older sign-in link's callback breaks a newer sign-in in the same browser. Two tests no longer check what they claim, and the account doc presents a code's 5-minute validity as its storage time.",
+      "Proposal": "Clear the owner cookie only after the account Durable Object accepted it for the link being finished, in the Jira, Slack and Linear callbacks, with one regression test each. Repair the two tests. Correct docs/CONNECT-SERVICE.md and docs/ACCOUNT-SERVICE.md. The PRD holds the exact, tested diffs.",
+      "NonGoals": "- Do not change which requests are refused, which states are spent, page text, statuses or log outcomes\n- Do not change the maintenance cron or how soon expired code rows are deleted\n- Do not edit configuration/mcp.mdx or integrations/chatgpt/SUBMISSION.md (issue #7088)\n- Do not edit applied migrations 0011 and 0014\n- Do not add per-link cookie names or let two sign-ins of one provider finish side by side\n- Do not deploy the connect Worker\n- Do not ship any change under .pan/orders or .pan/backlog"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix all four findings; reject none",
+        "rationale": "Each one was confirmed against origin/main 1d9bfd374de. The cookie bug was reproduced for all three providers."
+      },
+      {
+        "summary": "Clear the owner cookie only after a state op with this request's browser hash answered 200",
+        "rationale": "It is the smallest rule that proves the cookie belongs to this link, and it also covers reloading a spent callback. Never clearing would drop the cleanup PAN-6957 chose; per-link cookie names would undo its D-11."
+      },
+      {
+        "summary": "Fix the gateway_codes wording in the same sentence",
+        "rationale": "Same line, same mistake, same expiry and purge; leaving it would keep a wrong claim beside the corrected one."
+      },
+      {
+        "summary": "Leave the user-facing email retention claims to issue #7088",
+        "rationale": "That needs a choice between the behavior and a submitted privacy policy, which is a product decision."
+      },
+      {
+        "summary": "requiresInspection is false on every item",
+        "rationale": "The cookie items touch a sign-in surface, but no item builds on another's output, the exact diffs are in the PRD, and the refusal logic does not change. The review convoy still covers security on the PR."
+      }
+    ],
+    "items": [
+      {
+        "id": "sync-main-first",
+        "title": "Merge origin/main and drop the order-book leftovers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T07:42:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/orders/index.json",
+            ".pan/orders/2026-12-19-december-intake-dec-17-19.json",
+            ".pan/orders/2026-12-22-faster-ci-tests-and-dashboard.json",
+            ".pan/orders/2026-12-22-security-fixes-second-pass.json",
+            ".pan/backlog/sequence.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -f services/connect/src/integrations/install-owner.ts",
+            "git diff --quiet \"$(git merge-base HEAD origin/main)\" -- .pan/orders .pan/backlog"
+          ],
+          "expected_outputs": [
+            "both commands exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6972.md section \"Before any edit\" (WI-0): run its commands once in the workspace root, before any other item starts. Merge origin/main without committing, restore .pan/orders and .pan/backlog from origin/main, check that nothing is unmerged, and commit with the trailer Item: sync-main-first. Push the branch."
+        },
+        "items": [
+          {
+            "id": "sync-main-first.ac1",
+            "title": "When the merge commit has landed, `test -f services/connect/src/integrations/install-owner.ts` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-main-first.ac2",
+            "title": "`git diff --quiet \"$(git merge-base HEAD origin/main)\" -- .pan/orders .pan/backlog` exits 0, so the pull request contains no order-book or backlog change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-main-first.ac3",
+            "title": "When any path outside .pan/orders and .pan/backlog stays unmerged, the item aborts the merge and records the question with pan ask",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-callback-cookie",
+        "title": "Clear the Jira owner cookie only when the state accepted it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T07:42:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/jira-routes.ts",
+            "services/connect/src/integrations/install-owner.ts",
+            "tests/unit/services/connect/integration-jira-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-jira-routes.test.ts tests/unit/services/connect/install-owner.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-jira-routes.test.ts and install-owner.test.ts report 0 failed tests",
+            "typecheck:connect exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6972.md WI-1 and decision D-1: in jira-routes.ts drop the wrapper that clears the cookie on every page, move the code after a successful consume into owned(), and wrap only that result in clearOwnerCookie. Apply the header, JSDoc and install-owner.ts comment edits and the test diff from WI-1. If services/connect/src/integrations/install-owner.ts is missing, stop: item sync-main-first has not landed."
+        },
+        "items": [
+          {
+            "id": "jira-callback-cookie.ac1",
+            "title": "Given an older Jira install and a newer one in the same browser, when the older install's callback arrives with the newer cookie, then it returns 403 with no Set-Cookie header, and the same callback repeated returns 400 with no Set-Cookie header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-callback-cookie.ac2",
+            "title": "When the newer Jira install's callback then arrives with its own cookie, it returns 200, clears the owner cookie and creates exactly one install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-callback-cookie.ac3",
+            "title": "When a Jira callback has no owner cookie, it returns 403 with no Set-Cookie header, sends no request to Atlassian and leaves the state spent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-callback-cookie.ac4",
+            "title": "The clearOwnerCookie comment in install-owner.ts respects decision D-1: it says to call it only after a state op with this request's browser hash answered 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-callback-cookie",
+        "title": "Clear the Slack owner cookie only when the state accepted it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T07:42:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/slack-routes.ts",
+            "tests/unit/services/connect/integration-slack-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-slack-routes.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-slack-routes.test.ts reports 0 failed tests",
+            "typecheck:connect exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6972.md WI-2 and decision D-1: in slack-routes.ts move the code exchange and install into finish(), wrap only its result in clearOwnerCookie, and in the ?error= branch clear the cookie only when the consume answered 200. Apply the missing-cookie and regression test hunks. If services/connect/src/integrations/install-owner.ts is missing, stop: item sync-main-first has not landed."
+        },
+        "items": [
+          {
+            "id": "slack-callback-cookie.ac1",
+            "title": "Given an older Slack install and a newer one in the same browser, when the older install's callback arrives with the newer cookie, then it returns 403 with no Set-Cookie header, and the same callback repeated returns 400 with no Set-Cookie header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-callback-cookie.ac2",
+            "title": "When the newer Slack install's callback then arrives with its own cookie, it returns 200, clears the owner cookie and creates exactly one install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-callback-cookie.ac3",
+            "title": "When a Slack callback has no owner cookie, it returns 403 with no Set-Cookie header, sends no request to Slack and leaves the state spent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-callback-cookie.ac4",
+            "title": "When ?error=access_denied arrives for an already spent Slack state, it returns the 200 cancelled page with no Set-Cookie header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linear-callback-cookie",
+        "title": "Clear the Linear owner cookie only when the state accepted it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T07:42:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/linear-routes.ts",
+            "tests/unit/services/connect/integration-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-routes.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-routes.test.ts reports 0 failed tests",
+            "typecheck:connect exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6972.md WI-3 and decision D-1: in linear-routes.ts move everything after the successful identified-stage peek into finish(), wrap only its result in clearOwnerCookie, and in the ?error= branch clear the cookie only when the consume answered 200. Leave linearIdentify unchanged. Add the set-cookie assertion and the regression test. If services/connect/src/integrations/install-owner.ts is missing, stop: item sync-main-first has not landed."
+        },
+        "items": [
+          {
+            "id": "linear-callback-cookie.ac1",
+            "title": "Given an older Linear install and a newer one in the same browser, when the older install's callback arrives with the newer cookie, then it returns 403 with no Set-Cookie header, and the same callback repeated returns 400 with no Set-Cookie header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-callback-cookie.ac2",
+            "title": "When the newer Linear install's callback then arrives with its own cookie, it returns 200, clears the owner cookie and creates exactly one install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-callback-cookie.ac3",
+            "title": "When a Linear callback has no owner cookie, it returns 403 with no Set-Cookie header, sends no request to Linear for a token and leaves the state spent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-callback-cookie.ac4",
+            "title": "When ?error=access_denied arrives with the cookie the Linear state accepted, it returns the 200 cancelled page and clears the owner cookie",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linear-stage-assertion",
+        "title": "Peek the real stage in the Linear missing-cookie test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:42:34Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/services/connect/integration-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-routes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-routes.test.ts reports 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6972.md WI-4: in the it.each test '/%s without the owner cookie answers 403', set stage to 'identified' for callback and 'new' for identify, and peek that stage before and after the refused request. Leave line 240 alone (decision D-7)."
+        },
+        "items": [
+          {
+            "id": "linear-stage-assertion.ac1",
+            "title": "Given the callback case, when the test peeks stage 'identified' before the refused request, then it resolves to 'ok'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-stage-assertion.ac2",
+            "title": "When the refused request has returned 403, a peek at the same stage resolves to 'unknown' in both the identify and the callback case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-secrecy-flow",
+        "title": "Run a completed install in the Slack secrecy test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:42:34Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/services/connect/integration-slack-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-slack-routes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-slack-routes.test.ts reports 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6972.md WI-5: in 'puts no code, nonce, client secret or token in any page or log line', start from rawState, use ownerFlow, pass its cookie to callback, assert completion, and check the owner response and the live verifier as well. If a secret is found, fix the leak and never remove it from the list."
+        },
+        "items": [
+          {
+            "id": "slack-secrecy-flow.ac1",
+            "title": "When the secrecy test calls the callback with the cookie from ownerFlow, it returns 200 and t.installCalls contains one call, asserted before the secrecy loop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-secrecy-flow.ac2",
+            "title": "The secrecy loop covers the /owner response, the successful page, the replayed page, the cancelled page and every log line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-secrecy-flow.ac3",
+            "title": "The list of secrets contains ODCI and the verifier taken from the ownerFlow cookie",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-cookie-rule",
+        "title": "Describe when the callbacks clear the owner cookie",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:42:34Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-6972.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs prints \"docs lint passed\""
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6972.md WI-6: replace the last sentence of the callbacks paragraph in the \"Owner check (PAN-6957)\" section of docs/CONNECT-SERVICE.md with the text in the PRD, and create changelog.d/pan-6972.md with the entry in the PRD. If services/connect/src/integrations/install-owner.ts is missing, stop: item sync-main-first has not landed."
+        },
+        "items": [
+          {
+            "id": "docs-cookie-rule.ac1",
+            "title": "The owner check section shows that the callbacks clear the cookie only after a state op with its hash answered 200, and names the pages that leave it alone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-cookie-rule.ac2",
+            "title": "npm run lint:docs accepts changelog.d/pan-6972.md, which contains one Fixed entry linking #6972",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-code-retention",
+        "title": "Separate code validity from row retention in the account doc",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:42:34Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'held at most 5 minutes' docs/ACCOUNT-SERVICE.md || true",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "grep prints 0",
+            "lint:docs prints \"docs lint passed\""
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6972.md WI-7: make the three replacements in docs/ACCOUNT-SERVICE.md: the gateway_codes and connect_codes phrases in \"What it stores\", and the last sentence of the \"Connect install owner check\" paragraph. If services/connect/src/integrations/install-owner.ts is missing, stop: item sync-main-first has not landed."
+        },
+        "items": [
+          {
+            "id": "docs-code-retention.ac1",
+            "title": "For gateway_codes and connect_codes, \"What it stores\" shows 5 minutes as validity and names the three events that delete the row: redemption, account deletion and the hourly cleanup",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-code-retention.ac2",
+            "title": "The \"Connect install owner check\" paragraph shows that an abandoned row survives its expiry until the hourly cleanup",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-code-retention.ac3",
+            "title": "grep -c 'held at most 5 minutes' docs/ACCOUNT-SERVICE.md prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "sync-main-first",
+        "to": "jira-callback-cookie",
+        "type": "blocks"
+      },
+      {
+        "from": "sync-main-first",
+        "to": "slack-callback-cookie",
+        "type": "blocks"
+      },
+      {
+        "from": "sync-main-first",
+        "to": "linear-callback-cookie",
+        "type": "blocks"
+      },
+      {
+        "from": "sync-main-first",
+        "to": "docs-cookie-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "sync-main-first",
+        "to": "docs-code-retention",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-callback-cookie",
+        "to": "linear-stage-assertion",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-callback-cookie",
+        "to": "slack-secrecy-flow",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The change is about 110 lines that settle the four findings of one CodeRabbit review. Two of the seven subsystems are .pan/orders and .pan/backlog, which sync-main-first only restores to origin/main and which the pull request does not contain. The rest are one service folder, its unit tests, two docs and one changelog entry, and the tests and docs describe the same cookie rule, so sibling issues would split one behavior change.",
+      "canonicalFilename": "2026-12-23-PAN-6972-coderabbit-follow-up-for-pan-6957-pr-6970-4-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
