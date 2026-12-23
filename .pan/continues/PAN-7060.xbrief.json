@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7060",
   "created": "2026-12-23T15:06:37.146Z",
-  "updated": "2026-12-23T18:08:03.406Z",
+  "updated": "2026-12-23T18:08:07.223Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -154,6 +154,11 @@
     "agent-details-row.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T18:08:03.405Z"
+    },
+    "issue-tabs-wrap": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7060",
+      "claimedAt": "2026-12-23T18:08:07.223Z"
     }
   }
 }
