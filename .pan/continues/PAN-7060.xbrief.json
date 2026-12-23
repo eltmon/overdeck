@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7060",
+  "created": "2026-12-23T15:06:37.146Z",
+  "updated": "2026-12-23T15:06:37.147Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "page-sweep-helper": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7060",
+      "claimedAt": "2026-12-23T15:06:37.146Z"
+    }
+  }
+}
