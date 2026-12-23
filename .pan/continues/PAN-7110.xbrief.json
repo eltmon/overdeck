@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7110",
   "created": "2026-12-23T15:10:41.032Z",
-  "updated": "2026-12-23T18:31:35.149Z",
+  "updated": "2026-12-23T19:12:41.467Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T19:12Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-23T19:12:41.467Z"
+    }
+  ],
   "items": {
     "baseline": {
       "status": "completed",
@@ -347,5 +353,14 @@
       "status": "completed",
       "doneAt": "2026-12-23T18:31:35.149Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T19:12:41Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7110\n\nPull request: https://github.com/eltmon/overdeck/pull/7127 (head `be1f0c33`)\n\nSource: check_run:test-frontend\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158861070873/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51412794853/job/158861070873  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
