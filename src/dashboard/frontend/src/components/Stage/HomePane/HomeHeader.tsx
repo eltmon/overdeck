@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import { abbreviateHome } from '../../chat/header/ConversationStatusLine'
 import { ProjectMark } from '../../frame/ProjectMark'
@@ -30,7 +30,36 @@ export interface HomeHeaderProps {
  * the metadata line, the open message box, the facts and the tool row. It owns only the layout;
  * ProjectHome fills the slots.
  */
+/**
+ * PAN-6977: the title breaks at its spaces and hyphens whenever that fits in two lines, and inside a word only
+ * when it does not. Measured on mount, when the title changes, when its box resizes and when the fonts load; the
+ * attribute is set on the element directly, so no re-render follows.
+ */
+function useTitleBreak(title: string, editing: boolean) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let live = true
+    const fit = () => {
+      if (!live) return
+      el.removeAttribute('data-break-anywhere')
+      if (el.scrollHeight > el.clientHeight + 1) el.setAttribute('data-break-anywhere', '')
+    }
+    fit()
+    void document.fonts?.ready.then(fit)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
+    observer?.observe(el)
+    return () => {
+      live = false
+      observer?.disconnect()
+    }
+  }, [title, editing])
+  return ref
+}
+
 export function HomeHeader({ title, path, rename, projectKey, actions, meta, composer, facts, tools }: HomeHeaderProps) {
+  const titleRef = useTitleBreak(title, rename?.editing ?? false)
   return (
     <header className={styles.band} aria-label="Project header">
       <div className={styles.col}>
@@ -56,9 +85,8 @@ export function HomeHeader({ title, path, rename, projectKey, actions, meta, com
                     disabled={rename.pending}
                   />
                 ) : (
-                  // PAN-6977: a long name takes a second line before any of it is cut. A name with no spaces may
-                  // break anywhere, or its hyphens alone would give a narrow title three lines.
-                  <span className={styles.titleText} data-one-word={/\s/.test(title) ? undefined : ''}>{title}</span>
+                  // PAN-6977: a long name takes a second line before any of it is cut.
+                  <span ref={titleRef} className={styles.titleText}>{title}</span>
                 )}
               </h2>
               {rename && !rename.editing && (

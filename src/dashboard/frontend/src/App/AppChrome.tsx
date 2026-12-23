@@ -132,7 +132,7 @@ export function AppChrome({
         <button
           type="button"
           onClick={onPaletteOpen}
-          className="mx-auto flex max-w-md flex-1 basis-0 items-center gap-2 rounded-lg border border-border px-3 py-1.5 max-[899px]:min-w-[26px] max-[899px]:px-1 min-[900px]:min-w-[140px] lg:min-w-[200px] text-sm text-muted-foreground transition-colors hover:bg-accent"
+          className="mx-auto flex max-w-md flex-1 basis-0 items-center gap-2 rounded-lg border border-border px-3 py-1.5 min-w-0 max-[899px]:px-1 sm:min-w-[26px] min-[900px]:min-w-[140px] lg:min-w-[200px] text-sm text-muted-foreground transition-colors hover:bg-accent"
           title="Search"
           data-testid="topbar-search"
         >

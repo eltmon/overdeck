@@ -70,7 +70,8 @@
   -webkit-line-clamp: 2;
 }
 
-.titleText[data-one-word] {
+/* Set by HomeHeader only when breaking at spaces and hyphens would need a third line. */
+.titleText[data-break-anywhere] {
   word-break: break-all;
 }
 

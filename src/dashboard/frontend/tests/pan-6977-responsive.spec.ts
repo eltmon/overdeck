@@ -36,6 +36,10 @@ test.afterAll(async () => {
   await dashboard?.stop();
 });
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(installTitleBreakCheck);
+});
+
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
@@ -46,6 +50,39 @@ async function useLongTitle(page: Page): Promise<void> {
     const text = document.querySelector(selector)!.querySelector('header h2 > span')!;
     text.textContent = title;
   }, { selector: HOME, title: LONG_TITLE });
+}
+
+type TitleBreakCheck = (title: HTMLElement) => string[];
+type PageWindow = Window & { titleBreakProblems: TitleBreakCheck };
+
+/**
+ * Installs window.titleBreakProblems in the page: without data-break-anywhere every break of the title follows a
+ * space or a hyphen; with it, the title would need a third line without it.
+ */
+function installTitleBreakCheck(): void {
+  (window as PageWindow).titleBreakProblems = (title) => {
+    const text = title.firstChild;
+    if (!text || text.nodeType !== Node.TEXT_NODE) return ['the title has no text node'];
+    const value = text.textContent ?? '';
+    if (title.hasAttribute('data-break-anywhere')) {
+      title.removeAttribute('data-break-anywhere');
+      const fitsAtWords = title.scrollHeight <= title.clientHeight + 1;
+      title.setAttribute('data-break-anywhere', '');
+      return fitsAtWords ? [`the title "${value}" breaks inside a word though two lines fit at its spaces and hyphens`] : [];
+    }
+    const range = document.createRange();
+    let top: number | null = null;
+    const found: string[] = [];
+    for (let i = 0; i < value.length; i += 1) {
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      const rect = range.getClientRects()[0];
+      if (!rect) continue;
+      if (top !== null && rect.top > top + 1 && !/[\s-]/.test(value[i - 1] ?? '')) found.push(`the title breaks inside a word: "${value.slice(0, i)} / ${value.slice(i)}"`);
+      top = rect.top;
+    }
+    return found;
+  };
 }
 
 interface CellArgs { selector: string; right: 'none' | 'feed' | 'dock' }
@@ -78,10 +115,13 @@ function cellProblems({ selector, right }: CellArgs): string[] {
   // 3. Home has no sideways scroll.
   if (home.scrollWidth > home.clientWidth) found.push(`Home scrolls sideways by ${home.scrollWidth - home.clientWidth} px`);
 
-  // 4. The title is not cut.
+  // 4. The title is not cut, and breaks inside a word only when breaking at spaces and hyphens needs a third line.
   const title = home.querySelector<HTMLElement>('header h2 > span');
   if (!title) found.push('no title text');
-  else if (title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1) found.push(`the title is cut (${title.clientWidth} px)`);
+  else {
+    if (title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1) found.push(`the title is cut (${title.clientWidth} px)`);
+    found.push(...(window as PageWindow).titleBreakProblems(title));
+  }
 
   // 5. The crumb ends before the search box; at 768 px and wider it shows in full.
   // Low-cost mode is on by default (PAN-1589), so its pill stays; any other exception chip would make the crumb's room depend on timing.
@@ -162,7 +202,8 @@ test('Home fits every pane width from 240 to 1300 px with the worst-case title a
   await openSeededHome(page, dashboard.baseUrl, { theme: 'light', needsYou: true });
   await expect(page.locator(HOME).getByTestId('needs-you-row')).toHaveCount(1);
   await useLongTitle(page);
-  const problems = await page.evaluate((selector) => {
+  const problems = await page.evaluate(async (selector) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
     const home = document.querySelector<HTMLElement>(selector)!;
     const box = (el: Element) => el.getBoundingClientRect();
     const row = home.querySelector<HTMLElement>('[data-testid="needs-you-row"]')!;
@@ -193,6 +234,9 @@ test('Home fits every pane width from 240 to 1300 px with the worst-case title a
     const found: string[] = [];
     for (let width = 240; width <= 1300; width += 20) {
       home.style.width = `${width}px`;
+      // Two frames, so the title's ResizeObserver has measured the new width.
+      await frame();
+      await frame();
       // From 240 px: the Needs you button (rule 6) and the facts' number lines (rule 7).
       if (!inside(button, card) || button.scrollWidth > button.clientWidth + 1) found.push(`${width}: "Open Flywheel" is cut`);
       for (const fact of home.querySelectorAll<HTMLElement>('[data-fact]')) {
@@ -207,6 +251,7 @@ test('Home fits every pane width from 240 to 1300 px with the worst-case title a
       // From 300 px: rules 3, 4 and 6 in full.
       if (home.scrollWidth > home.clientWidth) found.push(`${width}: Home scrolls sideways by ${home.scrollWidth - home.clientWidth} px`);
       if (title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1) found.push(`${width}: the title is cut`);
+      for (const problem of (window as PageWindow).titleBreakProblems(title)) found.push(`${width}: ${problem}`);
       if (!inside(link, card)) found.push(`${width}: the Needs you Link ends outside its card`);
       for (const heading of pipeline.firstElementChild!.querySelectorAll('button')) {
         if (!inside(heading, pipeline)) found.push(`${width}: the Pipeline link "${heading.textContent}" ends outside its section`);

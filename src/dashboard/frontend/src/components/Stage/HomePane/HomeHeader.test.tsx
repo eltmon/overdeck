@@ -28,12 +28,20 @@ describe('HomeHeader (PAN-5294 G-D2)', () => {
     expect(heading.firstElementChild?.tagName).toBe('SPAN')
     expect(heading.firstElementChild).toHaveTextContent(/^t2o-structured-editor$/)
     expect(heading.getAttribute('title')).toMatch(/^t2o-structured-editor · /)
-    expect(heading.firstElementChild).toHaveAttribute('data-one-word', '')
+    expect(heading.firstElementChild).not.toHaveAttribute('data-break-anywhere')
   })
 
-  it('lets only a name with no spaces break inside its words (PAN-6977)', () => {
-    render(<HomeHeader title="Mind Your Now" />)
-    expect(screen.getByRole('heading', { name: 'Mind Your Now' }).firstElementChild).not.toHaveAttribute('data-one-word')
+  it('breaks inside a word only when breaking at spaces and hyphens would need a third line (PAN-6977)', () => {
+    const heights = { scroll: 97, client: 64 }
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => heights.scroll)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => heights.client)
+    const view = render(<HomeHeader title="t2o-structured-editor" />)
+    const text = () => screen.getByRole('heading', { name: 't2o-structured-editor' }).firstElementChild
+    expect(text()).toHaveAttribute('data-break-anywhere', '')
+    heights.scroll = 64
+    view.rerender(<HomeHeader title="t2o-structured-editor-2" />)
+    expect(screen.getByRole('heading', { name: 't2o-structured-editor-2' }).firstElementChild).not.toHaveAttribute('data-break-anywhere')
+    vi.restoreAllMocks()
   })
 
   it('holds the tile, title and every slot inside one header', () => {
