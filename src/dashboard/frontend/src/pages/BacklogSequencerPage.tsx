@@ -650,7 +650,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs text-muted-foreground">
             <b className="text-foreground font-medium font-mono">{allNodes.length}</b> open issues
           </span>
-          {unrankedCount > 0 && (
+          {(unrankedCount > 0 || unrankedOnly) && (
             <button
               type="button"
               data-testid="backlog-unranked-filter"

@@ -559,6 +559,33 @@ describe('unranked issues (PAN-6981)', () => {
     expect(await screen.findByText('Not ranked yet. The next sequencing pass ranks it.')).toBeInTheDocument();
     expect(screen.queryByText('Impact score')).toBeNull();
   });
+
+  it('keeps the chip visible with a zero count after a refetch empties the unranked list, and a click clears the filter (keep-active-unranked-chip.ac1, keep-active-unranked-chip.ac2)', async () => {
+    stubUnrankedSequence();
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findAllByRole('row');
+
+    const chip = screen.getByTestId('backlog-unranked-filter');
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => {
+      expect(screen.getAllByRole('row').filter((row) => row.hasAttribute('data-issue-id'))).toHaveLength(2);
+    });
+
+    stubUnrankedSequence({ unranked: [] });
+    fireEvent.click(screen.getByTitle('Refresh'));
+
+    await waitFor(() => expect(screen.getByTestId('backlog-unranked-filter')).toHaveTextContent('Not ranked yet 0'));
+    expect(screen.getByTestId('backlog-unranked-filter')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryAllByRole('row').filter((row) => row.hasAttribute('data-issue-id'))).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId('backlog-unranked-filter'));
+    await waitFor(() => {
+      expect(screen.getAllByRole('row').filter((row) => row.hasAttribute('data-issue-id'))).toHaveLength(3);
+    });
+    expect(screen.queryByTestId('backlog-unranked-filter')).toBeNull();
+  });
 });
 
 describe('BacklogSequencerPage Sort control (PAN-6981)', () => {
