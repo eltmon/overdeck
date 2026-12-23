@@ -23,23 +23,11 @@ import { getIssueWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { readContinueState } from '../../lib/xbrief/continue-state.js';
 import { listXBriefs, readXBriefDocument } from '../../lib/xbrief/xbrief-index.js';
-import { resolveProjectFromIssueSync, extractTeamPrefix, findProjectByTeam, listProjectsSync } from '../../lib/projects.js';
+import { listProjectsSync } from '../../lib/projects.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-artifact-commit.js';
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
 import { subItemsOf, type XBriefDocument } from '../../lib/xbrief/types.js';
-
-function getProjectPath(issueId: string): string {
-  const resolved = resolveProjectFromIssueSync(issueId);
-  if (resolved?.projectPath) {
-    return resolved.projectPath;
-  }
-  const teamPrefix = extractTeamPrefix(issueId);
-  const project = teamPrefix ? findProjectByTeam(teamPrefix) : null;
-  if (project?.path) {
-    return project.path;
-  }
-  throw new Error(`Could not resolve project path for ${issueId}. Add the project to projects.yaml or pass --project.`);
-}
+import { resolveScopeProjectOption, resolveScopeProjectPath } from './scope-project.js';
 
 export interface ScopeTransitionTarget {
   /** Where the transition writes: the issue's base workspace, or the primary checkout. */
@@ -280,11 +268,11 @@ function printRowsTable(rows: ScopeRow[]): void {
 }
 
 async function listCommand(options: { project?: string }): Promise<void> {
+  const resolvedProject = options.project ? resolveScopeProjectOption(options.project) : null;
   const allRows = await Effect.runPromise(Effect.gen(function* () {
     const rows: ScopeRow[] = [];
-    if (options.project) {
-      const path = options.project;
-      const key = path.split('/').filter(Boolean).pop() ?? path;
+    if (resolvedProject) {
+      const { key, path } = resolvedProject;
       rows.push(...yield* collectLifecycleRows(key, path));
       rows.push(...collectInFlightRows(key, path));
     } else {
@@ -292,7 +280,7 @@ async function listCommand(options: { project?: string }): Promise<void> {
       const projects = listProjectsSync();
       if (projects.length === 0) {
         console.log(
-          chalk.yellow('No projects registered in projects.yaml. Pass --project <path> or add a project first.'),
+          chalk.yellow('No projects registered in projects.yaml. Pass --project <key|path> or add a project first.'),
         );
         return rows;
       }
@@ -310,7 +298,7 @@ async function listCommand(options: { project?: string }): Promise<void> {
 }
 
 async function showCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const upperId = issueId.toUpperCase();
   const found = findXBriefByIssueSync(projectPath, upperId);
   if (!found) {
@@ -436,7 +424,7 @@ async function printScopeWarning(target: ScopeTransitionTarget, specPath: string
 }
 
 async function proposeCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
   const result = await transitionIssueXBrief(target.planHome, issueId, 'proposed', 'proposed');
   console.log(formatTransition(result, issueId));
@@ -444,7 +432,7 @@ async function proposeCommand(issueId: string, options: { project?: string }): P
 }
 
 async function approveCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
   const result = await transitionIssueXBrief(target.planHome, issueId, 'active', 'approved');
   console.log(formatTransition(result, issueId));
@@ -452,7 +440,7 @@ async function approveCommand(issueId: string, options: { project?: string }): P
 }
 
 async function completeCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
   const result = await transitionIssueXBrief(target.planHome, issueId, 'completed', 'completed');
   console.log(formatTransition(result, issueId));
@@ -460,7 +448,7 @@ async function completeCommand(issueId: string, options: { project?: string }): 
 }
 
 async function cancelCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
   const result = await transitionIssueXBrief(target.planHome, issueId, 'cancelled', 'cancelled');
   console.log(formatTransition(result, issueId));
@@ -468,7 +456,7 @@ async function cancelCommand(issueId: string, options: { project?: string }): Pr
 }
 
 async function restoreCommand(issueId: string, options: { project?: string }): Promise<void> {
-  const projectPath = options.project ? options.project : getProjectPath(issueId);
+  const projectPath = resolveScopeProjectPath(issueId, options.project);
   const target = resolveScopeTarget(projectPath, issueId);
   const found = findXBriefByIssueSync(target.planHome, issueId);
   if (!found) {
@@ -502,42 +490,42 @@ export function registerScopeCommands(program: Command): void {
   scope
     .command('list')
     .description('List all scope xBRIEFs across registered projects (lifecycle dirs + in-flight worktrees)')
-    .option('--project <path>', 'Limit to a single project path (defaults to all registered projects)')
+    .option('--project <key|path>', 'Limit to one project: a registered key or a directory (defaults to all registered projects)')
     .action(scopeAction(listCommand));
 
   scope
     .command('show <issueId>')
     .description('Display xBRIEF plan + items + continue-state summary')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
     .action(scopeAction(showCommand));
 
   scope
     .command('propose <issueId>')
     .description('Move xBRIEF to proposed/')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
     .action(scopeAction(proposeCommand));
 
   scope
     .command('approve <issueId>')
     .description('Move xBRIEF to active/ and set status approved')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
     .action(scopeAction(approveCommand));
 
   scope
     .command('complete <issueId>')
     .description('Move xBRIEF to completed/')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
     .action(scopeAction(completeCommand));
 
   scope
     .command('cancel <issueId>')
     .description('Move xBRIEF to cancelled/')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
     .action(scopeAction(cancelCommand));
 
   scope
     .command('restore <issueId>')
     .description('Restore xBRIEF from completed/ or cancelled/ to active/')
-    .option('--project <path>', 'Project path (defaults to resolved from issue)')
+    .option('--project <key|path>', 'Registered project key or project directory (defaults to the project that owns the issue prefix)')
     .action(scopeAction(restoreCommand));
 }
