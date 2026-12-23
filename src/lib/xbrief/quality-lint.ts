@@ -264,15 +264,22 @@ function lintDocumentReferences(doc: XBriefDocument): QualityIssue[] {
   return issues;
 }
 
-function collectDeclaredTraceIds(prdText: string): Set<string> {
-  const ids = new Set<string>();
-  const pattern = /^[-*\s]*\b(FR|NFR)-\d+\b/gm;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(prdText)) !== null) {
-    const id = match[0].match(/\b(?:FR|NFR)-\d+\b/)?.[0];
-    if (id) ids.add(id);
+/**
+ * PAN-7001: the retirement marker named in sync-sources/rules/prd-authoring.md.
+ * "Retired" must be the first word after the requirement ID, whatever the markup.
+ */
+const RETIRED_MARKER = /^[^\p{L}\p{N}]*retired(?![\p{L}\p{N}-])/iu;
+
+/** Requirement IDs the PRD declares and has not retired. One marked line retires the ID. */
+function collectLiveTraceIds(prdText: string): Set<string> {
+  const live = new Set<string>();
+  const retired = new Set<string>();
+  for (const [, id, text] of prdText.matchAll(/^[-*\s]*\b((?:FR|NFR)-\d+)\b(.*)$/gm)) {
+    live.add(id);
+    if (RETIRED_MARKER.test(text)) retired.add(id);
   }
-  return ids;
+  for (const id of retired) live.delete(id);
+  return live;
 }
 
 function collectCoveredTraceIds(doc: XBriefDocument): Set<string> {
@@ -290,7 +297,7 @@ function collectCoveredTraceIds(doc: XBriefDocument): Set<string> {
 
 function lintTraceCoverage(doc: XBriefDocument, prdText?: string): QualityIssue[] {
   if (!prdText) return [];
-  const declared = collectDeclaredTraceIds(prdText);
+  const declared = collectLiveTraceIds(prdText);
   if (declared.size === 0) return [];
   const covered = collectCoveredTraceIds(doc);
   return Array.from(declared)

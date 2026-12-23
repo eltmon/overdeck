@@ -155,7 +155,7 @@ An edge is `{ from, to, type }`, with `type` one of `blocks`, `informs`, `invali
 | `verify_commands` | Commands that verify the committed item |
 | `expected_outputs` | Observable evidence expected from those commands |
 | `readiness` | `ready`, `sequential` or `needs_refinement` |
-| `traces` | PRD requirement ids the item satisfies, such as `FR-1` |
+| `traces` | PRD requirement ids the item satisfies, such as `FR-1`. Finalize warns about a requirement no item traces, unless `Retired` is the first word after its id in the PRD. |
 | `requiresInspection` | Whether a standing tier supervisor should watch this item's commits |
 | `inspectionDepth` | `fast` or `deep` |
 
