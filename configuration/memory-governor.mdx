@@ -38,6 +38,11 @@ the floor never swallows a small host whole:
 | `governor_watch_reserve_gb` | 20% | 10 GB | 25% | 2.0 | 4.0 | 8.0 | 12.8 |
 | `governor_recovery_reserve_gb` | 25% | 12 GB | 35% | 2.8 | 5.6 | 11.2 | 16.0 |
 
+**A Mac with less than 40 GB** uses lower shares instead, with no floor: hard 5%, soft 10%,
+watch 15% and recovery 20% of RAM. On a 16 GB Mac that is 0.8, 1.6, 2.4 and 3.2 GB. macOS keeps
+memory full of compressed app pages, so a small Mac in normal use has less available memory than
+a Linux host of the same size. Larger Macs use the table above.
+
 At or above 40 GB the cap never binds, so these values match the defaults
 before PAN-4267 added the cap, and nothing changes on large hosts. The floors
 still bind above 40 GB: the 4 GB hard floor up to 50 GB, the 10 GB watch floor
@@ -131,9 +136,18 @@ so a nearly full Mac can still report half its memory free. The header still sho
 when that percentage falls to 10 % or lower.
 
 If `vm_stat` fails, takes longer than 5 seconds, or prints a sum that can't be true, available
-memory is **unknown**. The header says so, the history has a gap, and starting an agent is refused until
-a reading succeeds. The governor keeps its current level, automatic
-resumes wait, and quality gates run one at a time. macOS's own critical level (below) still counts.
+memory is **unknown**. The header says so and the history has a gap. The governor keeps its
+current level, automatic resumes wait, and quality gates run one at a time. macOS's own critical
+level (below) still counts.
+
+You can still start an agent while memory is unknown. Overdeck reads memory again at that moment and, if that
+fails too, goes by macOS's own pressure level:
+
+| macOS memory pressure | Starting an agent |
+| --- | --- |
+| normal | starts, with a warning that memory could not be read |
+| warn or critical | refused |
+| unknown, also on a second try | starts, with the same kind of warning |
 
 macOS also allocates swap on demand, so a low free-swap share is not
 pressure there; the governor ignores swap runway on darwin

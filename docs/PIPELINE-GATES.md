@@ -3196,7 +3196,8 @@ Auto-resume is intentionally suppressible:
   watch &le; 25%, recovery &le; 35% of total RAM; see
   `src/lib/config-yaml/governor-reserves.ts`), so a small host (an 8-16 GB
   Mac) gets workable reserves instead of a recovery reserve at or above its
-  total RAM; hosts at or above 40 GB keep the pre-PAN-4267 values. It does
+  total RAM; hosts at or above 40 GB keep the pre-PAN-4267 values. A Mac
+  under 40 GB uses 5, 10, 15 and 20% instead (PAN-7076). It does
   **not** gate every dispatch path: no spawn path reads
   `getCachedMemoryVerdict`. POST `/api/agents` — the operator's start, the
   planning auto-handoff and its deferred retry — sees memory only through
@@ -3306,9 +3307,12 @@ Auto-resume is intentionally suppressible:
   memory reserved before the kernel counts pages (0.5-0.9 GiB on Apple Silicon).
   There is no fallback formula. A failed, timed-out or impossible reading is
   `null` (unknown). The governor's hysteresis then does not step, the automatic
-  resume doors wait (`automaticResumeBand`), the spawn guard refuses as it does for any
-  unmeasured signal (PAN-6177), and a quality gate starts only while no other gate
-  holds a slot. macOS has no PSI and allocates swap
+  resume doors wait (`automaticResumeBand`), and a quality gate starts only while no other gate
+  holds a slot. An agent start does not wait for a reading: `readUnknownMemoryEvidence`
+  (`services/unknown-memory-start.ts`) reads memory and the kernel level again, at most
+  twice. A number uses the normal thresholds, level normal starts with a `memory_unknown`
+  warning that needs no acknowledgement, warn or critical refuses with 429, and no
+  answer at all starts with the warning. macOS has no PSI and allocates swap
   on demand, so the governor ignores swap runway there
   (`swapGrowsOnDemand`) and instead reads the kernel's own
   `kern.memorystatus_vm_pressure_level` sysctl as its stall signal: level 4
@@ -3365,7 +3369,8 @@ Auto-resume is intentionally suppressible:
   unavailable, the agent inventory falls back to the last one that completed
   in the last 2 minutes, and without one the work-agent count is unknown. So
   the gate reads `fresh` within about 35 s of a restart even when one phase
-  hangs. While available memory or the work-agent count is unknown, every
+  hangs. While available memory (except on a Mac, see "macOS
+  measurement") or the work-agent count is unknown, every
   start is refused with 503 "System health could not measure … in the last
   sample.". The refusal starts with the first collection that could not
   measure the signal; it does not wait for three samples. A Herdr inventory
