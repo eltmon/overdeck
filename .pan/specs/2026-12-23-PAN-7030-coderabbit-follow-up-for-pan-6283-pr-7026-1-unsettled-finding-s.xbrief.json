@@ -1,0 +1,198 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T06:46:08Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7030: CodeRabbit follow-up for PAN-6283 (PR #7026): 1 unsettled finding(s)",
+    "updated": "2026-12-23T06:56:08.765Z"
+  },
+  "plan": {
+    "id": "pan-7030",
+    "title": "CodeRabbit follow-up for PAN-6283 (PR #7026): 1 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "b4da6abf-ed8b-4cb7-8afe-991324d11c73",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T06:46:08Z",
+    "updated": "2026-12-23T06:56:08.765Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7030",
+        "label": "PAN-7030",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "oauth",
+      "security",
+      "coderabbit"
+    ],
+    "narratives": {
+      "Problem": "On a dashboard that runs in a container, an MCP sign-in forwarded by a peer on the container's networks is recorded as fromThisMachine: true even when the browser is on another machine, so the approval card says \"this machine\". Reproduced during planning. The security audit's S-15 row says the mislabelling ended with #6283.",
+      "Proposal": "In signInOriginOf and directCallerIp, treat a containerized dashboard's attached-network peer as unproven: record another device with no address. Leave isTrustedLocalCaller, the session mint and the gate alone. Correct the audit row and the two docs that describe the label.",
+      "NonGoals": "- Do not change isTrustedLocalCaller, localPeerKind, the session mint or the remote request gate (container trust there is PAN-5810)\n- Do not try to find the real client address behind a containerized dashboard's proxy\n- Do not add Funnel recognition for non-loopback peers of a containerized dashboard\n- Do not change the card, Bots page or CLI wording, or the approval code flow"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the finding in code instead of only qualifying the audit statement.",
+        "rationale": "The finding reproduces, the fix is a few lines, and the audit document gives unfixed findings only a neutral title."
+      },
+      {
+        "summary": "Change only the sign-in label, not isTrustedLocalCaller.",
+        "rationale": "That function also decides the session mint and the gate; narrowing container trust there is the open PAN-5810 and could stop dev and UAT stacks from signing in."
+      },
+      {
+        "summary": "Treat every attached-network peer of a containerized dashboard as unproven, with or without a forwarding header.",
+        "rationale": "A containerized dashboard cannot read Docker to identify the peer, and a proxy that adds no header is no better evidence."
+      },
+      {
+        "summary": "Show no address for such a peer.",
+        "rationale": "The TCP address is the proxy's, and the forwarded entry comes from a peer the server cannot identify."
+      }
+    ],
+    "items": [
+      {
+        "id": "container-peer-origin",
+        "title": "Record a containerized dashboard's network peer as another device with no address",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:46:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7030",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/dashboard-auth.ts",
+            "src/dashboard/server/routes/mcp-oauth.ts",
+            "src/dashboard/server/routes/__tests__/mcp-oauth-sign-in-origin.test.ts",
+            "changelog.d/pan-7030.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/mcp-oauth-sign-in-origin.test.ts src/dashboard/server/__tests__/mcp-oauth.test.ts src/dashboard/server/routes/__tests__/dashboard-auth-direct-caller.test.ts src/dashboard/server/routes/__tests__/dashboard-auth-forwarded.test.ts src/dashboard/server/routes/__tests__/dashboard-auth.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "mcp-oauth-sign-in-origin.test.ts and the four existing test files pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. Add the exported peerIsOnContainerNetwork(request) to dashboard-auth.ts, make directCallerIp answer 'unknown' for such a peer, and make signInOriginOf in mcp-oauth.ts require !peerIsOnContainerNetwork(request) before it records fromThisMachine: true, with the PRD's call-site comment about being stricter than the mint. Do not edit isTrustedLocalCaller or localPeerKind. Add mcp-oauth-sign-in-origin.test.ts with the PRD's node:os mock, all seven table rows and the two host-Traefik cases. Add changelog.d/pan-7030.md with the PRD's text. After pushing, reply once on PR #7026 discussion_r5011282505 with the fixing commit."
+        },
+        "items": [
+          {
+            "id": "container-peer-origin.ac1",
+            "title": "Given a dashboard in a container with interface 172.18.0.7/16, when the peer is 172.18.0.2 with X-Forwarded-For 192.168.1.77, with no header, as ::ffff:172.18.0.2 with X-Forwarded-For 172.18.0.1, or with the Funnel header, then signInOriginOf returns { ingress: null, clientIp: 'unknown', fromThisMachine: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "container-peer-origin.ac2",
+            "title": "Given the same dashboard, signInOriginOf returns fromThisMachine: true for peer 127.0.0.1 with no header, clientIp '192.168.1.77' with fromThisMachine: false for peer 127.0.0.1 forwarding 192.168.1.77, and clientIp '192.168.1.50' with fromThisMachine: false for peer 192.168.1.50",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "container-peer-origin.ac3",
+            "title": "Given a host dashboard with the managed Traefik pinned at 172.18.0.2 (gateway 172.18.0.1) and isolation off, signInOriginOf returns fromThisMachine: true for X-Forwarded-For 172.18.0.1, and clientIp '192.168.1.77' with fromThisMachine: false for X-Forwarded-For 192.168.1.77",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "container-peer-origin.ac4",
+            "title": "The diff preserves the bodies of isTrustedLocalCaller and localPeerKind, and dashboard-auth.test.ts and dashboard-auth-forwarded.test.ts are unedited",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "origin-label-docs",
+        "title": "State the container case in the audit row, the MCP page and the dashboard auth doc",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:46:08Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7030",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/SECURITY-AUDIT-2026-12-06.md",
+            "configuration/mcp.mdx",
+            "docs/DASHBOARD-AUTH.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'issues/7030' docs/SECURITY-AUDIT-2026-12-06.md",
+            "grep -c peerIsOnContainerNetwork docs/DASHBOARD-AUTH.md"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors",
+            "both grep commands print 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply the three text changes in PRD WI-2 verbatim: extend the S-15 status cell in docs/SECURITY-AUDIT-2026-12-06.md with the #7030 clause, add a dashboard that runs in a container to the local setups listed in configuration/mcp.mdx, and add the PAN-7030 paragraph after the PAN-5810 paragraph in docs/DASHBOARD-AUTH.md. Do not edit cli/mcp.mdx."
+        },
+        "items": [
+          {
+            "id": "origin-label-docs.ac1",
+            "title": "The S-15 row in docs/SECURITY-AUDIT-2026-12-06.md shows that a caller forwarded to a dashboard in a container was labelled \"this machine\" until #7030, with the issue link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-label-docs.ac2",
+            "title": "The configuration/mcp.mdx paragraph on local setups that can say another device contains \"a dashboard that runs in a container\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-label-docs.ac3",
+            "title": "docs/DASHBOARD-AUTH.md contains a paragraph after the PAN-5810 one that names peerIsOnContainerNetwork and says the operator's own browser shows as another device on a dev or UAT stack",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7030-coderabbit-follow-up-for-pan-6283-pr-7026-1-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
