@@ -48,6 +48,16 @@ function scopeFor(rootId: string | null, kind: 'conversation' | 'root' = 'root')
   }
 }
 
+function conversationScope(rootId: string | null, origin?: 'local' | 'vault' | 'linked'): DockScope {
+  return {
+    rootId,
+    changes: { kind: 'conversation', conversation: { name: 'c1', title: 'C1', origin } },
+    header: { kind: 'none' },
+    deckRootId: null,
+    overridden: false,
+  } as unknown as DockScope
+}
+
 let fetchMock: ReturnType<typeof vi.fn>
 
 function renderView(props: { scope: DockScope; list: DockDiffTarget[]; index?: number; onIndex?: (i: number) => void }) {
@@ -305,6 +315,61 @@ describe('DockDiffView', () => {
     )
     expect(await screen.findByTestId('file-diff')).toBeInTheDocument()
     expect(screen.queryByTestId('diff-markdown-preview')).toBeNull()
+  })
+})
+
+describe('DockDiffView conversation-scoped files (PAN-6993)', () => {
+  function stubVersions(body: unknown, status = 200): void {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/registered-projects') return Response.json([])
+      if (url === '/api/workspace-registry') return Response.json({ workspaces: [] })
+      if (url.includes('/changes/file')) return Response.json(body, { status })
+      return Response.json({ error: `unexpected ${url}` }, { status: 500 })
+    })
+  }
+
+  it('reads a null-root local conversation file through the changes/file route', async () => {
+    stubVersions({ path: 'docs/a.md', kind: 'text', head: '# Old\n', work: '# New\n' })
+    renderView({ scope: conversationScope(null, 'local'), list: [{ path: 'docs/a.md', repoPath: 'docs/a.md' }] })
+    expect(await screen.findByTestId('file-diff')).toHaveTextContent('docs/a.md')
+    const url = fetchMock.mock.calls.map(([u]: [string]) => String(u)).find((u: string) => u.includes('/changes/file'))
+    expect(url).toBe('/api/conversations/c1/changes/file?file=docs%2Fa.md')
+    expect(rpc.readFile).not.toHaveBeenCalled()
+  })
+
+  it('shows the no-folder sentence for a null-root linked conversation and sends no changes/file request', async () => {
+    renderView({ scope: conversationScope(null, 'linked'), list: [{ path: 'docs/a.md', repoPath: 'docs/a.md' }] })
+    expect(await screen.findByText("Open this conversation's folder on this machine to see the diff")).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([u]: [string]) => String(u).includes('/changes/file'))).toBe(false)
+  })
+
+  it('reads an outside-root target through the changes/file route even with a non-null root', async () => {
+    stubVersions({ path: 'other/b.md', kind: 'text', head: '', work: 'new\n' })
+    renderView({
+      scope: conversationScope('issue:PAN-1', 'local'),
+      list: [{ path: 'other/b.md', repoPath: 'other/b.md', outsideRoot: true }],
+    })
+    expect(await screen.findByTestId('file-diff')).toHaveTextContent('other/b.md')
+    expect(rpc.readFile).not.toHaveBeenCalled()
+  })
+
+  it('still reads a target inside a non-null root through the explorer', async () => {
+    rpc.readFile.mockResolvedValue({ kind: 'text', text: 'x', size: 1, mtimeMs: 0, signature: 's', lang: 'ts', writable: true })
+    renderView({ scope: conversationScope('issue:PAN-1', 'local'), list: [{ path: 'src/a.ts', repoPath: 'src/a.ts' }] })
+    expect(await screen.findByTestId('file-diff')).toHaveTextContent('src/a.ts')
+    expect(rpc.readFile).toHaveBeenCalled()
+  })
+
+  it('shows the too-large sentence for an unsupported changes/file answer', async () => {
+    stubVersions({ path: 'bin.dat', kind: 'unsupported' })
+    renderView({ scope: conversationScope(null, 'local'), list: [{ path: 'bin.dat', repoPath: 'bin.dat' }] })
+    expect(await screen.findByText(TOO_LARGE_SENTENCE)).toBeInTheDocument()
+  })
+
+  it("shows the server's error text for a 404 changes/file answer", async () => {
+    stubVersions({ error: 'This file is no longer an uncommitted change of this conversation' }, 404)
+    renderView({ scope: conversationScope(null, 'local'), list: [{ path: 'gone.md', repoPath: 'gone.md' }] })
+    expect(await screen.findByText("Couldn't load this diff: This file is no longer an uncommitted change of this conversation")).toBeInTheDocument()
   })
 })
 
