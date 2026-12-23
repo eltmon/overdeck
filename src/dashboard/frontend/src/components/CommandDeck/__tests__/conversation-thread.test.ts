@@ -156,6 +156,14 @@ describe('layoutThread', () => {
       }
     });
 
+    it('keeps a selected archived row visible under its closed member (D-6)', () => {
+      const rows = layout([conv(1, { archivedChildCount: 2 }), successor(2, 1)], {
+        open: { c1: false }, selectedName: 'c92', archivedOpen: new Set(['c1']), archivedChildren: children('ready'),
+      });
+      expect(shape(rows)).toEqual([[1, 'member', 0], ['archived-92', 'archived', 1]]);
+      expect(rows[1]).toMatchObject({ barEnd: true, parentName: 'c1' });
+    });
+
     it('gives a lane with archived children its own line one level in', () => {
       const rows = layout([conv(1), lane(2, 1, 'a', { archivedChildCount: 1 })], { open: { c1: true } });
       expect(shape(rows)).toEqual([[1, 'member', 0], [2, 'lane', 1], ['archive-2', 'archive-line', 2]]);

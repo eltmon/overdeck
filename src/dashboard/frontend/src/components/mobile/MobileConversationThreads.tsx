@@ -126,12 +126,15 @@ export function MobileConversationThreads({ rows, openState, archivedChildren, o
             >
               {row.kind !== 'member' && <i className={css.bar} aria-hidden="true" />}
               {row.kind === 'member' && (toggle ? (
-                // A touch target only, as on the desktop: assistive tech and the keyboard use the summary button.
+                // A touch target only when the summary button is there for assistive tech and the keyboard;
+                // a member with only archived children has no summary, so its chevron is the toggle.
                 <button
                   type="button"
                   className={`${css.chevron} ${css.phoneChevron}`}
-                  aria-hidden="true"
-                  tabIndex={-1}
+                  aria-hidden={row.summary ? true : undefined}
+                  tabIndex={row.summary ? -1 : 0}
+                  aria-label={row.summary ? undefined : `${row.expanded ? 'Hide' : 'Show'} ${row.archivedCount} archived ${row.archivedCount === 1 ? 'conversation' : 'conversations'} of ${conv.title?.trim() || conv.name}`}
+                  aria-expanded={row.summary ? undefined : row.expanded === true}
                   data-testid="conversation-chevron"
                   onClick={(event) => { event.stopPropagation(); toggle(); }}
                 >

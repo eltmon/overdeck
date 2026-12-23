@@ -32,7 +32,8 @@ export function useArchivedChildren(parents: readonly OpenArchivedParent[]): Arc
       queryKey: [ARCHIVED_CHILDREN_QUERY_KEY, name, archivedChildCount],
       queryFn: () => fetchArchivedChildren(name),
       retry: false,
-      staleTime: 30_000,
+      // Opening a line always reads it: a count that returns to an earlier value (a restore) reuses the key.
+      staleTime: 0,
     })),
   });
   const children = new Map<string, ArchivedChildren<Conversation>>();

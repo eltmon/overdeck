@@ -68,6 +68,26 @@ describe('ConversationDetailsCard (PAN-7110 WI-9)', () => {
     expect(fact('Cost')).toBeNull();
   });
 
+  it('names a first source that is not in the list (archived) from the stored label, once', () => {
+    renderList([
+      conv(2, 'second', { parentConversationId: 1, parentConversationName: 'plan-the-rework', title: 'Build the export queue' }),
+      conv(3, 'third', { parentConversationId: 2, title: 'Fix the export queue' }),
+    ]);
+    fireEvent.keyDown(rowByName('third'), { key: 'i' });
+    const path = [...screen.getByTestId('details-path').querySelectorAll('li')].map((li) => li.textContent);
+    expect(path).toEqual(['plan-the-rework', 'Build the export queue', 'Continued from the line above']);
+  });
+
+  it('keeps a card pinned by `i` when a hover timer was already pending', () => {
+    vi.useFakeTimers();
+    renderList([conv(1, 'solo')]);
+    fireEvent.pointerOver(within(rowByName('solo')).getByTestId('conversation-title'), { pointerType: 'mouse' });
+    act(() => { vi.advanceTimersByTime(200); });
+    fireEvent.keyDown(rowByName('solo'), { key: 'i' });
+    act(() => { vi.advanceTimersByTime(DETAILS_HOVER_MS); });
+    expect(card()).toHaveAttribute('role', 'dialog');
+  });
+
   it('shows a lane\'s task title, run, role, iteration, report and verdict', () => {
     renderList([
       conv(1, 'launcher', { title: 'Run the polish pass' }),

@@ -73,6 +73,8 @@ export function detailsHoverEnd(): void {
 /** The menu item or `i`: open the card pinned, or close it when it already shows this row. */
 export function toggleDetailsCard(name: string, anchor: HTMLElement | null): void {
   if (!anchor) return;
+  // A pending hover must not replace the pinned card a moment later.
+  if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
   const state = useDetailsCardStore.getState();
   if (state.name === name && state.pinned) state.hide();
   else state.show(name, anchor, true);
@@ -84,15 +86,19 @@ interface PathStep { title: string }
 function sourcePath(conv: Conversation, byId: ReadonlyMap<number, Conversation>): { steps: PathStep[]; relation: string | null } {
   const steps: PathStep[] = [];
   const seen = new Set<number>([conv.id]);
+  // `child` is the conversation whose parent is being resolved, so a missing source is named
+  // from that conversation's own stored label (an archived first source, D-9).
+  let child = conv;
   let parentId = displayParentId(conv, byId);
   while (parentId !== null && !seen.has(parentId)) {
     seen.add(parentId);
     const parent = byId.get(parentId);
     if (!parent) {
-      steps.unshift({ title: conv.originalParentLabel ?? conv.parentConversationName ?? `conversation ${parentId}` });
+      steps.unshift({ title: child.originalParentLabel ?? child.parentConversationName ?? `conversation ${parentId}` });
       break;
     }
     steps.unshift({ title: parent.title ?? parent.name });
+    child = parent;
     parentId = displayParentId(parent, byId);
   }
   if (steps.length === 0) return { steps, relation: null };
@@ -142,9 +148,17 @@ function placeCard(anchor: HTMLElement, card: HTMLElement): { left: number; top:
   return { left: Math.max(8, Math.min(row.left, window.innerWidth - width - 8)), top };
 }
 
-/** The one card the list renders. `conversations` is the list's own read, archived children included when shown. */
-export function ConversationDetailsCard({ conversations }: { conversations: readonly Conversation[] }) {
+/**
+ * The one card the list renders. `conversations` is the list's own read; `overlay` adds the same
+ * agent-request and pane-choice overlays the rows show, applied only while the card is open.
+ */
+export function ConversationDetailsCard({ conversations: listRows, archivedRows = [], overlay }: {
+  conversations: readonly Conversation[];
+  archivedRows?: readonly Conversation[];
+  overlay?: (rows: Conversation[]) => Conversation[];
+}) {
   const { name, anchor, pinned, openedAt, hide } = useDetailsCardStore();
+  const conversations = name ? [...(overlay ? overlay([...listRows]) : listRows), ...archivedRows] : listRows;
   const cardRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const now = useNow(60_000);

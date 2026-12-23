@@ -683,7 +683,12 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
       )}
       <HiddenMachinesFooter />
       {/* PAN-7110 WI-9: one details card for the whole list; archived children it shows are included. */}
-      <ConversationDetailsCard conversations={[...conversations, ...[...archived.children.values()].flatMap((entry) => entry.rows)]} />
+      {/* The same agent-request and pane-choice overlays as the rows, so the card's status matches its row. */}
+      <ConversationDetailsCard
+        conversations={conversations}
+        archivedRows={[...archived.children.values()].flatMap((entry) => entry.rows)}
+        overlay={(rows) => withPendingPaneChoices(withPendingAgentRequests(rows, agentRequests), pendingInputRows)}
+      />
 
       {mutations.forkTarget && (
         <ForkModal

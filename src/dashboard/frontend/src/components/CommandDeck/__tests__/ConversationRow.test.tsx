@@ -851,6 +851,22 @@ describe('ConversationRow hover action group (PAN-5414, PAN-7110 D-15)', () => {
   });
 });
 
+describe('ConversationRow rename on a lane (PAN-7110 review)', () => {
+  it('draws the rename input in place of the lane key, and Enter commits it', () => {
+    vi.mocked(mutations.rename).mockClear();
+    renderRow({ parentConversationId: 3, laneKey: 'focus-order', laneRole: 'builder', gauntletRun: 'run' }, { variant: 'nested' });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const input = screen.getByLabelText('Rename test-conversation');
+    expect(screen.queryByTestId('lane-key')).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'Renamed lane' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mutations.rename).toHaveBeenCalledWith({ name: 'test-conversation', title: 'Renamed lane' });
+    expect(screen.getByTestId('lane-key')).toHaveTextContent('focus-order');
+    expect(screen.getByTestId('conversation-actions')).toBeInTheDocument();
+  });
+});
+
 describe('ConversationRow menu keeps the hover actions (PAN-7110 D-19)', () => {
   // At 245 px or less, and on touch screens, the hover group hides Favorite and Stop; the menu has them.
   it('offers Add to favorites and Remove from favorites', () => {
