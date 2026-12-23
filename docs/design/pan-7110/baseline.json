@@ -1,0 +1,208 @@
+{
+  "issue": "PAN-7110",
+  "recordedAt": "2026-12-23T15:17:24.283Z",
+  "commit": "a7ce4c3836f6dce3ef8c8d5068d586b6e5e4bc02",
+  "note": "Measured on the UI before the thread design (PAN-7110 WI-1). Widths are clientWidth in CSS px of the title element; titles are padded so they overflow.",
+  "widths": {
+    "look": "default (Broadsheet), light mode, All projects view",
+    "rowKinds": {
+      "plainRoot": "guide",
+      "favoriteRoot": "pol",
+      "projectMarkRoot": "ask",
+      "successorDepth1": "exp1",
+      "successorDepth2": "exp2"
+    },
+    "byColumnWidth": {
+      "240": {
+        "columnWidth": 240,
+        "plainRoot": 110,
+        "favoriteRoot": 76,
+        "projectMarkRoot": 80,
+        "successorDepth1": 173,
+        "successorDepth2": 155
+      },
+      "264": {
+        "columnWidth": 264,
+        "plainRoot": 134,
+        "favoriteRoot": 100,
+        "projectMarkRoot": 104,
+        "successorDepth1": 197,
+        "successorDepth2": 179
+      },
+      "320": {
+        "columnWidth": 320,
+        "plainRoot": 190,
+        "favoriteRoot": 156,
+        "projectMarkRoot": 160,
+        "successorDepth1": 253,
+        "successorDepth2": 235
+      },
+      "420": {
+        "columnWidth": 420,
+        "plainRoot": 290,
+        "favoriteRoot": 256,
+        "projectMarkRoot": 260,
+        "successorDepth1": 353,
+        "successorDepth2": 335
+      }
+    },
+    "checks": {
+      "projectMarkShown": true,
+      "favoriteIsFavorited": true
+    }
+  },
+  "phone": {
+    "route": "/m?tab=conversations",
+    "rowKinds": {
+      "plainRow": "guide"
+    },
+    "byViewportWidth": {
+      "390": {
+        "plainRow": 288
+      }
+    }
+  },
+  "speed": {
+    "conversations": 300,
+    "runs": 5,
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "scroll": {
+      "steps": 40,
+      "stepPx": 120
+    },
+    "columnWidth": 264,
+    "loadToFirstRow": {
+      "median": {
+        "taskMs": 891.65,
+        "layoutMs": 91.5,
+        "scriptMs": 516.97
+      },
+      "runs": [
+        {
+          "taskMs": 1018.69,
+          "layoutMs": 91.5,
+          "scriptMs": 539.98
+        },
+        {
+          "taskMs": 980.15,
+          "layoutMs": 165.13,
+          "scriptMs": 516.97
+        },
+        {
+          "taskMs": 809.22,
+          "layoutMs": 87.53,
+          "scriptMs": 453.39
+        },
+        {
+          "taskMs": 735.02,
+          "layoutMs": 86.83,
+          "scriptMs": 384.12
+        },
+        {
+          "taskMs": 891.65,
+          "layoutMs": 110.95,
+          "scriptMs": 518.25
+        }
+      ]
+    },
+    "scrollSteps": {
+      "median": {
+        "taskMs": 657.99,
+        "layoutMs": 52.52,
+        "scriptMs": 163.71
+      },
+      "runs": [
+        {
+          "taskMs": 759.29,
+          "layoutMs": 57.35,
+          "scriptMs": 185.32
+        },
+        {
+          "taskMs": 737.5,
+          "layoutMs": 58.01,
+          "scriptMs": 188.32
+        },
+        {
+          "taskMs": 651.98,
+          "layoutMs": 49.53,
+          "scriptMs": 163.71
+        },
+        {
+          "taskMs": 651.19,
+          "layoutMs": 50.04,
+          "scriptMs": 160.67
+        },
+        {
+          "taskMs": 657.99,
+          "layoutMs": 52.52,
+          "scriptMs": 161.11
+        }
+      ],
+      "proof": [
+        {
+          "scrolledPx": 4800,
+          "firstIndexBefore": 0,
+          "firstIndexAfter": 90
+        },
+        {
+          "scrolledPx": 4800,
+          "firstIndexBefore": 0,
+          "firstIndexAfter": 90
+        },
+        {
+          "scrolledPx": 4800,
+          "firstIndexBefore": 0,
+          "firstIndexAfter": 90
+        },
+        {
+          "scrolledPx": 4800,
+          "firstIndexBefore": 0,
+          "firstIndexAfter": 90
+        },
+        {
+          "scrolledPx": 4800,
+          "firstIndexBefore": 0,
+          "firstIndexAfter": 90
+        }
+      ]
+    },
+    "mountedRows": 19,
+    "listDomNodes": 755,
+    "documentDomNodes": 6023,
+    "counts": [
+      {
+        "mountedRows": 19,
+        "listDomNodes": 755,
+        "documentDomNodes": 6023,
+        "columnWidth": 264
+      },
+      {
+        "mountedRows": 19,
+        "listDomNodes": 755,
+        "documentDomNodes": 6023,
+        "columnWidth": 264
+      },
+      {
+        "mountedRows": 19,
+        "listDomNodes": 755,
+        "documentDomNodes": 6023,
+        "columnWidth": 264
+      },
+      {
+        "mountedRows": 19,
+        "listDomNodes": 755,
+        "documentDomNodes": 6023,
+        "columnWidth": 264
+      },
+      {
+        "mountedRows": 19,
+        "listDomNodes": 755,
+        "documentDomNodes": 6023,
+        "columnWidth": 264
+      }
+    ]
+  }
+}
