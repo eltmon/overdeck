@@ -232,9 +232,19 @@ describe('forwarded planning and review verbs (PAN-5754 WI-18)', () => {
 
   it("appends the planner's own issue to plan finalize", async () => {
     await handleSelfCli(token('plan'), { argv: ['plan', 'finalize'] }, undefined, deps());
-    expect(panArgv(runs[0]!, 'plan')).toEqual(['plan', 'finalize', 'PAN-1']);
+    expect(panArgv(runs[0]!, 'plan')).toEqual(['plan', 'finalize', 'PAN-1', '--issue=PAN-1']);
     expect(await handleSelfCli(token('plan'), { argv: ['plan', 'finalize', '--no-quality-lint'] }, undefined, deps()))
       .toMatchObject({ status: 400, body: { code: 'disallowed-flag' } });
+  });
+
+  it('accepts --issue for the planner\'s own issue on plan finalize, same argv as without it', async () => {
+    await handleSelfCli(token('plan'), { argv: ['plan', 'finalize', '--issue', 'PAN-1'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'plan')).toEqual(['plan', 'finalize', 'PAN-1', '--issue=PAN-1']);
+  });
+
+  it('refuses --issue for another issue on plan finalize', async () => {
+    expect(await handleSelfCli(token('plan'), { argv: ['plan', 'finalize', '--issue', 'PAN-2'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'issue-mismatch' } });
   });
 
   it("starts a review agent's spawn-reviewer for its own issue, with an output path that does not exist yet", async () => {

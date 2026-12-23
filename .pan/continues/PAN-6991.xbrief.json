@@ -1,0 +1,119 @@
+{
+  "version": "1",
+  "issueId": "PAN-6991",
+  "created": "2026-12-23T04:49:08.322Z",
+  "updated": "2026-12-23T05:47:06.615Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "finalize-target-resolver": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6991",
+      "claimedAt": "2026-12-23T04:49:08.322Z",
+      "doneAt": "2026-12-23T04:59:53.046Z"
+    },
+    "finalize-target-resolver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:59:53.046Z"
+    },
+    "finalize-target-resolver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:59:53.046Z"
+    },
+    "finalize-target-resolver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:59:53.046Z"
+    },
+    "finalize-target-resolver.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:59:53.046Z"
+    },
+    "finalize-target-resolver.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:59:53.046Z"
+    },
+    "finalize-issue-option": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6991",
+      "claimedAt": "2026-12-23T05:00:16.727Z",
+      "doneAt": "2026-12-23T05:13:25.934Z"
+    },
+    "finalize-promotion-guard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6991",
+      "claimedAt": "2026-12-23T05:13:33.998Z",
+      "doneAt": "2026-12-23T05:22:15.671Z"
+    },
+    "forwarded-finalize-issue": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6991",
+      "claimedAt": "2026-12-23T05:22:25.516Z",
+      "doneAt": "2026-12-23T05:28:36.872Z"
+    },
+    "finalize-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6991",
+      "claimedAt": "2026-12-23T05:28:41.352Z",
+      "doneAt": "2026-12-23T05:40:57.020Z"
+    },
+    "finalize-issue-option.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-issue-option.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-issue-option.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-issue-option.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-issue-option.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-promotion-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-promotion-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-promotion-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-promotion-guard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "forwarded-finalize-issue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "forwarded-finalize-issue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    },
+    "finalize-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:47:06.614Z"
+    }
+  }
+}
