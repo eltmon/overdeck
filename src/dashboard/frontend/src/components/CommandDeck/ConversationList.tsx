@@ -6,7 +6,8 @@ import { ForkModal } from './ForkModal';
 import { ConversationRow } from './ConversationRow';
 import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConversationRows';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
-import { buildConversationTree, groupStartsOpen, groupSummary, preferredSuccessorId, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
+import { buildConversationTree, groupStartsOpen, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
+import { latestSuccessorId, summaryText as threadSummaryText } from './conversation-thread';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
 import { ConversationOriginNotice } from './ConversationOriginNotice';
@@ -245,18 +246,6 @@ interface ConversationListItemProps {
   onOpenBeside?: (name: string) => void;
   onOpenInProject?: (name: string) => void;
   dragDeckKey?: string;
-}
-
-/** The non-zero group counts, in the order the PRD fixes (WI-10 step 3). */
-function groupSummaryText(node: ConversationTreeNode<Conversation>): string {
-  const summary = groupSummary(node);
-  const parts: string[] = [];
-  if (summary.successors > 0) parts.push(`${summary.successors} ${summary.successors === 1 ? 'successor' : 'successors'}`);
-  if (summary.lanes > 0) parts.push(`${summary.lanes} ${summary.lanes === 1 ? 'lane' : 'lanes'}`);
-  if (summary.working > 0) parts.push(`${summary.working} working`);
-  if (summary.needsYou > 0) parts.push(`${summary.needsYou} needs you`);
-  if (summary.reported > 0) parts.push(`${summary.reported} reported`);
-  return parts.join(' · ');
 }
 
 function ConversationListItemImpl({
@@ -646,7 +635,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     const mark = withMark && groupByProject ? groupByProject(node.conv) : undefined;
     const hasDescendants = node.descendants.length > 0;
     const collapsed = hasDescendants && isGroupCollapsed(node);
-    const latestId = preferredSuccessorId(node);
+    const latestId = latestSuccessorId(node);
     const labels = new Map([node, ...node.descendants].map(({ conv }) => [conv.id, conv.title ?? conv.name]));
     const itemFor = (row: ConversationTreeNode<Conversation>) => (
       <ConversationListItem
@@ -656,7 +645,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
         section={id}
         collapsed={row === node && collapsed}
         hasDescendants={row === node && hasDescendants}
-        summaryText={row === node && hasDescendants ? groupSummaryText(node) : ''}
+        summaryText={row === node && hasDescendants ? threadSummaryText(node.descendants.map(({ conv }) => conv)) : ''}
         isSelected={selectedConversation === row.conv.name}
         onSelectConversation={onSelectConversation}
         onRowClick={handleRowClick}

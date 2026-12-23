@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Conversation } from '../ConversationList';
-import { buildConversationTree, groupStartsOpen, groupSummary, preferredSuccessorId, type ConversationTreeNode } from '../conversation-tree';
+import { buildConversationTree, groupStartsOpen, groupSummary, type ConversationTreeNode } from '../conversation-tree';
 
 let clock = Date.parse('2026-09-26T10:00:00.000Z');
 
@@ -173,27 +173,3 @@ describe('buildConversationTree critic link (PAN-4223 WI-22)', () => {
   });
 });
 
-describe('preferredSuccessorId', () => {
-  it('selects latest active successor deterministically without changing sibling order', () => {
-    const rows = [conv(1), successor(2, 1, { sessionAlive: true }), successor(3, 1), successor(4, 1, { forkStatus: 'failed' }), lane(5, 1, 'build', { sessionAlive: true })];
-    const node = buildConversationTree(rows)[0]!;
-    const order = node.descendants.map(n => n.conv.id);
-    expect(preferredSuccessorId(node)).toBe(2);
-    expect(node.descendants.map(n => n.conv.id)).toEqual(order);
-    rows[1]!.sessionAlive = false;
-    expect(preferredSuccessorId(node)).toBe(3);
-    rows[2]!.forkStatus = 'failed';
-    rows[1]!.forkStatus = 'failed';
-    expect(preferredSuccessorId(node)).toBe(4);
-  });
-  it('breaks timestamp ties by numeric id and excludes critics', () => {
-    const createdAt = '2026-12-15T00:00:00Z';
-    const node = buildConversationTree([conv(1), successor(2, 1, { createdAt }), successor(3, 1, { createdAt }), successor(4, 1, { criticOfConversationId: 2 })])[0]!;
-    expect(preferredSuccessorId(node)).toBe(3);
-  });
-  it('renders a detached middle successor and its child once', () => {
-    const tree = buildConversationTree([conv(1), conv(2), successor(3, 2)]);
-    expect(rendered(tree)).toEqual([[1, 0], [2, 0], [3, 1]]);
-    expect(preferredSuccessorId(tree[0]!)).toBeNull();
-  });
-});
