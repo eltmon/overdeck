@@ -274,6 +274,7 @@ export function createGatewayServer(deps: GatewayDeps, log: RelayLog): GatewaySe
       for (const socket of [...sockets]) socket.destroy();
       for (const handle of deadlines.values()) deps.scheduler.clearTimeout(handle);
       deadlines.clear();
+      deps.flows.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };

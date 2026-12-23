@@ -101,6 +101,8 @@ export interface CreateReviewArtifactResult extends ReviewArtifactRef {
   baseRefName?: string;
   mergeCommitOid?: string;
   isCrossRepository?: boolean;
+  /** Merged lookups: when the PR or MR merged (PAN-7123). */
+  mergedAt?: string;
 }
 
 /** `gh` returns `mergeCommit` as `{ oid }`; REST returns the bare sha. */
@@ -117,12 +119,13 @@ type GhMergedPr = {
 };
 
 /** The merged-lookup facts of a `gh` PR row. */
-function ghMergedFacts(pr: GhMergedPr): Pick<CreateReviewArtifactResult, 'headSha' | 'baseRefName' | 'mergeCommitOid' | 'isCrossRepository'> {
+function ghMergedFacts(pr: GhMergedPr): Pick<CreateReviewArtifactResult, 'headSha' | 'baseRefName' | 'mergeCommitOid' | 'isCrossRepository' | 'mergedAt'> {
   return {
     headSha: pr.headRefOid,
     baseRefName: pr.baseRefName,
     mergeCommitOid: ghMergeCommitOid(pr.mergeCommit),
     isCrossRepository: typeof pr.isCrossRepository === 'boolean' ? pr.isCrossRepository : undefined,
+    ...(pr.mergedAt ? { mergedAt: pr.mergedAt } : {}),
   };
 }
 
@@ -359,6 +362,7 @@ async function findMergedGitHubArtifact(
         id: String(state.number),
         headSha: state.headSha || undefined,
         baseRefName: state.baseBranch,
+        ...(state.mergedAt ? { mergedAt: state.mergedAt } : {}),
       };
     }
 
@@ -373,6 +377,7 @@ async function findMergedGitHubArtifact(
           mergeCommitOid: pr.mergeCommit ?? undefined,
           // `listPullRequestsForHead` drops forks' PRs.
           isCrossRepository: false,
+          ...(pr.mergedAt ? { mergedAt: pr.mergedAt } : {}),
         };
       }
       const state = await getPullRequestState(parsedRepo.owner, parsedRepo.repo, pr.number);
@@ -388,6 +393,7 @@ async function findMergedGitHubArtifact(
           mergeCommitOid: pr.mergeCommit ?? undefined,
           // `listPullRequestsForHead` drops forks' PRs.
           isCrossRepository: false,
+          ...(pr.mergedAt ? { mergedAt: pr.mergedAt } : {}),
         };
       }
     }
@@ -466,13 +472,14 @@ async function findMergedGitLabArtifact(
     // records only `squash_commit_sha`. Either is the commit on the target.
     mergeCommitOid: merged.merge_commit_sha || merged.squash_commit_sha || undefined,
     isCrossRepository: glabIsCrossProject(merged),
+    ...(merged.merged_at ? { mergedAt: merged.merged_at } : {}),
   } : null;
 }
 
 type GlabMergedMr = {
   iid?: number; web_url?: string; state?: string; source_branch?: string;
   target_branch?: string; sha?: string;
-  merge_commit_sha?: string | null; squash_commit_sha?: string | null;
+  merge_commit_sha?: string | null; squash_commit_sha?: string | null; merged_at?: string | null;
   source_project_id?: number | null; target_project_id?: number | null;
 };
 

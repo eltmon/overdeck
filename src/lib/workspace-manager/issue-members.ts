@@ -151,6 +151,15 @@ export function adoptedMemberKeys(issueId: string): string[] {
   return (readIssueMembersSync(issueId)?.members ?? []).filter((member) => member.adopted).map((member) => member.key);
 }
 
+/**
+ * PAN-7123: the PR number of the issue's adopted home, else null. The home PR
+ * keeps its own branch, so it is read by number and never looked up on
+ * `feature/<issue>`. Throws when the record cannot be read.
+ */
+export function adoptedHomePullRequest(issueId: string): number | null {
+  return readIssueMembersSync(issueId)?.members[0]?.adopted?.number ?? null;
+}
+
 /** PAN-6983: true when member `key` of the issue is an adopted PR. Throws when the record cannot be read. */
 export function isAdoptedMember(issueId: string, key: string): boolean {
   return readIssueMembersSync(issueId)?.members.some((member) => member.key === key && member.adopted !== undefined) === true;

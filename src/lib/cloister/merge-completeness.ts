@@ -23,6 +23,8 @@ export interface MergeCompletenessRepoResult {
   artifactId?: string;
   /** PAN-6944: the head commit of the merged PR, for a spanning member proven merged; teardown checks its worktree holds nothing beyond it. */
   mergedHeadSha?: string;
+  /** PAN-7123: when a spanning member proven merged was merged, when its forge says so. */
+  mergedAt?: string;
   reason: string;
 }
 
@@ -187,10 +189,11 @@ type MemberRow = Pick<RepoToAssess, 'repoKey' | 'repoPath' | 'forge' | 'sourceBr
  * with no commits ahead or a closed unmerged PR is never a landing.
  */
 async function proveMemberMerged(issueId: string, member: ResolvedIssueMember, row: MemberRow | undefined): Promise<MergeCompletenessRepoResult> {
-  const result = (state: MergeCompletenessRepoState, reason: string, artifact: { url?: string; id?: string; headSha?: string } = {}): MergeCompletenessRepoResult => ({
+  const result = (state: MergeCompletenessRepoState, reason: string, artifact: { url?: string; id?: string; headSha?: string; mergedAt?: string } = {}): MergeCompletenessRepoResult => ({
     repoKey: member.key, state, aheadCount: 0, reason,
     ...(artifact.url ? { artifactUrl: artifact.url } : {}), ...(artifact.id ? { artifactId: artifact.id } : {}),
     ...(state === 'merged' && artifact.headSha?.trim() ? { mergedHeadSha: artifact.headSha.trim() } : {}),
+    ...(state === 'merged' && artifact.mergedAt ? { mergedAt: artifact.mergedAt } : {}),
   });
   if (!row) return result('unmerged', `${member.key} has no row in the merge set, so no PR of it was recorded`);
   const target = member.entry.targetBranch;
@@ -211,7 +214,7 @@ async function proveMemberMerged(issueId: string, member: ResolvedIssueMember, r
       cwd: row.repoPath,
       ...(onForge ? { repository } : {}),
     });
-    if (!merged) return result('unmerged', `${member.key} has no merged PR from ${sourceBranch} into ${target}`);
+    if (!merged) return result('unmerged', `${member.key} has no merged PR from ${sourceBranch} into ${target}${row.artifactUrl ? ` (${row.artifactUrl})` : ''}`);
     const link = merged.url ?? merged.id ?? 'its merged PR';
     const named = merged.url ? artifactRepository(merged.url) : null;
     if (!named || named.path !== repository) {

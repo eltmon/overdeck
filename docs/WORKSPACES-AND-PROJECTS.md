@@ -874,11 +874,15 @@ automatic merge of the set still needs a review run (`pan review request`).
 Merging the PRs on their forges by hand is proven by the existing merge path:
 each member's merged PR is looked up from its adopted branch, and after the
 last merge the post-merge lifecycle runs once and moves the issue to *merged,
-verifying on main*. Close-out does not close it yet. The automatic close-out
-reads the issue's PR from `feature/<id>` only, so it never sees the adopted
-PRs, and DoD rows 1-3 find no Overdeck review, tests or verification. So
-for now the operator closes a gathered ticket by hand with `pan close <id>
---accept-review --accept-tests --accept-verification` ([PAN-7123](https://github.com/eltmon/overdeck/issues/7123)). On Jira,
+verifying on main*. Close-out then closes it (PAN-7123): when every member was
+adopted, and Overdeck recorded no review or verification verdict against it,
+DoD rows 1-3 settle on every member PR being merged on its forge.
+They read `skip` with "merged by your team; Overdeck ran no review or tests",
+never a pass. A member that is open, closed unmerged or unreadable misses all
+three. One member that Overdeck built keeps the ordinary rows for the whole
+issue. On GitHub the automatic close-out closes the ticket, counting its delay
+from the last member's merge; close a GitLab ticket with `pan close <id>`. See
+[MERGE-WORKFLOW.md](MERGE-WORKFLOW.md) for the rows. On Jira,
 Linear and Rally Overdeck writes no status for such a ticket (PAN-6979, "One
 ticket, many repos" below).
 
@@ -999,8 +1003,10 @@ unchanged" for such a ticket, and no Definition-of-Done comment is posted. An un
 membership record counts as gathered, so Overdeck leaves the tracker alone
 when it cannot tell. Close-out still runs its other steps. The merge-status
 panel shows that the PRs merged and the tracker's own status beside it. A
-gathered GitHub or GitLab ticket stops at *merged, verifying on main* and is
-closed by hand for now, and the panel says so ([PAN-7123](https://github.com/eltmon/overdeck/issues/7123)). A per-project setting
+gathered GitHub ticket closes by itself after its last merge, once the
+close-out delay has passed, and the panel says that Overdeck ran no review or
+tests on its PRs (PAN-7123). A gathered GitLab ticket is closed with
+`pan close <id>`. A per-project setting
 for every ticket is separate work
 ([PAN-7108](https://github.com/eltmon/overdeck/issues/7108)).
 

@@ -4745,6 +4745,12 @@ running is skipped and logged, never stacked.
       merged at least the delay ago whose merge is still not live gets one
       activity entry naming row 8. A merged PR's merge time and commit are
       read once per issue.
+      For an issue that spans projects, every member PR must be merged on
+      its forge, and the merge time is the last member's (PAN-7123).
+    - **Log.** An issue that waits gets one `deacon.log` line naming the row
+      it waits on (row 4 with the unmerged or unreadable PR, row 8, or the
+      rows the gate missed) and another only when that changes or the deacon
+      restarts (PAN-7123).
     - **Bad delay.** A `close_out.auto_delay_minutes` that is not a number
       of minutes 0 or more turns the pass off and logs why, so a typo in
       `cloister.toml` never closes issues with no wait. The patrol gets the
