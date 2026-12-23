@@ -8,6 +8,7 @@ import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConv
 import { HiddenMachinesFooter } from './LinkedConversationRow';
 import { buildConversationTree, groupStartsOpen, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
 import { latestSuccessorId, summaryText as threadSummaryText } from './conversation-thread';
+import { useThreadOpenState } from './useThreadOpenState';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
 import { ConversationOriginNotice } from './ConversationOriginNotice';
@@ -147,25 +148,7 @@ const ACTIVE_SECTION_ORDER: readonly ConversationSectionId[] = ['needsYou', 'inb
 /** Stable fallback so the memoized list items keep equal props before projects load. */
 const EMPTY_PROJECTS: Awaited<ReturnType<typeof fetchRegisteredProjects>> = [];
 
-/** PAN-4223 D18: localStorage key holding the top-level names the viewer collapsed. */
-export const GROUPS_COLLAPSED_STORAGE_KEY = 'commandDeck.groups.collapsed';
-
-function readCollapsedGroups(): Set<string> {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(GROUPS_COLLAPSED_STORAGE_KEY) ?? '[]');
-    return new Set(Array.isArray(parsed) ? parsed.filter((name): name is string => typeof name === 'string') : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function writeCollapsedGroups(names: ReadonlySet<string>): void {
-  try {
-    localStorage.setItem(GROUPS_COLLAPSED_STORAGE_KEY, JSON.stringify([...names]));
-  } catch {
-    // Storage unavailable (private window, blocked site data): collapse still works for this view.
-  }
-}
+export { GROUPS_COLLAPSED_STORAGE_KEY } from './useThreadOpenState';
 
 // ─── Sections (PAN-4639 D6, D9, D10) ───────────────────────────────────────────
 
@@ -440,32 +423,17 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     };
   }, [conversations, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now, originFilter, selectedConversation, groupByProject]);
 
-  // PAN-4223 D18: per-viewer group collapse. Persisted: names the viewer
-  // collapsed. Session-only: names the viewer expanded against the default.
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(readCollapsedGroups);
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
-  const isGroupCollapsed = useCallback((node: ConversationTreeNode<Conversation>) => {
-    if (collapsedGroups.has(node.conv.name)) return true;
-    if (expandedGroups.has(node.conv.name)) return false;
-    return !groupStartsOpen(node);
-  }, [collapsedGroups, expandedGroups]);
-  const toggleGroup = useCallback((node: ConversationTreeNode<Conversation>) => {
-    const name = node.conv.name;
-    const collapse = !isGroupCollapsed(node);
-    setCollapsedGroups((previous) => {
-      const next = new Set(previous);
-      if (collapse) next.add(name);
-      else next.delete(name);
-      writeCollapsedGroups(next);
-      return next;
-    });
-    setExpandedGroups((previous) => {
-      const next = new Set(previous);
-      if (collapse) next.delete(name);
-      else next.add(name);
-      return next;
-    });
-  }, [isGroupCollapsed]);
+  // PAN-4223 D18, PAN-7110 WI-5: per-viewer open and closed groups. Closed
+  // names persist; names the viewer opened against the default are session-only.
+  const { isOpen: isThreadOpen, toggle: toggleThread } = useThreadOpenState();
+  const isGroupCollapsed = useCallback(
+    (node: ConversationTreeNode<Conversation>) => !isThreadOpen(node.conv.name, groupStartsOpen(node)),
+    [isThreadOpen],
+  );
+  const toggleGroup = useCallback(
+    (node: ConversationTreeNode<Conversation>) => toggleThread(node.conv.name, !isGroupCollapsed(node)),
+    [toggleThread, isGroupCollapsed],
+  );
 
   // PAN-4639 D10: Snoozed and Settled are collapsed by default; expansion is
   // persisted per viewer.
