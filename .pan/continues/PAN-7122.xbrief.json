@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7122",
   "created": "2026-12-23T19:48:03.209Z",
-  "updated": "2026-12-23T20:03:09.120Z",
+  "updated": "2026-12-23T20:03:17.092Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "abandoned-sign-in-test.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T20:03:09.120Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7122",
+      "claimedAt": "2026-12-23T20:03:17.091Z"
     }
   }
 }
