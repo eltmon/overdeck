@@ -71,9 +71,8 @@ describe('FirstMessageRow (PAN-7143)', () => {
     expect(textElement!.textContent).toContain('First line of the prompt');
     expect(textElement!.textContent).toContain('Second line');
     expect(textElement!.textContent).toContain('Third line');
-    // Each line break survives, as a <br> or as a newline the pre-wrap style keeps.
-    const breaks = (rendered.match(/<br\s*\/?>/g) ?? []).length + ((textElement!.textContent ?? '').match(/\n/g) ?? []).length;
-    expect(breaks).toBeGreaterThanOrEqual(2);
+    // Each line break renders: markdown alone would join the three lines into one.
+    expect((rendered.match(/<br\s*\/?>/g) ?? []).length).toBe(2);
     expect(container.textContent).not.toContain('Sending…');
   });
 

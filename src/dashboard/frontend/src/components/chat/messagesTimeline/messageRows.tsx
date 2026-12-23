@@ -170,7 +170,8 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
   const isCitable = !!citeConversationName && !isPending && !isOptimistic;
   // PAN-6041: notes sent in a context envelope render as collapsed blocks after the text.
   const { text: visibleText, entries: contextEntries } = splitContextEnvelope(message.text);
-  const userMessageText = visibleText.trim() ? <ChatMarkdown text={visibleText} cwd={cwd} issueId={issueId} /> : null;
+  // PAN-7143: keep the line breaks the person typed.
+  const userMessageText = visibleText.trim() ? <ChatMarkdown text={visibleText} cwd={cwd} issueId={issueId} softBreaks /> : null;
   if (message.deliveryState === 'first-message') {
     return (
       <FirstMessageRow message={message}>
