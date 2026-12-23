@@ -72,14 +72,16 @@ const newConversationClear = (page: Page) => page.evaluate(() => {
     .every((y) => button.contains(document.elementFromPoint(box.left + box.width / 2, y)));
 });
 
+const row = (page: Page, n: number) => page.getByTestId('left-column-conversations').locator(`[data-conversation-name="conversation-${n}"]`).first();
+
 async function wheelToLastRow(page: Page) {
   await page.getByTestId('left-column-conversations').hover();
   await expect.poll(async () => {
     await page.mouse.wheel(0, 600);
     return page.evaluate((name) => {
-      const row = document.querySelector(`[title="${name}"]`)?.getBoundingClientRect();
+      const found = document.querySelector(`[data-testid="left-column-conversations"] [data-conversation-name="${name}"]`)?.getBoundingClientRect();
       const pane = document.querySelector('[data-testid="left-column-conversations"]')!.getBoundingClientRect();
-      return row !== undefined && row.top >= pane.top - 1 && row.bottom <= pane.bottom + 1;
+      return found !== undefined && found.top >= pane.top - 1 && found.bottom <= pane.bottom + 1;
     }, `conversation-${LAST}`);
   }, { timeout: 15_000 }).toBe(true);
 }
@@ -97,7 +99,7 @@ for (const viewport of VIEWPORTS) {
           await mock(page, registry);
           await page.goto(`${dashboard.baseUrl}${url}`, { waitUntil: 'domcontentloaded' });
           await expect(page.getByTestId('left-column-lists')).toBeVisible({ timeout: 30_000 });
-          if (deck !== 'none') await expect(page.getByTitle('conversation-1', { exact: true })).toBeAttached({ timeout: 30_000 });
+          if (deck !== 'none') await expect(row(page, 1)).toBeAttached({ timeout: 30_000 });
           await page.evaluate(() => document.fonts.ready);
           await page.waitForTimeout(300); // the registry answer and the divider's ResizeObserver settle
 
@@ -126,7 +128,7 @@ for (const viewport of VIEWPORTS) {
           expect(conversationHeight).toBeGreaterThan(heights['left-column-workspaces']!);
           expect(conversationHeight).toBeGreaterThan(heights['left-column-lower']!);
 
-          const last = page.getByTitle(`conversation-${LAST}`, { exact: true });
+          const last = row(page, LAST);
           await expect(last).not.toBeInViewport();
           await wheelToLastRow(page);
           expect(await newConversationClear(page), 'New conversation stays clear after scrolling').toBe(true);
@@ -156,7 +158,7 @@ test('every line drags both ways, survives a reload, and never takes the convers
     const open = async () => {
       await expect(page.getByTestId('sidebar-all-workspaces')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('issues-section-count')).toHaveText('40');
-      await expect(page.getByTitle('conversation-1', { exact: true })).toBeAttached();
+      await expect(row(page, 1)).toBeAttached();
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(300);
     };
