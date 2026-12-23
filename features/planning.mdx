@@ -328,6 +328,7 @@ draft -> proposed -> active -> completed
 pan plan finalize              # From the planning workspace
 pan plan finalize --no-prd     # Bypass the PRD gate for a genuinely trivial issue
 pan plan finalize --no-promote # Mark proposed, but defer promotion
+pan plan finalize --no-promote --issue PAN-123 -w ../fix-login # Workspace folder not named feature-<issue>
 pan plan done <id>             # Promote a plan already marked proposed
 ```
 
@@ -336,12 +337,14 @@ Finalize runs the PRD-first gate, then the xBRIEF quality lint, then the [protec
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Success |
-| `1` | Other failure: no workspace or plan, or a promotion that did not complete |
+| `1` | Other failure: no workspace or plan, a plan whose issue is unclear, promotion from a folder not named `feature-<issue>`, or a promotion that did not complete |
 | `3` | The xBRIEF quality lint or the [protected scenario check](#link-criteria-to-protected-scenarios) failed |
 | `4` | The PRD-first gate failed (no draft of at least 20 lines) |
 | `5` | The plan critic refused the plan |
 
 `--no-prd` bypasses the PRD gate and prints a warning. `--no-promote` stops after marking the plan `proposed`; promote it later with `pan plan done <id>` or the dashboard's `Done` button.
+
+Finalize finds the issue from the workspace folder name when it is `feature-<issue>`; otherwise from `--issue`, or from the plan's `plan.id` when `--issue` is absent. When two of these sources disagree, finalize refuses with exit code `1` instead of picking one. Promotion always reads the plan from the issue-named folder, so finalizing from another folder needs `--no-promote`; move the plan and its PRD into `feature-<issue>` before promoting.
 
 If promotion is not confirmed (exit code `1`), for example because the dashboard was down or did not answer within 90 seconds, finalize tries to record a pending-promotion marker in the workspace and stops. Nothing retries it automatically. Once the dashboard is healthy, check whether the issue reached Planned; if it did not, run `pan plan done <id>`. The dashboard reads the plan's auto-start consent itself, so a plan that began with auto-start still starts work after `pan plan done`.
 
