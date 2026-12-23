@@ -4,17 +4,17 @@
     "created": "2026-12-23T21:06:12Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7143: Project Home should show the submitted message immediately while a conversation starts",
-    "updated": "2026-12-23T21:06:15.014Z"
+    "updated": "2026-12-23T21:09:28.264Z"
   },
   "plan": {
     "id": "pan-7143",
     "title": "Project Home should show the submitted message immediately while a conversation starts",
-    "status": "proposed",
+    "status": "running",
     "uid": "843b2948-31a7-458a-8c6c-e32ed89bd6c9",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T21:06:12Z",
-    "updated": "2026-12-23T21:06:15.014Z",
+    "updated": "2026-12-23T21:09:28.264Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7143",
@@ -768,5 +768,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
