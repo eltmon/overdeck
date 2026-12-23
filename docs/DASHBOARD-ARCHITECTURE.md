@@ -2596,7 +2596,7 @@ is replaced. The transcript link is appended with the async `appendSessionIdToHi
 
 ## Activity feed
 
-The feed renders in the desktop frame's right activity panel and on the **Feed** half of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (a saved `true` or `false` wins at every width; with no saved value, or an unrecognized one, `readSessionFeedSidebarOpen()` in `RightColumn.tsx` starts it closed below 900 px and open at 900 px and wider, PAN-6648; the default is read once at load and never written). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. PAN-6977: `App.tsx` wraps `<main>` and the feed in one `page-host` element, and the feed sizes itself against it with `fitSidePanel` (`components/frame/sidePanelFit.ts`): it shrinks to leave the page at least 480 px (`PAGE_MIN_WIDTH`), and when its own 240 px minimum no longer fits (a page host under 720 px) it opens as the same overlay drawer in a wide window too. With no saved value, `readSessionFeedSidebarOpen()` also starts it closed where it would be an overlay: where the window minus the saved left column width leaves less than 720 px. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together.
+The feed renders in the desktop frame's right activity panel and on the **Feed** half of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (a saved `true` or `false` wins at every width; with no saved value, or an unrecognized one, `readSessionFeedSidebarOpen()` in `RightColumn.tsx` starts it closed below 900 px and open at 900 px and wider, PAN-6648; the default is read once at load and never written). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. PAN-6977: `App.tsx` wraps `<main>` and the feed in one `page-host` element, and the feed sizes itself against it with `fitSidePanel` (`components/frame/sidePanelFit.ts`): it shrinks to leave the page at least 480 px (`PAGE_MIN_WIDTH`), and when its own 240 px minimum no longer fits (a page host under 720 px) it opens as the same overlay drawer in a wide window too. With no saved value, `readSessionFeedSidebarOpen()` also starts it closed where it would be an overlay: where the window minus the saved left column width leaves less than 720 px. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together. As a drawer the feed takes the focus and closes on Escape through the shared hook — see "Focus and Escape (PAN-7073)" under Work dock below.
 
 **Audience (PAN-6732).** Every `activity.entry` row carries `audience`, set where it
 is emitted (`EmitActivityOptions.audience` is required, so the typechecker refuses a
@@ -4015,7 +4015,9 @@ root pads `env(safe-area-inset-top)`.
   attribute, because Tailwind's `flex` would override it. The overlay closes the drawer,
   and so does any navigation: a change of route, project, selected conversation
   or selected issue. The drawer always shows the full column, ignores the
-  collapsed preference and has no resize handle.
+  collapsed preference and has no resize handle. It takes the focus and
+  closes on Escape through the shared hook — see "Focus and Escape
+  (PAN-7073)" under Work dock below.
 
 ### Sections
 
@@ -5013,13 +5015,35 @@ pane never gets less than 400 px. Otherwise, in a Stage under 660 px, the dock
 is an overlay at `min(saved width, Stage width)`, drawn over the pane with a
 scrim that closes it. The rule reads the Stage's width, measured from both the
 closed 0-width element and the open aside, which a mode switch does not
-change, so it cannot flicker. Only a drag saves a width. A dock nobody asked
-for never covers the page: a dock restored open from storage (`openSeq` 0), or
-one that was inline, closes when the Stage gets too narrow for it, and
-widening the window does not reopen it. A dock opened while the Stage is
-narrow (a new `openDock`) shows as an overlay. In an overlay, a pick (the
-active tab or the layout changes without a new `openDock`) closes it, so the
-opened file is visible.
+change, so it cannot flicker. Only a drag saves a width; a click on the
+handle does not (PAN-7073). A dock nobody asked for never covers the page: a
+dock restored open from storage (`openSeq` 0), or one that was inline,
+closes when the Stage gets too narrow for it, and widening the window does
+not reopen it. The store remembers the `openSeq` last shown inline as
+`besideSeq` (PAN-7073), which survives leaving the page, unlike a component
+ref: a dock left open on a wide page stays closed on a narrow return. A dock
+opened while the Stage is narrow (a new `openDock`) shows as an overlay. In
+an overlay, a pick (the active tab or the layout changes without a new
+`openDock`) closes it, so the opened file is visible; the store also counts
+every file the Stage opens through `openBeside` as `fileOpenSeq` (PAN-7073),
+so a reused preview tab, another line of the active file and the file that
+is already active all close the overlay too.
+
+**Focus and Escape (PAN-7073).** The dock, the Activity feed and the left
+column drawer share one hook, `components/frame/useOverlayPanel.ts`. It
+gives no focus trap and no `role="dialog"`/`aria-modal`: these panels are
+navigation and tool regions, not dialogs (D-2). The panel itself gets the
+focus whenever it starts to cover the page, for any reason, unless something
+inside it already has it (D-4); when it closes the focus returns to its
+opener, unless the focus has already moved elsewhere (D-9). An open menu or
+dialog is detected in the DOM, in the capture phase, before any handler can
+remove it, because several popovers close on Escape without
+`preventDefault()` (D-5). This sees only a `role="dialog"`/`"alertdialog"`
+or `role="menu"` element, so a full-screen overlay with its own Escape
+handler needs one of those roles or it closes together with the panel
+behind it; `SearchModal.tsx` and `PlanDialog.tsx` carry `role="dialog"` for
+this reason. The panels stack by level — the dock at level 0, the feed and
+the left column at level 1 — and only the top one takes Escape (D-6).
 
 It has the tabs Files,
 Changes, Search and Live; Live renders only when it has items. Closed, it is a

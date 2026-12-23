@@ -18,6 +18,7 @@ import { useRootContext, useRootLabel } from '../explorer/rootForConversation'
 import { useExplorerShortcuts } from '../explorer/search/useExplorerShortcuts'
 import { useStageDeck } from '../Stage/StageDeckContext'
 import { PANE_MIN_WIDTH, fitSidePanel, useHostWidth } from '../frame/sidePanelFit'
+import { useOverlayPanel } from '../frame/useOverlayPanel'
 import { useActiveDock } from './activeDock'
 import { ChangesTab, useChangesCount } from './ChangesTab'
 import { DockQuickOpen } from './DockQuickOpen'
@@ -105,25 +106,29 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
   // ─── Fit (PAN-6977) ───────────────────────────────────────────────────────
   // The dock shrinks to leave the pane 400 px of the Stage, and overlays the pane when its own minimum no longer fits.
   const [dragWidth, setDragWidth] = useState<number | null>(null)
-  const { hostRef, hostWidth } = useHostWidth()
+  const { hostRef, hostWidth, panelRef } = useHostWidth()
   const saved = dragWidth ?? state?.width ?? DOCK_DEFAULT_WIDTH
   const fit = fitSidePanel({ host: hostWidth, saved, min: DOCK_MIN_WIDTH, neighbourMin: PANE_MIN_WIDTH })
   const { overlay } = fit
 
-  // A dock nobody asked for never covers the page: one restored from storage, or one that was inline, closes when
-  // the Stage gets too narrow for it. A dock opened while the Stage is narrow (openSeq > 0) shows as an overlay.
-  const wasInline = useRef(false)
+  const open = state?.open ?? false
+  const openSeq = state?.openSeq ?? 0
+  // A dock nobody asked for never covers the page: one shown beside the page, or restored from storage, closes
+  // when the Stage gets too narrow for it. A dock opened while the Stage is narrow (openSeq > 0) shows as an
+  // overlay. besideSeq (PAN-7073) survives leaving the page, unlike a component ref.
   useLayoutEffect(() => {
-    if (!overlay) {
-      wasInline.current = hostWidth > 0
-      return
-    }
+    if (hostWidth === 0) return // not measured yet: the first pass after a mount says nothing about the room
     const store = useWorkDockStore.getState()
     // ensureDeck hydrates: this effect runs before the passive one that does it on mount.
     const deckState = store.ensureDeck(deckKey)
-    if (deckState.open && (wasInline.current || deckState.openSeq === 0)) store.closeDock(deckKey)
-    wasInline.current = false
-  }, [overlay, hostWidth, deckKey])
+    if (!deckState.open) return
+    if (!overlay) store.noteBeside(deckKey)
+    else if (deckState.openSeq === 0 || deckState.besideSeq === deckState.openSeq) store.closeDock(deckKey)
+  }, [overlay, hostWidth, deckKey, open, openSeq])
+
+  // A dock that the effect above is about to close never takes the focus (WI-6, PAN-7073).
+  const asked = openSeq > 0 && state?.besideSeq !== openSeq
+  useOverlayPanel({ panelRef, active: open && overlay && asked, level: 0, onClose: () => useWorkDockStore.getState().closeDock(deckKey) })
 
   const rootContext = useRootContext()
   const rootOverride = state?.rootOverride
@@ -152,12 +157,10 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
   }, [deckKey, scopeKey])
   const live = useLiveTab(deckKey)
 
-  const open = state?.open ?? false
-
   // Picking something in an overlay dock closes it, so the opened file is visible: the active tab or the layout
-  // changed without a new openDock.
-  const viewKey = `${activePane?.paneId ?? ''}|${layoutLeafIds.join(',')}`
-  const openSeq = state?.openSeq ?? 0
+  // changed without a new openDock, or the Stage opened a file (PAN-7073) — a reused preview tab or the active
+  // file changes neither the tab nor the layout.
+  const viewKey = `${activePane?.paneId ?? ''}|${layoutLeafIds.join(',')}|${state?.fileOpenSeq ?? 0}`
   const seenView = useRef({ viewKey, openSeq })
   useEffect(() => {
     const picked = seenView.current.viewKey !== viewKey && seenView.current.openSeq === openSeq
@@ -227,8 +230,10 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
       const startX = event.clientX
       // Start from the width on screen, which the pane's 400 px may hold below the saved one.
       const startWidth = shownWidth
-      let latest = startWidth
+      // A click saves nothing: only a pointer that moved makes a width to save (PAN-7073).
+      let latest: number | null = null
       const onMove = (e: MouseEvent) => {
+        if (latest === null && e.clientX === startX) return
         // The handle is on the left edge: moving left widens the dock.
         latest = clampWidth(startWidth + (startX - e.clientX))
         setDragWidth(latest)
@@ -236,7 +241,7 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
       const onUp = () => {
         window.removeEventListener('mousemove', onMove)
         window.removeEventListener('mouseup', onUp)
-        useWorkDockStore.getState().setWidth(deckKey, latest)
+        if (latest !== null) useWorkDockStore.getState().setWidth(deckKey, latest)
         setDragWidth(null)
       }
       window.addEventListener('mousemove', onMove)
@@ -315,7 +320,8 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
       ref={hostRef}
       data-testid="work-dock"
       aria-label="Work dock"
-      className={`flex h-full min-h-0 shrink-0 flex-col border-l border-border bg-card ${overlay ? 'absolute inset-y-0 right-0 z-30 shadow-overlay' : 'relative'}`}
+      tabIndex={overlay ? -1 : undefined}
+      className={`flex h-full min-h-0 shrink-0 flex-col border-l border-border bg-card outline-none ${overlay ? 'absolute inset-y-0 right-0 z-30 shadow-overlay' : 'relative'}`}
       style={{ width: fit.width }}
     >
       {!overlay && (

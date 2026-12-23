@@ -453,6 +453,141 @@ describe('WorkDock fit (PAN-6977)', () => {
     expect(saved().open).toBe(false)
   })
 
+  it('a click on the handle leaves the saved width unchanged (PAN-7073)', () => {
+    localStorage.setItem(dockStorageKey(DECK), JSON.stringify({ open: false, tab: 'files', width: 420 }))
+    stubStage(760)
+    render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveStyle({ width: '360px' })
+    const handle = screen.getByTestId('work-dock-resize')
+    fireEvent.mouseDown(handle, { clientX: 500 })
+    fireEvent.mouseUp(window)
+    expect(screen.getByTestId('work-dock')).toHaveStyle({ width: '360px' })
+    expect(saved().width).toBe(420)
+  })
+
+  it('a zero-distance move between press and release leaves the saved width unchanged (PAN-7073)', () => {
+    localStorage.setItem(dockStorageKey(DECK), JSON.stringify({ open: false, tab: 'files', width: 420 }))
+    stubStage(760)
+    render(inStage())
+    openDock()
+    const handle = screen.getByTestId('work-dock-resize')
+    fireEvent.mouseDown(handle, { clientX: 500 })
+    fireEvent.mouseMove(window, { clientX: 500 })
+    fireEvent.mouseUp(window)
+    expect(screen.getByTestId('work-dock')).toHaveStyle({ width: '360px' })
+    expect(saved().width).toBe(420)
+  })
+
+  it('a drag 40 px to the right saves 320 (PAN-7073)', () => {
+    localStorage.setItem(dockStorageKey(DECK), JSON.stringify({ open: false, tab: 'files', width: 420 }))
+    stubStage(760)
+    render(inStage())
+    openDock()
+    const handle = screen.getByTestId('work-dock-resize')
+    fireEvent.mouseDown(handle, { clientX: 500 })
+    fireEvent.mouseMove(window, { clientX: 540 })
+    fireEvent.mouseUp(window)
+    expect(screen.getByTestId('work-dock')).toHaveStyle({ width: '320px' })
+    expect(saved().width).toBe(320)
+  })
+
+  it('a dock left open inline stays closed when its page returns too narrow (PAN-7073)', () => {
+    stubStage(1200)
+    const view = render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveClass('relative')
+    view.unmount()
+    stubStage(500)
+    render(inStage())
+    expect(screen.getByTestId('work-dock-closed')).toBeInTheDocument()
+    expect(saved().open).toBe(false)
+  })
+
+  it('a dock asked for again after an inline opening and close shows as an overlay (PAN-7073)', () => {
+    stubStage(1200)
+    const view = render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveClass('relative')
+    useWorkDockStore.getState().closeDock(DECK)
+    view.unmount()
+    useWorkDockStore.getState().openDock(DECK, { tab: 'files' })
+    stubStage(500)
+    render(inStage())
+    expect(screen.getByTestId('work-dock')).toHaveClass('absolute', 'right-0', 'z-30')
+  })
+
+  it('a dock opened while narrow stays an overlay (PAN-7073)', () => {
+    stubStage(500)
+    render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveClass('absolute', 'right-0', 'z-30')
+  })
+
+  it('noteFileOpened closes the overlay dock even with the same activePane (PAN-7073)', () => {
+    stubStage(500)
+    render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toBeInTheDocument()
+    act(() => useWorkDockStore.getState().noteFileOpened(DECK))
+    expect(screen.queryByTestId('work-dock')).toBeNull()
+  })
+
+  it('keeps the overlay dock open when noteFileOpened and openDock land in the same update (PAN-7073)', () => {
+    stubStage(500)
+    render(inStage())
+    act(() => {
+      useWorkDockStore.getState().noteFileOpened(DECK)
+      useWorkDockStore.getState().openDock(DECK, { tab: 'files' })
+    })
+    expect(screen.getByTestId('work-dock')).toBeInTheDocument()
+  })
+
+  it('leaves an inline dock open on noteFileOpened in a 1200 px Stage (PAN-7073)', () => {
+    stubStage(1200)
+    render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveClass('relative')
+    act(() => useWorkDockStore.getState().noteFileOpened(DECK))
+    expect(screen.getByTestId('work-dock')).toHaveClass('relative')
+  })
+
+  it('takes the focus as an overlay and closes once on Escape, returning the focus (PAN-7073)', () => {
+    stubStage(500)
+    render(inStage())
+    const opener = document.createElement('button')
+    document.body.appendChild(opener)
+    opener.focus()
+    openDock()
+    expect(document.activeElement).toBe(screen.getByTestId('work-dock'))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('work-dock')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
+  it('the search box keeps the focus when opened on the search tab (PAN-7073)', async () => {
+    stubStage(500)
+    render(inStage())
+    openDock('search')
+    expect(screen.getByTestId('work-dock')).toBeInTheDocument()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByPlaceholderText('Search in files')))
+  })
+
+  it('does not move the focus or close on Escape while inline (PAN-7073)', () => {
+    stubStage(1200)
+    render(inStage())
+    const opener = document.createElement('button')
+    document.body.appendChild(opener)
+    opener.focus()
+    openDock()
+    expect(document.activeElement).toBe(opener)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByTestId('work-dock')).toBeInTheDocument()
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
   it('closes an open overlay dock when the active tab changes', () => {
     stubStage(500)
     const view = render(inStage())
