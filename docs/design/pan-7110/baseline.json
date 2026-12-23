@@ -1,7 +1,7 @@
 {
   "issue": "PAN-7110",
-  "recordedAt": "2026-12-23T15:17:24.283Z",
-  "commit": "a7ce4c3836f6dce3ef8c8d5068d586b6e5e4bc02",
+  "recordedAt": "2026-12-23T15:55:19.137Z",
+  "commit": "6fc7a618f247f9dd8442d557e1024b7c0f5d0f29",
   "note": "Measured on the UI before the thread design (PAN-7110 WI-1). Widths are clientWidth in CSS px of the title element; titles are padded so they overflow.",
   "widths": {
     "look": "default (Broadsheet), light mode, All projects view",
@@ -76,131 +76,131 @@
     "columnWidth": 264,
     "loadToFirstRow": {
       "median": {
-        "taskMs": 891.65,
-        "layoutMs": 91.5,
-        "scriptMs": 516.97
+        "taskMs": 853.39,
+        "layoutMs": 97.21,
+        "scriptMs": 437.13
       },
       "runs": [
         {
-          "taskMs": 1018.69,
-          "layoutMs": 91.5,
-          "scriptMs": 539.98
+          "taskMs": 928.43,
+          "layoutMs": 131.42,
+          "scriptMs": 470.44
         },
         {
-          "taskMs": 980.15,
-          "layoutMs": 165.13,
-          "scriptMs": 516.97
+          "taskMs": 853.39,
+          "layoutMs": 104.76,
+          "scriptMs": 437.13
         },
         {
-          "taskMs": 809.22,
-          "layoutMs": 87.53,
-          "scriptMs": 453.39
+          "taskMs": 774.9,
+          "layoutMs": 67.71,
+          "scriptMs": 406.74
         },
         {
-          "taskMs": 735.02,
-          "layoutMs": 86.83,
-          "scriptMs": 384.12
+          "taskMs": 671.78,
+          "layoutMs": 93.95,
+          "scriptMs": 365.08
         },
         {
-          "taskMs": 891.65,
-          "layoutMs": 110.95,
-          "scriptMs": 518.25
+          "taskMs": 899.27,
+          "layoutMs": 97.21,
+          "scriptMs": 531.6
         }
       ]
     },
     "scrollSteps": {
       "median": {
-        "taskMs": 657.99,
-        "layoutMs": 52.52,
-        "scriptMs": 163.71
+        "taskMs": 462.43,
+        "layoutMs": 40.77,
+        "scriptMs": 108.21
       },
       "runs": [
         {
-          "taskMs": 759.29,
-          "layoutMs": 57.35,
-          "scriptMs": 185.32
+          "taskMs": 691.93,
+          "layoutMs": 52.02,
+          "scriptMs": 172.05
         },
         {
-          "taskMs": 737.5,
-          "layoutMs": 58.01,
-          "scriptMs": 188.32
+          "taskMs": 428.38,
+          "layoutMs": 32.56,
+          "scriptMs": 108.21
         },
         {
-          "taskMs": 651.98,
-          "layoutMs": 49.53,
-          "scriptMs": 163.71
+          "taskMs": 462.43,
+          "layoutMs": 40.77,
+          "scriptMs": 106.22
         },
         {
-          "taskMs": 651.19,
-          "layoutMs": 50.04,
-          "scriptMs": 160.67
+          "taskMs": 673.67,
+          "layoutMs": 50.02,
+          "scriptMs": 163.33
         },
         {
-          "taskMs": 657.99,
-          "layoutMs": 52.52,
-          "scriptMs": 161.11
+          "taskMs": 458.02,
+          "layoutMs": 36.3,
+          "scriptMs": 105.58
         }
       ],
       "proof": [
         {
           "scrolledPx": 4800,
           "firstIndexBefore": 0,
-          "firstIndexAfter": 90
+          "firstIndexAfter": 82
         },
         {
           "scrolledPx": 4800,
           "firstIndexBefore": 0,
-          "firstIndexAfter": 90
+          "firstIndexAfter": 82
         },
         {
           "scrolledPx": 4800,
           "firstIndexBefore": 0,
-          "firstIndexAfter": 90
+          "firstIndexAfter": 82
         },
         {
           "scrolledPx": 4800,
           "firstIndexBefore": 0,
-          "firstIndexAfter": 90
+          "firstIndexAfter": 82
         },
         {
           "scrolledPx": 4800,
           "firstIndexBefore": 0,
-          "firstIndexAfter": 90
+          "firstIndexAfter": 82
         }
       ]
     },
-    "mountedRows": 19,
-    "listDomNodes": 755,
-    "documentDomNodes": 6023,
+    "mountedRows": 18,
+    "listDomNodes": 654,
+    "documentDomNodes": 5922,
     "counts": [
       {
-        "mountedRows": 19,
-        "listDomNodes": 755,
-        "documentDomNodes": 6023,
+        "mountedRows": 18,
+        "listDomNodes": 654,
+        "documentDomNodes": 5922,
         "columnWidth": 264
       },
       {
-        "mountedRows": 19,
-        "listDomNodes": 755,
-        "documentDomNodes": 6023,
+        "mountedRows": 18,
+        "listDomNodes": 654,
+        "documentDomNodes": 5922,
         "columnWidth": 264
       },
       {
-        "mountedRows": 19,
-        "listDomNodes": 755,
-        "documentDomNodes": 6023,
+        "mountedRows": 18,
+        "listDomNodes": 654,
+        "documentDomNodes": 5922,
         "columnWidth": 264
       },
       {
-        "mountedRows": 19,
-        "listDomNodes": 755,
-        "documentDomNodes": 6023,
+        "mountedRows": 18,
+        "listDomNodes": 654,
+        "documentDomNodes": 5922,
         "columnWidth": 264
       },
       {
-        "mountedRows": 19,
-        "listDomNodes": 755,
-        "documentDomNodes": 6023,
+        "mountedRows": 18,
+        "listDomNodes": 654,
+        "documentDomNodes": 5922,
         "columnWidth": 264
       }
     ]
