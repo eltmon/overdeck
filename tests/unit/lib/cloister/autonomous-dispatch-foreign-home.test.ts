@@ -114,9 +114,11 @@ function deps(extra: Partial<AutonomousWorkDispatchDeps> & { owners?: () => read
     isAutoPickupBacklog: () => false,
     readAutoSpawnConsent: () => false,
     // The project's own book, read from its `.pan/` as the order routes read it.
-    activeBookIssues: (root) => activeOrderBookIssues(root, { issueLookup, planHome: (projectRoot) => join(projectRoot, '.pan') }),
+    activeBookIssues: (root) => activeOrderBookIssues(root, { issueLookup }),
     activeBookIndex: () => activeOrderBookIndex({ issueLookup, ...(owners ? { owners } : {}) }),
     inFlightIssues: () => new Set(),
+    hasActiveConversation: async () => false,
+    pickupHold: async () => null,
     ...rest,
   };
 }

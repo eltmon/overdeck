@@ -9,7 +9,7 @@ import {
   VETOED_LABEL,
   type WaitReason,
 } from '../backlog/pickup.js';
-import { pickupConstraintForIssue } from '../backlog/pickup-input.js';
+import { autonomousPickupHold, pickupConstraintForIssue } from '../backlog/pickup-input.js';
 import { evaluateOrderDispatchEligibility, releasePrereqKey } from '../orders/eligibility.js';
 import { orderWorkProjectOf, type OrderProjectRef } from '../orders/issue-sources.js';
 import { bookStartRefusal } from '../orders/release-prereqs.js';
@@ -51,6 +51,8 @@ export interface AutonomousWorkDispatchInput {
   foreignBook?: ForeignBookHold;
   /** PAN-6944: why the start door (`bookStartRefusal`) refuses the issue: its book's prerequisites, release waits or pause. */
   bookRefusal?: string;
+  /** PAN-6965: why an issue released only by its order book must not start now: its lane, a veto, work under way or the agent cap. */
+  activeBookHold?: string;
   /** PAN-6395 D-16: the hard dependency or busy conflict zone that holds the issue back. Absent when none. */
   constraint?: WaitReason;
 }
@@ -78,6 +80,10 @@ export interface AutonomousWorkDispatchDeps {
   bookStartRefusal?: (issueId: string) => Promise<string | null>;
   /** PAN-6395 D-16: the pickup constraint read from the plan home's sequence; defaults to `pickupConstraintForIssue`. */
   pickupConstraint?: (issueId: string, projectRoot: string) => Promise<WaitReason | null>;
+  /** PAN-6965: the pickup limits outside the book; defaults to `autonomousPickupHold`. */
+  pickupHold?: (issueId: string, projectRoot: string) => Promise<string | null>;
+  /** PAN-6965: whether a conversation is already working on the issue (a supervised handoff has no work agent). */
+  hasActiveConversation?: (issueId: string) => Promise<boolean>;
 }
 
 export type AutonomousWorkReleaseSource =
@@ -135,7 +141,9 @@ const IN_FLIGHT_STATES: ReadonlySet<string> = new Set(['working', 'in-review', '
 
 function sharedInFlightIssues(): ReadonlySet<string> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { getSharedIssueService } = require('../../dashboard/server/services/issue-service-singleton.js') as typeof import('../../dashboard/server/services/issue-service-singleton.js');
+  const { getSharedIssueService, isSharedIssueServiceStarted } = require('../../dashboard/server/services/issue-service-singleton.js') as typeof import('../../dashboard/server/services/issue-service-singleton.js');
+  // PAN-6965: a store this process never started lists nothing, which would read as every lane free.
+  if (!isSharedIssueServiceStarted()) throw new Error('the shared issue service is not started in this process');
   return new Set(getSharedIssueService().listDerivedStates()
     .filter((entry) => IN_FLIGHT_STATES.has(entry.state))
     .map((entry) => entry.issueId.toUpperCase()));
@@ -213,7 +221,7 @@ function snapshotIssueLookup(entry: ActiveBookEntry): OrderIssueLookup {
 }
 
 /** The waiting reason the owning book gives, from its own prerequisites, posture and lane. */
-async function foreignBookWaiting(
+async function owningBookWaiting(
   issueId: string,
   entry: ActiveBookEntry,
   deps: AutonomousWorkDispatchDeps,
@@ -229,10 +237,41 @@ async function foreignBookWaiting(
     progress: entry.progress,
     issueId,
     inFlightIssues: inFlight,
-    // The start door already verified the release waits fresh; only lanes and the rest remain here.
+    // The start door already verified prerequisites outside the book and the release waits; only lanes and the rest remain here.
+    prerequisiteTerminal: new Map(entry.item.prereqs.map((prereq) => [prereq, true])),
     releaseStates: new Map((entry.item.releasePrereqs ?? []).map((prereq) => [releasePrereqKey(prereq), { state: 'satisfied' as const }])),
   });
   return eligibility.eligible ? null : (eligibility.message ?? `book ${entry.book.id} holds ${issueId}`);
+}
+
+async function defaultHasActiveConversation(issueId: string): Promise<boolean> {
+  const { listIssueConversations } = await import('../overdeck/conversations.js');
+  return listIssueConversations(issueId).some((conversation) => conversation.status === 'active');
+}
+
+/**
+ * PAN-6965: the limits on an issue that only its order book releases. Nobody
+ * asked for this one start, so every read here fails closed. The start door
+ * (`bookStartRefusal`) already judged the book's prerequisites and pause.
+ */
+async function activeBookHold(
+  issueId: string,
+  projectPath: string,
+  holder: ActiveBookEntry | undefined,
+  foreignBook: ForeignBookHold | undefined,
+  deps: AutonomousWorkDispatchDeps,
+): Promise<string | null> {
+  if (!holder) return 'the order book that holds it cannot be read';
+  try {
+    const waiting = foreignBook ? foreignBook.waiting : await owningBookWaiting(issueId, holder, deps);
+    if (waiting) return waiting;
+    if (await (deps.hasActiveConversation ?? defaultHasActiveConversation)(issueId)) {
+      return `an active conversation is already working on ${issueId}`;
+    }
+    return await (deps.pickupHold ?? autonomousPickupHold)(issueId, projectPath);
+  } catch (error) {
+    return `its pickup limits cannot be read: ${error instanceof Error ? error.message : String(error)}`;
+  }
 }
 
 function getSharedIssues(): Array<Record<string, unknown>> {
@@ -397,7 +436,7 @@ export async function gatherAutonomousWorkDispatchInput(
         owner: holder.owner,
         bookId: holder.book.id,
         lane: holder.item.lane,
-        waiting: await foreignBookWaiting(normalizedIssueId, holder, deps),
+        waiting: await owningBookWaiting(normalizedIssueId, holder, deps),
       },
     };
   }
@@ -414,12 +453,18 @@ export async function gatherAutonomousWorkDispatchInput(
     gatherConstraint(normalizedIssueId, project?.projectPath, deps),
   ]);
 
+  const activeBookMember = activeIssues.has(normalizedIssueId) || foreign.foreignBook !== undefined;
+  const hold = activeBookMember && !autoPickupBacklog && project
+    ? await activeBookHold(normalizedIssueId, project.projectPath, holder, foreign.foreignBook, deps)
+    : null;
+
   return {
     labels,
     planned: true,
     autoPickupBacklog,
-    activeBookMember: activeIssues.has(normalizedIssueId) || foreign.foreignBook !== undefined,
+    activeBookMember,
     autoSpawnOnFinalizeConsent,
+    ...(hold ? { activeBookHold: hold } : {}),
     ...foreign,
     ...constraint,
   };
@@ -541,6 +586,14 @@ export function decideAutonomousWorkDispatch(
       code: 'not-released',
       reason:
         'Autonomous work dispatch was refused because the issue is not released and no release override applies. Add the released label, enable auto-pickup, include the issue in the active order book, or launch planning with auto-start; alternatively, run pan start manually.',
+    };
+  }
+
+  if (releaseSource === 'active-order-book' && input.activeBookHold) {
+    return {
+      allow: false,
+      code: 'book-waiting',
+      reason: `Autonomous work dispatch was refused because only its active order book releases the issue, and ${input.activeBookHold}. Run pan start manually to start it anyway.`,
     };
   }
 
