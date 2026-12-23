@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6987",
   "created": "2026-12-23T03:43:33.514Z",
-  "updated": "2026-12-23T04:10:40.119Z",
+  "updated": "2026-12-23T04:10:44.853Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "missing-target-ref-refusal.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T04:10:40.118Z"
+    },
+    "own-branch-evidence-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6987",
+      "claimedAt": "2026-12-23T04:10:44.853Z"
     }
   }
 }
