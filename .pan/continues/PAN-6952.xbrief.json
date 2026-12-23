@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6952",
   "created": "2026-12-23T05:55:23.307Z",
-  "updated": "2026-12-23T06:32:46.516Z",
+  "updated": "2026-12-23T06:33:00.902Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "paused-prompt-keyboard.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T06:32:46.515Z"
+    },
+    "paused-prompt-chromium": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6952",
+      "claimedAt": "2026-12-23T06:33:00.901Z"
     }
   }
 }
