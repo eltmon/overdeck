@@ -223,7 +223,10 @@ async function mirrorTree(srcDir: string, destDir: string): Promise<FilePair[]> 
 async function totalSize(files: readonly FilePair[]): Promise<number> {
   let size = 0;
   await forEachLimited(files, async ({ src }) => {
-    size += (await lstat(src)).size;
+    // Read the size before adding: `size += await …` would read `size` first
+    // and lose the other workers' additions.
+    const fileSize = (await lstat(src)).size;
+    size += fileSize;
   });
   return size;
 }
@@ -241,10 +244,11 @@ function finishedCopyFailure(copyDir: string): string | null {
 /**
  * Make (or reuse) the copy of the package at `root` and return the copy's
  * package root. Hard links when the filesystem allows them; otherwise real
- * copies (`COPYFILE_FICLONE`) after a free-space check.
+ * copies (`COPYFILE_FICLONE`) after a free-space check. `onBuild` runs once,
+ * only when no finished copy exists yet and one is about to be built.
  */
 export async function ensureDashboardCopy(
-  input: { root: string; kind: InstallKind; home: string },
+  input: { root: string; kind: InstallKind; home: string; onBuild?: () => void },
   deps: Partial<DashboardCopyDeps> = {},
 ): Promise<{ root: string; created: boolean }> {
   const { link, copyFile, freeBytes } = { ...defaultDeps, ...deps };
@@ -257,6 +261,7 @@ export async function ensureDashboardCopy(
 
   if (finishedCopyFailure(target) === null) return { root: targetRoot, created: false };
 
+  input.onBuild?.();
   await mkdir(copiesDir, { recursive: true });
   const tmp = join(copiesDir, `.tmp-${process.pid}-${randomBytes(4).toString('hex')}`);
   try {
