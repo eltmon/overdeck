@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7049",
   "created": "2026-12-23T06:11:04.789Z",
-  "updated": "2026-12-23T06:36:17.015Z",
+  "updated": "2026-12-23T06:37:34.105Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,22 @@
       "doneAt": "2026-12-23T06:36:11.894Z"
     },
     "docs-seed-rule": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7049",
-      "claimedAt": "2026-12-23T06:36:17.015Z"
+      "claimedAt": "2026-12-23T06:36:17.015Z",
+      "doneAt": "2026-12-23T06:37:34.105Z"
+    },
+    "docs-seed-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:37:34.105Z"
+    },
+    "docs-seed-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:37:34.105Z"
+    },
+    "docs-seed-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:37:34.105Z"
     }
   }
 }
