@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7143",
   "created": "2026-12-23T21:10:07.965Z",
-  "updated": "2026-12-23T21:28:12.656Z",
+  "updated": "2026-12-23T21:28:20.443Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "first-message-row.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T21:28:12.655Z"
+    },
+    "panel-first-message": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T21:28:20.442Z"
     }
   }
 }
