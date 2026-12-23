@@ -28,7 +28,7 @@ The left column is the same on every page. On the Flywheel page, in Settings or 
 
 With no project selected, the switcher reads "Choose a project" and the column shows "Pick a project to see its conversations and issues" instead of the lists. New conversation then starts a conversation outside any project, and its button says **No project**.
 
-The column is 264 px wide. Drag its right edge to resize it between 240 and 640 px. It never leaves the page less than 480 px, so in a smaller window it is narrower than its saved width. Press `[` to collapse it to 48 px, where it shows only icons. In a window narrower than 900 px, the column is a drawer: open it with **Open navigation** at the left of the top bar.
+The column is 264 px wide. Drag its right edge to resize it between 240 and 640 px. It never leaves the page less than 480 px, so in a smaller window it is narrower than its saved width. Press `[` to collapse it to 48 px, where it shows only icons. In a window narrower than 900 px, the column is a drawer: open it with **Open navigation** at the left of the top bar. `Esc` also closes it when it covers the page, and brings the focus back to the button that opened it.
 
 Drag the divider above **Conversations** up to shrink the navigation menu. You can scroll the menu while the project switcher stays visible. Drag the divider below **Conversations** to give more space to the conversation list or to **Issues** and **Workspaces**. The two lists scroll independently. In **All projects**, Conversations fills the list area.
 
@@ -111,7 +111,7 @@ When no agent works here, nothing needs you here, nothing is in review and nothi
 
 **Tools.** One row at the bottom of the header. It never wraps: on a narrow pane, labels shorten and tools move into **More**.
 
-- **Files** (`Ctrl+Shift+E`, `⌘⇧E` on macOS) and **Changes on main** open the work dock on the project checkout. The dock shrinks to keep the tab at least 400 px wide. On a narrow page it opens over the tab instead; click outside it or **Hide panel** to close it.
+- **Files** (`Ctrl+Shift+E`, `⌘⇧E` on macOS) and **Changes on main** open the work dock on the project checkout. The dock shrinks to keep the tab at least 400 px wide. On a narrow page it opens over the tab instead; click outside it, press `Esc`, or use **Hide panel** to close it, which also returns the focus to whatever opened it. Opening any file, even one already open, closes the dock so you can see it.
 - **Terminal** (`⌘T` on macOS) toggles the terminal drawer, and **Browser** opens a browser tab.
 - **Open in &lt;editor&gt;** opens the checkout in your preferred editor, when one is installed.
 - **Main checkout** opens the project's main workspace, and **New workspace** opens the page that creates one.
@@ -187,7 +187,7 @@ itself is never capped.
 
 ## Activity feed
 
-Use the top bar's History icon (**Activity Feed**) or press `]` outside a text field, editor or terminal to keep the feed beside the current view. Drag its left edge to resize it from the 320 px default within 240–640 px. The panel remembers whether it is open (`overdeck.ui.sessionFeedSidebarOpen`) and its width (`overdeck.ui.sessionFeedSidebarWidth`). It shrinks to keep the page beside it at least 480 px wide. When even its 240 px minimum does not fit beside the page, it opens over the page from the right instead; click outside it or use **Close activity feed** to close it. Until you open or close it, it starts open when the page keeps 480 px beside it and closed otherwise. With the default left column, that is a window 984 px or wider. Below 900 px it always overlays the page. Selecting an entry leaves the panel open.
+Use the top bar's History icon (**Activity Feed**) or press `]` outside a text field, editor or terminal to keep the feed beside the current view. Drag its left edge to resize it from the 320 px default within 240–640 px. The panel remembers whether it is open (`overdeck.ui.sessionFeedSidebarOpen`) and its width (`overdeck.ui.sessionFeedSidebarWidth`). It shrinks to keep the page beside it at least 480 px wide. When even its 240 px minimum does not fit beside the page, it opens over the page from the right instead; click outside it, press `Esc`, or use **Close activity feed** to close it, which also returns the focus to whatever opened it. Until you open or close it, it starts open when the page keeps 480 px beside it and closed otherwise. With the default left column, that is a window 984 px or wider. Below 900 px it always overlays the page. Selecting an entry leaves the panel open.
 
 The **Activity** page (`/activity`) shows the same feed at full width:
 
