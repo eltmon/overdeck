@@ -4,17 +4,17 @@
     "created": "2026-12-23T09:25:45Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6978: Jira sign-in: report stored Atlassian account data through Atlassian's Personal Data Reporting API",
-    "updated": "2026-12-23T09:26:00.479Z"
+    "updated": "2026-12-23T09:26:32.424Z"
   },
   "plan": {
     "id": "pan-6978",
     "title": "Jira sign-in: report stored Atlassian account data through Atlassian's Personal Data Reporting API",
-    "status": "proposed",
+    "status": "running",
     "uid": "4d5f0f16-46a5-442c-9ac1-9d5ae29bcf75",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T09:25:45Z",
-    "updated": "2026-12-23T09:26:00.479Z",
+    "updated": "2026-12-23T09:26:32.424Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6978",
@@ -547,5 +547,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
