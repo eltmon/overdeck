@@ -188,9 +188,9 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
     });
   }
 
-  function get(path: string, agent: HttpAgent | false = false, targetPort = port, headers: Record<string, string> = {}, host = '127.0.0.1'): Promise<{ status: number; body: string }> {
+  function get(path: string, agent: HttpAgent | false = false, targetPort = port, headers: Record<string, string> = {}, host = '127.0.0.1', localAddress?: string): Promise<{ status: number; body: string }> {
     return new Promise((resolve, reject) => {
-      const req = httpRequest({ host, port: targetPort, path, method: 'GET', agent, headers }, (res) => {
+      const req = httpRequest({ host, port: targetPort, path, method: 'GET', agent, headers, localAddress }, (res) => {
         let body = '';
         res.setEncoding('utf8');
         res.on('data', (chunk: string) => { body += chunk; });
@@ -274,8 +274,12 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
       expect(refused.status).toBe(403);
       expect(JSON.parse(refused.body)).toMatchObject({ code: 'isolated-fenced' });
       for (const host of own) expect((await stream(host)).status, host).toBe(403);
+      // PAN-7048: 127.0.0.2 is also this machine's own address, not just the literal 127.0.0.1.
+      const fromOtherLoopback = await get('/events/stream', false, port, { authorization: `Bearer ${shared}` }, '127.0.0.1', '127.0.0.2');
+      expect(fromOtherLoopback.status).toBe(403);
       setIsolationEnabled(false);
       for (const host of own) expect((await stream(host)).status, host).toBe(200);
+      expect((await get('/events/stream', false, port, { authorization: `Bearer ${shared}` }, '127.0.0.1', '127.0.0.2')).status).toBe(200);
     } finally {
       setIsolationEnabled(true);
       if (before === undefined) delete process.env.OVERDECK_EVENTS_TOKEN;
