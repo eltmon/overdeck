@@ -223,6 +223,28 @@ describe('retargetSupervisorAgent (PAN-5729)', () => {
     ]);
   });
 
+  it('moves the working directory string with the bundle when one is given (PAN-7119)', async () => {
+    const before = renderSupervisorPlist(CONNECTED);
+    const { deps, files } = fakeDeps({ loaded: 'gui/501', files: new Map([[PLIST, before]]) });
+
+    await expect(retargetSupervisorAgent(STABLE, deps, '/Users/alice/.overdeck')).resolves.toEqual({ result: 'retargeted', domain: 'gui/501' });
+
+    const after = files.get(PLIST)!;
+    expect(after).toContain('<key>WorkingDirectory</key>\n  <string>/Users/alice/.overdeck</string>');
+    expect(after).toBe(before
+      .replace(CONNECTED.supervisorBundle, STABLE)
+      .replace(`<key>WorkingDirectory</key>\n  <string>${CONNECTED.workingDirectory}</string>`, '<key>WorkingDirectory</key>\n  <string>/Users/alice/.overdeck</string>'));
+  });
+
+  it('keeps the working directory string when none is given (PAN-7119)', async () => {
+    const before = renderSupervisorPlist(CONNECTED);
+    const { deps, files } = fakeDeps({ loaded: 'gui/501', files: new Map([[PLIST, before]]) });
+
+    await retargetSupervisorAgent(STABLE, deps);
+
+    expect(files.get(PLIST)).toBe(before.replace(CONNECTED.supervisorBundle, STABLE));
+  });
+
   it('kickstarts an agent that already names the stable bundle', async () => {
     const { deps, writes } = fakeDeps({ loaded: 'gui/501', files: new Map([[PLIST, renderSupervisorPlist({ ...CONNECTED, supervisorBundle: STABLE })]]) });
 

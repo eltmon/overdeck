@@ -210,6 +210,7 @@ async function bootoutAndSettle(domain: string, d: LaunchdDeps): Promise<void> {
 }
 
 /** The plist's ProgramArguments as renderSupervisorPlist writes them: node, then the bundle. */
+const SUPERVISOR_WORKING_DIRECTORY = /(<key>WorkingDirectory<\/key>\s*<string>)([^<]*)(<\/string>)/;
 const SUPERVISOR_PROGRAM_ARGUMENTS = /(<key>ProgramArguments<\/key>\s*<array>\s*<string>[^<]*<\/string>\s*<string>)([^<]*)(<\/string>)/;
 
 /**
@@ -223,13 +224,19 @@ const SUPERVISOR_PROGRAM_ARGUMENTS = /(<key>ProgramArguments<\/key>\s*<array>\s*
 export async function retargetSupervisorAgent(
   supervisorBundle: string,
   deps?: Partial<LaunchdDeps>,
+  workingDirectory?: string,
 ): Promise<{ result: 'retargeted' | 'unchanged' | 'missing' | 'unexpected'; domain: string | null }> {
   const d = resolveDeps(deps);
   const path = supervisorAgentPath(d.homedir());
   const existing = await d.readFile(path);
   if (existing === null) return { result: 'missing', domain: null };
   if (!SUPERVISOR_PROGRAM_ARGUMENTS.test(existing)) return { result: 'unexpected', domain: null };
-  const updated = existing.replace(SUPERVISOR_PROGRAM_ARGUMENTS, (_all, head: string, _bundle: string, tail: string) => `${head}${xmlEscape(supervisorBundle)}${tail}`);
+  let updated = existing.replace(SUPERVISOR_PROGRAM_ARGUMENTS, (_all, head: string, _bundle: string, tail: string) => `${head}${xmlEscape(supervisorBundle)}${tail}`);
+  // PAN-7119: an agent installed from an npx folder names it as its working
+  // directory, which npm can delete; move it with the bundle when asked.
+  if (workingDirectory !== undefined) {
+    updated = updated.replace(SUPERVISOR_WORKING_DIRECTORY, (_all, head: string, _dir: string, tail: string) => `${head}${xmlEscape(workingDirectory)}${tail}`);
+  }
 
   const current = await isSupervisorAgentLoaded(d);
   if (updated === existing) {
