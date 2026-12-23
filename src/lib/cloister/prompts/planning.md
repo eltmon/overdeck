@@ -159,7 +159,7 @@ Prefer splitting a large issue into independently shippable sibling issues over 
 
 Every item MUST declare these metadata fields:
 - `kind: "docs" | "api" | "backend" | "frontend" | "infra" | "test" | "refactor" | "design" | "spike"` — subject-matter routing category. Emit it on every item; when the category is unclear or mixed, use `"backend"` as the default.
-- `files_scope: string[]` — concrete files or narrow globs the item is expected to touch. Do not use broad repo-wide globs such as `**/*`, `src/**/*`, or `*.ts`.
+- `files_scope: string[]` — concrete files or narrow globs the item is expected to touch. Do not use broad repo-wide globs such as `**/*`, `src/**/*`, or `*.ts`. Write an extensionless file (`Makefile`, `Dockerfile`, a hook script) by its plain path, never a glob like `./Makefile*`: the lint accepts it directly, and a glob would hide overlaps between items and skip the freshness check.
 - `files_scope_confidence: "high" | "medium" | "low"` — confidence that `files_scope` is accurate.
 - `readiness: "ready" | "sequential" | "needs_refinement"` — this is a static parallel-safety classification, not whether the item can dispatch before its blockers finish. `ready` means the item may run in its own slot once DAG predecessors complete; incoming `blocks` edges do not make it `sequential`. `sequential` means it must remain intentionally serialized even after prerequisites complete, and `needs_refinement` means the item must be split or clarified before work starts.
 

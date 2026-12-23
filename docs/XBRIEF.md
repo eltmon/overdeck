@@ -496,12 +496,25 @@ Review dispatch writes nothing tracked (PAN-4690). It clears only the gitignored
 
 Planning applies quality-lint checks during plan finalization to catch oversized or overly fragmented changes before they reach the work agent. These checks are mechanical and fail loudly at finalize time.
 
+### files_scope entries
+
+A `files_scope` entry naming an existing file is accepted whether or not it has an extension: write `Makefile`, `services/mcp-relay/Dockerfile` or `sync-sources/hooks/stop-hook` directly, never `./Makefile*`. The lint judges each entry in this order:
+
+1. Empty, containing `**`, ending in `/`, or a bare wildcard with no `/` (e.g. `*.ts`) — rejected as too broad.
+2. Any other entry containing `*` — accepted (a narrow glob).
+3. An entry whose last path segment contains a `.` — accepted (it looks like a file).
+4. An extensionless entry that is a directory on disk — rejected.
+5. An extensionless entry that is a file on disk, or whose basename is a well-known extensionless filename (`Makefile`, `Dockerfile`, `LICENSE`, `README`, ...) — accepted.
+6. Anything else — rejected, with a message naming the glob to write (e.g. `hooks/new-hook*`) if the item is creating the file.
+
+Write the plain path of an extensionless file instead of a glob like `./Makefile*`. A glob hides a real overlap between items (`scopesOverlap` does not match `Makefile` against `./Makefile*`) and is skipped by the plan-freshness check, so a deleted file goes unnoticed.
+
 ### Projected-surface lint
 
 When a plan's items declare `metadata.files_scope` entries, the lint counts distinct files and subsystems and enforces these thresholds:
 
 - **Maximum files:** 25 distinct files across all items' `files_scope`
-- **Maximum subsystems:** 6 distinct subsystems (extracted as the first two segments of each file path, e.g., `src/dashboard` from `src/dashboard/frontend/src/...`)
+- **Maximum subsystems:** 6 distinct subsystems (extracted as the first two segments of each file path, e.g., `src/dashboard` from `src/dashboard/frontend/src/...`). All files directly at the repository root (no `/` in the entry) count together as one subsystem.
 
 A change exceeding either threshold is rejected with an error message. To override the thresholds, the plan's `metadata` object must include a non-empty `sizeJustification` string explaining why the scale is necessary.
 
