@@ -279,7 +279,7 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
 
     // After the back-off it runs again, misses the same row, and posts nothing new.
     vi.advanceTimersByTime(AUTO_CLOSE_OUT_RETRY_MS);
-    await pass(deps);
+    expect(await pass(deps)).toEqual([]); // and logs nothing new
     expect(deps.runCloseOut).toHaveBeenCalledTimes(2);
 
     expect([...posted.entries()]).toEqual([[
@@ -331,9 +331,9 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     const checkDeploy = vi.fn(async () => notLive);
     const deps = makeDeps({ checkDeploy });
 
-    // Not live 30 minutes after the merge: still inside the delay, so nothing is posted.
+    // Not live 30 minutes after the merge: still inside the delay, so it is logged but not posted.
     at(30);
-    expect(await pass(deps)).toEqual([]);
+    expect(await pass(deps)).toEqual([`auto-close-out: ${ISSUE} waits on DoD row 8 (deploy): build commit 11111111 does not contain merge abc1234d`]);
     expect(checkDeploy).toHaveBeenCalledTimes(1);
     expect(posted.size).toBe(0);
 
@@ -354,12 +354,27 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
   });
 
-  it('skips an issue with no merged PR', async () => {
-    const deps = makeDeps({ readMerge: vi.fn(async () => null) });
+  it('logs the row an unmerged issue waits on, once per change', async () => {
+    const readMerge = vi.fn(async () => ({ waitingOn: '1 of 3 member PRs merged' }) as Awaited<ReturnType<AutoCloseOutDeps['readMerge']>>);
+    const deps = makeDeps({ readMerge });
     at(24 * 60);
 
-    await pass(deps);
+    expect(await pass(deps)).toEqual([`auto-close-out: ${ISSUE} waits on DoD row 4 (merged): 1 of 3 member PRs merged`]);
+    vi.advanceTimersByTime(AUTO_CLOSE_OUT_RETRY_MS);
+    expect(await pass(deps)).toEqual([]);
+    expect(readMerge).toHaveBeenCalledTimes(2);
+
+    readMerge.mockResolvedValue({ waitingOn: '2 of 3 member PRs merged' });
+    vi.advanceTimersByTime(AUTO_CLOSE_OUT_RETRY_MS);
+    expect(await pass(deps)).toEqual([`auto-close-out: ${ISSUE} waits on DoD row 4 (merged): 2 of 3 member PRs merged`]);
     expect(deps.runCloseOut).not.toHaveBeenCalled();
+  });
+
+  it('logs why an issue without a resolvable project waits', async () => {
+    const deps = makeDeps({ resolveContext: vi.fn(() => null) });
+    at(24 * 60);
+
+    expect(await pass(deps)).toEqual([`auto-close-out: ${ISSUE} waits: no registered GitHub project owns it`]);
   });
 
   it('runs at most AUTO_CLOSE_OUT_MAX_PER_PASS close-outs in one pass', async () => {

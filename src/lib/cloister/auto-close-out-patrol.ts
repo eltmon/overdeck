@@ -35,6 +35,9 @@
  *    store's idempotency key keeps it to one post across passes and deacon
  *    restarts, and a different set of misses posts again.
  *
+ * An issue that waits is logged with the row it waits on when that changes, not
+ * on every pass (PAN-7123).
+ *
  * A miss or a failure backs the issue off for `AUTO_CLOSE_OUT_RETRY_MS`, and a
  * pass runs at most `AUTO_CLOSE_OUT_MAX_PER_PASS` close-outs. Never throws.
  */
@@ -69,14 +72,19 @@ export interface AutoCloseOutMerge {
   mergeCommit?: string;
 }
 
+/** Why an issue has no merge to count from yet: the text the log shows for DoD row 4. */
+export interface AutoCloseOutWait {
+  waitingOn: string;
+}
+
 export interface AutoCloseOutDeps {
   readSettings(): Promise<AutoCloseOutSettings>;
   /** Open issues labelled `verifying-on-main`, on every GitHub tracker. */
   listCandidates(): Promise<AutoCloseOutCandidate[]>;
   /** `getIssuePause(issueId).status`. */
   issuePause(issueId: string): 'unpaused' | 'paused' | 'unknown';
-  /** The merged PR's merge time and commit, or null when no merged PR is found. */
-  readMerge(issueId: string): Promise<AutoCloseOutMerge | null>;
+  /** The issue's merge time and commit, or why it does not count as merged yet. */
+  readMerge(issueId: string): Promise<AutoCloseOutMerge | AutoCloseOutWait>;
   resolveContext(issueId: string): LifecycleContext | null;
   /** The issue's workspace path (where its pipeline journal lives), or null. */
   workspacePath(issueId: string): string | null;
@@ -91,6 +99,8 @@ export interface AutoCloseOutDeps {
 let lastScanAt: number | null = null;
 const retryAfter = new Map<string, number>();
 const mergeMemo = new Map<string, AutoCloseOutMerge>();
+/** The last wait logged per issue, so an unchanged wait is logged once, not every pass (PAN-7123). */
+const lastWait = new Map<string, string>();
 /** Fallback anchor when the issue has no workspace to journal into. */
 const deployObservedInMemory = new Map<string, number>();
 
@@ -102,6 +112,7 @@ export function __resetAutoCloseOutPatrolForTests(): void {
   lastScanAt = null;
   retryAfter.clear();
   mergeMemo.clear();
+  lastWait.clear();
   deployObservedInMemory.clear();
 }
 
@@ -158,17 +169,17 @@ async function announceMisses(
   rows: readonly DodRowResult[],
   audience: ActivityAudience,
   deps: AutoCloseOutDeps,
-): Promise<{ posted: boolean; line: string }> {
+): Promise<string> {
   const misses = rows.map((row) => row.id).sort();
   const details = rows.map((row) => `Row ${row.num} (${row.id}) ${row.title}: ${row.observed}`).join('\n');
-  const posted = await deps.announce(`auto-close-out-miss:${issueId}:${misses.join(',')}`, {
+  await deps.announce(`auto-close-out-miss:${issueId}:${misses.join(',')}`, {
     level: 'warn',
     audience,
     message: `Automatic close-out held ${issueId}: Definition-of-Done row${misses.length > 1 ? 's' : ''} ${misses.join(', ')} missed`,
     issueId,
     details,
   });
-  return { posted, line: `auto-close-out: ${issueId} stays open, DoD missed ${misses.join(', ')}` };
+  return `auto-close-out: ${issueId} stays open, DoD missed ${misses.join(', ')}`;
 }
 
 function missedRows(result: WorkflowResult): DodRowResult[] {
@@ -177,7 +188,7 @@ function missedRows(result: WorkflowResult): DodRowResult[] {
 
 async function announceRefusal(issueId: string, result: WorkflowResult, deps: AutoCloseOutDeps): Promise<string> {
   const misses = missedRows(result);
-  if (misses.length > 0) return (await announceMisses(issueId, misses, 'feed', deps)).line;
+  if (misses.length > 0) return announceMisses(issueId, misses, 'feed', deps);
   const failed = result.steps.find((step) => !step.success && !step.skipped);
   const stepName = failed?.step ?? 'close-out';
   await deps.announce(`auto-close-out-failed:${issueId}:${stepName}`, {
@@ -220,6 +231,12 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
     return actions;
   }
 
+  const logWait = (issueId: string, line: string): void => {
+    if (lastWait.get(issueId) === line) return;
+    lastWait.set(issueId, line);
+    actions.push(line);
+  };
+
   let ran = 0;
   for (const { issueId, labels } of candidates) {
     if (ran >= AUTO_CLOSE_OUT_MAX_PER_PASS) break;
@@ -231,9 +248,10 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
     try {
       // A merged PR stays merged, so its merge is read once per issue.
       const merge = mergeMemo.get(issueId) ?? await deps.readMerge(issueId);
-      const mergedAtMs = merge ? Date.parse(merge.mergedAt) : Number.NaN;
-      if (!merge || !Number.isFinite(mergedAtMs)) {
+      const mergedAtMs = 'waitingOn' in merge ? Number.NaN : Date.parse(merge.mergedAt);
+      if ('waitingOn' in merge || !Number.isFinite(mergedAtMs)) {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+        logWait(issueId, `auto-close-out: ${issueId} waits on DoD row 4 (merged): ${'waitingOn' in merge ? merge.waitingOn : 'the merge time is not a date'}`);
         continue;
       }
       mergeMemo.set(issueId, merge);
@@ -241,6 +259,7 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       const ctx = deps.resolveContext(issueId);
       if (!ctx) {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+        logWait(issueId, `auto-close-out: ${issueId} waits: no registered GitHub project owns it`);
         continue;
       }
 
@@ -251,8 +270,9 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_SCAN_INTERVAL_MS);
         if (now - mergedAtMs >= delayMs) {
           // Clears by itself once the merge goes live, so it is history, not news.
-          const told = await announceMisses(issueId, [anchor.deploy], 'timeline', deps);
-          if (told.posted) actions.push(told.line);
+          logWait(issueId, await announceMisses(issueId, [anchor.deploy], 'timeline', deps));
+        } else {
+          logWait(issueId, `auto-close-out: ${issueId} waits on DoD row 8 (deploy): ${anchor.deploy.observed}`);
         }
         continue;
       }
@@ -265,6 +285,7 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       const result = await deps.runCloseOut({ ...ctx, auto: true });
       if (result.success) {
         retryAfter.delete(issueId);
+        lastWait.delete(issueId);
         await deps.notifyClosed(issueId);
         actions.push(`auto-close-out: closed out ${issueId}`);
       } else if (result.steps.some((step) => step.step === 'close-out:operator-hold')) {
@@ -273,7 +294,7 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         actions.push(`auto-close-out: ${issueId} held, the operator paused it during close-out`);
       } else {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
-        actions.push(await announceRefusal(issueId, result, deps));
+        logWait(issueId, await announceRefusal(issueId, result, deps));
       }
     } catch (err) {
       retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
