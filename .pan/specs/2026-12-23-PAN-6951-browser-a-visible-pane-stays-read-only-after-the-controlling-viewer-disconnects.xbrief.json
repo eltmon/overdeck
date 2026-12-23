@@ -4,17 +4,17 @@
     "created": "2026-12-23T02:27:44Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6951: Browser: a visible pane stays read-only after the controlling viewer disconnects",
-    "updated": "2026-12-23T02:33:18.114Z"
+    "updated": "2026-12-23T02:33:57.528Z"
   },
   "plan": {
     "id": "pan-6951",
     "title": "Browser: a visible pane stays read-only after the controlling viewer disconnects",
-    "status": "proposed",
+    "status": "running",
     "uid": "adf41ccb-bee8-459c-8dd7-9f604e3fd000",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T02:27:44Z",
-    "updated": "2026-12-23T02:33:18.114Z",
+    "updated": "2026-12-23T02:33:57.528Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6951",
@@ -388,5 +388,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
