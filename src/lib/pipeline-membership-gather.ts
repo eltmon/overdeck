@@ -28,6 +28,8 @@ import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { loadConfigSync } from './config.js';
 import { listSpecs } from './pan-dir/specs.js';
 import type { IssueLensSignals } from './pipeline-membership.js';
+import { trackerOwnsStatus } from './tracker/status-owner.js';
+import { overdeckClosedOut } from './lifecycle/ticket-close-out.js';
 import { getIssuePrefix, type ProjectConfig } from './projects.js';
 import { tryResolveProjectTrackerType } from './project-tracker-type.js';
 import { getRepoForge, inferProjectForge } from './project-repos.js';
@@ -891,6 +893,12 @@ async function gatherProjectLensSignalsMetered(
     hasXbriefSpec: specIssues.has(id),
     explicitlyReady: labelsByIssue.get(id)?.includes('ready') ?? false,
     ...(hasEpicLabel(labelsByIssue.get(id)) ? { isEpic: true } : {}),
+    // PAN-7108: the one status-owner policy, never this file's own trackerType (D-3).
+    ...(trackerOwnsStatus(id)
+      && (mergedPrIssues.has(id) || (mergedBranchWorkIssues.has(id) && !unmergedBranchIssues.has(id)))
+      && overdeckClosedOut(project.path, id)
+      ? { ticketClosedOut: true }
+      : {}),
   }));
 }
 

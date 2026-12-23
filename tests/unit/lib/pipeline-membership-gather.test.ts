@@ -9,10 +9,26 @@ import {
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ runGh: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  runGh: vi.fn(),
+  trackerOwnsStatus: vi.fn(() => false),
+  overdeckClosedOut: vi.fn(() => false),
+}));
 
 vi.mock('../../../src/lib/github-quota/run-gh.js', () => ({
   runGh: mocks.runGh,
+}));
+
+// PAN-7108 (WI-12): ticketClosedOut comes from the one status-owner policy, never
+// this file's own trackerType resolution (D-3).
+vi.mock('../../../src/lib/tracker/status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/tracker/status-owner.js')>()),
+  trackerOwnsStatus: mocks.trackerOwnsStatus,
+}));
+
+vi.mock('../../../src/lib/lifecycle/ticket-close-out.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/lifecycle/ticket-close-out.js')>()),
+  overdeckClosedOut: mocks.overdeckClosedOut,
 }));
 
 import {
@@ -88,7 +104,11 @@ function deps(): PipelineMembershipGatherDeps {
   };
 }
 
-beforeEach(() => resetMergedHeadsSeenForTests());
+beforeEach(() => {
+  resetMergedHeadsSeenForTests();
+  mocks.trackerOwnsStatus.mockReturnValue(false);
+  mocks.overdeckClosedOut.mockReturnValue(false);
+});
 
 describe('pipeline membership unavailability contract', () => {
   it('exports the ordered reason set used by the typed gather error', () => {
@@ -457,6 +477,31 @@ describe('gatherProjectLensSignals', () => {
       { issueId: 'PAN-3', issueOpen: false, hasOpenPr: false, hasMergedPr: false, hasConventionBranch: true, branchUnmerged: true, hasMergedBranchWork: false, phaseLabel: null, hasXbriefSpec: false, explicitlyReady: false },
       { issueId: 'PAN-4', issueOpen: true, hasOpenPr: false, hasMergedPr: false, hasConventionBranch: false, branchUnmerged: false, hasMergedBranchWork: false, phaseLabel: null, hasXbriefSpec: true, explicitlyReady: false },
     ]);
+  });
+
+  // PAN-7108 (WI-12, membership-closed-out): ticketClosedOut is set only when all
+  // three hold — the policy says kept, work landed, and Overdeck's own cleanup ran.
+  it('sets ticketClosedOut when the ticket is kept, its PR merged, and Overdeck closed it out', async () => {
+    mocks.trackerOwnsStatus.mockImplementation((id: string) => id === 'PAN-1');
+    mocks.overdeckClosedOut.mockReturnValue(true);
+
+    const result = await gatherProjectLensSignals(project, deps());
+
+    const byId = new Map(result.map((signal) => [signal.issueId, signal]));
+    expect(byId.get('PAN-1')).toMatchObject({ hasMergedPr: true, ticketClosedOut: true });
+    expect(mocks.overdeckClosedOut).toHaveBeenCalledWith(project.path, 'PAN-1');
+    // PAN-4 is open with no merged PR and no landed branch work — kept or not, nothing to close out.
+    expect(byId.get('PAN-4')).not.toHaveProperty('ticketClosedOut');
+  });
+
+  it('leaves ticketClosedOut unset when the policy says kept but Overdeck has not cleaned up yet', async () => {
+    mocks.trackerOwnsStatus.mockImplementation((id: string) => id === 'PAN-1');
+    mocks.overdeckClosedOut.mockReturnValue(false);
+
+    const result = await gatherProjectLensSignals(project, deps());
+
+    const byId = new Map(result.map((signal) => [signal.issueId, signal]));
+    expect(byId.get('PAN-1')).not.toHaveProperty('ticketClosedOut');
   });
 
   it('PAN-2887: contained branch off main first-parent line yields hasMergedBranchWork; fresh zero-ahead branch does not', async () => {
