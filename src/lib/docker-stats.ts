@@ -66,6 +66,7 @@ export function getCachedDockerContainerLifecycleSnapshot(): DockerContainerLife
   return cachedContainerLifecycleSnapshot.map(container => ({ ...container }));
 }
 
+/** When the cached listing's `docker ps` began (PAN-7059); null before the first one. */
 export function getCachedDockerContainerLifecycleObservedAt(): string | null {
   return cachedContainerLifecycleObservedAt;
 }
@@ -75,12 +76,21 @@ export function resetCachedDockerContainerLifecycleSnapshotForTests(): void {
   cachedContainerLifecycleObservedAt = null;
 }
 
+/**
+ * PAN-7059: `beganAt` is when the listing's `docker ps` began, never when it
+ * is recorded: the collector holds a listing until `docker stats` answers,
+ * about 2 s later. A listing that began before the cached one is dropped, so a
+ * slow poll cannot replace the listing taken after a stack rebuild. A cached
+ * stamp in the future (the clock was set back) is always replaced.
+ */
 export function recordDockerContainerLifecycleSnapshot(
   containers: DockerContainerLifecycle[],
-  observedAt = new Date().toISOString(),
+  beganAt: string,
 ): void {
+  const cachedAt = cachedContainerLifecycleObservedAt === null ? 0 : Date.parse(cachedContainerLifecycleObservedAt);
+  if (Date.parse(beganAt) < cachedAt && cachedAt <= Date.now()) return;
   cachedContainerLifecycleSnapshot = containers.map(container => ({ ...container }));
-  cachedContainerLifecycleObservedAt = observedAt;
+  cachedContainerLifecycleObservedAt = beganAt;
 }
 
 /**
@@ -190,13 +200,14 @@ export class DockerStatsCollector {
   collect(): Effect.Effect<void, never, ChildProcessSpawner> {
     const self = this;
     return Effect.gen(function* () {
+      const beganAt = new Date().toISOString();
       const [statsResult, psResult] = yield* Effect.all([
         runDockerCommand(['stats', '--no-stream', '--format', '{{json .}}'], 10000),
         runDockerCommand(['ps', '-a', '--format', '{{json .}}'], 5000),
       ], { concurrency: 2 });
       self.stale = !statsResult.ok || !psResult.ok;
 
-      if (psResult.ok) self.recordPs(psResult.stdout);
+      if (psResult.ok) self.recordPs(psResult.stdout, beganAt);
       if (statsResult.ok) {
         self.recordStats(statsResult.stdout);
         self.polled = true;
@@ -204,7 +215,7 @@ export class DockerStatsCollector {
     });
   }
 
-  private recordPs(psOut: string): void {
+  private recordPs(psOut: string, beganAt: string): void {
     const lifecycleContainers: DockerContainerLifecycle[] = [];
     this.containerStatuses.clear();
     this.containerLabels.clear();
@@ -233,7 +244,7 @@ export class DockerStatsCollector {
         // Skip malformed JSON lines.
       }
     }
-    recordDockerContainerLifecycleSnapshot(lifecycleContainers);
+    recordDockerContainerLifecycleSnapshot(lifecycleContainers, beganAt);
     for (const id of [...this.current.keys()]) {
       if (!existingIds.has(id)) this.current.delete(id);
     }

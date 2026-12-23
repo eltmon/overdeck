@@ -32,8 +32,6 @@ import { existsSync } from 'node:fs';
 import { mkdir, utimes } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { Effect } from 'effect';
-
 import { emitActivityEntry } from '../activity-logger.js';
 import {
   appendPipelineEntry,
@@ -42,7 +40,6 @@ import {
   readPipelineJournal,
   type PipelineJournalEntry,
 } from '../cloister/pipeline-journal.js';
-import { recordDockerContainerLifecycleSnapshot } from '../docker-stats.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { withFileLock } from '../vault/file-lock.js';
 import {
@@ -53,8 +50,8 @@ import {
   type ComposeContainer,
 } from './stack-reclaim-docker.js';
 import {
-  collectDockerContainerLifecycleSnapshot,
   defaultWorkspacePath,
+  listDockerContainersSince,
   tryComposeProjectNameForWorkspace,
   type DockerContainerLifecycle,
 } from './stack-health.js';
@@ -154,9 +151,8 @@ export interface StackRestoreDeps {
   appendEntry: typeof appendPipelineEntry;
   emitActivity: typeof emitActivityEntry;
   withLock: <T>(lockPath: string, fn: () => Promise<T>) => Promise<T>;
-  /** PAN-5648 (r4672667736/787): the lifecycle snapshot a restore refreshes. */
+  /** PAN-5648 (r4672667736/787): lists the containers after a start and refreshes the shared snapshot. */
   collect: () => Promise<DockerContainerLifecycle[]>;
-  record: (containers: DockerContainerLifecycle[]) => void;
   /** PAN-5250 D11: services the wake door may start; never read by the restore door. */
   wakeableServices: (issueId: string) => ReadonlySet<string>;
   /** PAN-6449: the workspace's compose file, for the ui-profile create-if-missing step. */
@@ -177,8 +173,7 @@ function resolveDeps(deps: Partial<StackRestoreDeps> = {}): StackRestoreDeps {
     appendEntry: deps.appendEntry ?? appendPipelineEntry,
     emitActivity: deps.emitActivity ?? emitActivityEntry,
     withLock: deps.withLock ?? ((lockPath, fn) => withStackLock(lockPath, fn, RESTORE_LOCK_TIMEOUT_MS)),
-    collect: deps.collect ?? (() => Effect.runPromise(collectDockerContainerLifecycleSnapshot())),
-    record: deps.record ?? recordDockerContainerLifecycleSnapshot,
+    collect: deps.collect ?? (async () => (await listDockerContainersSince(Date.now())).containers),
     wakeableServices: deps.wakeableServices ?? wakeableServicesForIssue,
     findComposeFile: deps.findComposeFile ?? findWorkspaceComposeFile,
     readUiServices: deps.readUiServices ?? readWorkspaceUiServices,
@@ -192,13 +187,11 @@ function resolveWorkspacePath(issueId: string, workspacePath: string | null | un
   return defaultWorkspacePath(issueId, projectKey ? getProjectSync(projectKey) : null);
 }
 
-/** Never records, and never returns, an empty or failed listing (D7). */
+/** Never returns an empty or failed listing (D7). */
 async function refreshSnapshot(d: StackRestoreDeps): Promise<DockerContainerLifecycle[] | undefined> {
   try {
     const containers = await d.collect();
-    if (containers.length === 0) return undefined;
-    d.record(containers);
-    return containers;
+    return containers.length === 0 ? undefined : containers;
   } catch {
     return undefined;
   }
@@ -486,9 +479,9 @@ export async function wakeWorkspaceStack(
 
 /**
  * The spawn-path wrapper (D10): restores with trigger `spawn`, then returns a
- * fresh, recorded container listing for the caller's next health read —
+ * fresh container listing for the caller's next health read —
  * `restored` and `failed` always try for one (reusing the door's own
- * refresh when it already has one, so `record` fires at most once per
+ * refresh when it already has one, so `docker ps` runs at most once per
  * call); `none` refreshes only when the newest `stack.*` entry shows a
  * restore just happened, so an issue that was never reclaimed never pays for
  * a docker call on this hot spawn path. Returns `undefined` when there is
