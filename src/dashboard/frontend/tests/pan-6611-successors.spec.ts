@@ -117,7 +117,9 @@ test('successor actions preserve content, history, permissions, focus and persis
     await expect(row(page, 'failed')).toBeVisible();
     const list = page.getByTestId('left-column');
     await expect(list.getByText('Latest', { exact: true })).toHaveCount(1);
-    await expect(list.getByRole('link', { name: `Continued from ${sourceTitle}`, exact: true })).toHaveCount(2);
+    // PAN-7110: the live child continues the thread; the failed attempt is a side branch.
+    await expect(list.locator(`a[title="Continued from ${sourceTitle}"]`)).toHaveCount(1);
+    await expect(row(page, 'failed')).toContainText('Side branch');
     for (const width of [240, 264, 320]) for (const dark of [false, true]) {
       await list.evaluate((el, width) => { el.style.width = `${width}px`; el.style.minWidth = `${width}px`; }, width);
       await page.evaluate(dark => document.documentElement.classList.toggle('dark', dark), dark);
@@ -149,7 +151,9 @@ test('successor actions preserve content, history, permissions, focus and persis
     expect((await failedResponse).status()).toBe(409);
     await expect(page.getByText(/this copy is read-only/)).toBeVisible();
     expect(stored('child').parent_conversation_id).toBe('source');
-    await expect(list.getByRole('link', { name: `Continued from ${sourceTitle}`, exact: true })).toHaveCount(2);
+    // PAN-7110: the live child continues the thread; the failed attempt is a side branch.
+    await expect(list.locator(`a[title="Continued from ${sourceTitle}"]`)).toHaveCount(1);
+    await expect(row(page, 'failed')).toContainText('Side branch');
     db.prepare("UPDATE conversations SET released_to = NULL WHERE name = 'child'").run();
     const moveMenu = await openRowMenu(page, 'child', childTitle, 'kebab');
     const movedResponse = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/child'));
@@ -289,7 +293,7 @@ for (const { bulk, destination, nested = false } of [
       const disclosure = page.getByRole('button', { name: /Show.*successor.*source/ });
       if (await disclosure.count()) await disclosure.press('Enter');
       await row(page, target).click();
-      await expect(row(page, target)).toHaveClass(/ItemSelected/);
+      await expect(row(page, target)).toHaveAttribute('aria-selected', 'true');
       const scroller = row(page, target).locator('xpath=ancestor::*').filter({ has: page.locator('[data-component="conversation-list-rows"]') });
       await row(page, target).click({ button: 'right' });
       const response = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith(`/${target}`));

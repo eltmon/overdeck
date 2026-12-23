@@ -1225,78 +1225,10 @@
 
 /* Draggable section divider */
 /* Project-scoped conversation items — reuses conversationRow affordances */
-.projectConvItem {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 22px 3px 28px;
-  position: relative;
-  cursor: pointer;
-  transition: background 0.1s;
-  font-size: 11px;
-  border: none;
-  background: none;
-  width: 100%;
-  text-align: left;
-  color: var(--muted-foreground);
-}
-
-.projectConvItem:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-
-.projectConvItemSelected {
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-  color: var(--foreground);
-}
-
-.projectConvLabel {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* Hover actions for nested project conversations */
-.projectConvItem .conversationActions {
-  gap: 2px;
-}
-
-.projectConvItem:hover .conversationActions,
-.projectConvItem:focus-within .conversationActions {
-  max-width: 100px;
-  opacity: 1;
-  margin-left: 0;
-}
-
-.projectConvItem .conversationStopBtn {
-  left: 10px;
-  width: 14px;
-  height: 14px;
-}
-
-.projectConvItem:hover .conversationStopBtn {
-  opacity: 1;
-}
-
-.projectConvItem .conversationStarBtn,
-.projectConvItem .conversationStarPersistent {
-  right: 6px;
-  width: 16px;
-  height: 16px;
-}
-
-.projectConvItem:hover .conversationStarBtn,
-.projectConvItem:focus-within .conversationStarBtn {
-  opacity: 1;
-}
 
 /* Hide timestamp in nested view — too compact */
-.projectConvItem .conversationTime {
-  display: none;
-}
 
 /* Content Area */
 .content {
@@ -2298,108 +2230,22 @@
   animation: shimmer 1.5s ease-in-out infinite;
 }
 
-.conversationItem {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px 4px 24px;
-  position: relative;
-  cursor: pointer;
-  transition: background 0.1s;
-  font-size: 12px;
-  border: none;
-  background: none;
-  width: 100%;
-  text-align: left;
-  color: var(--foreground);
-}
-
-.conversationItem:hover {
-  background: var(--accent);
-}
-
 /* PAN-5414: reserve the star's 30px slot only while it can show (hover,
    focus, favorited, or the overflow menu open) so the row's own padding
    doesn't permanently truncate the title/meta at rest. */
-.conversationItem:hover,
-.conversationItem:focus-within,
-.conversationItemFavorited,
-.conversationItemMenuOpen {
-  padding-right: 30px;
-}
 
 /* Hover-only action group — collapses to 0 width when row is not hovered,
    letting the title flex into the freed space. Negative margin nullifies the
    parent's 6px gap when collapsed so no visual artifact remains. */
-.conversationActions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  margin-left: -6px;
-  transition: max-width 0.15s ease, opacity 0.15s ease, margin-left 0.15s ease;
-}
-
-.conversationItem:hover .conversationActions,
-.conversationItem:focus-within .conversationActions {
-  max-width: 120px;
-  opacity: 1;
-  margin-left: 0;
-}
-
-.conversationItemConfirming .conversationActions {
-  max-width: none;
-  overflow: visible;
-  opacity: 1;
-  margin-left: 0;
-}
 
 /* PAN-5414: held open while the overflow menu is open. The portaled menu's
    overlay captures row hover/focus, so the group's own opacity must be
    lifted independently of :hover/:focus-within. */
-.conversationActionsOpen {
-  max-width: 120px;
-  opacity: 1;
-  margin-left: 0;
-}
-
-.conversationActionsOpen .conversationKebabBtn {
-  opacity: 1;
-}
-
-.conversationItemSelected {
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
-}
 
 /* Two-line flat row: title on line 1, muted metadata on line 2. */
-.conversationMain {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  flex: 1;
-}
-
-.conversationMain .conversationName {
-  flex: 0 0 auto;
-}
 
 /* PAN-6564: line 1 of a flat row — the title, then the provider tag at the
    right end. */
-.conversationTitleLine {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-
-.conversationTitleLine .conversationName {
-  flex: 1 1 auto;
-  min-width: 0;
-}
 
 /* Harness glyph + model name (design brief decisions 7, 8 and 10): muted,
    monochrome, right-aligned, never a control. */
@@ -2426,100 +2272,24 @@
   white-space: nowrap;
 }
 
-/* A row with the 18px project mark has a 166px title column at 264px, so the
-   label caps at 48px and the title keeps 96px (166 − 96 − 6 − 14 = 50;
-   CodeRabbit 4916532595). */
-.conversationProviderModelTight {
-  max-width: 48px;
-}
 
 /* Nested rows (PAN-6564): the branch chip shrinks, and the title keeps a
    visible minimum, so the provider tag at the end always fits
    (CodeRabbit 4916532581). */
-.projectConvItem .conversationBranchChip {
-  flex-shrink: 1;
-  min-width: 24px;
-}
-
-.projectConvItem .projectConvLabel {
-  min-width: 40px;
-}
-
-.conversationMetaLine {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 10px;
-  line-height: 1.3;
-  color: var(--muted-foreground);
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.conversationMetaLine time {
-  flex-shrink: 0;
-  opacity: 0.8;
-  font-family: var(--font-sans), system-ui, sans-serif;
-}
 
 /* PAN-7057: a call that waits for approval, with its age. */
-.conversationApprovalWait {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 10px;
-  color: var(--state-needs-you-foreground);
-}
 
 /* PAN-6564: line 2 of a flat row is a grid of four fixed tracks —
    ACTIVITY, DIFF, COST, TAIL. An empty slot keeps its width, so the columns
    line up across rows. Values: docs/design/pan-6564-conversation-row.md. */
-.conversationMetaGrid {
-  display: grid;
-  grid-template-columns:
-    var(--conv-meta-activity, 50px)
-    var(--conv-meta-diff, 50px)
-    var(--conv-meta-cost, 44px)
-    minmax(0, 1fr);
-  column-gap: var(--conv-meta-gap, 4px);
-  align-items: center;
-  min-width: 0;
-  font-size: 10px;
-  line-height: 1.3;
-  color: var(--muted-foreground);
-  white-space: nowrap;
-}
-
-.conversationMetaSlot {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 /* Numbers and times: tabular mono, so digits line up down the column. */
-.conversationMetaData {
-  font-family: var(--font-mono-ui);
-  font-variant-numeric: tabular-nums;
-}
 
 /* Money is right-aligned, so decimal points line up (brief decision 6). */
-.conversationMetaCost {
-  text-align: right;
-}
 
 /* The chips, in a fixed order. A fade over the last 4px shows that a chip
    was cut. The PR mark is compact (30px for #6564) so it fits whole in the
    34px tail at the 264px default (operator decision, PAN-6564 review). */
-.conversationMetaTail {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  overflow: hidden;
-  mask-image: linear-gradient(to right, #000 calc(100% - 4px), transparent);
-}
 
 .conversationMetaSep {
   opacity: 0.4;
@@ -2528,77 +2298,9 @@
 
 /* ⋮ overflow trigger — in-flow (reserves a stable slot so it never overlaps
    the absolutely-positioned star), fades in on row hover/focus. */
-.conversationKebabBtn {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: none;
-  background: none;
-  cursor: pointer;
-  color: var(--muted-foreground);
-  border-radius: 4px;
-  padding: 0;
-  margin-left: auto;
-  opacity: 0;
-  transition: opacity 0.15s ease, background 0.1s, color 0.1s;
-}
-
-.conversationItem:hover .conversationKebabBtn,
-.conversationItem:focus-within .conversationKebabBtn,
-.projectConvItem:hover .conversationKebabBtn,
-.projectConvItem:focus-within .conversationKebabBtn {
-  opacity: 1;
-}
-
-.conversationKebabBtn:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
 
 /* PAN-5414: conversationActions clips overflow, which would otherwise crop
    the default outside focus ring. */
-.conversationActions .conversationKebabBtn:focus-visible {
-  outline-offset: -2px;
-}
-
-.projectConvItem .conversationKebabBtn {
-  width: 16px;
-  height: 16px;
-}
-
-.conversationStopBtn {
-  position: absolute;
-  left: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border: none;
-  background: none;
-  cursor: pointer;
-  color: var(--muted-foreground);
-  border-radius: 4px;
-  font-size: 14px;
-  line-height: 1;
-  opacity: 0;
-  transition: opacity 0.1s, background 0.1s, color 0.1s;
-  padding: 0;
-}
-
-.conversationItem:hover .conversationStopBtn {
-  opacity: 1;
-}
-
-.conversationStopBtn:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
 
 .conversationDot {
   flex-shrink: 0;
@@ -2660,19 +2362,6 @@
 }
 
 /* The stop button is hover-only; pointer-events: none ends hover, so keep it shown. */
-.conversationRowLeaving .conversationStopBtn {
-  opacity: 1;
-}
-
-.conversationLeavingStatus {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  font-size: 10px;
-  color: var(--muted-foreground);
-  white-space: nowrap;
-}
 
 .conversationLeavingSpinner {
   flex-shrink: 0;
@@ -2684,15 +2373,6 @@
   .conversationRowLeaving {
     transition: none;
   }
-}
-
-.conversationName {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 500;
 }
 
 .conversationArchiveBtn {
@@ -2758,61 +2438,6 @@
   white-space: nowrap;
   font-family: var(--font-sans), system-ui, sans-serif;
   letter-spacing: 0;
-}
-
-.conversationStarBtn {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: none;
-  background: none;
-  cursor: pointer;
-  border-radius: 4px;
-  line-height: 1;
-  padding: 0;
-  color: var(--muted-foreground);
-  opacity: 0;
-  transition: background 0.1s, color 0.1s, opacity 0.15s ease;
-}
-
-.conversationItem:hover .conversationStarBtn,
-.conversationItem:focus-within .conversationStarBtn {
-  opacity: 1;
-}
-
-.conversationStarPersistent {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: none;
-  background: none;
-  cursor: pointer;
-  border-radius: 4px;
-  line-height: 1;
-  padding: 0;
-  color: var(--primary);
-  transition: background 0.1s, color 0.1s;
-}
-
-.conversationStarPersistent:hover {
-  background: var(--accent);
-}
-
-.conversationStarBtn:hover {
-  background: var(--accent);
-  color: var(--primary);
 }
 
 .conversationArchiveBtn:hover {
@@ -5384,63 +5009,9 @@
 
 /* ─── Fork status indicators ─────────────────────────────────────────────── */
 
-.conversationForkStatus {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  color: var(--primary);
-  flex-shrink: 0;
-  margin-left: auto;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
-}
-
-.conversationForkFailed {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  color: var(--destructive);
-  flex-shrink: 0;
-  margin-left: auto;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--destructive) 12%, transparent);
-  cursor: help;
-}
-
 /* PAN-3736: the same handoff-fallback reason, once the conversation has proven
    it is alive. Red is reserved for live failures, so a historical seed note is
    muted — same chip geometry as .conversationBranchChip. */
-.conversationForkFallbackNote {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  color: var(--muted-foreground);
-  flex-shrink: 0;
-  margin-left: auto;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--muted-foreground) 10%, transparent);
-  cursor: help;
-}
-
-.conversationStalledStatus {
-  min-width: 0;
-  flex-shrink: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted-foreground);
-  font-size: 10px;
-}
-
-.conversationMetaLine .conversationStalledStatus {
-  order: -1;
-}
 
 .conversationStalledIcon {
   color: var(--state-stuck);
@@ -6360,21 +5931,6 @@
   outline-offset: -2px;
 }
 
-.conversationSettleBox {
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-
-.conversationSettleBox:hover {
-  color: var(--foreground);
-}
-
-.conversationSnoozeLabel {
-  font-size: 10px;
-  line-height: 1.4;
-  color: var(--muted-foreground);
-}
-
 .convBulkBar {
   position: sticky;
   top: 0;
@@ -6389,31 +5945,7 @@
   color: var(--muted-foreground);
 }
 
-.laneLabel {
-  flex-shrink: 0;
-  font-family: var(--font-mono-ui, var(--font-mono));
-  font-size: 10px;
-  color: var(--muted-foreground);
-}
-
-.laneReportBadge {
-  flex-shrink: 0;
-  padding: 0 4px;
-  border-width: 1px;
-  border-style: solid;
-  font-size: 9px;
-  line-height: 14px;
-  letter-spacing: 0.04em;
-}
-
 /* PAN-4223 WI-22: a builder's verdict badge links to its critic. */
-.laneVerdictLink {
-  text-decoration: none;
-}
-
-.laneVerdictLink:hover {
-  text-decoration: underline;
-}
 
 /* PAN-4650 WI-12 (D-6, D-4650-19): a conversation another machine owns, or a
    released copy, sits on --surface-remote — a surface tone, never a status
@@ -6499,11 +6031,6 @@
 .linkedMachineChipOffline {
   background: transparent;
   border: 1px solid var(--border);
-}
-
-.linkedRowOffline .conversationName,
-.linkedRowOffline .projectConvLabel {
-  color: var(--muted-foreground);
 }
 
 .hiddenMachinesFooter {

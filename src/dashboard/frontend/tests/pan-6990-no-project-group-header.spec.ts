@@ -108,17 +108,17 @@ for (const theme of ['light', 'dark'] as const) {
     expect(noProjectHeaderStyle).toEqual(alphaHeaderStyle);
 
     // The Needs you No project row's mark is the same dashed variant.
-    const needsYouRow = page.locator('[title="unscoped-needs-you"]');
+    const needsYouRow = page.locator('[data-conversation-name="unscoped-needs-you"]');
     await expect(needsYouRow).toBeVisible();
     await expect(needsYouRow.locator('[data-mark]')).toHaveAttribute('data-mark', 'no-project');
 
     // The cross-project successor lies after the beta header and before the No project header.
-    const betaSuccessorRow = page.locator('[title="beta-successor"]');
+    const betaSuccessorRow = page.locator('[data-conversation-name="beta-successor"]');
     await expect(betaSuccessorRow).toBeVisible();
     const order = await page.evaluate(() => {
       const beta = document.querySelector('[data-testid="conversation-project-group-beta"]')!;
       const noProject = document.querySelector('[data-testid="conversation-project-group-__no-project__"]')!;
-      const successor = document.querySelector('[title="beta-successor"]')!;
+      const successor = document.querySelector('[data-conversation-name="beta-successor"]')!;
       const afterBeta = !!(beta.compareDocumentPosition(successor) & Node.DOCUMENT_POSITION_FOLLOWING);
       const beforeNoProject = !!(successor.compareDocumentPosition(noProject) & Node.DOCUMENT_POSITION_FOLLOWING);
       return { afterBeta, beforeNoProject };

@@ -1,19 +1,17 @@
-import { ChevronDown, ChevronRight } from 'lucide-react';
-import successorStyles from './styles/conversation-successors.module.css';
 import { memo, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ForkModal } from './ForkModal';
-import { ConversationRow } from './ConversationRow';
+import { ConversationThreadRowImpl, threadRowPropsEqual } from './ConversationThreadRow';
 import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConversationRows';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
-import { buildConversationTree, groupStartsOpen, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
-import { latestSuccessorId, summaryText as threadSummaryText } from './conversation-thread';
+import { buildConversationTree, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
+import { layoutThread, type ArchivedChildren, type ThreadRow } from './conversation-thread';
 import { useThreadOpenState } from './useThreadOpenState';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
 import { ConversationOriginNotice } from './ConversationOriginNotice';
 import type { ConversationOriginFilter } from '../palette-conversation-hits';
-import { useConversationMutations, type ConversationMutations } from './useConversationMutations';
+import { useConversationMutations } from './useConversationMutations';
 import { useDashboardStore } from '../../lib/store';
 import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices } from '../../lib/useDecisions';
 import { useNow } from '../../hooks/useNow';
@@ -147,6 +145,17 @@ const ACTIVE_SECTION_ORDER: readonly ConversationSectionId[] = ['needsYou', 'inb
 
 /** Stable fallback so the memoized list items keep equal props before projects load. */
 const EMPTY_PROJECTS: Awaited<ReturnType<typeof fetchRegisteredProjects>> = [];
+const EMPTY_NAMES: ReadonlySet<string> = new Set();
+const EMPTY_ARCHIVED = new Map<string, ArchivedChildren<Conversation>>();
+
+/** PAN-7110 WI-7: estimated row heights before measurement. */
+function threadRowEstimate(row: ThreadRow<Conversation>): number {
+  if (row.kind === 'lane') return 40;
+  if (row.kind === 'branch') return 37;
+  if (row.kind === 'archive-line' || row.kind === 'archive-state') return 22;
+  const hasNote = Boolean(row.conv.approvalWaitingSince || (row.conv.forkFallbackReason && !row.conv.forkStatus) || row.conv.transcriptMissing);
+  return 43 + (row.summary ? 16 : 0) + (hasNote ? 15 : 0);
+}
 
 export { GROUPS_COLLAPSED_STORAGE_KEY } from './useThreadOpenState';
 
@@ -186,150 +195,17 @@ function writeExpandedSections(ids: ReadonlySet<ConversationSectionId>): void {
   }
 }
 
-// ─── List item (PAN-4560) ─────────────────────────────────────────────────────
+// ─── List item (PAN-4560, PAN-7110) ───────────────────────────────────────────
 //
-// One flat list entry: a top-level row with its group toggle, or (PAN-6485) one
-// nested child/lane row (`node.depth > 0`). Children are separate virtual rows,
-// so expanding a 100-lane group mounts only the visible ones.
-// `buildConversationTree` rebuilds every node on each list poll, but the query
-// cache keeps unchanged conversation objects identical. `itemPropsEqual`
-// compares what the item renders (the conversations by reference, the tree
-// markers and each row's selected state), so a poll in which one conversation
-// changed re-renders only that conversation's item. It lives in this file
-// because ConversationRow and useConversationMutations import from here, and a
-// separate module would add import cycles.
+// One flat list entry per ThreadRow (conversation-thread.ts): a member, a lane,
+// a side branch or an archived line. Rows are separate virtual rows, so
+// opening a 100-lane group mounts only the visible ones. `buildConversationTree`
+// rebuilds every node on each poll, but the query cache keeps unchanged
+// conversation objects identical, and `threadRowPropsEqual` compares each row
+// shallowly over all its keys, so a poll that changed one conversation
+// re-renders only that conversation's row.
 
-type RegisteredProject = React.ComponentProps<typeof ConversationRow>['registeredProjects'];
-
-interface ConversationListItemProps {
-  node: ConversationTreeNode<Conversation>;
-  /** PAN-4639: which section this top-level row renders in (D6). */
-  section: ConversationSectionId;
-  collapsed: boolean;
-  isSelected: boolean;
-  /** PAN-6485: whether this top-level row owns a group toggle. */
-  hasDescendants: boolean;
-  /** PAN-6485: the group toggle's counts text (empty when `hasDescendants` is false). */
-  summaryText: string;
-  parentLabel?: string;
-  latest?: boolean;
-  onSelectConversation: (name: string) => void;
-  /** PAN-4639 D14: multi-select click handling for the top-level row. */
-  onRowClick: (event: React.MouseEvent, name: string) => void;
-  /** PAN-4639 D14: whether the top-level row is part of the current multi-selection. */
-  isMultiSelected: boolean;
-  onToggleGroup: (node: ConversationTreeNode<Conversation>) => void;
-  mutations: ConversationMutations;
-  registeredProjects: RegisteredProject;
-  /** PAN-5343 H-D3: the project mark shown before the title, outside the grouped Inbox. */
-  markProjectKey?: string;
-  markName?: string;
-  /** PAN-5343 H-D18: the split leaf showing this row's conversation. */
-  paneSlot?: number;
-  onOpenBeside?: (name: string) => void;
-  onOpenInProject?: (name: string) => void;
-  dragDeckKey?: string;
-}
-
-function ConversationListItemImpl({
-  node,
-  section,
-  collapsed,
-  isSelected,
-  hasDescendants,
-  summaryText,
-  parentLabel,
-  latest,
-  onSelectConversation,
-  onRowClick,
-  isMultiSelected,
-  onToggleGroup,
-  mutations,
-  registeredProjects,
-  markProjectKey,
-  markName,
-  paneSlot,
-  onOpenBeside,
-  onOpenInProject,
-  dragDeckKey,
-}: ConversationListItemProps) {
-  if (node.depth > 0) {
-    return (
-      <div data-section={section} className={node.depth === 2 ? successorStyles.convTreeDepth2 : successorStyles.convTreeDepth1}>
-        <ConversationRow
-          conv={node.conv}
-          variant={node.conv.laneKey ? "nested" : "successor"}
-          parentLabel={parentLabel}
-          latest={latest}
-          isSelected={isSelected}
-          onSelect={onSelectConversation}
-          mutations={mutations}
-          registeredProjects={registeredProjects}
-          flattenedFrom={node.flattenedFrom}
-          criticOf={node.criticOf}
-        />
-      </div>
-    );
-  }
-  return (
-    <div data-section={section}>
-      <ConversationRow
-        conv={node.conv}
-        isSelected={isSelected}
-        onSelect={onSelectConversation}
-        onRowClick={onRowClick}
-        isMultiSelected={isMultiSelected}
-        mutations={mutations}
-        registeredProjects={registeredProjects}
-        orphanOf={node.orphanOf}
-        parentLabel={parentLabel}
-        markProjectKey={markProjectKey}
-        markName={markName}
-        paneSlot={paneSlot}
-        onOpenBeside={onOpenBeside}
-        onOpenInProject={onOpenInProject}
-        dragDeckKey={dragDeckKey}
-      />
-      {hasDescendants && (
-        <button
-          type="button"
-          className={successorStyles.convGroupToggle}
-          aria-label={`${collapsed ? 'Show' : 'Hide'} ${summaryText} of ${node.conv.title ?? node.conv.name}`}
-          aria-expanded={!collapsed}
-          onClick={() => onToggleGroup(node)}
-        >
-          {collapsed ? <ChevronRight size={12} aria-hidden /> : <ChevronDown size={12} aria-hidden />}
-          {summaryText}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function itemPropsEqual(a: ConversationListItemProps, b: ConversationListItemProps): boolean {
-  if (a.node.conv !== b.node.conv || a.node.orphanOf !== b.node.orphanOf) return false;
-  if (a.node.depth !== b.node.depth || a.node.flattenedFrom !== b.node.flattenedFrom || a.node.criticOf !== b.node.criticOf) return false;
-  if (a.parentLabel !== b.parentLabel || a.latest !== b.latest) return false;
-  if (a.section !== b.section) return false;
-  if (a.collapsed !== b.collapsed) return false;
-  if (a.isSelected !== b.isSelected) return false;
-  if (a.isMultiSelected !== b.isMultiSelected) return false;
-  if (a.hasDescendants !== b.hasDescendants || a.summaryText !== b.summaryText) return false;
-  if (a.markProjectKey !== b.markProjectKey || a.markName !== b.markName) return false;
-  if (a.paneSlot !== b.paneSlot) return false;
-  if (a.dragDeckKey !== b.dragDeckKey) return false;
-  return (
-    Object.is(a.onSelectConversation, b.onSelectConversation)
-    && Object.is(a.onRowClick, b.onRowClick)
-    && Object.is(a.onToggleGroup, b.onToggleGroup)
-    && Object.is(a.mutations, b.mutations)
-    && Object.is(a.registeredProjects, b.registeredProjects)
-    && Object.is(a.onOpenBeside, b.onOpenBeside)
-    && Object.is(a.onOpenInProject, b.onOpenInProject)
-  );
-}
-
-const ConversationListItem = memo(ConversationListItemImpl, itemPropsEqual);
+const ConversationThreadRow = memo(ConversationThreadRowImpl, threadRowPropsEqual);
 
 export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, onOpenProject, deckKeyOf, originFilter = 'all', onShowAllOrigins }: ConversationListProps) {
   const shownSections = scope === 'active' ? ACTIVE_SECTION_ORDER : SECTION_ORDER;
@@ -426,13 +302,9 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   // PAN-4223 D18, PAN-7110 WI-5: per-viewer open and closed groups. Closed
   // names persist; names the viewer opened against the default are session-only.
   const { isOpen: isThreadOpen, toggle: toggleThread } = useThreadOpenState();
-  const isGroupCollapsed = useCallback(
-    (node: ConversationTreeNode<Conversation>) => !isThreadOpen(node.conv.name, groupStartsOpen(node)),
-    [isThreadOpen],
-  );
-  const toggleGroup = useCallback(
-    (node: ConversationTreeNode<Conversation>) => toggleThread(node.conv.name, !isGroupCollapsed(node)),
-    [toggleThread, isGroupCollapsed],
+  const toggleThreadRow = useCallback(
+    (row: ThreadRow<Conversation>) => toggleThread(row.conv.name, row.expanded === true),
+    [toggleThread],
   );
 
   // PAN-4639 D10: Snoozed and Settled are collapsed by default; expansion is
@@ -494,7 +366,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const visibleTopLevelNamesRef = useRef<string[]>([]);
   const [bulkSnoozeOpen, setBulkSnoozeOpen] = useState(false);
 
-  const handleRowClick = useCallback((e: React.MouseEvent, name: string) => {
+  const handleRowClick = useCallback((e: React.MouseEvent | React.KeyboardEvent, name: string) => {
     const names = visibleTopLevelNamesRef.current;
     if (e.shiftKey && anchorRef.current !== null) {
       const anchorIndex = names.indexOf(anchorRef.current);
@@ -601,41 +473,41 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     withMark: boolean,
   ) => {
     const mark = withMark && groupByProject ? groupByProject(node.conv) : undefined;
-    const hasDescendants = node.descendants.length > 0;
-    const collapsed = hasDescendants && isGroupCollapsed(node);
-    const latestId = latestSuccessorId(node);
-    const labels = new Map([node, ...node.descendants].map(({ conv }) => [conv.id, conv.title ?? conv.name]));
-    const itemFor = (row: ConversationTreeNode<Conversation>) => (
-      <ConversationListItem
-        node={row}
-        parentLabel={labels.get(row.conv.parentConversationId ?? -1)}
-        latest={row.conv.id === latestId}
-        section={id}
-        collapsed={row === node && collapsed}
-        hasDescendants={row === node && hasDescendants}
-        summaryText={row === node && hasDescendants ? threadSummaryText(node.descendants.map(({ conv }) => conv)) : ''}
-        isSelected={selectedConversation === row.conv.name}
-        onSelectConversation={onSelectConversation}
-        onRowClick={handleRowClick}
-        isMultiSelected={row === node && selected.has(node.conv.name)}
-        onToggleGroup={toggleGroup}
-        mutations={mutations}
-        registeredProjects={registeredProjects}
-        markProjectKey={row === node ? mark?.key : undefined}
-        markName={row === node ? mark?.label : undefined}
-        paneSlot={row === node ? paneSlots?.get(node.conv.name) : undefined}
-        onOpenBeside={onOpenBeside}
-        onOpenInProject={onOpenInProject}
-        dragDeckKey={row === node ? deckKeyOf?.(node.conv) : undefined}
-      />
-    );
-    rendered.push({ key: `conv-${node.conv.id}`, conversationName: node.conv.name, estimate: hasDescendants ? 78 : 56, node: itemFor(node) });
-    if (!hasDescendants) return;
-    const visibleChildren = collapsed
-      ? node.descendants.filter((child) => child.conv.name === selectedConversation)
-      : node.descendants;
-    for (const child of visibleChildren) {
-      rendered.push({ key: `conv-${child.conv.id}`, conversationName: child.conv.name, estimate: child.conv.laneKey ? 32 : 66, node: itemFor(child) });
+    // PAN-7110 WI-8 turns the archived line on; until then the layout leaves it out.
+    const rows = layoutThread(node, {
+      isOpen: isThreadOpen,
+      selectedName: selectedConversation,
+      showArchived: false,
+      archivedOpen: EMPTY_NAMES,
+      archivedChildren: EMPTY_ARCHIVED,
+    });
+    for (const row of rows) {
+      // Settle, multi-select, drag, the pane number and the project mark stay on the root only.
+      const isRoot = row.conv === node.conv && row.kind === 'member';
+      rendered.push({
+        key: row.key,
+        conversationName: row.conv.name,
+        estimate: threadRowEstimate(row),
+        node: (
+          <ConversationThreadRow
+            row={row}
+            section={id}
+            isSelected={selectedConversation === row.conv.name}
+            onSelectConversation={onSelectConversation}
+            onRowClick={isRoot ? handleRowClick : undefined}
+            isMultiSelected={isRoot && selected.has(node.conv.name)}
+            onToggle={toggleThreadRow}
+            mutations={mutations}
+            registeredProjects={registeredProjects}
+            markProjectKey={isRoot ? mark?.key : undefined}
+            markName={isRoot ? mark?.label : undefined}
+            paneSlot={isRoot ? paneSlots?.get(node.conv.name) : undefined}
+            onOpenBeside={onOpenBeside}
+            onOpenInProject={onOpenInProject}
+            dragDeckKey={isRoot ? deckKeyOf?.(node.conv) : undefined}
+          />
+        ),
+      });
     }
   };
 

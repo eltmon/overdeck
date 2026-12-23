@@ -7,6 +7,7 @@
  */
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { findScrollParent, useVirtualList } from '../../lib/useVirtualList';
+import threadStyles from './styles/conversation-thread.module.css';
 
 export interface ConversationFlatRow {
   key: string;
@@ -56,13 +57,22 @@ export function VirtualConversationRows({ rows, className, pendingFocus, onFocus
     }
   });
   return (
-    <div ref={listRef} className={className} data-component="conversation-list-rows">
-      <div className="relative w-full" style={{ height: list.totalSize }}>
+    // PAN-7110: the rows element is the tree, and the container the width steps query (D-19).
+    <div
+      ref={listRef}
+      className={`${className} ${threadStyles.rowsContainer}`}
+      data-component="conversation-list-rows"
+      role="tree"
+      aria-label="Conversations"
+      aria-multiselectable="true"
+    >
+      <div className="relative w-full" role="presentation" style={{ height: list.totalSize }}>
         {list.virtualItems.map((item) => (
           <div
             key={item.key}
             ref={list.measureElement}
             data-index={item.index}
+            role="presentation"
             style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${item.start}px)` }}
           >
             {rows[item.index]!.node}

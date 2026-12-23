@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationRow } from '../ConversationRow';
+import { threadRowOf } from './threadRowFixture';
 import type { Conversation } from '../ConversationList';
 import { HiddenMachinesFooter } from '../LinkedConversationRow';
 import { useConversationMutations, type ConversationMutations } from '../useConversationMutations';
@@ -56,25 +57,26 @@ function renderWithClient(node: React.ReactNode) {
 }
 
 function renderRow(overrides: Partial<Conversation> = {}) {
-  return renderWithClient(<ConversationRow conv={{ ...linked, ...overrides }} isSelected={false} onSelect={vi.fn()} mutations={mutations} />);
+  return renderWithClient(<ConversationRow row={threadRowOf({ ...linked, ...overrides })} isSelected={false} onSelect={vi.fn()} mutations={mutations} />);
 }
 
 describe('linked conversation rows (PAN-4650 WI-13)', () => {
-  it('ac1: an online row shows its machine chip and model', () => {
+  it('ac1: an online row shows its machine chip and activity, and no offline note', () => {
     renderRow();
     expect(screen.getByTestId('linked-machine-chip').textContent).toBe('desk');
-    expect(screen.queryByTestId('linked-offline-meta')).toBeNull();
+    expect(document.querySelector('[data-note="offline"]')).toBeNull();
   });
 
-  it('ac1: an offline row without a saved copy says so in place of the model', () => {
+  // PAN-7110: a linked row's meta line is its machine chip and activity; the offline state is a note.
+  it('ac1: an offline row without a saved copy says so in a note, with no model', () => {
     renderRow({ machineState: 'offline' });
-    expect(screen.getByTestId('linked-offline-meta').textContent).toBe('offline · no saved copy');
-    expect(screen.queryByTitle('Model: claude-opus-5-5')).toBeNull();
+    expect(document.querySelector('[data-note="offline"]')!.textContent).toBe('Offline, no saved copy');
+    expect(screen.queryByTestId('conversation-provider-tag')).toBeNull();
   });
 
   it('an offline row with a saved copy names when it was saved', () => {
     renderRow({ machineState: 'offline', savedCopyName: 'vault-1', savedCopyAt: '2026-11-01T14:02:00.000Z' });
-    expect(screen.getByTestId('linked-offline-meta').textContent).toMatch(/^offline · saved \d{2}:\d{2}$/);
+    expect(document.querySelector('[data-note="offline"]')!.textContent).toMatch(/^Offline, saved \d{2}:\d{2}$/);
   });
 
   it('ac2 (PAN-4918 D-13): the menu offers Copy link, Archive and Hide this machine, and no Rename or Move', async () => {
@@ -115,7 +117,7 @@ describe('linked conversation rows (PAN-4650 WI-13)', () => {
 
     function RowWithRealMutations() {
       const real = useConversationMutations(null, vi.fn());
-      return <ConversationRow conv={{ ...linked, machineLabel: 'Edwards-MacBook-Air.local' }} isSelected={false} onSelect={vi.fn()} mutations={real} />;
+      return <ConversationRow row={threadRowOf({ ...linked, machineLabel: 'Edwards-MacBook-Air.local' })} isSelected={false} onSelect={vi.fn()} mutations={real} />;
     }
 
     it('confirming Archive names the machine and posts to the linked name', async () => {

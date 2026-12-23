@@ -121,7 +121,7 @@ test.describe('PAN-5293 left column checklist', () => {
     });
 
     await test.step('Conversation list → a row opens its conversation in the deck', async () => {
-      const row = page.getByTitle('fixture-1').first();
+      const row = page.locator('[data-conversation-name="fixture-1"]').first();
       await page.getByTestId('conversation-scope-all').click();
       await expect(row).toBeVisible();
       await row.click();

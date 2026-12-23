@@ -22,7 +22,7 @@ import type { ConversationStatus } from './conversationStatus';
 import { ConversationProviderTag } from './ConversationProviderTag';
 import { formatLocalWhen, formatSnoozeWake, isSnoozed } from './conversation-triage';
 import { LANE_REPORT_TONE, LANE_ROLE_WORD, verdictBadgeText, verdictBadgeTone } from './laneBadge';
-import { chipMachineLabel, isOfflineLinked } from './LinkedConversationRow';
+import { isOfflineLinked, LinkedMachineChip } from './LinkedConversationRow';
 import css from './styles/conversation-thread.module.css';
 
 /** D-12: one muted sentence for a handoff that fell back to a summary fork. */
@@ -38,6 +38,8 @@ export interface ConversationRowContentProps {
   leaving?: 'archive' | 'stop' | null;
   /** The rename input, drawn in place of the title. */
   titleSlot?: ReactNode;
+  /** An extra class on the title, e.g. the shimmer while the title regenerates. */
+  titleClassName?: string;
   /** The project mark (All projects), before the title. */
   projectMark?: ReactNode;
   /** The pane number, after the title. */
@@ -93,15 +95,7 @@ function OwnerChip({ conv }: { conv: Conversation }) {
       </span>
     );
   }
-  if (conv.origin === 'linked') {
-    const label = conv.machineLabel ?? 'another machine';
-    const offline = isOfflineLinked(conv);
-    return (
-      <span className={css.chip} title={offline ? `Runs on ${label}, which is offline` : `Runs on ${label}`} data-testid="linked-machine-chip">
-        <MonitorSmartphone size={10} /><span>{chipMachineLabel(label)}</span>
-      </span>
-    );
-  }
+  if (conv.origin === 'linked') return <LinkedMachineChip conv={conv} />;
   const continuity = conv.vaultContinuity;
   if (!continuity) return null;
   const label = continuity.kind === 'forked-locally' ? continuity.parentOwnerLabel : continuity.ownerLabel;
@@ -161,6 +155,7 @@ export function ConversationRowContent({
   density = 'list',
   leaving = null,
   titleSlot,
+  titleClassName,
   projectMark,
   paneSlot,
   onOpenSource,
@@ -247,7 +242,7 @@ export function ConversationRowContent({
     >
       <span className={css.line1}>
         {projectMark}
-        {titleSlot ?? <span className={css.title} data-testid="conversation-title">{title}</span>}
+        {titleSlot ?? <span className={`${css.title} ${titleClassName ?? ''}`} data-testid="conversation-title">{title}</span>}
         {conv.isFavorited && <span className={css.fav} aria-label="Favorite" data-testid="favorite-star"><Star size={11} fill="currentColor" /></span>}
         {paneSlot}
       </span>

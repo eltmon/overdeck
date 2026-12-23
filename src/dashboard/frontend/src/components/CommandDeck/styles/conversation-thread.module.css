@@ -144,8 +144,48 @@
 .badgeLink { text-decoration: none; }
 .badgeLink:hover { text-decoration: underline; }
 
+/* D-15: the hover group floats over the title's right end, so the text never moves. */
+.row { --rowbg: color-mix(in srgb, var(--foreground) 5%, var(--card)); }
+.selected { --rowbg: color-mix(in srgb, var(--primary) 14%, var(--card)); }
+.multi { --rowbg: color-mix(in srgb, var(--primary) 8%, var(--card)); }
+.acts {
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  height: calc(var(--py) + var(--lh) - 2px);
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-left: 18px;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--rowbg) 16px);
+}
+.row:hover > .acts, .row:focus-within > .acts, .actsOpen { opacity: 1; }
+.row:hover > .acts > *, .row:focus-within > .acts > *, .actsOpen > * { pointer-events: auto; }
+.acts > button, .acts > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 4px;
+  color: var(--body-foreground);
+}
+.acts > button:hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); color: var(--foreground); }
+.acts .on { color: var(--primary); }
+@media (hover: none) {
+  .acts { opacity: 1; background: none; }
+  .acts > .kebab { pointer-events: auto; }
+  .acts > :not(.kebab) { display: none; }
+}
+
 /* D-19: width steps on the rows element (container-type there, never on the list wrapper). */
 .rowsContainer { container-type: inline-size; }
+/* At 245 px or less, Settle, Favorite and Beside leave the hover group; the menu has them. */
+@container (max-width: 245px) {
+  .acts > .wide { display: none; }
+}
 @container (max-width: 400px) {
   .laneLine { flex-wrap: wrap; gap: 0 6px; }
   .key { flex: 1 0 calc(100% - 12px); order: -1; }
