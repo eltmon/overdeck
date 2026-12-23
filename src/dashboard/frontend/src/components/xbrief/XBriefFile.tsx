@@ -62,10 +62,13 @@ export default function XBriefFile({ target, onClose }: { target: XbriefFileTarg
 
   const save = async (doc: unknown) => {
     try {
-      mtime.current = (await writeFileAtPath(path, planText(doc), mtime.current)).mtimeMs;
+      // A save that ended after this viewer opened moved the draft to the version it wrote.
+      const expected = usePlanDrafts.getState().drafts[key]?.signature ?? mtime.current;
+      mtime.current = (await writeFileAtPath(path, planText(doc), Number(expected))).mtimeMs;
       base.current = doc;
       // Here and not only through the viewer, which is gone when another plan opened during the save.
-      usePlanDrafts.getState().drop(key);
+      usePlanDrafts.getState().dropSaved(key, doc);
+      usePlanDrafts.getState().rebase(key, String(mtime.current));
     } catch (error) {
       if (error instanceof PanRpcError && error.code === 'WRITE_CONFLICT') throw new Error(PLAN_CHANGED_MESSAGE);
       throw error;
@@ -77,7 +80,7 @@ export default function XBriefFile({ target, onClose }: { target: XbriefFileTarg
     if (!doc) drafts.drop(key);
     else {
       const text = load.status === 'ready' ? load.text : (kept?.text ?? '');
-      drafts.keep(key, { doc, base: base.current ?? (load.status === 'ready' ? load.plan : undefined), text, signature: String(mtime.current), copy });
+      drafts.keep(key, { doc, base: base.current ?? (load.status === 'ready' ? load.plan : undefined), text, signature: drafts.drafts[key]?.signature ?? String(mtime.current), copy });
     }
   };
   const close = () => {

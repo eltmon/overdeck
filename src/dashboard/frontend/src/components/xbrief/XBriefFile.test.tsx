@@ -10,7 +10,7 @@ const toastMock = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: toastMock }));
 
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
-import { usePlanDrafts } from './planDrafts';
+import { pathDraftKey, usePlanDrafts } from './planDrafts';
 import { XBriefFileHost } from './XBriefFileHost';
 
 // Load the lazy chunks up front, so the first test does not wait for them on a busy machine.
@@ -80,6 +80,39 @@ describe('XBriefFile', () => {
     vi.stubGlobal('confirm', () => true);
     fireEvent.click(again.getByRole('button', { name: 'Close document' }));
     vi.unstubAllGlobals();
+    expect(usePlanDrafts.getState().drafts).toEqual({});
+  });
+
+  it('keeps edits made while an earlier save is still running, and can save them', async () => {
+    let resolveWrite: (value: { mtimeMs: number }) => void = () => {};
+    mocks.writeFileAtPath
+      .mockReturnValueOnce(new Promise<{ mtimeMs: number }>((resolve) => { resolveWrite = resolve; }))
+      .mockResolvedValueOnce({ mtimeMs: 30 });
+    open();
+    let plan = await viewer();
+    fireEvent.click(plan.getByRole('button', { name: 'Edit plan details' }));
+    fireEvent.change(plan.getByLabelText('Title'), { target: { value: 'First' } });
+    fireEvent.click(plan.getByRole('button', { name: 'Apply changes' }));
+    fireEvent.click(plan.getByRole('button', { name: 'Review & save' }));
+    await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Save to file' })); });
+    expect(mocks.writeFileAtPath).toHaveBeenCalledWith(path, planText('First'), 10);
+
+    act(() => useXbriefFileStore.getState().open({ path: '/home/me/other.json' }));
+    await screen.findByRole('dialog', { name: 'other.json xBRIEF viewer' });
+    open();
+    plan = await viewer();
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('First');
+    fireEvent.click(plan.getByRole('button', { name: 'Edit plan details' }));
+    fireEvent.change(plan.getByLabelText('Title'), { target: { value: 'Second' } });
+    fireEvent.click(plan.getByRole('button', { name: 'Apply changes' }));
+
+    await act(async () => { resolveWrite({ mtimeMs: 20 }); });
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Second');
+    expect(usePlanDrafts.getState().drafts[pathDraftKey(path)]?.signature).toBe('20');
+
+    fireEvent.click(plan.getByRole('button', { name: 'Review & save' }));
+    await act(async () => { fireEvent.click(plan.getByRole('button', { name: 'Save to file' })); });
+    expect(mocks.writeFileAtPath).toHaveBeenLastCalledWith(path, planText('Second'), 20);
     expect(usePlanDrafts.getState().drafts).toEqual({});
   });
 
