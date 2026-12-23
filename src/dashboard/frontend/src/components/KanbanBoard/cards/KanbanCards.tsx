@@ -716,7 +716,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
         )}
 
         {/* Row 1: project mark + ID + verb badge */}
-        <div className="flex items-center gap-2 mb-1.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1.5" data-component="board-card-badge-row">
           {issue.project ? (
             <div className="flex items-center gap-[5px]">
               <span
@@ -728,7 +728,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
           ) : (
             <span className="font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
           )}
-          <span className="ml-auto flex items-center gap-1.5">
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             <StartAgentCta issueId={issue.identifier} density="rail" surface="chip" />
             {attentionLabel && (
               <span
@@ -856,7 +856,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
           onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
         >
           {showActions ? (
-            <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full items-center gap-1" openSignal={actionOpenSignal} pinned={reviewChangesPin} />
+            <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full flex-wrap items-center gap-1" openSignal={actionOpenSignal} pinned={reviewChangesPin} />
           ) : null}
         </div>
 
