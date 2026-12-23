@@ -312,7 +312,7 @@ for (const { bulk, destination, nested = false } of [
       expect(after.find(c => c.id === (nested ? 'grandchild' : 'child'))?.parent_conversation_id).toBeNull();
       if (nested) {
         expect(after.find(c => c.id === 'child')?.parent_conversation_id).toBe('source');
-        await expect(page.getByRole('button', { name: 'Show 1 successor of source' })).toHaveAttribute('aria-expanded', 'false');
+        await expect(page.getByRole('button', { name: 'Hide 1 successor of source' })).toHaveAttribute('aria-expanded', 'true');
       }
       await page.screenshot({ path: testInfo.outputPath('restored-focus.png') });
       if (!bulk && destination === 'inbox') {

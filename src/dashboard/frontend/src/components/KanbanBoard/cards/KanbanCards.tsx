@@ -334,7 +334,7 @@ export function ListIssueRow({
       onClick={() => onSelectIssue(isSelected ? null : issue.identifier)}
       className="rounded-none border-0 border-b border-border/60 bg-transparent shadow-none hover:translate-y-0 hover:bg-popover/50"
     >
-      <div className="relative flex items-center gap-3 px-4 py-3 transition-colors">
+      <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 transition-colors @[700px]:flex-nowrap">
         {/* Bulk selection checkbox */}
         {onBulkToggle && (
           <input
@@ -359,7 +359,7 @@ export function ListIssueRow({
         </span>
 
         {/* Title - dimmed/strikethrough for canceled issues */}
-        <span className={`text-sm truncate flex-1 min-w-0 ${
+        <span className={`order-last line-clamp-2 min-w-0 basis-full text-sm @[700px]:order-none @[700px]:block @[700px]:flex-1 @[700px]:truncate ${
           canonical === 'canceled'
             ? 'text-muted-foreground line-through'
             : 'text-foreground'
@@ -410,7 +410,7 @@ export function ListIssueRow({
         ))}
 
         {/* Action buttons */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="ml-auto flex items-center gap-1 shrink-0">
           {/* Plan/Start button for backlog/todo, plus in_progress issues with no running
               agent (e.g. PAN-977 hit the empty-spawn bug and needs re-planning). */}
           {/* PAN-4198 (D8): one Plan button. The separate Auto-plan shortcut is
@@ -716,7 +716,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
         )}
 
         {/* Row 1: project mark + ID + verb badge */}
-        <div className="flex items-center gap-2 mb-1.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1.5" data-component="board-card-badge-row">
           {issue.project ? (
             <div className="flex items-center gap-[5px]">
               <span
@@ -728,7 +728,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
           ) : (
             <span className="font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
           )}
-          <span className="ml-auto flex items-center gap-1.5">
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             <StartAgentCta issueId={issue.identifier} density="rail" surface="chip" />
             {attentionLabel && (
               <span
@@ -856,7 +856,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
           onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
         >
           {showActions ? (
-            <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full items-center gap-1" openSignal={actionOpenSignal} pinned={reviewChangesPin} />
+            <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full flex-wrap items-center gap-1" openSignal={actionOpenSignal} pinned={reviewChangesPin} />
           ) : null}
         </div>
 

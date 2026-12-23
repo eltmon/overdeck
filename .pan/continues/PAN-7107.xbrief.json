@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "issueId": "PAN-7107",
+  "created": "2026-12-23T14:27:51.533Z",
+  "updated": "2026-12-23T14:48:29.302Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "successor-default": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7107",
+      "claimedAt": "2026-12-23T14:27:51.533Z",
+      "doneAt": "2026-12-23T14:35:51.600Z"
+    },
+    "successor-default.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:35:51.600Z"
+    },
+    "successor-default.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:35:51.600Z"
+    },
+    "successor-default.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:35:51.600Z"
+    },
+    "successor-default.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:35:51.600Z"
+    },
+    "successor-default.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:35:51.600Z"
+    },
+    "browser-evidence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7107",
+      "claimedAt": "2026-12-23T14:35:59.863Z",
+      "doneAt": "2026-12-23T14:46:14.826Z"
+    },
+    "browser-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:46:14.826Z"
+    },
+    "browser-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:46:14.826Z"
+    },
+    "browser-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:46:14.826Z"
+    },
+    "browser-evidence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:46:14.826Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7107",
+      "claimedAt": "2026-12-23T14:46:25.340Z",
+      "doneAt": "2026-12-23T14:48:29.301Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:48:29.301Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:48:29.301Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:48:29.301Z"
+    }
+  }
+}

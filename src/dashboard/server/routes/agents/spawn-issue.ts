@@ -58,6 +58,7 @@ import { ReadModelService } from '../../read-model.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { IssueLifecycle } from '../../services/issue-lifecycle.js';
 import { getSystemHealthSnapshot, type SystemHealthSnapshot } from '../../services/system-health-service.js';
+import { readUnknownMemoryEvidence } from '../../services/unknown-memory-start.js';
 import { sessionExists, killSession } from '../../../../lib/tmux.js';
 import {
   appendAgentLifecycleLog,
@@ -143,10 +144,10 @@ export function resolveSpawnGuardrailRefusal(
   issueId: string,
   health: SystemHealthSnapshot,
   acknowledgement: SpawnGuardrailAcknowledgement,
-  cpu: CpuPressureVerdict | null = null,
+  cpu: CpuPressureVerdict | null = null, unknownMemory: Parameters<typeof evaluateSpawnGuardrails>[2] = null,
 ): { decision: SpawnGuardrailDecision; refusal: { status: number; body: Record<string, unknown> } | null } {
   emitStartAgentPhase(issueId, 'guardrails', 'start', 'evaluating spawn guardrails');
-  const spawnGuardrails = evaluateSpawnGuardrails(health, cpu);
+  const spawnGuardrails = evaluateSpawnGuardrails(health, cpu, unknownMemory);
   if (spawnGuardrails.blocked) {
     emitStartAgentPhase(issueId, 'guardrails', 'failure', spawnGuardrails.error ?? 'guardrails blocked', {
       status: spawnGuardrails.status,
@@ -438,8 +439,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     if (budgetRefusal) return jsonResponse(budgetRefusal.body, { status: budgetRefusal.status });
 
     const health = yield* Effect.promise(() => getSystemHealthSnapshot());
-    const cpu = yield* Effect.promise(() => assessCpuPressure());
-    const { decision: spawnGuardrails, refusal: guardrailRefusal } = resolveSpawnGuardrailRefusal(issueId, health, guardrailAcknowledgement, cpu);
+    const [cpu, unknownMemory] = yield* Effect.promise(() => Promise.all([assessCpuPressure(), readUnknownMemoryEvidence(health)]));
+    const { decision: spawnGuardrails, refusal: guardrailRefusal } = resolveSpawnGuardrailRefusal(issueId, health, guardrailAcknowledgement, cpu, unknownMemory);
     if (guardrailRefusal) return jsonResponse(guardrailRefusal.body, { status: guardrailRefusal.status });
 
     // PAN-3022: a consent-bearing spawn with no explicit body model honors the

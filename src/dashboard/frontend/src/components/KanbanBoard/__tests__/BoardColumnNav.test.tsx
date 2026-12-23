@@ -1,0 +1,83 @@
+/**
+ * PAN-7061 (WI-3) — the column buttons that scroll the Board when its five
+ * columns do not fit side by side.
+ */
+import { createRef } from 'react';
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { BoardColumnNav } from '../BoardColumnNav';
+
+const COLUMNS = [
+  { key: 'backlog', title: 'Backlog', count: 3 },
+  { key: 'plan', title: 'Plan', count: 1 },
+  { key: 'in_progress', title: 'Work', count: 2 },
+  { key: 'in_review', title: 'Review', count: 0 },
+  { key: 'done', title: 'Done', count: 5 },
+];
+
+function renderWithBoard() {
+  const boardRef = createRef<HTMLDivElement>();
+  const { container } = render(
+    <div>
+      <div ref={boardRef} data-testid="board-columns">
+        {COLUMNS.map((column) => (
+          <div key={column.key} data-testid={`droppable-column-${column.key}`}>
+            {column.title}
+          </div>
+        ))}
+      </div>
+      <BoardColumnNav boardRef={boardRef} columns={COLUMNS} />
+    </div>,
+  );
+  return { boardRef, container };
+}
+
+describe('BoardColumnNav', () => {
+  it('shows one button per column with its title and count', () => {
+    renderWithBoard();
+    const nav = screen.getByTestId('board-column-nav');
+    const buttons = within(nav).getAllByRole('button');
+    expect(buttons).toHaveLength(5);
+    expect(buttons[0]).toHaveTextContent('Backlog');
+    expect(buttons[0]).toHaveTextContent('3');
+    expect(buttons[4]).toHaveTextContent('Done');
+    expect(buttons[4]).toHaveTextContent('5');
+  });
+
+  it('scrolls the board by the difference between the column and board left edges on click', () => {
+    const { boardRef } = renderWithBoard();
+    const board = boardRef.current!;
+    const column = screen.getByTestId('droppable-column-in_review');
+    vi.spyOn(board, 'getBoundingClientRect').mockReturnValue({ left: 100, top: 0, width: 500, height: 100, right: 600, bottom: 100, x: 100, y: 0, toJSON: () => ({}) });
+    vi.spyOn(column, 'getBoundingClientRect').mockReturnValue({ left: 340, top: 0, width: 220, height: 100, right: 560, bottom: 100, x: 340, y: 0, toJSON: () => ({}) });
+    const scrollBy = vi.fn();
+    board.scrollBy = scrollBy;
+
+    screen.getByRole('button', { name: /Review/ }).click();
+
+    expect(scrollBy).toHaveBeenCalledWith({ left: 240, behavior: 'smooth' });
+  });
+
+  it('does nothing when the clicked column has no matching board element', () => {
+    const boardRef = createRef<HTMLDivElement>();
+    render(
+      <div>
+        <div ref={boardRef} data-testid="board-columns" />
+        <BoardColumnNav boardRef={boardRef} columns={[{ key: 'missing', title: 'Missing', count: 0 }]} />
+      </div>,
+    );
+    const board = boardRef.current!;
+    const scrollBy = vi.fn();
+    board.scrollBy = scrollBy;
+
+    screen.getByRole('button', { name: /Missing/ }).click();
+
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('hides below a board width of 1164px via container query, not JS', () => {
+    renderWithBoard();
+    const nav = screen.getByTestId('board-column-nav');
+    expect(nav.className).toContain('@[1164px]:hidden');
+  });
+});

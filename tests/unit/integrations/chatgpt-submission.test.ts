@@ -67,6 +67,16 @@ describe('integrations/chatgpt/SUBMISSION.md (PAN-6244)', () => {
     }
   });
 
+  // PAN-7088: 5 minutes is how long the code works, not how long its row (and the email in it) is stored.
+  it('the privacy policy text does not give the code validity as the email retention', () => {
+    const privacy = section('Privacy policy text');
+    expect(privacy).not.toMatch(/at most (5|five) minutes/i);
+    expect(privacy).not.toContain('Sign-in codes: 5 minutes');
+    for (const text of ['The code works for 5 minutes', 'an hourly cleanup deletes them', 'restore history']) {
+      expect(privacy, text).toContain(text);
+    }
+  });
+
   it('names the privacy page first, the demo recording URL field, and the domain challenge', () => {
     const prerequisites = section('Prerequisites (operator)');
     const first = prerequisites.slice(prerequisites.indexOf('\n1. '), prerequisites.indexOf('\n2. '));

@@ -138,6 +138,17 @@ describe('resources spawn gate payload', () => {
     });
   });
 
+  it('shows what a start would do on a Mac whose available memory is unknown (PAN-7076)', () => {
+    const accepted = (platform: 'darwin' | 'linux') => acceptedHealthFixture({
+      host: { ...acceptedHealthFixture().host, platform },
+      admission: { ...acceptedHealthFixture().admission, state: 'unavailable', availableMemoryBytes: null },
+    });
+    expect(mapSpawnGateDecision(decision({ status: 200 }), accepted('darwin')).state).toBe('open');
+    expect(mapSpawnGateDecision(decision({ blocked: true, status: 429 }), accepted('darwin')).state).toBe('blocked');
+    expect(mapSpawnGateDecision(decision({ blocked: true, status: 503 }), accepted('darwin')).state).toBe('unavailable');
+    expect(mapSpawnGateDecision(decision({ status: 200 }), accepted('linux')).state).toBe('unavailable');
+  });
+
   it('reports a null admitted count when the accepted admission carries admission.work_agents.unavailable (PAN-6177)', () => {
     const accepted = acceptedHealthFixture({
       admission: {

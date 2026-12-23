@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useDashboardStore, selectAgents, selectIssuesByCycle } from '../lib/store';
 import {
@@ -34,6 +34,7 @@ import { ColumnContent } from './KanbanBoard/columns';
 import { CanceledListView } from './KanbanBoard/CanceledListView';
 import { buildBoardColumns } from './KanbanBoard/planColumns';
 import { NeedsYouStrip } from './KanbanBoard/NeedsYouStrip';
+import { BoardColumnNav } from './KanbanBoard/BoardColumnNav';
 import { useDragDrop } from './KanbanBoard/hooks/useDragDrop';
 import { KanbanFilterBar, VirtualizedIssueList } from './KanbanBoard/views';
 import {
@@ -129,6 +130,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   // PAN-2908 C-BOARD: the Done column collapses to the cycle's recent N
   // (planColumns cap); this expands it on demand.
   const [showAllDone, setShowAllDone] = useState(false);
+  const boardRef = useRef<HTMLDivElement>(null); // PAN-7061: scroll target for BoardColumnNav
 
   // Rally feature expand/collapse state (lifted from ColumnContent for expand/collapse all)
   const [collapsedFeatures, setCollapsedFeatures] = useState<Set<string>>(new Set());
@@ -632,6 +634,9 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isBoardView, boardColumns, boardFlatIds, focusedIssueId, externalOnSelectIssue, keyboardShortcutsDisabled]);
 
+  // PAN-2908 C-BOARD v2: Plan column split lives in planColumns.ts.
+  const renderedColumns = buildBoardColumns(sortedGrouped, agents, planningStateById);
+
   return (
     <div className="space-y-4">
       {/* Filter bar */}
@@ -703,6 +708,14 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
       ) : (
         <>
         <NeedsYouStrip onOpenIssue={openIssue} project={project} query={query} />
+        <BoardColumnNav
+          boardRef={boardRef}
+          columns={renderedColumns.map((c) => ({
+            key: c.key,
+            title: c.title,
+            count: (c.key === 'done' && showAllDone && c.fullIssues ? c.fullIssues : c.issues).length,
+          }))}
+        />
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
@@ -710,10 +723,9 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
         >
-          <div className="flex gap-4 overflow-hidden pb-4">
+          <div ref={boardRef} className="flex gap-4 overflow-x-auto overflow-y-hidden pb-4" data-testid="board-columns">
             {(() => {
-              // PAN-2908 C-BOARD v2: Plan column split lives in planColumns.ts.
-              const columns = buildBoardColumns(sortedGrouped, agents, planningStateById);
+              const columns = renderedColumns;
               return columns.map((column) => {
                 const status = column.key;
                 const rawColumnIssues = column.issues ?? [];
@@ -895,7 +907,8 @@ export function DroppableColumn({ status, activeDragStatus, overId, issueIds, ch
     <div
       ref={setNodeRef}
       data-testid={`droppable-column-${status}`}
-      className={`flex-1 min-w-0 transition-all ${isBlocked ? 'cursor-not-allowed opacity-60' : isOverColumn ? 'scale-[1.02]' : ''}`}
+      // 220 px is the least a card needs; the board scrolls sideways when five do not fit (PAN-7061)
+      className={`flex-1 min-w-[min(220px,100%)] transition-all ${isBlocked ? 'cursor-not-allowed opacity-60' : isOverColumn ? 'rounded-lg outline outline-2 -outline-offset-2 outline-primary/40' : ''}`}
     >
       {children}
     </div>

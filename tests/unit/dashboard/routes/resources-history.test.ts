@@ -350,13 +350,13 @@ describe('PAN-5847 annotation targets', () => {
 
 const GIB = 1024 ** 3;
 
-/** A 48 GiB Mac where `memory_pressure` calls 88 % free and Activity Monitor's sum leaves `unused`. */
-function darwinSample(unused: number | null): HostMetricSample {
+/** A 48 GiB Mac with `free` bytes available, or null when vm_stat did not answer. */
+function darwinSample(free: number | null): HostMetricSample {
   return {
     ...unavailableHostSample('darwin', 0, 'not in this test'),
     totalMemoryBytes: available(48 * GIB),
-    availableMemoryBytes: available(0.88 * 48 * GIB),
-    unusedMemoryBytes: unused === null ? unavailable('vm_stat timed out') : available(unused),
+    availableMemoryBytes: free === null ? unavailable('vm_stat timed out') : available(free),
+    memoryPressureFreePercent: available(88),
     swapTotalBytes: available(8 * GIB),
     swapUsedBytes: available(6 * GIB),
   };
@@ -375,7 +375,7 @@ describe('PAN-7055 host memory samples', () => {
   });
   const series = () => buildResourceHistoryResponse('1h', [], NOW).series;
 
-  it('on macOS counts app memory as used, not the memory_pressure figure', () => {
+  it('on macOS records the same available memory as the header, not the memory_pressure figure', () => {
     recordHostMemorySample(darwinSample(12 * GIB));
     expect(series().mem[0]?.value).toBe(75);
     expect(series().memAvailable[0]).toMatchObject({ value: 12, min: 12 });

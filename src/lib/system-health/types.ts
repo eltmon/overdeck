@@ -29,12 +29,6 @@ export interface HostMetricSample {
   usedMemoryBytes: HostMetricSignal<number>;
   availableMemoryBytes: HostMetricSignal<number>;
   memoryUsedPercent: HostMetricSignal<number>;
-  /**
-   * PAN-7055, macOS only: total memory minus app, wired and compressed memory
-   * (Activity Monitor's sum). `availableMemoryBytes` there prefers
-   * `memory_pressure`, whose percentage counts active and inactive pages as free.
-   */
-  unusedMemoryBytes?: HostMetricSignal<number>;
   memoryPressureSomeAvg10: HostMetricSignal<number>;
   memoryPressureFullAvg10: HostMetricSignal<number>;
   memoryPressureFreePercent: HostMetricSignal<number>;
