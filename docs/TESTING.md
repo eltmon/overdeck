@@ -374,6 +374,19 @@ job), and a fixed flush with no condition (`for (let i = 0; i < 10; i++) await P
 A fixed flush before an assertion about real I/O has the same weakness as a turn-count wait, and
 the guard cannot see it, because it has no condition to check against a counter.
 
+### Focus after a dialog opens
+
+`DialogProvider` and `Modal` move focus in a `useEffect`. `render`, `fireEvent` and `userEvent` run
+inside `act`, which runs that effect before it returns, so a test that opens the dialog that way can
+read focus at once. A dialog opened by a promise, a fetch response or a timer renders outside `act`:
+`findByRole('dialog')` can return before the effect has run, and on a busy runner
+`document.activeElement` is still `<body>`. Wait for the focus itself:
+
+    await screen.findByRole('alertdialog');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus());
+
+Example: `src/dashboard/frontend/src/lib/__tests__/latePermission.test.tsx` (PAN-7105).
+
 ### Reproducing a CI runner stall
 
 A CI stall does not reproduce by looping the test. Slow down only the operation under
