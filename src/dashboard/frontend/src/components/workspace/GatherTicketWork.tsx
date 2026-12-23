@@ -117,7 +117,7 @@ export function GatherTicketWork({ issueId, members, onClose }: GatherTicketWork
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { data: projects = [] } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
-  const search = useQuery({ queryKey: ['ticket-work', key], queryFn: () => searchTicket(key), retry: false, staleTime: 0, gcTime: 0 });
+  const search = useQuery({ queryKey: ['ticket-work', key], queryFn: () => searchTicket(key), retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false });
 
   const runSearch = () => {
     const next = draft.trim();

@@ -16,7 +16,6 @@
  * dashboard store and the issue's cost record. Nothing here reads a flag.
  */
 import { useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, ChevronLeft, ExternalLink, GitMerge, Plus, Search } from 'lucide-react';
 
 import { formatCost } from '../../lib/displayCurrency';
@@ -25,7 +24,6 @@ import { issueByIdentifier } from '../../lib/selectors/issueIndex';
 import { useDashboardStore } from '../../lib/store';
 import { cn } from '../../lib/utils';
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
-import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState';
 import { AddRepositoryPanel, useIssueMembers } from '../issue-detail/AddMemberRepository';
 import type { MemberChangesResponse, MemberChangesRow } from '../issue-detail/MemberChanges';
 import { useTicketConversations } from '../issue-detail/useIssueConversations';
@@ -155,7 +153,6 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
   const { data, isPending } = useIssueMembers(issueId);
   const response = (data ?? { issueId, home: null }) as MemberChangesResponse;
   const derivedPr = useDashboardStore((state) => state.derivedIssueStateByIssueId[issueId.toUpperCase()]?.pr) as HomePrFacts | undefined;
-  const { data: projects = [] } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
   const listed = [...(response.members ?? [])].sort((a, b) => Number(b.isHome) - Number(a.isHome));
   // An ordinary ticket has no membership record: its one row is the workspace's own branch and PR.
   const homeKey = response.home ?? workspace.projectId ?? null;
@@ -164,7 +161,6 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
     branch: workspace.branchName ?? `feature/${issueId.toLowerCase()}`,
     targetBranch: workspace.parentBranch ?? 'main',
     path: workspace.path,
-    repo: projects.find((project) => project.key === homeKey)?.path,
     pr: derivedPr ?? null,
   });
   const conversations = useTicketConversations(issueId);

@@ -199,16 +199,17 @@ const DERIVED_CHECKS: Record<HomePrFacts['checks'], MemberPr['checks']> = { gree
 /**
  * The one row of an ordinary (single-repo) ticket. Its issue has no
  * membership record, so `GET /api/issues/:id/members` lists no member; the
- * row comes from the workspace (branch, target, path), the home project's
- * registered checkout (for the diff) and the issue's derived PR. Its blocker
- * mirrors the members route: failing checks.
+ * row comes from the workspace (branch, target, path) and the issue's
+ * derived PR. It carries no `repo` and no comparison, because only the
+ * members response may name a checkout for the diff route, so the row links
+ * to the PR's changes instead. Its blocker mirrors the members route: failing
+ * checks.
  */
 export function homeOnlyMembers(input: {
   home: string | null;
   branch: string;
   targetBranch: string;
   path?: string;
-  repo?: string;
   pr?: HomePrFacts | null;
 }): MemberChangesRow[] {
   if (!input.home) return [];
@@ -221,7 +222,6 @@ export function homeOnlyMembers(input: {
     targetBranch: input.targetBranch,
     state: 'ready',
     ...(input.path ? { path: input.path } : {}),
-    ...(input.repo ? { repo: input.repo } : {}),
     pr: pr ? {
       url: pr.url,
       number: String(pr.number),

@@ -56,6 +56,8 @@ interface AppRoutesProps {
   cockpitRoute: { project: string; issue: string } | null;
   /** PAN-1990: the workspace-registry id restored from /workspace/<id>. */
   workspaceRouteId: string | null;
+  /** Bumped when a workspace row is picked again: the route remounts on its first view. */
+  workspaceVisit?: number;
   onWorkspaceViewBack: () => void;
   onSelectWorkspace: (workspaceId: string) => void;
   onNewWorkspace: (projectKey?: string) => void;
@@ -101,6 +103,7 @@ export function AppRoutes({
   pendingConversationTarget,
   cockpitRoute,
   workspaceRouteId,
+  workspaceVisit = 0,
   onWorkspaceViewBack,
   onSelectWorkspace,
   onNewWorkspace,
@@ -177,7 +180,7 @@ export function AppRoutes({
       )}
       {activeTab === 'workspace' && workspaceRouteId && (
         <div className="w-full h-full overflow-hidden">
-          <WorkspaceRoute key={workspaceRouteId} workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
+          <WorkspaceRoute key={`${workspaceRouteId}:${workspaceVisit}`} workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
         </div>
       )}
       {/* PAN-6510: Board, List, Loop and Analytics are the four views of one Work page. */}

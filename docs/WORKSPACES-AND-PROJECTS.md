@@ -976,15 +976,23 @@ its message as the server sent it. Gathered PRs keep their own branch.
 **The tracker's own workflow keeps the status.** On Jira, Linear and
 Rally, a team's deploy pipeline moves the ticket and QA closes it. So once a
 ticket was gathered from existing PRs (its membership record has an adopted
-member), Overdeck never writes that ticket's status: not at adoption, not
-when a member PR merges, not when the last one merges, not in `pan done`,
-at an agent spawn or at close-out, and it posts no "Closed by Overdeck"
-comment. One predicate, `trackerOwnsTicketStatus` in
-`src/lib/tracker/ticket-status-owner.ts`, guards every writer:
+member), Overdeck writes no status for that ticket on its own: not at
+adoption, not when a member PR merges, not when the last one merges, not in
+`pan done`, at an agent spawn or at close-out, and it posts no "Closed by
+Overdeck" comment. One predicate, `trackerOwnsTicketStatus` in
+`src/lib/tracker/ticket-status-owner.ts`, guards these writers:
 `IssueLifecycle.transitionTo` and `close`
 (`src/dashboard/server/services/issue-lifecycle.ts`), `closeIssue`
 (`src/lib/lifecycle/close-issue.ts`), the `pan done` tracker step and the
-spawn-time transition (`src/lib/agents/spawn-prep.ts`). An unreadable
+spawn-time transition (`src/lib/agents/spawn-prep.ts`). Dashboard actions
+that move an issue go through `IssueLifecycle`, so they skip the tracker
+write too: reopen, a board move with tracker sync, and planning start. The
+dashboard reopen then answers that the tracker status was left unchanged
+(`trackerStatusKept: true`). The CLI commands whose job is to set tracker
+state by hand still write it, because the operator runs them on purpose:
+`pan reopen`, reset and cancel (`src/lib/lifecycle/workflows.ts`),
+abort planning (`abortPlanningForIssue` in
+`src/lib/overdeck/planning-sessions.ts`) and `pan admin tracker`. An unreadable
 membership record counts as gathered, so Overdeck leaves the tracker alone
 when it cannot tell. Close-out still runs its other steps. The merge-status
 panel shows that the PRs merged and the tracker's own status beside it. A
@@ -1040,9 +1048,9 @@ page sends no local path except the members response's `repo`.
    inside one (`member-cwd`); a sibling path that only shares the prefix
    does not match;
 3. the issue's cost record names the conversation's session (`cost`);
-4. a linked machine's conversation counts only through rule 1: it is never
-   matched by cwd, because its cwd is a path on another machine, and it is
-   `readOnly`.
+4. a linked machine's conversation counts through rule 1 or rule 3 only:
+   it is never matched by cwd, because its cwd is a path on another
+   machine, and it is `readOnly`.
 
 Lane conversations are left out. A linked machine's row opens a read-only
 peek; the page never writes to it. **Link a conversation** links a local

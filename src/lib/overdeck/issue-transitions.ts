@@ -13,6 +13,7 @@ import { getGitHubConfig, getRallyConfig } from '../../dashboard/server/services
 import { saveAgentStateAndEmitEvent, saveAgentStateAndEmitEventProgram } from '../../dashboard/server/services/agent-projection.js';
 import { extractTeamPrefix, findProjectByTeam, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
+import { trackerOwnsStatusMessage, trackerOwnsTicketStatus } from '../tracker/ticket-status-owner.js';
 import { getAgentState } from '../agents.js';
 import { extractPrefix } from '../issue-id.js';
 import { reopenWorkspaceState } from '../reopen.js';
@@ -646,9 +647,14 @@ export function reopenIssueTransition(options: {
     });
     try { getIssueDataService().patchIssue(issueIdentifier, { status: newState, canonicalStatus: targetCanonicalStatus }); } catch { /* non-fatal */ }
 
+    // PAN-6979: the lifecycle left a gathered ticket's tracker status alone; say so instead of claiming the move.
+    const trackerKept = trackerOwnsTicketStatus(issueIdentifier);
     return jsonResponse({
       success: true,
-      message: `Issue ${id} reopened and moved to ${newState}`,
+      message: trackerKept
+        ? `Issue ${id} reopened in Overdeck. ${trackerOwnsStatusMessage(issueIdentifier)}.`
+        : `Issue ${id} reopened and moved to ${newState}`,
+      trackerStatusKept: trackerKept,
       issueId: issueIdentifier,
       newState,
       resetSummary: null,

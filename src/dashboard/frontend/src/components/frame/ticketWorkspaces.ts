@@ -43,9 +43,10 @@ export function ticketProjects(row: WorkspaceRegistryRow): string[] {
   return row.memberProjects && row.memberProjects.length > 0 ? row.memberProjects : [row.projectId];
 }
 
-function signalFor(row: WorkspaceRegistryRow, finished: boolean): TicketSignal {
+function signalFor(row: WorkspaceRegistryRow, finished: boolean, allMerged: boolean): TicketSignal {
   const badge = row.pipeline;
-  if (finished) return { tone: 'success', text: 'Merged' };
+  // A ticket closed before every PR merged (cancelled, say) is finished but did not merge.
+  if (finished) return allMerged ? { tone: 'success', text: 'Merged' } : { tone: 'muted', text: 'Closed' };
   if (!badge) return { tone: 'muted', text: 'Status unknown' };
   const pr = badge.pr;
   if (pr?.checks === 'red') return { tone: 'destructive', text: 'Checks failing' };
@@ -69,8 +70,9 @@ export function ticketWorkspaceSummary(row: WorkspaceRegistryRow): TicketWorkspa
   const spanning = badge?.requiredCount !== undefined && badge.requiredCount > 0;
   const repoCount = spanning ? badge!.requiredCount! : Math.max(1, row.memberProjects?.length ?? 1);
   const mergedCount = spanning ? badge!.landedCount ?? 0 : badge?.pr?.merged ? 1 : 0;
-  const finished = badge?.state === 'merged' || badge?.state === 'closed' || (spanning && mergedCount >= repoCount);
-  return { repoCount, mergedCount, finished, signal: signalFor(row, finished) };
+  const allMerged = badge?.state === 'merged' || (spanning ? mergedCount >= repoCount : badge?.pr?.merged === true);
+  const finished = allMerged || badge?.state === 'closed';
+  return { repoCount, mergedCount, finished, signal: signalFor(row, finished, allMerged) };
 }
 
 /** "1 repo", or "3 repos · 1 of 3 merged". */

@@ -134,6 +134,12 @@ describe('ticketWorkspaces rules (PAN-6979 W3)', () => {
     expect(ticketCountsText(summary)).toBe('1 repo');
   });
 
+  it('says Closed, not Merged, for a ticket closed before every PR merged', () => {
+    expect(ticketWorkspaceSummary(ticket('pan-3', { pipeline: { state: 'closed' } }))).toMatchObject({ finished: true, signal: { tone: 'muted', text: 'Closed' } });
+    expect(ticketWorkspaceSummary(ticket('pan-4', { pipeline: { state: 'closed', landedCount: 1, requiredCount: 3 } }))).toMatchObject({ finished: true, mergedCount: 1, signal: { tone: 'muted', text: 'Closed' } });
+    expect(ticketWorkspaceSummary(ticket('pan-5', { pipeline: { state: 'closed', landedCount: 3, requiredCount: 3 } })).signal).toEqual({ tone: 'success', text: 'Merged' });
+  });
+
   it('puts a spanning issue with every member landed in Finished', () => {
     const rows = [ticket('pan-2', { pipeline: { state: 'in-review', landedCount: 2, requiredCount: 2 } })];
     expect(groupTicketWorkspaces(rows).finished.map((row) => row.id)).toEqual(['pan-2']);

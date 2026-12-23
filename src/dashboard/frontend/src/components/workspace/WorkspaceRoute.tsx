@@ -60,6 +60,7 @@ export function WorkspaceRoute({ workspaceId, onBack, onOpenAllWorkspaces }: Wor
           path: workspace.path,
           branchName: workspace.branchName ?? null,
           parentBranch: workspace.parentBranch ?? null,
+          ...(workspace.lastAccessedAt ? { lastAccessedAt: workspace.lastAccessedAt } : {}),
         }}
         onBack={onOpenAllWorkspaces}
         headerActions={(

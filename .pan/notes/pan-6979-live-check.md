@@ -71,7 +71,8 @@ operator approved the throwaway repositories and the three merges.
    So the PAN-6983 promise that "the last merge closes the issue once" does
    not hold: a gathered GitHub ticket stops at *merged, verifying on main*.
 
-   **Decision (operator, 2026-12-23):** in this PR, the docs, the changelog
+   **Decision (relayed by the Flywheel as the operator's, 2026-12-23 17:09
+   UTC; the operator may want to confirm it):** in this PR, the docs, the changelog
    and the ticket page say plainly that a gathered GitHub or GitLab ticket
    is closed by hand for now (`pan close <id> --accept-review
    --accept-tests --accept-verification`). The fix is

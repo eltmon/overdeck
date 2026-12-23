@@ -70,7 +70,7 @@ function RepositoryRow({ member }: { member: MemberChangesRow }) {
     : null;
   const filesText = comparison
     ? comparison.files === 0 ? 'No changes yet' : `${comparison.files} ${comparison.files === 1 ? 'file' : 'files'} changed`
-    : 'Changes unavailable';
+    : 'No changes to show';
 
   return (
     <li data-testid={`ticket-repo-row-${member.key}`} className="border-t border-border px-4 py-3 first:border-t-0">
@@ -105,6 +105,12 @@ function RepositoryRow({ member }: { member: MemberChangesRow }) {
         </div>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground">
+        {!comparison && prUrl ? (
+          // No comparison (an ordinary ticket's own row): the forge's PR page shows the changes.
+          <a href={prUrl} target="_blank" rel="noopener noreferrer" data-testid={`ticket-repo-changes-${member.key}`} className="inline-flex items-center gap-[4px] text-foreground hover:underline">
+            Changes on {forgeName(prUrl)}<ExternalLink aria-hidden className="h-3 w-3 text-muted-foreground" />
+          </a>
+        ) : (
         <button
           type="button"
           aria-expanded={open}
@@ -115,6 +121,7 @@ function RepositoryRow({ member }: { member: MemberChangesRow }) {
           {comparison && comparison.files > 0 ? (open ? <ChevronDown aria-hidden className="h-3 w-3" /> : <ChevronRight aria-hidden className="h-3 w-3" />) : null}
           {filesText}
         </button>
+        )}
         {comparison && comparison.files > 0 ? <span className="font-mono-ui">+{comparison.additions} −{comparison.deletions}</span> : null}
         {reviewLink && comparison && comparison.files > 0 ? (
           <a href={reviewLink} target="_blank" rel="noopener noreferrer" className="hover:text-foreground hover:underline">Full review</a>

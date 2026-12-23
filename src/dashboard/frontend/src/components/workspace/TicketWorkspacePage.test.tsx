@@ -152,6 +152,9 @@ describe('TicketWorkspacePage (PAN-6979 W4)', () => {
     expect(screen.getByTestId('ticket-merge-summary')).toHaveTextContent('0 of 1 PRs merged');
     expect(screen.getByTestId('ticket-workspace-summary')).toHaveTextContent('1 repository · 0 of 1 PRs merged');
     expect(screen.queryByTestId('ticket-workspace-empty')).toBeNull();
+    // No comparison for the home-only row: it links to the PR's changes instead of a dead expander.
+    expect(screen.getByTestId('ticket-repo-changes-api')).toHaveAttribute('href', 'https://github.com/acme/api/pull/9');
+    expect(row).not.toHaveTextContent('Changes unavailable');
   });
 
   it('shows all PRs merged beside the Jira status for a gathered ticket, and never says Overdeck closes it', async () => {
