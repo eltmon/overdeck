@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7012",
   "created": "2026-12-23T02:30:57.233Z",
-  "updated": "2026-12-23T02:30:57.233Z",
+  "updated": "2026-12-23T02:40:16.624Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "reject-stale-save": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7012",
-      "claimedAt": "2026-12-23T02:30:57.233Z"
+      "claimedAt": "2026-12-23T02:30:57.233Z",
+      "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "reject-stale-save.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "reject-stale-save.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "reject-stale-save.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "reject-stale-save.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:40:16.623Z"
+    },
+    "reject-stale-save.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:40:16.623Z"
     }
   }
 }
