@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7119",
   "created": "2026-12-23T20:47:10.486Z",
-  "updated": "2026-12-23T23:08:42.469Z",
+  "updated": "2026-12-23T23:08:46.289Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -360,6 +360,11 @@
     "smoke-script.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T23:08:42.469Z"
+    },
+    "smoke-ci": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T23:08:46.289Z"
     }
   },
   "agentModel": "claude-opus-5-5"
