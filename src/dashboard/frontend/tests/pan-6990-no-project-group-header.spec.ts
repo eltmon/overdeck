@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 
 const registeredProjects = [
   { key: 'alpha', name: 'Alpha', path: '/workspaces/alpha' },
@@ -55,6 +56,7 @@ async function openAllProjects(page: Page, theme: 'light' | 'dark') {
     localStorage.setItem('overdeck.ui.leftColumnConversationOrigin', 'all');
     localStorage.setItem('overdeck:bots-hint-seen', '1');
   }, theme);
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
