@@ -310,6 +310,10 @@ describe('defaultSpawnDetached (review finding 7)', () => {
       GIT_CONFIG_VALUE_0: 'op',
       OVERDECK_DESKTOP_BROWSER_EVENTS_FD: '3',
       OVERDECK_DESKTOP_BROWSER_COMMANDS_FD: '4',
+      PORT: '3011',
+      API_PORT: '3011',
+      DASHBOARD_PORT: '3010',
+      DASHBOARD_URL: 'https://overdeck.localhost',
     };
     applyGitRepoExecGuard(base);
     const before = { ...base };

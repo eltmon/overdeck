@@ -133,6 +133,11 @@ const DASHBOARD_ONLY_ENV = [
   'OVERDECK_AUTH_TOKEN',
   'OVERDECK_DESKTOP_BROWSER_EVENTS_FD',
   'OVERDECK_DESKTOP_BROWSER_COMMANDS_FD',
+  // A dev server in a pane would otherwise try to bind the dashboard's own port (PAN-7052).
+  'PORT',
+  'API_PORT',
+  'DASHBOARD_PORT',
+  'DASHBOARD_URL',
 ];
 
 /**
