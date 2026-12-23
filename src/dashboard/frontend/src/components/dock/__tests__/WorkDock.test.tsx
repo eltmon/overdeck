@@ -492,6 +492,38 @@ describe('WorkDock fit (PAN-6977)', () => {
     expect(saved().width).toBe(320)
   })
 
+  it('a dock left open inline stays closed when its page returns too narrow (PAN-7073)', () => {
+    stubStage(1200)
+    const view = render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveClass('relative')
+    view.unmount()
+    stubStage(500)
+    render(inStage())
+    expect(screen.getByTestId('work-dock-closed')).toBeInTheDocument()
+    expect(saved().open).toBe(false)
+  })
+
+  it('a dock asked for again after an inline opening and close shows as an overlay (PAN-7073)', () => {
+    stubStage(1200)
+    const view = render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveClass('relative')
+    useWorkDockStore.getState().closeDock(DECK)
+    view.unmount()
+    useWorkDockStore.getState().openDock(DECK, { tab: 'files' })
+    stubStage(500)
+    render(inStage())
+    expect(screen.getByTestId('work-dock')).toHaveClass('absolute', 'right-0', 'z-30')
+  })
+
+  it('a dock opened while narrow stays an overlay (PAN-7073)', () => {
+    stubStage(500)
+    render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveClass('absolute', 'right-0', 'z-30')
+  })
+
   it('closes an open overlay dock when the active tab changes', () => {
     stubStage(500)
     const view = render(inStage())

@@ -110,20 +110,20 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
   const fit = fitSidePanel({ host: hostWidth, saved, min: DOCK_MIN_WIDTH, neighbourMin: PANE_MIN_WIDTH })
   const { overlay } = fit
 
-  // A dock nobody asked for never covers the page: one restored from storage, or one that was inline, closes when
-  // the Stage gets too narrow for it. A dock opened while the Stage is narrow (openSeq > 0) shows as an overlay.
-  const wasInline = useRef(false)
+  const open = state?.open ?? false
+  const openSeq = state?.openSeq ?? 0
+  // A dock nobody asked for never covers the page: one shown beside the page, or restored from storage, closes
+  // when the Stage gets too narrow for it. A dock opened while the Stage is narrow (openSeq > 0) shows as an
+  // overlay. besideSeq (PAN-7073) survives leaving the page, unlike a component ref.
   useLayoutEffect(() => {
-    if (!overlay) {
-      wasInline.current = hostWidth > 0
-      return
-    }
+    if (hostWidth === 0) return // not measured yet: the first pass after a mount says nothing about the room
     const store = useWorkDockStore.getState()
     // ensureDeck hydrates: this effect runs before the passive one that does it on mount.
     const deckState = store.ensureDeck(deckKey)
-    if (deckState.open && (wasInline.current || deckState.openSeq === 0)) store.closeDock(deckKey)
-    wasInline.current = false
-  }, [overlay, hostWidth, deckKey])
+    if (!deckState.open) return
+    if (!overlay) store.noteBeside(deckKey)
+    else if (deckState.openSeq === 0 || deckState.besideSeq === deckState.openSeq) store.closeDock(deckKey)
+  }, [overlay, hostWidth, deckKey, open, openSeq])
 
   const rootContext = useRootContext()
   const rootOverride = state?.rootOverride
@@ -152,12 +152,9 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
   }, [deckKey, scopeKey])
   const live = useLiveTab(deckKey)
 
-  const open = state?.open ?? false
-
   // Picking something in an overlay dock closes it, so the opened file is visible: the active tab or the layout
   // changed without a new openDock.
   const viewKey = `${activePane?.paneId ?? ''}|${layoutLeafIds.join(',')}`
-  const openSeq = state?.openSeq ?? 0
   const seenView = useRef({ viewKey, openSeq })
   useEffect(() => {
     const picked = seenView.current.viewKey !== viewKey && seenView.current.openSeq === openSeq

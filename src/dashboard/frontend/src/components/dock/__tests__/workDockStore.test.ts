@@ -165,6 +165,19 @@ describe('workDockStore', () => {
     expect(useWorkDockStore.getState().byDeck.alpha.quickOpen).toBe(false)
   })
 
+  it('noteBeside records the current openSeq, writes nothing to storage, and a later openDock differs (PAN-7073)', () => {
+    const store = useWorkDockStore.getState()
+    store.openDock('alpha', { tab: 'files' })
+    const openSeq = useWorkDockStore.getState().byDeck.alpha.openSeq
+    store.noteBeside('alpha')
+    const afterNote = useWorkDockStore.getState().byDeck.alpha
+    expect(afterNote.besideSeq).toBe(openSeq)
+    expect(Object.keys(stored('alpha')).sort()).toEqual(['open', 'tab', 'width'])
+    store.openDock('alpha', { tab: 'files' })
+    const afterOpen = useWorkDockStore.getState().byDeck.alpha
+    expect(afterOpen.besideSeq).not.toBe(afterOpen.openSeq)
+  })
+
   it('setRootOverride stores the override with its anchor and clears both', () => {
     const store = useWorkDockStore.getState()
     store.openDock('alpha', { tab: 'files' })
