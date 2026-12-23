@@ -148,6 +148,43 @@ describe('CodePane with an xBRIEF plan', () => {
     await waitFor(async () => expect((await viewer()).getByRole('heading', { level: 1 })).toHaveTextContent('Theirs, longer'))
   })
 
+  it('keeps an edited copy of another file apart from the plan it was opened over', async () => {
+    show()
+    let plan = await viewer()
+    const input = document.querySelector('[role=region]')!.shadowRoot!.querySelector<HTMLInputElement>('input[type=file]')!
+    await act(async () => { fireEvent.change(input, { target: { files: [new File([planText('Other')], 'other.xbrief.json')] } }) })
+    await waitFor(() => expect(plan.getByText('Copy only · other.xbrief.json')).toBeTruthy())
+    plan = await retitle('Other edited')
+
+    // Remount the viewer: the copy returns as a copy, with nothing that saves it over the plan.
+    fireEvent.click(screen.getByRole('tab', { name: 'JSON' }))
+    expect(await screen.findByTestId('monaco')).toHaveValue(planText('Before'))
+    fireEvent.click(screen.getByRole('tab', { name: 'Plan' }))
+    plan = await viewer()
+    expect(plan.getByText('Copy only · other.xbrief.json')).toBeTruthy()
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Other edited')
+    expect(plan.queryByRole('button', { name: 'Review & save' })).toBeNull()
+    fireEvent.click(plan.getByRole('button', { name: 'Review edits' }))
+    // The diff is against the copy, not against the plan.
+    expect(plan.getByText('− Other')).toBeTruthy()
+    expect(plan.queryByRole('button', { name: 'Save to file' })).toBeNull()
+    fireEvent.click(plan.getByRole('button', { name: 'Reset draft' }))
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Other')
+    expect(usePlanDrafts.getState().drafts).toEqual({})
+    expect(mocks.writeFile).not.toHaveBeenCalled()
+  })
+
+  it('keeps unsaved edits in view when the file on disk stops being a plan', async () => {
+    show()
+    await retitle('Mine')
+    act(() => useCodeDrafts.getState().reset(draftKey('issue:PAN-1', 'plans/a b.xbrief.json'), '{', 'sig:broken'))
+    expect(await screen.findByText(/The file on disk is no longer a valid plan/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'JSON' }))
+    expect(await screen.findByTestId('monaco')).toHaveValue('{')
+    fireEvent.click(screen.getByRole('tab', { name: 'Plan' }))
+    expect((await viewer()).getByRole('heading', { level: 1 })).toHaveTextContent('Mine')
+  })
+
   it('follows a change on disk when nothing is edited', async () => {
     show()
     await viewer()

@@ -41,18 +41,21 @@ import { Fold, Mark, Data } from './Details.jsx';
 // The status shown for an item. A container marked `auto` takes its children's.
 const stateOf = (t) => (t.status === 'auto' ? rollup(t) || 'auto' : t.status);
 // All file operations belong to the host. `draft` restores edits a host kept through `onDraft`.
+// `copy` names the other file those edits belong to, when the user had opened one with Open file.
 export function DocumentViewer({
   initial,
   draft = initial,
+  copy,
   filename: originalName,
   readOnly: locked = false,
   onSave: persist,
   onDraft,
+  notice: firstNotice = '',
   onClose,
   modeLabel,
 }) {
   const [doc, set] = useState(draft),
-    [base, load] = useState(initial),
+    [base, load] = useState(copy ? copy.base : initial),
     [page, view] = useState(initial.plan.items.length ? 'item' : 'plan'),
     [path, select] = useState(['plan', 'items', '0']),
     [q, query] = useState(''),
@@ -61,12 +64,13 @@ export function DocumentViewer({
     [drawer, menu] = useState(false),
     [zoom, scale] = useState(1),
     [undo, setUndo] = useState([]);
-  const [opened, setOpened] = useState(null);
-  const [notice, report] = useState('');
+  const [opened, setOpened] = useState(copy ? copy.name : null);
+  const [notice, report] = useState(firstNotice);
   const filename = opened ?? originalName;
   const readOnly = locked || !canSave(doc);
   const onSave = opened ? undefined : persist;
   const input = useRef(null);
+  const reported = useRef(false);
   const main = useRef(null),
     rail = useRef(null),
     search = useRef(null);
@@ -82,8 +86,12 @@ export function DocumentViewer({
     idx = +path[2],
     modified = doc !== base && diff(base, doc).length > 0;
   useEffect(() => {
-    onDraft?.(modified ? doc : null);
-  }, [doc, modified, onDraft]);
+    // Report "no edits" only after reporting some, so opening a plan never clears a draft made elsewhere.
+    if (!modified && !reported.current) return;
+    reported.current = modified;
+    // A copy is never the host file's draft: the host must not offer to save it there.
+    onDraft?.(modified ? doc : null, opened === null ? undefined : { name: opened, base });
+  }, [doc, base, opened, modified, onDraft]);
   const index = new Map();
   function add(item, path) {
     if (item.id) index.set(item.id, path);

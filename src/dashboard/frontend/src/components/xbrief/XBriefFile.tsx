@@ -12,7 +12,7 @@ import { openInPreferredEditor } from '../../lib/openInEditor';
 import type { XbriefFileTarget } from '../../lib/xbriefFileStore';
 import { buttonClass } from '../project/new/ProjectCreateForm';
 import { Modal } from '../shared/Modal';
-import { DocumentViewer } from './document/DocumentViewer.jsx';
+import { DocumentViewer, type PlanCopy } from './document/DocumentViewer.jsx';
 import { PlanFrame } from './document/PlanFrame';
 import { pathDraftKey, usePlanDrafts } from './planDrafts';
 import { invalidPlanMessage, PLAN_CHANGED_MESSAGE, planText } from './planText';
@@ -64,17 +64,20 @@ export default function XBriefFile({ target, onClose }: { target: XbriefFileTarg
     try {
       mtime.current = (await writeFileAtPath(path, planText(doc), mtime.current)).mtimeMs;
       base.current = doc;
+      // Here and not only through the viewer, which is gone when another plan opened during the save.
+      usePlanDrafts.getState().drop(key);
     } catch (error) {
       if (error instanceof PanRpcError && error.code === 'WRITE_CONFLICT') throw new Error(PLAN_CHANGED_MESSAGE);
       throw error;
     }
   };
 
-  const onDraft = (doc: unknown | null) => {
+  const onDraft = (doc: unknown | null, copy?: PlanCopy) => {
     const drafts = usePlanDrafts.getState();
     if (!doc) drafts.drop(key);
-    else if (load.status === 'ready') {
-      drafts.keep(key, { doc, base: base.current ?? load.plan, text: load.text, signature: String(mtime.current) });
+    else {
+      const text = load.status === 'ready' ? load.text : (kept?.text ?? '');
+      drafts.keep(key, { doc, base: base.current ?? (load.status === 'ready' ? load.plan : undefined), text, signature: String(mtime.current), copy });
     }
   };
   const close = () => {
@@ -83,12 +86,31 @@ export default function XBriefFile({ target, onClose }: { target: XbriefFileTarg
     onClose();
   };
 
+  // Kept edits stay reachable when the file is gone or no longer a plan. They can only be exported.
+  const problem = load.status === 'error' ? load.message : load.status === 'ready' && !load.plan ? 'The file on disk is no longer a valid plan.' : null;
+  if (kept && problem !== null && !json) {
+    return (
+      <PlanFrame overlay label={`${name} xBRIEF viewer`}>
+        <DocumentViewer
+          initial={kept.base}
+          draft={kept.doc}
+          copy={kept.copy}
+          filename={name}
+          modeLabel={`Unsaved edits · ${name}`}
+          notice={`${problem} Your unsaved edits are here. Export a copy to keep them.`}
+          onDraft={onDraft}
+          onClose={close}
+        />
+      </PlanFrame>
+    );
+  }
   if (load.status === 'ready' && load.plan && !json) {
     return (
       <PlanFrame overlay label={`${name} xBRIEF viewer`}>
         <DocumentViewer
           initial={kept?.base ?? load.plan}
           draft={kept?.doc}
+          copy={kept?.copy}
           filename={name}
           modeLabel={(load.writable ? 'Editing · ' : 'Read only · ') + name}
           readOnly={!load.writable}

@@ -260,6 +260,16 @@ describe('EditorBar on an edit workspace without a PR', () => {
     expect(sentence()).toContain('· All edits saved')
   })
 
+  it('does not wait for an edited copy, which changes no file (PAN-7058)', async () => {
+    stubServer({ body: status() })
+    usePlanDrafts.getState().keep(draftKey('workspace:w1', 'a.xbrief.json'), { doc: { n: 1 }, base: {}, text: '{}', signature: 's', copy: { name: 'other.json', base: {} } })
+    renderWorkspaceBar()
+    await waitFor(() => expect(sentence()).toContain('· All edits saved'))
+    fireEvent.click(screen.getByRole('button', { name: 'Create PR' }))
+    expect(mocks.toast.error).not.toHaveBeenCalled()
+    act(() => usePlanDrafts.setState({ drafts: {} }))
+  })
+
   it('refuses to open Create PR while a draft is unsaved', async () => {
     stubServer({ body: status() })
     dirty()

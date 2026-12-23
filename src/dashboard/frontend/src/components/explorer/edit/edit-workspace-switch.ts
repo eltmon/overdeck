@@ -170,7 +170,15 @@ export function leaveEditWorkspace(editRootId: string, projectKey: string): void
   }
   // Dropped like the code drafts: merge and Create PR wait for unsaved plans, and Discard lists them as lost.
   const plans = usePlanDrafts.getState()
-  for (const path of planPathsIn(plans.drafts, editRootId)) plans.drop(draftKey(editRootId, path))
+  for (const path of planPathsIn(plans.drafts, editRootId)) {
+    const key = draftKey(editRootId, path)
+    const copy = plans.drafts[key]?.copy
+    // An edited copy belongs to neither checkout, so it stays with its tab.
+    if (copy && !plans.rekey(key, draftKey(`project:${projectKey}`, path))) {
+      toast.warning(`Your edits to the copy ${copy.name} were discarded: ${path} has other unsaved edits in the main checkout.`)
+    }
+    plans.drop(key)
+  }
   // Cleared, not moved: the dock follows the active tab again.
   moveDockOverrides(editRootId, undefined)
   carryViewStates(editRootId, `project:${projectKey}`)

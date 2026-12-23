@@ -83,6 +83,51 @@ describe('XBriefFile', () => {
     expect(usePlanDrafts.getState().drafts).toEqual({});
   });
 
+  async function retitle(plan: Awaited<ReturnType<typeof viewer>>, title: string) {
+    fireEvent.click(plan.getByRole('button', { name: 'Edit plan details' }));
+    fireEvent.change(plan.getByLabelText('Title'), { target: { value: title } });
+    fireEvent.click(plan.getByRole('button', { name: 'Apply changes' }));
+  }
+  const openAnother = async () => {
+    act(() => useXbriefFileStore.getState().open({ path: '/home/me/other.json' }));
+    await screen.findByRole('dialog', { name: 'other.json xBRIEF viewer' });
+  };
+
+  it('never offers to save an edited copy of another file over the plan', async () => {
+    open();
+    let plan = await viewer();
+    const input = screen.getByRole('dialog').shadowRoot!.querySelector<HTMLInputElement>('input[type=file]')!;
+    await act(async () => { fireEvent.change(input, { target: { files: [new File([planText('Copy')], 'copy.xbrief.json')] } }); });
+    await waitFor(() => expect(plan.getByText('Copy only · copy.xbrief.json')).toBeTruthy());
+    await retitle(plan, 'Copy edited');
+    await openAnother();
+    open();
+    plan = await viewer();
+    expect(plan.getByText('Copy only · copy.xbrief.json')).toBeTruthy();
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Copy edited');
+    expect(plan.queryByRole('button', { name: 'Review & save' })).toBeNull();
+    expect(mocks.writeFileAtPath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['is gone', () => mocks.readFileAtPath.mockRejectedValue(new PanRpcError({ message: 'x', code: 'FILE_NOT_FOUND' })), 'This file no longer exists.'],
+    ['is no longer a plan', () => mocks.readFileAtPath.mockResolvedValue(file({ text: '{' })), 'The file on disk is no longer a valid plan.'],
+  ])('shows kept edits when the file %s', async (_label, breakFile, message) => {
+    open();
+    await retitle(await viewer(), 'Mine');
+    await openAnother();
+    breakFile();
+    open();
+    const plan = await viewer();
+    expect(plan.getByRole('alert')).toHaveTextContent(`${message} Your unsaved edits are here. Export a copy to keep them.`);
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Mine');
+    expect(plan.queryByRole('button', { name: 'Review & save' })).toBeNull();
+    vi.stubGlobal('confirm', () => true);
+    fireEvent.click(plan.getByRole('button', { name: 'Close document' }));
+    vi.unstubAllGlobals();
+    expect(usePlanDrafts.getState().drafts).toEqual({});
+  });
+
   it('opens a plan outside the write roots read-only, and closes', async () => {
     mocks.readFileAtPath.mockResolvedValue(file({ writable: false }));
     open();

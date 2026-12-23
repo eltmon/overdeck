@@ -11,7 +11,7 @@ import { recordSelfWrite } from '../explorer/code/self-write-registry';
 import { codeSaveQueue } from '../explorer/code/useCodePaneSave';
 import { ensureEditRoot } from '../explorer/edit/edit-workspace-switch';
 import { beginEdit, explorerErrorCode, explorerErrorMessage, parseRootId, writeFile } from '../explorer/explorer-rpc';
-import { DocumentViewer } from './document/DocumentViewer.jsx';
+import { DocumentViewer, type PlanCopy } from './document/DocumentViewer.jsx';
 import { PlanFrame } from './document/PlanFrame';
 import { usePlanDrafts } from './planDrafts';
 import { PLAN_CHANGED_MESSAGE, planText } from './planText';
@@ -28,6 +28,8 @@ export interface PlanPaneProps {
   writable: boolean;
   /** The file is gone, or not in this root yet: a save creates it, then calls `onCreated`. */
   onCreated?: () => void;
+  /** The file's root is gone: its edits can be exported or discarded, not saved. */
+  exportOnly?: boolean;
 }
 
 interface Loaded {
@@ -38,7 +40,7 @@ interface Loaded {
   frame: number;
 }
 
-export default function PlanPane({ rootId, path, plan, text, writable, onCreated }: PlanPaneProps) {
+export default function PlanPane({ rootId, path, plan, text, writable, onCreated, exportOnly = false }: PlanPaneProps) {
   const key = draftKey(rootId, path);
   const name = path.slice(path.lastIndexOf('/') + 1);
   const draft = usePlanDrafts((s) => s.drafts[key]);
@@ -48,7 +50,7 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
       ? { plan: draft.base, text: draft.text, signature: draft.signature, frame: 0 }
       : { plan, text, signature: code?.baseSignature ?? '', frame: 0 },
   );
-  const [restored] = useState(draft?.doc);
+  const [restored] = useState(draft);
   const current = useRef(loaded);
   // A layout effect, so it runs before the viewer's effects report a draft.
   useLayoutEffect(() => {
@@ -69,9 +71,9 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
     }
   }
 
-  const onDraft = (doc: unknown | null) => {
+  const onDraft = (doc: unknown | null, copy?: PlanCopy) => {
     const { plan: base, text, signature } = current.current;
-    if (doc) usePlanDrafts.getState().keep(key, { doc, base, text, signature });
+    if (doc) usePlanDrafts.getState().keep(key, { doc, base, text, signature, copy });
     else usePlanDrafts.getState().drop(key);
   };
 
@@ -89,8 +91,16 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
       } catch (error) {
         throw new Error(explorerErrorCode(error) === 'DISK_CONFLICT' ? EDIT_WORKSPACE_DIFFERS : explorerErrorMessage(error));
       }
-      usePlanDrafts.getState().drop(key);
-      await ensureEditRoot(rootId);
+      const drafts = usePlanDrafts.getState();
+      const saved = drafts.drafts[key];
+      drafts.drop(key);
+      try {
+        await ensureEditRoot(rootId);
+      } catch (error) {
+        // Saved, but this tab stays on the main checkout, where the edits are still unsaved.
+        if (saved) drafts.keep(key, saved);
+        throw error;
+      }
       return;
     }
     try {
@@ -98,10 +108,9 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
       recordSelfWrite(key, result.signature);
       setLoaded((was) => ({ ...was, plan: doc, text: next, signature: result.signature }));
       useCodeDrafts.getState().reset(key, next, result.signature);
-      if (onCreated) {
-        usePlanDrafts.getState().drop(key);
-        onCreated();
-      }
+      // Here and not only through the viewer, which is gone when the tab was switched during the save.
+      usePlanDrafts.getState().drop(key);
+      onCreated?.();
     } catch (error) {
       throw new Error(explorerErrorCode(error) === 'DISK_CONFLICT' ? PLAN_CHANGED_MESSAGE : explorerErrorMessage(error));
     }
@@ -112,11 +121,12 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
       <DocumentViewer
         key={loaded.frame}
         initial={loaded.plan}
-        draft={loaded.frame === 0 ? restored : undefined}
+        draft={loaded.frame === 0 ? restored?.doc : undefined}
+        copy={loaded.frame === 0 ? restored?.copy : undefined}
         filename={name}
-        modeLabel={(writable ? 'Editing · ' : 'Read only · ') + name}
+        modeLabel={(exportOnly ? 'Unsaved edits · ' : writable ? 'Editing · ' : 'Read only · ') + name}
         readOnly={!writable}
-        onSave={writable ? save : undefined}
+        onSave={writable && !exportOnly ? save : undefined}
         onDraft={onDraft}
       />
     </PlanFrame>

@@ -9,6 +9,7 @@
  * This module must not import from components/Stage/ (PaneBar imports it).
  */
 import { create } from 'zustand';
+import type { PlanCopy } from './document/DocumentViewer.jsx';
 
 export interface PlanDraft {
   /** The edited document, and the saved one it started from. */
@@ -17,6 +18,8 @@ export interface PlanDraft {
   /** The disk text and signature `base` was read from; a save is refused when disk moved on. */
   text: string;
   signature: string;
+  /** `doc` edits this other file, opened over the plan. It must never be saved to the plan's path. */
+  copy?: PlanCopy;
 }
 
 interface PlanDraftsState {
@@ -33,7 +36,7 @@ export const usePlanDrafts = create<PlanDraftsState>((set, get) => ({
   keep: (key, draft) =>
     set((s) => {
       const was = s.drafts[key];
-      if (was && was.doc === draft.doc && was.base === draft.base && was.signature === draft.signature) return s;
+      if (was && was.doc === draft.doc && was.base === draft.base && was.signature === draft.signature && was.copy?.base === draft.copy?.base) return s;
       return { drafts: { ...s.drafts, [key]: draft } };
     }),
   drop: (key) =>
@@ -59,12 +62,17 @@ export const hasPlanDraft = (key: string): boolean => key in usePlanDrafts.getSt
 /** The draft key of a plan open by absolute path, which has no explorer root. */
 export const pathDraftKey = (path: string): string => `path\u0000${path}`;
 
-/** Paths with unsaved plan edits on `rootId`. */
+/** Paths with a plan draft on `rootId`, copies included. */
 export function planPathsIn(drafts: Record<string, PlanDraft>, rootId: string): string[] {
   const prefix = `${rootId}\u0000`;
   return Object.keys(drafts)
     .filter((key) => key.startsWith(prefix))
     .map((key) => key.slice(prefix.length));
+}
+
+/** Paths whose own file has unsaved plan edits. An edited copy does not change the file. */
+export function unsavedPlanPathsIn(drafts: Record<string, PlanDraft>, rootId: string): string[] {
+  return planPathsIn(drafts, rootId).filter((path) => !drafts[`${rootId}\u0000${path}`]!.copy);
 }
 
 // A draft can outlive its tab's viewer, so the page warns for as long as one exists.

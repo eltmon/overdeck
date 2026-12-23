@@ -221,6 +221,26 @@ describe('unsaved plan edits (PAN-7058)', () => {
   })
 })
 
+describe('an edited copy (PAN-7058)', () => {
+  const copy = { doc: { n: 1 }, base: {}, text: '{}', signature: 's', copy: { name: 'other.json', base: {} } }
+
+  it('returns to the main checkout with its tab when the edit workspace goes', () => {
+    usePlanDrafts.getState().keep(draftKey(EDIT, 'a.xbrief.json'), copy)
+    leaveEditWorkspace(EDIT, 'p')
+    expect(usePlanDrafts.getState().drafts).toEqual({ [draftKey(PROJECT, 'a.xbrief.json')]: copy })
+    expect(mocks.warning).not.toHaveBeenCalled()
+  })
+
+  it('says so when it cannot be kept', () => {
+    const own = { doc: { n: 2 }, base: {}, text: '{}', signature: 's' }
+    usePlanDrafts.getState().keep(draftKey(EDIT, 'a.xbrief.json'), copy)
+    usePlanDrafts.getState().keep(draftKey(PROJECT, 'a.xbrief.json'), own)
+    leaveEditWorkspace(EDIT, 'p')
+    expect(usePlanDrafts.getState().drafts).toEqual({ [draftKey(PROJECT, 'a.xbrief.json')]: own })
+    expect(mocks.warning).toHaveBeenCalledWith(expect.stringContaining('Your edits to the copy other.json were discarded'))
+  })
+})
+
 describe('leaveEditWorkspace', () => {
   it('drops the edit root drafts and points its panes at the project root', () => {
     const key = dirtyDraft(EDIT, 'README.md', 'edited\n')

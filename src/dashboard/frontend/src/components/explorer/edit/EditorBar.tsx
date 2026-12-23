@@ -33,7 +33,7 @@ import { toast } from 'sonner'
 
 import { usePanesStore } from '../../../lib/panesStore'
 import { draftKey, isDraftDirty, useCodeDrafts, type CodeDraft } from '../code/code-drafts'
-import { planPathsIn, usePlanDrafts } from '../../xbrief/planDrafts'
+import { unsavedPlanPathsIn, usePlanDrafts } from '../../xbrief/planDrafts'
 import { ExplorerHttpError } from '../explorer-http'
 import { explorerErrorMessage, parseRootId } from '../explorer-rpc'
 import { CreatePrDialog } from './CreatePrDialog'
@@ -274,7 +274,7 @@ function WorkspaceBar({
   // its drafts, so merge, Create PR and Push changes wait until they are saved.
   const unsavedList = useCodeDrafts((s) => unsavedPathsIn(s.drafts, rootId).join('\n'))
   // Plan edits are not autosaved, so they block the same actions but never read as "Saving…".
-  const planList = usePlanDrafts((s) => planPathsIn(s.drafts, rootId).join('\n'))
+  const planList = usePlanDrafts((s) => unsavedPlanPathsIn(s.drafts, rootId).join('\n'))
   const unsavedPaths = [...new Set([unsavedList, planList].filter(Boolean).flatMap((list) => list.split('\n')))]
   const stale = hasCode(status.error, 'ROOT_NOT_FOUND') || hasCode(changes.error, 'ROOT_NOT_FOUND')
   useEffect(() => {

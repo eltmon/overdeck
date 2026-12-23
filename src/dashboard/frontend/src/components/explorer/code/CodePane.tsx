@@ -338,25 +338,41 @@ function CodePaneForFile({
     onForward: () => stepPreviewHistory(selfRef, 'forward'),
   }
 
-  if (load.status === 'stale' || statusStale) {
-    return <StaleCodeTab rootId={rootId} path={path} deckKey={workspaceId} paneId={pane.paneId} />
-  }
-  if (load.status === 'loading' || verdict === 'checking') return <Placeholder title="Loading…" testId="code-pane-loading" />
-  // PAN-7058: a moved tab can hold plan edits for a file its new root does not have yet. Keep them in view.
-  if (load.status === 'error' && load.missing && planDraft) {
+  // PAN-7058: a tab can hold plan edits for a file its root does not have, or for a root that is gone. Keep them in view.
+  const stale = load.status === 'stale' || statusStale
+  const missing = load.status === 'error' && load.missing === true
+  if (planDraft && (stale || missing)) {
+    const where = stale ? 'This file’s workspace no longer exists.' : `${rootLabel} doesn’t have this file.`
+    const what = planDraft.copy
+      ? `Your edits to the copy ${planDraft.copy.name} are here. Export them to keep them.`
+      : stale
+        ? 'Your unsaved plan edits are here. Export a copy to keep them.'
+        : 'Your unsaved plan edits are here, and Save to file creates it.'
     return (
       <div className="flex h-full min-h-0 min-w-0 flex-col overflow-clip" data-testid="code-pane-plan-missing">
         <p role="status" className="border-b border-border px-3 py-1.5 text-xs text-warning-foreground">
-          {rootLabel} doesn’t have this file. Your unsaved plan edits are here, and Save to file creates it.
+          {where} {what}
         </p>
         <div className="min-h-0 flex-1">
           <Suspense fallback={<Placeholder title="Loading…" testId="code-pane-loading" />}>
-            <PlanPane rootId={rootId} path={path} plan={planDraft.base} text={planDraft.text} writable onCreated={() => setReload((n) => n + 1)} />
+            <PlanPane
+              rootId={rootId}
+              path={path}
+              plan={planDraft.base}
+              text={planDraft.text}
+              writable
+              exportOnly={stale}
+              onCreated={stale ? undefined : () => setReload((n) => n + 1)}
+            />
           </Suspense>
         </div>
       </div>
     )
   }
+  if (stale) {
+    return <StaleCodeTab rootId={rootId} path={path} deckKey={workspaceId} paneId={pane.paneId} />
+  }
+  if (load.status === 'loading' || verdict === 'checking') return <Placeholder title="Loading…" testId="code-pane-loading" />
   if (load.status === 'error') return <Placeholder title="Couldn’t open file" hint={load.message} testId="code-pane-error" />
   const { result } = load
   const viewer = pickViewer(path, result)
@@ -372,7 +388,9 @@ function CodePaneForFile({
     )
   }
   const viewerPreview = viewer.kind !== 'text' && viewer.textEditable
-  const isPlan = verdict?.plan !== undefined
+  // Unsaved plan edits stay reachable when the file on disk stops being a valid plan.
+  const plan = verdict?.plan !== undefined ? verdict : planDraft ? { plan: planDraft.base, text: planDraft.text } : null
+  const isPlan = plan !== null
   const previewable = viewerPreview || isPlan || isMarkdownPath(path)
   const view = chosenView ?? (viewerPreview || isPlan ? 'preview' : 'edit')
   const showPreview = previewable && view === 'preview'
@@ -415,7 +433,7 @@ function CodePaneForFile({
       />
       {verdict?.notice !== undefined ? (
         <p role="status" className="border-b border-border px-3 py-1.5 text-xs text-warning-foreground" data-testid="code-pane-invalid-plan">
-          {verdict.notice}
+          {showPreview && plan ? 'The file on disk is no longer a valid plan. Your unsaved edits are here. Export a copy to keep them.' : verdict.notice}
         </p>
       ) : null}
       {/* PAN-5290 C-D9: the editor bar on project and edit-workspace roots only. */}
@@ -439,10 +457,10 @@ function CodePaneForFile({
             onMount={onDiffMount}
           />
         </div>
-      ) : showPreview && verdict?.plan !== undefined ? (
+      ) : showPreview && plan ? (
         <div className="min-h-0 flex-1" data-testid="code-pane-plan">
           <Suspense fallback={<Placeholder title="Loading…" testId="code-pane-loading" />}>
-            <PlanPane rootId={rootId} path={path} plan={verdict.plan} text={verdict.text} writable={writable} />
+            <PlanPane rootId={rootId} path={path} plan={plan.plan} text={plan.text} writable={writable} />
           </Suspense>
         </div>
       ) : showPreview && viewerPreview ? (

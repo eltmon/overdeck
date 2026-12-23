@@ -4,7 +4,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { PanRpcError } from '@overdeck/contracts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ files: {} as Record<string, string>, writes: [] as string[] }))
+const mocks = vi.hoisted(() => ({
+  files: {} as Record<string, string>,
+  writes: [] as string[],
+  goneRoots: new Set<string>(),
+  beginEdits: [] as Array<() => { rootId: string; name: string }>,
+  beforeWrite: null as Promise<void> | null,
+}))
 
 vi.mock('../../rootForConversation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../rootForConversation')>()),
@@ -13,13 +19,15 @@ vi.mock('../../rootForConversation', async (importOriginal) => ({
 vi.mock('../../explorer-rpc', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../explorer-rpc')>()),
   subscribeWatchStream: () => () => {},
-  beginEdit: async () => ({ rootId: 'workspace:w1', name: 'edit-1' }),
+  beginEdit: async () => (mocks.beginEdits.shift() ?? (() => ({ rootId: 'workspace:w1', name: 'edit-1' })))(),
   readFile: async (rootId: string, path: string) => {
+    if (mocks.goneRoots.has(rootId)) throw new PanRpcError({ message: 'gone', code: 'ROOT_NOT_FOUND' })
     const text = mocks.files[`${rootId}/${path}`]
     if (text === undefined) throw new PanRpcError({ message: 'missing', code: 'NOT_FOUND' })
     return { kind: 'text', text, size: text.length, mtimeMs: 1, signature: text, lang: 'json', writable: !rootId.startsWith('project:') }
   },
   writeFile: async (input: { rootId: string; path: string; text: string; expectedSignature: string; allowMissing: boolean }) => {
+    await mocks.beforeWrite
     const key = `${input.rootId}/${input.path}`
     const disk = mocks.files[key]
     if (disk === undefined ? !input.allowMissing : disk !== input.expectedSignature) throw new PanRpcError({ message: 'changed', code: 'DISK_CONFLICT' })
@@ -74,6 +82,9 @@ beforeEach(() => {
   localStorage.clear()
   mocks.files = { 'project:demo/a.xbrief.json': planText('A'), 'project:demo/b.xbrief.json': planText('B') }
   mocks.writes = []
+  mocks.goneRoots.clear()
+  mocks.beginEdits = []
+  mocks.beforeWrite = null
   useCodeDrafts.setState({ drafts: {} })
   usePlanDrafts.setState({ drafts: {} })
   useEditWorkspaceStore.setState({ creating: {}, active: {}, pending: {} })
@@ -114,6 +125,51 @@ it('keeps the edits in view when the edit workspace does not have the file, and 
   await waitFor(() => expect(screen.queryByText(/Your unsaved plan edits are here/)).toBeNull())
   await waitFor(async () => expect(await heading('b.xbrief.json')).toBe('Unsaved B'))
   expect(usePlanDrafts.getState().drafts).toEqual({})
+})
+
+it('keeps the edits in view, for export only, when the workspace is gone', async () => {
+  usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
+  localStorage.clear()
+  usePanesStore.getState().ensureHome(DECK)
+  usePanesStore.getState().addPane(DECK, { paneType: 'code', label: 'a.xbrief.json', explorerRootId: 'issue:PAN-1', explorerPath: 'a.xbrief.json' })
+  mocks.files['issue:PAN-1/a.xbrief.json'] = planText('A')
+  const { unmount } = render(<Deck />)
+  await retitle('a.xbrief.json', 'Unsaved A')
+  unmount()
+  mocks.goneRoots.add('issue:PAN-1')
+  render(<Deck />)
+  expect(await screen.findByText(/workspace no longer exists. Your unsaved plan edits are here/)).toBeInTheDocument()
+  const plan = await viewer('a.xbrief.json')
+  expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Unsaved A')
+  expect(plan.getByRole('button', { name: 'Export copy' })).toBeTruthy()
+  expect(plan.queryByRole('button', { name: 'Review & save' })).toBeNull()
+})
+
+it('leaves no draft behind when the tab is switched during a save', async () => {
+  mocks.files['issue:PAN-1/a.xbrief.json'] = planText('A')
+  usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
+  localStorage.clear()
+  usePanesStore.getState().ensureHome(DECK)
+  usePanesStore.getState().addPane(DECK, { paneType: 'code', label: 'a.xbrief.json', explorerRootId: 'issue:PAN-1', explorerPath: 'a.xbrief.json' })
+  let finish = () => {}
+  mocks.beforeWrite = new Promise<void>((done) => { finish = done })
+  const { unmount } = render(<Deck />)
+  await retitle('a.xbrief.json', 'Saved A')
+  await save('a.xbrief.json')
+  unmount()
+  await act(async () => { finish() })
+  await waitFor(() => expect(mocks.writes).toEqual(['issue:PAN-1/a.xbrief.json']))
+  await waitFor(() => expect(usePlanDrafts.getState().drafts).toEqual({}))
+})
+
+it('keeps the edits when the tab cannot move after the save', async () => {
+  mocks.beginEdits = [() => ({ rootId: 'workspace:w1', name: 'edit-1' }), () => { throw new Error('no workspace') }]
+  render(<Deck />)
+  await retitle('a.xbrief.json', 'Mine')
+  await save('a.xbrief.json')
+  expect(mocks.writes).toEqual(['workspace:w1/a.xbrief.json'])
+  await waitFor(() => expect(Object.keys(usePlanDrafts.getState().drafts)).toEqual(['project:demo\u0000a.xbrief.json']))
+  expect(await heading('a.xbrief.json')).toBe('Mine')
 })
 
 it('warns before the page unloads while any plan has unsaved edits', async () => {
