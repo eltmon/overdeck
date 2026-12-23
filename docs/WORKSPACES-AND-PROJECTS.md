@@ -1015,7 +1015,10 @@ for every ticket is separate work
 lists the tickets that span more than one project or whose PRs the operator
 gathered, in All-projects mode, in one-project mode and with no project,
 above Conversations. An ordinary issue in one project has a registry row for
-its private checkout, but it is listed in Issues only (PAN-7144). With
+its private checkout, but it is listed in Issues only (PAN-7144); its issue
+page and the palette (`palette/gatherPrsAction.ts`) open the ticket page at
+`/workspace/ticket:<KEY>` with the gather panel open, whether or not the
+ticket has a workspace yet. With
 nothing to list the section is not rendered at all. A ticket row shows the key, the title, "N repos · L of N
 merged" and one signal: red for failing checks or a stuck agent, amber when
 a human must act (needs you, changes requested, ready to merge), blue while

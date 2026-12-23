@@ -6,7 +6,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 import { fetchRegisteredProjects, findRegisteredProject } from '../CommandDeck/UnknownProjectState';
-import { groupTicketWorkspaces, isTicketWorkspace, type TicketWorkspaceGroups } from './ticketWorkspaces';
+import { groupTicketWorkspaces, isTicketWorkspace, spansOrGathered, type TicketWorkspaceGroups } from './ticketWorkspaces';
 import { isRailWorkspace, isUserFacingWorkspace, sortWorkspaces, type WorkspaceRegistryRow } from './workspaceRows';
 
 export async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
@@ -50,7 +50,7 @@ export function useWorkspacesSectionRows(selectedProject: string | null): Worksp
   // Ticket rows render in their own list; main checkouts show only when favorited (PAN-5233).
   const active = sortWorkspaces(rows.filter((row) => !row.isArchived && !isTicketWorkspace(row) && isRailWorkspace(row)));
   // An ordinary issue is in Issues, so its archived row does not count here either.
-  const archived = sortWorkspaces(rows.filter((row) => row.isArchived && (row.kind !== 'issue' || isUserFacingWorkspace(row))));
+  const archived = sortWorkspaces(rows.filter((row) => row.isArchived && (row.kind !== 'issue' || spansOrGathered(row) || isUserFacingWorkspace(row))));
   return {
     projectKey,
     projectName: project?.name ?? projectKey ?? '',

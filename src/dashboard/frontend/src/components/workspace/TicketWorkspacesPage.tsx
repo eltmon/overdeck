@@ -154,7 +154,7 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
           ) : null}
           {!isPending && !(isError && data === undefined) && rows.length === 0 ? (
             <p data-testid="ticket-workspaces-empty" className="px-3 py-3 text-[13px] text-muted-foreground">
-              {tab === 'active' ? 'No active workspaces. A ticket shows here when it spans several projects or you gather its pull requests.' : 'No finished workspaces yet.'}
+              {tab === 'active' ? 'No active workspaces. A ticket shows here when it spans several projects or you gather its pull requests: open the issue, then press Gather PRs from other projects.' : 'No finished workspaces yet.'}
             </p>
           ) : null}
           {rows.length > 0 ? (

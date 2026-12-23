@@ -261,7 +261,7 @@ export function LeftColumn({
             data-testid="left-column-lists"
             className={`flex flex-col ${hasLower ? 'min-h-[min(240px,45%)] has-[[data-membership-alert]]:min-h-[min(390px,65%)]' : 'min-h-[min(200px,45%)]'}`}
             // The default share keeps conversations taller than Workspaces; a dragged Workspaces height may take all but the minimum.
-            style={{ flex: `1 ${COLUMN_SHRINK.lists} ${workspacesHeight === null ? 'max(42%, 320px)' : '0px'}` }}
+            style={{ flex: `1 ${COLUMN_SHRINK.lists} ${selectedProject !== null && workspacesHeight === null ? 'max(42%, 320px)' : '0px'}` }}
           >
             <div ref={convRef} className="min-h-0 overflow-y-auto" data-testid="left-column-conversations" style={convStyle}>
               {selectedProject === null ? (

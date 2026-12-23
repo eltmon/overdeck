@@ -121,7 +121,8 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     renderSection([
       ws({ id: 'ws-active' }),
       ws({ id: 'ws-archived-1', isArchived: true }),
-      ws({ id: 'ws-archived-2', isArchived: true }),
+      ws({ id: 'ws-archived-2', isArchived: true, kind: 'issue', issueId: 'PAN-5', gathered: true }),
+      ws({ id: 'ws-archived-ordinary', isArchived: true, kind: 'issue', issueId: 'PAN-6' }),
     ]);
     expect(screen.queryByTestId('sidebar-workspace-ws-archived-1')).not.toBeInTheDocument();
     const toggle = screen.getByTestId('sidebar-workspaces-archived-toggle');
@@ -129,6 +130,7 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     fireEvent.click(toggle);
     expect(screen.getByTestId('sidebar-workspace-ws-archived-1')).toBeInTheDocument();
     expect(screen.getByTestId('sidebar-workspace-ws-archived-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('sidebar-workspace-ws-archived-ordinary')).toBeNull(); // PAN-7144
   });
 
   it('renders nothing when the project has no workspace rows (PAN-7144)', () => {

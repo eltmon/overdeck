@@ -210,9 +210,14 @@ test('one-project mode, the current row, the list page, the gather panel and a s
   await gather.screenshot({ path: shotPath('gather-1440-light.png') });
 
   // A single-repo ticket (no membership record) shows its home row, not an empty page.
-  // PAN-7144: an ordinary ticket is in Issues, not in the Workspaces section; its page opens by URL.
+  // PAN-7144: an ordinary ticket is not in the Workspaces section; its issue page opens its ticket page.
   await expect(section.getByTestId('sidebar-ticket-workspace-ws-tax')).toHaveCount(0);
-  await page.goto(`${dashboard.baseUrl}/workspace/ws-tax`, { waitUntil: 'domcontentloaded' });
+  // The issue drawer waits for the first snapshot, so this page load gets the isolated dashboard's own socket.
+  await page.routeWebSocket(/\/ws\/rpc/, (ws) => { ws.connectToServer(); });
+  await page.goto(`${dashboard.baseUrl}/pipeline?issue=ABC-118`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('issue-gather-prs').click();
+  await expect(page).toHaveURL(/\/workspace\/ticket%3AABC-118$/);
+  await expect(page.getByTestId('gather-ticket-work')).toBeVisible();
   await expect(page.getByTestId('ticket-repo-row-api')).toContainText('feature/abc-118 → main');
   await expect(section.getByTestId('sidebar-ticket-workspace-ws-acme')).not.toHaveAttribute('aria-current', 'page');
   await page.screenshot({ path: shotPath('single-repo-1440-light.png') });
@@ -252,5 +257,17 @@ test('a gathered ticket whose tracker runs its own workflow shows its status bes
   await expect(page.getByTestId('ticket-tracker-status')).toContainText('status:');
   await expect(page.getByTestId('ticket-merge-footnote')).toContainText('Overdeck does not close ABC-123');
   await page.getByTestId('ticket-merge-status').screenshot({ path: shotPath('tracker-owns-status-1440-dark.png') });
+  await page.context().close();
+});
+
+test('the palette opens the gather panel for a ticket with no workspace yet (PAN-7144)', async ({ browser }) => {
+  const page = await openPage(browser, 'light', 1440);
+  await page.route('**/api/issues/ABC-999/members', (route) => route.fulfill({ json: { issueId: 'ABC-999', home: 'api', members: [] } }));
+  await page.route('**/api/tickets/ABC-999/work', (route) => route.fulfill({ json: { ...ticketWork, key: 'ABC-999' } }));
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder('Search commands, issues, conversations, memory…').fill('gather abc-999');
+  await page.getByText('Gather PRs from other projects for ABC-999').click();
+  await expect(page).toHaveURL(/\/workspace\/ticket%3AABC-999$/);
+  await expect(page.getByTestId('gather-ticket-work').getByTestId('gather-pick-ledger-55')).toBeVisible();
   await page.context().close();
 });
