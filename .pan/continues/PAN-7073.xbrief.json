@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7073",
   "created": "2026-12-23T06:47:18.619Z",
-  "updated": "2026-12-23T07:02:19.636Z",
+  "updated": "2026-12-23T07:02:28.361Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "feed-overlay-focus.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T07:02:19.635Z"
+    },
+    "left-drawer-focus": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:02:28.361Z"
     }
   }
 }
