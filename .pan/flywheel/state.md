@@ -1260,3 +1260,11 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Operator said "go release" at about 13:40 UTC. Cut from ~/Projects/release-overdeck: commit b6baf9b8bcc, tag v0.100.0, release.yml run 51346883981. TODO when it ends: all six packages at 0.100.0, GitHub Release v0.100.0, clean-install check.
 - The operator published @overdeck/xbrief@0.100.0 by hand (first publish). Its Trusted Publisher is NOT set: npm wants one publish through a new one within 48 hours. Just before the next release tag, the operator runs `npm login`, then `npx --yes npm@latest trust github @overdeck/xbrief --file release.yml --repo eltmon/overdeck --allow-publish`. Without it that package is skipped with a warning; the release still goes ahead.
 - The operator approved deploying PAN-6972 only. connect.overdeck.ai runs Worker c57b04a6 from f24dc4cf276 (worktree ~/Projects/ops-connect-6972), which leaves PAN-6978 out. PAN-6978 waits for its own yes; it must be deployed before Jira sign-in is unpaused.
+
+## 2026-12-23 14:35 UTC
+
+- connect.overdeck.ai now runs Worker fc04aa05 from v0.100.0: PAN-6972 and PAN-6978 are both live there. Jira sign-in stays paused; sharing still waits on a privacy policy page (overdeck-landing#18).
+- Operator (2026-12-23): don't ration Claude usage; they will use a usage reset at 100%. The 93% limit is gone.
+- Operator approved PAN-6979's live check with three private throwaway repos (overdeck-ticket-check-a, -b, -c). Do not delete them; list them for the operator.
+- Operator idea, undecided: "Workstreams", a group above ticket workspaces for several tickets or work without a ticket. I proposed a thin layer after PAN-6979 ships, and asked how often they need it.
+- PAN-6953 design pass started on request (conv 5508); PAN-7107 opens successors by default.
