@@ -1,0 +1,368 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T14:39:26Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7074: Plan viewer: keep edits made during a running save, and fix the new-window message for a copy",
+    "updated": "2026-12-23T14:43:57.385Z"
+  },
+  "plan": {
+    "id": "pan-7074",
+    "title": "Plan viewer: keep edits made during a running save, and fix the new-window message for a copy",
+    "status": "proposed",
+    "uid": "f50ba023-ceae-464a-8d0a-da8ab4991907",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 4,
+    "created": "2026-12-23T14:39:26Z",
+    "updated": "2026-12-23T14:43:57.385Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7074",
+        "label": "PAN-7074",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "xbrief",
+      "plan-viewer",
+      "data-loss"
+    ],
+    "narratives": {
+      "Problem": "When a plan save ends, the viewer drops the unsaved draft by key, so edits made after a tab switch during that save are lost. Planning reproduced this in all three save paths. Also, a tab that holds an edited copy is refused a new window with a Save instruction that cannot be followed.",
+      "Proposal": "Drop the draft only when it still holds the saved document, and move a newer draft to the version the save wrote so that it can be saved next. One helper gives an edited copy the correct instruction wherever its tab is refused a move between windows.",
+      "NonGoals": "- Do not change components/xbrief/document/DocumentViewer.jsx or packages/xbrief.\n- Do not change how JSON text typed in the same tab during a plan save is handled.\n- Do not fix the path viewer case where a plan reopened during a save is first edited, or reset, after that save ended; its next save is refused, as today.\n- Do not make a kept draft savable after a failed move to the edit workspace; the edits stay and the next save is refused, as today.\n- Do not queue a second plan save behind a running one.\n- Do not make Export copy clear the draft, and do not carry a copy to a new window.\n- Do not overwrite a file version this page did not write."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A kept draft is also moved to the version the first save wrote, beyond the guard the issue names.",
+        "rationale": "Planning ran a guard-only build: the newer draft survived, but its next save was refused as a disk conflict in all three save paths."
+      },
+      {
+        "summary": "The project-root branch of PlanPane is in scope, including the restore after a failed move.",
+        "rationale": "The issue names save in PlanPane.tsx, which has two drops. The project-root one has the longest window, and its restore could overwrite newer edits."
+      },
+      {
+        "summary": "The hand-off message in usePaneWindowHost.ts and the return message in StandalonePaneRoute.tsx use the same copy wording.",
+        "rationale": "Both give the same wrong Save instruction for a copy, and one helper covers all three."
+      },
+      {
+        "summary": "The message says to export and then reset, not export or reset.",
+        "rationale": "Export copy only writes a file and leaves the draft, so the tab stays refused until Reset draft."
+      },
+      {
+        "summary": "Edited JSON text in the same tab during a plan save is out of scope.",
+        "rationale": "It is a different store with its own autosave and conflict banner. The issue names plan drafts only."
+      }
+    ],
+    "items": [
+      {
+        "id": "plan-pane-newer-draft",
+        "title": "Keep a plan pane draft edited during a running save and let it be saved",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T14:39:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7074",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/planDrafts.ts",
+            "src/dashboard/frontend/src/components/xbrief/PlanPane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx src/components/explorer/code/__tests__/CodePane.xbrief.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "CodePaneSlot.plan-drafts.test.tsx passes with the five new tests and its existing tests unchanged",
+            "CodePane.xbrief.test.tsx passes unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "path-viewer-newer-draft"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 steps 1 to 4 exactly. Add dropSaved(key, doc) and rebase(key, signature) to usePlanDrafts. In PlanPane.tsx, follow a change of the stored draft signature, replace the drop on the writable-root path with dropSaved plus rebase, and on the project-root path keep the signature writeFile returns, drop only the saved document, restore it after a failed move only if no draft exists, and rebase at the edit root key after the move. Change only the signature in a rebase, never loaded.text or loaded.plan. Add the five named tests."
+        },
+        "items": [
+          {
+            "id": "plan-pane-newer-draft.ac1",
+            "title": "Given a held write on an issue root, when the pane is remounted and edited again before the write ends, then the draft store and the heading contain the newer edits, and a second Save to file saves them and leaves no draft",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-pane-newer-draft.ac2",
+            "title": "Given the same kept draft, when the user chooses Reset draft after the write ended, then the pane shows the plan the first save wrote",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-pane-newer-draft.ac3",
+            "title": "Given a held write on a project root, when the pane is remounted and edited again, then the newer draft moves to the edit workspace key and a second Save to file writes it to the edit workspace file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-pane-newer-draft.ac4",
+            "title": "Given a project-root save whose tab move fails, when the plan was edited during the move, then the newer edits stay in the draft store under the project key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-pane-newer-draft.ac5",
+            "title": "Given the edit workspace already had its own draft for the file, when a project-root save ends, then that draft preserves its own signature",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "path-viewer-newer-draft",
+        "title": "Keep a path viewer draft edited during a running save and let it be saved",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:39:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7074",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/XBriefFile.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFile.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/XBriefFile.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "XBriefFile.test.tsx passes with the new held-write test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In XBriefFile.tsx, save against the stored draft signature when a draft exists, keep that signature in onDraft, and replace the drop after a finished write with dropSaved plus rebase. Leave the drop in close unchanged. Add the named held-write test."
+        },
+        "items": [
+          {
+            "id": "path-viewer-newer-draft.ac1",
+            "title": "Given a held write, when another plan is opened, the first is reopened and edited, and the write then ends at mtime 20, then the draft store still contains the newer edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-viewer-newer-draft.ac2",
+            "title": "When the newer edits are saved next, then writeFileAtPath receives the newer text with expected mtime 20 and the draft store contains no draft",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-viewer-newer-draft.ac3",
+            "title": "Given a file another program changed, when kept edits are saved, then the existing test still shows the write sent with the version the edits started from",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "copy-window-message",
+        "title": "Tell the user to export and reset an edited copy before its tab changes window",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:39:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7074",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/openPaneWindow.ts",
+            "src/dashboard/frontend/src/components/Stage/usePaneWindowHost.ts",
+            "src/dashboard/frontend/src/App/StandalonePaneRoute.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts",
+            "src/dashboard/frontend/src/components/Stage/__tests__/usePaneWindowHost.test.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandalonePaneRoute.test.tsx",
+            "features/mission-control.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts src/components/Stage/__tests__/usePaneWindowHost.test.tsx src/App/__tests__/StandalonePaneRoute.test.tsx",
+            "npm run lint:changed",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:changed exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Add unsavedPaneMessage(pane, action) to openPaneWindow.ts with the exact sentences in the PRD, use it at the three call sites, add one copy test per call site, and add the PRD paragraph about edited copies to the section A tab in its own window in features/mission-control.mdx."
+        },
+        "items": [
+          {
+            "id": "copy-window-message.ac1",
+            "title": "Given a code tab whose plan draft has a copy, when Open in new window is chosen, then no window opens and the error shows \"a.md holds edits to the copy other.xbrief.json. Export the copy to keep them, then choose Review edits and Reset draft before opening it in a new window.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-window-message.ac2",
+            "title": "Given the same draft, when a pane window says hello, then the window is sent back with a dock message and the error shows the same copy sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-window-message.ac3",
+            "title": "Given the same draft in a pane window, when Return to dashboard is chosen, then the window stays open and the error shows the copy sentence ending in \"before returning it to the dashboard.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-window-message.ac4",
+            "title": "Given a dirty code draft or a plan draft without a copy, when the same actions are refused, then the error still shows the existing Save sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-window-message.ac5",
+            "title": "features/mission-control.mdx shows a paragraph that names Export copy, Review edits and Reset draft for an edited copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-draft-docs",
+        "title": "Document the kept plan draft and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:39:26Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7074",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/planning.mdx",
+            "changelog.d/pan-7074.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"dropSaved\" docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints the architecture line that names dropSaved"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Extend the In a code pane bullet in docs/DASHBOARD-ARCHITECTURE.md, add the given sentence to features/planning.mdx, and create changelog.d/pan-7074.md with one Fixed heading and two bullets. Never edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "plan-draft-docs.ac1",
+            "title": "The In a code pane bullet of docs/DASHBOARD-ARCHITECTURE.md contains dropSaved and rebase, and states that a project root rebases after the move at the edit root key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-draft-docs.ac2",
+            "title": "features/planning.mdx contains the sentence \"Edits you make while an earlier save is still running are kept, and you can save them next.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-draft-docs.ac3",
+            "title": "changelog.d/pan-7074.md contains one Fixed heading with two bullets that link issue 7074, and npm run lint:docs accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "plan-pane-newer-draft",
+        "to": "path-viewer-newer-draft",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7074-plan-viewer-keep-edits-made-during-a-running-save-and-fix-the-new-window-message-for-a-copy.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
