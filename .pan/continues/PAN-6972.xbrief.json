@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6972",
   "created": "2026-12-23T07:44:16.671Z",
-  "updated": "2026-12-23T07:54:19.453Z",
+  "updated": "2026-12-23T07:54:38.457Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -65,9 +65,22 @@
       "claimedAt": "2026-12-23T07:53:49.228Z"
     },
     "slack-secrecy-flow": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6972",
-      "claimedAt": "2026-12-23T07:54:19.452Z"
+      "claimedAt": "2026-12-23T07:54:19.452Z",
+      "doneAt": "2026-12-23T07:54:38.456Z"
+    },
+    "slack-secrecy-flow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:54:38.456Z"
+    },
+    "slack-secrecy-flow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:54:38.456Z"
+    },
+    "slack-secrecy-flow.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:54:38.456Z"
     }
   }
 }
