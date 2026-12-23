@@ -5,6 +5,7 @@ import { usePanesStore, selectPanesForWorkspace } from '../../../lib/panesStore'
 import type { SessionNode as SessionNodeType } from '@overdeck/contracts'
 import type { Conversation } from '../../CommandDeck/ConversationList'
 import type { StageContext, AgentPaneData } from '../types'
+import { rememberFirstMessage, resetFirstMessages } from '../../../lib/firstMessage'
 
 vi.mock('../../chat/ConversationPanel', () => ({
   ConversationPanel: ({
@@ -59,6 +60,7 @@ function ctxWith(data?: AgentPaneData): StageContext {
 
 beforeEach(() => {
   localStorage.clear()
+  resetFirstMessages()
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
   usePanesStore.getState().ensureHome(WS)
 })
@@ -142,6 +144,25 @@ describe('AgentPane', () => {
     render(<AgentPane pane={pane} ctx={ctxWith(undefined)} />)
     expect(screen.getByText('Starting...')).toBeTruthy()
     expect(screen.getByText(/waiting for the agent conversation/i)).toBeTruthy()
+  })
+
+  // PAN-7143: the pane's placeholder shows a new conversation's first message.
+  it('shows the stored first message under "Starting..." while the conversation is not in the list yet', () => {
+    rememberFirstMessage({ name: 'conv-new' }, { text: 'line one\nline two\nline three' })
+    const id = usePanesStore.getState().addPane(WS, { paneType: 'agent', label: 'Agent', conversationId: 'conv-new' })
+    const pane = selectPanesForWorkspace(WS)(usePanesStore.getState()).find((p) => p.paneId === id)!
+    render(<AgentPane pane={pane} ctx={ctxWith(undefined)} />)
+    expect(screen.getByText('Starting...')).toBeTruthy()
+    expect(screen.getByTestId('agent-pane-first-message').textContent).toBe('line one\nline two\nline three')
+  })
+
+  it('shows only "Starting..." and the hint without a stored first message', () => {
+    const id = usePanesStore.getState().addPane(WS, { paneType: 'agent', label: 'Agent', conversationId: 'conv-new' })
+    const pane = selectPanesForWorkspace(WS)(usePanesStore.getState()).find((p) => p.paneId === id)!
+    render(<AgentPane pane={pane} ctx={ctxWith(undefined)} />)
+    expect(screen.getByText('Starting...')).toBeTruthy()
+    expect(screen.getByText('Waiting for the agent conversation to become available.')).toBeTruthy()
+    expect(screen.queryByTestId('agent-pane-first-message')).toBeNull()
   })
 
   it('shows an unavailable state when no backing data or identifier resolves', () => {
