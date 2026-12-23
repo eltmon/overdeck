@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6951",
   "created": "2026-12-23T02:34:35.550Z",
-  "updated": "2026-12-23T02:45:32.119Z",
+  "updated": "2026-12-23T02:45:39.491Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "restore-after-disconnect.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "inherited-input-tests": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6951",
+      "claimedAt": "2026-12-23T02:45:39.491Z"
     }
   }
 }
