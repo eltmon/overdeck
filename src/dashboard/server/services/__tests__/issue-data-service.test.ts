@@ -912,4 +912,43 @@ describe('IssueDataService.patchIssue and getTrackerIssue for a kept ticket (PAN
 
     expect(svc.getTrackerIssue('PAN-8')).toMatchObject({ status: 'In Review' });
   });
+
+  // honest-tracker-rows blocker 1: a backfilled (unpolled) row must carry
+  // rawTrackerState too, or getTrackerIssue falls back to Overdeck's own
+  // synthesized label instead of the tracker's real one.
+  it('a backfilled Jira row exposes the tracker\'s own status, not Overdeck\'s synthesized label', async () => {
+    const svc = makeService();
+    mockResolveMissingIssue.mockResolvedValueOnce({
+      id: 'JIR-7', ref: 'JIR-7', title: 't', description: '', state: 'in_progress',
+      rawState: 'QA', labels: [], tracker: 'jira', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    } as any);
+
+    await svc.backfillIssue('JIR-7');
+
+    expect(svc.getTrackerIssue('JIR-7')).toMatchObject({ status: 'QA' });
+  });
+
+  it('a backfilled Linear row with a tracker state name exposes it, not Overdeck\'s synthesized label', async () => {
+    const svc = makeService();
+    mockResolveMissingIssue.mockResolvedValueOnce({
+      id: 'lin-1', ref: 'LIN-9', title: 't', description: '', state: 'in_progress',
+      rawState: 'QA', labels: [], tracker: 'linear', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    } as any);
+
+    await svc.backfillIssue('LIN-9');
+
+    expect(svc.getTrackerIssue('LIN-9')).toMatchObject({ status: 'QA' });
+  });
+
+  it('a backfilled row with no tracker state name at all falls back to Overdeck\'s own synthesized label', async () => {
+    const svc = makeService();
+    mockResolveMissingIssue.mockResolvedValueOnce({
+      id: 'lin-2', ref: 'LIN-10', title: 't', description: '', state: 'in_progress',
+      labels: [], tracker: 'linear', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    } as any);
+
+    await svc.backfillIssue('LIN-10');
+
+    expect(svc.getTrackerIssue('LIN-10')).toMatchObject({ status: 'In Progress' });
+  });
 });
