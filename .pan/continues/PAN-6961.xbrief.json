@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6961",
   "created": "2026-12-23T09:24:55.770Z",
-  "updated": "2026-12-23T09:54:30.558Z",
+  "updated": "2026-12-23T09:54:34.411Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     "kept-local-deletion.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T09:54:30.557Z"
+    },
+    "pushed-sha": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6961",
+      "claimedAt": "2026-12-23T09:54:34.410Z"
     }
   }
 }
