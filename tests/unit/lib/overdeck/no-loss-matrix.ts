@@ -319,6 +319,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'DELETE /api/conversations/:name/favorite',                 kind: 'http', disposition: 'WRITE',       door: 'ConversationWriter.unsetFavorite' },
   { surface: 'POST /api/conversations/:name/summary-fork',               kind: 'http', disposition: 'WRITE',       door: 'ConversationWriter.forkNewFile + RELOCATE spawn' },
   { surface: 'GET /api/conversations/:name/kickoff',                     kind: 'http', disposition: 'READ',        door: 'conversation-kickoff-store.readHeldKickoff (PAN-4499)' },
+  { surface: 'GET /api/conversations/:name/archived-children',           kind: 'http', disposition: 'READ',        door: 'listArchivedChildren (lib/overdeck/conversation-archived-children, PAN-7110)' },
   { surface: 'POST /api/conversations/:name/kickoff',                    kind: 'http', disposition: 'WRITE',       door: 'conversation-kickoff.startHeldKickoff (PAN-4499)' },
   { surface: 'GET /api/conversations/:name/bookmarks',                   kind: 'http', disposition: 'READ',        door: 'conversation-bookmarks.listConversationBookmarks (PAN-4498)' },
   { surface: 'PUT /api/conversations/:name/bookmarks/:messageId',        kind: 'http', disposition: 'WRITE',       door: 'conversation-bookmarks.upsertConversationBookmark (PAN-4498)' },

@@ -127,6 +127,8 @@ export interface Conversation extends LinkedRowFields {
   originalParentConversationId?: number | null;
   originalParentLabel?: string | null;
   directSuccessorCount?: number;
+  /** PAN-7110 D-7: archived direct children; the archived line opens them on demand. */
+  archivedChildCount?: number;
   /** PAN-4223: gauntlet lane facts; null unless the row is a lane. */
   gauntletRun?: string | null;
   laneKey?: string | null;

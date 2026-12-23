@@ -334,6 +334,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/conversations/:name/abort",
   "/api/conversations/:name/about",
   "/api/conversations/:name/archive",
+  "/api/conversations/:name/archived-children",
   "/api/conversations/:name/attachments/:file",
   "/api/conversations/:name/bookmarks",
   "/api/conversations/:name/changes",
