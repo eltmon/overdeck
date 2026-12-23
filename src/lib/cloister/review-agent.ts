@@ -68,6 +68,7 @@ import { isKickoffRejection } from '../agents/kickoff-rejection.js';
 import { recordReviewDispatchFailure } from './review-dispatch-failure.js';
 import { deriveReviewRunHead8 } from './review-run-head.js';
 import { recordReviewDispatch } from './reviewed-heads-record.js';
+import { recheckExternalReviewWorktree } from '../workspace-manager/external-review-worktree.js';
 
 export { deriveReviewRunHead8 };
 
@@ -907,6 +908,23 @@ export async function killAllReviewSessions(): Promise<{ killed: string[]; faile
 // concurrent caller awaits the in-flight dispatch's result instead of re-entering.
 const reviewDispatchCoalescer = createPromiseCoalescer<ReviewDispatchResult>();
 
+/**
+ * PAN-7003: what a review of an issue recorded on an external worktree runs in,
+ * whatever workspace and branch the caller derived from the issue id: that
+ * worktree, on the host, because no workspace stack belongs to it. The folder is
+ * checked again here, the one place every dispatcher passes; one that is gone or
+ * on another branch refuses the dispatch. Null for every other issue.
+ */
+async function externalReviewTarget(
+  issueId: string,
+  reviewKind: 'feature' | 'strike' | undefined,
+): Promise<{ workspace: string; branch: string; allowHost: true } | { refused: ReviewDispatchResult } | null> {
+  const check = reviewKind === 'strike' ? null : await recheckExternalReviewWorktree(issueId);
+  if (!check) return null;
+  if (!check.ok) return { refused: { success: false, message: `Review not dispatched for ${issueId}: ${check.error}. ${check.hint}`, error: check.error } };
+  return { workspace: check.checkout.path, branch: check.checkout.branch, allowHost: true };
+}
+
 export const spawnReviewRoleForIssue = (
   opts: { issueId: string; workspace: string; branch: string; prUrl?: string; model?: string; harness?: RuntimeName; force?: boolean; allowHost?: boolean; reviewMode?: ReviewMode; operatorRequested?: boolean; reviewKind?: 'feature' | 'strike' },
 ): Effect.Effect<ReviewDispatchResult> =>
@@ -917,7 +935,10 @@ export const spawnReviewRoleForIssue = (
     }
     return reviewDispatchCoalescer.run(
       key,
-      () => withReviewLifecycleGuard(key, () => spawnReviewRoleForIssueBody(opts)),
+      () => withReviewLifecycleGuard(key, async () => {
+        const target = await externalReviewTarget(key, opts.reviewKind);
+        return target && 'refused' in target ? target.refused : spawnReviewRoleForIssueBody({ ...opts, ...target });
+      }),
     );
   });
 

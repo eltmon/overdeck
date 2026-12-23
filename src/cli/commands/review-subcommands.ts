@@ -8,8 +8,10 @@ export function registerReviewCommands(program: Command): void {
 
   review
     .command('request <id>')
-    .description('Request re-review after fixing feedback')
+    .description('Request review, or re-review after fixing feedback')
     .option('-m, --message <text>', 'Message describing the fixes applied')
+    .option('--workspace <path>', 'Review an existing git worktree that pan start did not create (absolute path); later requests keep using it')
+    .option('--branch <name>', 'Branch expected in --workspace (default: the one checked out there)')
     .action(lazyAction(() => import('./request-review.js'), 'requestReviewCommand'));
 
   review

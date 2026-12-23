@@ -129,14 +129,20 @@ export function buildVerificationPlaceholders(
   };
 }
 
-/** Install dependencies and build workspace packages for a monorepo workspace. Failures only warn. */
+/**
+ * Install dependencies and build workspace packages for a monorepo workspace. Failures only warn.
+ * `keepLockfile` (PAN-7003): the folder is not Overdeck's, so the install may not write a lockfile there.
+ */
 export async function installWorkspaceDependencies(
   workspacePath: string,
   projectConfig: ProjectConfig | null | undefined,
   logPrefix: string,
+  options: { keepLockfile?: boolean } = {},
 ): Promise<void> {
+  if (options.keepLockfile && !existsSync(join(workspacePath, 'package.json'))) return;
   const packageManager = projectConfig?.package_manager || 'npm';
-  const installCmd = packageManager === 'bun' ? 'bun install' : `${packageManager} install`;
+  const keepLockfile = packageManager === 'npm' ? ' --no-save' : ' --frozen-lockfile';
+  const installCmd = `${packageManager} install${options.keepLockfile ? keepLockfile : ''}`;
   try {
     console.log(`[${logPrefix}] Installing dependencies: ${installCmd}`);
     await execAsync(installCmd, { cwd: workspacePath, encoding: 'utf-8', timeout: 60000 });

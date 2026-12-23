@@ -2,6 +2,7 @@ import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import { join } from 'path';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
+import { externalReviewCheckout } from '../../lib/workspace-manager/issue-members.js';
 import { PAN_DIRNAME } from '../../lib/pan-dir/types.js';
 import { REVIEW_SUB_ROLES, reviewerOutputPath, type ReviewSubRole } from '../../lib/cloister/review-monitor.js';
 import { spawnReviewSubRoleForIssue } from '../../lib/cloister/review-agent.js';
@@ -41,7 +42,7 @@ export async function reviewSpawnReviewerCommand(
     return exitCli(1);
   }
 
-  const workspace = opts.workspace ?? join(resolved!.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
+  const workspace = opts.workspace ?? externalReviewCheckout(issueId)?.path ?? join(resolved!.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
   const outputPath = opts.output ?? reviewerOutputPath(workspace, opts.runId, subRole);
   const contextManifestPath = opts.context ?? join(workspace, PAN_DIRNAME, 'review', opts.runId, 'context.json');
 

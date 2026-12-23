@@ -10,7 +10,7 @@
  */
 import { existsSync } from 'node:fs';
 
-import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
+import { getReviewWorkspacePath } from '../overdeck/issue-projects.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
 import { parseRawDiffZ, pathsNeedingReview } from './bookkeeping-paths.js';
 import { defaultGit, isAncestor, type GitRunner } from './factory-release-git.js';
@@ -67,7 +67,7 @@ export async function findWorkBeyondPrHead(
   let roots = deps.roots;
   if (!roots) {
     try {
-      const workspacePath = getIssueWorkspacePath(issueId);
+      const workspacePath = getReviewWorkspacePath(issueId);
       if (!workspacePath || !existsSync(workspacePath)) return null;
       roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
     } catch {
