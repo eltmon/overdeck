@@ -33,6 +33,9 @@ import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../tracker/status-owner.js';
+import { overdeckClosedOut } from './ticket-close-out.js';
+import { readForgeMergeVerdict, readRepoLandingEvidence } from './dod-forge-merge.js';
+import { appendPipelineEntry } from '../cloister/pipeline-journal.js';
 import { clearAgentOperatorGatesForIssue, getIssuePause } from '../agents/agent-state.js';
 import { evaluateDodGate, readCompletedCloseOut } from './dod-gate.js';
 import { closeResidueConventionPrs, extractGitHubCoordinates, extractGitLabProject } from './pr-residue.js';
@@ -164,6 +167,12 @@ export function closeOut(
     const start = Date.now();
     const allSteps: StepResult[] = [];
 
+    // 1. Collect residue evidence BEFORE building the gate (if residue disposition)
+    const abandon = opts.abandonDisposition;
+    const residue = opts.residueDisposition;
+    let residueEvidence: string[] = [];
+    let trackerClosedEvidence: string[] = [];
+
     // PAN-3025: idempotent short-circuit for already-completed close-out ceremony.
     // Fail closed: on any error, proceed to the gate (null = not-confirmed-complete).
     const closedOutAt = yield* Effect.promise(() =>
@@ -178,12 +187,18 @@ export function closeOut(
       return buildResult('close-out', ctx.issueId, allSteps, start);
     }
 
-
-    // 1. Collect residue evidence BEFORE building the gate (if residue disposition)
-    const abandon = opts.abandonDisposition;
-    const residue = opts.residueDisposition;
-    let residueEvidence: string[] = [];
-    let trackerClosedEvidence: string[] = [];
+    // PAN-7108: a kept ticket's close-out artifact (the workspace) went with it on a
+    // prior run. Without this, a second run fails the gate instead of repeating success.
+    // A missing or unreadable merge falls through to the gate below, which refuses as
+    // it does today.
+    if (!abandon && !residue && trackerOwnsStatus(ctx.issueId) && overdeckClosedOut(ctx.projectPath, ctx.issueId)) {
+      const verdict = yield* Effect.promise(() => readForgeMergeVerdict(() => readRepoLandingEvidence(ctx.issueId)));
+      if (verdict.kind === 'complete') {
+        allSteps.push(stepSkipped('close-out:idempotent', ['No workspace left to clean up. The tracker owns this ticket\'s status.']));
+        allSteps.push(...yield* Effect.promise(() => cleanUpHandoffSuccessors(ctx.issueId)));
+        return buildResult('close-out', ctx.issueId, allSteps, start);
+      }
+    }
 
     if (residue) {
       // Pre-verify tracker is closed for residue disposition
@@ -397,9 +412,19 @@ export function closeOut(
       return buildResult('close-out', ctx.issueId, allSteps, start, dodGate);
     }
 
+    // PAN-7108: close_out.remove_workspace: false keeps the workspace, so the
+    // journal entry — not its absence — is what the next run (and overdeckClosedOut) read.
+    const kept = trackerOwnsStatus(ctx.issueId);
+    if (kept) {
+      const workspace = findWorkspacePath(ctx.projectPath, ctx.issueId.toLowerCase());
+      if (workspace) appendPipelineEntry(workspace, { type: 'close-out.completed', issueId: ctx.issueId, source: 'close-out' });
+    }
+
     // 8. The tracker close IS the terminal marker; the audit went out with it.
     const markTerminal = stepOk('close-out:mark-pipeline-terminal', [
-      'Tracker issue closed and labelled — the tracker owns terminal state',
+      kept
+        ? 'Closed out in Overdeck; the ticket stays open until the tracker closes it'
+        : 'Tracker issue closed and labelled — the tracker owns terminal state',
     ]);
     allSteps.push(markTerminal);
     {
