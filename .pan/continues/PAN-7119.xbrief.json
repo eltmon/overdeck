@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7119",
   "created": "2026-12-23T20:47:10.486Z",
-  "updated": "2026-12-23T22:53:34.040Z",
+  "updated": "2026-12-23T22:53:37.926Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -248,6 +248,11 @@
     "update-restart.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T22:53:34.039Z"
+    },
+    "connect-copy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:53:37.926Z"
     }
   },
   "agentModel": "claude-opus-5-5"
