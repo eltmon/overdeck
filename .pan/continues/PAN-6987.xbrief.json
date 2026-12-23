@@ -1,0 +1,75 @@
+{
+  "version": "1",
+  "issueId": "PAN-6987",
+  "created": "2026-12-23T03:43:33.514Z",
+  "updated": "2026-12-23T04:21:02.252Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "own-branch-trailer-range": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6987",
+      "claimedAt": "2026-12-23T03:43:33.514Z",
+      "doneAt": "2026-12-23T04:02:33.535Z"
+    },
+    "own-branch-trailer-range.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:02:33.535Z"
+    },
+    "own-branch-trailer-range.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:02:33.535Z"
+    },
+    "own-branch-trailer-range.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:02:33.535Z"
+    },
+    "own-branch-trailer-range.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:02:33.535Z"
+    },
+    "own-branch-trailer-range.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:02:33.535Z"
+    },
+    "missing-target-ref-refusal": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6987",
+      "claimedAt": "2026-12-23T04:02:40.228Z",
+      "doneAt": "2026-12-23T04:10:40.118Z"
+    },
+    "missing-target-ref-refusal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:10:40.118Z"
+    },
+    "missing-target-ref-refusal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:10:40.118Z"
+    },
+    "missing-target-ref-refusal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:10:40.118Z"
+    },
+    "own-branch-evidence-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6987",
+      "claimedAt": "2026-12-23T04:10:44.853Z",
+      "doneAt": "2026-12-23T04:21:02.252Z"
+    },
+    "own-branch-evidence-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:21:02.252Z"
+    },
+    "own-branch-evidence-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:21:02.252Z"
+    },
+    "own-branch-evidence-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:21:02.252Z"
+    }
+  }
+}
