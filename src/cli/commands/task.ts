@@ -45,6 +45,9 @@ import {
 } from '../../lib/xbrief/claim-check.js';
 import { taskStateLockPath, withTaskStateLock } from '../../lib/xbrief/task-state-lock.js';
 import { commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
+import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
+import { issuePushPolicy } from '../../lib/projects/push-policy.js';
+import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { formatBlockerRef, parseBlockerRefs } from '../../lib/cloister/blocker-refs.js';
 import { appendPipelineEntry } from '../../lib/cloister/pipeline-journal.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
@@ -96,6 +99,21 @@ function resolveTaskContext(issue: string): TaskContext & { doc: NonNullable<Tas
   return { issueId, workspacePath, planHome: resolvePlanHome(workspacePath), doc };
 }
 
+/**
+ * PAN-7128: an operator-push issue moves its plan and status into the local plan store before any
+ * task verb reads or writes state; an ordinary issue with no store returns at once.
+ */
+async function prepareTaskState(ctx: Pick<TaskContext, 'issueId' | 'workspacePath'>): Promise<void> {
+  await prepareLocalPlan({ issueId: ctx.issueId, workspacePath: ctx.workspacePath });
+}
+
+/** PAN-7128: each evidence root's issue branch, for an operator-push close that accepts a local commit. */
+function localBranchByRoot(issueId: string, workspacePath: string, roots: readonly string[]): Map<string, string> {
+  const sourceByDir = new Map(computeWorkspaceRepoRoots(resolveProjectReposForIssue(issueId), issueId, workspacePath)
+    .map((root) => [root.dir, root.sourceBranch]));
+  return new Map(roots.map((dir) => [dir, sourceByDir.get(dir) ?? `feature/${issueId.toLowerCase()}`]));
+}
+
 function print(value: unknown, json: boolean | undefined): void {
   if (json) console.log(JSON.stringify(value, null, 2));
   else if (Array.isArray(value)) {
@@ -114,6 +132,8 @@ function print(value: unknown, json: boolean | undefined): void {
  * uncommitted one is invisible to everyone but this checkout.
  */
 async function commitContinue(planHome: string, issueId: string): Promise<void> {
+  // PAN-7128: an operator-push issue keeps its status in the local plan store, outside every repository.
+  if (hasLocalPlan(issueId)) return;
   const result = await commitPlanArtifacts({
     cwd: planHome,
     paths: [join('.pan', 'continues')],
@@ -168,6 +188,7 @@ export async function runTaskClaim(
   deps: TaskClaimDeps = {},
 ): Promise<{ itemId: string; state: ContinueItemState; checkout: string }> {
   const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
+  await prepareTaskState({ issueId, workspacePath });
   const members = memberRoots(issueId, workspacePath);
   const checkout = members ? assignedRoot(issueId, doc, members, itemId) : workspacePath;
   const claimant = resolveClaimantId();
@@ -283,6 +304,7 @@ function notDoneMessage(itemIds: readonly string[], evidence: IssueEvidenceRoots
 
 export async function runTaskDone(issue: string, itemIds: readonly string[], options: TaskOptions): Promise<void> {
   const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
+  await prepareTaskState({ issueId, workspacePath });
   const ids = [...new Set(itemIds)];
   const releaseItems = ids.flatMap((id) => releaseItemForTaskId(doc.plan, id)?.id ?? []);
   const releases = await resolveTaskReleaseEvidence(issueId, doc, { itemIds: releaseItems, workspacePath });
@@ -291,11 +313,13 @@ export async function runTaskDone(issue: string, itemIds: readonly string[], opt
     if (wait) throw wait;
   }
   const evidence = issueRepoRoots(issueId, workspacePath, planHome, doc, ids);
+  const operatorPush = issuePushPolicy(issueId) === 'operator';
   const markOptions = {
     requirePushed: true,
     repoRoots: evidence.roots,
     targetBranchByRoot: evidence.targetBranchByRoot,
     ...(evidence.rootById ? { rootById: evidence.rootById } : {}),
+    ...(operatorPush ? { localBranchByRoot: localBranchByRoot(issueId, workspacePath, evidence.roots) } : {}),
   };
   const lockPath = await taskStateLockPath(planHome);
   let states: Record<string, ContinueItemState>;
@@ -310,8 +334,9 @@ export async function runTaskDone(issue: string, itemIds: readonly string[], opt
     throw error;
   }
   const results = ids.map((itemId) => ({ itemId, ...states[itemId] }));
-  if (results.length === 1) print(results[0], options.json);
-  else if (options.json) console.log(JSON.stringify(results, null, 2));
+  if (options.json) console.log(JSON.stringify(results.length === 1 ? results[0] : results, null, 2));
+  else if (operatorPush) for (const result of results) console.log(`${result.itemId}\t${result.status}\tdone, not pushed`);
+  else if (results.length === 1) print(results[0], false);
   else for (const result of results) console.log(`${result.itemId}\t${result.status}`);
 }
 
@@ -321,7 +346,8 @@ export async function runTaskStatus(
   itemId: string,
   options: TaskOptions,
 ): Promise<void> {
-  const { issueId, planHome, doc } = resolveTaskContext(issue);
+  const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
+  await prepareTaskState({ issueId, workspacePath });
   const stage = status === 'cancelled' ? workflowStageOfItem(doc, itemId) : null; // PAN-6516: a workflow stage cannot be skipped
   if (stage) throw new Error(`${itemId} is the workflow's "${stage}" stage and cannot be cancelled. Complete it, or return the issue to planning to change the workflow.`);
   const lockPath = await taskStateLockPath(planHome);
@@ -345,6 +371,7 @@ export interface TaskBlockOptions extends TaskOptions {
 export async function runTaskBlock(issue: string, itemId: string, options: TaskBlockOptions): Promise<void> {
   if (!options.on) return runTaskStatus('blocked', issue, itemId, options);
   const { issueId, planHome, workspacePath } = resolveTaskContext(issue);
+  await prepareTaskState({ issueId, workspacePath });
   const refs = parseBlockerRefs(options.on, {
     blockedIssueId: issueId,
     isKnownIssue: (id) => resolveProjectFromIssueSync(id) !== null,
