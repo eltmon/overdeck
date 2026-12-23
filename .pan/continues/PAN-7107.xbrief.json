@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7107",
   "created": "2026-12-23T14:27:51.533Z",
-  "updated": "2026-12-23T14:35:51.601Z",
+  "updated": "2026-12-23T14:35:59.863Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "successor-default.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T14:35:51.600Z"
+    },
+    "browser-evidence": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7107",
+      "claimedAt": "2026-12-23T14:35:59.863Z"
     }
   }
 }
