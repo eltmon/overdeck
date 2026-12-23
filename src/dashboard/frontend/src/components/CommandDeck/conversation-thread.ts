@@ -27,6 +27,8 @@ export interface ThreadConversation extends TreeConversation {
   title?: string | null;
   parentConversationName?: string | null;
   archivedChildCount?: number;
+  /** D-7: linked and vault rows have no archived line. */
+  origin?: 'local' | 'vault' | 'linked';
 }
 
 export type ThreadRowKind = 'member' | 'lane' | 'branch' | 'archive-line' | 'archive-state' | 'archived';
@@ -147,7 +149,8 @@ export function layoutThread<C extends ThreadConversation>(node: ConversationTre
   const byId = new Map<number, C>([node.conv, ...node.descendants.map(({ conv }) => conv)].map((conv) => [conv.id, conv]));
   const lanesOf = (conv: C) => (childrenOf.get(conv.id) ?? []).filter(isLane);
   const nextOf = (conv: C) => (childrenOf.get(conv.id) ?? []).filter((child) => !isLane(child));
-  const archivedCountOf = (conv: C) => (options.showArchived ? conv.archivedChildCount ?? 0 : 0);
+  // D-7: no archived line on the Favorites tab, or on a linked or vault row (another machine owns its children).
+  const archivedCountOf = (conv: C) => (options.showArchived && conv.origin !== 'linked' && conv.origin !== 'vault' ? conv.archivedChildCount ?? 0 : 0);
   const latest = latestOf(node.conv, childrenOf);
   const inThread = nextOf(node.conv).length > 0;
   const rows: ThreadRow<C>[] = [];

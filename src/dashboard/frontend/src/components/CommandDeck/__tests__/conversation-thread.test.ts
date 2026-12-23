@@ -148,6 +148,14 @@ describe('layoutThread', () => {
       expect(hidden[0]?.expanded).toBeNull();
     });
 
+    it('draws no archived line on a linked or vault row', () => {
+      for (const origin of ['linked', 'vault'] as const) {
+        const rows = layout([conv(1, { archivedChildCount: 2, origin })]);
+        expect(shape(rows)).toEqual([[1, 'member', 0]]);
+        expect(rows[0]?.expanded).toBeNull();
+      }
+    });
+
     it('gives a lane with archived children its own line one level in', () => {
       const rows = layout([conv(1), lane(2, 1, 'a', { archivedChildCount: 1 })], { open: { c1: true } });
       expect(shape(rows)).toEqual([[1, 'member', 0], [2, 'lane', 1], ['archive-2', 'archive-line', 2]]);
