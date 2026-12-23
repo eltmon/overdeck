@@ -7,7 +7,8 @@
  * Durable Object's id and 32 hex of nonce. The account DO holds only the nonce's SHA-256, but the raw
  * state also travels to account.overdeck.ai. Every state call names `provider: 'slack'`, so a Linear
  * link cannot finish here. The callback needs the owner cookie of the browser that passed the owner
- * check (without it the state is spent and Slack is asked nothing) and clears it on every page. It
+ * check (without it the state is spent and Slack is asked nothing) and clears it only once the state
+ * has accepted it, so an older link's callback never clears a newer install's cookie (PAN-6972). It
  * consumes the state **before** it exchanges the code, so a spent link never mints a token, and it
  * never revokes a token: Slack may hand back the same bot token for a workspace that approves the
  * app again (D-11). An organization-wide grant is refused (D-16).
@@ -91,10 +92,8 @@ export const slackInstall: Handler = async (req, rc) => {
   return started;
 };
 
-/** GET /i/slack/callback?code=…&state=…: spend the state, exchange the code, install. Every page clears the owner cookie (D-9). */
-export const slackCallback: Handler = async (req, rc) => clearOwnerCookie(await callback(req, rc), 'slack');
-
-async function callback(req: Request, rc: RequestContext): Promise<Response> {
+/** GET /i/slack/callback?code=…&state=…: spend the state, exchange the code, install. Clears the owner cookie only once the state has accepted it (D-9, PAN-6972). */
+export const slackCallback: Handler = async (req, rc) => {
   const front = await begin(req, rc);
   if (front.done) return front.done;
   const { api, url, state } = front;
@@ -107,7 +106,8 @@ async function callback(req: Request, rc: RequestContext): Promise<Response> {
   if (url.searchParams.has('error')) {
     const spent = await integrationStateOp(state, 'slack', { op: 'consume', browserHash });
     logFrame('slack-callback', null, spent.status === 403 ? 'other_browser' : 'cancelled');
-    return spent.status === 403 ? otherBrowser() : cancelledPage();
+    if (spent.status === 403) return otherBrowser();
+    return spent.status === 200 ? clearOwnerCookie(cancelledPage(), 'slack') : cancelledPage();
   }
   const code = url.searchParams.get('code');
   // D-11: single use, spent before the exchange, so a spent or foreign link never mints a token.
@@ -121,6 +121,11 @@ async function callback(req: Request, rc: RequestContext): Promise<Response> {
     logFrame('slack-callback', null, 'expired');
     return expiredPage();
   }
+  return clearOwnerCookie(await finish(rc, api, state, environmentId, code), 'slack');
+};
+
+/** The callback once the state is consumed with this browser's cookie: exchange the code and install. */
+async function finish(rc: RequestContext, api: SlackApiContext, state: InstallState, environmentId: string, code: string): Promise<Response> {
   let grant: SlackGrant;
   try {
     grant = await exchangeSlackCode(api, code, `${rc.config.publicBaseUrl}${SLACK_PATHS.callback}`);
