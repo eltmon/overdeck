@@ -1170,7 +1170,15 @@ The durable, verified teardown owner is **close-out**: `pan close <id>` /
 dashboard Close Out (or, when `close_out.auto` is on, the deacon's automatic
 close-out once the delay has passed; see "Close-out settings") stops and removes the remaining workspace Docker stack,
 verifies the network is gone, completes the xBRIEF, archives planning
-artifacts, and closes the tracker issue per `close_out` config. It then
+artifacts, and closes the tracker issue per `close_out` config. When the
+project's [ticket status owner](../configuration/issue-trackers.mdx#who-owns-the-tickets-status)
+is `tracker` (Jira, Linear or Rally only), close-out skips that last step: it
+never asks the tracker to close the ticket, and the ticket stays in whatever
+state its own team left it in. "Closed out in Overdeck" then becomes a fact
+derived from the workspace and the pipeline journal (no workspace directory,
+and the journal's last close-out step after any later handoff or review
+step) instead of a tracker status, so an open ticket for a kept project is
+not read as unfinished work. It then
 archives the issue's Claude Code Flywheel handoff successors whose last turn ended
 (successors on other harnesses are kept)
 (`close-out:archive-handoff-successor`). A `pan handoff --fresh` conversation has no

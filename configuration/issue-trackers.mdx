@@ -218,7 +218,7 @@ projects:
 
 ### Issue States
 
-Overdeck tracks and updates Linear issue states:
+Overdeck tracks and updates Linear issue states. Set the project's [ticket status owner](#who-owns-the-tickets-status) to `tracker` to leave these writes to Linear instead:
 
 | State | Description |
 |-------|-------------|
@@ -294,7 +294,7 @@ projects:
 
 ## Rally Integration
 
-Rally (CA Agile Central) is supported for enterprises using Rally for project management.
+Rally (CA Agile Central) is supported for enterprises using Rally for project management. Set the project's [ticket status owner](#who-owns-the-tickets-status) to `tracker` to leave Rally's own status transitions alone.
 
 ### Setup
 
@@ -561,9 +561,30 @@ Overdeck maps a Jira status to its own state by status name first, then by statu
 
 A name match is case-insensitive, and the first state in this table wins, so `In Review` reads as `in_review`. A status with no name match uses its category: To Do → `todo`, In Progress → `in_progress`, Done → `done`. Overdeck writes no workflow labels to Jira.
 
+### Who owns the ticket's status
+
+By default Overdeck writes the ticket's status at every step below: start, `pan done`, merge handoff, close-out, reopen, reset and cancel. Some teams run a status workflow of their own in Jira, Linear or Rally — a bot, an automation rule, a required transition screen — and want Overdeck to leave the ticket alone and just report against it. Set the project's **ticket status owner** to `tracker` to do that; it is supported for Jira, Linear and Rally, not for GitHub or GitLab, because those have no separate tracker-owned status to defer to.
+
+Set it from the dashboard's **Command Deck → project settings**, under **Ticket status**, or from the CLI:
+
+```bash
+pan project status-owner myapp tracker   # the tracker owns it; Overdeck stops writing
+pan project status-owner myapp overdeck  # back to the default
+pan project status-owner myapp           # print the current value, with no change
+```
+
+With `status_owner: tracker`:
+
+- **Stops:** every status write above. None of start, done, merge handoff, close-out, reopen, reset or cancel moves the ticket.
+- **Continues:** pull request links on Jira (at `pan done` and at close-out), the `pan done --comment` comment, and the `issue.transitioned` / `issue.closed` domain events — Overdeck still records what it did, it just leaves `ticketStatusKept` on the event instead of a status write.
+- **The issue page and `pan show`** read the ticket's own status from the tracker and show it next to Overdeck's "Merged" state, instead of assuming "Merged" means "Done".
+- **Close-out** still runs: it stops agents, archives the workspace and removes the issue from the pipeline, but it never asks the tracker to close anything. "Closed out in Overdeck" becomes a derived fact (no workspace, and the pipeline journal's last close-out step) rather than a tracker status, so the ticket can stay open in Jira, Linear or Rally indefinitely without Overdeck treating it as stuck.
+
+This is not shadow mode. [Shadow mode](#shadow-mode) tracks `pan start` locally instead of writing to the tracker, for one lifecycle step, on a team still evaluating Overdeck. `status_owner: tracker` is the opposite: the tracker is the one source of truth for status across every step, for a team that already has its own status workflow there and never wants Overdeck competing with it.
+
 ### Lifecycle writes
 
-Jira does not let a client set a status directly, so Overdeck posts the workflow transition that reaches the wanted status.
+Jira does not let a client set a status directly, so Overdeck posts the workflow transition that reaches the wanted status. Set the project's [ticket status owner](#who-owns-the-tickets-status) to `tracker` to skip all of this and leave Jira's own workflow alone.
 
 | Action | Target status |
 |--------|---------------|
@@ -737,6 +758,8 @@ shadow:
 `SHADOW_MODE=1` in the environment turns on `enabled`, and `pan admin config shadow` edits the same settings. The `trackers` keys are `linear`, `github`, `gitlab` and `rally`; shadow mode does not apply to Jira. Each `trackers` entry overrides `enabled`, and every entry defaults to `false`. Today only `pan start` checks shadow mode, and it reads the `trackers.linear` entry for every issue, whatever its tracker. So set `trackers.linear: true`, as above, to turn shadow mode on; `enabled: true` alone has no effect.
 
 When shadow mode applies, `pan start` records the issue as in progress in Overdeck's local shadow state, and the **Board** shows that status next to the tracker's.
+
+This differs from the project-level [ticket status owner](#who-owns-the-tickets-status) setting: shadow mode substitutes a local status for `pan start` only and is meant to be temporary, while `status_owner: tracker` leaves the tracker as the one source of truth for status across the whole lifecycle and keeps no local status of its own.
 
 ## Unified Dashboard
 
