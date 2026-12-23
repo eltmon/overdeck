@@ -4,17 +4,17 @@
     "created": "2026-12-23T04:47:48.713Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6991: pan plan finalize: a workspace not named feature-<issue> reports \"No workspace spec found\" even with -w",
-    "updated": "2026-12-23T04:47:51.946Z"
+    "updated": "2026-12-23T04:48:37.065Z"
   },
   "plan": {
     "id": "pan-6991",
     "title": "pan plan finalize: a workspace not named feature-<issue> reports \"No workspace spec found\" even with -w",
-    "status": "proposed",
+    "status": "running",
     "uid": "0bcc4f22-a1f3-482f-9175-a3462ac50894",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T04:47:48.713Z",
-    "updated": "2026-12-23T04:47:51.946Z",
+    "updated": "2026-12-23T04:48:37.065Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6991",
@@ -432,5 +432,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
