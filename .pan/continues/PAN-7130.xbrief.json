@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-23T23:25:21.260Z",
+  "updated": "2026-12-23T23:25:27.674Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -200,6 +200,11 @@
     "command-deck-badge.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T23:25:21.259Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7130",
+      "claimedAt": "2026-12-23T23:25:27.673Z"
     }
   },
   "agentModel": "claude-sonnet-5"
