@@ -39,8 +39,8 @@ describe.each(ANSWERS)('a late approval from %s', (_name, answer) => {
     expect((await screen.findByRole('alertdialog')).textContent).toContain('This prompt has waited 22 h');
     expect(screen.getByRole('alertdialog').textContent).toContain('workspace may have changed');
     expect(sent).toHaveLength(1);
-    // Enter lands on the safe choice.
-    expect(document.activeElement?.textContent).toBe('Keep waiting');
+    // Enter lands on the safe choice. The dialog opens outside act, so its focus effect can run after findByRole.
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Keep waiting'));
     fireEvent.click(screen.getByRole('button', { name: 'Allow anyway' }));
     await done;
     expect(sent.map((call) => call.body['confirmedSince'])).toEqual([undefined, SINCE]);

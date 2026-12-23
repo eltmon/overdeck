@@ -1,0 +1,179 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T11:51:06.236Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7105: Flaky: latePermission.test.tsx reads the dialog's focus before the focus effect has run",
+    "updated": "2026-12-23T11:56:05.179Z"
+  },
+  "plan": {
+    "id": "pan-7105",
+    "title": "Flaky: latePermission.test.tsx reads the dialog's focus before the focus effect has run",
+    "status": "running",
+    "uid": "b3d00693-3b50-4c4d-a145-d0fa9a08e7ce",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T11:51:06.236Z",
+    "updated": "2026-12-23T11:56:05.179Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7105",
+        "label": "PAN-7105",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "flaky-test",
+      "frontend",
+      "testing"
+    ],
+    "narratives": {
+      "Problem": "latePermission.test.tsx finds the late-permission dialog and reads document.activeElement at once. The dialog opens outside act, so on a busy CI runner DialogProvider's focus effect can still be pending. The test then fails and main turns red, which holds up deploys and releases.",
+      "Proposal": "Wrap the focus assertion in waitFor, and add a short section to docs/TESTING.md that says when a focus assertion must wait. An audit of 67 frontend test files with delayed effects found no second case.",
+      "NonGoals": "- No change to DialogProvider.tsx, Modal.tsx or any other product code\n- No change to other test files: the audit in the PRD found no other focus assertion with this race\n- No shared focus helper and no new lint rule\n- No fix for the four unrelated tests the audit names (FeatureItem, WorkDock, XBriefFullscreen, NewProjectPage)\n- No committed copy of the late-focus check config, and no skip, only or longer timeout"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Change only latePermission.test.tsx line 43; leave ConnectBotDialog.test.tsx and McpUrlDialog.test.tsx as they are.",
+        "rationale": "Both read focus after findBy, but into an already open dialog, where a MutationObserver microtask moves focus before findBy resolves. Both passed with effects delayed by 40 ms."
+      },
+      {
+        "summary": "Add a documentation section although the issue says \"Tests only\".",
+        "rationale": "The issue rules out a change to the dialog, not to docs. No testing doc covers this effect timing, and the section is what stops the next test from repeating it."
+      },
+      {
+        "summary": "Prove the 50 runs with a throwaway config in .tmp/, not a committed test.",
+        "rationale": "The delay only exists to simulate a slow runner. A committed copy would patch product source by string match and break on unrelated edits."
+      }
+    ],
+    "items": [
+      {
+        "id": "wait-for-dialog-focus",
+        "title": "Wait for the focus in latePermission.test.tsx",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T11:51:06.236Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-7105",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/__tests__/latePermission.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/latePermission.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "latePermission.test.tsx reports 8 passed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/frontend/src/lib/__tests__/latePermission.test.tsx line 43, replace the direct expect on document.activeElement with `await waitFor(() => expect(document.activeElement?.textContent).toBe('Keep waiting'));` and update the comment above it as shown in PRD WI-1. Then run the NO_DELAY=1 RUNS=50, RUNS=50 and WRONG_FOCUS=1 commands from the PRD's Verification recipe, and put their output in the commit body or the PR."
+        },
+        "items": [
+          {
+            "id": "wait-for-dialog-focus.ac1",
+            "title": "When the dialog opens, the test waits inside waitFor until the focused element's text is 'Keep waiting', and only then clicks 'Allow anyway'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-dialog-focus.ac2",
+            "title": "Given the PRD's late-focus config, the vitest run of latePermission.test.tsx prints 8 passed and exits 0 with NO_DELAY=1 RUNS=50 and again with RUNS=50 alone (focus effect delayed)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-dialog-focus.ac3",
+            "title": "Given the PRD's late-focus config and WRONG_FOCUS=1, the vitest run fails with \"expected 'Allow anyway' to be 'Keep waiting'\" and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-dialog-focus.ac4",
+            "title": "The branch diff contains no change to DialogProvider.tsx, Modal.tsx or any other non-test source file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-focus-wait",
+        "title": "Document when a focus assertion must wait",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-23T11:51:06.236Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7105",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '### Focus after a dialog opens' docs/TESTING.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints one matching heading line in docs/TESTING.md"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "In docs/TESTING.md, insert the section \"### Focus after a dialog opens\" directly before \"### Reproducing a CI runner stall\", with the exact text given in PRD WI-2."
+        },
+        "items": [
+          {
+            "id": "document-focus-wait.ac1",
+            "title": "docs/TESTING.md contains a \"Focus after a dialog opens\" section directly before \"Reproducing a CI runner stall\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-focus-wait.ac2",
+            "title": "The section shows a waitFor focus assertion after findByRole, and states that render, fireEvent and userEvent run the focus effect before they return while a dialog opened by a promise, fetch or timer does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7105-flaky-latepermission-test-tsx-reads-the-dialog-s-focus-before-the-focus-effect-has-run.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
