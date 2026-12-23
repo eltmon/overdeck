@@ -76,7 +76,7 @@ describe('activity labels (FR-5)', () => {
       'members.adopted',
       'operator.decision-requested', 'operator.decision-answered', 'operator.decision-withdrawn',
       'stack.reclaimed', 'stack.restored', 'stack.evicted',
-      'close-out.deploy-observed',
+      'close-out.completed', 'close-out.deploy-observed',
       'release.accepted',
     ];
     expect(Object.keys(JOURNAL_ACTIVITY_LABELS).sort()).toEqual([...types].sort());
