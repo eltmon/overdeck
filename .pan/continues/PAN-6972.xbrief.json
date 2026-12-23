@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6972",
   "created": "2026-12-23T07:44:16.671Z",
-  "updated": "2026-12-23T07:45:39.709Z",
+  "updated": "2026-12-23T07:50:17.567Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,14 @@
       "doneAt": "2026-12-23T07:45:33.290Z"
     },
     "jira-callback-cookie": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6972",
-      "claimedAt": "2026-12-23T07:45:39.708Z"
+      "claimedAt": "2026-12-23T07:45:39.708Z",
+      "doneAt": "2026-12-23T07:50:17.567Z"
+    },
+    "jira-callback-cookie.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:50:17.567Z"
     }
   }
 }
