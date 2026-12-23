@@ -115,7 +115,7 @@ async function openFixture(browser: Browser) {
     });
     await page.goto(`${dashboard.baseUrl}${homePath}`);
     await expect(page.getByRole('tablist', { name: 'Workspace panes' }).getByRole('tab', { name: 'Home' })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTitle('history-A', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-conversation-name="history-A"]')).toBeVisible();
     return { context, page, errors, opens: () => opens };
   } catch (error) { await context.close(); throw error; }
 }
@@ -137,7 +137,7 @@ async function expectDestination(page: Page, name: 'Home' | 'History A' | 'Histo
   }
 }
 async function selectConversation(page: Page, letter: 'A' | 'B') {
-  await page.getByTitle(`history-${letter}`, { exact: true }).click();
+  await page.locator(`[data-conversation-name="history-${letter}"]`).click();
   await expectDestination(page, `History ${letter}`);
 }
 

@@ -4,12 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationRow } from '../ConversationRow';
+import { threadRowOf, type LegacyRowProps } from './threadRowFixture';
 import type { Conversation } from '../ConversationList';
 import type { ConversationMutations } from '../useConversationMutations';
 import { useContinueOnDeviceStore } from '../../chat/continueOnDevice/continueOnDeviceStore';
 import { useScheduleDialogStore } from '../../chat/ConversationScheduleDialog';
 import { formatLocalWhen } from '../conversation-triage';
 import styles from '../styles/command-deck.module.css';
+import threadStyles from '../styles/conversation-thread.module.css';
 
 vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
@@ -71,32 +73,33 @@ const mutations: ConversationMutations = {
   isForkPending: false,
 };
 
-function renderRow(overrides: Partial<Conversation>, rowProps: Partial<React.ComponentProps<typeof ConversationRow>> = {}) {
+function renderRow(overrides: Partial<Conversation>, rowProps: Partial<React.ComponentProps<typeof ConversationRow>> & LegacyRowProps = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { variant, latest, parentLabel, orphanOf, flattenedFrom, criticOf, ...rest } = rowProps;
   render(
     <QueryClientProvider client={queryClient}>
       <ConversationRow
-        conv={{ ...conversation, ...overrides }}
+        row={threadRowOf({ ...conversation, ...overrides }, { variant, latest, parentLabel, orphanOf, flattenedFrom, criticOf })}
         isSelected={false}
         onSelect={vi.fn()}
         mutations={mutations}
-        {...rowProps}
+        {...rest}
       />
     </QueryClientProvider>,
   );
 }
 
 describe('ConversationRow model metadata', () => {
-  // PAN-6564: every row names its harness and model on the provider tag, at
-  // the right end of the title line; the meta line's tooltip keeps branch and
-  // tokens only.
-  it('shows the provider tag on a claude-code row, with no harness word on the meta line', () => {
+  // PAN-7110 D-11: the provider tag (harness and model) sits at the right end
+  // of the meta line; the meta line's tooltip keeps branch and tokens only.
+  it('shows the provider tag on a claude-code row, with no harness word among the meta items', () => {
     renderRow({ harness: 'claude-code', model: 'claude-opus-5-5' });
 
     const tag = screen.getByTestId('conversation-provider-tag');
     expect(tag).toHaveTextContent('Opus 5.5');
     expect(tag).toHaveAttribute('title', 'Harness Claude Code · Model Opus 5.5 (claude-opus-5-5)');
-    expect(screen.getByTestId('conversation-meta-line')).not.toHaveTextContent('Claude Code');
+    expect(screen.getByTestId('conversation-meta-line')).toContainElement(tag);
+    expect(within(screen.getByTestId('conversation-meta-line')).queryByText('Claude Code')).toBeNull();
   });
 
   it('carries the branch and tokens, but not the model or harness, in the meta line tooltip', () => {
@@ -107,16 +110,14 @@ describe('ConversationRow model metadata', () => {
     expect(screen.getByTestId('conversation-provider-tag')).toHaveTextContent('Kimi K3');
   });
 
-  // PAN-6564: line 2 is four fixed slots; an empty slot keeps its place.
-  it('renders exactly four meta slots in order, even when diff and cost are empty', () => {
+  // PAN-7110 D-11: the meta line flows; an empty item takes no place.
+  it('shows only the activity when there are no changes, cost or chips', () => {
     renderRow({});
-    const slots = [...screen.getByTestId('conversation-meta-line').children].map((el) => el.getAttribute('data-meta-slot'));
-    expect(slots).toEqual(['activity', 'diff', 'cost', 'tail']);
-    expect(screen.getByTestId('conversation-meta-line').querySelector('[data-meta-slot="diff"]')).toBeEmptyDOMElement();
-    expect(screen.getByTestId('conversation-meta-line').querySelector('[data-meta-slot="cost"]')).toBeEmptyDOMElement();
+    const items = [...screen.getByTestId('conversation-meta-line').querySelectorAll('[data-meta]')].map((el) => el.getAttribute('data-meta'));
+    expect(items).toEqual(['activity']);
   });
 
-  it('fills every slot for a row with changes, cost and a pull request, with the PR first in the tail', () => {
+  it('orders a row with changes, cost and a pull request: activity, PR, cost, changes, schedule', () => {
     renderRow({
       changeTotals: { files: 2, additions: 51, deletions: 5, uncommittedFiles: 1, commitsLocal: 0 },
       totalCost: 26.73,
@@ -133,29 +134,35 @@ describe('ConversationRow model metadata', () => {
       scheduleCount: 1,
     } as Partial<Conversation>);
     const line = screen.getByTestId('conversation-meta-line');
-    expect([...line.children].map((el) => el.getAttribute('data-meta-slot'))).toEqual(['activity', 'diff', 'cost', 'tail']);
-    expect(line.querySelector('[data-meta-slot="diff"]')).toHaveTextContent('+51 −5');
-    expect(line.querySelector('[data-meta-slot="diff"]')).toHaveAttribute('title', '2 files changed · 1 not committed');
-    expect(line.querySelector('[data-meta-slot="cost"]')).toHaveTextContent('$26.73');
-    const tail = line.querySelector('[data-meta-slot="tail"]')!;
-    expect(tail.firstElementChild).toHaveTextContent('#719');
-    expect(within(tail as HTMLElement).getByTestId('schedule-badge')).toBeInTheDocument();
+    const order = [...line.querySelectorAll('[data-meta], [data-tone], [data-testid="schedule-badge"]')].map((el) =>
+      el.getAttribute('data-meta') ?? (el.hasAttribute('data-tone') ? 'pr' : 'schedule'));
+    expect(order).toEqual(['activity', 'pr', 'cost', 'diff', 'schedule']);
+    expect(line.querySelector('[data-meta="diff"]')).toHaveTextContent('+51 −5');
+    expect(line.querySelector('[data-meta="diff"]')).toHaveAttribute('title', '2 files changed · 1 not committed');
+    expect(line.querySelector('[data-meta="cost"]')).toHaveTextContent('$26.73');
+    expect(within(line).getByRole('link', { name: /#719/ })).toHaveTextContent('#719');
     expect(line.textContent).not.toMatch(/no file\s+changes/);
   });
 
-  it('keeps the fork and stall badges inside the tail', () => {
+  it('names a spawn failure and a stall as the activity word, with the reason as its tooltip', () => {
     renderRow({ sessionAlive: true, stalledSince: '2026-09-20T14:23:08.000Z', spawnError: 'harness not found' });
-    const tail = screen.getByTestId('conversation-meta-line').querySelector('[data-meta-slot="tail"]') as HTMLElement;
-    expect(within(tail).getByText(/waiting on agent — no activity since/i)).toBeInTheDocument();
-    expect(within(tail).getByTitle('harness not found')).toBeInTheDocument();
+    const activity = screen.getByTestId('conversation-meta-line').querySelector('[data-meta="activity"]')!;
+    expect(activity).toHaveTextContent('Spawn failed');
+    expect(activity).toHaveAttribute('title', 'harness not found');
   });
 
+  it('names a stall as the activity word, with when the agent last moved as its tooltip', () => {
+    renderRow({ sessionAlive: true, status: 'active', stalledSince: '2026-09-20T14:23:08.000Z' });
+    const activity = screen.getByTestId('conversation-meta-line').querySelector('[data-meta="activity"]')!;
+    expect(activity).toHaveTextContent('Stalled');
+    expect(activity.getAttribute('title')).toMatch(/^Waiting on agent: no activity since \d\d:\d\d$/);
+  });
 });
 
 describe('ConversationRow drag and Move (PAN-5293 F-D20)', () => {
   it('is not a drag source', () => {
     renderRow({});
-    const row = screen.getByText('Test conversation').closest('button');
+    const row = screen.getByText('Test conversation').closest('[role="treeitem"]');
     expect(row).not.toHaveAttribute('draggable');
   });
 
@@ -187,7 +194,7 @@ describe('ConversationRow provider tag (PAN-6564)', () => {
     expect(tags).toHaveLength(1);
     expect(tags[0]).toHaveTextContent(modelLabel);
     expect(tags[0]).toHaveAttribute('title', `Harness ${harnessLabel} · Model ${modelLabel} (${model})`);
-    expect(screen.getByTestId('conversation-meta-line')).not.toHaveTextContent(harnessLabel);
+    expect(within(screen.getByTestId('conversation-meta-line')).queryByText(harnessLabel)).toBeNull();
   });
 
   it('draws the harness glyph with no inline colour', () => {
@@ -221,11 +228,11 @@ describe('ConversationRow provider tag (PAN-6564)', () => {
     expect(screen.getByTestId('conversation-provider-tag')).toHaveAttribute('title', 'Harness Claude Code · Model Opus 5.5 (claude-opus-5-5)');
   });
 
-  it('caps the model label tighter on a row that shows the project mark', () => {
+  it('keeps the model off the title line on a row that shows the project mark (PAN-7110 D-11)', () => {
     renderRow({ harness: 'codex', model: 'gpt-5.6-sol' }, { markProjectKey: 'overdeck' });
-    const label = screen.getByTestId('conversation-provider-tag').lastElementChild;
-    expect(label).toHaveClass(styles.conversationProviderModelTight);
-    expect(styles.conversationProviderModelTight).toBeTruthy();
+    const titleLine = screen.getByTestId('conversation-title').parentElement!;
+    expect(within(titleLine).queryByTestId('conversation-provider-tag')).toBeNull();
+    expect(screen.getByTestId('conversation-meta-line')).toContainElement(screen.getByTestId('conversation-provider-tag'));
   });
 
   it('renders the tag on a nested row too', () => {
@@ -244,14 +251,15 @@ describe('ConversationRow stalled OpenCode turn', () => {
       stalledSince: '2026-09-20T14:23:08.000Z',
     });
 
-    expect(screen.getByText(/waiting on agent — no activity since/i)).toBeInTheDocument();
-    expect(screen.getByLabelText('Agent stalled in test-conversation')).toBeInTheDocument();
+    const activity = screen.getByTestId('conversation-meta-line').querySelector('[data-meta="activity"]')!;
+    expect(activity).toHaveTextContent('Stalled');
+    expect(activity.getAttribute('title')).toMatch(/^Waiting on agent: no activity since/);
     expect(screen.queryByLabelText('Agent working in test-conversation')).not.toBeInTheDocument();
   });
 });
 
-describe('ConversationRow handoff-fallback badge (PAN-3736)', () => {
-  it('shouts in red while the conversation has shown no sign of life', () => {
+describe('ConversationRow handoff-fallback note (PAN-3736, PAN-7110 D-12)', () => {
+  it('says the handoff failed in one muted note while the conversation has shown no sign of life', () => {
     renderRow({
       forkFallbackReason: 'handoff-request-failed',
       status: 'active',
@@ -259,26 +267,25 @@ describe('ConversationRow handoff-fallback badge (PAN-3736)', () => {
       lastActivityAt: null,
     });
 
-    const badge = screen.getByText('Fallback: handoff-request-failed');
-    // CSS-module class names are hashed at build time, so match the stem.
-    expect(badge.parentElement?.className).toContain('conversationForkFailed');
-    expect(screen.queryByText(/^Seeded via fallback:/)).not.toBeInTheDocument();
+    const note = screen.getByText('Handoff failed. Started from a summary instead.').parentElement!;
+    expect(note).toHaveAttribute('data-note', 'fallback');
+    expect(note.getAttribute('title')).toContain('handoff-request-failed');
+    expect(note.className).not.toMatch(/noteStuck|noteNeedsYou/);
   });
 
-  it('downgrades to a muted note once the conversation is demonstrably alive', () => {
+  it('keeps the same muted note once the conversation is demonstrably alive', () => {
     renderRow({
       forkFallbackReason: 'handoff-request-failed',
       status: 'active',
       sessionAlive: true,
     });
 
-    const note = screen.getByText('Seeded via fallback: handoff-request-failed');
-    expect(note.parentElement?.className).toContain('conversationForkFallbackNote');
-    expect(note.parentElement?.className).not.toContain('conversationForkFailed');
-    expect(screen.queryByText(/^Fallback:/)).not.toBeInTheDocument();
+    const note = screen.getByText('Handoff failed. Started from a summary instead.').parentElement!;
+    expect(note.getAttribute('title')).toContain('handoff-request-failed');
+    expect(screen.queryByText(/fallback:/i)).not.toBeInTheDocument();
   });
 
-  it('keeps the fork-status badges in charge while the fork is unresolved', () => {
+  it('keeps the fork progress in charge while the fork is unresolved', () => {
     renderRow({
       forkFallbackReason: 'handoff-request-failed',
       forkStatus: 'spawning',
@@ -286,8 +293,8 @@ describe('ConversationRow handoff-fallback badge (PAN-3736)', () => {
       sessionAlive: true,
     });
 
-    expect(screen.queryByText(/fallback:/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Spawning...')).toBeInTheDocument();
+    expect(screen.queryByText('Handoff failed. Started from a summary instead.')).not.toBeInTheDocument();
+    expect(screen.getByText('Spawning…')).toBeInTheDocument();
   });
 });
 
@@ -307,7 +314,7 @@ describe('ConversationRow overflow-menu focus return (PAN-3941)', () => {
   it('returns focus to the row when the menu was opened by right-click', () => {
     renderRow({});
 
-    const row = screen.getByText('Test conversation').closest('button');
+    const row = screen.getByText('Test conversation').closest('[role="treeitem"]');
     expect(row).not.toBeNull();
     fireEvent.contextMenu(row!);
     const menu = screen.getByRole('menu', { name: 'Actions for Test conversation' });
@@ -352,21 +359,21 @@ describe('ConversationRow pull request badge (PAN-3822)', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     render(
       <ConversationRow
-        conv={{ ...conversation, pullRequest: link, pullRequestCount: 2 }}
+        row={threadRowOf({ ...conversation, pullRequest: link, pullRequestCount: 2 })}
         isSelected={false}
         onSelect={onSelect}
         mutations={mutations}
       />,
     );
 
-    // PAN-6564: a flat row's narrow meta tail takes the compact mark — the
-    // tone's text colour, no icon or border; the +N count is in the tooltip.
+    // PAN-7110: the meta line takes the quiet mark — a 10 px state icon and
+    // #N, muted; the tone stays on data-tone and the +N count is in the tooltip.
     const badge = screen.getByRole('link', { name: /eltmon\/overdeck #42 · merged/ });
     expect(badge).toHaveAttribute('data-tone', 'success');
-    expect(badge).toHaveClass('text-success-foreground');
+    expect(badge).toHaveClass('text-muted-foreground');
     expect(badge).not.toHaveClass('badge-bg-success');
     expect(badge).toHaveTextContent(/^#42$/);
-    expect(badge.querySelector('svg')).toBeNull();
+    expect(badge.querySelector('svg')).not.toBeNull();
     expect(badge).toHaveAttribute('title', expect.stringContaining('+1 more linked'));
 
     fireEvent.click(badge);
@@ -375,12 +382,12 @@ describe('ConversationRow pull request badge (PAN-3822)', () => {
     openSpy.mockRestore();
   });
 
-  it('keeps the full badge, with icon, border and +N, on a nested row', () => {
-    renderRow({ pullRequest: link, pullRequestCount: 2 }, { variant: 'nested' });
+  it('shows the same quiet mark on a nested successor', () => {
+    renderRow({ pullRequest: link, pullRequestCount: 2, parentConversationId: 3 }, { variant: 'nested' });
     const badge = screen.getByRole('link', { name: /eltmon\/overdeck #42 · merged/ });
-    expect(badge).toHaveClass('badge-bg-success');
+    expect(badge).toHaveClass('text-muted-foreground');
     expect(badge.querySelector('svg')).not.toBeNull();
-    expect(badge).toHaveTextContent('+1');
+    expect(badge).toHaveAttribute('title', expect.stringContaining('+1 more linked'));
   });
 
   it('uses the warning tone for an open PR with changes requested', () => {
@@ -419,14 +426,13 @@ describe('ConversationRow pull request badge (PAN-3822)', () => {
 });
 
 describe('ConversationRow lanes and successors (PAN-4223 WI-10)', () => {
-  function renderLineage(overrides: Partial<Conversation>, props: { variant?: 'flat' | 'nested'; orphanOf?: number | null; flattenedFrom?: number | null } = {}) {
+  function renderLineage(overrides: Partial<Conversation>, props: LegacyRowProps = {}) {
     render(
       <ConversationRow
-        conv={{ ...conversation, ...overrides }}
+        row={threadRowOf({ ...conversation, ...overrides }, props)}
         isSelected={false}
         onSelect={vi.fn()}
         mutations={mutations}
-        {...props}
       />,
     );
   }
@@ -436,7 +442,9 @@ describe('ConversationRow lanes and successors (PAN-4223 WI-10)', () => {
       { parentConversationId: 7, gauntletRun: 'hotel', laneKey: '663', laneRole: 'critic', laneIteration: 1, laneReport: { seq: 1, at: 'x', status: 'done' } },
       { variant: 'nested' },
     );
-    expect(screen.getByText('C 663 i1')).toBeInTheDocument();
+    // PAN-7110: the full key, then the role and iteration as words.
+    expect(screen.getByTestId('lane-key')).toHaveTextContent('663');
+    expect(screen.getByTestId('lane-role')).toHaveTextContent('Critic 1');
     const badge = screen.getByText('DONE');
     expect(badge.className).toContain('badge-bg-state-done');
     expect(screen.queryByText(/continues ←/)).not.toBeInTheDocument();
@@ -444,43 +452,49 @@ describe('ConversationRow lanes and successors (PAN-4223 WI-10)', () => {
 
   it('links a successor back to its predecessor', () => {
     renderLineage({ parentConversationId: 42, parentConversationName: 'Design review' });
-    const link = screen.getByRole('link', { name: 'Continued from Design review' });
+    // PAN-7110 FR-2: "Continued", with the full source in its tooltip.
+    const link = screen.getByRole('link', { name: 'Continued' });
     expect(link).toHaveAttribute('href', '/conv/42');
+    expect(link).toHaveAttribute('title', 'Continued from Design review');
   });
 
   it('marks a flattened successor and a flattened lane with their real parent', () => {
     renderLineage({ parentConversationId: 9 }, { variant: 'nested', flattenedFrom: 9 });
-    expect(screen.getByRole('link', { name: 'Continued from conversation 9' })).toHaveAttribute('href', '/conv/9');
+    const link = screen.getByRole('link', { name: 'Continued' });
+    expect(link).toHaveAttribute('href', '/conv/9');
+    expect(link).toHaveAttribute('title', 'Continued from conversation 9');
     expect(screen.queryByText(/continues ←/)).not.toBeInTheDocument();
   });
 
-  it('marks a flattened lane and an orphan lane as lanes of their parent', () => {
+  // PAN-7110: "lane of #…" moves to the details card (WI-9); the row shows the lane's key and role.
+  it('draws a flattened lane by its key and role', () => {
     renderLineage({ parentConversationId: 15, gauntletRun: 'hotel', laneKey: 'n1', laneRole: 'builder' }, { variant: 'nested', flattenedFrom: 15 });
-    expect(screen.getByText('lane of #15 · hotel')).toBeInTheDocument();
+    expect(screen.getByTestId('lane-key')).toHaveTextContent('n1');
+    expect(screen.getByTestId('lane-role')).toHaveTextContent('Builder 1');
   });
 
-  it('marks an orphan lane rendered at top level', () => {
+  it('draws an orphan lane at top level with its title, its meta line starting with the role (D-10)', () => {
     renderLineage({ parentConversationId: 99, gauntletRun: 'hotel', laneKey: 'lost', laneRole: 'builder' }, { orphanOf: 99 });
-    expect(screen.getByText('lane of #99 · hotel')).toBeInTheDocument();
+    expect(screen.getByTestId('conversation-title')).toHaveTextContent('Test conversation');
+    expect(screen.getByTestId('conversation-meta-line').querySelector('[data-meta]')).toHaveTextContent('Builder 1');
   });
 });
 
 describe('ConversationRow verdict badges (PAN-4223 WI-22)', () => {
-  function renderVerdict(overrides: Partial<Conversation>, props: { variant?: 'flat' | 'nested'; flattenedFrom?: number | null; criticOf?: number | null } = {}) {
+  function renderVerdict(overrides: Partial<Conversation>, props: LegacyRowProps = {}) {
     render(
       <ConversationRow
-        conv={{ ...conversation, parentConversationId: 1, gauntletRun: 'hotel', laneKey: '663', laneIteration: 1, ...overrides }}
+        row={threadRowOf({ ...conversation, parentConversationId: 1, gauntletRun: 'hotel', laneKey: '663', laneIteration: 1, ...overrides }, props)}
         isSelected={false}
         onSelect={vi.fn()}
         mutations={mutations}
-        {...props}
       />,
     );
   }
 
   it('shows a critic verdict with its defect count, neutral for NOT_YET', () => {
     renderVerdict({ laneRole: 'critic', laneVerdict: { value: 'NOT_YET', defects: 7 }, laneReport: { seq: 1, at: 'x', status: 'done' } }, { variant: 'nested' });
-    const badge = screen.getByText('NOT_YET 7');
+    const badge = screen.getByText('NOT YET 7');
     expect(badge.className).not.toContain('badge-bg-state');
     expect(screen.queryByText('DONE')).not.toBeInTheDocument();
   });
@@ -505,9 +519,10 @@ describe('ConversationRow verdict badges (PAN-4223 WI-22)', () => {
     expect(link).toHaveTextContent('PASS');
   });
 
-  it('marks a flattened critic as the critic of its builder', () => {
+  it('draws a flattened critic by its key and role (its builder is in the details card)', () => {
     renderVerdict({ laneRole: 'critic', criticOfConversationId: 9 }, { variant: 'nested', flattenedFrom: 9, criticOf: 9 });
-    expect(screen.getByText('critic of #9 · hotel')).toBeInTheDocument();
+    expect(screen.getByTestId('lane-key')).toHaveTextContent('663');
+    expect(screen.getByTestId('lane-role')).toHaveTextContent('Critic 1');
   });
 });
 
@@ -613,11 +628,10 @@ describe('ConversationRow leaving state (PAN-4626)', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <ConversationRow
-          conv={{ ...conversation, ...convOverrides }}
+          row={threadRowOf({ ...conversation, ...convOverrides }, { variant })}
           isSelected={false}
           onSelect={onSelect}
           mutations={rowMutations}
-          variant={variant}
         />
       </QueryClientProvider>,
     );
@@ -627,7 +641,7 @@ describe('ConversationRow leaving state (PAN-4626)', () => {
   it('dims and marks the row busy while archive-pending, with no working spinner or title shimmer', () => {
     renderRowWithMutations({ isArchivePending: vi.fn(() => true) });
 
-    const root = screen.getByText('Test conversation').closest('button');
+    const root = screen.getByText('Test conversation').closest('[role="treeitem"]');
     expect(root).toHaveClass(styles.conversationRowLeaving);
     expect(root).toHaveAttribute('aria-busy', 'true');
     expect(root?.querySelector(`.${styles.conversationWorkingSpinner}`)).toBeNull();
@@ -640,7 +654,7 @@ describe('ConversationRow leaving state (PAN-4626)', () => {
       { sessionAlive: true },
     );
 
-    const root = screen.getByText('Test conversation').closest('button');
+    const root = screen.getByText('Test conversation').closest('[role="treeitem"]');
     expect(root).toHaveClass(styles.conversationRowLeaving);
 
     const stopSpan = screen.getByLabelText('Stopping agent for test-conversation');
@@ -654,7 +668,7 @@ describe('ConversationRow leaving state (PAN-4626)', () => {
   it('does nothing on click while leaving', () => {
     const { onSelect } = renderRowWithMutations({ isArchivePending: vi.fn(() => true) });
 
-    fireEvent.click(screen.getByText('Test conversation').closest('button')!);
+    fireEvent.click(screen.getByText('Test conversation').closest('[role="treeitem"]')!);
     expect(onSelect).not.toHaveBeenCalled();
   });
 
@@ -797,61 +811,104 @@ describe('ConversationRow open-beside controls (PAN-5343 H-D5)', () => {
   });
 });
 
-describe('ConversationRow hover action group (PAN-5414)', () => {
-  it('groups the Beside and kebab buttons under one conversationActions parent', () => {
+describe('ConversationRow hover action group (PAN-5414, PAN-7110 D-15)', () => {
+  it('groups the Beside and kebab buttons under one floating actions group', () => {
     renderRow({}, { onOpenBeside: vi.fn() });
     const group = screen.getByTestId('conversation-actions');
-    expect(group).toHaveClass(styles.conversationActions);
+    expect(group).toHaveClass(threadStyles.acts);
     expect(within(group).getByRole('button', { name: 'Open beside' })).toBeInTheDocument();
     expect(within(group).getByLabelText('More actions for Test conversation')).toBeInTheDocument();
   });
 
-  it('groups only the kebab under conversationActions when there is no Beside opener', () => {
+  it('has no Beside button in the group when there is no Beside opener', () => {
     renderRow({});
     const group = screen.getByTestId('conversation-actions');
-    expect(group).toHaveClass(styles.conversationActions);
     expect(within(group).queryByRole('button', { name: 'Open beside' })).not.toBeInTheDocument();
     expect(within(group).getByLabelText('More actions for Test conversation')).toBeInTheDocument();
   });
 
-  it('groups the kebab under conversationActions on a nested row too', () => {
+  it('puts Settle, Stop and Favorite in the group of a live root', () => {
+    renderRow({ sessionAlive: true });
+    const group = screen.getByTestId('conversation-actions');
+    expect(within(group).getByRole('checkbox', { name: 'Settle Test conversation' })).toBeInTheDocument();
+    expect(within(group).getByLabelText('Stop agent for test-conversation')).toBeInTheDocument();
+    expect(within(group).getByRole('button', { name: 'Favorite Test conversation' })).toBeInTheDocument();
+  });
+
+  it('keeps Settle off a nested row, and the kebab on it', () => {
     renderRow({}, { variant: 'nested' });
     const group = screen.getByTestId('conversation-actions');
-    expect(group).toHaveClass(styles.conversationActions);
+    expect(within(group).queryByRole('checkbox')).not.toBeInTheDocument();
     expect(within(group).getByLabelText('More actions for Test conversation')).toBeInTheDocument();
   });
 
-  it('holds the group open with conversationActionsOpen while the menu is open', () => {
+  it('holds the group open while the menu is open', () => {
     renderRow({});
     const group = screen.getByTestId('conversation-actions');
-    expect(group).not.toHaveClass(styles.conversationActionsOpen);
+    expect(group).not.toHaveClass(threadStyles.actsOpen);
     fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
-    expect(group).toHaveClass(styles.conversationActionsOpen);
+    expect(group).toHaveClass(threadStyles.actsOpen);
   });
 });
 
-describe('ConversationRow right-padding reservation (PAN-5414)', () => {
-  it('adds conversationItemFavorited on a flat favorited row, not on an unfavorited one', () => {
-    renderRow({ isFavorited: true });
-    expect(screen.getByTitle(conversation.name)).toHaveClass(styles.conversationItemFavorited);
-  });
-
-  it('omits conversationItemFavorited on a flat unfavorited row', () => {
-    renderRow({ isFavorited: false });
-    expect(screen.getByTitle(conversation.name)).not.toHaveClass(styles.conversationItemFavorited);
-  });
-
-  it('never adds conversationItemFavorited on a nested favorited row', () => {
-    renderRow({ isFavorited: true }, { variant: 'nested' });
-    expect(screen.getByTitle(conversation.name)).not.toHaveClass(styles.conversationItemFavorited);
-  });
-
-  it('adds conversationItemMenuOpen to a flat row once its kebab menu is opened', () => {
-    renderRow({});
-    const row = screen.getByTitle(conversation.name);
-    expect(row).not.toHaveClass(styles.conversationItemMenuOpen);
+describe('ConversationRow rename on a lane (PAN-7110 review)', () => {
+  it('draws the rename input in place of the lane key, and Enter commits it', () => {
+    vi.mocked(mutations.rename).mockClear();
+    renderRow({ parentConversationId: 3, laneKey: 'focus-order', laneRole: 'builder', gauntletRun: 'run' }, { variant: 'nested' });
     fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
-    expect(row).toHaveClass(styles.conversationItemMenuOpen);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const input = screen.getByLabelText('Rename test-conversation');
+    expect(screen.queryByTestId('lane-key')).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'Renamed lane' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mutations.rename).toHaveBeenCalledWith({ name: 'test-conversation', title: 'Renamed lane' });
+    expect(screen.getByTestId('lane-key')).toHaveTextContent('focus-order');
+    expect(screen.getByTestId('conversation-actions')).toBeInTheDocument();
+  });
+});
+
+describe('ConversationRow menu keeps the hover actions (PAN-7110 D-19)', () => {
+  // At 245 px or less, and on touch screens, the hover group hides Favorite and Stop; the menu has them.
+  it('offers Add to favorites and Remove from favorites', () => {
+    vi.mocked(mutations.toggleFavorite).mockClear();
+    renderRow({ isFavorited: false });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add to favorites' }));
+    expect(mutations.toggleFavorite).toHaveBeenCalledWith({ name: 'test-conversation', favorited: false });
+  });
+
+  it('says Remove from favorites on a favorite', () => {
+    renderRow({ isFavorited: true });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(screen.getByRole('menuitem', { name: 'Remove from favorites' })).toBeInTheDocument();
+  });
+
+  it('offers Stop agent only while the session runs', () => {
+    vi.mocked(mutations.stop).mockClear();
+    renderRow({ sessionAlive: true });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop agent' }));
+    expect(mutations.stop).toHaveBeenCalledWith('test-conversation');
+  });
+
+  it('has no Stop agent item for an ended conversation', () => {
+    renderRow({ sessionAlive: false });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(screen.queryByRole('menuitem', { name: 'Stop agent' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ConversationRow favorite star (PAN-7110 D-15)', () => {
+  it('keeps the star visible in the title line of a favorite', () => {
+    renderRow({ isFavorited: true });
+    const titleLine = screen.getByTestId('conversation-title').parentElement!;
+    expect(within(titleLine).getByTestId('favorite-star')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unfavorite Test conversation' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('draws no star in the title line of a row that is not a favorite', () => {
+    renderRow({ isFavorited: false });
+    expect(screen.queryByTestId('favorite-star')).not.toBeInTheDocument();
   });
 });
 
@@ -859,7 +916,7 @@ describe('ConversationRow drag onto a pane (PAN-5343 H-D8)', () => {
   it('is draggable with a deck key and records the drag', async () => {
     const { useConversationDragStore, CONVERSATION_DRAG_TYPE } = await import('../../Stage/conversationDragStore');
     renderRow({}, { dragDeckKey: 'dfai' });
-    const row = screen.getByTitle(conversation.name);
+    const row = screen.getByRole('treeitem');
     expect(row).toHaveAttribute('draggable', 'true');
     const setData = vi.fn();
     fireEvent.dragStart(row, { dataTransfer: { setData, effectAllowed: '' } });
@@ -871,7 +928,7 @@ describe('ConversationRow drag onto a pane (PAN-5343 H-D8)', () => {
 
   it('is not draggable without a deck key', () => {
     renderRow({});
-    expect(screen.getByTitle(conversation.name)).not.toHaveAttribute('draggable');
+    expect(screen.getByRole('treeitem')).not.toHaveAttribute('draggable');
   });
 });
 
@@ -966,7 +1023,7 @@ describe('ConversationRow status slot (PAN-6564)', () => {
     renderRow({ sessionAlive: false, forkStatus: 'handoff' } as Partial<Conversation>);
     expect(screen.getByLabelText('Forking test-conversation')).toHaveClass(styles.conversationWorkingSpinner);
     expect(screen.queryByLabelText('Ended: test-conversation')).not.toBeInTheDocument();
-    expect(screen.getByText('Handing off...')).toBeInTheDocument();
+    expect(screen.getByText('Handing off…')).toBeInTheDocument();
   });
 
   it('keeps the working label and draws it in the live colour class', () => {
@@ -974,9 +1031,9 @@ describe('ConversationRow status slot (PAN-6564)', () => {
     expect(screen.getByLabelText('Agent working in test-conversation')).toHaveClass(styles.conversationWorkingSpinner);
   });
 
-  it('puts the glyph in a fixed-width slot on flat and nested rows', () => {
+  it('puts the glyph in the fixed 14 px mark box of the row (PAN-7110)', () => {
     renderRow({ sessionAlive: true });
-    expect(document.querySelector('[data-status-kind="idle"]')).toHaveClass(styles.conversationStatusSlot);
+    expect(document.querySelector('[data-status-kind="idle"]')!.closest(`.${threadStyles.mark}`)).not.toBeNull();
   });
 
   it('shows the waiting-on-background-tasks glyph and label (PAN-7020)', () => {
@@ -995,25 +1052,27 @@ describe('ConversationRow status slot (PAN-6564)', () => {
 describe('successor presentation', () => {
   it.each([false, true])('keeps fallback details on a successor (live: %s)', sessionAlive => {
     renderRow({ parentConversationId: 42, forkFallbackReason: 'handoff rejected', sessionAlive }, { variant: 'successor' });
-    const warning = screen.getByTitle(/summary fork.*handoff rejected/);
-    expect(warning).toHaveTextContent(/fallback: handoff rejected/i);
-    expect(warning.title).toContain('.rejected.md');
-    expect(warning.querySelector('svg')).toBeNull();
+    // PAN-7110 D-12: one muted sentence; the technical reason stays in the tooltip.
+    const note = screen.getByTitle(/summary fork.*handoff rejected/);
+    expect(note).toHaveTextContent('Handoff failed. Started from a summary instead.');
+    expect(note.title).toContain('.rejected.md');
   });
 
   it('announces stalled successor status with one visual status indicator', () => {
     renderRow({ parentConversationId: 42, stalledSince: '2026-12-01T00:00:00Z' }, { variant: 'successor' });
-    expect(screen.getByLabelText('Agent stalled in test-conversation')).toBeInTheDocument();
+    expect(screen.getByTestId('conversation-meta-line').querySelector('[data-meta="activity"]')).toHaveTextContent('Stalled');
     expect(document.querySelectorAll('[data-status-kind="stuck"]')).toHaveLength(1);
   });
 
   it('renders readable successor ancestry with provider metadata and a neutral Latest marker', () => {
     renderRow({ parentConversationId: 42, parentConversationName: 'source', harness: 'codex', model: 'gpt-5.5', forkStatus: 'failed' },
       { variant: 'successor', parentLabel: 'Design review with a long title', latest: true });
-    expect(screen.getByRole('link', { name: 'Continued from Design review with a long title' })).toHaveAttribute('href', '/conv/42');
+    const link = screen.getByRole('link', { name: 'Continued' });
+    expect(link).toHaveAttribute('href', '/conv/42');
+    expect(link).toHaveAttribute('title', 'Continued from Design review with a long title');
     expect(screen.getByTestId('conversation-provider-tag')).toHaveTextContent('GPT-5.5');
     expect(screen.getByText('Latest')).toBeInTheDocument();
-    expect(screen.getByTitle('test-conversation')).toBeInTheDocument();
+    expect(screen.getByRole('treeitem')).toBeInTheDocument();
   });
 });
 
@@ -1022,7 +1081,7 @@ describe('Move to main list', () => {
     vi.mocked(mutations.detach).mockClear();
     renderRow({ parentConversationId: 42, forkStatus: 'failed' });
     if (entry === 'overflow') fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
-    else fireEvent.contextMenu(screen.getByTitle('test-conversation'));
+    else fireEvent.contextMenu(screen.getByRole('treeitem'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Move to main list' }));
     expect(mutations.detach).toHaveBeenCalledExactlyOnceWith('test-conversation');
   });
@@ -1039,7 +1098,7 @@ describe('Detach all successors', () => {
     vi.mocked(mutations.detach).mockClear();
     renderRow({ parentConversationId: 42, directSuccessorCount: 2 });
     if (entry === 'overflow') fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
-    else fireEvent.contextMenu(screen.getByTitle('test-conversation'));
+    else fireEvent.contextMenu(screen.getByRole('treeitem'));
     const action = screen.getByRole('menuitem', { name: 'Detach all successors' });
     expect(action).toHaveAccessibleDescription('Move direct successors, including archived conversations, to the main list.');
     fireEvent.click(action);

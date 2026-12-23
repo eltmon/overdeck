@@ -95,7 +95,8 @@ test('groups by project, starts collapsed, and + starts a conversation', async (
     await page.screenshot({ path: `${SHOT_DIR}/groups-collapsed.png` });
 
     await region.getByRole('button', { name: /^alpha/ }).click();
-    const alphaList = page.getByRole('list', { name: 'alpha' });
+    // PAN-7110: a project section is a tree of thread rows.
+    const alphaList = page.getByRole('tree', { name: 'alpha' });
     await expect(alphaList.getByText('Alpha One')).toBeVisible();
     await expect(alphaList.getByText('Alpha Two')).toBeVisible();
     await page.screenshot({ path: `${SHOT_DIR}/groups-expanded.png` });

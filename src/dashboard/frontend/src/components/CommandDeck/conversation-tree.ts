@@ -173,9 +173,10 @@ export function conversationNeedsYou(conv: TreeConversation): boolean {
   return (conv.pendingInputCount ?? 0) > 0 || conv.firstMessageUnsent === true;
 }
 
-export function groupSummary(node: ConversationTreeNode): ConversationGroupSummary {
+/** PAN-7110: the group counts over any set of rows (a whole group, or what a closed member hides). */
+export function summarizeConversations(convs: readonly TreeConversation[]): ConversationGroupSummary {
   const summary: ConversationGroupSummary = { lanes: 0, successors: 0, working: 0, needsYou: 0, reported: 0 };
-  for (const { conv } of node.descendants) {
+  for (const conv of convs) {
     if (conv.laneKey) {
       summary.lanes += 1;
       if (conv.laneReport) summary.reported += 1;
@@ -188,20 +189,14 @@ export function groupSummary(node: ConversationTreeNode): ConversationGroupSumma
   return summary;
 }
 
+export function groupSummary(node: ConversationTreeNode): ConversationGroupSummary {
+  return summarizeConversations(node.descendants.map(({ conv }) => conv));
+}
+
 /**
  * PAN-7107: whether a group starts open. A group with a successor always does;
  * a group of lanes only does while a lane needs the operator (PAN-5335).
  */
 export function groupStartsOpen(node: ConversationTreeNode): boolean {
   return node.descendants.some(({ conv }) => !conv.laneKey || conversationNeedsYou(conv));
-}
-
-/** One preferred continuation per displayed group, without changing row order. */
-export function preferredSuccessorId(node: ConversationTreeNode): number | null {
-  const candidates = node.descendants.map(({ conv }) => conv)
-    .filter((conv) => !conv.laneKey && !conv.criticOfConversationId);
-  const preference = (conv: TreeConversation) => isConversationActive(conv) ? 0 : conv.forkStatus === 'failed' ? 2 : 1;
-  candidates.sort((a, b) => preference(a) - preference(b)
-    || Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id);
-  return candidates[0]?.id ?? null;
 }

@@ -5,24 +5,67 @@
  * Conversations scrolls independently of Issues and Workspaces. Measure
  * offsets from the list's top because its header and controls share the pane.
  */
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { findScrollParent, useVirtualList } from '../../lib/useVirtualList';
+import threadStyles from './styles/conversation-thread.module.css';
 
 export interface ConversationFlatRow {
   key: string;
   node: ReactNode;
   estimate: number;
   conversationName?: string;
+  /** PAN-7110 WI-10: a tree row the arrow keys move over. Section and project headers have none. */
+  nav?: { level: number; expanded: boolean | null; toggle: () => void };
 }
 
-export function VirtualConversationRows({ rows, className, pendingFocus, onFocusHandled }: {
+/**
+ * PAN-7110 WI-10 (FR-9, D-14): the flat index the key moves focus to, or null.
+ * Down/Up: next and previous tree row. Home/End: first and last. Right opens
+ * a closed row, or on an open row goes to the next row when it is deeper.
+ * Left closes an open row, or goes to the nearest earlier row that is higher.
+ */
+export function treeKeyTarget(rows: readonly ConversationFlatRow[], from: number, key: string): number | 'toggled' | null {
+  const navigable = (index: number) => rows[index]?.nav !== undefined;
+  const current = rows[from]?.nav;
+  if (!current) return null;
+  const step = (direction: 1 | -1, start = from) => {
+    for (let i = start + direction; i >= 0 && i < rows.length; i += direction) if (navigable(i)) return i;
+    return null;
+  };
+  switch (key) {
+    case 'ArrowDown': return step(1);
+    case 'ArrowUp': return step(-1);
+    case 'Home': return navigable(0) ? 0 : step(1, -1);
+    case 'End': return navigable(rows.length - 1) ? rows.length - 1 : step(-1, rows.length);
+    case 'ArrowRight': {
+      if (current.expanded === false) { current.toggle(); return 'toggled'; }
+      if (current.expanded !== true) return null;
+      const next = step(1);
+      return next !== null && rows[next]!.nav!.level > current.level ? next : null;
+    }
+    case 'ArrowLeft': {
+      if (current.expanded === true) { current.toggle(); return 'toggled'; }
+      for (let i = from - 1; i >= 0; i--) if (rows[i]?.nav && rows[i]!.nav!.level < current.level) return i;
+      return null;
+    }
+    default: return null;
+  }
+}
+
+export function VirtualConversationRows({ rows, className, picking = false, pendingFocus, onFocusHandled }: {
   rows: ConversationFlatRow[];
   className: string;
+  /** PAN-7110 WI-11: a selection exists, so every row takes the picking padding. */
+  picking?: boolean;
   pendingFocus: string | null;
   onFocusHandled: () => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const scrolledTo = useRef<string | null>(null);
+  // PAN-7110 WI-10: the row the arrow keys moved to, focused once it is mounted.
+  // A ref, so the layout effect never sets state; the tick asks for one render.
+  const navKey = useRef<string | null>(null);
+  const [, setNavTick] = useState(0);
   const list = useVirtualList({
     count: rows.length,
     getScrollElement: () => findScrollParent(listRef.current),
@@ -55,14 +98,49 @@ export function VirtualConversationRows({ rows, className, pendingFocus, onFocus
       onFocusHandled();
     }
   });
+  useLayoutEffect(() => {
+    if (!navKey.current) return;
+    const index = rows.findIndex((row) => row.key === navKey.current);
+    if (index < 0) { navKey.current = null; return; }
+    // Not mounted yet: the scroll that brings it in renders again.
+    const target = listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"] [role="treeitem"]`);
+    if (target) {
+      target.focus({ preventScroll: true });
+      navKey.current = null;
+    }
+  });
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    // Only a row itself: the rename input and inner buttons keep their keys.
+    if (target.getAttribute('role') !== 'treeitem' || event.altKey || event.ctrlKey || event.metaKey) return;
+    const wrapper = target.closest<HTMLElement>('[data-index]');
+    const from = wrapper ? Number(wrapper.dataset.index) : -1;
+    const to = treeKeyTarget(rows, from, event.key);
+    if (to === null) return;
+    event.preventDefault();
+    if (to === 'toggled') return;
+    list.scrollToIndex(to, { align: 'auto' });
+    navKey.current = rows[to]!.key;
+    setNavTick((tick) => tick + 1);
+  };
   return (
-    <div ref={listRef} className={className} data-component="conversation-list-rows">
-      <div className="relative w-full" style={{ height: list.totalSize }}>
+    // PAN-7110: the rows element is the tree, and the container the width steps query (D-19).
+    <div
+      ref={listRef}
+      className={`${className} ${threadStyles.rowsContainer} ${picking ? threadStyles.pickingList : ''}`}
+      data-component="conversation-list-rows"
+      role="tree"
+      aria-label="Conversations"
+      aria-multiselectable="true"
+      onKeyDown={onKeyDown}
+    >
+      <div className="relative w-full" role="presentation" style={{ height: list.totalSize }}>
         {list.virtualItems.map((item) => (
           <div
             key={item.key}
             ref={list.measureElement}
             data-index={item.index}
+            role="presentation"
             style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${item.start}px)` }}
           >
             {rows[item.index]!.node}

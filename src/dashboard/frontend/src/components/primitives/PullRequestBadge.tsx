@@ -76,15 +76,17 @@ function StateIcon({ link }: { link: PullRequestBadgeLink }) {
  * padding, so a 4-digit PR is 30px and fits the 34px tail. The failing-checks mark and the `+N` count move into the
  * tooltip; the tone law is unchanged.
  */
-export function PullRequestBadge({ link, extraCount = 0, compact = false, className }: {
+export function PullRequestBadge({ link, extraCount = 0, compact = false, quiet = false, className }: {
   link: PullRequestBadgeLink;
   extraCount?: number;
   compact?: boolean;
+  /** PAN-7110: the thread row's muted mark, a 10 px state icon and `#N`; the tone and count move into the tooltip. */
+  quiet?: boolean;
   className?: string;
 }) {
   const tone = pullRequestBadgeTone(link);
   const baseLabel = pullRequestBadgeLabel(link);
-  const label = compact && extraCount > 0 ? `${baseLabel} · +${extraCount} more linked` : baseLabel;
+  const label = (compact || quiet) && extraCount > 0 ? `${baseLabel} · +${extraCount} more linked` : baseLabel;
   const open = () => { window.open(link.url, '_blank', 'noopener,noreferrer'); };
   // A span with role="link", not an <a>: conversation rows are <button>s, and
   // interactive content may not nest inside a button (same as the row's stop control).
@@ -104,7 +106,7 @@ export function PullRequestBadge({ link, extraCount = 0, compact = false, classN
           open();
         }
       }}
-      className={cn(
+      className={quiet ? cn('inline-flex shrink-0 cursor-pointer items-center gap-[2px] font-mono-ui text-[10px] leading-4 tabular-nums text-muted-foreground hover:underline', className) : cn(
         compact
           ? 'inline-flex shrink-0 cursor-pointer items-center font-mono-ui text-[10px] leading-4 tabular-nums hover:underline'
           : 'inline-flex shrink-0 cursor-pointer items-center gap-[3px] rounded-[4px] border px-1.5 text-[10px] leading-4 hover:underline',
@@ -112,7 +114,12 @@ export function PullRequestBadge({ link, extraCount = 0, compact = false, classN
         className,
       )}
     >
-      {compact ? (
+      {quiet ? (
+        <>
+          <StateIcon link={link} />
+          <span>#{link.number}</span>
+        </>
+      ) : compact ? (
         <span>#{link.number}</span>
       ) : (
         <>
