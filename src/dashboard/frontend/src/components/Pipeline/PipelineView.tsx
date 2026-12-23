@@ -494,7 +494,7 @@ export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, 
   }
 
   return (
-    <section className="flex h-full w-full flex-col overflow-hidden bg-background" data-component="pipeline-view">
+    <section className="@container flex h-full w-full flex-col overflow-hidden bg-background" data-component="pipeline-view">
       <TopBar
         title="List"
         breadcrumb="Work"
