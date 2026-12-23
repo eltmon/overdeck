@@ -272,10 +272,29 @@ describe('GET /i/jira/callback (PAN-6924 WI-2)', () => {
     const res = await callback(t, state, `code=${CODE}`, null);
     expect(res.status).toBe(403);
     expect(res.text).toContain('Finish this sign-in in the browser where you opened the link.');
-    expect(res.headers.get('set-cookie')).toBe(CLEARED_COOKIE);
+    expect(res.headers.get('set-cookie')).toBeNull();
     expect((await callback(t, state)).text).toContain(JIRA_PAGE_TEXT.expired);
     expect(t.sent).toEqual([]);
     expect(t.installs).toEqual([]);
+  });
+
+  it("an older install's callback keeps a newer install's owner cookie, and the newer install finishes (PAN-6972)", async () => {
+    const t = setup();
+    const older = await t.newState();
+    const newer = await t.rawState();
+    const install = await t.get(`/i/jira/install?state=${newer}`);
+    const cookie = (install.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    expect((await t.get(`/i/jira/owner?code=${ODCI}&state=${newer}`, cookie)).status).toBe(302);
+    // 403: the older state refuses the newer cookie and is spent. 400: the same callback again, now unknown.
+    for (const status of [403, 400]) {
+      const res = await callback(t, older, `code=${CODE}`, cookie);
+      expect(res.status).toBe(status);
+      expect(res.headers.get('set-cookie')).toBeNull();
+    }
+    const done = await callback(t, newer, `code=${CODE}`, cookie);
+    expect(done.status).toBe(200);
+    expect(done.headers.get('set-cookie')).toBe(CLEARED_COOKIE);
+    expect(t.installs).toHaveLength(1);
   });
 
   it('a callback from another browser answers 403 and spends the state', async () => {
