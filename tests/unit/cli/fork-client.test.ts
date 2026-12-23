@@ -88,6 +88,26 @@ describe('forkConversationViaServer', () => {
     });
   });
 
+  it('keeps the handoff author model from the POST answer through polling (PAN-7121)', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        conversation: { id: 4, name: 'h', tmuxSession: 'conv-h', forkStatus: 'handoff' },
+        handoffAuthorModel: { model: 'claude-opus-5-5', from: 'source-conversation' },
+      }))
+      .mockResolvedValueOnce(jsonResponse({ id: 4, name: 'h', tmuxSession: 'conv-h', forkStatus: null }));
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const resultPromise = forkConversationViaServer('source', { forkMode: 'handoff' }, { timeoutMs: 5_000, pollMs: 1_000 });
+
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await expect(resultPromise).resolves.toMatchObject({
+      id: 4,
+      forkStatus: null,
+      handoffAuthorModel: { model: 'claude-opus-5-5', from: 'source-conversation' },
+    });
+  });
+
   it('forwards projectKey in the request body when provided', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ conversation: { id: 4, name: 'project-fork', tmuxSession: 'conv-4', forkStatus: null } }))

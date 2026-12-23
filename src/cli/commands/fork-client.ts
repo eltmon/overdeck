@@ -55,6 +55,9 @@ export interface ForkViaServerOptions {
   callerKind?: 'operator' | 'agent';
 }
 
+/** Which model writes the handoff document, and why (PAN-7121). */
+export interface HandoffAuthorAnswer { model: string; from: 'request' | 'setting' | 'source-conversation' }
+
 export interface ForkResultConv {
   id: number;
   name: string;
@@ -71,6 +74,8 @@ export interface ForkResultConv {
   status?: string;
   issueId?: string | null;
   projectKey?: string | null;
+  /** Only the POST answer carries it; forkConversationViaServer adds it after polling. */
+  handoffAuthorModel?: HandoffAuthorAnswer;
 }
 
 export class ForkServerError extends Error {}
@@ -182,10 +187,13 @@ export async function forkConversationViaServer(
     throw new ForkServerError(`Fork request rejected: ${detail}`);
   }
 
-  const created = (await res.json()) as { conversation?: ForkResultConv };
+  const created = (await res.json()) as { conversation?: ForkResultConv; handoffAuthorModel?: HandoffAuthorAnswer };
   const conv = created.conversation;
   if (!conv?.id) throw new ForkServerError('Dashboard did not return a conversation');
 
   // The server runs the fork pipeline (author + spawn) asynchronously.
-  return waitForForkPipeline(base, conv, { timeoutMs, pollMs });
+  return {
+    ...(await waitForForkPipeline(base, conv, { timeoutMs, pollMs })),
+    ...(created.handoffAuthorModel ? { handoffAuthorModel: created.handoffAuthorModel } : {}),
+  };
 }
