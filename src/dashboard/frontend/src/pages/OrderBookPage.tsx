@@ -173,10 +173,10 @@ export function OrderBookPage() {
   };
 
   return (
-    <main className="flex h-full w-full flex-col overflow-hidden bg-background" aria-label="Order books page">
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 sm:px-5">
+    <main className="flex h-full w-full flex-col overflow-hidden bg-background @container/orders" aria-label="Order books page">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 @[600px]/orders:px-5">
         <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[200px] flex-1">
           <h1 className="text-sm font-medium text-foreground">Order books</h1>
           <p className="text-[12px] text-muted-foreground">A book is a list of issues the Flywheel works through, in the order you set.</p>
         </div>
@@ -195,13 +195,14 @@ export function OrderBookPage() {
       </header>
 
       <div className="min-h-0 flex-1 overflow-auto">
-        {/* Layout: stacked under 900 px. From 900 px the book list sits left of the book; an open
-            Add issues panel takes the list's column until 1440 px, then becomes a third column. */}
-        <div className={`grid min-w-0 gap-5 p-4 sm:p-5 ${addOpen
-          ? 'min-[900px]:grid-cols-[300px_minmax(0,1fr)] min-[1440px]:grid-cols-[250px_minmax(0,1fr)_340px]'
-          : 'min-[900px]:grid-cols-[250px_minmax(0,1fr)]'}`}
+        {/* Layout, by the page's own width (PAN-7060): stacked under 900 px. From 900 px the book
+            list sits left of the book; an open Add issues panel takes the list's column until
+            1280 px, then becomes a third column. */}
+        <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 p-4 @[600px]/orders:p-5 ${addOpen
+          ? '@[900px]/orders:grid-cols-[300px_minmax(0,1fr)] @[1280px]/orders:grid-cols-[250px_minmax(0,1fr)_340px]'
+          : '@[900px]/orders:grid-cols-[250px_minmax(0,1fr)]'}`}
         >
-          <div className={`min-w-0 ${addOpen ? 'min-[900px]:max-[1439px]:hidden' : ''}`}>
+          <div className={`min-w-0 ${addOpen ? '@[900px]/orders:hidden @[1280px]/orders:block' : ''}`}>
           <BookList
             books={books}
             selectedId={selected?.id ?? null}
@@ -212,7 +213,7 @@ export function OrderBookPage() {
           />
           </div>
 
-          <section className="grid min-w-0 content-start gap-4 min-[900px]:col-start-2 min-[900px]:row-start-1" aria-label="Selected order book">
+          <section className="grid min-w-0 content-start gap-4 @[900px]/orders:col-start-2 @[900px]/orders:row-start-1" aria-label="Selected order book">
             {booksQuery.isPending && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
                 <Loader2 className="h-4 w-4 animate-spin" /> Loading order books…
@@ -279,7 +280,7 @@ export function OrderBookPage() {
           </section>
 
           {selected && editorProps && addOpen && (
-            <div className="min-w-0 min-[900px]:col-start-1 min-[900px]:row-start-1 min-[1440px]:col-start-3">
+            <div className="min-w-0 @[900px]/orders:col-start-1 @[900px]/orders:row-start-1 @[1280px]/orders:col-start-3">
               <AddIssuesPanel key={`add-${selected.id}`} {...editorProps} books={books} onClose={() => setAddOpen(false)} />
             </div>
           )}

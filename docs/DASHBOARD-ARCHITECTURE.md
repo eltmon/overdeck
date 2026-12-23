@@ -335,10 +335,11 @@ row in `.composerToolbarContainer`, the size container named
 `conversation-composer` (`container: conversation-composer / inline-size`).
 The container sits on this wrapper and not on `ComposerFooter`'s card
 (`.composerBox`, which only carries `data-testid="conversation-composer-card"`):
-a size container is the containing block for `position: fixed` descendants,
-and the editor's `/`, `$` and `@` menus (`TriggerMenu`, positioned from
-viewport coordinates) render inside the card and must stay unaffected
-(NFR-5). The model, Thinking, Send and readout controls each sit in a slot
+older browsers made a size container the containing block for `position: fixed`
+descendants, which would have reached the editor's `/`, `$` and `@` menus
+(`TriggerMenu`, positioned from viewport coordinates) rendered inside the
+card; Chromium 153 and WebKit 26.6 do not do this (tested for PAN-7060), but
+the card stays outside the container regardless (NFR-5). The model, Thinking, Send and readout controls each sit in a slot
 div (`composerModelSlot`, `composerEffortSlot`, `composerSendSlot`,
 `composerReadoutSlot`); a `composerToolbarEnd` group (`margin-left: auto`)
 replaced the old spacer so Send stays pinned right when the row wraps
@@ -3961,6 +3962,51 @@ the editor, so its drag and arrow signs are the inverse of the left column's.
 `MessagesTimeline`'s pin observer also watches the scroll container, so a pinned
 transcript stays at the bottom when the composer grows.
 
+## Pages lay out for their own width (PAN-7060)
+
+A routed page never uses a window breakpoint (`sm:`, `md:`, `lg:`, `xl:`,
+`min-[Npx]:`). PAN-6977 keeps the page at least 480 px wide in windows 900 px
+and wider, but a wide window with a narrow page is still the worst case for a
+window breakpoint: every such breakpoint still matches the wide window, so a
+layout chosen from the window — not from the page's own width — draws wrong
+beside the side panels. The fix reads the page's own width instead, through
+`@tailwindcss/container-queries` (0.1.1, min-width variants only — there is no
+`@max-[…]`).
+
+To add one: give the page's own root a size container, `@container/<name>` in
+its class list (one container per page, not one shared container on `<main>`);
+name every variant that reads it, `@[Npx]/<name>:…`, since an unnamed variant
+reads the nearest container and these components nest
+(`components/Agents/directory/DirectoryDetail.tsx` is the pattern). Write the
+base class as the narrowest layout and add the wider one with the variant: the
+plugin has no max-width form to invert that order. A size container's own
+automatic minimum size still follows its content unless something along the
+way sets `min-w-0` or a plain (non-percentage) `min-width`; a percentage-based
+`min()` inside a flex item's `min-width` is treated like `auto` for that
+automatic sizing in this Chromium build and leaks the content's full width
+upward, so prefer a plain pixel floor (PAN-7060, BookHeader's book-name
+column).
+
+| Container | Breakpoints |
+| --- | --- |
+| `orders` (Order books page) | 600, 900, 1280 px |
+| `book-issues` (an order book's issue list, also in the Flywheel rail) | 640, 760 px |
+| `flywheel` (Flywheel page) | 840 px |
+| `strip` (the issue pipeline strip) | 480 px |
+| `health` (Health page) | 400, 600, 720, 1000, 1360 px |
+
+Prove a page at every width with `tests/fixtures/page-sweep.ts`: `sweepPage`
+sets the page's own `<main>` to each of `PAGE_WIDTHS` (1656, 976, 736, 480,
+375, 360) inside a much wider `SWEEP_VIEWPORT` (2256 px) — the side panels'
+own narrowest case — and `pageProblems` lists what overflows inside a root
+(`main` by default; pass another selector to check the issue drawer's
+`<aside>` instead). Every spec that uses it passes `viewport: SWEEP_VIEWPORT`
+and `launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] }`, because
+headless Chromium hides scrollbars otherwise, which would shift every
+breakpoint. See `tests/pan-7060-orders-width.spec.ts`,
+`tests/pan-7060-flywheel-width.spec.ts`, `tests/pan-7060-issue-tab-width.spec.ts`
+and `tests/pan-7060-health-width.spec.ts`.
+
 ## Left column (PAN-5293)
 
 One left column, `components/frame/LeftColumn.tsx`, replaced the nav `Sidebar`
@@ -5592,7 +5638,7 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 
 **Colour.** A CSS-module class and a Tailwind utility have equal specificity, and the module stylesheet comes later, so a module class that sets `color` beats a utility on the same element. `.metaButton` once had `color: inherit`, which rendered a failing CI run grey. So `.metaItem` and `.metaButton` set no colour, and only `.toneBad` and `.toneLive` do. Vitest applies no module CSS, so the Playwright spec proves the colour.
 
-**Popovers.** The New conversation menu and the release details are portaled to `document.body`, because a size container can become the containing block of a `position: fixed` child.
+**Popovers.** The New conversation menu and the release details are portaled to `document.body`: older browsers could make a size container the containing block of a `position: fixed` child, which Chromium 153 and WebKit 26.6 do not do (tested for PAN-7060).
 
 | File (under `src/dashboard/frontend/src/components/`) | Role |
 | --- | --- |
