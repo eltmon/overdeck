@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6959",
   "created": "2026-12-23T06:36:43.156Z",
-  "updated": "2026-12-23T06:43:37.769Z",
+  "updated": "2026-12-23T06:48:28.009Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-23T06:43:29.889Z"
     },
     "assert-pinned-name-free": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6959",
-      "claimedAt": "2026-12-23T06:43:37.769Z"
+      "claimedAt": "2026-12-23T06:43:37.769Z",
+      "doneAt": "2026-12-23T06:48:28.009Z"
+    },
+    "assert-pinned-name-free.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:48:28.009Z"
+    },
+    "assert-pinned-name-free.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:48:28.009Z"
+    },
+    "assert-pinned-name-free.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:48:28.009Z"
     }
   }
 }
