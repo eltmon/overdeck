@@ -4,17 +4,17 @@
     "created": "2026-12-23T14:34:37.437Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7099: orders.test.ts reads the machine's real Claude usage and fails above 90%",
-    "updated": "2026-12-23T14:44:04.327Z"
+    "updated": "2026-12-23T14:44:46.291Z"
   },
   "plan": {
     "id": "pan-7099",
     "title": "orders.test.ts reads the machine's real Claude usage and fails above 90%",
-    "status": "proposed",
+    "status": "running",
     "uid": "d1fce942-1641-4af7-a676-08b14a7e5dac",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T14:34:37.437Z",
-    "updated": "2026-12-23T14:44:04.327Z",
+    "updated": "2026-12-23T14:44:46.291Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7099",
@@ -287,5 +287,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
