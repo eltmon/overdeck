@@ -198,10 +198,14 @@ const artifactTabs: Partial<Record<IssueActionKey, string>> = {
   tasks: 'tasks',
 };
 
-function destructiveMessage(action: IssueActionEntry, issueId: string) {
+function destructiveMessage(action: IssueActionEntry, issueId: string, state: IssueActionState) {
   switch (action.key) {
     case 'closeOut':
-      return `Close out ${issueId}?\n\nThis final cleanup archives workspace artifacts, cleans up agent state and workspace resources, and closes the tracker issue.`;
+      // PAN-7108: a kept ticket's status is the tracker's to write, so close-out
+      // leaves it alone rather than closing it.
+      return state.derived?.ticket
+        ? `Close out ${issueId}?\n\nThis final cleanup archives workspace artifacts and cleans up agent state and workspace resources. Leave the ticket open: the tracker owns its status.`
+        : `Close out ${issueId}?\n\nThis final cleanup archives workspace artifacts, cleans up agent state and workspace resources, and closes the tracker issue.`;
     case 'destroyWorkspace':
       return `Destroy the workspace for ${issueId}?\n\nThis removes workspace resources but leaves the issue record intact.`;
     case 'resetIssue':
@@ -466,7 +470,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     if (action.kind === 'destructive') {
       const confirmed = await confirm({
         title: action.label,
-        message: destructiveMessage(action, issueId),
+        message: destructiveMessage(action, issueId, state),
         confirmLabel: action.label,
         variant: 'destructive',
         requiredText: action.label,

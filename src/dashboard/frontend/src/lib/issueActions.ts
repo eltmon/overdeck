@@ -578,7 +578,8 @@ const hasReviewFailure = (state: IssueActionState) =>
 const canRecoverAgent = (state: IssueActionState) => state.agent?.status === 'stopped' || state.agent?.status === 'stuck' || state.agent?.status === 'failed' || state.agent?.status === 'dead' || state.agent?.status === 'error';
 const hasPrTarget = (state: IssueActionState) => state.hasPr === true || !!state.prUrl || !!state.workspace?.mrUrl || !!state.derived?.pr?.url;
 const canMerge = (state: IssueActionState) => derivedState(state) === 'ready' && !isMerged(state);
-const canCloseOut = (state: IssueActionState) => isMerged(state);
+// PAN-7108: a kept ticket Overdeck already closed out has nothing left to close out.
+const canCloseOut = (state: IssueActionState) => isMerged(state) && state.derived?.ticket?.closedOut !== true;
 const canCancelIssue = (state: IssueActionState) => !isMerged(state) && !isDoneOrCanceled(state);
 // PAN-4198: resuming the saved session is a work-phase move only.
 const canResumeWork = (state: IssueActionState) =>
