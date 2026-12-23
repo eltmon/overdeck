@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-23T03:50:26.000Z · model: claude-opus-5-6 · open: 795_
+_Last sequenced: 2026-12-23T04:30:32.000Z · model: claude-opus-5-6 · open: 795_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -124,7 +124,7 @@ _Last sequenced: 2026-12-23T03:50:26.000Z · model: claude-opus-5-6 · open: 795
 | 117 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
 | 118 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
 | 119 | PAN-6991 | S | medium | ok |  |  | xbrief-planning (0.60) | pan plan finalize finds no spec in a worktree not named feature-<issue>; accept --issue or plan.id and say why. |
-| 120 | PAN-6955 | XS | medium | ok |  |  | xbrief-planning (0.60) | files_scope lint calls Makefile, Dockerfile and other extensionless files too broad, so finalize fails on real plans. |
+| 120 | PAN-6955 | S | medium | ok |  |  | xbrief-planning (0.60) | files_scope lint calls Makefile, Dockerfile and other extensionless files too broad, so finalize fails on real plans. |
 | 121 | PAN-6393 | L | high | ok | ✓ |  |  | Epic: make pickup honour hard dependencies and conflict zones, then rework Backlog/Home. Children #6394-6398 filed with PRD. |
 | 122 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
 | 123 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
@@ -1130,7 +1130,7 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-23T03:50:26.000Z",
+  "generatedAt": "2026-12-23T04:30:32.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 795,
@@ -4218,7 +4218,7 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
     {
       "issue": "PAN-6955",
       "rank": 120,
-      "size": "XS",
+      "size": "S",
       "importance": "medium",
       "score": 54,
       "condition": "ok",
