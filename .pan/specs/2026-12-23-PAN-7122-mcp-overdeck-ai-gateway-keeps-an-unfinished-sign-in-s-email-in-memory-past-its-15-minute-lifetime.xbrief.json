@@ -1,0 +1,323 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T19:42:32.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7122: mcp.overdeck.ai gateway keeps an unfinished sign-in's email in memory past its 15-minute lifetime",
+    "updated": "2026-12-23T19:46:26.892Z"
+  },
+  "plan": {
+    "id": "pan-7122",
+    "title": "mcp.overdeck.ai gateway keeps an unfinished sign-in's email in memory past its 15-minute lifetime",
+    "status": "proposed",
+    "uid": "4071574e-68db-48e4-8cc4-0a7bc264c499",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T19:42:32.000Z",
+    "updated": "2026-12-23T19:46:26.892Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7122",
+        "label": "PAN-7122",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7088",
+        "label": "PAN-7088",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mcp-relay",
+      "privacy",
+      "gateway"
+    ],
+    "narratives": {
+      "Problem": "The mcp.overdeck.ai gateway removes an expired sign-in or gateway code from memory only when something asks for that entry again, or when 10,000 entries exist. A person who signs in and closes the tab at the machine picker leaves their account id, GitHub login and email in relay memory until the relay restarts. A code the app never redeems does the same.",
+      "Proposal": "The flow store sweeps expired flows and codes every 15 seconds on the injected scheduler, with one timer that runs only while the store holds an entry. The gateway stops the sweep when it closes. A new size() accessor lets tests see that entries left memory. docs/MCP-RELAY.md and the changelog state the 15-second bound.",
+      "NonGoals": "- No change to the 15-minute flow lifetime, the 60-second code lifetime or the 10,000 caps\n- No setting, environment variable, flag or log line for the sweep\n- No timer per entry\n- No removal of the read-time expiry checks\n- No change to the rate-limit windows in limits.ts\n- No change to the privacy policy text in integrations/chatgpt/SUBMISSION.md or to the account service\n- No relay deploy; that is operator-only"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Sweep every 15 seconds, as a fixed constant with no setting",
+        "rationale": "The issue asks for 'soon after they expire'. 15 seconds keeps a 60-second code to about 75 seconds, and one pass visits at most 20,000 entries. The operator's standing rule forbids unrequested settings."
+      },
+      {
+        "summary": "Run the sweep timer only while the store holds an entry",
+        "rationale": "An idle relay runs no timer, and server.test.ts, which counts pending timers, stays correct without edits."
+      },
+      {
+        "summary": "Add size() to the flow store",
+        "rationale": "get() and takeCode() already return null for an expired entry on today's code, so a test needs another way to see that the entry left memory. TunnelRegistry.tunnelCount() is the precedent."
+      },
+      {
+        "summary": "Leave the privacy policy text unchanged",
+        "rationale": "'in memory, never on disk, to finish the sign-in' is true before and after the change. A duration there is a policy promise that must wait for the operator's relay deploy."
+      },
+      {
+        "summary": "Leave the lazy expiry of rate-limit windows in limits.ts alone",
+        "rationale": "They hold client IPs and hostnames, not an identity, and the issue does not cover them."
+      }
+    ],
+    "items": [
+      {
+        "id": "flow-store-sweep",
+        "title": "Sweep expired flows and codes out of the gateway flow store",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T19:42:32.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7122",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/flows.ts",
+            "services/mcp-relay/src/gateway/context.ts",
+            "tests/unit/services/mcp-relay/gateway/harness.ts",
+            "tests/unit/services/mcp-relay/gateway/flows.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/gateway/flows.test.ts",
+            "npm run typecheck:mcp-relay",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "flows.test.ts passes, including the five tests under 'gateway flow sweep (PAN-7122)'",
+            "typecheck:mcp-relay exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 and apply its four diffs. In flows.ts add SWEEP_INTERVAL_MS = 15_000, sweep(), armSweep(), size() and close(), arm the sweep from create and putCode, call sweep() at the two cap checks, and correct the header comment. Add size() and close() to the FlowStore interface in context.ts. Add timedScheduler to harness.ts without changing fakeScheduler. Add the five new tests to flows.test.ts and keep the five existing tests unchanged. Do not start a timer in createFlowStore itself: server.test.ts expects no extra pending timer."
+        },
+        "items": [
+          {
+            "id": "flow-store-sweep.ac1",
+            "title": "Given a flow with an identity and no further request, when 15 minutes and 15 seconds pass on the test scheduler, then size() returns { flows: 0, codes: 0 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flow-store-sweep.ac2",
+            "title": "Given a gateway code that is never redeemed, when 75 seconds pass on the test scheduler, then size() returns { flows: 0, codes: 0 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flow-store-sweep.ac3",
+            "title": "Given one expired and one live flow, when a sweep runs, then size() returns { flows: 1, codes: 0 } and get() still returns the live flow",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flow-store-sweep.ac4",
+            "title": "When the store is empty the test scheduler's pending() returns 0, and when it holds a flow and a code pending() returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flow-store-sweep.ac5",
+            "title": "When close() is called on a store with a flow and a code, pending() returns 0 and size() returns { flows: 0, codes: 0 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-close-stops-sweep",
+        "title": "Stop the flow sweep when the gateway server closes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T19:42:32.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7122",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/server.ts",
+            "tests/unit/services/mcp-relay/gateway/server.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/gateway/server.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "server.test.ts passes, including 'close() stops the flow sweep and drops sign-ins in progress (PAN-7122)'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In createGatewayServer's close(), call deps.flows.close() directly after deadlines.clear(). Add the PRD's test to server.test.ts, which imports timedScheduler from harness.ts. Do not change the existing tests in that file."
+        },
+        "items": [
+          {
+            "id": "gateway-close-stops-sweep.ac1",
+            "title": "Given a gateway with one sign-in in progress, when gateway.close() resolves, then the test scheduler's pending() returns 0 and flows.size() returns { flows: 0, codes: 0 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-close-stops-sweep.ac2",
+            "title": "The existing test 'drops a socket that stalls the TLS handshake or never sends a request when its deadline fires' passes with no edit to it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "abandoned-sign-in-test",
+        "title": "Add a regression test for a sign-in abandoned at the machine picker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T19:42:32.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7122",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/services/mcp-relay/gateway/sign-in.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/gateway/sign-in.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "sign-in.test.ts passes, including 'forgets a signed-in flow abandoned at the machine picker without another request (PAN-7122)'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Add the PRD's test to sign-in.test.ts: run authorize and the account callback through the real handlers with a timedScheduler, move the clock by FLOW_TTL_MS + SWEEP_INTERVAL_MS with no request, and check flows.size() before asking for the picker again."
+        },
+        "items": [
+          {
+            "id": "abandoned-sign-in-test.ac1",
+            "title": "Given a browser that signed in and stopped at the machine picker, when 15 minutes and 15 seconds pass with no request, then flows.size() returns { flows: 0, codes: 0 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "abandoned-sign-in-test.ac2",
+            "title": "When the same browser then asks for GET /oauth/pick, the gateway returns status 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "State the 15-second sweep in the relay documentation and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T19:42:32.000Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7122",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MCP-RELAY.md",
+            "changelog.d/pan-7122.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'leaves memory within 15 seconds' docs/MCP-RELAY.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In docs/MCP-RELAY.md, find 'A gateway code lives 60 seconds and is used once.' in the 'Flows and codes' paragraph and insert the PRD's new sentence after it. Create changelog.d/pan-7122.md with exactly the PRD's entry. Do not edit changelog.mdx or integrations/chatgpt/SUBMISSION.md."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "The 'Flows and codes' paragraph of docs/MCP-RELAY.md shows that an expired flow or code is refused at once and leaves memory within 15 seconds: `grep -c 'leaves memory within 15 seconds' docs/MCP-RELAY.md` prints 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "changelog.d/pan-7122.md contains one bullet under '#### Fixed' that links #7122, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "flow-store-sweep",
+        "to": "gateway-close-stops-sweep",
+        "type": "blocks"
+      },
+      {
+        "from": "flow-store-sweep",
+        "to": "abandoned-sign-in-test",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7122-mcp-overdeck-ai-gateway-keeps-an-unfinished-sign-in-s-email-in-memory-past-its-15-minute-lifetime.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
