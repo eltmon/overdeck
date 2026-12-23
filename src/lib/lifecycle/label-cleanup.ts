@@ -13,7 +13,7 @@ import type { LifecycleContext, StepResult } from './types.js';
 import { stepOk, stepSkipped, stepFailed, getLinearApiKey } from './types.js';
 import { extractNumber, extractPrefix } from '../issue-id.js';
 import { runGh } from '../github-quota/run-gh.js';
-import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../tracker/status-owner.js';
+import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 
 const MERGED_LABEL = 'merged';
 const MERGED_COLOR = '0e8a16'; // green
@@ -51,7 +51,7 @@ async function cleanupMergedLabelsImpl(ctx: LifecycleContext, addMerged: boolean
   }
 
   if (trackerOwnsStatus(ctx.issueId)) {
-    return stepSkipped(step, [`Ticket left as it is: ${TICKET_STATUS_KEPT}`]);
+    return stepSkipped(step, [`Ticket left as it is: ${ticketStatusKeptReason(ctx.issueId)}`]);
   }
 
   const linearApiKey = await getLinearApiKey();

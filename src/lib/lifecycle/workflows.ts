@@ -32,7 +32,7 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
-import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../tracker/status-owner.js';
+import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { overdeckClosedOut } from './ticket-close-out.js';
 import { readForgeMergeVerdict, readRepoLandingEvidence } from './dod-forge-merge.js';
 import { appendPipelineEntry } from '../cloister/pipeline-journal.js';
@@ -659,7 +659,7 @@ async function resetIssueToTodoImpl(ctx: LifecycleContext): Promise<StepResult> 
   const step = 'reset:reset-issue';
   try {
     if (trackerOwnsStatus(ctx.issueId)) {
-      return stepSkipped(step, [`Ticket left as it is: ${TICKET_STATUS_KEPT}`]);
+      return stepSkipped(step, [`Ticket left as it is: ${ticketStatusKeptReason(ctx.issueId)}`]);
     }
 
     if (ctx.github) {
@@ -771,7 +771,7 @@ async function resetIssueToCanceledImpl(ctx: LifecycleContext): Promise<StepResu
   const step = 'cancel:reset-issue';
   try {
     if (trackerOwnsStatus(ctx.issueId)) {
-      return stepSkipped(step, [`Ticket left as it is: ${TICKET_STATUS_KEPT}`]);
+      return stepSkipped(step, [`Ticket left as it is: ${ticketStatusKeptReason(ctx.issueId)}`]);
     }
 
     if (ctx.github) {

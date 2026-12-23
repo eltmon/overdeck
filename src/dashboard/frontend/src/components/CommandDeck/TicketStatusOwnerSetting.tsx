@@ -11,15 +11,20 @@ const TRACKER_LABEL: Record<Exclude<StatusOwnerTracker, null>, string> = { jira:
 
 export function TicketStatusOwnerSetting({ projectKey }: { projectKey: string }) {
   const queryKey = ['project-status-owner', projectKey] as const;
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey,
     queryFn: async (): Promise<StatusOwnerView> => {
       const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/status-owner`);
-      if (!res.ok) return { value: 'overdeck', tracker: null };
+      // 404 (unknown project key) is the route's one documented non-OK case; any
+      // other status is a real failure and must not render as "Issues live on
+      // GitHub or GitLab" — that silently hides a 500 behind a wrong explanation.
+      if (res.status === 404) return { value: 'overdeck', tracker: null };
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
     enabled: !!projectKey,
   });
+
   const mutation = useOptimisticProjectSetting<StatusOwnerView, StatusOwner, StatusOwnerView>({
     queryKey,
     mutationFn: async (next) => {
@@ -35,6 +40,15 @@ export function TicketStatusOwnerSetting({ projectKey }: { projectKey: string })
     optimistic: (previous, next) => ({ value: next, tracker: previous?.tracker ?? null }),
     errorLabel: 'Failed to save the ticket status setting',
   });
+
+  if (isError) {
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3">
+        <span className="text-[13px] text-foreground">Ticket status</span>
+        <span className="text-[11px] text-destructive-foreground">Could not load this setting.</span>
+      </div>
+    );
+  }
 
   if (data && data.tracker === null) {
     return (

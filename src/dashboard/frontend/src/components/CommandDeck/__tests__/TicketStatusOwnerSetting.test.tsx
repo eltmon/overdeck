@@ -94,4 +94,20 @@ describe('TicketStatusOwnerSetting', () => {
     expect(await screen.findByText('Issues live on GitHub or GitLab, so Overdeck keeps their status.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Ticket status:/ })).toBeNull();
   });
+
+  // Review blocker (non-blocking advisory): a 500 must never render as "Issues
+  // live on GitHub or GitLab" — that silently hides a real failure.
+  it('shows a load error, not the GitHub/GitLab reason, when the GET fails with a server error', async () => {
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/projects/acme/status-owner') {
+        return Response.json({ error: 'boom' }, { status: 500 });
+      }
+      return undefined;
+    });
+    renderSetting();
+
+    expect(await screen.findByText('Could not load this setting.')).toBeInTheDocument();
+    expect(screen.queryByText('Issues live on GitHub or GitLab, so Overdeck keeps their status.')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Ticket status:/ })).toBeNull();
+  });
 });
