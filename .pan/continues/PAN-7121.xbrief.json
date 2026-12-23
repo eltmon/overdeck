@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7121",
   "created": "2026-12-23T20:42:26.366Z",
-  "updated": "2026-12-23T22:32:22.925Z",
+  "updated": "2026-12-23T22:32:29.846Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "dashboard-failed-handoff.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T22:32:22.925Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7121",
+      "claimedAt": "2026-12-23T22:32:29.845Z"
     }
   },
   "agentModel": "claude-opus-5-5"
