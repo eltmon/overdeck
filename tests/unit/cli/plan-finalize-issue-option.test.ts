@@ -94,12 +94,17 @@ async function makeWorkspace(folderName: string, planId: string, draftIssueId: s
 }
 
 async function specDoc(workspace: string): Promise<XBriefDocument> {
-  const raw = await readFile(join(workspace, '.overdeck', 'spec.vbrief.json'), 'utf8');
+  const raw = await specBytes(workspace);
   return JSON.parse(raw) as XBriefDocument;
+}
+
+async function specBytes(workspace: string): Promise<string> {
+  return readFile(join(workspace, '.overdeck', 'spec.vbrief.json'), 'utf8');
 }
 
 let consoleLogSpy: ReturnType<typeof vi.spyOn>;
 let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(async () => {
   exits.length = 0;
@@ -109,7 +114,8 @@ beforeEach(async () => {
   tmpDirs.push(overdeckHome);
   vi.stubEnv('OVERDECK_HOME', overdeckHome);
   vi.stubEnv('OVERDECK_DASHBOARD_URL', 'http://127.0.0.1:3011');
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, message: 'ok' }), { status: 200 })));
+  fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true, message: 'ok' }), { status: 200 }));
+  vi.stubGlobal('fetch', fetchMock);
   consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
   consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -183,5 +189,19 @@ describe('plan-finalize --issue (PAN-6991)', () => {
     expect(exits).toEqual([1]);
     const lines = capturedLines();
     expect(lines.some(line => line.includes('is not an issue ID'))).toBe(true);
+  });
+
+  it('promoting from an unnamed folder is refused, naming --no-promote, calling no endpoint and leaving the spec untouched', async () => {
+    const workspace = await makeWorkspace('fix-login', 'PAN-9999', 'PAN-9999');
+    const before = await specBytes(workspace);
+
+    await planFinalizeCommand({ workspace, json: true });
+
+    expect(exits).toEqual([1]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const lines = capturedLines();
+    expect(lines.some(line => line.includes('--no-promote'))).toBe(true);
+    const after = await specBytes(workspace);
+    expect(after).toBe(before);
   });
 });

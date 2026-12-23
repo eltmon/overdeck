@@ -3,7 +3,7 @@ import chalk from 'chalk';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { readPlanSync, serializeXBriefDocument } from '../../lib/xbrief/io.js';
-import { resolveFinalizeTarget } from './plan-finalize-target.js';
+import { canPromoteFrom, resolveFinalizeTarget } from './plan-finalize-target.js';
 import { generateXBriefFilename, slugify } from '../../lib/xbrief/lifecycle.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { getDashboardApiUrl } from '../../lib/config.js';
@@ -321,6 +321,14 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   }
   const { workspacePath, planPath, issueId } = target;
 
+  const promotable = canPromoteFrom(workspacePath, issueId);
+  if (options.promote !== false && !promotable) {
+    const msg = `Promotion reads the plan from the workspace folder feature-${issueId.toLowerCase()}, not from ${workspacePath}, so nothing was finalized. Run again with --no-promote to check and stamp this plan, or move the plan and its PRD into feature-${issueId.toLowerCase()} and finalize there.`;
+    if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
+    else console.error(chalk.red('✗ ' + msg));
+    return exitCli(1);
+  }
+
   // PRD-first gate (PAN-2234): refuse to finalize without a non-trivial PRD
   // draft. The prompt in roles/plan.md has always required this; this is the
   // mechanical enforcement. --no-prd bypasses loudly (and propagates noPrd to
@@ -577,7 +585,9 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     console.log('');
     if (noPromote) {
       console.log(chalk.cyan('Planning is finalized. Promotion skipped (--no-promote).'));
-      console.log(chalk.dim('Run `pan plan done ' + issueId + '` or click Done in the dashboard to promote.'));
+      console.log(chalk.dim(promotable
+        ? 'Run `pan plan done ' + issueId + '` or click Done in the dashboard to promote.'
+        : `\`pan plan done ${issueId}\` and the dashboard's Done button read the workspace folder feature-${issueId.toLowerCase()}, not this one. Move the plan and its PRD there before you promote.`));
     } else if (promoted) {
       console.log(chalk.green(`✓ Plan committed on the feature branch (feature/${issueId.toLowerCase()}); it reaches main when the PR merges. Issue is ready for implementation.`));
       if (promoteMessage) console.log(chalk.dim('  ' + promoteMessage));
