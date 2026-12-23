@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7089",
   "created": "2026-12-23T07:58:32.732Z",
-  "updated": "2026-12-23T08:34:48.501Z",
+  "updated": "2026-12-23T08:42:22.274Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,10 @@
       "doneAt": "2026-12-23T08:08:21.320Z"
     },
     "desktop-workflow": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7089",
-      "claimedAt": "2026-12-23T08:08:31.348Z"
+      "claimedAt": "2026-12-23T08:08:31.348Z",
+      "doneAt": "2026-12-23T08:42:22.273Z"
     },
     "native-workflows": {
       "status": "completed",
@@ -133,6 +134,18 @@
     "install-guard.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T08:34:48.501Z"
+    },
+    "desktop-workflow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:42:22.273Z"
+    },
+    "desktop-workflow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:42:22.273Z"
+    },
+    "desktop-workflow.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:42:22.273Z"
     }
   }
 }
