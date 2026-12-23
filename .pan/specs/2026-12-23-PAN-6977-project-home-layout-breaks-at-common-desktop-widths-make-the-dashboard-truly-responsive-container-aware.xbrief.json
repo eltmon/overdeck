@@ -4,17 +4,17 @@
     "created": "2026-12-23T02:40:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6977: Project home layout breaks at common desktop widths — make the dashboard truly responsive (container-aware)",
-    "updated": "2026-12-23T02:42:22.820Z"
+    "updated": "2026-12-23T02:43:11.120Z"
   },
   "plan": {
     "id": "pan-6977",
     "title": "Project home layout breaks at common desktop widths — make the dashboard truly responsive (container-aware)",
-    "status": "proposed",
+    "status": "running",
     "uid": "37f2aa46-a61d-4552-9441-de1dfc2aedcf",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T02:40:00Z",
-    "updated": "2026-12-23T02:42:22.820Z",
+    "updated": "2026-12-23T02:43:11.120Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6977",
@@ -860,5 +860,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
