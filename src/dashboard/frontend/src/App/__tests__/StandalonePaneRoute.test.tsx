@@ -35,6 +35,7 @@ import { takePendingPreviewScroll } from '../../components/explorer/code/preview
 import { registerCodeEditor, resetViewStateRegistryForTests } from '../../components/explorer/code/view-state-registry';
 import { setPaneWindowLinkForTests } from '../../components/Stage/paneWindows/link';
 import { createFakePaneWindowLink, type FakePaneWindowLink } from '../../components/Stage/paneWindows/__tests__/fakeLink';
+import { usePlanDrafts } from '../../components/xbrief/planDrafts';
 
 const HOME = { paneId: 'h', paneType: 'home', label: 'Home', createdAt: 1 };
 const CODE = {
@@ -74,6 +75,7 @@ beforeEach(() => {
   localStorage.clear();
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} });
   useCodeDrafts.setState({ drafts: {} });
+  usePlanDrafts.setState({ drafts: {} });
   window.history.pushState({}, '', '/popout/pane?deck=proj&pane=p1');
   localStorage.setItem('pan-panes:proj', SEEDED);
   link = createFakePaneWindowLink();
@@ -211,6 +213,18 @@ describe('StandalonePaneRoute (PAN-6387)', () => {
     expect(closeSpy).not.toHaveBeenCalled();
     expect(toastMock.error).toHaveBeenCalledTimes(2);
     expect(toastMock.error).toHaveBeenCalledWith(expect.stringMatching(/^Save overview\.md/));
+  });
+
+  it('with an edited copy, Return to dashboard keeps the window open and shows the copy message', async () => {
+    await renderRoute();
+    const key = draftKey('project:proj', 'wiki/overview.md');
+    usePlanDrafts.setState({ drafts: { [key]: { doc: {}, base: {}, text: '', signature: '', copy: { name: 'other.xbrief.json', base: {} } } } });
+    fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+    act(() => link.deliver({ kind: 'dock', deckKey: 'proj', paneId: 'p1' }));
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(toastMock.error).toHaveBeenCalledWith(
+      'overview.md holds edits to the copy other.xbrief.json. Export the copy to keep them, then choose Review edits and Reset draft before returning it to the dashboard.',
+    );
   });
 
   it('with unsaved text, beforeunload is prevented', async () => {
