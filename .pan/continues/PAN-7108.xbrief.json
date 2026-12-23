@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7108",
   "created": "2026-12-23T16:00:13.762Z",
-  "updated": "2026-12-23T17:44:58.503Z",
+  "updated": "2026-12-23T17:45:05.212Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -230,6 +230,11 @@
     "closed-out-signal.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T17:44:58.503Z"
+    },
+    "membership-closed-out": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T17:45:05.212Z"
     }
   }
 }
