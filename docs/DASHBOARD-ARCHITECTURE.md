@@ -807,6 +807,22 @@ door that does not exist; a real record read door would be a separate change.
     while a row is inside its spawn window (`conversationListPollMs`), every 2 s while a
     fork is pending, and otherwise every 10 s; older rows with no session and no
     `endedAt` never speed it up.
+  - A new conversation's first message shows at once, before the transcript exists
+    (PAN-7143). After a successful create, every local create path that sends a first
+    message (`postNewConversation`, the options dialog on this machine, and the Home
+    composer) stores a record in `lib/firstMessage.ts`: in memory and in `localStorage`
+    under `overdeck:first-message:<name>`, so it survives the Home composer's page load,
+    a reload, a tab switch and a pane window's hand-off. A scheduled first message and a
+    `/pan` command store none. `useFirstMessage` puts the record first in the timeline,
+    and `FirstMessageNotice` replaces the full-pane placeholders while it shows. The
+    record counts as saved when a server `user` row contains its body (whitespace
+    collapsed), or one attachment path when it has no body, or when older history is not
+    loaded. That check runs during render, so the two copies never paint together; an
+    effect then deletes the record. The record is separate from the composer outbox
+    (`composerStore.optimistic`): it has no "not found" timer and no Resend, so a slow
+    start cannot offer to send the message twice. Recovery is **Copy**, plus
+    **Discard** once the message will not arrive by itself. Storing a record deletes
+    stored records older than 7 days.
   - The discovered-sessions rescan (`conversation-rescan-scheduler.ts`, 45 s after start
     and every 6 hours) runs on the dashboard db worker (`scanConversations`), like the
     manual scan, never on the main thread. While host CPU is saturated the boot pass
