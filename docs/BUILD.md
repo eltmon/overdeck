@@ -109,6 +109,43 @@ gracefully without the package, add it to
 safe>` — the issue reference is mandatory, and an allowlist entry that no bundle
 imports anymore is itself a failure, so the list cannot rot.
 
+## Dependency installs in CI (PAN-7089)
+
+Every GitHub Actions workflow that installs dependencies calls
+`node scripts/ci/install-deps.mjs bun` (or `npm` for the one job that runs
+`npm ci`, `integrations` in `ci.yml`) instead of the installer directly. The
+script makes at most 3 attempts, waiting 10 s then 30 s between them, so a
+few seconds of registry trouble (an npm or bun 403, as on `main` on
+2026-12-23) does not fail the job.
+
+The script classifies a failure from the installer's output text, never its
+exit code: bun exits 127 for a 403 download failure and for an integrity
+error alike, because it still runs the `prepare` lifecycle script after a
+failed download. A lockfile error (bun's "lockfile is frozen" or "failed to
+parse lockfile", npm's `EUSAGE`) or an integrity error (bun's "Integrity
+check failed", npm's `EINTEGRITY`) ends the step at once, on the attempt
+that shows it — retrying would not help, and masking it would let a real
+lockfile drift through.
+
+Bun exits 0 and leaves an optional package out of `node_modules` when only
+its download fails (for example `sqlite-vec-linux-x64`, matched as a
+`warn: GET <url> - <code>` line, any 4xx or 5xx code). The script treats that as a
+failed attempt and retries it; if the third attempt also skips the
+package, the step exits 1, because a job that needs it (a test, a release
+build) must not run on an incomplete install even though bun itself
+reported success.
+
+Each retry logs a `::warning title=Install retried::` annotation naming the
+attempt and the installer's first error line; a step that exhausts all 3
+attempts logs `::error title=Install failed::` instead, with the same
+detail. Both show on the GitHub Actions run page.
+
+`npm` mode runs on Linux and macOS only: `npm` is `npm.cmd` on Windows,
+which Node's `spawn` cannot start without a shell, and no Windows job needs
+`npm ci`. `tests/unit/scripts/workflow-installs.test.ts` fails if any
+`.github/**` workflow calls `bun install`, `bun i`, `bun ci` or `npm ci`
+directly instead of going through the script.
+
 ## Build Tools
 
 ### tsdown (CLI, Server, Contracts, Scripts)

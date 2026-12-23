@@ -74,7 +74,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Verify lockfile integrity
         run: |
@@ -374,7 +374,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
         run: |
@@ -449,7 +449,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
         run: |
@@ -492,7 +492,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
         run: |
@@ -535,7 +535,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
         run: |
@@ -613,7 +613,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Build
         run: npm run build
@@ -657,7 +657,7 @@ jobs:
           cache: gradle
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: App unit tests
         run: npm --prefix apps/mobile test
@@ -738,7 +738,7 @@ jobs:
 
       - name: Install the OpenClaw plugin
         working-directory: integrations/openclaw
-        run: npm ci
+        run: node ../../scripts/ci/install-deps.mjs npm
 
       - name: Build the OpenClaw plugin
         working-directory: integrations/openclaw
@@ -794,7 +794,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Build
         run: npm run build
@@ -837,7 +837,7 @@ jobs:
           rm -rf node_modules
           rm -rf src/dashboard/server/node_modules
           rm -rf packages/contracts/node_modules
-          bun install --frozen-lockfile
+          node scripts/ci/install-deps.mjs bun
 
       - name: Verify Effect API surface
         run: node scripts/verify-effect-api.mjs
