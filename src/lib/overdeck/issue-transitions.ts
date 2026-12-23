@@ -555,6 +555,9 @@ export function reopenIssueTransition(options: {
     let newState = reopenToVerifying ? 'Verifying on Main' : 'In Progress';
     let issueIdentifier = id;
 
+    // PAN-6979: decided once, before the lifecycle runs: a gathered ticket on Jira, Linear or Rally
+    // keeps its tracker status, so neither the cache nor the answer may claim a tracker move.
+    const trackerKept = trackerOwnsTicketStatus(id);
     yield* lifecycle.transitionTo(id, targetState).pipe(Effect.catch(() => Effect.void));
 
     if (issueSource === 'jira') {
@@ -643,12 +646,11 @@ export function reopenIssueTransition(options: {
     yield* eventStore.append({
       type: 'issue.statusChanged',
       timestamp: new Date().toISOString(),
-      payload: { issueId: issueIdentifier, status: newState, canonicalStatus: targetCanonicalStatus },
+      payload: { issueId: issueIdentifier, ...(trackerKept ? {} : { status: newState }), canonicalStatus: targetCanonicalStatus },
     });
-    try { getIssueDataService().patchIssue(issueIdentifier, { status: newState, canonicalStatus: targetCanonicalStatus }); } catch { /* non-fatal */ }
+    // The tracker's own status name is not touched for a kept ticket: the page shows it as the tracker's status.
+    try { getIssueDataService().patchIssue(issueIdentifier, trackerKept ? { canonicalStatus: targetCanonicalStatus } : { status: newState, canonicalStatus: targetCanonicalStatus }); } catch { /* non-fatal */ }
 
-    // PAN-6979: the lifecycle left a gathered ticket's tracker status alone; say so instead of claiming the move.
-    const trackerKept = trackerOwnsTicketStatus(issueIdentifier);
     return jsonResponse({
       success: true,
       message: trackerKept

@@ -63,7 +63,8 @@ type MemberStatusFields = { blockers?: unknown[]; members?: Array<{ blockers?: u
 /** Poll while anything can still change without a push: a blocker, or a member PR that is open or unread. */
 export function membersStatusPollInterval(data: IssueMembersResponse | null | undefined): number | false {
   const status = data as unknown as MemberStatusFields | null | undefined;
-  if (!status?.members || status.members.length < 2) return false;
+  // PAN-6979: a one-member record (a home whose other members are not attached yet) still polls its open PR.
+  if (!status?.members || status.members.length === 0) return false;
   const waiting = (status.blockers?.length ?? 0) > 0
     || status.members.some((member) => (member.blockers?.length ?? 0) > 0 || member.pr?.state === 'open' || member.pr?.state === 'unknown');
   return waiting ? MEMBERS_STATUS_POLL_MS : false;

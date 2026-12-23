@@ -125,6 +125,7 @@ describe('TicketWorkspacePage (PAN-6979 W4)', () => {
     await waitFor(() => expect(peek).toHaveTextContent('Add the secrets'));
     expect(within(peek).queryByRole('textbox')).toBeNull();
     expect(within(peek).getByTestId('ticket-conversation-peek-open')).toHaveTextContent('Open on studio');
+    expect(document.activeElement).toBe(screen.getByTestId('ticket-conversation-peek-close'));
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('ticket-conversation-peek')).toBeNull();
   });
@@ -185,6 +186,18 @@ describe('TicketWorkspacePage (PAN-6979 W4)', () => {
     expect(mergeFootnote({ issueId: 'PAN-1', tracker: 'GitHub', allMerged: true, ownsStatus: false })).toBe('This workspace moved to Finished.');
   });
 
+  it('says the repositories could not be read when the members read fails, instead of showing an ordinary ticket', async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/issues/ABC-123/members') return Response.json({ error: 'membership record is corrupt' }, { status: 409 });
+      return Response.json(url === '/api/conversations' ? [] : {});
+    });
+    renderPage();
+    expect(await screen.findByTestId('ticket-members-error')).toHaveTextContent("could not read ABC-123's repositories");
+    expect(screen.queryByTestId('ticket-repo-table')).toBeNull();
+    expect(screen.queryByTestId('ticket-merge-status')).toBeNull();
+  });
+
   it('shows the ticket facts with the cost in the money column', async () => {
     renderPage();
     await waitFor(() => expect(screen.getByTestId('ticket-workspace-cost')).toHaveTextContent('18.42'));
@@ -197,6 +210,12 @@ describe('ticketWorkspaceText (PAN-6979 W4)', () => {
     expect([true, false, null].map(mergeabilityText)).toEqual(['Mergeable', 'Not mergeable', 'Mergeability unknown']);
     expect(memberMergeState(member('x', { merge: 'merged' })).text).toBe('Merged');
     expect(memberMergeState(member('x')).text).toBe('No PR yet');
+  });
+
+  it('never offers a draft PR for merge, even when approved, green and mergeable', () => {
+    const draft = member('web', { pr: { url: 'https://github.com/acme/web/pull/5', number: '5', state: 'open', checks: 'passing', review: 'approved', mergeable: true, isDraft: true } });
+    expect(memberMergeState(draft)).toEqual({ kind: 'open', text: 'Draft' });
+    expect(attentionRows([draft], []).some((row) => row.action?.label.startsWith('Merge on'))).toBe(false);
   });
 
   it('gives the primary action to the first ready PR only', () => {

@@ -96,7 +96,7 @@ function CardRow({ row, filter, onSelect }: { row: WorkspaceRegistryRow; filter:
 export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: TicketWorkspacesPageProps) {
   const [tab, setTab] = useState<ListTab>('active');
   const [filter, setFilter] = useState('');
-  const { data, isPending } = useQuery({ queryKey: ['workspace-registry'], queryFn: fetchWorkspaceRegistry, refetchInterval: 10000 });
+  const { data, isPending, isError, error } = useQuery({ queryKey: ['workspace-registry'], queryFn: fetchWorkspaceRegistry, refetchInterval: 10000 });
   const groups = groupTicketWorkspaces(Array.isArray(data) ? data : []);
   const rows = tab === 'active' ? groups.active : groups.finished;
 
@@ -149,7 +149,10 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
 
         <div className="mt-3 overflow-hidden rounded-md border border-border bg-card">
           {isPending ? <p className="px-3 py-3 text-[13px] text-muted-foreground">Loading workspaces…</p> : null}
-          {!isPending && rows.length === 0 ? (
+          {isError && data === undefined ? (
+            <p data-testid="ticket-workspaces-error" role="alert" className="px-3 py-3 text-[13px] text-destructive-foreground">{error.message}</p>
+          ) : null}
+          {!isPending && !(isError && data === undefined) && rows.length === 0 ? (
             <p data-testid="ticket-workspaces-empty" className="px-3 py-3 text-[13px] text-muted-foreground">
               {tab === 'active' ? 'No tickets in flight. A workspace opens here when work on a ticket starts.' : 'No finished workspaces yet.'}
             </p>

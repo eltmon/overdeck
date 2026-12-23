@@ -36,6 +36,8 @@ export interface WorkspacePrSummary {
   reviewState: 'approved' | 'changes-requested' | 'review-requested' | 'commented' | 'none';
   mergeable: boolean | null;
   merged: boolean;
+  /** A draft PR is never "Ready to merge". */
+  isDraft?: boolean;
 }
 
 /** The derived-state badge on a registry row (`routes/workspace-registry.ts` `WorkspacePipelineBadge`). */

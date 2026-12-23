@@ -988,11 +988,14 @@ spawn-time transition (`src/lib/agents/spawn-prep.ts`). Dashboard actions
 that move an issue go through `IssueLifecycle`, so they skip the tracker
 write too: reopen, a board move with tracker sync, and planning start. The
 dashboard reopen then answers that the tracker status was left unchanged
-(`trackerStatusKept: true`). The CLI commands whose job is to set tracker
-state by hand still write it, because the operator runs them on purpose:
-`pan reopen`, reset and cancel (`src/lib/lifecycle/workflows.ts`),
-abort planning (`abortPlanningForIssue` in
-`src/lib/overdeck/planning-sessions.ts`) and `pan admin tracker`. An unreadable
+(`trackerStatusKept: true`) and keeps the tracker's own status name in the
+cache. The commands and dashboard actions whose job is to set tracker state
+by hand still write it, because the operator asks for them on purpose: the
+dashboard's **Reset**, **Cancel** and **Stop planning** (`/api/issues/:id/reset`,
+`/cancel` and `/abort-planning`, through `src/lib/lifecycle/workflows.ts` and
+`abortPlanningForIssue` in `src/lib/overdeck/planning-sessions.ts`), `pan
+reopen` and `pan admin tracker`. Close-out reports "Tracker status left
+unchanged" for such a ticket, and no Definition-of-Done comment is posted. An unreadable
 membership record counts as gathered, so Overdeck leaves the tracker alone
 when it cannot tell. Close-out still runs its other steps. The merge-status
 panel shows that the PRs merged and the tracker's own status beside it. A

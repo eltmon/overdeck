@@ -75,6 +75,44 @@ describe('GatherTicketWork (PAN-6979 W5)', () => {
     expect(screen.getByTestId('gather-pick-deploy-77')).not.toBeDisabled();
   });
 
+  it('locks the picks while the dry run is pending, and Confirm sends exactly the planned picks', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    adoptResponse = () => undefined as unknown as Response;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/tickets/ABC-123/work') return Response.json(RESULT);
+      if (url === '/api/issues/ABC-123/members' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { dryRun: boolean };
+        if (body.dryRun) return new Promise<Response>((resolve) => { answer = resolve; });
+        return Response.json({ issueId: 'ABC-123', home: 'api', dryRun: false, steps: [], members: [] });
+      }
+      return Response.json({});
+    });
+    renderPanel();
+    fireEvent.click(await screen.findByTestId('gather-pick-web-1288'));
+    fireEvent.click(screen.getByTestId('gather-attach'));
+    // While the dry run is pending, no pick or search can change what it was asked about.
+    await waitFor(() => expect(screen.getByTestId('gather-pick-deploy-77')).toBeDisabled());
+    expect(screen.getByTestId('gather-pick-web-1288')).toBeDisabled();
+    expect(screen.getByTestId('gather-key')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('gather-pick-deploy-77'));
+    answer(Response.json({ issueId: 'ABC-123', home: 'api', dryRun: true, steps: [], members: [{ key: 'web', branch: 'eb/ABC-123-payment-sheet', targetBranch: 'main', pr: { number: 1288, url: '', state: 'open' }, state: 'planned' }] }));
+    await screen.findByTestId('gather-plan');
+    fireEvent.click(screen.getByTestId('gather-confirm'));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1]).toEqual({ intent: 'adopt', picks: [{ project: 'web', pr: 1288 }], dryRun: false });
+  });
+
+  it('says when a project search returned only part of its matches', async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => (
+      String(input) === '/api/tickets/ABC-123/work'
+        ? Response.json({ ...RESULT, projects: RESULT.projects.map((project) => (project.projectKey === 'web' ? { ...project, truncated: true } : project)) })
+        : Response.json({})
+    ));
+    renderPanel();
+    expect(await screen.findByTestId('gather-truncated')).toHaveTextContent('only part of the matches for web');
+  });
+
   it('sends only a dry run on Attach and the real POST only after the second confirmation', async () => {
     renderPanel();
     fireEvent.click(await screen.findByTestId('gather-pick-web-1288'));

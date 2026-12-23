@@ -53,4 +53,14 @@ describe('TicketWorkspacesPage (PAN-6979)', () => {
     fireEvent.keyDown(screen.getByTestId('ticket-workspaces-row-acme-1482'), { key: 'Enter' });
     expect(onSelectWorkspace).toHaveBeenCalledWith('acme-1482');
   });
+
+  it('says the list could not be read instead of showing no tickets', async () => {
+    cleanup();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><TicketWorkspacesPage onSelectWorkspace={vi.fn()} onNewWorkspace={vi.fn()} /></QueryClientProvider>);
+    expect(await screen.findByTestId('ticket-workspaces-error')).toHaveTextContent('Could not read the workspace list (HTTP 503)');
+    expect(screen.queryByTestId('ticket-workspaces-empty')).toBeNull();
+    vi.unstubAllGlobals();
+  });
 });

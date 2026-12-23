@@ -45,7 +45,8 @@ const PHASE_DOT_CLASSES: Record<RowPhase, string> = {
 
 export async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
   const res = await fetch('/api/workspace-registry');
-  if (!res.ok) return [];
+  // A failed read is an error, never "no workspaces"; the query keeps its last good rows.
+  if (!res.ok) throw new Error(`Could not read the workspace list (HTTP ${res.status})`);
   const data = await res.json();
   return Array.isArray(data?.workspaces) ? data.workspaces : [];
 }

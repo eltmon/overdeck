@@ -67,6 +67,8 @@ export interface WorkspacePrSummary {
   reviewState: NonNullable<DerivedIssueState['pr']>['reviewState'];
   mergeable: boolean | null;
   merged: boolean;
+  /** True for a draft PR: never "Ready to merge". */
+  isDraft?: boolean;
 }
 
 /**
@@ -109,6 +111,7 @@ export function badgeFrom(derived: DerivedIssueState | undefined): WorkspacePipe
       reviewState: derived.pr.reviewState,
       mergeable: derived.pr.mergeable,
       merged: derived.pr.merged === true,
+      ...(derived.pr.isDraft ? { isDraft: true } : {}),
     };
   }
   return badge;

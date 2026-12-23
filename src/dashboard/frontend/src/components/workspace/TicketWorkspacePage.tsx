@@ -151,6 +151,8 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
   const issueId = workspace.issueId;
   const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, issueId));
   const { data, isPending } = useIssueMembers(issueId);
+  // An ordinary ticket answers 200 with no members; null means the read itself failed (an unreadable record answers 409).
+  const membersFailed = !isPending && data == null;
   const response = (data ?? { issueId, home: null }) as MemberChangesResponse;
   const derivedPr = useDashboardStore((state) => state.derivedIssueStateByIssueId[issueId.toUpperCase()]?.pr) as HomePrFacts | undefined;
   const listed = [...(response.members ?? [])].sort((a, b) => Number(b.isHome) - Number(a.isHome));
@@ -163,7 +165,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
     path: workspace.path,
     pr: derivedPr ?? null,
   });
-  const conversations = useTicketConversations(issueId);
+  const conversations = useTicketConversations(issueId, workspace.path);
   const costs = useIssueCostsQuery(issueId);
   const [panel, setPanel] = useState<'gather' | 'add' | null>(null);
 
@@ -210,10 +212,15 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
         <div className="mt-6 grid grid-cols-1 gap-7 @[1080px]:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-6">
             {isPending ? <p className="text-[13px] text-muted-foreground">Loading repositories…</p> : null}
-            {!isPending && prCount > 0 ? (
+            {membersFailed ? (
+              <p data-testid="ticket-members-error" role="alert" className="rounded-md border border-border bg-card px-4 py-3 text-[13px] text-destructive-foreground">
+                Overdeck could not read {issueId}'s repositories, so its PRs and merge status are not shown. If its membership record is damaged, an operator repairs it; then reload this page.
+              </p>
+            ) : null}
+            {!isPending && !membersFailed && prCount > 0 ? (
               <MergeStatusPanel issueId={issueId} tracker={tracker} trackerStatus={issue?.status} ownsStatus={response.trackerOwnsStatus ?? trackerOwnsStatus(issue?.source, members)} members={members} landed={landed} required={required} response={response} />
             ) : null}
-            {!isPending ? (
+            {!isPending && !membersFailed ? (
               <section aria-label="Repositories" className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-[15px] font-medium text-foreground">Repositories</h2>

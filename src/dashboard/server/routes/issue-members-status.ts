@@ -103,6 +103,8 @@ export interface MemberPrView {
   review: PrReviewState | 'unknown';
   /** PAN-6979: forge mergeability; null when the forge has not computed it or no listed PR backs the row. */
   mergeable: boolean | null;
+  /** PAN-6979: true for a draft PR, which the page never offers to merge. */
+  isDraft?: boolean;
 }
 
 export type MemberMergeView = 'merged' | 'pending' | 'failed';
@@ -166,6 +168,7 @@ function prView(fact: MemberPrFact | undefined, setUrl: string | null): MemberPr
       checks: checksView(pr.checks),
       review: pr.reviewState,
       mergeable: pr.mergeable,
+      ...(pr.isDraft ? { isDraft: true } : {}),
     };
   }
   if (!setUrl) return null;

@@ -33,7 +33,7 @@ export function LinkConversationPanel({ issueId, onClose }: { issueId: string; o
   const [query, setQuery] = useState('');
   const [linking, setLinking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { data } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, refetchInterval: 10_000 });
+  const { data, isError: listFailed } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, refetchInterval: 10_000 });
   const candidates = linkCandidates(Array.isArray(data) ? data : [], issueId, query).slice(0, 8);
   const now = new Date();
 
@@ -70,7 +70,9 @@ export function LinkConversationPanel({ issueId, onClose }: { issueId: string; o
       />
       {error ? <p role="alert" className="mt-2 text-[12px] text-destructive">{error}</p> : null}
       <ul className="mt-2">
-        {candidates.length === 0 ? <li className="py-2 text-[12px] text-muted-foreground">No conversation on this machine matches.</li> : null}
+        {listFailed && data === undefined ? (
+          <li data-testid="link-conversation-error" role="alert" className="py-2 text-[12px] text-destructive-foreground">Could not read this machine's conversations. Try again in a moment.</li>
+        ) : candidates.length === 0 ? <li className="py-2 text-[12px] text-muted-foreground">No conversation on this machine matches.</li> : null}
         {candidates.map((row) => (
           <li key={row.name} data-testid={`link-candidate-${row.name}`} className="flex items-center gap-2 border-t border-border py-2 first:border-t-0">
             <div className="min-w-0 flex-1">

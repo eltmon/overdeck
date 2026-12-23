@@ -51,4 +51,13 @@ describe('LinkConversationPanel (PAN-6979)', () => {
     expect(call[0]).toBe('/api/conversations/20261220-aaaa/issue');
     expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ issueId: 'ABC-123' });
   });
+
+  it('says the conversation list could not be read instead of "no match"', async () => {
+    cleanup();
+    fetchMock.mockImplementation(async () => new Response('down', { status: 503 }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><LinkConversationPanel issueId="ABC-123" onClose={onClose} /></QueryClientProvider>);
+    expect(await screen.findByTestId('link-conversation-error')).toHaveTextContent("Could not read this machine's conversations");
+    expect(screen.queryByText('No conversation on this machine matches.')).toBeNull();
+  });
 });

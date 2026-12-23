@@ -113,7 +113,8 @@ export function GatherTicketWork({ issueId, members, onClose }: GatherTicketWork
   const [draft, setDraft] = useState(issueId);
   const [key, setKey] = useState(issueId);
   const [picks, setPicks] = useState<Record<string, number>>({});
-  const [plan, setPlan] = useState<AdoptResult | null>(null);
+  // The dry run's answer and the exact picks it was made for: Confirm sends those picks, never the current ones.
+  const [plan, setPlan] = useState<{ result: AdoptResult; picks: Array<{ project: string; pr: number }> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { data: projects = [] } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
@@ -143,25 +144,28 @@ export function GatherTicketWork({ issueId, members, onClose }: GatherTicketWork
   const pickList = Object.entries(picks).map(([project, pr]) => ({ project, pr }));
 
   const attach = async () => {
+    const sent = pickList;
     setBusy(true);
     setError(null);
-    const outcome = await postAdopt(issueId, pickList, true).then((result) => ({ result }), (err: unknown) => ({ err }));
+    const outcome = await postAdopt(issueId, sent, true).then((result) => ({ result }), (err: unknown) => ({ err }));
     setBusy(false);
     if ('err' in outcome) setError(outcome.err instanceof Error ? outcome.err.message : String(outcome.err));
-    else setPlan(outcome.result);
+    else setPlan({ result: outcome.result, picks: sent });
   };
 
   const confirm = async () => {
+    if (!plan) return;
+    const confirmed = plan.picks;
     setBusy(true);
     setError(null);
-    const failure = await postAdopt(issueId, pickList, false).then(() => null, (err: unknown) => err);
+    const failure = await postAdopt(issueId, confirmed, false).then(() => null, (err: unknown) => err);
     setBusy(false);
     if (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
       return;
     }
     void queryClient.invalidateQueries({ queryKey: issueMembersQueryKey(issueId) });
-    toast.success(`Attached ${pickList.map((entry) => `${entry.project} #${entry.pr}`).join(' and ')}`);
+    toast.success(`Attached ${confirmed.map((entry) => `${entry.project} #${entry.pr}`).join(' and ')}`);
     onClose();
   };
 
@@ -184,12 +188,13 @@ export function GatherTicketWork({ issueId, members, onClose }: GatherTicketWork
         <input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
+          disabled={busy}
           aria-label="Ticket key"
           data-testid="gather-key"
           className="h-8 w-[170px] rounded-md border border-input bg-background px-2.5 font-mono-ui text-[13px] text-foreground"
         />
         <span className="text-[12px] text-muted-foreground">in all {projects.length} projects</span>
-        <button type="submit" disabled={search.isFetching} className="inline-flex h-8 items-center gap-[6px] rounded-md border border-border px-2.5 text-[12px] text-foreground hover:bg-accent disabled:text-muted-foreground">
+        <button type="submit" disabled={search.isFetching || busy} className="inline-flex h-8 items-center gap-[6px] rounded-md border border-border px-2.5 text-[12px] text-foreground hover:bg-accent disabled:text-muted-foreground">
           <Search aria-hidden className="h-3.5 w-3.5" />Search again
         </button>
       </form>
@@ -198,6 +203,11 @@ export function GatherTicketWork({ issueId, members, onClose }: GatherTicketWork
       {search.isError ? <p role="alert" className="mt-3 text-[12px] text-destructive">{search.error.message}</p> : null}
       {homeError ? <p role="alert" className="mt-3 text-[12px] text-destructive">{homeError}</p> : null}
 
+      {result && !search.isFetching && result.projects.some((project) => project.truncated) ? (
+        <p data-testid="gather-truncated" className="mt-3 text-[12px] text-muted-foreground">
+          {`The forge returned only part of the matches for ${result.projects.filter((project) => project.truncated).map((project) => project.projectKey).join(', ')}, so this list may be incomplete.`}
+        </p>
+      ) : null}
       {result && !search.isFetching ? (
         <ul className="mt-3" data-testid="gather-results">
           {result.projects.every((project) => project.prs.length === 0 && project.branchesWithoutPr.length === 0 && !project.error) ? (
@@ -214,7 +224,7 @@ export function GatherTicketWork({ issueId, members, onClose }: GatherTicketWork
                   data-testid={`gather-pick-${project.projectKey}-${pr.number}`}
                   aria-label={`${project.projectKey} #${pr.number}`}
                   checked={inWorkspace || chosen === pr.number}
-                  disabled={inWorkspace || blocked || plan !== null}
+                  disabled={inWorkspace || blocked || plan !== null || busy}
                   onChange={() => pick(project.projectKey, pr.number)}
                   className="mt-[3px]"
                 />
@@ -251,7 +261,7 @@ export function GatherTicketWork({ issueId, members, onClose }: GatherTicketWork
         <div data-testid="gather-plan" className="mt-3 rounded-md border border-border px-3 py-2 text-[12px]">
           <div className="text-foreground">Attach these PRs to {issueId}?</div>
           <ul className="mt-1 text-muted-foreground">
-            {plan.members.filter((member) => member.state === 'planned').map((member) => (
+            {plan.result.members.filter((member) => member.state === 'planned').map((member) => (
               <li key={member.key} className="font-mono-ui">{member.key} #{member.pr.number} · {member.branch} → {member.targetBranch}</li>
             ))}
           </ul>
@@ -264,7 +274,7 @@ export function GatherTicketWork({ issueId, members, onClose }: GatherTicketWork
         <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-1.5 text-[12px] text-foreground hover:bg-accent">Cancel</button>
         {plan ? (
           <button type="button" data-testid="gather-confirm" disabled={busy} onClick={() => void confirm()} className="rounded-md bg-primary px-3 py-1.5 text-[12px] font-medium text-primary-foreground hover:brightness-110 disabled:opacity-60">
-            {busy ? 'Attaching…' : `Confirm ${pickList.length === 1 ? '1 PR' : `${pickList.length} PRs`}`}
+            {busy ? 'Attaching…' : `Confirm ${plan.picks.length === 1 ? '1 PR' : `${plan.picks.length} PRs`}`}
           </button>
         ) : (
           <button type="button" data-testid="gather-attach" disabled={busy || pickList.length === 0} onClick={() => void attach()} className="rounded-md bg-primary px-3 py-1.5 text-[12px] font-medium text-primary-foreground hover:brightness-110 disabled:opacity-60">

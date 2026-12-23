@@ -41,6 +41,8 @@ export interface MemberPr {
   review?: 'approved' | 'changes-requested' | 'review-requested' | 'commented' | 'none' | 'unknown';
   /** PAN-6979: forge mergeability; null when not computed or not read. */
   mergeable?: boolean | null;
+  /** PAN-6979: a draft PR is never offered for merge. */
+  isDraft?: boolean;
 }
 
 export interface MemberChangesRow extends IssueMemberRow {

@@ -101,10 +101,12 @@ export function ticketConversations(
 }
 
 /** The ticket's conversations for the workspace page: issue links, member-worktree cwds and cost records. */
-export function useTicketConversations(issueId: string): TicketConversation[] {
+export function useTicketConversations(issueId: string, homeWorkspacePath?: string): TicketConversation[] {
   const rows = useConversationRows();
   const costs = useIssueCostsQuery(issueId);
   const members = useIssueMembers(issueId);
-  const memberPaths = (members.data?.members ?? []).flatMap((member) => (member.path ? [member.path] : []));
+  const listed = (members.data?.members ?? []).flatMap((member) => (member.path ? [member.path] : []));
+  // An ordinary ticket has no membership record: its own workspace is the one checkout to match.
+  const memberPaths = listed.length > 0 ? listed : homeWorkspacePath ? [homeWorkspacePath] : [];
   return ticketConversations(rows, issueId, memberPaths, costs.data?.conversations);
 }

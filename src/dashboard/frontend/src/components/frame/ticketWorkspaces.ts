@@ -56,7 +56,7 @@ function signalFor(row: WorkspaceRegistryRow, finished: boolean, allMerged: bool
   if (badge.attention === 'work-not-started') return { tone: 'warning', text: 'Work not started' };
   if (badge.state === 'changes-requested' || pr?.reviewState === 'changes-requested') return { tone: 'warning', text: 'Changes requested' };
   if (badge.state === 'working') return { tone: 'info', text: 'Agent working' };
-  if (pr && !pr.merged && pr.reviewState === 'approved' && pr.mergeable === true && pr.checks === 'green') {
+  if (pr && !pr.merged && pr.isDraft !== true && pr.reviewState === 'approved' && pr.mergeable === true && pr.checks === 'green') {
     return { tone: 'warning', text: 'Ready to merge' };
   }
   if (pr?.checks === 'pending') return { tone: 'muted', text: 'Checks running' };

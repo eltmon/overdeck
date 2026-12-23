@@ -105,7 +105,7 @@ export interface MemberMergeState {
 /** True when the member PR is open, approved, mergeable and every check passes. */
 export function isReadyToMerge(member: MemberChangesRow): boolean {
   const pr = member.pr;
-  return !!pr && pr.state === 'open' && member.merge !== 'merged' && pr.review === 'approved' && pr.mergeable === true && pr.checks === 'passing';
+  return !!pr && pr.state === 'open' && pr.isDraft !== true && member.merge !== 'merged' && pr.review === 'approved' && pr.mergeable === true && pr.checks === 'passing';
 }
 
 export function memberMergeState(member: MemberChangesRow): MemberMergeState {
@@ -116,6 +116,7 @@ export function memberMergeState(member: MemberChangesRow): MemberMergeState {
   if (pr?.state === 'closed') return { kind: 'closed', text: 'PR closed' };
   if (isReadyToMerge(member)) return { kind: 'ready', text: 'Ready to merge' };
   if (pr?.checks === 'failing') return { kind: 'blocked', text: 'Blocked by checks' };
+  if (pr?.isDraft) return { kind: 'open', text: 'Draft' };
   return { kind: 'open', text: 'Not merged' };
 }
 

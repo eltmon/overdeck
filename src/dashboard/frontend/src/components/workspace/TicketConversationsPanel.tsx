@@ -79,7 +79,8 @@ function PeekDrawer({ row, onClose }: { row: TicketConversation; onClose: () => 
             <div className="truncate text-[15px] font-medium text-foreground">{row.title ?? row.name}</div>
             <div className="truncate text-[12px] text-muted-foreground">{metaLine(row)}</div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1 text-muted-foreground hover:text-foreground"><X aria-hidden className="h-4 w-4" /></button>
+          {/* Keyboard focus moves into the dialog when it opens. */}
+          <button type="button" autoFocus onClick={onClose} aria-label="Close" data-testid="ticket-conversation-peek-close" className="rounded-md p-1 text-muted-foreground hover:text-foreground"><X aria-hidden className="h-4 w-4" /></button>
         </header>
         <div role="status" className="flex gap-2 border-b border-border bg-[var(--surface-remote)] px-4 py-3 text-[12px] text-foreground">
           <MonitorSmartphone aria-hidden className="mt-[2px] h-3.5 w-3.5 shrink-0 text-muted-foreground" />

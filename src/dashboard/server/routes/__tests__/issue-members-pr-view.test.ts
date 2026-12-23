@@ -57,10 +57,12 @@ describe('member PR view review and mergeable (PAN-6979)', () => {
       { issueId: 'SVC-42', members, heads, homeWorkspace: '/w', mergeSet: null },
       readers(async () => [
         { key: 'service', pr: pr(5, { reviewState: 'approved', mergeable: true }) },
-        { key: 'deploy', pr: pr(9, { reviewState: 'changes-requested', mergeable: null }) },
+        { key: 'deploy', pr: pr(9, { reviewState: 'changes-requested', mergeable: null, isDraft: true }) },
       ]),
     );
     expect(status.members.get('service')?.pr).toMatchObject({ number: '5', state: 'open', review: 'approved', mergeable: true });
+    expect(status.members.get('service')?.pr).not.toHaveProperty('isDraft');
+    expect(status.members.get('deploy')?.pr).toMatchObject({ isDraft: true });
     expect(status.members.get('deploy')?.pr).toMatchObject({ number: '9', review: 'changes-requested', mergeable: null });
   });
 

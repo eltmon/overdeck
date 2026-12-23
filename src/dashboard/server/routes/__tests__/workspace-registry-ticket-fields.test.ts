@@ -25,6 +25,7 @@ describe('workspace-registry ticket fields (PAN-6979)', () => {
       pr: { checks: 'red', reviewState: 'review-requested', mergeable: false, merged: false },
     });
     expect(badgeFrom({ issueId: 'PAN-1', state: 'working', attention: 'stuck' } as DerivedIssueState)).toEqual({ state: 'working', attention: 'stuck' });
+    expect(badgeFrom({ ...derived, pr: { ...derived.pr!, isDraft: true } } as DerivedIssueState).pr).toMatchObject({ isDraft: true });
   });
 
   it('lists an issue row member projects home first, and nothing for other rows or an unreadable record', () => {
