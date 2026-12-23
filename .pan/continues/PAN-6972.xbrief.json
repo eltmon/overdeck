@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6972",
   "created": "2026-12-23T07:44:16.671Z",
-  "updated": "2026-12-23T07:50:24.202Z",
+  "updated": "2026-12-23T07:53:43.858Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,9 +38,26 @@
       "doneAt": "2026-12-23T07:50:17.567Z"
     },
     "slack-callback-cookie": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6972",
-      "claimedAt": "2026-12-23T07:50:24.202Z"
+      "claimedAt": "2026-12-23T07:50:24.202Z",
+      "doneAt": "2026-12-23T07:53:43.858Z"
+    },
+    "slack-callback-cookie.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:53:43.858Z"
+    },
+    "slack-callback-cookie.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:53:43.858Z"
+    },
+    "slack-callback-cookie.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:53:43.858Z"
+    },
+    "slack-callback-cookie.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:53:43.858Z"
     }
   }
 }
