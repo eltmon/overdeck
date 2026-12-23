@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7119",
   "created": "2026-12-23T20:47:10.486Z",
-  "updated": "2026-12-23T22:46:42.166Z",
+  "updated": "2026-12-23T22:46:46.652Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -226,6 +226,11 @@
     "update-roots.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T22:46:42.165Z"
+    },
+    "update-restart": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:46:46.652Z"
     }
   },
   "agentModel": "claude-opus-5-5"
