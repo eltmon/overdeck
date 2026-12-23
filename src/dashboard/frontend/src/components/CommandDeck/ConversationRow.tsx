@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useDashboardStore } from '../../lib/store';
-import { Columns2, Archive, X, Star, Loader2, GitBranch, GitFork, AlertCircle, Info, TriangleAlert, FileX, MoreVertical, MonitorSmartphone, CheckSquare, Square, CalendarClock } from 'lucide-react';
+import { Columns2, X, Star, Loader2, GitBranch, GitFork, AlertCircle, Info, TriangleAlert, FileX, MoreVertical, MonitorSmartphone, CheckSquare, Square, CalendarClock } from 'lucide-react';
 import { useConfirm } from '../DialogProvider';
 import { useNow } from '../../hooks/useNow';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
