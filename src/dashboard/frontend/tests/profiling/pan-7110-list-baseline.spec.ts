@@ -18,9 +18,15 @@
  * and (b) 40 scroll steps of 120 px. Each figure is the median of 5 runs, each
  * run in a fresh browser context. Groups are in their default open or closed
  * state.
+ *
+ * With PAN_7110_APPEND=1 and an existing output file, the run is added as one
+ * more session: `speed.sessions` keeps every session's medians and task-time
+ * ranges, and `speed.acrossSessions` gives the median, min and max of the
+ * session medians. Record several sessions on a quiet machine, because one
+ * session's spread can exceed NFR-2's 1.15x margin.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from '../fixtures/isolated-dashboard.js';
@@ -54,6 +60,38 @@ const results: {
   speed?: Record<string, unknown>;
 } = {};
 
+interface SpeedResult {
+  loadToFirstRow: { median: Durations; runs: Durations[] };
+  scrollSteps: { median: Durations; runs: Durations[] };
+}
+interface SpeedSession {
+  recordedAt: string;
+  load: Durations;
+  scroll: Durations;
+  loadTaskRange: [number, number];
+  scrollTaskRange: [number, number];
+}
+
+function sessionOf(speed: SpeedResult, recordedAt: string): SpeedSession {
+  const range = (runs: Durations[]): [number, number] => [Math.min(...runs.map((r) => r.taskMs)), Math.max(...runs.map((r) => r.taskMs))];
+  return {
+    recordedAt,
+    load: speed.loadToFirstRow.median,
+    scroll: speed.scrollSteps.median,
+    loadTaskRange: range(speed.loadToFirstRow.runs),
+    scrollTaskRange: range(speed.scrollSteps.runs),
+  };
+}
+
+function acrossSessions(sessions: SpeedSession[]) {
+  const stats = (values: number[]) => ({ median: median(values), min: Math.min(...values), max: Math.max(...values) });
+  return {
+    sessions: sessions.length,
+    loadTaskMs: stats(sessions.map((s) => s.load.taskMs)),
+    scrollTaskMs: stats(sessions.map((s) => s.scroll.taskMs)),
+  };
+}
+
 let dashboard: IsolatedDashboard;
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(600_000);
@@ -62,6 +100,14 @@ test.afterAll(async ({}, testInfo) => {
   await dashboard?.stop();
   const out = process.env.PAN_7110_OUT ?? testInfo.outputPath('baseline.json');
   mkdirSync(dirname(out), { recursive: true });
+  const speed = results.speed as SpeedResult | undefined;
+  const previous = process.env.PAN_7110_APPEND === '1' && existsSync(out)
+    ? (JSON.parse(readFileSync(out, 'utf8')) as { speed?: SpeedResult & { sessions?: SpeedSession[] } })
+    : null;
+  const sessions: SpeedSession[] = [
+    ...(previous?.speed ? previous.speed.sessions ?? [sessionOf(previous.speed, 'earlier')] : []),
+    ...(speed ? [sessionOf(speed, new Date().toISOString())] : []),
+  ];
   writeFileSync(out, `${JSON.stringify({
     issue: 'PAN-7110',
     recordedAt: new Date().toISOString(),
@@ -74,7 +120,7 @@ test.afterAll(async ({}, testInfo) => {
       checks: results.widthChecks ?? null,
     },
     phone: { route: '/m?tab=conversations', rowKinds: PHONE_KINDS, byViewportWidth: results.phoneWidths ?? null },
-    speed: results.speed ?? null,
+    speed: speed ? { ...speed, sessions, acrossSessions: acrossSessions(sessions) } : null,
   }, null, 2)}\n`);
 });
 
