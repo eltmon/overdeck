@@ -1,0 +1,864 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T02:40:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6977: Project home layout breaks at common desktop widths — make the dashboard truly responsive (container-aware)",
+    "updated": "2026-12-23T02:42:22.820Z"
+  },
+  "plan": {
+    "id": "pan-6977",
+    "title": "Project home layout breaks at common desktop widths — make the dashboard truly responsive (container-aware)",
+    "status": "proposed",
+    "uid": "37f2aa46-a61d-4552-9441-de1dfc2aedcf",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T02:40:00Z",
+    "updated": "2026-12-23T02:42:22.820Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6977",
+        "label": "PAN-6977",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "responsive",
+      "project-home",
+      "dashboard-shell"
+    ],
+    "narratives": {
+      "Problem": "On an ordinary window the project home page looks squeezed. PAN-6898 fixed the button rows and the meta line in v0.98.0. Still live: long project names are cut, the crumb runs under the search box up to 1024 px, the sidebar error sits in a pane too short to read, the counter says \"1 tabs\", the Needs you card hides its button, and the work dock and Activity feed can crush or cover the page.",
+      "Proposal": "Give both side panels one rule: shrink to leave the page 480 px (or the pane 400 px), then become an overlay. Give the crumb room before the search box. Let the title and captions wrap to two lines. Lay out the Needs you card and the Pipeline heading by pane width. Prove it with a browser spec over seven window widths, both left column states and three right panel states.",
+      "NonGoals": "- Do not change the layout of Resources, Order books, Flywheel, the issue tab, Backlog or Health (#7060), or the Work board and list (#7061)\n- Do not redesign approved mockup A or move a breakpoint in the header band table\n- Do not change the phone app /m screens or the terminal drawer\n- Do not add a setting or flag for the minimum widths\n- Do not rewrite a saved panel width unless the user drags it\n- Do not add pixel snapshot baselines"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only Home and the shell around it are fixed here; other pages are #7060 and #7061",
+        "rationale": "The issue asks to audit other pages, not to fix them, and one plan is limited to 25 files. The findings are filed with measurements, and the 480 px page minimum helps those pages at once."
+      },
+      {
+        "summary": "Side panels shrink first, then overlay, with minimums of 480 px (page) and 400 px (pane)",
+        "rationale": "The issue wants every panel combination to look designed. Home is proven to 300 px and conversations to 360 px, so both minimums leave a margin."
+      },
+      {
+        "summary": "The project title wraps to two lines instead of moving the 680 px stacking point",
+        "rationale": "A width query cannot know the name length, and moving the breakpoint would change the approved mockup. Wrapping left no cut titles in a live sweep from 300 to 1300 px."
+      },
+      {
+        "summary": "A dock that stops fitting closes and is not reopened automatically",
+        "rationale": "A restored dock that covers the page on load would repeat the bug fixed for the Activity feed in PAN-6648."
+      },
+      {
+        "summary": "The visual check is a geometry spec in CI plus optional screenshots, not pixel snapshots",
+        "rationale": "Geometry checks name the broken rule and do not fail on font rendering differences between machines."
+      }
+    ],
+    "items": [
+      {
+        "id": "side-panel-fit",
+        "title": "Add the side-panel fit rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6977",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/sidePanelFit.ts",
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "RightColumn.test.tsx and LeftColumn.test.tsx pass",
+            "lint:changed exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "page-floor",
+            "dock-overlay",
+            "size-matrix"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1, decisions D-1 to D-3. Create components/frame/sidePanelFit.ts with PAGE_MIN_WIDTH, PANE_MIN_WIDTH, fitSidePanel, useHostWidth and savedLeftColumnWidth as written there, and move the left column width constants and readers into it. LeftColumn.tsx imports them and re-exports the storage keys. No panel uses the rule yet."
+        },
+        "items": [
+          {
+            "id": "side-panel-fit.ac1",
+            "title": "Given host 760, saved 320, minimum 240 and neighbour minimum 480, fitSidePanel returns inline at 280 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "side-panel-fit.ac2",
+            "title": "Given host 719 with the same minimums, fitSidePanel returns an overlay at 320 px, and given host 720 it returns inline at 240 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "side-panel-fit.ac3",
+            "title": "Given an unmeasured host of 0, fitSidePanel returns the saved width inline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "side-panel-fit.ac4",
+            "title": "Given a collapsed left column in localStorage, savedLeftColumnWidth returns 48; given a saved 640 and a 900 px window it returns 420",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-floor",
+        "title": "Keep the routed page at least 480 px wide",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6977",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/RightColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx",
+            "src/dashboard/frontend/tests/pan-6612-activity-panel.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx src/dashboard/frontend/src/App.test.tsx",
+            "npm run lint:changed",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6612-activity-panel.spec.ts tests/pan-6648-feed-drawer-default.spec.ts"
+          ],
+          "expected_outputs": [
+            "RightColumn, LeftColumn and App tests pass",
+            "lint:changed exits 0",
+            "Both activity feed specs pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2, decision D-6. Wrap main and RightColumn in the page-host div in App.tsx. RightColumn uses fitSidePanel for its width and its drawer mode. LeftColumn drops minWidth and gets the maxWidth expression. readSessionFeedSidebarOpen starts closed when the feed would be an overlay. In pan-6612-activity-panel.spec.ts change only the 900 px resize to 1024 px, because the feed is now an overlay at 900 px."
+        },
+        "items": [
+          {
+            "id": "page-floor.ac1",
+            "title": "Given a 760 px host, the Activity feed renders inline at 280 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-floor.ac2",
+            "title": "Given a 600 px host in a wide window, the Activity feed renders as a fixed drawer with its overlay",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-floor.ac3",
+            "title": "Given no saved value and a 960 px window with the default left column, readSessionFeedSidebarOpen returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-floor.ac4",
+            "title": "Given a drag in a wide host, the feed saves the dragged width between 240 and 640 px as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dock-overlay",
+        "title": "Make the work dock shrink, then overlay, when the Stage is narrow",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6977",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/dock/WorkDock.tsx",
+            "src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx src/dashboard/frontend/src/components/dock/__tests__/workDockStore.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "WorkDock.test.tsx and workDockStore.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ],
+          "parallelSafeReason": "It edits only WorkDock.tsx and its test, which no other item touches."
+        },
+        "narrative": {
+          "Action": "PRD WI-3, decisions D-4 and D-5. Measure the Stage from both the closed div and the open aside, size the dock with fitSidePanel, add the scrim and overlay classes, close a restored or formerly inline dock that no longer fits (hydrate with ensureDeck inside the layout effect), and close the overlay after a pick unless openSeq changed."
+        },
+        "items": [
+          {
+            "id": "dock-overlay.ac1",
+            "title": "Given a 760 px Stage and a saved width of 420, the dock renders inline at 360 px with no scrim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-overlay.ac2",
+            "title": "Given a 500 px Stage, openDock renders the dock over the pane with a scrim, and a click on the scrim closes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-overlay.ac3",
+            "title": "Given a dock restored open from localStorage in a 500 px Stage, the dock closes and saves open false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-overlay.ac4",
+            "title": "Given an open overlay dock, a change of the active tab closes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-overlay.ac5",
+            "title": "Given openDock and a tab change in the same update, the overlay dock survives and stays open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "top-bar",
+        "title": "Give the crumb its room before the search box",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6977",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/topbar/Breadcrumb.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/App/topbar/Breadcrumb.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/App/AppChrome.test.tsx src/dashboard/frontend/src/App/topbar/Breadcrumb.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "AppChrome.test.tsx and Breadcrumb.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4, decisions D-8, D-9 and D-11. Apply the exact class changes listed there to the crumb, the wordmark, the search button, its placeholder and its keycap. Add the full-text title to every crumb."
+        },
+        "items": [
+          {
+            "id": "top-bar.ac1",
+            "title": "Given a deck crumb, its wrapper shows the title \"overdeck / Home\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar.ac2",
+            "title": "Given a window below 768 px, the crumb collapses through max-md:hidden, and the wordmark through max-lg:hidden",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar.ac3",
+            "title": "Given a crumb that needs room, the search button applies flex-1 with a zero basis, so it shrinks first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-band-fit",
+        "title": "Let the project title and fact captions wrap before they are cut",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6977",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/home.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.rename.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "HomeHeader, HomeHeader.rename and HomeFacts tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5, decision D-7. Add the titleText span and two-line clamp, clamp factSub to two lines at every width, use padding-inline in the 620 px and 480 px col rules, span the last fact at 480 px and add the one-column rule at 279 px. Move no existing breakpoint."
+        },
+        "items": [
+          {
+            "id": "home-band-fit.ac1",
+            "title": "Given the name t2o-structured-editor, the title shows in full on at most two lines at every pane width from 300 to 1300 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-band-fit.ac2",
+            "title": "Given a 600 px pane, the page body preserves its 26 px top padding below the band",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-band-fit.ac3",
+            "title": "Given a long Needs you question, the fact caption shows at most two lines and the tooltip contains all of it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-band-fit.ac4",
+            "title": "Given a 460 px pane, the fifth fact covers the full row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-card",
+        "title": "Lay out the Needs you card for the pane width",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6977",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/home.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/HomeNeedsYou.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "HomeNeedsYou.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Replace the inline fixed-pixel grid with the needsRow classes in home.module.css: one line on wide panes, title and ask on their own lines at 900 px, and the action on its own line at 480 px. Keep every test id, tooltip and word."
+        },
+        "items": [
+          {
+            "id": "needs-you-card.ac1",
+            "title": "Given a 340 px pane, the row shows the whole \"Open Flywheel\" button inside the card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-card.ac2",
+            "title": "Given a 700 px pane, the title and the question each show on their own line, up to two lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-card.ac3",
+            "title": "Given a 1100 px pane, the row renders on one line as it does today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-heading",
+        "title": "Wrap the Pipeline heading by whole links",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6977",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ProjectOverview.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Make the heading row wrap, group the links in one right-aligned wrapping div with whitespace-nowrap links, and use the singular \"parent ticket\" for a lane of one in laneSummary."
+        },
+        "items": [
+          {
+            "id": "pipeline-heading.ac1",
+            "title": "Given one issue in the Parent tickets lane, the summary text shows exactly \"1 building · 1 stalled · 1 parent ticket\" for the existing fixture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-heading.ac2",
+            "title": "Given a 340 px pane, each heading link renders its words on one line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-counter",
+        "title": "Say \"1 tab\" for one tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:40:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6977",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/PaneBar.tsx",
+            "src/dashboard/frontend/src/components/Stage/PaneBar.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/PaneBar.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "PaneBar.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Compute the count words once in PaneBar.tsx and use them in both the button text and its aria-label."
+        },
+        "items": [
+          {
+            "id": "tab-counter.ac1",
+            "title": "Given one tab, the button shows \"1 tab\" and its accessible name contains \"1 tab, list all tabs\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-counter.ac2",
+            "title": "Given three tabs, the button still shows \"3 tabs\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "membership-banner",
+        "title": "Give the membership banner a readable pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6977",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectMembershipBoundary.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/ProjectMembershipBoundary.test.tsx src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx src/dashboard/frontend/src/components/CommandDeck/CommandDeck.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ProjectMembershipBoundary, LeftColumn and CommandDeck tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9, decision D-10. Mark the alert with data-membership-alert, give left-column-lower the has-variant minimum height, and let the conversations pane shrink. Change no words and do not touch command-deck.module.css. Checkpoint: if the built CSS lacks the has rule, use the module-class fallback in the PRD."
+        },
+        "items": [
+          {
+            "id": "membership-banner.ac1",
+            "title": "Given a membership error and a saved 85% split at 1707×814, the lower pane renders at least min(190 px, 65% of the lists area) tall",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-banner.ac2",
+            "title": "Given no membership error, the lower pane preserves its saved split",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-banner.ac3",
+            "title": "Given a membership error, the banner shows the same words and Retry button as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "size-matrix",
+        "title": "Prove the layout over the size matrix in CI",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6977",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/project-home.ts",
+            "src/dashboard/frontend/tests/pan-6977-responsive.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6977-responsive.spec.ts tests/pan-6898-project-home-header.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both specs pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-10",
+            "FR-11",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "It edits only the Home fixture and a new spec, and starts after every layout item is merged."
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add the four optional HomeSeed fields, then the spec: six matrix tests (left open or collapsed by none, feed or dock) over seven widths from widest to narrowest, the pane sweep from 240 to 1300 px with the worst-case Needs you row, the 375 px overlay-dock test and the membership-banner test. Poll one evaluate that returns a list of problems. Save screenshots when HOME_SCREENSHOT_DIR is set and attach them to the PR. Use a private browser context; share no browser state with another agent."
+        },
+        "items": [
+          {
+            "id": "size-matrix.ac1",
+            "title": "Given the 42 combinations of width, left column and right panel, the spec passes with an empty problem list for each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "size-matrix.ac2",
+            "title": "Given a 375 px window, pressing Files opens an overlay dock whose Hide panel button is inside the window, and the scrim closes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "size-matrix.ac3",
+            "title": "Given forced pane widths from 240 to 1300 px, a long title and a Needs you row with Link and Open Flywheel, the sweep passes with no cut title and no hidden button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "size-matrix.ac4",
+            "title": "Given the PAN-6898 header spec, it still passes with the new fixture fields left out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "size-matrix.ac5",
+            "title": "Given HOME_SCREENSHOT_DIR, the spec saves one PNG per combination",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the panel rule and the new Home breakpoints",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6977",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "changelog.d/pan-6977.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Update the four sections of DASHBOARD-ARCHITECTURE.md and the three places in mission-control.mdx named there, and add the changelog entry under Fixed."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "The Work dock section contains the 400 px pane minimum, the 660 px overlay threshold and the rule that a restored dock closes when it does not fit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The Activity feed text in both files contains the 480 px page minimum and says that the feed opens over the page when there is no room",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6977.md contains a Fixed heading with bullets that link #6977, and lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "side-panel-fit",
+        "to": "page-floor",
+        "type": "blocks"
+      },
+      {
+        "from": "side-panel-fit",
+        "to": "dock-overlay",
+        "type": "blocks"
+      },
+      {
+        "from": "page-floor",
+        "to": "membership-banner",
+        "type": "blocks"
+      },
+      {
+        "from": "home-band-fit",
+        "to": "needs-you-card",
+        "type": "blocks"
+      },
+      {
+        "from": "page-floor",
+        "to": "size-matrix",
+        "type": "blocks"
+      },
+      {
+        "from": "dock-overlay",
+        "to": "size-matrix",
+        "type": "blocks"
+      },
+      {
+        "from": "top-bar",
+        "to": "size-matrix",
+        "type": "blocks"
+      },
+      {
+        "from": "needs-you-card",
+        "to": "size-matrix",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-heading",
+        "to": "size-matrix",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-counter",
+        "to": "size-matrix",
+        "type": "blocks"
+      },
+      {
+        "from": "membership-banner",
+        "to": "size-matrix",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-6977-project-home-layout-breaks-at-common-desktop-widths-make-the-dashboard-truly-responsive-container-aware.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
