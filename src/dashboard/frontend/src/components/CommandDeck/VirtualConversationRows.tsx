@@ -52,9 +52,11 @@ export function treeKeyTarget(rows: readonly ConversationFlatRow[], from: number
   }
 }
 
-export function VirtualConversationRows({ rows, className, pendingFocus, onFocusHandled }: {
+export function VirtualConversationRows({ rows, className, picking = false, pendingFocus, onFocusHandled }: {
   rows: ConversationFlatRow[];
   className: string;
+  /** PAN-7110 WI-11: a selection exists, so every row takes the picking padding. */
+  picking?: boolean;
   pendingFocus: string | null;
   onFocusHandled: () => void;
 }) {
@@ -125,7 +127,7 @@ export function VirtualConversationRows({ rows, className, pendingFocus, onFocus
     // PAN-7110: the rows element is the tree, and the container the width steps query (D-19).
     <div
       ref={listRef}
-      className={`${className} ${threadStyles.rowsContainer}`}
+      className={`${className} ${threadStyles.rowsContainer} ${picking ? threadStyles.pickingList : ''}`}
       data-component="conversation-list-rows"
       role="tree"
       aria-label="Conversations"

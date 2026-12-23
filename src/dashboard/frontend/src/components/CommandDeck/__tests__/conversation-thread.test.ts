@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Conversation } from '../ConversationList';
 import { buildConversationTree } from '../conversation-tree';
-import { latestSuccessorId, layoutThread, type ArchivedChildren, type ThreadLayoutOptions, type ThreadRow } from '../conversation-thread';
+import { layoutThread, type ArchivedChildren, type ThreadLayoutOptions, type ThreadRow } from '../conversation-thread';
 
 let clock = Date.parse('2026-12-23T10:00:00.000Z');
 
@@ -163,7 +163,12 @@ describe('layoutThread', () => {
   });
 });
 
-describe('latestSuccessorId', () => {
+/** The group's Latest row, with every member open. */
+const latestSuccessorId = (node: Parameters<typeof layoutThread<Conversation>>[0]) =>
+  layoutThread(node, { isOpen: () => true, selectedName: null, showArchived: false, archivedOpen: new Set(), archivedChildren: new Map() })
+    .find((row) => row.latest)?.conv.id ?? null;
+
+describe('Latest (D-2, D-3)', () => {
   it('selects the latest active successor deterministically without changing sibling order', () => {
     const rows = [conv(1), successor(2, 1, { sessionAlive: true }), successor(3, 1), successor(4, 1, { forkStatus: 'failed' }), lane(5, 1, 'build', { sessionAlive: true })];
     const node = buildConversationTree(rows)[0]!;

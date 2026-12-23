@@ -18,8 +18,6 @@ import type { ThreadOpenState } from '../CommandDeck/useThreadOpenState';
 import { conversationRouteKey } from '../../lib/linkedConversation';
 import css from '../CommandDeck/styles/conversation-thread.module.css';
 
-const noop = () => {};
-
 export interface MobileConversationThreadsProps {
   /** The section's rows, newest first. */
   rows: readonly Conversation[];
@@ -114,7 +112,6 @@ export function MobileConversationThreads({ rows, openState, archivedChildren, o
               aria-level={row.level}
               aria-expanded={row.expanded ?? undefined}
               aria-selected={false}
-              aria-label={conv.title?.trim() || conv.name}
               data-conversation-name={conv.name}
               data-row-kind={row.kind}
               className={rowClass(row)}
@@ -148,7 +145,9 @@ export function MobileConversationThreads({ rows, openState, archivedChildren, o
                     <span className="sr-only">Archived</span>
                   </>
                 ) : (
-                  <ConversationStatusSlot conv={conv} status={status} limitEntry={null} variant={row.kind === 'member' ? 'thread' : 'thread-small'} onReopenInput={noop} onSelect={noop} />
+                  // The needs-you mark is a button: on the phone it opens the conversation, where the question waits.
+                  <ConversationStatusSlot conv={conv} status={status} limitEntry={null} variant={row.kind === 'member' ? 'thread' : 'thread-small'}
+                    onReopenInput={() => onOpen(conversationRouteKey(conv))} onSelect={() => onOpen(conversationRouteKey(conv))} />
                 )}
               </span>
               <ConversationRowContent

@@ -163,8 +163,9 @@
   pointer-events: none;
   background: linear-gradient(90deg, transparent, var(--rowbg) 16px);
 }
-.row:hover > .acts, .row:focus-within > .acts, .actsOpen { opacity: 1; }
-.row:hover > .acts > *, .row:focus-within > .acts > *, .actsOpen > * { pointer-events: auto; }
+/* Keyboard focus only: a mouse click leaves focus on the row, and the group must not cover the title then. */
+.row:hover > .acts, .row:focus-visible > .acts, .acts:focus-within, .actsOpen { opacity: 1; }
+.row:hover > .acts > *, .row:focus-visible > .acts > *, .acts:focus-within > *, .actsOpen > * { pointer-events: auto; }
 .acts > button, .acts > span {
   display: flex;
   align-items: center;
@@ -247,8 +248,9 @@
 .facts dt { color: var(--muted-foreground); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 
-/* PAN-7110 WI-11: while a selection exists, roots show a checkbox at the left (mockup .picking). */
-.picking { --pad: 28px; }
+/* PAN-7110 WI-11: while a selection exists, every row moves right (mockup .picking .row), so a thread
+   keeps one edge and one spine; only roots draw the checkbox. The class sits on the rows element. */
+.pickingList .row { --pad: 28px; }
 .pick {
   position: absolute;
   left: 8px;

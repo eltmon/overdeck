@@ -106,7 +106,6 @@ function ArchivedRow({ row, isSelected, onOpen }: { row: ThreadRow<Conversation>
       tabIndex={0}
       aria-level={row.level}
       aria-selected={isSelected}
-      aria-label={row.conv.title ?? row.conv.name}
       ref={rowRef}
       data-row-kind="archived"
       data-conversation-name={row.conv.name}

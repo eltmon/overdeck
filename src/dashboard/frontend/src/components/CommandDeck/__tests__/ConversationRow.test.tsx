@@ -851,6 +851,37 @@ describe('ConversationRow hover action group (PAN-5414, PAN-7110 D-15)', () => {
   });
 });
 
+describe('ConversationRow menu keeps the hover actions (PAN-7110 D-19)', () => {
+  // At 245 px or less, and on touch screens, the hover group hides Favorite and Stop; the menu has them.
+  it('offers Add to favorites and Remove from favorites', () => {
+    vi.mocked(mutations.toggleFavorite).mockClear();
+    renderRow({ isFavorited: false });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add to favorites' }));
+    expect(mutations.toggleFavorite).toHaveBeenCalledWith({ name: 'test-conversation', favorited: false });
+  });
+
+  it('says Remove from favorites on a favorite', () => {
+    renderRow({ isFavorited: true });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(screen.getByRole('menuitem', { name: 'Remove from favorites' })).toBeInTheDocument();
+  });
+
+  it('offers Stop agent only while the session runs', () => {
+    vi.mocked(mutations.stop).mockClear();
+    renderRow({ sessionAlive: true });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop agent' }));
+    expect(mutations.stop).toHaveBeenCalledWith('test-conversation');
+  });
+
+  it('has no Stop agent item for an ended conversation', () => {
+    renderRow({ sessionAlive: false });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(screen.queryByRole('menuitem', { name: 'Stop agent' })).not.toBeInTheDocument();
+  });
+});
+
 describe('ConversationRow favorite star (PAN-7110 D-15)', () => {
   it('keeps the star visible in the title line of a favorite', () => {
     renderRow({ isFavorited: true });

@@ -5,7 +5,7 @@
  */
 import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, Check, Columns2, Info, SquareCheck, Copy, ExternalLink, FileText, FolderInput, GitBranchPlus, Loader2, MonitorSmartphone, Pencil, Share2, Sparkles } from 'lucide-react';
+import { Archive, Check, Columns2, Info, SquareCheck, Star, X, Copy, ExternalLink, FileText, FolderInput, GitBranchPlus, Loader2, MonitorSmartphone, Pencil, Share2, Sparkles } from 'lucide-react';
 import { continueTargetOf, openContinueOnDevice } from '../chat/continueOnDevice/continueOnDeviceStore';
 import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
 import { LinkIssueMenuItem } from '../chat/LinkIssueDialog';
@@ -176,6 +176,17 @@ export function ConversationRowMenu({
           <MenuItemButton onClick={() => { onClose(); onPick(); }}>
             <SquareCheck size={14} />
             Select
+          </MenuItemButton>
+        )}
+        {/* PAN-7110: at 245 px or less, and on touch screens, the hover group hides Favorite and Stop; the menu keeps them. */}
+        <MenuItemButton onClick={() => { onClose(); mutations.toggleFavorite({ name: conv.name, favorited: !!conv.isFavorited }); }}>
+          <Star size={14} />
+          {conv.isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+        </MenuItemButton>
+        {conv.sessionAlive && (
+          <MenuItemButton disabled={mutations.isStopPending(conv.name)} onClick={() => { onClose(); mutations.stop(conv.name); }}>
+            <X size={14} />
+            Stop agent
           </MenuItemButton>
         )}
         <PullRequestMenuItems conversation={conv} mutations={mutations} onClose={onClose} />

@@ -2,7 +2,7 @@
   "issue": "PAN-7110",
   "recordedAt": "2026-12-23T18:31:05.691Z",
   "commit": "6ad23d90c2f2d25dc5eb0ad5f1b5f5122f74bf26",
-  "note": "Measured on the UI before the thread design (PAN-7110 WI-1). Widths are clientWidth in CSS px of the title element; titles are padded so they overflow.",
+  "note": "Measured on the finished thread design build (PAN-7110 WI-14). Widths are clientWidth in CSS px of the title element; titles are padded so they overflow.",
   "widths": {
     "look": "default (Broadsheet), light mode, All projects view",
     "rowKinds": {

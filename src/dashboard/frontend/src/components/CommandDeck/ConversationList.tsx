@@ -678,7 +678,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
               : 'No conversations yet'}
         </div>
       ) : (
-        <VirtualConversationRows className={styles.conversationList} rows={conversationRows}
+        <VirtualConversationRows className={styles.conversationList} rows={conversationRows} picking={selected.size > 0}
           pendingFocus={focusSectionToExpand ? null : pendingFocus} onFocusHandled={() => setPendingFocus(null)} />
       )}
       <HiddenMachinesFooter />

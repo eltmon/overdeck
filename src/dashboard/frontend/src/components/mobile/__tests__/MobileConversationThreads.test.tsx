@@ -97,6 +97,16 @@ describe('MobileConversations threads (PAN-7110 WI-12)', () => {
     expect(onOpen).toHaveBeenCalledWith('90');
   });
 
+  it('a tap on the needs-you mark opens the conversation', async () => {
+    stubFetch([row(5, 'Choose how long exported files are kept', 10, { sessionAlive: true, status: 'active', pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'] })]);
+    const onOpen = vi.fn();
+    renderWithQuery(<MobileConversations conversationId={null} onOpen={onOpen} onBack={() => {}} />);
+    const tree = await openSection('Alpha');
+    const mark = within(rowIn(tree, 'conv-5')).getByRole('button', { name: /click to answer/i });
+    fireEvent.click(mark);
+    expect(onOpen).toHaveBeenCalledWith('5');
+  });
+
   it('opens a member with its chevron, closes it with the summary button, and keeps no row menu', async () => {
     stubFetch([
       row(1, 'Launcher', 200),

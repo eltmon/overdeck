@@ -248,8 +248,6 @@ export function ConversationRow({
     row.barEnd ? css.barEnd : '',
     isSelected ? css.selected : '',
     isMultiSelected ? css.multi : '',
-    picking ? css.picking : '',
-    offlineLinked ? styles.linkedRowOffline : '',
     leavingKind ? styles.conversationRowLeaving : '',
   ].filter(Boolean).join(' ');
 
@@ -262,7 +260,6 @@ export function ConversationRow({
       aria-level={row.level}
       aria-expanded={row.expanded ?? undefined}
       aria-selected={isSelected || isMultiSelected}
-      aria-label={title}
       data-conversation-name={conv.name}
       data-row-kind={row.kind}
       className={rowClass}

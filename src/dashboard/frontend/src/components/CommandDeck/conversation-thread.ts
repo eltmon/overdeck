@@ -132,11 +132,6 @@ function latestOf<C extends TreeConversation>(root: C, childrenOf: ReadonlyMap<n
   return successors.map((child) => bestBySuccessorLinks(child, childrenOf)).sort(compareCandidates)[0]!;
 }
 
-/** PAN-7110 D-3: the id of the group's Latest successor, for the list until it draws threads. */
-export function latestSuccessorId(node: ConversationTreeNode): number | null {
-  return latestOf(node.conv, childrenByParent(node))?.id ?? null;
-}
-
 /** Every row under `conv` in the group, in pre-order. */
 function subtreeOf<C extends TreeConversation>(conv: C, childrenOf: ReadonlyMap<number, C[]>): C[] {
   const rows: C[] = [];

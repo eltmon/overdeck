@@ -17,6 +17,7 @@ import { useMoneyFormat, formatCost } from '../../lib/displayCurrency';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useNow } from '../../hooks/useNow';
 import { useDashboardStore } from '../../lib/store';
+import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { displayParentId } from './conversation-tree';
 import type { Conversation } from './conversation-types';
 import { formatTokens, shortHarness } from './conversationMeta';
@@ -58,7 +59,8 @@ export function detailsHoverStart(name: string, anchor: HTMLElement | null): voi
   if (hoverTimer) clearTimeout(hoverTimer);
   hoverTimer = setTimeout(() => {
     hoverTimer = null;
-    useDetailsCardStore.getState().show(name, anchor, false);
+    // A scroll can unmount the row before the timer fires, with no pointer leave: then open nothing.
+    if (anchor.isConnected) useDetailsCardStore.getState().show(name, anchor, false);
   }, DETAILS_HOVER_MS);
 }
 
@@ -110,6 +112,10 @@ export function conversationFacts(conv: Conversation, status: { label: string },
     ['Verdict', conv.laneVerdict ? verdictBadgeText(conv.laneVerdict).replace(/_/g, ' ') : null],
     ['Critic says', conv.laneLatestVerdict ? verdictBadgeText(conv.laneLatestVerdict).replace(/_/g, ' ') : null],
     ['Report', conv.laneReport?.status],
+    // A lane's single line has no meta line, so these live here for it (and for every row).
+    ['Pull request', conv.pullRequest ? `${conv.pullRequest.repository} #${conv.pullRequest.number}${(conv.pullRequestCount ?? 1) > 1 ? ` (+${(conv.pullRequestCount ?? 1) - 1} more)` : ''}` : null],
+    ['Schedule', conv.nextScheduledRunAt ? `next run ${new Date(conv.nextScheduledRunAt).toLocaleString()}` : null],
+    ['Error', conv.spawnError || (conv.forkStatus === 'failed' ? conv.forkError || 'Fork failed' : null)],
     ['Model', `${conversationModelLabel(conv.model) ?? 'not recorded'} in ${shortHarness(conv.harness ?? 'claude-code')}`],
     ['Last activity', formatRelativeTime(conv.lastActivityAt ?? conv.lastAttachedAt ?? conv.createdAt, now)],
     ['Changes', conv.changeTotals && conv.changeTotals.files > 0 ? `+${conv.changeTotals.additions} −${conv.changeTotals.deletions}` : null],
@@ -146,6 +152,7 @@ export function ConversationDetailsCard({ conversations }: { conversations: read
   const isCompacting = useDashboardStore((s) => (name ? s.conversationsCompactingByName?.[name] ?? false : false));
   const isAwaitingPermission = useDashboardStore((s) => (name ? s.conversationsAwaitingPermissionByName?.[name] ?? false : false));
   const conv = name ? conversations.find((c) => c.name === name) ?? null : null;
+  const limitEntry = useHeldSession(conv?.tmuxSession ?? '');
 
   useLayoutEffect(() => {
     if (!conv || !anchor || !cardRef.current) { setPosition(null); return; }
@@ -180,7 +187,7 @@ export function ConversationDetailsCard({ conversations }: { conversations: read
   if (!conv || !anchor) return null;
   const byId = new Map(conversations.map((c) => [c.id, c]));
   const { steps, relation } = sourcePath(conv, byId);
-  const status = resolveConversationStatus({ ...conv, isAwaitingPermission, isCompacting, usageLimited: false, offlineLinked: isOfflineLinked(conv), nowMs: now.getTime() });
+  const status = resolveConversationStatus({ ...conv, isAwaitingPermission, isCompacting, usageLimited: limitEntry !== null, offlineLinked: isOfflineLinked(conv), nowMs: now.getTime() });
   const facts = conversationFacts(conv, status, now, (usd) => formatCost(usd, { mode: 'compact' }, display));
   const title = conv.title ?? conv.name;
   return createPortal(

@@ -6,6 +6,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConversationList, type Conversation } from '../ConversationList';
 import { rowByName } from './threadRowFixture';
+import threadStyles from '../styles/conversation-thread.module.css';
 
 vi.mock('../../Settings/anywhere/machinesApi', () => ({
   MACHINES_QUERY_KEY: ['anywhere-machines'],
@@ -68,6 +69,16 @@ describe('ConversationList select mode (PAN-7110 WI-11)', () => {
     expect(checkboxes()).toHaveLength(3);
     expect(within(rowByName('alpha-next')).queryByRole('checkbox', { name: /^Select / })).toBeNull();
     expect(within(rowByName('beta')).getByRole('checkbox', { name: 'Select Conversation beta' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('moves every row, nested ones too, while a selection exists, so a thread keeps one edge', () => {
+    renderList();
+    const tree = screen.getByRole('tree', { name: 'Conversations' });
+    expect(tree).not.toHaveClass(threadStyles.pickingList);
+    fireEvent.click(rowByName('beta'), { ctrlKey: true });
+    expect(tree).toHaveClass(threadStyles.pickingList);
+    fireEvent.keyDown(rowByName('beta'), { key: 'Escape' });
+    expect(tree).not.toHaveClass(threadStyles.pickingList);
   });
 
   it('the checkbox toggles its row', () => {

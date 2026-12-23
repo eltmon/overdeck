@@ -114,6 +114,24 @@ for (const look of ['broadsheet', 'ledger'] as const) {
       }
     }
 
+    // Select mode (WI-11): every row moves together, so the thread keeps one mark x and one title edge.
+    await setColumn(page, 320);
+    await row(page, 'guide').getByRole('button', { name: /^More actions for/ }).click({ force: true });
+    await page.getByRole('menuitem', { name: 'Select', exact: true }).click();
+    await expect(page.getByText('1 selected')).toBeVisible();
+    const picked = await boxesInOneFrame(page, Object.fromEntries(chain.flatMap((name) => [
+      [`${name}-mark`, row(page, name).locator('[data-status-kind]').locator('xpath=..')],
+      [`${name}-title`, row(page, name).getByTestId('conversation-title')],
+    ])));
+    for (const name of chain) {
+      expect(Math.abs(picked[`${name}-mark`]!.x - picked['exp0-mark']!.x), `${name} mark while selecting`).toBeLessThan(0.5);
+      expect(Math.abs(picked[`${name}-title`]!.x - picked['exp0-title']!.x), `${name} title while selecting`).toBeLessThan(0.5);
+    }
+    await expect(row(page, 'exp0').getByRole('checkbox', { name: /^Select / })).toBeVisible();
+    await expect(row(page, 'exp1').getByRole('checkbox', { name: /^Select / })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('1 selected')).toHaveCount(0);
+
     // One Latest per thread.
     const latestInChain = await Promise.all(chain.map((name) => row(page, name).getByText('Latest', { exact: true }).count()));
     expect(latestInChain).toEqual([0, 0, 0, 1]);

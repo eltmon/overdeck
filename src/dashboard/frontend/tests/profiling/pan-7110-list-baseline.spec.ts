@@ -112,7 +112,8 @@ test.afterAll(async ({}, testInfo) => {
     issue: 'PAN-7110',
     recordedAt: new Date().toISOString(),
     commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    note: 'Measured on the UI before the thread design (PAN-7110 WI-1). Widths are clientWidth in CSS px of the title element; titles are padded so they overflow.',
+    // WI-1 records the UI before the thread design; WI-14 sets PAN_7110_NOTE for the finished build.
+    note: `${process.env.PAN_7110_NOTE ?? 'Measured on the UI before the thread design (PAN-7110 WI-1).'} Widths are clientWidth in CSS px of the title element; titles are padded so they overflow.`,
     widths: {
       look: 'default (Broadsheet), light mode, All projects view',
       rowKinds: DESKTOP_KINDS,

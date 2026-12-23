@@ -138,8 +138,8 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
     case 'usage-limit':
       return limitEntry ? <UsageLimitMark entry={limitEntry} size={size} /> : null;
     case 'stalled':
-      // The stalled text badge on the meta line carries the accessible label.
-      return <AlertCircle size={size} className={styles.conversationStalledIcon} aria-hidden="true" />;
+      // PAN-7110: a lane row has no meta line to say "Stalled", so the mark names it.
+      return <AlertCircle size={size} className={styles.conversationStalledIcon} role="img" aria-label={`${status.label}: ${conv.name}`} />;
     case 'background':
       return (
         <span title={status.label} style={{ display: 'contents' }}>
