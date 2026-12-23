@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6991",
   "created": "2026-12-23T04:49:08.322Z",
-  "updated": "2026-12-23T05:22:25.516Z",
+  "updated": "2026-12-23T05:28:36.872Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,9 +48,10 @@
       "doneAt": "2026-12-23T05:22:15.671Z"
     },
     "forwarded-finalize-issue": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6991",
-      "claimedAt": "2026-12-23T05:22:25.516Z"
+      "claimedAt": "2026-12-23T05:22:25.516Z",
+      "doneAt": "2026-12-23T05:28:36.872Z"
     }
   }
 }
