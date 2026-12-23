@@ -15,6 +15,7 @@
  * the structured delivery path.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Loader2, X } from 'lucide-react';
 import { companionTerminalKindFor, type CompanionTerminalUnavailableReason } from '@overdeck/contracts';
 import { XTerminal } from '../XTerminal';
@@ -48,9 +49,22 @@ const PANE_OPTIONS: Array<{ id: Pane; label: string }> = [
 
 export function ConversationTerminalView({ conversation }: ConversationTerminalViewProps) {
   if (!companionTerminalKindFor(conversation)) {
-    return <XTerminal sessionName={conversation.tmuxSession} wsPath={terminalWsPathFor(conversation.name) ?? undefined} focusKey={conversation.name} />;
+    return <OwnerTerminal conversation={conversation} />;
   }
   return <CompanionTerminalView key={conversation.name} conversation={conversation} />;
+}
+
+/** The conversation's own pane. When it is gone, re-read the conversation, so its panel offers Resume at once (PAN-7053). */
+function OwnerTerminal({ conversation }: ConversationTerminalViewProps) {
+  const queryClient = useQueryClient();
+  return (
+    <XTerminal
+      sessionName={conversation.tmuxSession}
+      wsPath={terminalWsPathFor(conversation.name) ?? undefined}
+      focusKey={conversation.name}
+      onDisconnect={() => void queryClient.invalidateQueries({ queryKey: ['conversations'] })}
+    />
+  );
 }
 
 function CompanionTerminalView({ conversation }: ConversationTerminalViewProps) {
@@ -138,7 +152,7 @@ function CompanionTerminalView({ conversation }: ConversationTerminalViewProps) 
         )}
       </div>
       {pane === 'runtime' ? (
-        <XTerminal sessionName={conversation.tmuxSession} wsPath={terminalWsPathFor(conversation.name) ?? undefined} focusKey={conversation.name} />
+        <OwnerTerminal conversation={conversation} />
       ) : state.phase === 'attached' ? (
         <XTerminal
           key={`${state.sessionName}:${state.generation}`}
