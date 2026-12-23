@@ -218,7 +218,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions }: Ticket
               </p>
             ) : null}
             {!isPending && !membersFailed && prCount > 0 ? (
-              <MergeStatusPanel issueId={issueId} tracker={tracker} trackerStatus={issue?.status} ownsStatus={response.trackerOwnsStatus ?? trackerOwnsStatus(issue?.source, members)} members={members} landed={landed} required={required} response={response} />
+              <MergeStatusPanel issueId={issueId} tracker={tracker} trackerStatus={issue?.rawTrackerState ?? issue?.status} ownsStatus={response.trackerOwnsStatus ?? trackerOwnsStatus(issue?.source, members)} members={members} landed={landed} required={required} response={response} />
             ) : null}
             {!isPending && !membersFailed ? (
               <section aria-label="Repositories" className="space-y-2">

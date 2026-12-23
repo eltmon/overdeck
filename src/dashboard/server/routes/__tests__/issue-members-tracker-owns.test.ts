@@ -81,4 +81,68 @@ describe('GET /api/issues/:id/members trackerOwnsStatus (PAN-6979)', () => {
     tracker.type = 'jira';
     expect((await read([member('api', true, false), member('web', false, false)])).trackerOwnsStatus).toBe(false);
   });
+
+  // PAN-7108 review blocker 2 (case B): an ordinary kept ticket with no
+  // membership record at all must still say so, or the workspace page's
+  // footnote promises the exact close the status_owner setting forbids.
+  it('is true for the early return (no membership record) when the project is status_owner: tracker', async () => {
+    tracker.type = 'jira';
+    const homeConfig = { name: 'home', path: '/repos/home', status_owner: 'tracker' } as ProjectConfig;
+    const noMembersDeps = {
+      credential: () => operator,
+      rejectMutation: () => null,
+      projectConfig: () => null,
+      resolveHome: () => ({ key: 'home', config: homeConfig }),
+      resolveMembers: () => null,
+      mergeSet: () => null,
+      readHead: async () => null,
+      attach: vi.fn(),
+      adopt: vi.fn(),
+      detach: vi.fn(),
+      callerIssue: () => null,
+      conversationProject: () => null,
+      bookMemberKeys: () => new Set(),
+      status: readers,
+    } as unknown as IssueMembersRouteDeps;
+
+    const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/issues/SVC-42/members'));
+    const response = await Effect.runPromise(Effect.scoped(
+      Effect.flatMap(HttpRouter.toHttpEffect(createIssueMembersRouteLayer(noMembersDeps)), (app) =>
+        Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
+    ));
+    const body = JSON.parse(new TextDecoder().decode((response.body as { body?: Uint8Array }).body)) as Record<string, unknown>;
+
+    expect(body.trackerOwnsStatus).toBe(true);
+    expect(body.members).toEqual([]);
+  });
+
+  it('is false for the early return when the project has no status_owner setting', async () => {
+    tracker.type = 'jira';
+    const homeConfig = { name: 'home', path: '/repos/home' } as ProjectConfig;
+    const noMembersDeps = {
+      credential: () => operator,
+      rejectMutation: () => null,
+      projectConfig: () => null,
+      resolveHome: () => ({ key: 'home', config: homeConfig }),
+      resolveMembers: () => null,
+      mergeSet: () => null,
+      readHead: async () => null,
+      attach: vi.fn(),
+      adopt: vi.fn(),
+      detach: vi.fn(),
+      callerIssue: () => null,
+      conversationProject: () => null,
+      bookMemberKeys: () => new Set(),
+      status: readers,
+    } as unknown as IssueMembersRouteDeps;
+
+    const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/issues/SVC-42/members'));
+    const response = await Effect.runPromise(Effect.scoped(
+      Effect.flatMap(HttpRouter.toHttpEffect(createIssueMembersRouteLayer(noMembersDeps)), (app) =>
+        Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
+    ));
+    const body = JSON.parse(new TextDecoder().decode((response.body as { body?: Uint8Array }).body)) as Record<string, unknown>;
+
+    expect(body.trackerOwnsStatus).toBe(false);
+  });
 });

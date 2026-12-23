@@ -275,8 +275,15 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
   if (options.repo !== undefined) memberForRepo(issueId, options.repo, resolved ?? []);
   if (resolved === null) {
     let home: string | null = null;
-    try { home = deps.resolveHome(issueId).key; } catch { /* an issue no project owns has no home */ }
-    return { issueId, home, members: [] };
+    // PAN-7108: the project's own status_owner: tracker setting still applies
+    // here, so the workspace page never promises a close the setting forbids.
+    let trackerOwnsStatus = false;
+    try {
+      const resolvedHome = deps.resolveHome(issueId);
+      home = resolvedHome.key;
+      trackerOwnsStatus = resolvedHome.config.status_owner === 'tracker' && statusOwnerTracker(resolveTrackerType(issueId)) !== null;
+    } catch { /* an issue no project owns has no home */ }
+    return { issueId, home, members: [], trackerOwnsStatus };
   }
   const home = resolved.find((member) => member.isHome) ?? resolved[0]!;
   const homeWs = homeWorkspacePath(home.config, issueId);
