@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7089",
   "created": "2026-12-23T07:58:32.732Z",
-  "updated": "2026-12-23T07:58:32.733Z",
+  "updated": "2026-12-23T08:04:55.274Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "install-script": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7089",
-      "claimedAt": "2026-12-23T07:58:32.732Z"
+      "claimedAt": "2026-12-23T07:58:32.732Z",
+      "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "install-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "install-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "install-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "install-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:04:55.273Z"
+    },
+    "install-script.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:04:55.273Z"
     }
   }
 }
