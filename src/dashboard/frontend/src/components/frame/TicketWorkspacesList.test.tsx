@@ -28,6 +28,8 @@ function ticket(id: string, overrides: Partial<WorkspaceRegistryRow> = {}): Work
   };
 }
 
+const SPAN = ['checkout-service', 'storefront-web'];
+
 const THREE_PROJECTS: WorkspaceRegistryRow[] = [
   ticket('acme-1482', {
     title: 'Apple Pay at checkout',
@@ -36,7 +38,7 @@ const THREE_PROJECTS: WorkspaceRegistryRow[] = [
     pipeline: { state: 'in-review', landedCount: 1, requiredCount: 3, pr: { checks: 'red', reviewState: 'review-requested', mergeable: false, merged: false } },
   }),
   ticket('acme-1490', { projectId: 'ledger-jobs', title: 'Retry failed refund webhooks', lastAccessedAt: 200, memberProjects: ['ledger-jobs', 'checkout-service'], pipeline: { state: 'working', landedCount: 0, requiredCount: 2, agentLive: true } }),
-  ticket('acme-1468', { projectId: 'billing-ui', title: 'Round tax per line item', lastAccessedAt: 100, pipeline: { state: 'in-review', pr: { checks: 'pending', reviewState: 'review-requested', mergeable: null, merged: false } } }),
+  ticket('acme-1468', { projectId: 'billing-ui', gathered: true, memberProjects: ['billing-ui'], title: 'Round tax per line item', lastAccessedAt: 100, pipeline: { state: 'in-review', pr: { checks: 'pending', reviewState: 'review-requested', mergeable: null, merged: false } } }),
 ];
 
 let onSelectWorkspace: ReturnType<typeof vi.fn>;
@@ -102,10 +104,10 @@ describe('Workspaces section ticket rows (PAN-6979 W3)', () => {
 
   it('shows at most four active rows and the newest finished one under Finished', () => {
     const rows = [
-      ...['a', 'b', 'c', 'd', 'e'].map((id, index) => ticket(`pan-${id}`, { lastAccessedAt: 100 - index, pipeline: { state: 'working' } })),
-      ticket('pan-done', { lastAccessedAt: 50, pipeline: { state: 'merged', landedCount: 3, requiredCount: 3 } }),
-      ticket('pan-done-old', { lastAccessedAt: 10, pipeline: { state: 'closed' } }),
-      ticket('pan-archived', { isArchived: true, pipeline: { state: 'working' } }),
+      ...['a', 'b', 'c', 'd', 'e'].map((id, index) => ticket(`pan-${id}`, { memberProjects: SPAN, lastAccessedAt: 100 - index, pipeline: { state: 'working' } })),
+      ticket('pan-done', { memberProjects: SPAN, lastAccessedAt: 50, pipeline: { state: 'merged', landedCount: 3, requiredCount: 3 } }),
+      ticket('pan-done-old', { memberProjects: SPAN, lastAccessedAt: 10, pipeline: { state: 'closed' } }),
+      ticket('pan-archived', { memberProjects: SPAN, isArchived: true, pipeline: { state: 'working' } }),
     ];
     renderSection(rows);
     expect(ticketIds()).toEqual(['pan-a', 'pan-b', 'pan-c', 'pan-d', 'pan-done'].map((id) => `sidebar-ticket-workspace-${id}`));
@@ -120,10 +122,14 @@ describe('Workspaces section ticket rows (PAN-6979 W3)', () => {
     expect(screen.getByTestId('sidebar-ticket-workspace-acme-1482')).not.toHaveAttribute('aria-current');
   });
 
-  it('shows the empty state when no ticket workspace exists', () => {
-    renderSection([ticket('main', { kind: 'main', issueId: null, origin: 'operator' })]);
-    expect(screen.getByTestId('sidebar-ticket-workspaces-empty')).toHaveTextContent('No tickets in flight');
-    expect(ticketIds()).toEqual([]);
+  it.each([null, '__all-projects__', 'checkout-service'])('renders nothing when only ordinary issues exist (project %s, PAN-7144)', (project) => {
+    const { container } = renderSection([
+      ticket('pan-1', { pipeline: { state: 'working' } }),
+      ticket('pan-2', { memberProjects: ['checkout-service'] }), // a one-project membership record
+      ticket('pan-3', { isArchived: true }),
+      ticket('main', { kind: 'main', issueId: null, origin: 'operator' }),
+    ], project);
+    expect(container).toBeEmptyDOMElement();
   });
 });
 
@@ -141,7 +147,7 @@ describe('ticketWorkspaces rules (PAN-6979 W3)', () => {
   });
 
   it('puts a spanning issue with every member landed in Finished', () => {
-    const rows = [ticket('pan-2', { pipeline: { state: 'in-review', landedCount: 2, requiredCount: 2 } })];
+    const rows = [ticket('pan-2', { memberProjects: SPAN, pipeline: { state: 'in-review', landedCount: 2, requiredCount: 2 } })];
     expect(groupTicketWorkspaces(rows).finished.map((row) => row.id)).toEqual(['pan-2']);
   });
 });

@@ -24,7 +24,7 @@
  * time) above the transcript.
  */
 
-import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { GitFork, TriangleAlert, AlertCircle, Wrench, ChevronDown, Copy } from 'lucide-react';
 
@@ -241,6 +241,20 @@ interface LinkedConversationSessionProps {
   notice: ReactNode;
 }
 
+/** PAN-7060: the facts under the agent's name. They wrap between facts; a separator stays with the fact before it. */
+function AgentMetaRow({ items }: { items: readonly ReactNode[] }) {
+  return (
+    <div data-testid="drawer-agent-meta" className="flex shrink-0 flex-wrap items-center gap-x-[8px] gap-y-[2px] whitespace-nowrap border-b border-border px-[20px] pb-[9px] pt-[7px] text-[12px] text-muted-foreground">
+      {items.map((item, index) => (
+        <span key={index} className="flex min-w-0 max-w-full items-center gap-[8px]">
+          {item}
+          {index < items.length - 1 && <span aria-hidden>·</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /**
  * PAN-6824: a conversation linked to the issue. It renders the listed row, not
  * a synthesized one: its terminal session and transcript are not its name.
@@ -285,20 +299,13 @@ function LinkedConversationSession({ conversation, view, layout, viewToggle, too
   ].filter((item) => item !== null);
   return (
     <div data-testid={`drawer-tab-panel-${view}`} className="flex min-h-0 flex-1 flex-col">
-      <div data-section="AgentsLane" data-testid="drawer-agent-header" className="relative flex shrink-0 items-center gap-[8px] px-[20px] pt-[9px]">
+      <div data-section="AgentsLane" data-testid="drawer-agent-header" className="relative flex shrink-0 flex-wrap items-center gap-x-[8px] gap-y-[6px] px-[20px] pt-[9px]">
         {picker}
         {viewToggle}
         <span className="flex-1" />
         {toolsButton}
       </div>
-      <div data-testid="drawer-agent-meta" className="flex shrink-0 items-center gap-[8px] overflow-hidden whitespace-nowrap border-b border-border px-[20px] pb-[9px] pt-[7px] text-[12px] text-muted-foreground">
-        {metaItems.map((item, index) => (
-          <Fragment key={index}>
-            {index > 0 && <span aria-hidden>·</span>}
-            {item}
-          </Fragment>
-        ))}
-      </div>
+      <AgentMetaRow items={metaItems} />
       {notice && <div className="shrink-0 border-b border-border px-[20px] py-[10px] empty:hidden">{notice}</div>}
       <div data-section="SessionPanel" className="contents">
         <div className="min-h-0 flex-1 overflow-hidden">{panel}</div>
@@ -602,20 +609,13 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
     );
     return (
       <div data-testid={testId} className="flex min-h-0 flex-1 flex-col">
-        <div data-section="AgentsLane" data-testid="drawer-agent-header" className="relative flex shrink-0 items-center gap-[8px] px-[20px] pt-[9px]">
+        <div data-section="AgentsLane" data-testid="drawer-agent-header" className="relative flex shrink-0 flex-wrap items-center gap-x-[8px] gap-y-[6px] px-[20px] pt-[9px]">
           <SessionPicker name={name} agents={orderedAgents} conversations={conversations} selectedId={agent.id} onSelect={onSelectAgent} />
           {viewToggle}
           <span className="flex-1" />
           {toolsButton('')}
         </div>
-        <div data-testid="drawer-agent-meta" className="flex shrink-0 items-center gap-[8px] overflow-hidden whitespace-nowrap border-b border-border px-[20px] pb-[9px] pt-[7px] text-[12px] text-muted-foreground">
-          {metaItems.map((item, index) => (
-            <Fragment key={index}>
-              {index > 0 && <span aria-hidden>·</span>}
-              {item}
-            </Fragment>
-          ))}
-        </div>
+        <AgentMetaRow items={metaItems} />
         {ended && issueId ? (
           // D-13: the Conversation tab's resume path (Resume, Start with
           // overrides, or nothing, by StartAgentCta's own rules).

@@ -19,10 +19,12 @@ import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { fetchIssuePullRequest } from '../overdeck/pull-requests.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { parseGitHubRepos, resolveGitHubIssue } from '../tracker-utils.js';
-import type { AutoCloseOutCandidate, AutoCloseOutDeps } from './auto-close-out-patrol.js';
+import type { AutoCloseOutCandidate, AutoCloseOutDeps, AutoCloseOutMerge, AutoCloseOutWait } from './auto-close-out-patrol.js';
+import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { sendCloseOutMembershipRefresh } from './close-out-refresh.js';
 import { readCloseOutSettings } from './close-out-settings.js';
 import { emitOnce } from './deferred-verification-patrol.js';
+import { verifyEveryMemberPr } from './merge-completeness.js';
 
 const VERIFYING_ON_MAIN_LABEL = 'verifying-on-main';
 const AUTO_CLOSE_OUT_ACTOR = 'deacon-lite:auto-close-out';
@@ -74,6 +76,28 @@ function resolveContext(issueId: string): LifecycleContext | null {
   };
 }
 
+/**
+ * The merge the delay counts from. An issue that spans projects is merged when
+ * every member's PR is (PAN-7123): the time is the last member's merge, the
+ * commit is the home PR's. A member without a merge time gives no anchor.
+ */
+async function readMerge(issueId: string): Promise<AutoCloseOutMerge | AutoCloseOutWait> {
+  let lastMergedAt: string | undefined;
+  if (hasRegisteredMembers(issueId)) {
+    const proof = await verifyEveryMemberPr(issueId);
+    if (!proof.merged) return { waitingOn: proof.reason };
+    const times = proof.repos.map((repo) => Date.parse(repo.mergedAt ?? ''));
+    const unknown = proof.repos.filter((_, index) => !Number.isFinite(times[index])).map((repo) => repo.repoKey);
+    if (unknown.length > 0) return { waitingOn: `the forge gave no merge time for ${unknown.join(', ')}` };
+    lastMergedAt = new Date(Math.max(...times)).toISOString();
+  }
+  const { pr, error } = await fetchIssuePullRequest(issueId);
+  if (error) return { waitingOn: `the pull request could not be read: ${error}` };
+  if (!pr?.mergedAt) return { waitingOn: pr ? `PR #${pr.number} is not merged` : 'no merged pull request found' };
+  const commit = typeof pr.mergeCommit === 'string' ? pr.mergeCommit : pr.mergeCommit?.oid;
+  return { mergedAt: lastMergedAt ?? pr.mergedAt, ...(commit ? { mergeCommit: commit } : {}) };
+}
+
 export function productionAutoCloseOutDeps(
   opts: { listWorkspaces?: () => ReadonlyArray<{ issueId?: string | null; path?: string | null }> } = {},
 ): AutoCloseOutDeps {
@@ -86,12 +110,7 @@ export function productionAutoCloseOutDeps(
     },
     listCandidates: () => withGitHubCaller('close-out', listVerifyingOnMainIssues),
     issuePause: (issueId) => getIssuePause(issueId).status,
-    async readMerge(issueId) {
-      const { pr } = await withGitHubCaller('close-out', () => fetchIssuePullRequest(issueId));
-      if (!pr?.mergedAt) return null;
-      const commit = typeof pr.mergeCommit === 'string' ? pr.mergeCommit : pr.mergeCommit?.oid;
-      return { mergedAt: pr.mergedAt, ...(commit ? { mergeCommit: commit } : {}) };
-    },
+    readMerge: (issueId) => withGitHubCaller('close-out', () => readMerge(issueId)),
     resolveContext,
     workspacePath(issueId) {
       const workspace = opts.listWorkspaces?.().find((ws) => ws.issueId?.toUpperCase() === issueId.toUpperCase());

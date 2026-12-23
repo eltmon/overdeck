@@ -889,11 +889,15 @@ automatic merge of the set still needs a review run (`pan review request`).
 Merging the PRs on their forges by hand is proven by the existing merge path:
 each member's merged PR is looked up from its adopted branch, and after the
 last merge the post-merge lifecycle runs once and moves the issue to *merged,
-verifying on main*. Close-out does not close it yet. The automatic close-out
-reads the issue's PR from `feature/<id>` only, so it never sees the adopted
-PRs, and DoD rows 1-3 find no Overdeck review, tests or verification. So
-for now the operator closes a gathered ticket by hand with `pan close <id>
---accept-review --accept-tests --accept-verification` ([PAN-7123](https://github.com/eltmon/overdeck/issues/7123)). On Jira,
+verifying on main*. Close-out then closes it (PAN-7123): when every member was
+adopted, and Overdeck recorded no review or verification verdict against it,
+DoD rows 1-3 settle on every member PR being merged on its forge.
+They read `skip` with "merged by your team; Overdeck ran no review or tests",
+never a pass. A member that is open, closed unmerged or unreadable misses all
+three. One member that Overdeck built keeps the ordinary rows for the whole
+issue. On GitHub the automatic close-out closes the ticket, counting its delay
+from the last member's merge; close a GitLab ticket with `pan close <id>`. See
+[MERGE-WORKFLOW.md](MERGE-WORKFLOW.md) for the rows. On Jira,
 Linear and Rally Overdeck writes no status for such a ticket (PAN-6979, "One
 ticket, many repos" below).
 
@@ -1014,25 +1018,43 @@ unchanged" for such a ticket, and no Definition-of-Done comment is posted. An un
 membership record counts as gathered, so Overdeck leaves the tracker alone
 when it cannot tell. Close-out still runs its other steps. The merge-status
 panel shows that the PRs merged and the tracker's own status beside it. A
-gathered GitHub or GitLab ticket stops at *merged, verifying on main* and is
-closed by hand for now, and the panel says so ([PAN-7123](https://github.com/eltmon/overdeck/issues/7123)). A per-project setting
+gathered GitHub ticket closes by itself after its last merge, once the
+close-out delay has passed, and the panel says that Overdeck ran no review or
+tests on its PRs (PAN-7123). A gathered GitLab ticket is closed with
+`pan close <id>`. A per-project setting
 for every ticket is separate work
 ([PAN-7108](https://github.com/eltmon/overdeck/issues/7108)).
 
 **The Workspaces section.** The left column's Workspaces section
 (`components/frame/WorkspacesSection.tsx`, `TicketWorkspacesList.tsx`)
-shows in All-projects mode, in one-project mode and with no project, above
-Conversations. A ticket row shows the key, the title, "N repos · L of N
+lists the tickets that span more than one project or whose PRs the operator
+gathered, in All-projects mode, in one-project mode and with no project,
+above Conversations. An ordinary issue in one project has a registry row for
+its private checkout, but it is listed in Issues only (PAN-7144); its issue
+page and the palette (`palette/gatherPrsAction.ts`) open the ticket page at
+`/workspace/ticket:<KEY>` with the gather panel open, whether or not the
+ticket has a workspace yet. With
+nothing to list the section is not rendered at all. A ticket row shows the key, the title, "N repos · L of N
 merged" and one signal: red for failing checks or a stuck agent, amber when
 a human must act (needs you, changes requested, ready to merge), blue while
 an agent works, emerald once merged, otherwise a neutral rest state. The
 section lists the four most recent active tickets and the newest finished
 one; **All workspaces · N active** opens `/workspaces`
 (`components/workspace/TicketWorkspacesPage.tsx`) with Active and Finished
-tabs and a filter. In one-project mode it lists only the tickets that
+tabs and a filter, under the same rule and count. In one-project mode it lists only the tickets that
 include that project. A ticket is Finished when every member PR merged or
 the issue is merged or closed. The rules are in
-`components/frame/ticketWorkspaces.ts`.
+`components/frame/ticketWorkspaces.ts` and `useWorkspacesSectionRows.ts`.
+
+**Heights in the left column (PAN-7144).** `WorkspacesBlock.tsx` gives the
+section its rows' height, at most a quarter of the column, and a drag line
+that may go past that quarter. When the column is short, Workspaces gives way
+first, then Issues, then navigation, and the conversation list last
+(`COLUMN_SHRINK` in `LeftColumn.tsx`). The New conversation button stays
+pinned at the foot of the navigation block. The three saved heights
+(`overdeck.ui.leftColumnTopHeight`, `leftColumnWorkspacesHeight`,
+`leftColumnListsSplit`) are wishes: the minimum heights win on a shorter
+window.
 
 **Wording (PAN-7130).** The blue signal reads "Agent working" only with a
 live pane carrying the issue's token (the derived state's `agentLive`); a
@@ -1051,7 +1073,8 @@ without a tracker answer. The row, and the ticket's history, stay reachable
 on the issue page.
 
 The section reads `GET /api/workspace-registry` only. Each issue row carries
-`memberProjects` (the membership record's keys, home first) and its
+`memberProjects` (the membership record's keys, home first), `gathered`
+(true when any member PR was adopted) and its
 `pipeline` badge carries `landedCount`, `requiredCount` and the primary PR's
 `checks`, `reviewState`, `mergeable` and `merged`, all from the derived
 issue state, so the list makes no per-row members read.
@@ -1176,13 +1199,14 @@ and stay — they own the memory homes — but the user-facing surfaces default 
 what the operator made:
 
 - The Workspaces rail is the left column's Workspaces section
-  (`components/frame/WorkspacesSection.tsx`, PAN-5293). Since PAN-6979 it
-  shows in every mode, above Conversations, and lists ticket workspaces first
-  (every origin; see "One ticket, many repos" below). With a project
-  selected, the project's other rows follow: active rows (favorites, then
-  most recent), then an **Archived (N)** expander. The rules below filter
-  those non-issue active rows only; the expander lists every archived row of
-  the project.
+  (`components/frame/WorkspacesSection.tsx`, PAN-5293), above Conversations.
+  It lists tickets that span projects or were gathered first, in every mode
+  (see "One ticket, many repos" below). With a project selected, the
+  project's other rows follow: active rows (favorites, then most recent),
+  then an **Archived (N)** expander. The rules below filter those other
+  active rows only; the expander lists the project's archived rows except
+  ordinary issues, which close-out archives by the hundred. With no row at
+  all the section is gone (PAN-7144).
 - The Workspaces section's non-issue rows and the Cmd-K `workspaces` scope list
   `origin === 'operator' || isFavorite`, sharing one exported predicate
   (`isUserFacingWorkspace`) so the two cannot drift. The row type and the

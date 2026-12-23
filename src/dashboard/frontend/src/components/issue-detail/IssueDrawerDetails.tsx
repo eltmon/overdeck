@@ -44,6 +44,7 @@ import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useReviewSessions } from './useReviewSessions';
 import { PickupSection, WorkspaceSection, useDrawerWorkspace } from './IssueDetailSections';
+import { navigateToGatherPrs } from '../workspace/openMainWorkspace';
 import { pickupStageFor } from '../backlog/pickupStatus';
 import { AcceptancePanel } from '../factory-results';
 
@@ -401,6 +402,14 @@ export function IssueDrawerDetails({
               No workspace yet. Overdeck creates it when the first agent starts.
             </p>
           ) : null}
+          <button
+            type="button"
+            data-testid="issue-gather-prs"
+            className={cn(OPEN_BUTTON_CLASS, 'mt-[6px]')}
+            onClick={() => navigateToGatherPrs(issueId)}
+          >
+            Gather PRs from other projects
+          </button>
           <StackDrawer issueId={issueId} branch={derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`} />
         </section>
         {skillsAvailable ? (

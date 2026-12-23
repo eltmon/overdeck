@@ -518,7 +518,7 @@ export async function waitForPtySupervisorOrFallback(
     );
   }
 }
-async function extractModelFromSessionFile(sessionFile: string): Promise<string | null> {
+export async function extractModelFromSessionFile(sessionFile: string): Promise<string | null> {
   try {
     if (!existsSync(sessionFile)) return null;
     const stream = createReadStream(sessionFile, { encoding: 'utf-8' });

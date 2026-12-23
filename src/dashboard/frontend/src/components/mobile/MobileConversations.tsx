@@ -14,20 +14,21 @@
  * the set of expanded project keys lives in localStorage under
  * `pan-mobile-expanded-projects`.
  */
-import { permissionWaitLabel } from '@overdeck/contracts';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Plus } from 'lucide-react';
 import { parseLinkedConversationName } from '@overdeck/contracts';
 import { ConversationPanel } from '../chat/ConversationPanel';
-import { MOBILE_ROW_AGE_CLASS, MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
+import { MOBILE_ROW_AGE_CLASS, MobileEmptyState } from './brand';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { fetchWithTimeout } from '../../lib/apiFetch';
-import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { conversationRouteKey, findLinkedConversationRow } from '../../lib/linkedConversation';
-import { groupMobileConversations, readExpandedProjects, recencyAt, writeExpandedProjects } from './conversationGroups';
+import { groupMobileConversations, readExpandedProjects, writeExpandedProjects } from './conversationGroups';
 import { ConversationBrowserButton } from './browser/MobileBrowserEntry';
 import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY } from './mobileProjects';
+import { MobileConversationThreads } from './MobileConversationThreads';
+import { useThreadOpenState } from '../CommandDeck/useThreadOpenState';
+import { useArchivedChildren } from '../CommandDeck/useArchivedChildren';
 
 type ConversationRow = Conversation & { archivedAt?: string | null };
 
@@ -68,6 +69,11 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
   const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
   const queryClient = useQueryClient();
   const createMutation = useMutation({ mutationFn: createProjectConversation });
+  // PAN-7110 WI-12: the desktop's open state and archived read draw the same threads here.
+  const openState = useThreadOpenState();
+  const archived = useArchivedChildren((data ?? [])
+    .filter((row) => openState.archivedOpen.has(row.name) && (row.archivedChildCount ?? 0) > 0)
+    .map((row) => ({ name: row.name, archivedChildCount: row.archivedChildCount ?? 0 })));
 
   if (isLoading || projectsQuery.isLoading) return <p className="px-4 py-6 text-sm text-muted-foreground">Loading conversations…</p>;
   if (isError) return <p className="px-4 py-6 text-sm text-muted-foreground">Couldn’t load conversations.</p>;
@@ -145,26 +151,16 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
               group.rows.length === 0 ? (
                 <p id={listId} className="px-4 py-3 text-sm text-muted-foreground">No conversations in this project.</p>
               ) : (
-                <ul id={listId} aria-label={group.label} className="divide-y divide-border">
-                  {group.rows.map((c) => (
-                    <li key={c.id}>
-                      <button
-                        type="button"
-                        onClick={() => onOpen(conversationRouteKey(c))}
-                        className={MOBILE_ROW_CLASS}
-                      >
-                        <span className="min-w-0">
-                          <span className={MOBILE_ROW_TITLE_CLASS}>{c.title?.trim() || c.name}</span>
-                          {c.issueId ? <span className={MOBILE_ROW_META_CLASS}>{c.issueId}</span> : null}
-                          {c.approvalWaitingSince ? (
-                            <span className="block text-xs text-state-needs-you">{permissionWaitLabel(c.approvalWaitingSince, now.getTime())}</span>
-                          ) : null}
-                        </span>
-                        <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(recencyAt(c), now)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <MobileConversationThreads
+                  rows={group.rows}
+                  openState={openState}
+                  archivedChildren={archived.children}
+                  onRetryArchived={archived.retry}
+                  onOpen={onOpen}
+                  now={now}
+                  label={group.label}
+                  listId={listId}
+                />
               )
             ) : null}
           </section>

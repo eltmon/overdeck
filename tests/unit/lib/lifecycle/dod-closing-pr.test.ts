@@ -175,7 +175,7 @@ describe('the Definition-of-Done gate with a closing PR (PAN-5999)', () => {
     });
     expect(result.rows.find(row => row.id === 'tests')).toMatchObject({ status: 'pass' });
     expect(result.rows.find(row => row.id === 'merged')?.observed).toContain('closes PAN-5963 by reference, merged at 2026-12-04T01:31:01Z');
-    expect(mainVerify).toHaveBeenCalledWith(expect.anything(), onMain);
+    expect(mainVerify).toHaveBeenCalledWith(expect.anything(), onMain, null);
     // The rows are serialized for `pan close --json` and the dashboard: no whole PR in them.
     expect(result.rows.find(row => row.id === 'merged')).not.toHaveProperty('closing');
   });
@@ -219,7 +219,7 @@ describe('the Definition-of-Done gate with a closing PR (PAN-5999)', () => {
     expect(readClosing).not.toHaveBeenCalled();
     expect(result.rows.find(row => row.id === 'merged')).toMatchObject({ status: 'pass', evidence: 'branch-containment' });
     expect(result.rows.find(row => row.id === 'review')).toMatchObject({ status: 'skip', observed: expect.stringContaining('skipped by the strike path') });
-    expect(mainVerify).toHaveBeenCalledWith(expect.anything(), undefined);
+    expect(mainVerify).toHaveBeenCalledWith(expect.anything(), undefined, null);
   });
 
   it('uses no closing PR when branch containment cannot be read (PAN-6837)', async () => {

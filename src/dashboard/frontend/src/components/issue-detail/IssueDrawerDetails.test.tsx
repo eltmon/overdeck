@@ -557,6 +557,9 @@ describe('IssueDrawerDetails', () => {
     stubWorkspace(null, false);
     renderDetails();
     expect(await screen.findByTestId('drawer-details-no-workspace')).toHaveTextContent('No workspace yet.');
+    // PAN-7144: gathering a ticket's PRs starts here, also before it has a workspace.
+    fireEvent.click(screen.getByRole('button', { name: 'Gather PRs from other projects' }));
+    expect(decodeURIComponent(window.location.pathname)).toBe('/workspace/ticket:PAN-1');
   });
 
   it('hides the no-workspace line when the workspace exists', async () => {

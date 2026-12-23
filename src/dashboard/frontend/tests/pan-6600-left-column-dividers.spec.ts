@@ -41,7 +41,7 @@ async function openDeck(page: Page) {
   await page.goto(`${dashboard.baseUrl}/command-deck/${project.name}`);
   await expect(page.getByTestId('conversation-scope-all')).toHaveText('All 200', { timeout: 30_000 });
   await expect(page.getByTestId('issues-section-count')).toHaveText('40');
-  await expect(page.getByTitle('conversation-1', { exact: true })).toBeInViewport();
+  await expect(page.locator('[data-conversation-name="conversation-1"]')).toBeInViewport();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -108,7 +108,7 @@ test('drag both dividers, open More and scroll the conversation list independent
     await expect(menu).toBeHidden();
 
     const rows = pane.locator('[data-component="conversation-list-rows"] [data-index]');
-    const last = pane.getByTitle('conversation-200', { exact: true });
+    const last = pane.locator('[data-conversation-name="conversation-200"]');
     const lower = page.getByTestId('left-column-lower');
     await expect(last).toHaveCount(0);
     expect(await rows.count()).toBeLessThan(60);

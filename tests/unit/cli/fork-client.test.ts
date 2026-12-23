@@ -88,6 +88,57 @@ describe('forkConversationViaServer', () => {
     });
   });
 
+  it('keeps the handoff author model from the POST answer through polling (PAN-7121)', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        conversation: { id: 4, name: 'h', tmuxSession: 'conv-h', forkStatus: 'handoff' },
+        handoffAuthorModel: { model: 'claude-opus-5-5', from: 'source-conversation' },
+      }))
+      .mockResolvedValueOnce(jsonResponse({ id: 4, name: 'h', tmuxSession: 'conv-h', forkStatus: null }));
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const resultPromise = forkConversationViaServer('source', { forkMode: 'handoff' }, { timeoutMs: 5_000, pollMs: 1_000 });
+
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await expect(resultPromise).resolves.toMatchObject({
+      id: 4,
+      forkStatus: null,
+      handoffAuthorModel: { model: 'claude-opus-5-5', from: 'source-conversation' },
+    });
+  });
+
+  it('polls by name and stops with the reason on 410 (PAN-7121)', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ conversation: { id: 5, name: '20261223-ab12', tmuxSession: 'conv-x', forkStatus: 'spawning' } }))
+      .mockResolvedValueOnce(jsonResponse({ error: 'spawn failed', code: 'handoff-failed' }, 410));
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const resultPromise = forkConversationViaServer('source', { forkMode: 'handoff' }, { timeoutMs: 60_000, pollMs: 1_000 });
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await expect(resultPromise).resolves.toMatchObject({ forkStatus: 'failed', forkError: 'spawn failed', removed: true, timedOut: false });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe('http://127.0.0.1:3011/api/conversations/20261223-ab12');
+  });
+
+  it('stops with a generic reason on 404 (PAN-7121)', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ conversation: { id: 6, name: 'gone', tmuxSession: 'conv-gone', forkStatus: 'spawning' } }))
+      .mockResolvedValueOnce(jsonResponse({ error: 'Conversation not found' }, 404));
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const resultPromise = forkConversationViaServer('source', { forkMode: 'handoff' }, { timeoutMs: 60_000, pollMs: 1_000 });
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await expect(resultPromise).resolves.toMatchObject({
+      forkStatus: 'failed',
+      forkError: 'the new conversation no longer exists; see the dashboard log',
+      removed: true,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('forwards projectKey in the request body when provided', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ conversation: { id: 4, name: 'project-fork', tmuxSession: 'conv-4', forkStatus: null } }))

@@ -1,0 +1,81 @@
+{
+  "version": "1",
+  "issueId": "PAN-7122",
+  "created": "2026-12-23T19:48:03.209Z",
+  "updated": "2026-12-23T20:03:45.833Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "flow-store-sweep": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7122",
+      "claimedAt": "2026-12-23T19:48:03.209Z",
+      "doneAt": "2026-12-23T19:52:41.864Z"
+    },
+    "flow-store-sweep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:52:41.864Z"
+    },
+    "flow-store-sweep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:52:41.864Z"
+    },
+    "flow-store-sweep.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:52:41.864Z"
+    },
+    "flow-store-sweep.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:52:41.864Z"
+    },
+    "flow-store-sweep.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:52:41.864Z"
+    },
+    "gateway-close-stops-sweep": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7122",
+      "claimedAt": "2026-12-23T19:52:48.548Z",
+      "doneAt": "2026-12-23T19:58:53.751Z"
+    },
+    "gateway-close-stops-sweep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:58:53.751Z"
+    },
+    "gateway-close-stops-sweep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:58:53.751Z"
+    },
+    "abandoned-sign-in-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7122",
+      "claimedAt": "2026-12-23T19:59:05.883Z",
+      "doneAt": "2026-12-23T20:03:09.120Z"
+    },
+    "abandoned-sign-in-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T20:03:09.120Z"
+    },
+    "abandoned-sign-in-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T20:03:09.120Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7122",
+      "claimedAt": "2026-12-23T20:03:17.091Z",
+      "doneAt": "2026-12-23T20:03:45.832Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T20:03:45.832Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T20:03:45.832Z"
+    }
+  }
+}

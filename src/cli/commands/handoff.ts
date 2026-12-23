@@ -3,7 +3,7 @@ import chalk from 'chalk';
 import { existsSync } from 'fs';
 import { resolveCurrentConversation } from '../../lib/conversations/current.js';
 import { parseIssueId } from '../../lib/issue-id.js';
-import { forkConversationViaServer, ForkServerError, isForkResultInProgress } from './fork-client.js';
+import { forkConversationViaServer, ForkServerError, isForkResultInProgress, type HandoffAuthorAnswer } from './fork-client.js';
 import { resolveSessionFile } from '../../lib/overdeck/conversation-reads.js';
 import { resolveConversation } from './handoff-shared.js';
 
@@ -28,6 +28,12 @@ interface HandoffOptions {
 }
 
 const SELF_REFS = new Set(['self', '.', 'current', 'me']);
+/** Why the server chose the author model (PAN-7121). */
+const AUTHOR_MODEL_REASON: Record<HandoffAuthorAnswer['from'], string> = {
+  request: '--author-model',
+  setting: 'conversations.handoff_author_model',
+  'source-conversation': "the source conversation's model; set conversations.handoff_author_model or pass --author-model to change it",
+};
 const HANDOFF_ROLES = ['conversation', 'work', 'review', 'test', 'plan'] as const;
 type HandoffRole = typeof HANDOFF_ROLES[number];
 const isHandoffRole = (value: string): value is HandoffRole => (HANDOFF_ROLES as readonly string[]).includes(value);
@@ -178,7 +184,7 @@ export async function handoffCommand(
     console.log(chalk.gray('  No handoff document, no summary, no parent link.'));
   } else {
     console.log(chalk.gray(`Creating handoff from conversation: ${conv.name} (${conv.title || 'untitled'})`));
-    console.log(chalk.gray(`  Author: ${author}${author === 'external' ? ` (model=${options.authorModel ?? 'default'}, harness=provider-default)` : ' (in-source agent)'}`));
+    console.log(chalk.gray(`  Author: ${author}${author === 'external' ? ` (model=${options.authorModel ?? 'from settings, else the source conversation'}, harness=provider-default)` : ' (in-source agent)'}`));
   }
   if (focus) {
     console.log(chalk.gray(`  Focus: ${focus}`));
@@ -224,9 +230,14 @@ export async function handoffCommand(
     throw err;
   }
 
+  if (newConv.handoffAuthorModel) {
+    console.log(chalk.gray(`  Author model: ${newConv.handoffAuthorModel.model} (${AUTHOR_MODEL_REASON[newConv.handoffAuthorModel.from]})`));
+  }
   if (newConv.forkStatus === 'failed') {
     console.log(chalk.red(`Handoff failed: ${newConv.forkError ?? 'unknown error'}`));
-    console.log(chalk.gray(`  Conv ID: ${newConv.id} (Dashboard: https://overdeck.localhost/conv/${newConv.id})`));
+    console.log(chalk.gray(newConv.removed
+      ? '  No conversation was kept.'
+      : `  Conv ID: ${newConv.id} (Dashboard: https://overdeck.localhost/conv/${newConv.id})`));
     return exitCli(1);
   }
   if (isForkResultInProgress(newConv)) {

@@ -1284,3 +1284,20 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - PR #7113 (PAN-6953 mockups) is approved and held open on purpose until the operator decides on the theme and the unread mark.
 - Learning: with about 10 GB free, the 10 GB gate reserve makes tests run one at a time after a 5 minute wait. Agents should collect browser specs into one run and go on with other items meanwhile. Reading what a PR changes before calling it "the fix" would have avoided a wrong promise on PAN-7088.
 - Next release (0.101.0): ask the operator once PAN-7110, PAN-6979 and PAN-7108 are merged. The @overdeck/xbrief trusted publisher must be set just before the tag.
+
+## 2026-12-23 20:35 UTC, operator decisions
+
+- PAN-7109: A, the epic page. Attachments stay on one machine at first. "Waits for" never blocks a merge. conv-20261223-0b66 records this, files three issues (Read, Store, Show), opens a docs PR and reports the numbers; put them in the order book in that order.
+- PAN-6953: build both extras. The theme gets its own name because it is a third Overdeck theme: PAN-7134 "Blueprint" (my name, the operator may change it). The unread mark is PAN-7135. Both wait for PAN-7110. PR #7113 with the mockups is merged.
+- From the work laptop: PAN-7119 (npx replaced a running dashboard's files) and PAN-7121 (handoff needs an author model after 0.100.0) are started and belong in 0.101.0. PAN-7128 (close items without a push) is next when a slot frees.
+- PAN-7123: a gathered ticket whose home repository provably has no CI skips "verified on main" (Flywheel decision; the operator was told).
+- The weekly limit stopped every agent at once and none came back by itself after the reset; each needed a pan tell.
+
+## 2026-12-23 22:40 UTC
+
+- PAN-7144 is urgent: PAN-6979's Workspaces section took 40 % of the left column and listed every ordinary issue. The operator: a workspace in that list is something made on purpose, for work that spans repositories. Rule: only spanning or gathered tickets and the operator's own workspaces; conversations are the largest block; every line can be dragged. No release before it is in. PAN-7130 keeps the server side (finished tickets that read as "working").
+- PAN-7123 passed its live test: OTC-1 closed once. The three overdeck-ticket-check-* GitHub repositories are the operator's to delete; the operator has the links.
+- The epic page is PAN-7137, 7138, 7139 (in the order book, after PAN-7130). A pull request found by key counts only after a confirm.
+- PAN-7146: with free memory just under the soft reserve, every gate waited its own 5 minutes with nothing running. This cost most of the afternoon. Check verification-workers/admission for an empty owner slot before blaming memory.
+- Three red verification rounds pause a work agent ("verification stuck after 3/3"). It looks idle, not paused, in the pipeline view: read lifecycle.log, then pan unpause.
+- PAN-7122 needs no deploy: mcp.overdeck.ai is not switched on. The runbook reserves the relay deploy for the operator.

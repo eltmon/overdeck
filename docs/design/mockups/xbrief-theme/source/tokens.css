@@ -1,0 +1,17 @@
+/* Today's look (Broadsheet): what the theme needs on top of the copied tokens. */
+[data-theme="broadsheet"] { --radius-lg:10px; --nav:var(--card); --page:var(--background); --surface:var(--card); --field:var(--background); --overlay:hsl(40 18% 99.3%); --overlay-field:hsl(30 10% 96.8%); --overlay-border:hsl(30 5% 82%); --scrim:hsl(35 14% 9% / .44); --chrome:var(--background); --chrome-fg:var(--foreground); --chrome-muted:var(--muted-foreground); --chrome-line:var(--border); --chrome-field:var(--background); --chrome-hover:color-mix(in srgb,var(--foreground) 6%,transparent); --link:oklch(.42 .19 264); --sel:color-mix(in srgb,var(--primary) 14%,var(--nav)); --sel-fg:var(--foreground); --rail:transparent; --rail-w:0px; --press:oklch(.42 .2 264); --font-mono:"Geist Mono Variable",ui-monospace,monospace; --wash:color-mix(in srgb,hsl(30 6% 75%) 55%,transparent); --cost:#0e7490; --review:#7e22ce; --review-solid:#a855f7; }
+.dark[data-theme="broadsheet"] { --overlay:hsl(30 3% 18.5%); --overlay-field:hsl(0 0% 14.5%); --overlay-border:hsl(30 3% 27%); --scrim:hsl(0 0% 0% / .56); --link:oklch(.7 .19 264); --press:oklch(.52 .2 264); --wash:color-mix(in srgb,hsl(30 4% 38%) 50%,transparent); --cost:#22d3ee; --review:#c084fc; }
+
+/* xBRIEF, light: the approved editor's navy header, white page, blue-gray navigation, mint selection. */
+[data-theme="xbrief"] { --radius:.4375rem; --radius-lg:10px; --badge-radius:4px; --font-sans:"Geist Variable",system-ui,sans-serif; --font-mono:"Geist Mono Variable",ui-monospace,monospace; --font-mono-ui:var(--font-mono);
+  --background:#fff; --page:#fff; --foreground:#162b3d; --body-foreground:#33495b; --muted-foreground:#53697b; --nav:#f3f7fa; --card:#f3f7fa; --surface:#fff; --field:#fff; --muted:#edf2f6; --popover:#fff; --border:#dbe4ea; --accent:#e6edf2;
+  --primary:#006b5b; --primary-foreground:#fff; --press:#00564a; --ring:#0b8a74; --link:#006b5b; --sel:#d9f1eb; --sel-fg:#0b4a40; --rail:#0b8a74; --rail-w:3px;
+  --overlay:#fff; --overlay-field:#f7fafc; --overlay-border:#cfdae2; --scrim:rgb(12 36 58 / .42); --wash:transparent;
+  --chrome:#102535; --chrome-fg:#fff; --chrome-muted:#a9bccb; --chrome-line:#2c4656; --chrome-field:#1a3345; --chrome-hover:#243e50;
+  --state-done:#4d8b12; --state-done-foreground:#3a6b0a; --cost:#0e6480; --review:#7e22ce; --review-solid:#a855f7; }
+/* xBRIEF, dark: the same navy family, stepped up from the header. */
+.dark[data-theme="xbrief"] { --background:#132330; --page:#132330; --foreground:#e7eff4; --body-foreground:#c9d7e0; --muted-foreground:#9bb0bf; --nav:#0f1d28; --card:#0f1d28; --surface:#182b39; --field:#0f1d28; --muted:#1d3242; --popover:#1c3140; --border:#2a4151; --accent:#203646;
+  --primary:#86e6cd; --primary-foreground:#07251f; --press:#a5f2dd; --ring:#86e6cd; --link:#86e6cd; --sel:#16433d; --sel-fg:#d3f7ec; --rail:#5fd3b8;
+  --overlay:#1c3140; --overlay-field:#132330; --overlay-border:#38546a; --scrim:rgb(3 10 16 / .62);
+  --chrome:#0a1620; --chrome-line:#223847; --chrome-field:#13242f; --chrome-hover:#1b3040;
+  --state-live:#5b9dff; --state-live-foreground:#84b6ff; --state-done:#8fcf4c; --state-done-foreground:#a5dc68; --cost:#5cd5ec; --review:#cf9dff; }

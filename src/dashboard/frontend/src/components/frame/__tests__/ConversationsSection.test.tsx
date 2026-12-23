@@ -11,6 +11,7 @@ import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deck/dec
 import { resetDeckLayoutStore, useDeckLayoutStore } from '../../../lib/deckLayoutStore';
 import { presetLayout } from '../../../lib/paneLayout';
 import { usePanesStore } from '../../../lib/panesStore';
+import { allRowsByName, queryRowByName, rowByName } from '../../CommandDeck/__tests__/threadRowFixture';
 
 vi.mock('../../Settings/anywhere/machinesApi', () => ({
   MACHINES_QUERY_KEY: ['anywhere-machines'],
@@ -100,8 +101,8 @@ describe('ConversationsSection (PAN-5293 F-D13)', () => {
   it('Active hides Snoozed and Settled; All shows them', () => {
     renderSection();
     expect(screen.getByTestId('conversation-scope-active')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTitle('needs-you')).toBeInTheDocument();
-    expect(screen.getByTitle('inbox-a')).toBeInTheDocument();
+    expect(rowByName('needs-you')).toBeInTheDocument();
+    expect(rowByName('inbox-a')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Settled · 1/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Snoozed · 1/ })).not.toBeInTheDocument();
 
@@ -123,9 +124,9 @@ describe('ConversationsSection (PAN-5293 F-D13)', () => {
   it('counts only the project conversations and opens a clicked row', () => {
     renderSection();
     expect(screen.getByTestId('conversation-scope-all')).toHaveTextContent('All 4');
-    expect(screen.queryByTitle('elsewhere')).not.toBeInTheDocument();
+    expect(queryRowByName('elsewhere')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle('inbox-a'));
+    fireEvent.click(rowByName('inbox-a'));
     expect(openConversation).toHaveBeenCalledWith('inbox-a');
   });
 });
@@ -159,15 +160,15 @@ describe('ConversationsSection deck switch (PAN-5343 H-D2)', () => {
 
   it('Ctrl+Click opens beside instead of selecting (PAN-5343 H-D5)', () => {
     renderSection('__all-projects__');
-    fireEvent.click(screen.getByTitle('elsewhere'), { ctrlKey: true });
+    fireEvent.click(rowByName('elsewhere'), { ctrlKey: true });
     expect(openConversationBeside).toHaveBeenCalledWith('elsewhere');
     expect(openConversation).not.toHaveBeenCalled();
   });
 
   it('lists every project in the All projects deck, with the full count', () => {
     renderSection('__all-projects__');
-    expect(screen.getByTitle('elsewhere')).toBeInTheDocument();
-    expect(screen.getByTitle('inbox-a')).toBeInTheDocument();
+    expect(rowByName('elsewhere')).toBeInTheDocument();
+    expect(rowByName('inbox-a')).toBeInTheDocument();
     expect(screen.getByTestId('conversation-scope-all')).toHaveTextContent('All 5');
   });
 
@@ -178,7 +179,7 @@ describe('ConversationsSection deck switch (PAN-5343 H-D2)', () => {
         conv(7, 'succ-agent', { cwd: '/p/beta', parentConversationId: 6, startedBy: 'agent' }),
       ],
     });
-    expect(screen.getByTitle('succ-agent')).toBeInTheDocument();
+    expect(rowByName('succ-agent')).toBeInTheDocument();
     expect(screen.getByTestId('conversation-scope-all')).toHaveTextContent('All 7');
   });
 
@@ -221,16 +222,16 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
       originConv(2, 'ag-1', 'agent'),
     ]);
     expect(screen.getByTestId('conversation-origin-mine')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTitle('op-1')).toBeInTheDocument();
-    expect(screen.queryByTitle('ag-1')).not.toBeInTheDocument();
+    expect(rowByName('op-1')).toBeInTheDocument();
+    expect(queryRowByName('ag-1')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('conversation-origin-agents'));
-    expect(screen.getByTitle('ag-1')).toBeInTheDocument();
-    expect(screen.queryByTitle('op-1')).not.toBeInTheDocument();
+    expect(rowByName('ag-1')).toBeInTheDocument();
+    expect(queryRowByName('op-1')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('conversation-origin-all'));
-    expect(screen.getByTitle('op-1')).toBeInTheDocument();
-    expect(screen.getByTitle('ag-1')).toBeInTheDocument();
+    expect(rowByName('op-1')).toBeInTheDocument();
+    expect(rowByName('ag-1')).toBeInTheDocument();
     expect(localStorage.getItem(CONVERSATION_ORIGIN_STORAGE_KEY)).toBe('all');
 
     first.unmount();
@@ -240,13 +241,13 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
 
   it('under Mine, an agent conversation with a pending input renders under Needs you', () => {
     renderOrigin([originConv(1, 'ag-needs-you', 'agent', { pendingInputCount: 1 })]);
-    expect(screen.getByTitle('ag-needs-you').closest('[data-section]')).toHaveAttribute('data-section', 'needsYou');
+    expect(rowByName('ag-needs-you').closest('[data-section]')).toHaveAttribute('data-section', 'needsYou');
   });
 
   it('under Mine, a selected agent row stays shown even with no pending input', () => {
     useCommandDeckSelection.setState({ selectedConversation: 'ag-selected', selectedFeature: null });
     renderOrigin([originConv(1, 'ag-selected', 'agent')]);
-    expect(screen.getByTitle('ag-selected')).toBeInTheDocument();
+    expect(rowByName('ag-selected')).toBeInTheDocument();
   });
 
   it('under Mine, an agent-started successor of an operator conversation nests under its parent, never top level', () => {
@@ -263,7 +264,7 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
     const notice = screen.getByTestId('conversation-origin-hidden');
     expect(notice).toHaveTextContent('1 hidden by Mine');
     fireEvent.click(notice);
-    expect(screen.getByTitle('ag-only')).toBeInTheDocument();
+    expect(rowByName('ag-only')).toBeInTheDocument();
     expect(screen.getByTestId('conversation-origin-all')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -288,11 +289,11 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
       originConv(1, 'op-1', 'operator'),
       originConv(2, 'ag-1', 'agent'),
     ], '__all-projects__');
-    expect(screen.getByTitle('op-1')).toBeInTheDocument();
-    expect(screen.queryByTitle('ag-1')).not.toBeInTheDocument();
+    expect(rowByName('op-1')).toBeInTheDocument();
+    expect(queryRowByName('ag-1')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('conversation-origin-all'));
-    expect(screen.getByTitle('ag-1')).toBeInTheDocument();
+    expect(rowByName('ag-1')).toBeInTheDocument();
   });
 
   it('applies the filter in the No project deck', () => {
@@ -300,11 +301,11 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
       originConv(1, 'op-unscoped', 'operator', { cwd: '/p/beta' }),
       originConv(2, 'ag-unscoped', 'agent', { cwd: '/p/beta' }),
     ], '__no-project__');
-    expect(screen.getByTitle('op-unscoped')).toBeInTheDocument();
-    expect(screen.queryByTitle('ag-unscoped')).not.toBeInTheDocument();
+    expect(rowByName('op-unscoped')).toBeInTheDocument();
+    expect(queryRowByName('ag-unscoped')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('conversation-origin-all'));
-    expect(screen.getByTitle('ag-unscoped')).toBeInTheDocument();
+    expect(rowByName('ag-unscoped')).toBeInTheDocument();
   });
 
   it('never touches the palette filter\'s own storage key', () => {
@@ -326,7 +327,7 @@ describe('ConversationsSection pane badges (PAN-5343 H-D18)', () => {
     useDeckLayoutStore.setState({ layoutByDeck: { alpha: layout }, focusHistoryByDeck: {} });
   }
 
-  const badgeIn = (title: string) => screen.getByTitle(title).querySelector('[data-testid="conversation-pane-slot"]');
+  const badgeIn = (title: string) => rowByName(title).querySelector('[data-testid="conversation-pane-slot"]');
 
   it('numbers the rows shown in a 2-leaf layout and leaves other rows unbadged', () => {
     seedDeck(presetLayout(['p1', 'p2'], 2));

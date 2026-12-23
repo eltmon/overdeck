@@ -28,6 +28,8 @@ export interface WorkspaceRegistryRow {
   pipeline?: WorkspacePipelineBadge | null;
   /** PAN-6979: an issue row's member project keys, home first; absent when the issue has no membership record. */
   memberProjects?: string[];
+  /** PAN-7144: true when the operator gathered (adopted) at least one of the issue's PRs. */
+  gathered?: boolean;
 }
 
 /** PAN-6979: the issue's primary PR facts the server puts on an issue row. */

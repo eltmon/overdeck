@@ -303,7 +303,7 @@ The gateway's own pages send `Referrer-Policy: same-origin`, never `no-referrer`
 
 A machine token is accepted as 1 to 512 base64url characters, whatever its prefix. A token is refreshed only with the `client_id` it was issued to.
 
-**Flows and codes.** A sign-in in progress is a flow in gateway memory for 15 minutes, bound to the browser by the cookie `__Host-odg_flow=<flow id>.<nonce>` (`Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=900`; the flow keeps only the nonce's SHA-256). A newer sign-in in the same browser replaces the cookie, and the older one fails its next step. A gateway code lives 60 seconds and is used once. At most 10,000 flows and 10,000 codes exist at a time.
+**Flows and codes.** A sign-in in progress is a flow in gateway memory for 15 minutes, bound to the browser by the cookie `__Host-odg_flow=<flow id>.<nonce>` (`Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=900`; the flow keeps only the nonce's SHA-256). A newer sign-in in the same browser replaces the cookie, and the older one fails its next step. A gateway code lives 60 seconds and is used once. An expired flow or code is refused at once and leaves memory within 15 seconds: a sweep runs every 15 seconds while the gateway holds any flow or code, so the email of an abandoned sign-in does not wait for another request (PAN-7122). At most 10,000 flows and 10,000 codes exist at a time.
 
 **Sign-in sequence.**
 

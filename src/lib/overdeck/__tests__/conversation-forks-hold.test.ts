@@ -89,7 +89,7 @@ describe('fork pipeline hold (PAN-4499 WI-4)', () => {
   });
 
   it('hold persists in the fork request', async () => {
-    const before = await handleConversationSummaryFork('parent-conv', { forkMode: 'handoff', hold: true, focus: 'carry on' });
+    const before = await handleConversationSummaryFork('parent-conv', { forkMode: 'handoff', hold: true, handoffAuthorModel: 'claude-sonnet-5-5', focus: 'carry on' });
     const body = await readBody(before);
     expect(before.status).toBe(200);
     const name = (body['conversation'] as { name: string }).name;

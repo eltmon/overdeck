@@ -122,7 +122,7 @@ function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, h
 }) {
   return (
     <nav data-component="drawer-tabs" data-testid="drawer-tabs" className="border-b border-border bg-background px-[12px]" role="tablist" aria-label="Issue sections">
-      <div className="flex min-w-0 items-center overflow-x-auto">
+      <div className="flex min-w-0 flex-wrap items-center">
         {ISSUE_DETAIL_TABS.filter((entry) => !hiddenTabIds?.has(entry.id)).map((entry) => {
           const active = resolveIssueTab(tab)?.entry === entry.id;
           return (

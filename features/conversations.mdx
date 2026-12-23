@@ -22,22 +22,30 @@ matters.
 
 ### The conversation list
 
-The left column lists your conversations. Top-level rows have two lines, and the same
-things always sit in the same place, so you can scan a column of rows at a
-glance.
+The left column lists your conversations. A row has one status mark at the
+left, then its text:
 
-- **Line 1** is the conversation's title and, at the right end, the harness icon
-  and the model name (for example the OpenAI mark and `GPT-5.6 Sol`). Every row
-  shows them, Claude Code rows included. Hover the model name to see the full
-  harness name and the model id. A long model name is cut with an ellipsis; the
-  tooltip has all of it.
-- **Line 2** has four columns, in this order: **activity** (what the agent is
-  doing, such as *Working* or *Needs you*, or how long ago it was last active,
-  such as `44m`), **changes** (`+added −removed` lines), **cost**, then the
-  **pull request** badge and the other chips. A column with nothing to show
-  stays blank instead of closing up, so the columns line up from row to row.
-  Hover the changes to see how many files changed and how many are not
-  committed yet.
+- **Line 1** is the conversation's title. A favorite keeps its star here, and
+  in **All projects** the project mark comes first.
+- **Line 2**, the meta line, reads in this order: **Latest**, **Continued** or
+  **Side branch** when they apply, the **activity** (what the agent is doing,
+  such as *Working*, *Needs you*, *Stalled* or *Spawn failed*, or how long ago
+  it was last active, such as `44m`), the pull request (`#231`), the **cost**,
+  the **changes** (`+added −removed`), any machine or schedule chip, and the
+  snooze time. The harness icon and model name sit at its right end. An item
+  that does not fit is left out whole, never cut; the details card has it.
+  Hover the activity for the reason behind a failure or a stall, and the
+  changes for how many files changed.
+- **A note line** appears only when there is something to tell: a permission
+  wait (*Waiting for approval, 22 h*), a failed handoff (*Handoff failed.
+  Started from a summary instead.*, with the technical reason in its tooltip),
+  a lost transcript, or an offline machine.
+
+Hover a row to show its actions over the end of the title: **Settle** (top-level
+rows), **Stop** (while the agent runs), **Favorite**, **Open beside** and the
+**⋯** menu. The text never moves. At 245 px or narrower, Settle, Favorite and
+Open beside move into the menu only. On a touch screen only **⋯** shows; its menu
+has every action, Favorite and Stop agent included.
 
 A **Started by** row above the list filters it to **Mine**, **Agents** or **All**
 conversations, defaulting to Mine so agent-started work doesn't crowd out your
@@ -58,10 +66,11 @@ The glyph before the title shows the conversation's state:
 | Blue spinner or pulse | Working: the agent is thinking, running a tool, compacting its history, or forking (including writing a handoff) |
 | Blue hourglass | Waiting: the turn ended but a background command it started (a tick timer, `pan pr wait`, a build) is still running |
 | Amber alert | Needs you: the agent asked a question or is waiting for your permission. When it asked a question, click the alert to answer it |
-| Red alert | Spawn failed, fork failed, or the agent stalled |
+| Red alert | Spawn failed, fork failed, or the agent stalled. The meta line names which |
 | Gauge | Paused at a usage limit |
 | Filled neutral dot | Idle: the session is alive and waiting for you |
 | Hollow ring | Ended, or a linked conversation whose machine is offline |
+| Archive box | An archived conversation, shown under its parent's archived line |
 
 Each conversation has a live **Conversation** view and a **Terminal** view of the
 same session. The conversation pane streams the agent's turns (reasoning, tool
@@ -83,19 +92,58 @@ colleague.
 ### Organizing successors
 
 A **successor** is a conversation created by forking or handing off another
-conversation. Successors appear beneath their source with connecting lines and a
-**Continued from** link. Their model and harness appear on a compact metadata
-line. Lane agents keep their compact rows. In the **All projects** list a
-successor in a different project from its source appears in its own
-project's group, still showing **Continued from**.
+conversation. The list draws a conversation and its line of successors as one
+**thread**: they share one left edge and one line (the spine) down the marks,
+however long the chain gets, so the newest conversation never gets a shorter
+title.
 
-The disclosure button shows the number of displayed successors. Click it, or
-focus it and press Enter or Space, to expand or collapse the group. A group with
-a successor starts open. A group with only lanes starts collapsed unless a lane
-needs you. A group you close stays closed after a reload. A selected
-successor stays visible when you collapse its group. **Latest** marks the newest
-active successor, otherwise the newest nonfailed one, otherwise the newest failed
-one. It does not indicate whether the agent is working; the status glyph does.
+- **Latest** marks the one successor the thread is heading to: the newest
+  active one, otherwise the newest that did not fail, otherwise the newest
+  failed one. It does not say whether the agent is working; the status mark
+  does. Each thread has exactly one.
+- **Continued** on every other successor links to its source. Hover it for
+  *Continued from* and the source's full title; click it to open the source.
+- A **side branch** is another successor of the same conversation that is not
+  on the way to Latest. It sits one step in, beside the conversation it came
+  from, and says *Side branch*.
+- **Lanes** sit one step in under the conversation that launched them, joined
+  by a thin bar, and show the lane's full key, its role and iteration (such as
+  *Builder 2*) and one badge: the verdict, or the report. A critic sits one more
+  step in under the builder it judges. A lane whose launcher is not in the list
+  shows as a top-level row with its title.
+- **N archived conversations** is a closed line under a conversation whose
+  children were archived. Click it to list them, each with an archive box in
+  place of the status mark; click one to open it. The list asks for them only
+  when you open the line, and the line is closed again after a reload. The
+  Favorites tab shows no archived lines.
+
+In the **All projects** list a successor in a different project from its source
+appears in its own project's group, still showing **Continued**.
+
+Every member of a thread can close. Click its chevron or the summary under it
+(*2 lanes · 1 working*) to hide its lanes, side branches, archived line and every
+later member; the summary then counts what it hides. A thread with a successor
+starts open. A conversation with only lanes starts closed unless a lane needs
+you. What you close stays closed after a reload. A selected conversation stays
+visible when you close the member above it.
+
+**Full name and details** in a row's **⋯** menu (not on a row from a linked
+machine, whose menu keeps only Copy link, Archive and Hide this machine), the
+`i` key on a focused row,
+or resting the pointer on a title or lane key for half a second opens the
+details card: the full title, the path of sources, and every fact of the row,
+including its branch, tokens, lane task and name. Escape, a scroll or a click
+elsewhere closes it.
+
+The list is a tree for the keyboard. Tab reaches each row as before, and Enter
+or Space opens it. **Up** and **Down** move between rows, **Home** and **End**
+go to the first and last, **Right** opens a closed row or steps into an open
+one, and **Left** closes an open row or goes to the row above it in the tree.
+
+While conversations are selected (Shift click, or **Select** in a top-level row's
+menu), every top-level row shows a checkbox at the left. In the left column Ctrl
+or Cmd click opens a conversation beside the panes instead. Escape clears the
+selection.
 
 Use a row's **⋯** menu or right-click the row:
 
@@ -1025,7 +1073,7 @@ signed thinking blocks) that won't validate on a different provider. Use a
 Two model choices live in this dialog, and they are independent:
 
 - **Launch model**: the model the *new conversation* will run on. Defaults to the parent conversation's model.
-- **Authoring model**: the model that *writes the summary or handoff document*. Independent of the launch model; cheaper models like Haiku work well for straightforward cases, larger models for nuanced conversations.
+- **Authoring model**: the model that *writes the summary or handoff document*. Independent of the launch model; cheaper models like Haiku work well for straightforward cases, larger models for nuanced conversations. For a handoff it defaults to your Handoff author model setting, else to the source conversation's own model.
 
 ## Progressive disclosure: Advanced options
 
@@ -1039,7 +1087,7 @@ The dialog keeps the common case to one screen. Everything else lives behind
 
 If authoring fails (the document never arrives or fails validation, or the
 authoring request errors), Overdeck falls back to a summary fork automatically,
-whoever authors it. A missing authoring model is the exception: that handoff fails.
+whoever authors it. The exception is a source model that cannot write the document, for example because its provider is off or signed out. That handoff is refused before anything is created, and the message names the setting and the `--author-model` flag.
 
 Under **Agent handoff**, a **Fresh start** checkbox sits beside Hold. Checking it skips authoring entirely: the Focus field relabels to "First message", the Authored-by controls disappear, and Continue creates a root conversation with no parent link whose first message is the focus text verbatim.
 
@@ -1113,7 +1161,7 @@ pan handoff source-conv --author external --author-model claude-haiku-4-5 cheap 
 | `--role <role>` | Pane role for the new conversation: `conversation` (default), `work`, `review`, `test` or `plan`. With `--issue`, `review` makes the handoff the issue's Review row. |
 | `--title <title>` | Title for the new conversation. Defaults to `Handoff: <focus>` (the first ~70 characters of the focus), or `Handoff: <source title>` without focus. |
 | `--author <who>` | Who authors the handoff doc: `external` (default) or `source`. |
-| `--author-model <model>` | Model for the external authoring session (only when `--author=external`). Falls back to `conversations.handoff_author_model` in `config.yaml` when omitted. There is no built-in default, so set one of the two or the handoff fails with a clear error. |
+| `--author-model <model>` | Model for the external authoring session (only when `--author=external`). Without it, Overdeck uses `conversations.handoff_author_model`, else the source conversation's own model, and prints which one it used. |
 | `--author-harness <harness>` | Accepted and ignored with a printed notice; there is no authoring harness choice. |
 | `--skill <name>` | Turn this skill on for the new conversation only (repeatable). `<name>` is a native skill name or a pack skill id `<pack>/<skill>`. Claude Code and Codex only; a Pi successor stores the values but never applies them. |
 | `--pack <id>` | Turn on every non-opt-in skill of this cached skill pack, for the new conversation only (repeatable). Claude Code and Codex only; a Pi successor stores the values but never applies them. The values are a snapshot of the pack at creation. |
@@ -1180,6 +1228,12 @@ prints the reason:
 A successful handoff prints the new conversation id, terminal session, model, effort,
 harness, project (when set), issue, handoff document path and dashboard link. Fallbacks print the same
 details plus a yellow fallback notice.
+
+A handoff whose session cannot start is removed if it has no session and no
+messages. `pan handoff` prints the reason and `No conversation was kept.`, and the
+dashboard shows the same reason in a notice. A handoff document already written
+stays on disk, and its path is printed. Other failed conversations stay in the
+list, marked failed.
 
 ## Branch to explore
 

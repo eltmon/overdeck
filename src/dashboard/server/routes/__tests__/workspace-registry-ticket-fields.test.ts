@@ -22,7 +22,7 @@ vi.mock('../../../../lib/projects.js', async (importOriginal) => {
 import type { IssueMembers } from '../../../../lib/workspace-manager/issue-members.js';
 import type { WorkspaceRow } from '../../../../lib/workspaces/types.js';
 import { registerCachedIssueTitleResolver } from '../../services/cached-issue-title.js';
-import { badgeFrom, issueMemberProjects, issueRowStoredTitles, issueRowTitle } from '../workspace-registry.js';
+import { badgeFrom, issueMembership, issueRowStoredTitles, issueRowTitle } from '../workspace-registry.js';
 
 function issueRow(overrides: Partial<WorkspaceRow> = {}): WorkspaceRow {
   return {
@@ -63,10 +63,20 @@ describe('workspace-registry ticket fields (PAN-6979)', () => {
         { key: 'api', repository: 'github:acme/api', defaultBranch: 'main', targetBranch: 'main', state: 'ready' },
       ],
     };
-    expect(issueMemberProjects({ kind: 'issue', issueId: 'ACME-1482' }, () => record)).toEqual(['api', 'web']);
-    expect(issueMemberProjects({ kind: 'issue', issueId: 'ACME-1' }, () => null)).toBeUndefined();
-    expect(issueMemberProjects({ kind: 'scratch', issueId: null }, () => record)).toBeUndefined();
-    expect(issueMemberProjects({ kind: 'issue', issueId: 'ACME-2' }, () => { throw new Error('corrupt'); })).toBeUndefined();
+    expect(issueMembership({ kind: 'issue', issueId: 'ACME-1482' }, () => record)).toEqual({ memberProjects: ['api', 'web'] });
+    expect(issueMembership({ kind: 'issue', issueId: 'ACME-1' }, () => null)).toEqual({});
+    expect(issueMembership({ kind: 'scratch', issueId: null }, () => record)).toEqual({});
+    expect(issueMembership({ kind: 'issue', issueId: 'ACME-2' }, () => { throw new Error('corrupt'); })).toEqual({});
+  });
+
+  it('marks a row gathered when any member PR was adopted, also with one project (PAN-7144)', () => {
+    const member = { key: 'api', repository: 'github:acme/api', defaultBranch: 'main', targetBranch: 'main', state: 'ready' as const };
+    const record: IssueMembers = {
+      version: 1, issue: 'ACME-7', home: 'api',
+      members: [{ ...member, branch: 'ACME-7-fix', adopted: { url: 'https://github.com/acme/api/pull/7', number: 7, headSha: 'a', adoptedAt: '2026-12-23T00:00:00Z' } }],
+    };
+    expect(issueMembership({ kind: 'issue', issueId: 'ACME-7' }, () => record)).toEqual({ memberProjects: ['api'], gathered: true });
+    expect(issueMembership({ kind: 'issue', issueId: 'ACME-7' }, () => ({ ...record, members: [member] }))).toEqual({ memberProjects: ['api'] });
   });
 });
 

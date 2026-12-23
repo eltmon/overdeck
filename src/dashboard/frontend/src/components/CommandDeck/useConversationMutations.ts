@@ -1,10 +1,11 @@
 import { useState, useCallback, useMemo, useRef } from 'react';
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { Conversation } from './ConversationList';
-import { updateConversationTitle } from './ConversationList';
+import type { Conversation } from './conversation-types';
+import { updateConversationTitle } from './conversation-api';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { closeConversationPanes } from '../../lib/panesStore';
+import { watchHandoffOutcome } from '../../lib/handoffOutcome';
 
 // Shared across hook instances so every view sees a pending archive (PAN-4584).
 const ARCHIVE_MUTATION_KEY = ['conversation-archive'] as const;
@@ -472,6 +473,13 @@ export function useConversationMutations(
             ? 'Handoff fork started — requesting agent-authored context...'
             : 'Fork started — summarizing conversation...';
       toast.success(msg, { duration: 4000 });
+      // PAN-7121: a handoff that fails later may leave no row; say why.
+      if (variables.forkMode === 'handoff' && _data) {
+        watchHandoffOutcome(_data.name, (message) => {
+          toast.error(`Handoff failed: ${message} No conversation was kept.`, { duration: 10000 });
+          void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+        });
+      }
     },
     onError: (err: Error) => {
       toast.error(err.message, { duration: 8000 });

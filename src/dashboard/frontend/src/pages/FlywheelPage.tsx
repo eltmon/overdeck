@@ -33,7 +33,8 @@ const RAIL_TABS = ['status', 'state', 'report', 'stats'] as const;
 
 export const FLYWHEEL_SPLIT_STORAGE_KEY = 'overdeck.ui.flywheelSplitWidth';
 const SPLIT_MIN_LEFT = 360;
-const SPLIT_MIN_RIGHT = 360;
+/** The conversation's minimum, 420 px, plus the 6 px handle. */
+const SPLIT_MIN_RIGHT = 426;
 const SPLIT_DEFAULT_LEFT = 560;
 
 const AUTO_PICKUP_TITLE = 'Off: the loop picks up only backlog items the operator released. On: every ready, planned backlog item is pickable.';
@@ -70,6 +71,7 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
   const [nowMs, setNowMs] = useState(() => Date.now());
   const leftWidthRef = useRef(leftWidth);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const railRef = useRef<HTMLElement | null>(null);
   const pendingInputQuery = useQuery({
     queryKey: ['conv-ask-user-question'],
     queryFn: ({ signal }) => fetchConversationPendingInput(signal),
@@ -138,7 +140,7 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
   const handleResizePointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     const startX = event.clientX;
-    const startWidth = leftWidthRef.current;
+    const startWidth = railRef.current?.getBoundingClientRect().width || leftWidthRef.current;
     const onMove = (move: PointerEvent) => setLeftWidthClamped(startWidth + (move.clientX - startX));
     const onUp = () => {
       document.removeEventListener('pointermove', onMove);
@@ -163,7 +165,7 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
           : null;
 
   return (
-    <div ref={containerRef} aria-label="Flywheel page" className="flex h-full w-full flex-col overflow-hidden bg-background">
+    <div ref={containerRef} aria-label="Flywheel page" className="flex h-full w-full flex-col overflow-hidden bg-background @container/flywheel">
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-5 py-2.5">
         <Activity className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         <div>
@@ -214,11 +216,13 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
         <div className="border-b border-border px-5 py-1.5 text-xs text-destructive" role="alert">{configMutation.error.message}</div>
       )}
 
-      {/* D16 (PAN-5283): below md the rail stacks above the conversation at full
-          width; the stored split width applies from md up, through a variable. */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden md:flex-row md:overflow-hidden">
+      {/* PAN-7060: the split reads the page's own width. Under 840 px the rail stacks above the
+          conversation at full width (D16, PAN-5283). From 840 px the stored split width applies,
+          capped so the conversation keeps 420 px. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden @[840px]/flywheel:flex-row @[840px]/flywheel:overflow-hidden">
         <section
-          className="flex w-full min-w-0 flex-col border-b border-border md:w-[var(--fw-left)] md:min-w-[360px] md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r"
+          ref={railRef}
+          className="flex w-full min-w-0 flex-col border-b border-border @[840px]/flywheel:w-[min(var(--fw-left),calc(100cqw-426px))] @[840px]/flywheel:min-w-[360px] @[840px]/flywheel:shrink-0 @[840px]/flywheel:overflow-y-auto @[840px]/flywheel:border-b-0 @[840px]/flywheel:border-r"
           style={{ '--fw-left': `${leftWidth}px` } as CSSProperties}
           aria-label="Flywheel control rail"
         >
@@ -262,11 +266,11 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
           role="separator"
           aria-orientation="vertical"
           aria-label="Resize flywheel panes"
-          className="hidden w-1.5 shrink-0 cursor-col-resize bg-border/40 hover:bg-primary/40 md:block"
+          className="hidden w-1.5 shrink-0 cursor-col-resize bg-border/40 hover:bg-primary/40 @[840px]/flywheel:block"
           onPointerDown={handleResizePointerDown}
         />
 
-        <div className="min-h-[70vh] min-w-0 flex-1 overflow-hidden md:min-h-0" aria-label="Flywheel conversation column">
+        <div className="min-h-[70vh] min-w-0 flex-1 overflow-hidden @[840px]/flywheel:min-h-0" aria-label="Flywheel conversation column">
           <FlywheelConversationPane onOpenSettings={onOpenSettings} />
         </div>
       </div>

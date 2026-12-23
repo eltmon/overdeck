@@ -201,7 +201,8 @@ merge before it stamps any success commit status (PAN-5771; see
   `resources.quality_gate_cpu_bypass_minutes` (default 10, PAN-5520); the
   bound counts once per pressure episode, so the next head does not wait it
   again (PAN-5588). A gate with a memory footprint also waits while starting
-  it would push MemAvailable below `resources.governor_soft_reserve_gb`; see
+  it would push MemAvailable below `resources.governor_soft_reserve_gb`, with
+  a 5-minute bound that also counts per queue (PAN-7146); see
   [CPU and memory admission](#cpu-and-memory-admission-pan-4311-pan-4546-pan-5248-pan-5285-pan-5520-pan-5621-pan-5623).
 - **Agent shells share the queue.** Both `vitest.config.ts` and
   `src/dashboard/frontend/vitest.config.ts` load
@@ -797,9 +798,11 @@ already queued, without killing them:
   never keeps anyone in place, and the first waiter behind only hopeless
   waiters takes the head's role: memory clock, run-alone admission and the CPU
   clock (PAN-6448). A waiter that loses the role drops both clocks; the
-  queue's CPU marker keeps the pressure episode.
+  queue's CPU and memory markers keep their episodes.
 - **Admitted alone (PAN-5285).** Later gates may pass the head for 5 minutes,
-  counted from the first poll where the head failed the memory rule as head.
+  counted from the first poll where the head failed the memory rule as head,
+  or from the start of the queue's memory episode when that is earlier (see
+  the next bullet).
   Time the head spent waiting on a slot or on CPU before that poll does not
   count. Once started, the clock keeps running through later slot or CPU
   waits, and it clears only when the head fits. The head writes that moment into its ticket
@@ -828,6 +831,27 @@ already queued, without killing them:
   its estimate and reserve at enqueue, so after a reserve change it can look
   as if it fits and still never start; one that has looked that way for 30 s
   with a slot free is treated as blocked on memory.
+- **The memory bound counts per queue (PAN-7146).** The first head that fails
+  the memory rule writes `memory-blocked-since.json` (`{"since": <ms>}`) in the
+  admission root. A blocked head counts its 5 minutes from the earlier of its
+  own `memoryBlockedSince` and that marker, and the waiters behind it judge it
+  by the same time. So the first head of an episode waits the bound, which lets
+  smaller gates pass and gives memory time to recover, and each later head that
+  still fits above the hard reserve starts alone as soon as the slots are
+  empty: one gate at a time, back to back. The marker shortens only the wait.
+  The empty-slots rule, the hard-reserve check before and after the settle, and
+  the passing of hopeless heads do not change. The episode ends when the first
+  gate in the queue is admitted above the soft reserve, which deletes the
+  marker. A gate that passes a memory-blocked waiter keeps it, because the
+  waiter it passed is still blocked. So do an admission alone, a release, and
+  an admission that had no memory reading or footprint. A marker that outlives
+  its episode (nothing was admitted above the soft reserve after memory
+  recovered) lets the next episode's first head start alone without the bound,
+  still only above the hard reserve. `memoryBlockedSince` in the ticket stays
+  the head's own time, because starvation detection counts from it. Gates from
+  checkouts older than PAN-7146 neither read nor delete the marker: such a head
+  waits its own 5 minutes, and newer waiters judge it by its own clock only
+  (tickets say which with `admissionVersion`, 3 or higher reads the marker).
 - **Starvation (PAN-5621).** The alone-admission rule above has a floor: a head
   stuck below the hard reserve can never start, even alone. Detection catches
   that case. While no owner holds a slot and the head has been memory-blocked
@@ -4745,6 +4769,12 @@ running is skipped and logged, never stacked.
       merged at least the delay ago whose merge is still not live gets one
       activity entry naming row 8. A merged PR's merge time and commit are
       read once per issue.
+      For an issue that spans projects, every member PR must be merged on
+      its forge, and the merge time is the last member's (PAN-7123).
+    - **Log.** An issue that waits gets one `deacon.log` line naming the row
+      it waits on (row 4 with the unmerged or unreadable PR, row 8, or the
+      rows the gate missed) and another only when that changes or the deacon
+      restarts (PAN-7123).
     - **Bad delay.** A `close_out.auto_delay_minutes` that is not a number
       of minutes 0 or more turns the pass off and logs why, so a typo in
       `cloister.toml` never closes issues with no wait. The patrol gets the

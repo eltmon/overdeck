@@ -9,15 +9,16 @@ const base: ConversationStatusInput = {
 };
 
 describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
-  // One case per row of the priority table, each condition alone.
+  // One case per row of the priority table, each condition alone. PAN-7110: a fork in
+  // flight, a failure and a stall name themselves on the meta line.
   it.each<[string, Partial<ConversationStatusInput>, string, string, string | null]>([
-    ['1 forking (summarizing)', { forkStatus: 'summarizing' }, 'live', 'Forking', 'Working'],
-    ['1 forking (spawning)', { forkStatus: 'spawning' }, 'live', 'Forking', 'Working'],
-    ['1 forking (injecting)', { forkStatus: 'injecting' }, 'live', 'Forking', 'Working'],
+    ['1 forking (summarizing)', { forkStatus: 'summarizing' }, 'live', 'Forking', 'Summarizing…'],
+    ['1 forking (spawning)', { forkStatus: 'spawning' }, 'live', 'Forking', 'Spawning…'],
+    ['1 forking (injecting)', { forkStatus: 'injecting' }, 'live', 'Forking', 'Injecting…'],
     // Review PAN-6564: the server also writes 'handoff' while a handoff document is written.
-    ['1 forking (handoff)', { forkStatus: 'handoff' }, 'live', 'Forking', 'Working'],
-    ['2 spawn failed', { spawnError: 'boom' }, 'error', 'Spawn failed', null],
-    ['2 fork failed', { forkStatus: 'failed' }, 'error', 'Fork failed', null],
+    ['1 forking (handoff)', { forkStatus: 'handoff' }, 'live', 'Forking', 'Handing off…'],
+    ['2 spawn failed', { spawnError: 'boom' }, 'error', 'Spawn failed', 'Spawn failed'],
+    ['2 fork failed', { forkStatus: 'failed' }, 'error', 'Fork failed', 'Fork failed'],
     ['3 awaiting permission', { isAwaitingPermission: true }, 'needs-you', 'Waiting for approval', 'Needs you'],
     ['3 waiting call from the list (PAN-7057)', { approvalWaitingSince: '2026-12-21T14:56:09Z', nowMs: Date.parse('2026-12-22T13:27:20Z'), isWorking: true, sessionAlive: true, pendingInputCount: 1 },
       'needs-you', 'Waiting for approval, 22 h', 'Needs you'],
@@ -25,7 +26,7 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     ['5 pending input', { pendingInputCount: 2 }, 'needs-you', 'Needs your input', 'Needs you'],
     // PAN-7006: a live, idle-looking session whose first message never started a turn.
     ['5 first message unsent', { firstMessageUnsent: true, sessionAlive: true }, 'needs-you', 'First message not sent: open the terminal', 'Needs you'],
-    ['6 stalled', { stalledSince: '2026-12-14T10:00:00Z' }, 'stuck', 'Agent stalled', null],
+    ['6 stalled', { stalledSince: '2026-12-14T10:00:00Z' }, 'stuck', 'Agent stalled', 'Stalled'],
     ['7 compacting', { isCompacting: true }, 'live', 'Compacting', 'Working'],
     ['8 working, no tool', { isWorking: true }, 'live', 'Thinking', 'Working'],
     ['8 working, bash tool', { isWorking: true, currentTool: 'Bash' }, 'live', 'Running command', 'Working'],
@@ -40,6 +41,15 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     expect(result.kind).toBe(kind);
     expect(result.label).toBe(label);
     expect(result.activityWord).toBe(activityWord);
+  });
+
+  it('gives the reason behind a failure, a stall and a fork step for the activity tooltip (PAN-7110)', () => {
+    expect(resolveConversationStatus({ ...base, spawnError: 'quota exhausted' }).detail).toBe('quota exhausted');
+    expect(resolveConversationStatus({ ...base, forkStatus: 'failed', forkError: 'no session file' }).detail).toBe('no session file');
+    expect(resolveConversationStatus({ ...base, forkStatus: 'failed' }).detail).toBe('Fork failed');
+    expect(resolveConversationStatus({ ...base, forkStatus: 'spawning' }).detail).toBe('Fork: spawning');
+    expect(resolveConversationStatus({ ...base, stalledSince: '2026-12-14T10:00:00Z' }).detail).toMatch(/^Waiting on agent: no activity since \d\d:\d\d$/);
+    expect(resolveConversationStatus({ ...base, sessionAlive: true }).detail).toBeNull();
   });
 
   it('pulses the permission alert, the pending-input and unsent marks, and compacting only', () => {
@@ -75,7 +85,7 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
   it('treats a handoff fork with no live session as forking, not ended', () => {
     const result = resolveConversationStatus({ ...base, forkStatus: 'handoff', sessionAlive: false });
     expect(result.kind).toBe('live');
-    expect(result.activityWord).toBe('Working');
+    expect(result.activityWord).toBe('Handing off…');
   });
 
   describe('priority conflicts', () => {

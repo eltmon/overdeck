@@ -1246,6 +1246,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The agent git shim refuses `git push origin main` to a test's local bare remote** (found planning
   PAN-7099) — in an agent pane 28 of 32 tests in `tests/unit/cli/orders.test.ts` fail in `gitFixture` with
   "Overdeck refused git push". The file is also quarantined, so put a proof that must gate in another file.
+- **A conversation's numeric id is reused after a delete** (found planning PAN-7121) — the id in `/conv/<n>`
+  and `GET /api/conversations/:id` is the SQLite `rowid` of `conversations` (`text` primary key, no
+  AUTOINCREMENT), so deleting the newest row gives its number to the next conversation. Code that waits on
+  a conversation must use its `name`; foreign keys use the uuid and are not affected.
 
 - **A removed workspace folder can leave its registry row live** (found planning PAN-7130): only the
   dashboard's single-issue close-out archived the row. Automatic, bulk and CLI close-out did not, and

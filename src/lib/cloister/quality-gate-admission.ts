@@ -16,10 +16,14 @@ import {
   type QualityGatePressureSample,
 } from './quality-gate-cpu.js'
 import {
+  clearQueueMemoryBlock,
   evaluateMemoryHeadroom,
   fitsAloneAboveHardReserve,
   fitsAloneOnceDrained,
+  markQueueMemoryBlocked,
+  memoryBlockOutlasts,
   readGateFootprintEstimate,
+  readQueueMemoryBlockedSince,
   recordGateFootprintPeak,
   resolveGateReserveBytes,
   sumOwnerMemory,
@@ -45,15 +49,19 @@ import {
  * observed tree RSS added back to MemAvailable; container gates and unreadable
  * trees count 0; PAN-6448), nobody passes it: the slots drain and the head is
  * admitted alone. A head that could not start alone even then never holds
- * anyone. The estimate and the reserves are re-read on
- * every poll, and each waiter writes its current wait reason into its ticket
- * for status readers.
+ * anyone. The estimate and the reserves are re-read on every poll, and each
+ * waiter writes its current wait reason into its ticket for status readers.
  *
  * PAN-6448: a waiter whose every waiter ahead is hopeless (memory-blocked
  * and unable to start alone even once the live owners finish) is the
  * effective head: it keeps the memory clock, may start alone, and runs the
  * CPU clock and marker exactly as the waiter at position 0 does, and it drops
  * its memory clock on any poll where it is not the head.
+ *
+ * PAN-7146: the memory bound is per queue. A blocked head also writes
+ * `memory-blocked-since.json`, and it counts, and is judged, from the earlier of
+ * its own clock and that marker, so under lasting pressure gates run alone back
+ * to back. Only a first waiter admitted above the soft reserve deletes it.
  *
  * PAN-5520: CPU waits are bounded too. The head records its first CPU block
  * (`cpuBlockedSince`, cleared only by admission so a flapping sample cannot
@@ -62,9 +70,8 @@ import {
  * bound is per queue, not per head. The first head to block writes
  * `cpu-blocked-since.json`; a head that has sampled pressure itself counts from
  * the earlier of its own clock and that marker, so under sustained pressure the
- * queue runs one gate at a time back to back. Only an unpressured admission
- * of the head deletes the marker. The PSI start
- * threshold is `resources.quality_gate_psi_start_avg10`.
+ * queue runs one gate at a time back to back. Only an unpressured admission of the
+ * head deletes the marker. PSI start threshold: `resources.quality_gate_psi_start_avg10`.
  *
  * PAN-5589: PSI alone is not pressure. Workloads pinned to a few cores raise
  * system-wide PSI and load while other cores sit idle, so contention counts
@@ -81,9 +88,8 @@ const QUALITY_GATE_ADMISSION_STALE_MS = 25 * 60 * 1_000
  */
 const QUALITY_GATE_ADMISSION_TORN_GRACE_MS = 10_000
 /**
- * PAN-5285: how long later waiters may pass a memory-blocked head, counted from
- * the head's first memory block as head. Well under the wrappers' 30-minute
- * wait, so the head is admitted alone before it times out.
+ * PAN-5285: how long later waiters may pass a memory-blocked head, per queue episode
+ * (PAN-7146). Under the wrappers' 30-minute wait, so the head starts before it times out.
  */
 const QUALITY_GATE_HEAD_BYPASS_MS = 5 * 60 * 1_000
 /**
@@ -97,7 +103,9 @@ const QUALITY_GATE_LEGACY_FIT_GRACE_MS = 30 * 1_000
  * and can be admitted alone. Older tickets froze their estimate at enqueue
  * and never start alone, so the bypass bound never applies to them.
  */
-const ADMISSION_TICKET_VERSION = 2
+const ADMISSION_TICKET_VERSION = 3
+/** PAN-7146: from this version a head counts from the queue's memory marker; version 2 knows only its own clock. */
+const QUEUE_MEMORY_CLOCK_VERSION = 3
 /** PAN-5285: a changed wait reason is reported at most this often, so a flapping queue does not flood the log. */
 const QUALITY_GATE_WAIT_REPORT_MS = 60 * 1_000
 export const DEFAULT_QUALITY_GATE_SLOTS = 2
@@ -553,6 +561,7 @@ interface PollMemory {
   drainableBytes: number
   softReserveBytes: number
   hardReserveBytes: number
+  queueBlockedSince: number | null
 }
 
 export async function acquireQualityGateAdmission(
@@ -622,6 +631,7 @@ export async function acquireQualityGateAdmission(
       ticketDirty = true
     }
     if (ticketDirty) await persistTicket()
+    if (since != null) await markQueueMemoryBlocked(root, since)
   }
   /** PAN-5520: read per poll like the reserves, so a changed setting reaches waiters already queued. */
   const resolveCpu = async (): Promise<QualityGateCpuSettings> => {
@@ -683,7 +693,8 @@ export async function acquireQualityGateAdmission(
     if (!memory || memory === 'unknown') return memory
     const { soft, hard } = await resolveReserves()
     const { reservationsBytes, drainableBytes } = await sumOwnerMemory(owners, readTreeRssBytes)
-    return { memory, reservationsBytes, drainableBytes, softReserveBytes: soft, hardReserveBytes: hard }
+    const reserves = { softReserveBytes: soft, hardReserveBytes: hard }
+    return { memory, reservationsBytes, drainableBytes, ...reserves, queueBlockedSince: await readQueueMemoryBlockedSince(root) }
   }
   const verdictFor = (poll: PollMemory, estimateBytes: number): MemoryHeadroomVerdict => evaluateMemoryHeadroom({
     ...poll.memory,
@@ -756,8 +767,8 @@ export async function acquireQualityGateAdmission(
       legacyFitSince.delete(peer.ticketId)
       // D7: a peer from an older checkout is never hopeless; it ends the effective-head chain.
       const hopeless = !!peer.admissionVersion && !fitsOnceDrained(poll, estimate)
-      const blockedSince = peer.memoryBlockedSince
-      if (allHopeless && !hopeless && peer.admissionVersion && blockedSince != null && now() - blockedSince > headBypassMs) {
+      const queueSince = (peer.admissionVersion ?? 0) >= QUEUE_MEMORY_CLOCK_VERSION ? poll.queueBlockedSince : null
+      if (allHopeless && !hopeless && peer.admissionVersion && memoryBlockOutlasts(headBypassMs, now(), peer.memoryBlockedSince, queueSince)) {
         return { block: keepPlace(peer, true) }
       }
       if (!hopeless) allHopeless = false
@@ -855,8 +866,7 @@ export async function acquireQualityGateAdmission(
       if (ownVerdict && !ownVerdict.ok) {
         // PAN-5285: a head blocked on memory for longer than the bypass bound starts alone
         // once the slots are empty, as long as it would leave the hard reserve free.
-        const blockedSince = ticket.memoryBlockedSince
-        alone = head && taken.size === 0 && blockedSince != null && now() - blockedSince > headBypassMs
+        alone = head && taken.size === 0 && memoryBlockOutlasts(headBypassMs, now(), ticket.memoryBlockedSince, poll!.queueBlockedSince)
           && fitsAlone(poll!, ticket.footprintBytes!)
         if (!alone) {
           await notifyWaiting(memoryReason(poll!, ownVerdict))
@@ -956,6 +966,8 @@ export async function acquireQualityGateAdmission(
       if (!cpuAlone && (position === 0 || (head && !ahead.some((peer) => peer.cpuBlockedSince != null)))) {
         await clearQueueCpuBlock(root)
       }
+      // PAN-7146: the first waiter fits above the soft reserve; a gate that passed a blocked one proves nothing.
+      if (position === 0 && ownVerdict?.ok) await clearQueueMemoryBlock(root)
       let released = false
       return {
         admittedAt: new Date(owner.acquiredAt).toISOString(),
