@@ -35,6 +35,7 @@ import {
   type LegacyConversation as Conversation,
 } from './conversations.js';
 import {
+  extractModelFromSessionFile,
   isInsideGitWorkTree,
   resolveAllowedHarness,
   resolveRegisteredProject,
@@ -53,7 +54,6 @@ import {
   copySessionFromCompactBoundary,
   generateFallbackSummary,
   generateSummaryForFork,
-  HandoffAuthorModelNotConfiguredError,
   handoffFailureReason,
   handoffPreconditionFallbackReason,
   logHandoffFallback,
@@ -63,6 +63,7 @@ import {
   type HandoffAuthor,
   type SummaryForkMode,
 } from '../conversations/summary-fork.js';
+import { HandoffAuthorModelError, resolveHandoffAuthorModel } from '../conversations/handoff-author-model.js';
 import { UnknownModelError } from '../providers.js';
 import { sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
@@ -481,11 +482,8 @@ export async function runForkPipeline(
         summary = handoff.docText;
         handoffDocPath = handoff.docPath;
       } catch (error) {
-        // PAN-3860: a missing handoff-author-model config is an operator
-        // error, not a transient authoring failure — never silently degrade
-        // to a plain summary fork over it; let it fail the whole pipeline
-        // (handleForkPipelineFailure marks forkStatus='failed' + ends the row).
-        if (error instanceof HandoffAuthorModelNotConfiguredError) throw error;
+        // PAN-3860/PAN-7121: no usable author model fails the pipeline; never a summary fork.
+        if (error instanceof HandoffAuthorModelError) throw error;
         forkFallbackReason = handoffFailureReason(error);
         effectiveForkMode = 'summary';
         logHandoffFallback(parentConv, forkFallbackReason);
@@ -879,6 +877,14 @@ export async function handleConversationSummaryFork(
     const launchEffort = successorEffort
       ? resolveConversationEffort({ effort: successorEffort, model: launchModel ?? undefined, harness: launchHarness, issueId: explicitIssueId ?? inheritedIssueId ?? undefined })
       : undefined;
+    // PAN-7121: choose the author before anything is created.
+    const author = forkMode === 'handoff' && !fresh && handoffAuthor === 'external'
+      ? await resolveHandoffAuthorModel({
+        requested: handoffAuthorModel,
+        sourceModel: async () => conv.model || (sourceSessionFile ? extractModelFromSessionFile(sourceSessionFile) : null),
+      })
+      : undefined;
+    const authorModel = author?.model ?? handoffAuthorModel;
     const { sessionId } = await reserveSummaryForkSession(effectiveCwd);
     const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const suffix = randomUUID().slice(0, 4);
@@ -889,7 +895,7 @@ export async function handleConversationSummaryFork(
     const effectiveSummaryModel = summaryModel || loadConfigSync().config.conversations.forkSummaryModel;
     const summaryHarness = await resolveAllowedHarness(body['summaryHarness'], effectiveSummaryModel);
     const handoffAuthorHarness = body['handoffAuthorHarness'] !== undefined
-      ? await resolveAllowedHarness(body['handoffAuthorHarness'], handoffAuthorModel || effectiveSummaryModel)
+      ? await resolveAllowedHarness(body['handoffAuthorHarness'], authorModel || effectiveSummaryModel)
       : undefined;
     if (forkMode === 'plain' && getHarnessBehavior(launchHarness).transcriptKind !== 'claude-jsonl') {
       return jsonResponse({
@@ -942,7 +948,7 @@ export async function handleConversationSummaryFork(
       ...(summaryHarness !== undefined ? { summaryHarness } : {}),
       ...(handoffFocus !== undefined ? { handoffFocus } : {}),
       handoffAuthor,
-      ...(handoffAuthorModel !== undefined ? { handoffAuthorModel } : {}),
+      ...(authorModel !== undefined ? { handoffAuthorModel: authorModel } : {}),
       ...(handoffAuthorHarness !== undefined ? { handoffAuthorHarness } : {}),
       ...(customTitle !== undefined ? { title: customTitle } : {}),
       ...(hold ? { hold: true } : {}),
@@ -954,15 +960,17 @@ export async function handleConversationSummaryFork(
     setForkRequest(newConv.name, JSON.stringify(forkRequest));
     markConversationActive(newConv.name);
     registerInFlightForkPipeline(
-      runForkPipeline(newConv.name, conv, sessionId, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, summaryHarness, handoffFocus, handoffAuthor, handoffAuthorModel, handoffAuthorHarness, customTitle, hold, fresh, cutAt),
+      runForkPipeline(newConv.name, conv, sessionId, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, summaryHarness, handoffFocus, handoffAuthor, authorModel, handoffAuthorHarness, customTitle, hold, fresh, cutAt),
     ).catch((err) => {
       handleForkPipelineFailure(newConv.name, err);
     });
     return jsonResponse({
       success: true,
       conversation: newConv,
+      ...(author ? { handoffAuthorModel: author } : {}),
     });
   } catch (error: unknown) {
+    if (error instanceof HandoffAuthorModelError) return jsonResponse({ error: `${error.message} No conversation was created.`, code: 'handoff-author-unavailable' }, { status: 400 });
     const msg = error instanceof Error ? error.message : String(error);
     console.error('[conversations] create summary fork failed:', msg);
     return jsonResponse({ error: error instanceof UnknownModelError ? msg : 'Internal server error' }, { status: error instanceof UnknownModelError ? 400 : 500 });
