@@ -295,7 +295,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   against `memoryWarnGb`/`memoryBlockGb`, a separate threshold pair. On macOS the
   governor reader (`readProcMemoryDarwin`, `system-health-service.ts`) and the
   header collector (`system-health/darwin.ts`) measured available memory with
-  different formulas until PAN-4267 unified them.
+  different formulas until PAN-4267 unified them; since PAN-7076 both use only `vm_stat`'s free +
+  file-backed + purgeable pages, and a failed reading is unknown (`null`), never `os.freemem()`.
 - **Agent-memory RAG (not the RAM governor) needs a credentialed provider**
   (PAN-4370) — `memory.extraction.provider: anthropic` uses the Anthropic SDK,
   which needs `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` in the dashboard and hook

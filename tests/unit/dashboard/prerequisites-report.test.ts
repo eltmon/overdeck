@@ -44,6 +44,7 @@ function makeDeps(overrides: Partial<PrerequisitesReportDeps> = {}): Prerequisit
     getHealth: vi.fn().mockResolvedValue({
       freshness: { status: 'fresh', observedAt: new Date().toISOString() },
       summary: { availableMemoryBytes: 8 * GIB },
+      admission: { availableMemoryBytes: 8 * GIB },
       thresholds: { memoryAvailableWarningBytes: 4 * GIB },
     } as any),
     checkIsolation: vi.fn().mockResolvedValue(null),
@@ -64,6 +65,7 @@ describe('buildPrerequisitesReport', () => {
       getHealth: vi.fn().mockResolvedValue({
         freshness: { status: 'fresh', observedAt: new Date().toISOString() },
         summary: { availableMemoryBytes: 3 * GIB },
+        admission: { availableMemoryBytes: 3 * GIB },
         thresholds: { memoryAvailableWarningBytes: 4 * GIB },
       } as any),
     });
@@ -71,11 +73,24 @@ describe('buildPrerequisitesReport', () => {
     expect(report.memory).toEqual({ availableGb: 3, warnGb: 4, low: true });
   });
 
+  it('is null, not low, when available memory is unknown (PAN-7076)', async () => {
+    const deps = makeDeps({
+      getHealth: vi.fn().mockResolvedValue({
+        freshness: { status: 'fresh', observedAt: new Date().toISOString() },
+        summary: { availableMemoryBytes: 0 },
+        admission: { availableMemoryBytes: null },
+        thresholds: { memoryAvailableWarningBytes: 4 * GIB },
+      } as any),
+    });
+    expect((await buildPrerequisitesReport({ refresh: false }, deps)).memory).toBeNull();
+  });
+
   it('is null while the health sampler is still measuring', async () => {
     const deps = makeDeps({
       getHealth: vi.fn().mockResolvedValue({
         freshness: { status: 'measuring', observedAt: new Date().toISOString() },
         summary: { availableMemoryBytes: 8 * GIB },
+        admission: { availableMemoryBytes: 8 * GIB },
         thresholds: { memoryAvailableWarningBytes: 4 * GIB },
       } as any),
     });

@@ -103,7 +103,8 @@ export function buildGodviewSystemHealthResponse(
       return jsonResponse({
         ...health,
         cpu: health.summary.cpuPercent,
-        memPercent: health.summary.memoryUsedPercent,
+        // PAN-7076: null when unknown; the summary would say 0, an empty host.
+        memPercent: health.host.metrics.memoryUsedPercent,
         memUsed: health.summary.usedMemoryBytes,
         memTotal: health.summary.totalMemoryBytes,
         updatedAt: health.updatedAt,

@@ -105,16 +105,35 @@ for PSI (pressure stall information). Low free swap sheds only when PSI shows
 live stalls; where PSI is unavailable, low free swap holds, so the automatic
 resumes above wait.
 
-**macOS** has neither. `computeDarwinAvailableMemoryBytes`
-(`src/lib/system-health/darwin.ts`) is the one available-memory calculation
-shared by the header collector and the governor's reader
-(`readProcMemoryDarwin` in `src/dashboard/server/services/proc-memory.ts`):
-it prefers `memory_pressure -Q`'s free percentage of total RAM, falling back
-to the Activity Monitor `vm_stat` formula (`total - (anonymous - purgeable +
-wired + compressor) × page size`) when `memory_pressure` is unavailable.
-`memory_pressure` counts the pages apps are using as free, so its figure can be much higher
-than Activity Monitor's. The history chart on the Resources page always uses the Activity
-Monitor formula.
+**macOS** has neither. Available memory there is the sum of three `vm_stat` counters:
+
+```text
+available = (Pages free + File-backed pages + Pages purgeable) × page size
+```
+
+That is the memory new work can get without swapping or squeezing apps: empty pages, the
+file cache, and memory apps have marked as discardable. Memory apps are using, wired memory
+and compressed memory don't count. `File-backed pages` already includes the pages `vm_stat`
+lists as speculative.
+
+Every reader uses this one number: the header, the spawn guardrail, the Resources page and
+its history, the governor and its warning, the quality-gate queue, and the load a linked
+machine reports. It's close to Activity Monitor's Physical Memory minus Memory Used, and
+usually 0.5 to 1 GB lower on Apple Silicon, because macOS reserves some memory that `vm_stat`
+doesn't count. To compare them on your Mac:
+
+```bash
+vm_stat | awk '/page size/{p=$8} /^Pages free|^File-backed|^Pages purgeable/{gsub(/\./,"",$NF); s+=$NF} END{printf "%.1f GiB available\n", s*p/2^30}'
+```
+
+`memory_pressure -Q` is not used for this. Its "free percentage" counts the pages apps are using as free,
+so a nearly full Mac can still report half its memory free. The header still shows a warning
+when that percentage falls to 10 % or lower.
+
+If `vm_stat` fails, takes longer than 5 seconds, or prints a sum that can't be true, available
+memory is **unknown**. The header says so, the history has a gap, and starting an agent is refused until
+a reading succeeds. The governor keeps its current level, automatic
+resumes wait, and quality gates run one at a time. macOS's own critical level (below) still counts.
 
 macOS also allocates swap on demand, so a low free-swap share is not
 pressure there; the governor ignores swap runway on darwin

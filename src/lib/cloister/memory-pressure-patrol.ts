@@ -40,18 +40,19 @@ export type MemoryFeedLevel = 'ok' | 'watch' | 'holding' | 'shedding';
  */
 export function memoryFeedLevel(
   band: MemoryPressureBand,
-  availableBytes: number,
+  availableBytes: number | null,
   watchBytes: number,
 ): MemoryFeedLevel {
   if (band === 'hard') return 'shedding';
   if (band === 'soft') return 'holding';
-  return availableBytes < watchBytes ? 'watch' : 'ok';
+  return availableBytes !== null && availableBytes < watchBytes ? 'watch' : 'ok';
 }
 
 /**
  * Format bytes as human-readable GiB string, e.g., "7.2 GiB"
  */
-function formatGib(bytes: number): string {
+function formatGib(bytes: number | null): string {
+  if (bytes === null) return 'an unknown amount'; // PAN-7076
   const gib = bytes / (1024 ** 3);
   return `${gib.toFixed(1)} GiB`;
 }
@@ -70,6 +71,8 @@ const GOVERNOR_SCOPE = 'The governor itself only reports. CPU pressure adds a wa
 const CALIBRATION_LOG_INTERVAL_MS = 5 * 60_000;
 /** PAN-7055: how often a shedding level that persists logs that nothing was stopped. */
 const NOTHING_SHED_LOG_INTERVAL_MS = 60_000;
+/** PAN-7076: how often an unknown available-memory reading is logged while it lasts. */
+const UNKNOWN_MEMORY_LOG_INTERVAL_MS = 5 * 60_000;
 /** Re-entering shedding inside one episode writes a new record only after this long. */
 const RECORD_INTERVAL_MS = 5 * 60_000;
 /** The feed row waits this long for the process census, then goes out without it. */
@@ -204,6 +207,7 @@ export interface MemoryPressurePatrolDeps {
 let lastKey: string | null = null;
 let lastCalibrationLogMs: number | null = null;
 let lastNothingShedLogMs: number | null = null;
+let lastUnknownMemoryLogMs: number | null = null;
 
 /** PAN-6732 FR-9: the open memory or CPU condition and the activity id all its rows share. */
 interface PressureEpisode {
@@ -323,6 +327,17 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
       + `load_per_core=${formatCalibrationValue(verdict.loadPerCore)}`,
     );
   }
+
+  // PAN-7076: an unknown reading changes no level, so it neither raises nor clears a
+  // row. Only macOS's own critical level is news without a reading.
+  if (verdict.availableBytes === null && verdict.trigger?.kind !== 'mac-pressure-critical') {
+    if (lastUnknownMemoryLogMs == null || nowMs - lastUnknownMemoryLogMs >= UNKNOWN_MEMORY_LOG_INTERVAL_MS) {
+      lastUnknownMemoryLogMs = nowMs;
+      logDeaconEvent('[deacon] memory-pressure-patrol: available memory is unknown (vm_stat gave no usable reading); the memory level is unchanged and automatic resumes wait');
+    }
+    return actions;
+  }
+  if (verdict.availableBytes !== null) lastUnknownMemoryLogMs = null;
 
   const level = memoryFeedLevel(verdict.band, verdict.availableBytes, watchBytes);
   const key = feedKey(level, verdict);
@@ -589,6 +604,7 @@ export function __resetMemoryPressurePatrolState(): void {
   lastKey = null;
   lastCalibrationLogMs = null;
   lastNothingShedLogMs = null;
+  lastUnknownMemoryLogMs = null;
   episode = null;
   oomCanaryDisabled = false;
 }

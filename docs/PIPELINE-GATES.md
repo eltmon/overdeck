@@ -3293,19 +3293,27 @@ Auto-resume is intentionally suppressible:
   one escalation at 60 minutes, and one `info` entry when the group exits.
   The same sample feeds `/api/resources` `hostProcesses` and the load-spike
   sampler.
-- **macOS measurement (PAN-4267):** the header collector
-  (`system-health/darwin.ts`) and the governor's reader
-  (`readProcMemoryDarwin` in `dashboard/server/services/proc-memory.ts`)
-  share one available-memory calculation
-  (`computeDarwinAvailableMemoryBytes`): `memory_pressure -Q`'s free
-  percentage of total RAM first, falling back to the Activity Monitor
-  `vm_stat` formula (`total - (anonymous - purgeable + wired + compressor)`)
-  when memory_pressure is unavailable. macOS has no PSI and allocates swap
+- **macOS measurement (PAN-4267, PAN-7076):** `computeDarwinAvailableMemoryBytes`
+  (`system-health/darwin.ts`) is the only available-memory calculation: `vm_stat`'s
+  `Pages free + File-backed pages + Pages purgeable`, times the page size. The header
+  collector and `readProcMemory` (`dashboard/server/services/proc-memory.ts`: governor,
+  gate queue, machine load) both call it, so two readers can't disagree. XNU counts
+  speculative pages inside `File-backed pages` (`vm_page_speculate`), so adding
+  `Pages speculative` would count them twice. `memory_pressure -Q` prints
+  `kern.memorystatus_level`, active + inactive + free + speculative pages over usable
+  RAM, which includes app memory; it is only the header's pressure signal.
+  Total minus Activity Monitor's Memory Used is not used either: `hw.memsize` includes
+  memory reserved before the kernel counts pages (0.5-0.9 GiB on Apple Silicon).
+  There is no fallback formula. A failed, timed-out or impossible reading is
+  `null` (unknown). The governor's hysteresis then does not step, the automatic
+  resume doors wait (`automaticResumeBand`), the spawn guard refuses as it does for any
+  unmeasured signal (PAN-6177), and a quality gate starts only while no other gate
+  holds a slot. macOS has no PSI and allocates swap
   on demand, so the governor ignores swap runway there
   (`swapGrowsOnDemand`) and instead reads the kernel's own
   `kern.memorystatus_vm_pressure_level` sysctl as its stall signal: level 4
-  (critical) sheds immediately regardless of the memory reserves, and level
-  1 (normal) counts as calm for the holding re-admit window.
+  (critical) sheds immediately regardless of the memory reserves, with or without a
+  reading, and level 1 (normal) counts as calm for the holding re-admit window.
 - **Operator-started exemption (PAN-1812, PAN-3634):** when
   `exempt_operator_started` is on, the emergency brake
   (`concurrency.ts:emergencyBrake`) and the memory governor's shed

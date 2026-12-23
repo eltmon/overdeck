@@ -315,8 +315,9 @@ export interface HostVitalsSnapshot {
     spark: number[];
   };
   mem: {
-    usedBytes: number;
-    availableBytes: number;
+    /** PAN-7076: null when the host gave no usable reading. */
+    usedBytes: number | null;
+    availableBytes: number | null;
     swapUsedBytes: number;
     swapTotalBytes: number;
   };

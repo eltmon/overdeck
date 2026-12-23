@@ -110,7 +110,7 @@ let psiCalmSinceMs: number | null = null;
 
 export interface GovernorTriggerSeed {
   kind: GovernorTriggerKind;
-  readingBytes: number;
+  readingBytes: number | null;
   thresholdBytes: number;
   cpuSignal?: 'psi-some-avg60' | 'load-per-core';
   cpuReading?: number;
@@ -285,6 +285,46 @@ function bandForGovernorMode(mode: GovernorMode): MemoryPressureBand {
 }
 
 /**
+ * PAN-7076: the verdict when macOS gave no usable available-memory reading. The
+ * hysteresis does not step, so an unknown reading neither starts nor ends a hold.
+ * The kernel's own critical level still sheds, because it needs no reading.
+ */
+function unknownMemoryVerdict(
+  snapshot: Awaited<ReturnType<typeof readProcMemory>>,
+  reserves: GovernorReserves,
+  reading: { loadPerCore: number; cpuPsi: Awaited<ReturnType<typeof readCpuPsi>>; now: number },
+): MemoryVerdict {
+  if (snapshot.macPressureLevel === 'critical') {
+    if (governorTrigger?.kind !== 'mac-pressure-critical') {
+      governorTrigger = { kind: 'mac-pressure-critical', readingBytes: null, thresholdBytes: reserves.hardBytes, at: reading.now };
+    }
+    governorMode = 'shedding';
+  }
+  psiCalmSinceMs = null;
+  const verdict: MemoryVerdict = {
+    band: bandForGovernorMode(governorMode),
+    availableBytes: null,
+    thresholds: { warningBytes: reserves.softBytes, criticalBytes: reserves.hardBytes },
+    swapTotalBytes: snapshot.swapTotal,
+    swapFreeBytes: snapshot.swapFree,
+    psiSomeAvg10: snapshot.psiSomeAvg10,
+    psiFullAvg10: snapshot.psiFullAvg10,
+    loadPerCore: reading.loadPerCore,
+    psiCpuSomeAvg10: reading.cpuPsi.someAvg10,
+    psiCpuSomeAvg60: reading.cpuPsi.someAvg60,
+    trigger: governorTrigger,
+    macPressureLevel: snapshot.macPressureLevel,
+  };
+  setCachedMemoryVerdict(verdict);
+  return verdict;
+}
+
+/** What an automatic resume may act on: unknown memory is not a yes, so the caller waits and asks again. */
+export function automaticResumeBand(verdict: Pick<MemoryVerdict, 'band' | 'availableBytes'>): MemoryPressureBand | 'unknown' {
+  return verdict.availableBytes === null ? 'unknown' : verdict.band;
+}
+
+/**
  * Read live MemAvailable via the existing async /proc parser and run it
  * through the governor's hysteresis state machine. `band` mirrors the mode
  * ('admitting'->'ok', 'holding'->'soft', 'shedding'->'hard') so existing
@@ -299,6 +339,9 @@ export async function assessMemoryPressure(): Promise<MemoryVerdict> {
   const loadPerCore = loadavg()[0] / Math.max(1, cpus().length);
   const cpuPsi = await readCpuPsi();
   const now = Date.now();
+  if (snapshot.memAvailable === null) {
+    return unknownMemoryVerdict(snapshot, reserves, { loadPerCore, cpuPsi, now });
+  }
   const psiIsCalm = (snapshot.psiFullAvg10 != null && snapshot.psiFullAvg10 < psiCalmConfig.readmitAvg10)
     || snapshot.macPressureLevel === 'normal';
   const previousMode = governorMode;

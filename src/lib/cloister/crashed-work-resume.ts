@@ -108,8 +108,8 @@ const defaultDeps: CrashedWorkResumeDeps = {
     const { assessMemoryPressure } = await import('./memory-governor.js');
     const verdict = await assessMemoryPressure();
     return {
-      admits: verdict.band === 'ok',
-      detail: `band ${verdict.band}, ${Math.round(verdict.availableBytes / 1048576)} MiB available`,
+      admits: verdict.band === 'ok' && verdict.availableBytes !== null,
+      detail: `band ${verdict.band}, ${verdict.availableBytes === null ? 'available memory unknown' : `${Math.round(verdict.availableBytes / 1048576)} MiB available`}`,
     };
   },
   resumeAgent: async (agentId) => (await import('../agents/resume.js')).resumeAgent(agentId, undefined, { resumeCause: 'system' }),

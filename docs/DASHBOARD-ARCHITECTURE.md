@@ -1840,9 +1840,8 @@ collection times out. So on a paging host the history could stop or stay flat. `
 every host reading to `recordHostMemorySample()` (`routes/resources/history.ts`) as soon as it completes
 (`setHostSampleObserver`), with no extra child process. It records `mem` and `swap` (percent) and
 `memAvailable` and `swapUsed` (GiB); `memAvailable` buckets also carry `min`, because an average and a
-maximum both hide a dip. On macOS available memory is `unusedMemoryBytes`, Activity Monitor's sum from
-`vm_stat`: `memory_pressure`'s percentage counts active and inactive pages, so app memory, as free. The
-vitals strip and the memory governor still use `memory_pressure`. The open 5-minute bucket is appended
+maximum both hide a dip. It uses the same `availableMemoryBytes` as the vitals
+strip and the memory governor on every platform (PAN-7076). The open 5-minute bucket is appended
 to `resources-history.jsonl` about once a minute and fsynced; the loader keeps the last line of a slot, and a restart
 inside a slot continues it. Lines without the new keys still load. An idle tick waits at most 10 s
 (`RESOURCES_READ_DEADLINE_MS`) for the agent cost job and for `statfs`, then records the other metrics
