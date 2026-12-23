@@ -182,8 +182,9 @@ export function ConversationRowContent({
     return (
       <span className={css.main} data-component="conversation-row-content" data-kind="lane" data-density={density}>
         <span className={css.laneLine}>
-          <span className={css.key} data-testid="lane-key" {...hover}>{conv.laneKey ?? title}</span>
+          {/* The role and iteration, then the key; at 400 px or narrower the key moves onto its own first line. */}
           {roleAndIteration(conv) && <span className={css.role} data-testid="lane-role">{roleAndIteration(conv)}</span>}
+          <span className={css.key} data-testid="lane-key" {...hover}>{conv.laneKey ?? title}</span>
           <LaneBadge conv={conv} />
           <span className={css.model}>{leavingItems ?? <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />}</span>
         </span>
