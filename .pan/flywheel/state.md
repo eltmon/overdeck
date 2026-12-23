@@ -1246,3 +1246,11 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - An order book prerequisite counts as done only when its issue is closed, not merged. Close-out runs 60 minutes after the deploy, so a dependent issue waits about that long.
 - Read the output of a background `pan start`: exit code 0 also covers "cannot start because prerequisite ...". I reported PAN-6952 as started when it was not.
 - `/api/restart-gate` lists waiting restarts; there is no `pan restart status`.
+
+## 2026-12-23 10:05 UTC
+
+- A release needs the operator's "go" each time. Every past release had one; there is no standing approval. Prepare it, then ask.
+- Automatic merging does not look at `main`. With a real failure on `main`, hold the merges by hand (`pan merge cancel <id>`). Noted on PAN-3554.
+- `/api/plan-usage` and `gh run list` each returned one stale answer tonight (67% used; commits from the day before). Read again before acting on a surprising value.
+- `pan ci wait --commit` needs the commit to exist in this checkout: run `git fetch` first. A dashboard restart ends the wait with exit 3.
+- WebKit had disappeared from the Playwright cache. `npx playwright install webkit`, then copy the libraries from `~/.local/webkit-libs`, brings it back; it found a real 360 px overflow in PAN-6977.

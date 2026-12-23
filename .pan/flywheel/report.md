@@ -1,25 +1,37 @@
-# Flywheel report — 2026-12-22 ~10:55 UTC (first run on Opus 5.6)
+# Flywheel report — 2026-12-23 ~10:05 UTC
 
-## Shipped this run
-- **Release 0.99.0** complete: five npm packages, GitHub Release with 11 assets, clean install checked.
-- **Security book (second pass), 12 of 12 closed:** PAN-6255, 6256, 6257, 6258, 6282 (already fixed by #6289), 6283, 6284, 6285, 6286, 6287, 6288, 7018. All deployed.
-- **Follow-up security fix:** PAN-7023 (isolated agents can no longer read other conversations' transcripts or `~/.overdeck.env`). Deployed.
-- **Product:** PAN-7020 (show what an agent is waiting on), PAN-7028 (OpenCode 2.x conversations start again). Deployed.
-- **Tests:** PAN-7016 and PAN-7031 (flaky browser specs). PAN-7031 is merged; it changes tests and docs only.
+The operator asked on 2026-12-23 02:13 UTC for the recent new issues, and for plan files to open in the xBRIEF viewer. All of those issues are started, and most are live on the operator's machine (build 76753e7b3).
+
+## Waiting for the operator
+- **Release 0.100.0:** needs a "go". `npx @overdeck/xbrief` also needs one npm sign-in for its first publish (docs/RELEASING.md). The operator's work computer keeps 0.99.0 until then.
+- **PAN-6979** (one ticket across many repos): built. The live check needs three repos, a ticket whose PRs it may merge, or "skip the live check".
+- **After the release, on a Mac:** reboot, then check that Herdr starts, the resume offer appears, `pan restart --full` ends, and `pan` works in a new terminal (PAN-7052, 7053, 7054, 7056).
+
+## Live
+- **Plans:** xBRIEF viewer and editor (PAN-6949), plan files open in it (PAN-7058; checked on the live dashboard).
+- **After a reboot:** Herdr restarts, dead conversations end, `pan restart --full` finishes (PAN-7052, 7053, 7054); `pan` on the shell PATH (PAN-7056).
+- **Memory:** warning, record and host-wide history (PAN-7055; samples checked live).
+- **Approvals:** long waits are visible, late ones need a second confirmation, and a delivered message can no longer answer a prompt (PAN-7057).
+- **Browser:** control returns after a disconnect (PAN-6951), paused input explains itself (PAN-6952).
+- **Dashboard:** project home fits every width (PAN-6977), side panels (PAN-7073), Changes panel (PAN-6993), backlog page (PAN-7002), Settings autosave (PAN-7012).
+- **CLI, planning and integrations:** PAN-6948, 6955, 6972, 6987, 6989, 6991, 7001, 7005, 7051.
+- **Security:** PAN-7048, 7030.
+- **Tests:** PAN-6959, 7049.
 
 ## Substrate fixes this run
-- PAN-7008: the Deacon's orphan reaper killed healthy Playwright test dashboards every 10 minutes. Earlier reports blamed CPU load.
-- PAN-7044: "database is locked" 500s came from transactions that read before they write and begin deferred. The write lock is now taken first.
-- PAN-7024: local Playwright runs now wait in the shared gate queue (at most 4 workers, 10 minutes).
-- PAN-7036: `pan reload --green` deploys the newest commit whose CI passed.
-- PAN-7018: the plan critic starts reliably on a loaded host.
+- PAN-7059: starts were refused right after their own stack rebuild, because the check read an old container list.
+- PAN-7089: every CI and release install retries. One npm 403 had turned `main` red.
+- Review caught a test that started real dashboard units on the host (PAN-7052) and a tmux path that could approve a prompt (PAN-7057).
 
 ## In flight
-- PAN-6979 (one ticket across many repos): built and pushed (w1 to w7). Waiting for the operator to name three repos or a ticket for the live merge check, or to skip it.
+- PAN-7003 (review a branch built elsewhere): PR #7100.
+- PAN-6965 (active order books release their own issues): coding. It can make work start by itself.
+- PAN-6961 (planning file follow-ups) and PAN-6978 (Atlassian personal data reporting): final checks.
 
-## Next
-- Draft book `2026-12-22-faster-ci-tests-and-dashboard` (PAN-6112, 6111, 6115, 6116, 6114, 6128, 4544, 5972), waiting for the operator to start or change it. Nothing else is pickable: automatic backlog pickup is off.
+## Filed, not started
+- PAN-7070, 7098, 7099: small. Start after the Claude usage reset (2026-12-24 19:00 UTC). Weekly usage is 91%; no new starts above 93%.
+- PAN-3554 (red `main` has no owner): evidence added that automatic merging ignores a red `main`.
 
 ## Parked / held
-- PAN-6396 (needs design), PAN-6949 (xBRIEF viewer: design approved, not in a book, waiting for the operator to start it), PAN-6698 (epic), PAN-4886 and PAN-5058 (`.pan/parked.md`).
-- Small, not started: PAN-7030 (one CodeRabbit note on PAN-6283).
+- PAN-6396 and PAN-6953 (need design), PAN-6698 and PAN-6976 (epics), PAN-4886 and PAN-5058 (`.pan/parked.md`).
+- Draft book `2026-12-22-faster-ci-tests-and-dashboard`: waits for the operator to start or change it.
