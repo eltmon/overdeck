@@ -27,16 +27,21 @@ export interface SupervisorRedeployDeps {
   readonly supervisorPort: () => number;
   /** The bundle to restart on; null skips the restart. */
   readonly supervisorBundle: () => string | null;
+  /**
+   * A new working directory for the unit or launch agent, or undefined to keep
+   * its own. A dashboard copy passes OVERDECK_HOME (PAN-7119).
+   */
+  readonly workingDirectory?: string;
   readonly systemd: {
     readonly allowed: (env: NodeJS.ProcessEnv) => boolean;
     readonly available: () => Promise<boolean>;
     readonly active: () => Promise<boolean>;
-    readonly retarget: (bundle: string) => Promise<'retargeted' | 'unchanged' | 'missing' | 'unexpected'>;
+    readonly retarget: (bundle: string, workingDirectory?: string) => Promise<'retargeted' | 'unchanged' | 'missing' | 'unexpected'>;
     readonly restart: () => Promise<void>;
   };
   readonly launchd: {
     readonly loaded: () => Promise<{ loaded: boolean }>;
-    readonly retargetAndRestart: (bundle: string) => Promise<{ result: 'retargeted' | 'unchanged' | 'missing' | 'unexpected' }>;
+    readonly retargetAndRestart: (bundle: string, workingDirectory?: string) => Promise<{ result: 'retargeted' | 'unchanged' | 'missing' | 'unexpected' }>;
   };
   readonly process: {
     readonly running: () => boolean;
@@ -67,12 +72,12 @@ async function defaultDeps(): Promise<SupervisorRedeployDeps> {
       allowed: systemd.supervisorUnitAllowed,
       available: systemd.systemdUserAvailable,
       active: systemd.isSupervisorUnitActive,
-      retarget: (bundle) => systemd.retargetSupervisorUnit(bundle),
+      retarget: (bundle, workingDirectory) => systemd.retargetSupervisorUnit(bundle, undefined, workingDirectory),
       restart: systemd.restartSupervisorUnit,
     },
     launchd: {
       loaded: () => launchd.isSupervisorAgentLoaded(),
-      retargetAndRestart: (bundle) => launchd.retargetSupervisorAgent(bundle),
+      retargetAndRestart: (bundle, workingDirectory) => launchd.retargetSupervisorAgent(bundle, undefined, workingDirectory),
     },
     process: {
       running: supervisor.isSupervisorRunning,
@@ -191,7 +196,7 @@ export async function redeploySupervisor(
   try {
     if (d.systemd.allowed(d.env) && await d.systemd.available() && await d.systemd.active()) {
       const previousPid = await readSupervisorPid(d);
-      const retarget = await d.systemd.retarget(bundle);
+      const retarget = await d.systemd.retarget(bundle, d.workingDirectory);
       await d.systemd.restart();
       const note = retarget === 'unexpected'
         ? 'its unit has a hand-edited ExecStart=, so it was restarted without being repointed at the stable path'
@@ -205,7 +210,7 @@ export async function redeploySupervisor(
   try {
     if (d.platform === 'darwin' && (await d.launchd.loaded()).loaded) {
       const previousPid = await readSupervisorPid(d);
-      const { result } = await d.launchd.retargetAndRestart(bundle);
+      const { result } = await d.launchd.retargetAndRestart(bundle, d.workingDirectory);
       if (result === 'unexpected' || result === 'missing') {
         // Unlike a systemd unit, a plist that does not match the rendered form
         // is not restarted: kickstart would bring back whatever it names.

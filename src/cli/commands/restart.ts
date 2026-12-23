@@ -595,6 +595,13 @@ async function awaitRestartGate(scope: 'dashboard' | 'full', startedAt: number):
   return false;
 }
 
+/** Move a supervisor of another build onto the dashboard copy this CLI runs from; warn on failure. */
+async function moveSupervisorBeforeDashboard(): Promise<void> {
+  const { moveSupervisorToCopy, supervisorMoveFailedMessage } = await import('../../lib/deploy/copy-supervisor.js');
+  const outcome = await moveSupervisorToCopy();
+  if (outcome.kind === 'failed') console.warn(chalk.yellow(supervisorMoveFailedMessage(outcome.error)));
+}
+
 export async function shouldRunManualSupervisorCycle(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
   if (env.OVERDECK_SKIP_SUPERVISOR_CYCLE === '1') return false;
 
@@ -718,6 +725,9 @@ async function runRestart(options: RestartOptions, scope: 'dashboard' | 'cliprox
       // Persist the initiator and destructive phase before any SIGTERM. A
       // failed write aborts here, while the existing dashboard is still alive.
       await recordRestartStatus(startedAt, false, undefined, 'stopping');
+      // PAN-7119 D-6: after the gate and the lock, before the old dashboard
+      // stops, so an old supervisor never treats the new dashboard as foreign.
+      await moveSupervisorBeforeDashboard();
     }
     switch (scope) {
       case 'dashboard': {
