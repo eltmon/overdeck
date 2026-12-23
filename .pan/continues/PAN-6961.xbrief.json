@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6961",
   "created": "2026-12-23T09:24:55.770Z",
-  "updated": "2026-12-23T09:50:29.637Z",
+  "updated": "2026-12-23T09:50:35.776Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "skill-override-owner.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T09:50:29.636Z"
+    },
+    "kept-local-deletion": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6961",
+      "claimedAt": "2026-12-23T09:50:35.775Z"
     }
   }
 }
