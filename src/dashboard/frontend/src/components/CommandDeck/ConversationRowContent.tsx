@@ -188,7 +188,10 @@ export function ConversationRowContent({
           {/* The role and iteration, then the key; at 400 px or narrower the key moves onto its own first line. */}
           {roleAndIteration(conv) && <span className={css.role} data-testid="lane-role">{roleAndIteration(conv)}</span>}
           {/* The rename input takes the key's place, as it takes the title's on other rows. */}
-          {titleSlot ?? <span className={css.key} data-testid="lane-key" {...hover}>{conv.laneKey ?? title}</span>}
+          {titleSlot
+            // The input sits in the key's own box, so it takes the key's line and width at every column width.
+            ? <span className={`${css.key} ${css.keyEditing}`}>{titleSlot}</span>
+            : <span className={css.key} data-testid="lane-key" {...hover}>{conv.laneKey ?? title}</span>}
           <LaneBadge conv={conv} linked={density !== 'phone'} />
           <span className={css.model} data-testid="row-model">{leavingItems ?? <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />}</span>
         </span>

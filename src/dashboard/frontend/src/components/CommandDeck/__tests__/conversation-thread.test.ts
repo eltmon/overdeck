@@ -164,6 +164,13 @@ describe('layoutThread', () => {
       expect(rows[1]).toMatchObject({ barEnd: true, parentName: 'c1' });
     });
 
+    it('draws no selected archived row when archived rows are hidden (Favorites, D-7)', () => {
+      const rows = layout([conv(1, { archivedChildCount: 2 }), successor(2, 1)], {
+        open: { c1: false }, selectedName: 'c92', archivedOpen: new Set(['c1']), archivedChildren: children('ready'), showArchived: false,
+      });
+      expect(rows.some((row) => row.kind === 'archived')).toBe(false);
+    });
+
     it('gives a lane with archived children its own line one level in', () => {
       const rows = layout([conv(1), lane(2, 1, 'a', { archivedChildCount: 1 })], { open: { c1: true } });
       expect(shape(rows)).toEqual([[1, 'member', 0], [2, 'lane', 1], ['archive-2', 'archive-line', 2]]);

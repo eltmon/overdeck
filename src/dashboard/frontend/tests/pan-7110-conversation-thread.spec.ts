@@ -162,6 +162,21 @@ for (const look of ['broadsheet', 'ledger'] as const) {
     await page.keyboard.press('Escape');
     await expect(page.getByText('1 selected')).toHaveCount(0);
 
+    // Rename on a lane: the input takes the key's place and keeps a usable width (a lane with a badge).
+    for (const width of [264, 420]) {
+      await setColumn(page, width);
+      const lane = row(page, 'expB');
+      await lane.hover();
+      await lane.getByRole('button', { name: /^More actions for / }).click();
+      await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+      const input = lane.getByRole('textbox', { name: 'Rename expB' });
+      await expect(input).toBeFocused();
+      const [inputBox, rowBox] = await Promise.all([input.boundingBox(), lane.boundingBox()]);
+      expect(inputBox!.width, `lane rename input at ${width} px`).toBeGreaterThan(rowBox!.width * (width <= 400 ? 0.6 : 0.4));
+      await page.keyboard.press('Escape');
+      await expect(input).toHaveCount(0);
+    }
+
     // Archived children: no request while closed, one when opened, two archive icons.
     const line = page.locator('[data-row-kind="archive-line"][data-archive-parent="views0"]');
     await expect(line).toHaveText(/2 archived conversations/);

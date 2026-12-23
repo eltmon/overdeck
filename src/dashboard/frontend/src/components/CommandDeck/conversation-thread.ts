@@ -234,7 +234,7 @@ export function layoutThread<C extends ThreadConversation>(node: ConversationTre
       // Rule 9: a hidden selected row stays visible, directly after its closed member.
       const selected = hidden.find((row) => row.name === options.selectedName);
       // D-6 for archived rows too: an open archived conversation stays visible under its closed member.
-      const archivedOwner = !selected && options.selectedName
+      const archivedOwner = !selected && options.selectedName && options.showArchived
         ? [conv, ...hidden].find((owner) => options.archivedChildren.get(owner.name)?.rows.some((row) => row.name === options.selectedName))
         : undefined;
       const selectedArchived = archivedOwner

@@ -131,6 +131,7 @@
 /* The lane line: key, role and iteration, one badge, model. */
 .laneLine { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--lh); }
 .key { flex: 1 1 auto; min-width: 0; font: 11.5px var(--font-mono-ui); line-height: var(--lh); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.keyEditing { display: flex; overflow: visible; }
 .role { flex: none; font-size: 10px; color: var(--muted-foreground); }
 .laneLine .model { margin-left: 2px; font-size: 10px; color: var(--muted-foreground); }
 .badge {
