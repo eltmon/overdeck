@@ -4,17 +4,17 @@
     "created": "2026-12-23T02:25:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6948: send_message 404s on a numeric conversation id that read_conversation accepts",
-    "updated": "2026-12-23T02:27:30.563Z"
+    "updated": "2026-12-23T02:31:19.235Z"
   },
   "plan": {
     "id": "pan-6948",
     "title": "send_message 404s on a numeric conversation id that read_conversation accepts",
-    "status": "proposed",
+    "status": "running",
     "uid": "3e1c9a45-a024-4123-92e9-0629d8afa275",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T02:25:00Z",
-    "updated": "2026-12-23T02:27:30.563Z",
+    "updated": "2026-12-23T02:31:19.235Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6948",
@@ -370,5 +370,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
