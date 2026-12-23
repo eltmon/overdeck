@@ -330,7 +330,8 @@ for (const { bulk, destination, nested = false } of [
         const loaded = nextResponse(page, isListRead);
         await page.goto(`${dashboard.baseUrl}/command-deck/__all-projects__`);
         expect((await loaded).status()).toBe(200);
-        await expect(row(page, 'child').getByLabel('Agent stalled in child')).toBeVisible();
+        // PAN-7110: a stall is the meta line's activity word.
+        await expect(row(page, 'child').locator('[data-meta="activity"]')).toHaveText('Stalled');
         await expect(row(page, 'child').getByTitle(/summary fork.*handoff-request-failed/)).toBeVisible();
         await page.getByTestId('left-column').evaluate(el => { el.style.width = '240px'; el.style.minWidth = '240px'; });
         expect(await row(page, 'child').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
