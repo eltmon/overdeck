@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-23T21:12:22.274Z",
+  "updated": "2026-12-23T21:12:46.419Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "backfill-dead-rows-at-boot.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T21:12:22.274Z"
+    },
+    "derive-unknown-not-working": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7130",
+      "claimedAt": "2026-12-23T21:12:46.419Z"
     }
   }
 }
