@@ -1,0 +1,565 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T09:23:35.866Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6961: CodeRabbit follow-up for PAN-6945 (PR #6958): 5 unsettled finding(s)",
+    "updated": "2026-12-23T09:23:43.543Z"
+  },
+  "plan": {
+    "id": "pan-6961",
+    "title": "CodeRabbit follow-up for PAN-6945 (PR #6958): 5 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "c5222866-bb05-4d8c-826b-63318e556bb9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T09:23:35.866Z",
+    "updated": "2026-12-23T09:23:43.543Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6961",
+        "label": "PAN-6961",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6958",
+        "label": "PR #6958",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "coderabbit-follow-up",
+      "planning-artifacts",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "PR #6958 merged with five valid CodeRabbit findings. The commit policy for project-level planning files reads the setting of whichever project is registered at the plan home, so a sub-repo's setting overrides the setting of the project the command ran for. pan orders prints the local SHA after a replay changed it. Clearing the last skill override reports a save after deleting the file. Two docs overstate the policy: one omits that a push needs an upstream, the other omits that the Flywheel skill does not ask the policy.",
+      "Proposal": "Pass the already-resolved project to decideProjectArtifactCommit at all four gated writers, report push.sha when the push landed, give keptLocalMessage a deletion form, and correct the docs with a changelog entry.",
+      "NonGoals": "- Making the pan-flywheel skill ask the policy before it commits .pan/flywheel/.\n- Changing the \"To commit and push these files, set commit_project_artifacts: true\" hint text.\n- Changing commitPlanArtifacts or pushPlanArtifacts, or the SHA printed when a push finds the change already on the upstream.\n- Special handling of pan scope when issue_routing points inside another registered project.\n- Editing cli/pipeline-commands.mdx or the CLAUDE.md planning bullet.\n- Replying on the CodeRabbit threads of merged PR #6958.\n- Editing roles/*.md, any SKILL.md or scripts/file-size-allowlist.txt."
+    },
+    "metadata": {
+      "sizeJustification": "The five findings concern one policy function and its four callers. Of the 21 files, 8 are test files and 5 are docs; the subsystem count comes from the directories those callers, tests and docs live in. Items share commitOrders and persistIssueFile, so sibling issues would conflict on the same lines.",
+      "canonicalFilename": "2026-12-23-PAN-6961-coderabbit-follow-up-for-pan-6945-pr-6958-5-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix all five findings; close none with a reason only.",
+        "rationale": "Each was confirmed at e05f0a26c60, F3 and F5 by a probe with two nested registered projects."
+      },
+      {
+        "summary": "The project the verb already resolved decides the policy; the path lookup stays only for callers that supply just panDir.",
+        "rationale": "The probe showed the path lookup returns the sub-repo project's setting (commit: true) where the owner has false."
+      },
+      {
+        "summary": "pan backlog write-sequence and pan scope pass findProjectByPath(root), the lookup resolvePlanHome itself makes.",
+        "rationale": "Both verbs hold a path, not a config, and the project that chose the plan home should decide its commits."
+      },
+      {
+        "summary": "commitOrders takes the whole OrdersProjectResolution instead of an optional third argument.",
+        "rationale": "An optional argument could be left out at one of 13 call sites without any error."
+      },
+      {
+        "summary": "Fix the pushed SHA in the skill-override store too.",
+        "rationale": "It returns commit.sha on the pushed path, the same defect, and pan skills set prints it."
+      },
+      {
+        "summary": "Add an optional parameter to keptLocalMessage instead of changing its default text.",
+        "rationale": "Exact-match tests and docs quote the current text."
+      },
+      {
+        "summary": "Document the Flywheel skill's ungated commits; do not change the skill.",
+        "rationale": "PAN-6945 listed that prompt change as a non-goal, and the finding asks only for accurate docs."
+      },
+      {
+        "summary": "Keep the five findings in one issue under sizeJustification instead of splitting into sibling issues.",
+        "rationale": "The items share commitOrders and persistIssueFile, so sibling issues would conflict on the same lines."
+      }
+    ],
+    "items": [
+      {
+        "id": "orders-owner-project",
+        "title": "Apply the resolved project's commit setting in pan orders",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:23:35.866Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6961",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/orders-shared.ts",
+            "src/cli/commands/orders.ts",
+            "src/cli/commands/orders-edit.ts",
+            "src/cli/commands/orders-add-epic.ts",
+            "tests/unit/cli/orders.test.ts",
+            "tests/unit/cli/orders-edit.test.ts",
+            "src/cli/commands/__tests__/orders-add-epic.test.ts",
+            "src/cli/commands/__tests__/orders-add-epic-commit-root.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/orders.test.ts tests/unit/cli/orders-edit.test.ts src/cli/commands/__tests__/orders-add-epic.test.ts src/cli/commands/__tests__/orders-add-epic-commit-root.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders.test.ts, orders-edit.test.ts, orders-add-epic.test.ts, orders-add-epic-commit-root.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Change commitOrders in orders-shared.ts to `commitOrders({ panDir, projectConfig }: OrdersProjectResolution, subject)` and call `decideProjectArtifactCommit(planHome, { project: projectConfig })`. In the 8 write verbs of orders.ts and the 4 of orders-edit.ts (rename, set, posture, item), replace `const panDir = panDirFor(deps);` with `const resolved = resolveOrdersProject(deps); const { panDir } = resolved;` and pass `resolved` to commitOrders; read-only verbs keep panDirFor. In orders-add-epic.ts replace routePanDir with routeResolution, which returns { panDir, projectConfig: project }. Update the four commitOrders assertions in the two add-epic test files, and add the owner tests listed in WI-1 step 5."
+        },
+        "items": [
+          {
+            "id": "orders-owner-project.ac1",
+            "title": "Given project app has commit_project_artifacts: false and its plan home is registered as project infra with true, when runOrdersCreate or runOrdersRename runs with projectKey app, then HEAD does not move and stderr returns a reason containing \"commit_project_artifacts is false for project app\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-owner-project.ac2",
+            "title": "Given app is true and infra is false, when runOrdersCreate runs with projectKey app, then it creates one commit in the plan home",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-owner-project.ac3",
+            "title": "When runOrdersAddEpic writes a book, then commitOrders accepts a resolution holding both the project.path plan directory and that project's config",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-owner-project.ac4",
+            "title": "Given a caller supplies only panDir, when a write verb runs, then the policy falls back to the path lookup and the existing PAN-6945 commit-decision tests keep their results",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-owner-project",
+        "title": "Apply the resolved project's commit setting in pan backlog write-sequence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:23:35.866Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6961",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/backlog-write-sequence.ts",
+            "src/cli/commands/__tests__/backlog-write-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/backlog-write-sequence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlog-write-sequence.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In backlog-write-sequence.ts change the policy call to `decideProjectArtifactCommit(planHome, { project: findProjectByPath(projectRoot) })` and import findProjectByPath from ../../lib/projects.js. Add the test from WI-2 step 2 with the PRD's nested-project fixture; save and restore PROJECTS_CONFIG_FILE as orders-add-epic-commit-root.test.ts does."
+        },
+        "items": [
+          {
+            "id": "backlog-owner-project.ac1",
+            "title": "Given app and app/infra are both registered and infra is app's plan home, when backlogWriteSequenceCommand runs with projectRoot app, then the policy mock receives app/infra as the plan home and the project named App",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-owner-project.ac2",
+            "title": "Given the project root is not registered, when backlogWriteSequenceCommand runs, then the existing tests still commit sequence.md and the command returns without an error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scope-owner-project",
+        "title": "Apply the resolved project's commit setting in pan scope",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:23:35.866Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6961",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/scope.ts",
+            "tests/unit/cli/commands/scope-plan-home.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/commands/scope-plan-home.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "scope-plan-home.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2b. Add `project?: ProjectConfig | null` to ScopeTransitionTarget, set it to findProjectByPath(projectPath) in the primary-checkout return of resolveScopeTarget, and pass `{ project: target.project }` to the policy in finishScopeTransition. The workspace return does not change. Add the test from WI-2b step 5."
+        },
+        "items": [
+          {
+            "id": "scope-owner-project.ac1",
+            "title": "Given app and app/infra are both registered and infra is app's plan home, when resolveScopeTarget runs for app with no issue workspace, then it returns planHome app/infra, onMain true and the project named App",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-owner-project.ac2",
+            "title": "When finishScopeTransition runs with that target, then the policy mock receives the project named App",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-owner-project.ac3",
+            "title": "Given an issue workspace exists, when resolveScopeTarget runs, then it returns onMain false and finishScopeTransition returns null without asking the policy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skill-override-owner",
+        "title": "Apply the issue owner's commit setting to skill-override writes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:23:35.866Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6961",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-overrides/store.ts",
+            "src/lib/overdeck/project-artifact-policy.ts",
+            "src/lib/skill-overrides/__tests__/store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/store.test.ts src/lib/deft/__tests__/issue-pipeline.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "store.test.ts, issue-pipeline.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add `project: ProjectConfig` as the first parameter of persistIssueFile, pass owner.project from setIssue, setIssuePipeline and the issue case of setPackOverride, and call `decideProjectArtifactCommit(planHome, { project })`. Replace the comment on ProjectArtifactCommitOptions.project with the text in WI-3 step 3. Add the two-direction nested-project test from WI-3 step 4."
+        },
+        "items": [
+          {
+            "id": "skill-override-owner.ac1",
+            "title": "Given app is false and its plan home is registered as infra with true, when setSkillOverride writes an APP-1 override, then it returns committed false with a reason containing \"commit_project_artifacts is false for project app\" and the commit log is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-override-owner.ac2",
+            "title": "Given app is true and infra is false, when the same write runs, then it returns committed true and creates one commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-override-owner.ac3",
+            "title": "When setIssuePipeline writes in a single-project registry, then the existing issue-pipeline.test.ts cases still return committed true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept-local-deletion",
+        "title": "Report a deletion when the last skill override is cleared and kept local",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:23:35.866Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6961",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/project-artifact-policy.ts",
+            "src/lib/skill-overrides/store.ts",
+            "tests/unit/lib/overdeck/project-artifact-policy.test.ts",
+            "src/lib/skill-overrides/__tests__/store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/project-artifact-policy.test.ts src/lib/skill-overrides/__tests__/store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "project-artifact-policy.test.ts, store.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add a fourth parameter `change: 'saved' | 'deleted' = 'saved'` to keptLocalMessage; for 'deleted' the line starts \"<what> cleared: <path> deleted; deletion not committed\". In persistIssueFile name the empty-overrides condition `cleared` and pass `cleared ? 'deleted' : 'saved'`. Add the policy test and the three store tests (last skill, last pack, last pipeline key) from WI-4 step 3."
+        },
+        "items": [
+          {
+            "id": "kept-local-deletion.ac1",
+            "title": "When keptLocalMessage runs with change \"deleted\" and a config decision, then it returns \"Skill overrides cleared: /x/APP-1.yaml deleted; deletion not committed: commit_project_artifacts is false for project acme.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-local-deletion.ac2",
+            "title": "Given a tracked issue file and a denied policy, when the last skill override, the last pack override or the pipeline key is cleared, then the file is gone and the write returns a reason containing \"deletion not committed\" and not \"saved in\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-local-deletion.ac3",
+            "title": "When keptLocalMessage runs without the fourth argument, then it returns the same text as before and the existing exact-match tests stay unedited",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-local-deletion.ac4",
+            "title": "Given the issue file was never tracked by git, when its last override is cleared, then the write returns \"nothing to commit\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pushed-sha",
+        "title": "Report the pushed commit's SHA after a replay",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:23:35.866Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6961",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/orders-shared.ts",
+            "src/lib/skill-overrides/store.ts",
+            "tests/unit/cli/orders.test.ts",
+            "src/lib/skill-overrides/__tests__/store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/orders.test.ts src/lib/skill-overrides/__tests__/store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders.test.ts, store.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In commitOrders pass `push.pushed ? push.sha : commit.sha` to committedMessage. In persistIssueFile return `sha: push.sha` on the pushed branch and keep commit.sha on the other. Extend the existing replay test in orders.test.ts and add the store test from WI-5 step 3."
+        },
+        "items": [
+          {
+            "id": "pushed-sha.ac1",
+            "title": "Given origin/main moved, when runOrdersCreate replays and pushes the commit, then stderr returns \"Order book committed on main (<sha>) and pushed to origin/main.\" where <sha> is the first 7 characters of origin's main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pushed-sha.ac2",
+            "title": "Given pushPlanArtifacts returns pushed true with a different SHA, when setSkillOverride writes an issue override, then the result returns that pushed SHA",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pushed-sha.ac3",
+            "title": "Given the push is skipped because main has no upstream, when setSkillOverride writes an issue override, then the result returns the local HEAD SHA with pushed false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-commit-policy",
+        "title": "Correct the planning-file commit policy docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T09:23:35.866Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6961",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/projects.mdx",
+            "configuration/order-books.mdx",
+            "configuration/skills.mdx",
+            "docs/XBRIEF.md",
+            "changelog.d/pan-6961.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6, steps 1 to 5, with the exact wording given there. Find each sentence by its quoted text, not by line number."
+        },
+        "items": [
+          {
+            "id": "docs-commit-policy.ac1",
+            "title": "The commit_project_artifacts row in configuration/projects.mdx states that true commits, that a push happens only when the branch has an upstream, that the setting of the project the command runs for applies, and that the Flywheel's own .pan/flywheel/ commits do not read the key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-commit-policy.ac2",
+            "title": "configuration/order-books.mdx (\"Where the books are kept\") states that the verb pushes only when the branch has an upstream, and that otherwise the commit stays local and the line it prints ends after the SHA",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-commit-policy.ac3",
+            "title": "docs/XBRIEF.md names the four gated writers and states that the pan-flywheel skill commits and pushes state.md and report.md also when commit_project_artifacts is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-commit-policy.ac4",
+            "title": "configuration/skills.mdx states that clearing the last override deletes the file and that the deletion stays uncommitted when the policy says no",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-commit-policy.ac5",
+            "title": "changelog.d/pan-6961.md holds two bullets under \"#### Fixed\" and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "orders-owner-project",
+        "to": "pushed-sha",
+        "type": "blocks"
+      },
+      {
+        "from": "skill-override-owner",
+        "to": "kept-local-deletion",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-local-deletion",
+        "to": "pushed-sha",
+        "type": "blocks"
+      },
+      {
+        "from": "skill-override-owner",
+        "to": "pushed-sha",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
