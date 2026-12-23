@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-23T23:04:44.611Z",
+  "updated": "2026-12-23T23:04:45.860Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -169,6 +169,9 @@
       "status": "cancelled"
     },
     "ticket-row-rules.ac4": {
+      "status": "cancelled"
+    },
+    "ticket-row-rules.ac5": {
       "status": "cancelled"
     }
   },
