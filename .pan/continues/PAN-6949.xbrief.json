@@ -1,0 +1,26 @@
+{
+  "version": "1",
+  "issueId": "PAN-6949",
+  "created": "2026-12-23T03:56:52.233Z",
+  "updated": "2026-12-23T03:56:52.234Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T03:56Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-23T03:56:52.234Z"
+    }
+  ],
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T03:56:52Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6949 (attempt 1/3):\n\nFailed check: incomplete-plan-items\n\nChecklist completion check FAILED — 0 incomplete item(s) remain:\n\n  The required xBRIEF checklist is missing or unreadable; return the issue to planning before completion.\n\nGive every listed id its own `Item: <id>` body line on a pushed commit, then close them all in one call: `pan task done PAN-6949 `. Then resubmit the review request."
+    }
+  ]
+}
