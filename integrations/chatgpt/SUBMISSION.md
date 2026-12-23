@@ -279,7 +279,7 @@ Your projects, conversations, agent transcripts and settings stay on your comput
 
 What overdeck.ai stores
 - Your overdeck.ai account: your GitHub numeric id and login, timestamps, the access grants on your account, and records of your signed-in devices. Device tokens are stored only as hashes, never as the tokens themselves.
-- Your email address, when you sign in through the shared address mcp.overdeck.ai. We read it from GitHub at sign-in. The account service keeps it for at most 5 minutes. After that it is held only inside the sign-in's sealed tokens, which the assistant app you connected holds, and it is passed to that app as the sign-in's email.
+- Your email address, when you sign in through the shared address mcp.overdeck.ai. We read it from GitHub at sign-in. The account service stores it with a one-time sign-in code. The code works for 5 minutes, and using it deletes both. If you do not finish the sign-in, an hourly cleanup deletes them after the code expires, normally within about an hour. The shared address also holds the email in memory, never on disk, to finish the sign-in. After a sign-in, the email is inside the sign-in's sealed tokens, which the assistant app you connected holds, and it is passed to that app as the sign-in's email.
 - Relay log lines: the route, the status, the duration, byte counts, the outcome, the machine's hostname and your account id. A log line never holds a request or response body, a token, an email address, an IP address, a query string or a header value.
 
 What overdeck.ai can read
@@ -300,7 +300,10 @@ Who receives it
 - PostHog receives the anonymous telemetry.
 
 How long we keep it
-Sign-in codes: 5 minutes. Account data: until you delete your account. Conversation data stays on your computer.
+Sign-in codes: each expires within 15 minutes. A code is deleted when it is used, or by an hourly cleanup after it expires. The email stored with a shared-address sign-in code is deleted with it.
+Account data: until you delete your account.
+Restore history: Cloudflare keeps a restore history of the account database, from which a deleted row can be recovered for up to 30 days.
+Conversation data stays on your computer.
 
 Your choices
 - Turn off "Reachable through mcp.overdeck.ai" in Settings → Anywhere to take your machine off the shared address.

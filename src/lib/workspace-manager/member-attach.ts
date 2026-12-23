@@ -48,6 +48,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { getOverdeckHome } from '../paths.js';
 import type { ProjectConfig } from '../projects.js';
 import { memberWorktreePath } from '../project-repos.js';
 import { withFileLock } from '../vault/file-lock.js';
@@ -259,9 +260,19 @@ export async function preflightMemberConfigs(
     if (config.workspace?.type === 'polyrepo' || (config.workspace?.repos?.length ?? 0) > 1) {
       throw new MemberAttachError(key, `project ${key} is a polyrepo project; nested polyrepo members are not supported`);
     }
-    if (isMergeTrainEnabledForProject(config)) throw new MemberAttachError(key, `project ${key} merges through the merge train, which issues with member projects cannot use`);
+    if (isMergeTrainEnabledForProject(config)) throw new MemberAttachError(key, mergeTrainRefusal(key));
     if (config.auto_merge_default === 'hold') throw new MemberAttachError(key, `project ${key} holds merges for UAT batch promotion, which issues with member projects cannot use`);
   }
+}
+
+/**
+ * PAN-6979: the merge-train refusal names the setting that lifts it and the
+ * file that holds it, because with the merge train on globally every project
+ * joins it until it opts out.
+ */
+export function mergeTrainRefusal(key: string): string {
+  return `project ${key} merges through the merge train, which issues with member projects cannot use. `
+    + `To gather it, set merge_train: disabled under ${key} in ${join(getOverdeckHome(), 'projects.yaml')}`;
 }
 
 /** Refuse adding to a set that work has already used: a claimed task or a member PR freezes it. */

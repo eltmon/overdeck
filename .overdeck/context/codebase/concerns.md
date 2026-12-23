@@ -295,7 +295,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   against `memoryWarnGb`/`memoryBlockGb`, a separate threshold pair. On macOS the
   governor reader (`readProcMemoryDarwin`, `system-health-service.ts`) and the
   header collector (`system-health/darwin.ts`) measured available memory with
-  different formulas until PAN-4267 unified them.
+  different formulas until PAN-4267 unified them; since PAN-7076 both use only `vm_stat`'s free +
+  file-backed + purgeable pages, and a failed reading is unknown (`null`), never `os.freemem()`.
 - **Agent-memory RAG (not the RAM governor) needs a credentialed provider**
   (PAN-4370) — `memory.extraction.provider: anthropic` uses the Anthropic SDK,
   which needs `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` in the dashboard and hook
@@ -1237,5 +1238,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   from its first `ResizeObserver` callback, a frame or more after the divider is visible. A spec that
   does `Number(getAttribute('aria-valuemax'))` right after `toBeVisible()` gets `0` under load. Wait on
   `data-composer-height-restored` and read the limit and the height in one `evaluate`.
+
+- **`GET /api/plan-usage` answers a test process with the operator's real usage** (found planning PAN-7099) —
+  the dashboard on 3011 answered this loopback GET with 200 and no token, so the temporary `OVERDECK_HOME`
+  does not isolate a test from it. `fetchSnapshotForCli` (`src/lib/plan-usage/headroom.ts`) is the reader
+  behind the CLI headroom lines; PAN-7099 plans a Vitest guard there. Inject or mock it in tests.
+- **The agent git shim refuses `git push origin main` to a test's local bare remote** (found planning
+  PAN-7099) — in an agent pane 28 of 32 tests in `tests/unit/cli/orders.test.ts` fail in `gitFixture` with
+  "Overdeck refused git push". The file is also quarantined, so put a proof that must gate in another file.
 
 <!-- last-verified: 2026-11-04 -->

@@ -1838,10 +1838,10 @@ describe('DroppableColumn', () => {
     const el = container.firstChild as HTMLElement;
     expect(el.className).toContain('cursor-not-allowed');
     expect(el.className).toContain('opacity-60');
-    expect(el.className).not.toContain('scale-[1.02]');
+    expect(el.className).not.toContain('outline-primary/40');
   });
 
-  it('applies scale when dragging over the same column', () => {
+  it('applies outline when dragging over a valid drop target', () => {
     mockUseDroppable.mockReturnValue({ isOver: true, setNodeRef: vi.fn() });
     const { container } = render(
       <DroppableColumn status="in_progress" activeDragStatus="in_progress">
@@ -1849,7 +1849,7 @@ describe('DroppableColumn', () => {
       </DroppableColumn>,
     );
     const el = container.firstChild as HTMLElement;
-    expect(el.className).toContain('scale-[1.02]');
+    expect(el.className).toContain('outline-primary/40');
     expect(el.className).not.toContain('cursor-not-allowed');
     expect(el.className).not.toContain('opacity-60');
   });
@@ -1862,7 +1862,7 @@ describe('DroppableColumn', () => {
       </DroppableColumn>,
     );
     const el = container.firstChild as HTMLElement;
-    expect(el.className).not.toContain('scale-[1.02]');
+    expect(el.className).not.toContain('outline-primary/40');
     expect(el.className).not.toContain('cursor-not-allowed');
     expect(el.className).not.toContain('opacity-60');
   });

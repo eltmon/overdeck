@@ -734,6 +734,7 @@ export const TELEMETRY_PROPERTY_DOMAINS = {
     "workspace-new",
     "project-new",
     "workspace",
+    "workspaces",
     "loop",
     "bots",
     "feedback",

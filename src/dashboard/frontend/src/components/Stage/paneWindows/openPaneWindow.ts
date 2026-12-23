@@ -4,7 +4,7 @@ import { flushPanesPersistence, usePanesStore, type WorkspacePane } from '../../
 import { draftKey, isDraftDirty, useCodeDrafts } from '../../explorer/code/code-drafts'
 import { readPreviewScrollRatio } from '../../explorer/code/preview-scroll'
 import { adoptedStashId, stashViewStateForPane, takeStashedViewState } from '../../explorer/code/view-state-registry'
-import { hasPlanDraft } from '../../xbrief/planDrafts'
+import { hasPlanDraft, usePlanDrafts } from '../../xbrief/planDrafts'
 import { isPaneDirty } from './dirtyPanes'
 import { paneWindowName } from './messages'
 import type { PaneWindowTarget } from './poppable'
@@ -35,6 +35,14 @@ export function paneHasUnsavedText(pane: WorkspacePane): boolean {
   return pane.paneType === 'editor' && isPaneDirty(pane.paneId)
 }
 
+/** What to do about a pane's unsaved text before `action`. An edited copy of another file can only be exported or reset. */
+export function unsavedPaneMessage(pane: WorkspacePane, action: string): string {
+  const key = codePaneDraftKey(pane)
+  const copy = key && !isDraftDirty(useCodeDrafts.getState().drafts[key]) ? usePlanDrafts.getState().drafts[key]?.copy : undefined
+  if (!copy) return `Save ${pane.label} before ${action}.`
+  return `${pane.label} holds edits to the copy ${copy.name}. Export the copy to keep them, then choose Review edits and Reset draft before ${action}.`
+}
+
 export function paneWindowUrl(deckKey: string, paneId: string, previewScroll?: number): string {
   const params = new URLSearchParams({ deck: deckKey, pane: paneId })
   if (previewScroll !== undefined) params.set('scroll', previewScroll.toFixed(4))
@@ -46,7 +54,7 @@ export function openPaneWindow(deckKey: string, pane: WorkspacePane, target: Pan
     return window.open(`/popout/conversation/${target.id}`, '_blank', CONVERSATION_WINDOW_FEATURES) !== null
   }
   if (paneHasUnsavedText(pane)) {
-    toast.error(`Save ${pane.label} before opening it in a new window.`)
+    toast.error(unsavedPaneMessage(pane, 'opening it in a new window'))
     return false
   }
   // D13: a detached tab must not be the reusable preview tab a tree click retargets.

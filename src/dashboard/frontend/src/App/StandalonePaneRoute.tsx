@@ -25,7 +25,7 @@ import { StageDeckProvider, type StageDeckContextValue } from '../components/Sta
 import type { StageContext } from '../components/Stage/types';
 import { getPaneWindowLink, type PaneWindowLink } from '../components/Stage/paneWindows/link';
 import { paneSpecOf, paneWindowLock, popoutDeckKey } from '../components/Stage/paneWindows/messages';
-import { codePaneDraftKey, paneHasUnsavedText, stashCodePaneViewState } from '../components/Stage/paneWindows/openPaneWindow';
+import { codePaneDraftKey, paneHasUnsavedText, stashCodePaneViewState, unsavedPaneMessage } from '../components/Stage/paneWindows/openPaneWindow';
 import { adoptedStashId, takeStashedViewState } from '../components/explorer/code/view-state-registry';
 import { decodePaneSpec, encodePaneSpec } from '../components/Stage/paneWindows/paneUrlSpec';
 import { needsDeckData } from '../components/Stage/paneWindows/poppable';
@@ -137,7 +137,7 @@ export const ADOPT_CONFIRM_MS = 3000;
 function returnToDashboard(popoutDeck: string, paneId: string, adoptAs?: { deckKey: string }): void {
   const local = localPane(popoutDeck, paneId);
   if (local && paneHasUnsavedText(local)) {
-    toast.error(`Save ${local.label} before returning it to the dashboard.`);
+    toast.error(unsavedPaneMessage(local, 'returning it to the dashboard'));
     return;
   }
   if (!adoptAs || !local) {

@@ -174,6 +174,18 @@ file starts (PAN-4881). That only protects against leaks *between* files in
 the same pool slot — the per-test cleanup above still covers leaks *within*
 one file.
 
+### Plan usage and the live dashboard
+
+A unit test never reads the machine's real Claude or Codex usage. The running dashboard answers
+`GET /api/plan-usage` on loopback even for a test process with a temporary home, so
+`fetchSnapshotForCli()` (`src/lib/plan-usage/headroom.ts`) returns `null` under Vitest and sends no
+request (PAN-7099). `pan orders start`, `pan flywheel start` and `pan swarm` read usage only through
+it, so they print no headroom line in a test.
+
+A test that needs a reading asks for it: pass `fetchImpl` to `fetchSnapshotForCli`, inject
+`headroomWarnings` into `runOrdersStart` or `swarmCommand`, or mock `cliHeadroomWarnings`. Stubbing
+the global `fetch` is not enough.
+
 ### Real-process fixtures
 
 A fixture that spawns a real child process to stand in for a target state

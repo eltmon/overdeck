@@ -47,6 +47,7 @@ import { hasCompletionMarkerForAgent } from '../../../../lib/agents/supervisor-c
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { getResourceConfig, type HealthLeakedSpecialist, type SystemHealthSnapshot } from '../../services/system-health-service.js';
 import { classifyMemoryPressure } from '../../../../lib/cloister/memory-governor.js';
+import type { UnknownMemoryEvidence } from '../../services/unknown-memory-start.js';
 import type { CpuPressureVerdict } from '../../../../lib/cloister/cpu-pressure.js';
 import { capturePane } from '../../../../lib/tmux.js';
 import type { RuntimeName } from '../../../../lib/runtimes/types.js';
@@ -534,9 +535,11 @@ export {
 
 interface SpawnGuardrailAdvisory {
   severity: 'warning' | 'critical';
-  code: 'memory_pressure' | 'agent_capacity' | 'leaked_specialists' | 'cpu_pressure' | 'health_snapshot_unavailable';
+  code: 'memory_pressure' | 'memory_unknown' | 'agent_capacity' | 'leaked_specialists' | 'cpu_pressure' | 'health_snapshot_unavailable';
   /** Set on acknowledgeable (warning-severity) advisories only. */
   kind?: SpawnGuardrailWarningKind;
+  /** PAN-7076: shown with the start, which goes ahead without an acknowledgement. */
+  informational?: true;
   message: string;
 }
 
@@ -568,7 +571,7 @@ export function unacknowledgedSpawnGuardrailWarnings(
   acknowledgement: SpawnGuardrailAcknowledgement,
 ): SpawnGuardrailAdvisory[] {
   if (acknowledgement.all) return [];
-  return decision.warnings.filter((warning) => !warning.kind || !acknowledgement.kinds.includes(warning.kind));
+  return decision.warnings.filter((warning) => !warning.informational && (!warning.kind || !acknowledgement.kinds.includes(warning.kind)));
 }
 
 export interface SpawnGuardrailDecision {
@@ -654,10 +657,13 @@ export function hasActiveAgentGateOrRetry(
 /**
  * `cpu` is the stateless CPU pressure verdict (PAN-4311), computed by the
  * caller so this stays pure; null adds no CPU warning.
+ * `unknownMemory` (PAN-7076) is what a Mac could still say when the sample had no
+ * available memory; null keeps the refusal for an unmeasured signal.
  */
 export function evaluateSpawnGuardrails(
   health: SystemHealthSnapshot,
   cpu: CpuPressureVerdict | null = null,
+  unknownMemory: UnknownMemoryEvidence | null = null,
 ): SpawnGuardrailDecision {
   const warnings: SpawnGuardrailAdvisory[] = [];
   const unavailableDecision = (message: string): SpawnGuardrailDecision => {
@@ -690,21 +696,26 @@ export function evaluateSpawnGuardrails(
 
   // PAN-6177: a signal the last sample could not measure refuses like a stale snapshot.
   const workAgentCount = health.admission.admittedWorkAgentCount;
-  if (health.admission.availableMemoryBytes === null || workAgentCount === null) {
+  const memoryUnmeasured = health.admission.availableMemoryBytes === null && unknownMemory === null;
+  if (memoryUnmeasured || workAgentCount === null) {
     const unmeasured = [
-      ...(health.admission.availableMemoryBytes === null ? ['available memory'] : []),
+      ...(memoryUnmeasured ? ['available memory'] : []),
       ...(workAgentCount === null ? ['the work-agent count'] : []),
     ];
     return unavailableDecision(`System health could not measure ${unmeasured.join(' or ')} in the last sample.`);
   }
 
-  const availableGb = Math.round((health.summary.availableMemoryBytes / (1024 ** 3)) * 10) / 10;
+  // PAN-7076: null only on a Mac whose vm_stat gave no usable reading.
+  const availableBytes = health.admission.availableMemoryBytes === null
+    ? unknownMemory?.availableBytes ?? null
+    : health.summary.availableMemoryBytes;
+  const availableGb = Math.round(((availableBytes ?? 0) / (1024 ** 3)) * 10) / 10;
   const leakedSpecialists = health.leakedSpecialists;
   const resourceConfig = getResourceConfig();
   const hardWorkAgentLimit = resolveAgentCountEnv('PAN_AGENT_BLOCK_COUNT', resourceConfig.agentBlockCount);
   const warnWorkAgentLimit = resolveAgentCountEnv('PAN_AGENT_WARN_COUNT', resourceConfig.agentWarnCount);
 
-  const memoryBand = classifyMemoryPressure(health.summary.availableMemoryBytes, {
+  const memoryBand = availableBytes === null ? null : classifyMemoryPressure(availableBytes, {
     warningBytes: health.thresholds.memoryAvailableWarningBytes,
     criticalBytes: health.thresholds.memoryAvailableCriticalBytes,
   });
@@ -721,6 +732,22 @@ export function evaluateSpawnGuardrails(
       kind: 'memory_tight',
       message: `Available RAM is tight (${availableGb} GB).`,
     });
+  } else if (availableBytes === null) {
+    const level = unknownMemory?.pressureLevel ?? null;
+    warnings.push(level === 'warn' || level === 'critical'
+      ? {
+          severity: 'critical',
+          code: 'memory_pressure',
+          message: `macOS reports ${level === 'critical' ? 'critical' : 'high'} memory pressure, and available memory could not be read.`,
+        }
+      : {
+          severity: 'warning',
+          code: 'memory_unknown',
+          informational: true,
+          message: level === 'normal'
+            ? 'Available memory could not be read. macOS reports normal memory pressure, so the agent can start.'
+            : 'Available memory and macOS memory pressure could not be read, so Overdeck cannot tell whether this Mac has room for another agent.',
+        });
   }
 
   if (workAgentCount >= hardWorkAgentLimit) {
@@ -740,7 +767,7 @@ export function evaluateSpawnGuardrails(
   }
 
   if (leakedSpecialists.length > 0) {
-    const leakedCritical = health.summary.availableMemoryBytes < health.thresholds.memoryAvailableCriticalBytes;
+    const leakedCritical = memoryBand === 'hard';
     warnings.push({
       severity: leakedCritical ? 'critical' : 'warning',
       code: 'leaked_specialists',
@@ -780,11 +807,12 @@ export function evaluateSpawnGuardrails(
     };
   }
 
+  const requiresAcknowledgement = warnings.some((warning) => !warning.informational);
   return {
     blocked: false,
-    requiresAcknowledgement: warnings.length > 0,
-    status: warnings.length > 0 ? 409 : 200,
-    hint: warnings.length > 0 ? 'Acknowledge the system health warnings before starting this agent.' : undefined,
+    requiresAcknowledgement,
+    status: requiresAcknowledgement ? 409 : 200,
+    hint: requiresAcknowledgement ? 'Acknowledge the system health warnings before starting this agent.' : undefined,
     warnings,
     health: {
       severity: health.severity,

@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Conversation } from '../ConversationList';
-import { buildConversationTree, groupSummary, preferredSuccessorId, type ConversationTreeNode } from '../conversation-tree';
+import { buildConversationTree, groupStartsOpen, groupSummary, preferredSuccessorId, type ConversationTreeNode } from '../conversation-tree';
 
 let clock = Date.parse('2026-09-26T10:00:00.000Z');
 
@@ -124,6 +124,29 @@ describe('groupSummary', () => {
     });
     const [group] = buildConversationTree([root, local, linked]);
     expect(groupSummary(group!)).toEqual({ lanes: 2, successors: 0, working: 0, needsYou: 0, reported: 2 });
+  });
+});
+
+describe('groupStartsOpen', () => {
+  it('opens for an ended successor, including one nested under a lane', () => {
+    const [group] = buildConversationTree([conv(1), successor(2, 1)]);
+    expect(groupStartsOpen(group!)).toBe(true);
+    const [laneGroup] = buildConversationTree([conv(10), lane(11, 10, 'a'), successor(12, 11)]);
+    expect(groupStartsOpen(laneGroup!)).toBe(true);
+  });
+
+  it('stays closed for lanes only while none needs the operator, and opens when one does', () => {
+    const [working] = buildConversationTree([conv(1), lane(2, 1, 'a', { sessionAlive: true, isWorking: true })]);
+    expect(groupStartsOpen(working!)).toBe(false);
+    const [needsYou] = buildConversationTree([conv(3), lane(4, 3, 'a', { pendingInputCount: 1 })]);
+    expect(groupStartsOpen(needsYou!)).toBe(true);
+  });
+
+  it('opens a lane plus an ended successor, and stays closed with no descendants', () => {
+    const [mixed] = buildConversationTree([conv(1), lane(2, 1, 'a'), successor(3, 1)]);
+    expect(groupStartsOpen(mixed!)).toBe(true);
+    const [solo] = buildConversationTree([conv(5)]);
+    expect(groupStartsOpen(solo!)).toBe(false);
   });
 });
 

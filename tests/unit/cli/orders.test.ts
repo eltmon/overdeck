@@ -59,6 +59,9 @@ vi.mock('../../../src/cli/commands/flywheel.js', () => ({
   startFlywheelRun: mockStartFlywheelRun,
 }));
 
+// PAN-7099: start tests that do not inject `headroomWarnings` get no lines, never the machine's real usage.
+vi.mock('../../../src/lib/plan-usage/headroom.js', () => ({ cliHeadroomWarnings: async () => [] }));
+
 const roots: string[] = [];
 const at = '2026-07-18T12:00:00.000Z';
 

@@ -1,15 +1,23 @@
 /**
- * WorkspacesSection — the selected project's workspaces in the left column
- * (PAN-5293 F-D9, moved from Sidebar.tsx's Workspaces rail). Rail rows of
- * this project only (favorites first, then most recent), an Archived (N)
- * expander, and `+` for a new workspace. Rows keep the Sidebar's kind icon,
- * label rule, pipeline-phase badge, memory phase and PR badge. The section
- * renders nothing when the project has no workspace rows.
+ * WorkspacesSection — the left column's Workspaces section (PAN-5293 F-D9,
+ * moved from Sidebar.tsx's Workspaces rail; PAN-6979 navigation option A).
+ *
+ * It shows in All-projects mode, in one-project mode and with no project, above
+ * Conversations. Ticket workspaces (issue rows, from every origin) render as
+ * `TicketWorkspacesList` rows: every project's tickets with no project, or
+ * the tickets that include the selected project under the caption
+ * "Workspaces that include <project>". With a project selected, the
+ * project's other rail rows (operator scratch rows, favorited main
+ * checkouts) follow in their kind-icon style with their memory phase, then
+ * the Archived (N) expander. `+` opens a new workspace.
  */
 
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, FileText, GitBranch, Home, Plus, type LucideIcon } from 'lucide-react';
+import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
+import { TicketWorkspacesList } from './TicketWorkspacesList';
+import { groupTicketWorkspaces } from './ticketWorkspaces';
 import { useDashboardStore } from '../../lib/store';
 import { getPipelineIssuePhase, type PipelineIssuePhase } from '../../lib/pipeline-state';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
@@ -35,9 +43,10 @@ const PHASE_DOT_CLASSES: Record<RowPhase, string> = {
   plan: 'bg-signal-review', todo: 'bg-muted-foreground/30',
 };
 
-async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
+export async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
   const res = await fetch('/api/workspace-registry');
-  if (!res.ok) return [];
+  // A failed read is an error, never "no workspaces"; the query keeps its last good rows.
+  if (!res.ok) throw new Error(`Could not read the workspace list (HTTP ${res.status})`);
   const data = await res.json();
   return Array.isArray(data?.workspaces) ? data.workspaces : [];
 }
@@ -91,9 +100,13 @@ export interface WorkspacesSectionProps {
   selectedProject: string | null;
   onSelectWorkspace: (workspaceId: string) => void;
   onNewWorkspace: (projectKey?: string) => void;
+  /** PAN-6979: opens the All workspaces page. */
+  onOpenAllWorkspaces?: () => void;
+  /** PAN-6979: the workspace page on screen; its ticket row reads as current. */
+  selectedWorkspaceId?: string | null;
 }
 
-export function WorkspacesSection({ selectedProject, onSelectWorkspace, onNewWorkspace }: WorkspacesSectionProps) {
+export function WorkspacesSection({ selectedProject, selectedWorkspaceId = null, onSelectWorkspace, onNewWorkspace, onOpenAllWorkspaces = () => {} }: WorkspacesSectionProps) {
   const [archivedExpanded, setArchivedExpanded] = useState(false);
   const { data: registeredProjects = [] } = useQuery({
     queryKey: ['registered-projects'],
@@ -105,20 +118,23 @@ export function WorkspacesSection({ selectedProject, onSelectWorkspace, onNewWor
     queryFn: fetchWorkspaceRegistry,
     refetchInterval: 10000,
   });
-  const project = findRegisteredProject(registeredProjects, selectedProject);
+  const scoped = selectedProject !== null && selectedProject !== ALL_PROJECTS_KEY;
+  const project = scoped ? findRegisteredProject(registeredProjects, selectedProject) : undefined;
   const projectKey = project?.key;
+  const allRows = Array.isArray(workspacesRaw) ? workspacesRaw : [];
+  // A project selected but not (yet) resolved lists no tickets rather than every project's.
+  const tickets = scoped && !projectKey ? { active: [], finished: [] } : groupTicketWorkspaces(allRows, projectKey);
 
   const { active, archived } = useMemo(() => {
     const rows = (Array.isArray(workspacesRaw) ? workspacesRaw : []).filter((w) => projectKey !== undefined && w.projectId === projectKey);
     return {
-      // The rail lists rows the operator created or favorited (PAN-5233); main checkouts only when favorited.
-      active: sortWorkspaces(rows.filter((w) => !w.isArchived)).filter(isRailWorkspace),
+      // Ticket rows render above; the rail keeps the operator's other rows (PAN-5233), main checkouts only when favorited.
+      active: sortWorkspaces(rows.filter((w) => !w.isArchived && w.kind !== 'issue')).filter(isRailWorkspace),
       archived: sortWorkspaces(rows.filter((w) => w.isArchived)),
     };
   }, [workspacesRaw, projectKey]);
 
-  if (!projectKey || (active.length === 0 && archived.length === 0)) return null;
-  const projectName = project?.name ?? projectKey;
+  const projectName = project?.name ?? projectKey ?? '';
 
   return (
     <section aria-label="Workspaces" data-testid="sidebar-workspaces">
@@ -135,6 +151,15 @@ export function WorkspacesSection({ selectedProject, onSelectWorkspace, onNewWor
           <Plus aria-hidden className="h-3.5 w-3.5" />
         </button>
       </div>
+      {projectKey ? (
+        <p data-testid="sidebar-workspaces-caption" className="px-2 pb-1 text-[11px] text-muted-foreground">Workspaces that include {projectName}</p>
+      ) : null}
+      <TicketWorkspacesList
+        groups={tickets}
+        selectedWorkspaceId={selectedWorkspaceId}
+        onSelectWorkspace={onSelectWorkspace}
+        onOpenAllWorkspaces={onOpenAllWorkspaces}
+      />
       {active.map((ws) => <WorkspaceRow key={ws.id} ws={ws} projectName={projectName} onSelect={onSelectWorkspace} />)}
       {archived.length > 0 && (
         <div>

@@ -74,6 +74,8 @@ import { listBooks } from '../../../lib/orders/resolver.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { memberWorktreePath } from '../../../lib/project-repos.js';
 import { getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
+import { resolveTrackerType } from '../../../lib/tracker-utils.js';
+import { WORKFLOW_TRACKERS } from '../../../lib/tracker/ticket-status-owner.js';
 import {
   IncompleteMembershipError,
   isSafeMemberKey,
@@ -107,6 +109,8 @@ export interface IssueMemberView extends Partial<MemberStatusFields> {
   head: string | null;
   state: IssueMemberState;
   prUrl: string | null;
+  /** PAN-6979: true when the member is an existing PR adopted on its own branch (PAN-6983). */
+  adopted: boolean;
 }
 
 export interface IssueMembersView {
@@ -116,6 +120,13 @@ export interface IssueMembersView {
   landedCount?: number;
   requiredCount?: number;
   blockers?: MemberBlocker[];
+  /**
+   * PAN-6979: true when the ticket was gathered from existing PRs and its
+   * tracker (Jira, Linear, Rally) runs its own workflow, so Overdeck writes no
+   * status for it (`trackerOwnsTicketStatus`). The page then shows the
+   * tracker's status beside the merge facts and promises no close.
+   */
+  trackerOwnsStatus?: boolean;
 }
 
 /** Who is asking to attach, as far as this route is concerned. */
@@ -283,6 +294,7 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
       head: await deps.readHead(issueId, member.key, path),
       state: member.entry.state,
       prUrl: prs.get(member.key) ?? null,
+      adopted: member.entry.adopted !== undefined,
     };
   }));
   if (!deps.status) return { issueId, home: home.key, members };
@@ -301,6 +313,7 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
     landedCount: status.landedCount,
     requiredCount: status.requiredCount,
     blockers: status.blockers,
+    trackerOwnsStatus: members.some((member) => member.adopted) && WORKFLOW_TRACKERS.includes(resolveTrackerType(issueId)),
     members: members.map((member) => ({ ...member, ...status.members.get(member.key) })),
   };
 }

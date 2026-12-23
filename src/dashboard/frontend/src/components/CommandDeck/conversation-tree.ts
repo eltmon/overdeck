@@ -188,6 +188,14 @@ export function groupSummary(node: ConversationTreeNode): ConversationGroupSumma
   return summary;
 }
 
+/**
+ * PAN-7107: whether a group starts open. A group with a successor always does;
+ * a group of lanes only does while a lane needs the operator (PAN-5335).
+ */
+export function groupStartsOpen(node: ConversationTreeNode): boolean {
+  return node.descendants.some(({ conv }) => !conv.laneKey || conversationNeedsYou(conv));
+}
+
 /** One preferred continuation per displayed group, without changing row order. */
 export function preferredSuccessorId(node: ConversationTreeNode): number | null {
   const candidates = node.descendants.map(({ conv }) => conv)

@@ -6,7 +6,7 @@ import { ForkModal } from './ForkModal';
 import { ConversationRow } from './ConversationRow';
 import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConversationRows';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
-import { buildConversationTree, conversationNeedsYou, groupSummary, preferredSuccessorId, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
+import { buildConversationTree, groupStartsOpen, groupSummary, preferredSuccessorId, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
 import { ConversationOriginNotice } from './ConversationOriginNotice';
@@ -616,7 +616,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const isGroupCollapsed = useCallback((node: ConversationTreeNode<Conversation>) => {
     if (collapsedGroups.has(node.conv.name)) return true;
     if (expandedGroups.has(node.conv.name)) return false;
-    return !node.descendants.some((child) => conversationNeedsYou(child.conv));
+    return !groupStartsOpen(node);
   }, [collapsedGroups, expandedGroups]);
   const toggleGroup = useCallback((node: ConversationTreeNode<Conversation>) => {
     const name = node.conv.name;

@@ -36,7 +36,7 @@ import {
 import { getIssuePause } from '../../../lib/agents/agent-state.js';
 import { messageAgent } from '../../../lib/agents/messaging.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
-import { assessMemoryPressure, type MemoryPressureBand } from '../../../lib/cloister/memory-governor.js';
+import { assessMemoryPressure, automaticResumeBand, type MemoryPressureBand } from '../../../lib/cloister/memory-governor.js';
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { handleConversationMessage } from '../../../lib/overdeck/conversation-message.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
@@ -134,7 +134,7 @@ export interface UsageLimitHoldDeps {
   loadMemory: () => Promise<HoldMemory>;
   saveMemory: (memory: HoldMemory, nowMs: number) => Promise<void>;
   isFrozen: () => boolean;
-  pressureBand: () => Promise<MemoryPressureBand>;
+  pressureBand: () => Promise<MemoryPressureBand | 'unknown'>;
   issuePaused: (issueId: string) => boolean;
   /** Answer the session's menu by index, signature-checked; `delivery-unconfirmed` is not ok. */
   answerChoice: (session: string, answer: { selectedIndex: number; signature: string }) => Promise<{ ok: boolean; error?: string }>;
@@ -203,7 +203,7 @@ const defaultDeps: UsageLimitHoldDeps = {
   loadMemory: loadHoldMemory,
   saveMemory: saveHoldMemory,
   isFrozen: isDeaconGloballyPaused,
-  pressureBand: async () => (await assessMemoryPressure()).band,
+  pressureBand: async () => automaticResumeBand(await assessMemoryPressure()),
   issuePaused: (issueId) => getIssuePause(issueId).status !== 'unpaused',
   answerChoice: async (session, answer) => {
     const { body, status } = await answerSessionPaneChoice(session, answer);

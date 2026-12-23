@@ -1268,3 +1268,27 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Operator approved PAN-6979's live check with three private throwaway repos (overdeck-ticket-check-a, -b, -c). Do not delete them; list them for the operator.
 - Operator idea, undecided: "Workstreams", a group above ticket workspaces for several tickets or work without a ticket. I proposed a thin layer after PAN-6979 ships, and asked how often they need it.
 - PAN-6953 design pass started on request (conv 5508); PAN-7107 opens successors by default.
+
+## 2026-12-23 15:40 UTC
+
+- Release 0.100.0 is complete: run 51346883981 green, all six packages at 0.100.0 (xbrief first published by hand), GitHub Release v0.100.0, and a clean install of @overdeck/core prints 0.100.0. The full test step took longer than for 0.99.0; about 110 minutes from tag to npm.
+- PAN-6953: the operator chose tree design B ("Thread") with the archive icon on archived children; the build is PAN-7110. Theme and unread mark: undecided. PAN-7109: I recommend the epic page (A) over a named group; undecided.
+- PAN-7108 (let the tracker own a ticket's status) matters for the operator's work machine; start it when a slot frees.
+
+## 2026-12-23 18:20 UTC
+
+- Deployed here: main ff1822961 (PAN-7107, 7074, 7076, 7099). Merged since, not deployed: PAN-7061, PAN-7088 (text only). Deploy them together with PAN-7110.
+- PAN-6979 live check: search, adopt, member merges and one merge.completed all worked; the GitHub ticket did not close. Causes and design are in PAN-7123: hand it to conv-20261221-5fed after PR #7125 merges. Keep the three overdeck-ticket-check-* test projects and OTC-1 until PAN-7123 is live-tested; then tell the operator the repo names, never delete them.
+- PAN-7108 overlaps PAN-6979 in close-out and status-write code: after PR #7125 merges, tell PAN-7108 to merge main and keep one owner rule.
+- PAN-7088 corrected the text instead of deleting sooner, so it needs no account-service deploy. PAN-7122 (abandoned sign-ins stay in relay memory) starts when a slot frees; its relay deploy needs the operator's yes.
+- PR #7113 (PAN-6953 mockups) is approved and held open on purpose until the operator decides on the theme and the unread mark.
+- Learning: with about 10 GB free, the 10 GB gate reserve makes tests run one at a time after a 5 minute wait. Agents should collect browser specs into one run and go on with other items meanwhile. Reading what a PR changes before calling it "the fix" would have avoided a wrong promise on PAN-7088.
+- Next release (0.101.0): ask the operator once PAN-7110, PAN-6979 and PAN-7108 are merged. The @overdeck/xbrief trusted publisher must be set just before the tag.
+
+## 2026-12-23 20:35 UTC, operator decisions
+
+- PAN-7109: A, the epic page. Attachments stay on one machine at first. "Waits for" never blocks a merge. conv-20261223-0b66 records this, files three issues (Read, Store, Show), opens a docs PR and reports the numbers; put them in the order book in that order.
+- PAN-6953: build both extras. The theme gets its own name because it is a third Overdeck theme: PAN-7134 "Blueprint" (my name, the operator may change it). The unread mark is PAN-7135. Both wait for PAN-7110. PR #7113 with the mockups is merged.
+- From the work laptop: PAN-7119 (npx replaced a running dashboard's files) and PAN-7121 (handoff needs an author model after 0.100.0) are started and belong in 0.101.0. PAN-7128 (close items without a push) is next when a slot frees.
+- PAN-7123: a gathered ticket whose home repository provably has no CI skips "verified on main" (Flywheel decision; the operator was told).
+- The weekly limit stopped every agent at once and none came back by itself after the reset; each needed a pan tell.

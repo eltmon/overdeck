@@ -201,7 +201,9 @@ describe('Workspaces section memory-phase badge (PAN-3286 FR-12)', () => {
     renderSidebar();
     const rail = await workspacesRail();
 
-    await waitFor(() => expect(within(rail).getByTestId('sidebar-workspace-ws-fav')).toBeTruthy());
+    // PAN-6979: an issue row renders as a ticket row, which has no memory phase.
+    await waitFor(() => expect(within(rail).getByTestId('sidebar-ticket-workspace-ws-fav')).toBeTruthy());
     expect(within(rail).queryByTestId('sidebar-workspace-memory-phase-ws-fav')).toBeNull();
+    expect(within(rail).getByTestId('sidebar-ticket-workspace-ws-fav')).not.toHaveTextContent('building');
   });
 });
