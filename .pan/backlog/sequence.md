@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-23T21:54:13.000Z · model: claude-opus-5-6 · open: 789_
+_Last sequenced: 2026-12-23T22:21:52.000Z · model: claude-opus-5-6 · open: 789_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -37,92 +37,92 @@ _Last sequenced: 2026-12-23T21:54:13.000Z · model: claude-opus-5-6 · open: 789
 | 30 | PAN-5971 | S | high | ok |  |  | agent-hooks (0.50) | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
 | 31 | PAN-5972 | M | high | ok |  |  | workspace-docker (0.50) | Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150. |
 | 32 | PAN-6084 | S | high | ok |  |  | agent-isolation (0.50), setup-onboarding (0.50) | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
-| 33 | PAN-6115 | S | high | ok |  |  | verification-gates (0.50) | Verification installs twice; the redundant install gate waits for admission (p90 497 s when queued); drop it or skip admission. |
-| 34 | PAN-6116 | S | high | ok |  |  | lanes (0.50), verification-gates (0.50) | Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents. |
-| 35 | PAN-6128 | M | high | ok |  |  | conversation-runtime (0.50) | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
-| 36 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
-| 37 | PAN-4551 | L | high | ok |  |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
-| 38 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
-| 39 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
-| 40 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
-| 41 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
-| 42 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
-| 43 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
-| 44 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
-| 45 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
-| 46 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
-| 47 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
-| 48 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
-| 49 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
-| 50 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
-| 51 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
-| 52 | PAN-6205 | S | high | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), costs (0.50) | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
-| 53 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
-| 54 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
-| 55 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
-| 56 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 57 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
-| 58 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
-| 59 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
-| 60 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
-| 61 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
-| 62 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
-| 63 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
-| 64 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
-| 65 | PAN-4217 | S | critical | ok |  |  | xbrief-planning (0.50) | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
-| 66 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
-| 67 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
-| 68 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
-| 69 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 70 | PAN-7122 | XS | medium | ok |  |  | anywhere-account (0.50) | Merged and verifying on main: the MCP gateway now sweeps expired sign-ins, so an abandoned one no longer keeps its email in memory. |
-| 71 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
-| 72 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
-| 73 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
-| 74 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
-| 75 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
-| 76 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
-| 77 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
-| 78 | PAN-4166 | S | critical | ok |  |  | backlog-sequencer (0.50) | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
-| 79 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
-| 80 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
-| 81 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
-| 82 | PAN-6024 | S | high | ok |  |  | conversation-runtime (0.50) | pan conversations archive (and likely other CLI POSTs) fail 'Missing origin'; exempt internal-token requests. Cause verified. |
-| 83 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
-| 84 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
-| 85 | PAN-7121 | S | high | ok |  |  | conversation-runtime (0.70) | After the 0.100.0 upgrade, default pan handoff fails without handoff_author_model and leaves an empty conversation behind. |
-| 86 | PAN-7119 | M | high | ok |  |  | reload-deploy (0.50) | npx @overdeck/core from a shell overwrites the running dashboard's files; every conversation start then fails with a bare HTTP 500. |
-| 87 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
-| 88 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
-| 89 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
-| 90 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
-| 91 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
-| 92 | PAN-3532 | S | critical | ok |  |  | agent-liveness (0.50), ci-workflows (0.50) | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
-| 93 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
-| 94 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
-| 95 | PAN-7128 | M | high | ok |  |  | xbrief-planning (0.80) | pan task done needs a pushed Item: commit, so no-push repos and research items can never close and pan done stays blocked. |
-| 96 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
-| 97 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
-| 98 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
-| 99 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
-| 100 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
-| 101 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
-| 102 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
-| 103 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
-| 104 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
-| 105 | PAN-4392 | XS | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
-| 106 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
-| 107 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
-| 108 | PAN-6393 | L | high | ok | ✓ |  |  | Epic: make pickup honour hard dependencies and conflict zones, then rework Backlog/Home. Children #6394-6398 filed with PRD. |
-| 109 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
-| 110 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
-| 111 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
-| 112 | PAN-5661 | S | high | ok |  |  | flywheel (0.50) | Issue panel says 'Nothing needs you yet' while the Flywheel holds the issue as needs-you; read needsYouIssueIds in StatusNarrative. |
-| 113 | PAN-5823 | S | high | ok |  |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
-| 114 | PAN-4550 | XS | medium | ok |  |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
-| 115 | PAN-4566 | S | high | ok |  |  | reload-deploy (0.50) | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
-| 116 | PAN-7108 | M | medium | ok |  |  | connect-integrations (0.40), post-merge-closeout (0.80) | A merge can pull a Jira ticket back out of QA; add a project setting that lets the tracker own ticket status. |
-| 117 | PAN-5653 | S | high | ok |  |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
-| 118 | PAN-7123 | M | medium | ok |  |  | post-merge-closeout (0.90), spanning-members (0.70) | A ticket gathered from existing PRs never closes after its last merge, and pan close refuses it; builds on PAN-6979's gather code. |
+| 33 | PAN-7146 | S | high | ok |  |  | verification-gates (0.80) | Under lasting memory pressure the gate queue idles 5 min before every gate; count the block per queue, as PAN-5588 did for CPU. |
+| 34 | PAN-6115 | S | high | ok |  |  | verification-gates (0.50) | Verification installs twice; the redundant install gate waits for admission (p90 497 s when queued); drop it or skip admission. |
+| 35 | PAN-6116 | S | high | ok |  |  | lanes (0.50), verification-gates (0.50) | Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents. |
+| 36 | PAN-6128 | M | high | ok |  |  | conversation-runtime (0.50) | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
+| 37 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
+| 38 | PAN-4551 | L | high | ok |  |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
+| 39 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
+| 40 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
+| 41 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
+| 42 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
+| 43 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
+| 44 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
+| 45 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
+| 46 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
+| 47 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
+| 48 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
+| 49 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
+| 50 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
+| 51 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
+| 52 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
+| 53 | PAN-6205 | S | high | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), costs (0.50) | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
+| 54 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
+| 55 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
+| 56 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
+| 57 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
+| 58 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
+| 59 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
+| 60 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
+| 61 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
+| 62 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
+| 63 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
+| 64 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
+| 65 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
+| 66 | PAN-4217 | S | critical | ok |  |  | xbrief-planning (0.50) | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
+| 67 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
+| 68 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
+| 69 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
+| 70 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
+| 71 | PAN-7122 | XS | medium | ok |  |  | anywhere-account (0.50) | Merged and verifying on main: the MCP gateway now sweeps expired sign-ins, so an abandoned one no longer keeps its email in memory. |
+| 72 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
+| 73 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
+| 74 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
+| 75 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
+| 76 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
+| 77 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
+| 78 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
+| 79 | PAN-4166 | S | critical | ok |  |  | backlog-sequencer (0.50) | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
+| 80 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
+| 81 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
+| 82 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
+| 83 | PAN-6024 | S | high | ok |  |  | conversation-runtime (0.50) | pan conversations archive (and likely other CLI POSTs) fail 'Missing origin'; exempt internal-token requests. Cause verified. |
+| 84 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
+| 85 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
+| 86 | PAN-7121 | S | high | ok |  |  | conversation-runtime (0.70) | After the 0.100.0 upgrade, default pan handoff fails without handoff_author_model and leaves an empty conversation behind. |
+| 87 | PAN-7119 | M | high | ok |  |  | reload-deploy (0.50) | npx @overdeck/core from a shell overwrites the running dashboard's files; every conversation start then fails with a bare HTTP 500. |
+| 88 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
+| 89 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
+| 90 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
+| 91 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
+| 92 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
+| 93 | PAN-3532 | S | critical | ok |  |  | agent-liveness (0.50), ci-workflows (0.50) | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
+| 94 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
+| 95 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
+| 96 | PAN-7128 | M | high | ok |  |  | xbrief-planning (0.80) | pan task done needs a pushed Item: commit, so no-push repos and research items can never close and pan done stays blocked. |
+| 97 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
+| 98 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
+| 99 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
+| 100 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
+| 101 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
+| 102 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
+| 103 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
+| 104 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
+| 105 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
+| 106 | PAN-4392 | XS | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
+| 107 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
+| 108 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
+| 109 | PAN-6393 | L | high | ok | ✓ |  |  | Epic: make pickup honour hard dependencies and conflict zones, then rework Backlog/Home. Children #6394-6398 filed with PRD. |
+| 110 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
+| 111 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
+| 112 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
+| 113 | PAN-5661 | S | high | ok |  |  | flywheel (0.50) | Issue panel says 'Nothing needs you yet' while the Flywheel holds the issue as needs-you; read needsYouIssueIds in StatusNarrative. |
+| 114 | PAN-5823 | S | high | ok |  |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
+| 115 | PAN-4550 | XS | medium | ok |  |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
+| 116 | PAN-4566 | S | high | ok |  |  | reload-deploy (0.50) | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
+| 117 | PAN-7108 | M | medium | ok |  |  | connect-integrations (0.40), post-merge-closeout (0.80) | A merge can pull a Jira ticket back out of QA; add a project setting that lets the tracker own ticket status. |
+| 118 | PAN-5653 | S | high | ok |  |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
 | 119 | PAN-7060 | M | medium | ok |  |  | flywheel (0.70), order-books (0.70) | Resources, Order books, Flywheel and the issue tab size to the window, so they clip beside side panels; use container queries. |
 | 120 | PAN-7118 | L | medium | needs-refinement |  |  | spanning-members (0.90) | A ticket holds one PR per project, so a second PR in a repo is left out of its merge count and close. PAN-6979 has merged: unblocked. |
 | 121 | PAN-7137 | L | medium | ok |  | PAN-7130 |  | GET /api/epics/:key lists an epic's tickets with PRs and state; fixes Linear and GitHub child reads. Needs PAN-7130's activity rule. |
@@ -925,197 +925,197 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
-### PAN-6115 (rank 33)
+### PAN-7146 (rank 33)
+
+New substrate-improvement bug, placed just ahead of the other local-gate speedups (PAN-6115, PAN-6116): on a host short of memory the queue spends more than half its time idle, which slows every agent's typecheck and verification. The cause is identified and the CPU fix in PAN-5588 is a direct template. The issue asks for a supervised handoff rather than pan start, because the queue is governor code.
+
+### PAN-6115 (rank 34)
 
 New substrate issue: small change that removes an admission wait from about 17% of verifications.
 
-### PAN-6116 (rank 34)
+### PAN-6116 (rank 35)
 
 New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
 
-### PAN-6128 (rank 35)
+### PAN-6128 (rank 36)
 
 New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show "Couldn't load history" under load, and the fix is self-contained with clear acceptance.
 
-### PAN-7102 (rank 36)
+### PAN-7102 (rank 37)
 
 Rank kept now that PAN-6965 has merged: its order-book release fix and gate checks are on main, but they have no effect through this path, because the gates run only in the Deacon process, where the shared issue service never starts, so every release source is refused with labels-unavailable. It still needs a decision between supplying labels (with five safety gaps to settle) and deleting the path.
 
-### PAN-4551 (rank 37)
+### PAN-4551 (rank 38)
 
 Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
 
-### PAN-6556 (rank 38)
+### PAN-6556 (rank 39)
 
 New issue ranked with the other lane-lifecycle fixes (PAN-6258, PAN-6016) because leaked app-servers held about 11 GiB of RAM and squeezed quality-gate admission for every project; the body has clear acceptance checks and asks for supervised review.
 
-### PAN-5970 (rank 39)
+### PAN-5970 (rank 40)
 
 New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
 
-### PAN-6088 (rank 40)
+### PAN-6088 (rank 41)
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
-### PAN-6210 (rank 41)
+### PAN-6210 (rank 42)
 
 New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.
 
-### PAN-6504 (rank 42)
+### PAN-6504 (rank 43)
 
 New issue: a verified one-function fix in src/lib/harness-resolve.ts (cache only positive results) that unblocks non-Claude harness spawns after install without a restart; ranked with other small high-value spawn and substrate fixes.
 
-### PAN-6016 (rank 43)
+### PAN-6016 (rank 44)
 
 New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
 
-### PAN-6332 (rank 44)
+### PAN-6332 (rank 45)
 
 New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.
 
-### PAN-6334 (rank 45)
+### PAN-6334 (rank 46)
 
 New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.
 
-### PAN-6494 (rank 46)
+### PAN-6494 (rank 47)
 
 New follow-up on a critical substrate performance fix. Two Major findings could bring back stale or failed lanes reads, so it ranks with the other high CodeRabbit follow-ups on merged substrate work.
 
-### PAN-6539 (rank 47)
+### PAN-6539 (rank 48)
 
 New follow-up to PAN-6514, whose PR #6537 merged with eight unsettled CodeRabbit findings; five are Major correctness gaps in the opt-in acceptance-evidence merge gate (the check is not bound to the artifact that merges, an unreadable newer receipt can restore an older pass, invalid-value formatting can disable enforcement, the policy is not resolved at the reviewed commit). The gate is opt-in so blast radius is limited, but a merge gate that can be silently bypassed undermines the verified-delivery campaign, so it ranks with other Major merge-path follow-ups such as PAN-6494.
 
-### PAN-6499 (rank 48)
+### PAN-6499 (rank 49)
 
 New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before its CodeRabbit review settled. One Major finding (first-write keys recorded against an unverified replacement) can still drop or double-count cost events, so it sits beside its parent; the four Minor findings keep it small.
 
-### PAN-6502 (rank 49)
+### PAN-6502 (rank 50)
 
 New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings concern the new git-dir-fs fast path, where a fingerprint that misses upstream or remote refs can serve stale branch data, so it sits with the other substrate follow-ups such as PAN-6494.
 
-### PAN-4675 (rank 50)
+### PAN-4675 (rank 51)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
 
-### PAN-4705 (rank 51)
+### PAN-4705 (rank 52)
 
 New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
 
-### PAN-6205 (rank 52)
+### PAN-6205 (rank 53)
 
 New issue. Spend for every non-Anthropic Claude Code transcript collapses to one event, so cost totals and the PAN-6086 public report undercount; it sits beside PAN-6094 (unpriced usage dropped) at the same data-loss severity, with a clear per-entry synthetic key fix.
 
-### PAN-6093 (rank 53)
+### PAN-6093 (rank 54)
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
-### PAN-6117 (rank 54)
+### PAN-6117 (rank 55)
 
 New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
 
-### PAN-6301 (rank 55)
+### PAN-6301 (rank 56)
 
 New PAN-6231 follow-up with a substrate label, so the high floor applies. It is explicitly non-blocking and isolation is off by default, so it sits in the small-hardening band at 24 rather than beside the audit findings at 20.
 
-### PAN-6302 (rank 56)
+### PAN-6302 (rank 57)
 
 New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.
 
-### PAN-6586 (rank 57)
+### PAN-6586 (rank 58)
 
 Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Sleep-then-assert waits pass only when the sleep is long enough, so they are the direct cause of the CI flakes that redden unrelated PRs; ranked beside PAN-6561, the same flake class. Needs the eventually() helper and wall-clock ratchet PAN-6580 adds.
 
-### PAN-6561 (rank 58)
+### PAN-6561 (rank 59)
 
 New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.
 
-### PAN-6587 (rank 59)
+### PAN-6587 (rank 60)
 
 Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Assertions on real elapsed time fail under shard load, so they share the flake class of PAN-6561; ranked beside it. Needs the wall-clock lint baseline PAN-6580 adds.
 
-### PAN-4555 (rank 60)
+### PAN-4555 (rank 61)
 
 Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
 
-### PAN-4572 (rank 61)
+### PAN-4572 (rank 62)
 
 PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocked; rank held at 19 near the top tier because its offenders are already measured and file-referenced.
 
-### PAN-6340 (rank 62)
+### PAN-6340 (rank 63)
 
 New: misleading review artifacts caused no bad merge, but readers and tools misread them as approvals; small, well-specified fix, so medium priority among pipeline hygiene items.
 
-### PAN-6623 (rank 63)
+### PAN-6623 (rank 64)
 
 PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unblocked; rank held with other CI-test repairs.
 
-### PAN-5962 (rank 64)
+### PAN-5962 (rank 65)
 
 New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.
 
-### PAN-4217 (rank 65)
+### PAN-4217 (rank 66)
 
 New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
 
-### PAN-4708 (rank 66)
+### PAN-4708 (rank 67)
 
 New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
 
-### PAN-6124 (rank 67)
+### PAN-6124 (rank 68)
 
 New issue: the findings are low severity while /ws/browser stays admin-only, but item 6 is a precondition for PAN-6042 (agent browser control), so it ranks in the substrate band below the pipeline-blocking fixes.
 
-### PAN-6303 (rank 68)
+### PAN-6303 (rank 69)
 
 New PAN-6231 follow-up with a substrate label. The body rates it low risk (sequencing metadata only) and allows documenting it as intended, so it sits with the other minor hardening at 30.
 
-### PAN-6333 (rank 69)
+### PAN-6333 (rank 70)
 
 New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.
 
-### PAN-7122 (rank 70)
+### PAN-7122 (rank 71)
 
 Back in the open list and in the pipeline, so it returns to its prior place after PAN-6333. The fix has merged; only verification on main and close-out remain.
 
-### PAN-3566 (rank 71)
+### PAN-3566 (rank 72)
 
 New this pass and the highest-leverage fix in the batch: the test-role launcher's final exec has no -p, no positional prompt and no piped stdin, so the role boots an interactive REPL and never takes a turn. That single missing argument is the deterministic producer of the zombie test agents tracked in PAN-2706, PAN-3563 and PAN-3274 — three separate hardening issues chasing one root cause. Reproduced across eight session IDs, so there is no diagnosis left to do.
 
-### PAN-3050 (rank 72)
+### PAN-3050 (rank 73)
 
 Raised from 205: a 2026-11-23 comment found the 2h full-stack reap tier inert for every project (labels mis-parsed), feeding today's gate-queue memory starvation (PAN-5621). Fix is small but turns on stopping postgres/redis, so it needs its own review.
 
-### PAN-5537 (rank 73)
+### PAN-5537 (rank 74)
 
 New pipeline bug found while planning PAN-5468: the review.approved event has no producer, so the reactive test-role dispatch is dead and the failed-UAT merge block can never fire. CI tests still gate merge, so it is high rather than critical. It sits beside PAN-3566 (test-role launcher boots an idle REPL), since both must be fixed before the test role does anything; the plan agent picks between re-emitting the event and retiring the step.
 
-### PAN-6064 (rank 74)
+### PAN-6064 (rank 75)
 
 Raised from 106 to 33 because its dependency PAN-6037 merged (#6061): the unsafe process kill and non-atomic lock are now live on main, so this small substrate fix joins the other small substrate bugs.
 
-### PAN-6120 (rank 75)
+### PAN-6120 (rank 76)
 
 Rank held at 33; PAN-6057 merged (#6104, verifying on main), so its follow-ups no longer wait on it and are startable now.
 
-### PAN-6119 (rank 76)
+### PAN-6119 (rank 77)
 
 PAN-6058 merged (#6108), so its dependency is dropped and the follow-up is workable now; rank held at 33.
 
-### PAN-3524 (rank 77)
+### PAN-3524 (rank 78)
 
 Triage: verify the --changed verification-loop relaunch against deacon-lite's smaller suppression surface. Kept in the critical band: an unstoppable server-owned test loop is the worst kind of runaway.
 
-### PAN-4166 (rank 78)
+### PAN-4166 (rank 79)
 
 New issue (2026-09-24), the only delta since the prior run. pushPlanArtifacts replays the whole local range through git merge-tree, so one superseded rendering of .pan/backlog/sequence.md aborts the push and origin keeps serving a stale ranked order that the Flywheel reads for pickup; the silent reset --keep refusal then adds another unpushed commit every run, so the failure compounds. Ranked 31 rather than into the vacated top slots: the acute incident was hand-repaired (main is level with origin, the identical untracked drafts removed), so the bug is latent until the next untracked-draft collision, and it ranks behind the actively-biting pipeline blockers at 19-30 while staying in the critical band because a stale sequence misdirects every Flywheel pickup. Root cause is verified in the body with a named file, a proposed fix, and three mechanical acceptance criteria.
 
-### PAN-3946 (rank 79)
+### PAN-3946 (rank 80)
 
 Merge-safety bug seen on PR #3933: an approval on fd3334e6 satisfied the request for head ae9d82f0. Approval must count only when its commit_id is the current head; add --force as the explicit override.
-
-### PAN-5632 (rank 80)
-
-New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and ignores the tree, so the verification gate can adopt a pass for a head whose extra edits nothing verified. Small, well-specified fix with named tests; ranked beside PAN-3946, the same class of stale-verdict head-identity gap.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1124,7 +1124,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-23T21:54:13.000Z",
+  "generatedAt": "2026-12-23T22:21:52.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 789,
@@ -2337,8 +2337,28 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
       "planning": "auto"
     },
     {
-      "issue": "PAN-6115",
+      "issue": "PAN-7146",
       "rank": 33,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "verification-gates",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "Under lasting memory pressure the gate queue idles 5 min before every gate; count the block per queue, as PAN-5588 did for CPU.",
+      "rationale": "New substrate-improvement bug, placed just ahead of the other local-gate speedups (PAN-6115, PAN-6116): on a host short of memory the queue spends more than half its time idle, which slows every agent's typecheck and verification. The cause is identified and the CPU fix in PAN-5588 is a direct template. The issue asks for a supervised handoff rather than pan start, because the queue is governor code.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6115",
+      "rank": 34,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -2358,7 +2378,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6116",
-      "rank": 34,
+      "rank": 35,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -2383,7 +2403,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6128",
-      "rank": 35,
+      "rank": 36,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2403,7 +2423,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-7102",
-      "rank": 36,
+      "rank": 37,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -2428,7 +2448,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4551",
-      "rank": 37,
+      "rank": 38,
       "size": "L",
       "importance": "high",
       "score": 74,
@@ -2442,7 +2462,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6556",
-      "rank": 38,
+      "rank": 39,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2467,7 +2487,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-5970",
-      "rank": 39,
+      "rank": 40,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2487,7 +2507,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6088",
-      "rank": 40,
+      "rank": 41,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2517,7 +2537,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6210",
-      "rank": 41,
+      "rank": 42,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -2537,7 +2557,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6504",
-      "rank": 42,
+      "rank": 43,
       "size": "XS",
       "importance": "high",
       "score": 68,
@@ -2557,7 +2577,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6016",
-      "rank": 43,
+      "rank": 44,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -2582,7 +2602,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6332",
-      "rank": 44,
+      "rank": 45,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2602,7 +2622,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6334",
-      "rank": 45,
+      "rank": 46,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2622,7 +2642,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6494",
-      "rank": 46,
+      "rank": 47,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2642,7 +2662,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6539",
-      "rank": 47,
+      "rank": 48,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -2656,7 +2676,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6499",
-      "rank": 48,
+      "rank": 49,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -2686,7 +2706,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6502",
-      "rank": 49,
+      "rank": 50,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -2700,7 +2720,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4675",
-      "rank": 50,
+      "rank": 51,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -2730,7 +2750,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4705",
-      "rank": 51,
+      "rank": 52,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -2750,7 +2770,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6205",
-      "rank": 52,
+      "rank": 53,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -2780,7 +2800,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6093",
-      "rank": 53,
+      "rank": 54,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2805,7 +2825,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6117",
-      "rank": 54,
+      "rank": 55,
       "size": "XS",
       "importance": "high",
       "score": 64,
@@ -2825,7 +2845,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6301",
-      "rank": 55,
+      "rank": 56,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -2845,7 +2865,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6302",
-      "rank": 56,
+      "rank": 57,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -2870,7 +2890,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6586",
-      "rank": 57,
+      "rank": 58,
       "size": "M",
       "importance": "high",
       "score": 64,
@@ -2884,7 +2904,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6561",
-      "rank": 58,
+      "rank": 59,
       "size": "XS",
       "importance": "high",
       "score": 62,
@@ -2909,7 +2929,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6587",
-      "rank": 59,
+      "rank": 60,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -2923,7 +2943,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4555",
-      "rank": 60,
+      "rank": 61,
       "size": "XS",
       "importance": "medium",
       "score": 70,
@@ -2943,7 +2963,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4572",
-      "rank": 61,
+      "rank": 62,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -2957,7 +2977,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6340",
-      "rank": 62,
+      "rank": 63,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -2977,7 +2997,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6623",
-      "rank": 63,
+      "rank": 64,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -3002,7 +3022,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-5962",
-      "rank": 64,
+      "rank": 65,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3022,7 +3042,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4217",
-      "rank": 65,
+      "rank": 66,
       "size": "S",
       "importance": "critical",
       "score": 87,
@@ -3042,7 +3062,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4708",
-      "rank": 66,
+      "rank": 67,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -3056,7 +3076,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6124",
-      "rank": 67,
+      "rank": 68,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -3076,7 +3096,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6303",
-      "rank": 68,
+      "rank": 69,
       "size": "S",
       "importance": "high",
       "score": 52,
@@ -3096,7 +3116,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6333",
-      "rank": 69,
+      "rank": 70,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -3116,7 +3136,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-7122",
-      "rank": 70,
+      "rank": 71,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -3136,7 +3156,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3566",
-      "rank": 71,
+      "rank": 72,
       "size": "XS",
       "importance": "critical",
       "score": 92,
@@ -3166,7 +3186,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3050",
-      "rank": 72,
+      "rank": 73,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3186,7 +3206,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-5537",
-      "rank": 73,
+      "rank": 74,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -3206,7 +3226,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6064",
-      "rank": 74,
+      "rank": 75,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -3226,7 +3246,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6120",
-      "rank": 75,
+      "rank": 76,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -3256,7 +3276,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6119",
-      "rank": 76,
+      "rank": 77,
       "size": "S",
       "importance": "high",
       "score": 58,
@@ -3286,7 +3306,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3524",
-      "rank": 77,
+      "rank": 78,
       "size": "M",
       "importance": "critical",
       "score": 90,
@@ -3316,7 +3336,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4166",
-      "rank": 78,
+      "rank": 79,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -3336,7 +3356,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3946",
-      "rank": 79,
+      "rank": 80,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -3356,7 +3376,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-5632",
-      "rank": 80,
+      "rank": 81,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3376,7 +3396,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-2954",
-      "rank": 81,
+      "rank": 82,
       "size": "XS",
       "importance": "critical",
       "score": 90,
@@ -3406,7 +3426,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6024",
-      "rank": 82,
+      "rank": 83,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -3426,7 +3446,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6571",
-      "rank": 83,
+      "rank": 84,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3446,7 +3466,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6023",
-      "rank": 84,
+      "rank": 85,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3466,7 +3486,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-7121",
-      "rank": 85,
+      "rank": 86,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -3486,7 +3506,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-7119",
-      "rank": 86,
+      "rank": 87,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -3506,7 +3526,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6091",
-      "rank": 87,
+      "rank": 88,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -3531,7 +3551,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6025",
-      "rank": 88,
+      "rank": 89,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -3551,7 +3571,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4240",
-      "rank": 89,
+      "rank": 90,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -3581,7 +3601,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3565",
-      "rank": 90,
+      "rank": 91,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -3611,7 +3631,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3554",
-      "rank": 91,
+      "rank": 92,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -3631,7 +3651,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3532",
-      "rank": 92,
+      "rank": 93,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -3656,7 +3676,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6132",
-      "rank": 93,
+      "rank": 94,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -3676,7 +3696,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4241",
-      "rank": 94,
+      "rank": 95,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -3696,7 +3716,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-7128",
-      "rank": 95,
+      "rank": 96,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -3716,7 +3736,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-5167",
-      "rank": 96,
+      "rank": 97,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -3741,7 +3761,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6083",
-      "rank": 97,
+      "rank": 98,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -3766,7 +3786,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3085",
-      "rank": 98,
+      "rank": 99,
       "size": "XS",
       "importance": "critical",
       "score": 88,
@@ -3791,7 +3811,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3653",
-      "rank": 99,
+      "rank": 100,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -3816,7 +3836,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6082",
-      "rank": 100,
+      "rank": 101,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -3841,7 +3861,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3805",
-      "rank": 101,
+      "rank": 102,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -3861,7 +3881,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-5139",
-      "rank": 102,
+      "rank": 103,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -3881,7 +3901,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3560",
-      "rank": 103,
+      "rank": 104,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -3906,7 +3926,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4439",
-      "rank": 104,
+      "rank": 105,
       "size": "S",
       "importance": "high",
       "score": 84,
@@ -3936,7 +3956,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4392",
-      "rank": 105,
+      "rank": 106,
       "size": "XS",
       "importance": "high",
       "score": 82,
@@ -3956,7 +3976,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3500",
-      "rank": 106,
+      "rank": 107,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -3976,7 +3996,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-3313",
-      "rank": 107,
+      "rank": 108,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -3996,7 +4016,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-6393",
-      "rank": 108,
+      "rank": 109,
       "size": "L",
       "importance": "high",
       "score": 68,
@@ -4011,7 +4031,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4391",
-      "rank": 109,
+      "rank": 110,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -4031,7 +4051,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-2706",
-      "rank": 110,
+      "rank": 111,
       "size": "M",
       "importance": "high",
       "score": 84,
@@ -4045,7 +4065,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-5228",
-      "rank": 111,
+      "rank": 112,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -4070,7 +4090,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-5661",
-      "rank": 112,
+      "rank": 113,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4090,7 +4110,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-5823",
-      "rank": 113,
+      "rank": 114,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -4104,7 +4124,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4550",
-      "rank": 114,
+      "rank": 115,
       "size": "XS",
       "importance": "medium",
       "score": 64,
@@ -4118,7 +4138,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-4566",
-      "rank": 115,
+      "rank": 116,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4138,7 +4158,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-7108",
-      "rank": 116,
+      "rank": 117,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -4163,7 +4183,7 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
     },
     {
       "issue": "PAN-5653",
-      "rank": 117,
+      "rank": 118,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -4172,31 +4192,6 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
       "zones": [],
       "why": "3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock.",
       "rationale": "New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major findings are lock races in the shared file-lock and stack lock that guard container stop/restore, so it ranks beside its parent as high-importance substrate hardening.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-7123",
-      "rank": 118,
-      "size": "M",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "post-merge-closeout",
-          "source": "ai-inferred",
-          "confidence": 0.9
-        },
-        {
-          "zone": "spanning-members",
-          "source": "ai-inferred",
-          "confidence": 0.7
-        }
-      ],
-      "why": "A ticket gathered from existing PRs never closes after its last merge, and pan close refuses it; builds on PAN-6979's gather code.",
-      "rationale": "New this pass and placed ahead of the other gathered-ticket follow-up, PAN-7118, because without it no GitHub ticket gathered by PAN-6979 can close by itself or through a plain pan close. The operator has already chosen the design and the tests and a live test ticket are named. It changes code that exists only on the PAN-6979 branch, so it waits for that merge.",
       "gate": "auto",
       "planning": "auto"
     },
