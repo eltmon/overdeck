@@ -444,11 +444,13 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   machine is offline" and to tell people who are not on the allowlist. Events for your machine are
   stored only sealed to its key, for at most 24 hours.
 - **Jira sign-ins:** if you use **Connect Jira**, overdeck.ai keeps your Atlassian access and
-  refresh tokens for that site, encrypted, plus the site's address and Atlassian id, your Jira
-  account id and display name, and the machine you signed in on. It uses them only to renew the
-  sign-in and hands an access token, sealed to its key, to that machine alone. Your issues never
-  pass through overdeck.ai: the machine calls Jira itself. The sign-in is deleted when you
-  disconnect the site, remove that machine from your account or delete the account.
+  refresh tokens for that site, encrypted, plus the site's address and Atlassian id, and the
+  machine you signed in on. It uses them only to renew the sign-in and hands an access token,
+  sealed to its key, to that machine alone. It keeps no name or account id for you: the machine
+  you signed in on asks Jira for your name itself, each time it shows one, and holds it in memory
+  only. Your issues never pass through overdeck.ai: the machine calls Jira itself. The sign-in is
+  deleted when you disconnect the site, remove that machine from your account or delete the
+  account.
 - **The Account card** (**Settings → Anywhere → Account**) shows the GitHub account this machine
   is signed in as, the plan (Free account or Tester), the relay line ("Not included in the free
   account" on the free plan, otherwise this month's relay use against the 50 GB allowance with
