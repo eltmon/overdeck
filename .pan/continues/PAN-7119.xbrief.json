@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7119",
+  "created": "2026-12-23T20:47:10.486Z",
+  "updated": "2026-12-23T20:47:10.486Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "copy-module": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T20:47:10.486Z"
+    }
+  }
+}
