@@ -1,0 +1,286 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T14:34:37.437Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7099: orders.test.ts reads the machine's real Claude usage and fails above 90%"
+  },
+  "plan": {
+    "id": "pan-7099",
+    "title": "orders.test.ts reads the machine's real Claude usage and fails above 90%",
+    "status": "proposed",
+    "uid": "d1fce942-1641-4af7-a676-08b14a7e5dac",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-23T14:34:37.437Z",
+    "updated": "2026-12-23T14:34:37.437Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7099",
+        "label": "PAN-7099",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "testing",
+      "plan-usage",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "In a unit test, `pan orders start` falls back to cliHeadroomWarnings, which reads the operator's real plan usage from the running dashboard. On a machine at or above usage.warn_percent (default 80) an extra warning line breaks orders.test.ts. Reproduced at a live 93% and at a faked 95%.",
+      "Proposal": "Make fetchSnapshotForCli return null under Vitest unless the caller passes a fetch, and skip model resolution when there is no snapshot. Prove it at 95% in a new test file that CI gates, mock the reader in orders.test.ts, and document the rule in docs/TESTING.md.",
+      "NonGoals": "- No removal of orders.test.ts from the flaky quarantine (PAN-2421)\n- No change to gitFixture or to the agent git guard, and no bypass of that guard\n- No change to other dashboard calls from tests, such as the order check behind `pan orders add`\n- No general guard that blocks every request from tests to the dashboard\n- No environment variable, config key or feature flag\n- No change to the text of the headroom line, its threshold, or which commands print it, and no changelog entry"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Put the Vitest guard in fetchSnapshotForCli, with an injected fetchImpl as the only opt-in.",
+        "rationale": "All three CLI callers read through that function, so one line covers every present and future test. The repo already guards this way in codex-account-rpc.ts."
+      },
+      {
+        "summary": "Return early from cliHeadroomWarnings when the snapshot is null.",
+        "rationale": "Without it each start test spends about 2250 ms loading Flywheel modules for a result nobody uses, close to the 5000 ms timeout. With it the call takes 7 ms. pan swarm, which checks before it starts the foreman, waits slightly longer; that is accepted."
+      },
+      {
+        "summary": "Put the 95% proof in a new file instead of orders.test.ts.",
+        "rationale": "orders.test.ts is quarantined, so CI does not gate it, and 28 of its 32 tests fail in any agent session because the git guard refuses the fixture's push."
+      },
+      {
+        "summary": "Mock headroom.js for the whole of orders.test.ts instead of injecting a reader per test.",
+        "rationale": "Two of its start tests go through Commander parseAsync, which takes no deps. flywheel.test.ts already uses the same mock."
+      }
+    ],
+    "items": [
+      {
+        "id": "silent-reader-under-vitest",
+        "title": "Return no snapshot under Vitest unless a fetch is injected",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:34:37.437Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7099",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/plan-usage/headroom.ts",
+            "src/lib/plan-usage/__tests__/headroom.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/plan-usage/__tests__/headroom.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "headroom.test.ts reports 6 passed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. In src/lib/plan-usage/headroom.ts add an optional `fetchImpl?: typeof fetch` parameter to fetchSnapshotForCli, return null first when `!fetchImpl && process.env.VITEST`, and call `(fetchImpl ?? fetch)(...)` with the existing arguments. In cliHeadroomWarnings await the snapshot first, return [] when it is null, then resolve models and config. Add the two fetchSnapshotForCli tests from the PRD to headroom.test.ts."
+        },
+        "items": [
+          {
+            "id": "silent-reader-under-vitest.ac1",
+            "title": "Given a stubbed global fetch and no injected fetch, fetchSnapshotForCli() under Vitest returns null and the stub has zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "silent-reader-under-vitest.ac2",
+            "title": "Given an injected fetchImpl that answers with a snapshot, fetchSnapshotForCli(fetchImpl) returns that snapshot after one request to a URL ending in /api/plan-usage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "silent-reader-under-vitest.ac3",
+            "title": "When the snapshot is null, cliHeadroomWarnings returns [] before it calls routedModels",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-start-95-proof",
+        "title": "Prove pan orders start prints no headroom line at a faked 95%",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:34:37.437Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7099",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/cli/commands/orders-headroom.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/commands/orders-headroom.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders-headroom.test.ts reports 1 passed test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create tests/unit/cli/commands/orders-headroom.test.ts with the exact content in PRD WI-2. It uses a temporary .pan folder and no git, so it runs in an agent session. Do not add it to scripts/flaky-quarantine.txt."
+        },
+        "items": [
+          {
+            "id": "orders-start-95-proof.ac1",
+            "title": "Given a global fetch stub that answers with 95% used, `pan orders start` through createOrdersCommand prints exactly one line, the 'Flywheel already running' delivery line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-start-95-proof.ac2",
+            "title": "When that command finishes, the fetch stub has zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-start-95-proof.ac3",
+            "title": "Given the same 95% snapshot passed directly, headroomWarnings returns one line, so the fixture is proven to trigger a warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-test-fixed-reader",
+        "title": "Mock the headroom reader in orders.test.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:34:37.437Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-7099",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/cli/orders.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/orders.test.ts -t \"registers every documented verb\"",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders.test.ts loads and the filtered test passes with exit code 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Directly above `const roots: string[] = [];` add the comment and the vi.mock of ../../../src/lib/plan-usage/headroom.js that returns `{ cliHeadroomWarnings: async () => [] }`. Change nothing else in the file. In an agent session the git guard refuses the gitFixture push, so most of the file fails with or without this change; do not bypass the guard. CI's flake-lane job runs the whole file."
+        },
+        "items": [
+          {
+            "id": "orders-test-fixed-reader.ac1",
+            "title": "orders.test.ts contains one vi.mock of plan-usage/headroom.js whose cliHeadroomWarnings resolves to [], and the injected reader in the first test stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-test-fixed-reader.ac2",
+            "title": "When the file runs filtered to 'registers every documented verb', it loads with the new mock and Vitest exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "testing-doc-plan-usage",
+        "title": "Document the plan-usage rule in docs/TESTING.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:34:37.437Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7099",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Add the section 'Plan usage and the live dashboard' from PRD WI-4 to docs/TESTING.md, between 'Shared worker home and the internal token' and 'Real-process fixtures'."
+        },
+        "items": [
+          {
+            "id": "testing-doc-plan-usage.ac1",
+            "title": "docs/TESTING.md contains the section 'Plan usage and the live dashboard', which says fetchSnapshotForCli returns null under Vitest and sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "testing-doc-plan-usage.ac2",
+            "title": "The section shows the three ways a test opts in: fetchImpl, an injected headroomWarnings, or a mocked cliHeadroomWarnings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "silent-reader-under-vitest",
+        "to": "orders-start-95-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
