@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6948",
   "created": "2026-12-23T02:31:37.759Z",
-  "updated": "2026-12-23T03:02:00.991Z",
+  "updated": "2026-12-23T03:13:23.030Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,18 @@
       "doneAt": "2026-12-23T03:01:57.207Z"
     },
     "fences-refuse-numeric-id": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6948",
-      "claimedAt": "2026-12-23T03:02:00.990Z"
+      "claimedAt": "2026-12-23T03:02:00.990Z",
+      "doneAt": "2026-12-23T03:13:23.030Z"
+    },
+    "fences-refuse-numeric-id.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:13:23.030Z"
+    },
+    "fences-refuse-numeric-id.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:13:23.030Z"
     }
   }
 }
