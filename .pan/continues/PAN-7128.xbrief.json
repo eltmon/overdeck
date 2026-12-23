@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7128",
   "created": "2026-12-23T21:16:42.973Z",
-  "updated": "2026-12-23T23:55:01.795Z",
+  "updated": "2026-12-23T23:55:02.701Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -374,6 +374,11 @@
     "issue-branch-push-doors.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T23:55:01.795Z"
+    },
+    "merge-side-push-doors": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7128",
+      "claimedAt": "2026-12-23T23:55:02.701Z"
     }
   },
   "agentModel": "claude-opus-5-5"
