@@ -11,7 +11,7 @@ import { Command } from 'commander';
 import chalk from 'chalk';
 import { Effect } from 'effect';
 import { existsSync, readdirSync, statSync } from 'fs';
-import { join, resolve } from 'path';
+import { basename, join, resolve } from 'path';
 import {
   listXBriefsByIssueSync,
   resolveIssueWorkspacePlanHome,
@@ -180,23 +180,51 @@ function collectInFlightRows(projectKey: string, projectPath: string): ScopeRow[
 
 function dedupeRows(rows: ScopeRow[]): ScopeRow[] {
   // Prefer lifecycle copy over workspace duplicate when the same issue appears
-  // in both. The lifecycle copy is the canonical one.
+  // in both. The lifecycle copy is the canonical one. Between two lifecycle
+  // rows for the same issue, keep the one whose filename sorts first — the
+  // same rule listXBriefsByIssueSync uses — regardless of their status
+  // values (PAN-7051).
   const byKey = new Map<string, ScopeRow>();
-  const lifecycleRank: Record<string, number> = {
-    proposed: 0,
-    active: 1,
-    completed: 2,
-    cancelled: 3,
-    workspace: 4,
-  };
   for (const r of rows) {
     const key = `${r.projectKey}::${r.issueId}`;
     const existing = byKey.get(key);
-    if (!existing || (lifecycleRank[r.lifecycle] ?? 99) < (lifecycleRank[existing.lifecycle] ?? 99)) {
+    if (!existing) {
+      byKey.set(key, r);
+      continue;
+    }
+    const rIsWorkspace = r.lifecycle === 'workspace';
+    const existingIsWorkspace = existing.lifecycle === 'workspace';
+    if (rIsWorkspace !== existingIsWorkspace) {
+      if (existingIsWorkspace) byKey.set(key, r);
+      continue;
+    }
+    if (!rIsWorkspace && basename(r.path) < basename(existing.path)) {
       byKey.set(key, r);
     }
   }
   return Array.from(byKey.values());
+}
+
+/** Warns on stderr, once per issue, when `.pan/specs/` held more than one lifecycle row for it (PAN-7051). */
+function printListDuplicateWarnings(rows: ScopeRow[]): void {
+  const groups = new Map<string, ScopeRow[]>();
+  for (const r of rows) {
+    if (r.lifecycle === 'workspace') continue;
+    const key = `${r.projectKey}::${r.issueId}`;
+    const group = groups.get(key);
+    if (group) group.push(r);
+    else groups.set(key, [r]);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const sorted = [...group].sort((a, b) => (basename(a.path) < basename(b.path) ? -1 : basename(a.path) > basename(b.path) ? 1 : 0));
+    const selected = sorted[0];
+    console.error(
+      chalk.yellow(
+        `⚠ ${group.length} specs found for ${selected.issueId} (${selected.projectKey}); the table shows ${basename(selected.path)}`,
+      ),
+    );
+  }
 }
 
 function pad(s: string, w: number): string {
@@ -297,6 +325,7 @@ async function listCommand(options: { project?: string }): Promise<void> {
 
   const deduped = dedupeRows(allRows);
   printRowsTable(deduped);
+  printListDuplicateWarnings(allRows);
 }
 
 /** The issue's specs in `planHome`; warns on stderr when there is more than one. */

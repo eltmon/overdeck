@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { duplicateSpecWarning } from '../../../../src/cli/commands/scope-duplicates.js';
@@ -27,7 +27,14 @@ function makeItems(count: number): XBriefSubItem[] {
   return Array.from({ length: count }, (_, i) => ({ id: `item-${i}`, title: `Item ${i}`, status: 'pending' }));
 }
 
-function writeSpecAt(specsDir: string, issueId: string, slug: string, date: string, itemCount: number): string {
+function writeSpecAt(
+  specsDir: string,
+  issueId: string,
+  slug: string,
+  date: string,
+  itemCount: number,
+  status: string = 'proposed',
+): string {
   mkdirSync(specsDir, { recursive: true });
   const path = join(specsDir, generateXBriefFilename(issueId, slug, date));
   const doc: XBriefDocument = {
@@ -43,7 +50,7 @@ function writeSpecAt(specsDir: string, issueId: string, slug: string, date: stri
       edges: [],
     },
   };
-  writeFileSync(path, JSON.stringify({ ...doc, status: 'proposed' }, undefined, 2), 'utf-8');
+  writeFileSync(path, JSON.stringify({ ...doc, status }, undefined, 2), 'utf-8');
   return path;
 }
 
@@ -148,6 +155,42 @@ describe('pan scope duplicate spec warnings (PAN-7051)', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await pan('scope', 'show', 'ABC-999', '--project', TEST_DIR);
+
+    expect(error).not.toHaveBeenCalled();
+    log.mockRestore();
+    error.mockRestore();
+  });
+});
+
+describe('pan scope list duplicate warnings (PAN-7051, WI-6)', () => {
+  it('shows the first-by-filename spec\'s title and names it in the warning, regardless of status', async () => {
+    const specsDir = join(TEST_DIR, PAN_DIRNAME, PAN_SPECS_DIRNAME);
+    const firstPath = writeSpecAt(specsDir, 'ABC-500', 'first', '2026-12-01', 2, 'active');
+    writeSpecAt(specsDir, 'ABC-500', 'second', '2026-12-20', 3, 'proposed');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await pan('scope', 'list', '--project', TEST_DIR);
+
+    const stdoutText = log.mock.calls.map((call) => String(call[0])).join('\n');
+    expect(stdoutText).toContain('Plan for ABC-500 (first)');
+    expect(stdoutText).not.toContain('Plan for ABC-500 (second)');
+    const stderrText = error.mock.calls.map((call) => String(call[0])).join('\n');
+    expect(stderrText).toContain('2 specs found for ABC-500');
+    expect(stderrText).toContain(basename(firstPath));
+    log.mockRestore();
+    error.mockRestore();
+  });
+
+  it('one spec plus one workspace copy prints no warning', async () => {
+    const specsDir = join(TEST_DIR, PAN_DIRNAME, PAN_SPECS_DIRNAME);
+    writeSpecAt(specsDir, 'ABC-501', 'main', '2026-12-01', 1);
+    const workspaceSpecsDir = join(TEST_DIR, 'workspaces', 'feature-abc-501', PAN_DIRNAME, PAN_SPECS_DIRNAME);
+    writeSpecAt(workspaceSpecsDir, 'ABC-501', 'inflight', '2026-12-05', 1);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await pan('scope', 'list', '--project', TEST_DIR);
 
     expect(error).not.toHaveBeenCalled();
     log.mockRestore();
