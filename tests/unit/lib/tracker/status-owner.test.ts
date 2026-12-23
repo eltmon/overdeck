@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../../../src/lib/projects.js';
 import { OVERDECK_HOME } from '../../../../src/lib/paths.js';
@@ -122,6 +122,24 @@ projects:
       expect(trackerOwnsStatus('JIR-1')).toBe(true);
     });
 
+    // status-owner-policy.ac3: the raw YAML itself carries the key, and nothing else moves.
+    it('ac3: the raw YAML gets status_owner: tracker, with every other field unchanged', async () => {
+      writeProjects(`
+projects:
+  jiraApp:
+    name: Jira App
+    path: /p/jira
+    tracker: jira
+    issue_prefix: JIR
+`);
+      await setProjectStatusOwner('jiraApp', 'tracker');
+      const raw = readFileSync(PROJECTS_CONFIG_FILE, 'utf-8');
+      expect(raw).toMatch(/status_owner:\s*tracker/);
+      expect(raw).toMatch(/name:\s*Jira App/);
+      expect(raw).toMatch(/path:\s*\/p\/jira/);
+      expect(raw).toMatch(/issue_prefix:\s*JIR/);
+    });
+
     it('removes status_owner when set to overdeck', async () => {
       writeProjects(`
 projects:
@@ -136,6 +154,23 @@ projects:
       expect(trackerOwnsStatus('JIR-1')).toBe(false);
     });
 
+    // status-owner-policy.ac3: the raw YAML's status_owner key is gone, not merely falsy.
+    it('ac3: the raw YAML has no status_owner key at all once removed', async () => {
+      writeProjects(`
+projects:
+  jiraApp:
+    name: Jira App
+    path: /p/jira
+    tracker: jira
+    issue_prefix: JIR
+    status_owner: tracker
+`);
+      await setProjectStatusOwner('jiraApp', 'overdeck');
+      const raw = readFileSync(PROJECTS_CONFIG_FILE, 'utf-8');
+      expect(raw).not.toMatch(/status_owner/);
+      expect(raw).toMatch(/name:\s*Jira App/);
+    });
+
     it('throws StatusOwnerUnsupportedError naming GitHub for a GitHub project, leaving projects.yaml unwritten', async () => {
       writeProjects(`
 projects:
@@ -148,6 +183,24 @@ projects:
       await expect(setProjectStatusOwner('ghApp', 'tracker')).rejects.toThrow(StatusOwnerUnsupportedError);
       await expect(setProjectStatusOwner('ghApp', 'tracker')).rejects.toThrow(/GitHub/);
       expect(trackerOwnsStatus('GH-1')).toBe(false);
+    });
+
+    // status-owner-policy.ac4: GitLab is refused the same way GitHub is, and nothing is written.
+    it('ac4: throws StatusOwnerUnsupportedError naming GitLab for a GitLab project, leaving projects.yaml unwritten', async () => {
+      writeProjects(`
+projects:
+  glApp:
+    name: GitLab App
+    path: /p/gl
+    tracker: gitlab
+    gitlab_repo: acme/gl-app
+    issue_prefix: GL
+`);
+      const before = readFileSync(PROJECTS_CONFIG_FILE, 'utf-8');
+      await expect(setProjectStatusOwner('glApp', 'tracker')).rejects.toThrow(StatusOwnerUnsupportedError);
+      await expect(setProjectStatusOwner('glApp', 'tracker')).rejects.toThrow(/GitLab/);
+      expect(trackerOwnsStatus('GL-1')).toBe(false);
+      expect(readFileSync(PROJECTS_CONFIG_FILE, 'utf-8')).toBe(before);
     });
 
     it('throws for an unknown project key', async () => {

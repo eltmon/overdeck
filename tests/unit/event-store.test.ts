@@ -183,6 +183,19 @@ describe('ticketStatusKept stamping (PAN-7108)', () => {
     expect((event!.payload as { ticketStatusKept?: boolean }).ticketStatusKept).toBe(true);
   });
 
+  // honest-status-events.ac4: the resource refresh trigger still reads payload.labels
+  // for issue.statusChanged; the stamp must never drop that field reaching it.
+  it('preserves every other payload field, including labels, alongside the stamp', () => {
+    const store = createEventStore(db as unknown as DbAdapter, { resolveWorkspaceId: () => undefined, trackerOwnsStatus: kept });
+    store.append({ type: 'issue.statusChanged', timestamp: new Date().toISOString(), payload: statusPayload('PAN-1') } as any);
+
+    const [event] = store.readFrom(0);
+    const payload = event!.payload as { labels?: string[]; status?: string; canonicalStatus?: string };
+    expect(payload.labels).toEqual(['merged']);
+    expect(payload.status).toBe('Done');
+    expect(payload.canonicalStatus).toBe('done');
+  });
+
   it('stamps via appendAsync and appendOnce too', async () => {
     const store = createEventStore(db as unknown as DbAdapter, { resolveWorkspaceId: () => undefined, trackerOwnsStatus: kept });
 
