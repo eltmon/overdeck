@@ -70,15 +70,18 @@ export interface ConversationStatusSlotProps {
   status: ConversationStatus;
   /** The usage-limit hold entry, when `status.kind` is `limited`. */
   limitEntry: UsageLimitHoldEntry | null;
-  variant: 'flat' | 'nested';
+  /** PAN-7110: `thread` (12 px) and `thread-small` (11 px) draw inside the thread row's own 14 px mark box. */
+  variant: 'flat' | 'nested' | 'thread' | 'thread-small';
   /** Re-opens the conversation's pending dialog (AskUserQuestion, plan mode). */
   onReopenInput: (name: string) => void;
+  /** PAN-7110: false draws the needs-you mark without a button (the phone, where the row tap opens it). */
+  interactive?: boolean;
   onSelect: (name: string) => void;
 }
 
-function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelect }: ConversationStatusSlotProps) {
-  const size = variant === 'nested' ? 10 : 12;
-  const dotSize = variant === 'nested' ? 6 : 7;
+function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelect, interactive = true }: ConversationStatusSlotProps) {
+  const size = variant === 'nested' ? 10 : variant === 'thread-small' ? 11 : 12;
+  const dotSize = variant === 'nested' || variant === 'thread-small' ? 6 : 7;
 
   switch (status.variant) {
     case 'forking':
@@ -113,7 +116,7 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
         <AwaitingInputIndicator
           kinds={conv.pendingInputKinds}
           size={size}
-          onClick={() => {
+          onClick={!interactive ? undefined : () => {
             // D13: an agent-request kind has no reopenable dialog payload —
             // requestAskUserQuestionReopen would be a dead click — so open
             // the conversation instead, where the pinned card answers it.
@@ -137,8 +140,8 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
     case 'usage-limit':
       return limitEntry ? <UsageLimitMark entry={limitEntry} size={size} /> : null;
     case 'stalled':
-      // The stalled text badge on the meta line carries the accessible label.
-      return <AlertCircle size={size} className={styles.conversationStalledIcon} aria-hidden="true" />;
+      // PAN-7110: a lane row has no meta line to say "Stalled", so the mark names it.
+      return <AlertCircle size={size} className={styles.conversationStalledIcon} role="img" aria-label={`${status.label}: ${conv.name}`} />;
     case 'background':
       return (
         <span title={status.label} style={{ display: 'contents' }}>
@@ -156,7 +159,9 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
 export function ConversationStatusSlot(props: ConversationStatusSlotProps) {
   return (
     <span
-      className={`${styles.conversationStatusSlot} ${props.variant === 'nested' ? styles.conversationStatusSlotNested : ''}`}
+      className={props.variant === 'thread' || props.variant === 'thread-small'
+        ? 'inline-flex items-center justify-center'
+        : `${styles.conversationStatusSlot} ${props.variant === 'nested' ? styles.conversationStatusSlotNested : ''}`}
       data-status-kind={props.status.kind}
     >
       <StatusGlyph {...props} />

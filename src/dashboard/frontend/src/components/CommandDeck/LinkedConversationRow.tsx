@@ -55,24 +55,6 @@ export function LinkedMachineChip({ conv }: { conv: LinkedRow }) {
   );
 }
 
-function hhmm(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? null : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-}
-
-/** "offline · saved HH:MM" or "offline · no saved copy", in place of cost and model. */
-export function LinkedOfflineMeta({ conv }: { conv: LinkedRow }) {
-  const saved = conv.savedCopyName ? hhmm(conv.savedCopyAt) : null;
-  const text = conv.savedCopyName ? `offline · saved${saved ? ` ${saved}` : ''}` : 'offline · no saved copy';
-  return (
-    <>
-      <span className={styles.conversationMetaSep} aria-hidden>·</span>
-      <span data-testid="linked-offline-meta">{text}</span>
-    </>
-  );
-}
-
 /** The ⋮ menu of a linked row: copy its link, archive it on its machine, or hide its machine. */
 export function LinkedRowMenuItems({ conv, onCopyLink, onClose, onArchive, archivePending }: {
   conv: LinkedRow;

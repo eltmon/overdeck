@@ -14,7 +14,7 @@ vi.mock('../ConversationRow', async (importOriginal) => {
   return {
     ...actual,
     ConversationRow: (props: React.ComponentProps<typeof actual.ConversationRow>) => {
-      rowRenders.set(props.conv.name, (rowRenders.get(props.conv.name) ?? 0) + 1);
+      rowRenders.set(props.row.conv.name, (rowRenders.get(props.row.conv.name) ?? 0) + 1);
       return <actual.ConversationRow {...props} />;
     },
   };
@@ -96,7 +96,8 @@ describe('ConversationList poll isolation', () => {
       </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Show 3 lanes of Conversation P' }));
-    await screen.findByText('Conversation L3');
+    // PAN-7110 D-10: a lane row shows its key; the title is in the details card.
+    await screen.findByText('k3');
     rowRenders.clear();
 
     await act(async () => {

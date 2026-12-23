@@ -40,7 +40,7 @@ async function findGroupHeader(label: string) {
 
 async function expandGroup(label: string) {
   fireEvent.click(await findGroupHeader(label));
-  return screen.findByRole('list', { name: label });
+  return screen.findByRole('tree', { name: label });
 }
 
 describe('MobileConversations', () => {
@@ -61,7 +61,7 @@ describe('MobileConversations', () => {
     ]);
     renderWithQuery(<MobileConversations conversationId={null} onOpen={() => {}} onBack={() => {}} />);
     const list = await expandGroup('No project');
-    const titles = Array.from(list.querySelectorAll('li')).map((li) => li.querySelector('span span')?.textContent);
+    const titles = Array.from(list.querySelectorAll('[data-testid="conversation-title"]')).map((title) => title.textContent);
     expect(titles).toEqual(['Newest', 'Middle', 'Oldest']);
     expect(screen.queryByText('Archived')).not.toBeInTheDocument();
     expect(screen.getByText('PAN-2355')).toBeInTheDocument();
@@ -72,7 +72,7 @@ describe('MobileConversations', () => {
     const onOpen = vi.fn();
     renderWithQuery(<MobileConversations conversationId={null} onOpen={onOpen} onBack={() => {}} />);
     await expandGroup('No project');
-    fireEvent.click(await screen.findByRole('button', { name: /Seven/ }));
+    fireEvent.click(await screen.findByRole('treeitem', { name: /Seven/ }));
     expect(onOpen).toHaveBeenCalledWith('7');
   });
 
@@ -88,7 +88,7 @@ describe('MobileConversations', () => {
     const onOpen = vi.fn();
     renderWithQuery(<MobileConversations conversationId={null} onOpen={onOpen} onBack={() => {}} />);
     await expandGroup('No project');
-    fireEvent.click(await screen.findByRole('button', { name: /Remote/ }));
+    fireEvent.click(await screen.findByRole('treeitem', { name: /Remote/ }));
     expect(onOpen).toHaveBeenCalledWith('@env-a/conv-9');
   });
 
