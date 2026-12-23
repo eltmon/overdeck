@@ -2441,18 +2441,39 @@ levels; a deeper row renders at the second level with `flattenedFrom` naming its
 `pan handoff --fresh` successor (PAN-4565) has no parent link at all — its row has no `parentId`
 and no `continuesFrom` — so it renders as a root entry with no `continues ←`.
 
-**Command Deck conversation groups (PAN-4223).** `conversation-tree.ts` nests every conversation
-whose parent link names a row in the rendered list, lanes and successors alike, in pre-order at
-display depth `min(natural depth, 2)`; a deeper row keeps its pre-order place and shows a marker
-naming its real parent (`↳ continued from #<id>` or `lane of #<id> · <run>`), and a row whose
-parent is not in the list renders at top level with the same kind of marker. A top-level group
-ranks where its best member would sit in the flat active-then-inactive order, so an ended
-predecessor with a live successor ranks with the successor. Only top-level rows carry a collapse
-toggle, which lists the group's non-zero counts. A group with at least one successor starts open;
-a group with lanes only starts collapsed unless a lane needs you (`groupStartsOpen`, PAN-7107,
-PAN-5335). A collapsed group still shows the selected conversation's row. The viewer's collapsed
-groups persist in localStorage under `commandDeck.groups.collapsed` (a JSON array of top-level
-conversation names).
+**Command Deck conversation groups (PAN-4223, PAN-7110).** `conversation-tree.ts` nests every
+conversation whose parent link names a row in the rendered list, lanes and successors alike, in
+pre-order. A top-level group ranks where its best member would sit in the flat active-then-inactive
+order, so an ended predecessor with a live successor ranks with the successor. A row whose parent is
+not in the list renders at top level (`orphanOf`).
+
+`conversation-thread.ts` (`layoutThread`, no React) turns one top-level node into flat `ThreadRow`s,
+the input of both the desktop list and the phone list. The root and its line of successors are
+**members** at one indent; at each member the main line continues with the successor whose successor
+subtree holds the best candidate (active first, failed last, then newest), which is the one
+**Latest** row. Under each member, on its bar: its lanes (critics one step further under their
+builder), other successors as **side branches**, then its **archived line**. Every member can
+close; closing hides its bar and every later member, and its summary counts what it hides
+(`summaryText`). A closed member still shows the selected conversation's row. A root starts open by
+`groupStartsOpen` (PAN-7107: a successor, or a lane that needs you), or when its only children are
+archived; later members start open. `useThreadOpenState` keeps the closed names in localStorage
+under `commandDeck.groups.collapsed`, a JSON array of conversation names: a name there closes that
+member, top-level or not, so names stored before PAN-7110 keep their meaning. Names the viewer
+opened against the default, and open archived lines, are session-only.
+
+Rows are rendered by `ConversationThreadRow` (memoized with a shallow comparison over every
+`ThreadRow` key) as `role="treeitem"` rows inside the `role="tree"` rows element, whose arrow keys
+`VirtualConversationRows` handles over mounted and unmounted rows (`treeKeyTarget`). The text of a
+row is `ConversationRowContent`, shared with the phone list; one `ConversationDetailsCard` per list
+shows a row's full facts.
+
+**Archived children (PAN-7110).** List rows carry `archivedChildCount`, a correlated count on
+`conversations_parent_idx` with the list's name and origin filter, so an archived lane counts under
+the conversation that launched it. The children are read only when the viewer opens the line:
+`GET /api/conversations/:name/archived-children` (`listArchivedChildren`,
+`src/lib/overdeck/conversation-archived-children.ts`, scope `read:conversations`) returns them in the
+list row shape, oldest first, or 404 for an unknown name. `useArchivedChildren` runs one query per
+open line, keyed by name and count. Linked and vault rows have no archived line.
 
 **Reasons.** `live-model.ts` classifies each row on the client from the entry plus real-time store
 facts: the issue's derived state, the agent snapshot's pending inputs, and the runtime snapshot.

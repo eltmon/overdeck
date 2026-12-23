@@ -307,9 +307,12 @@ The fork pipeline lives in `src/lib/overdeck/conversation-forks.ts`; the seed an
 
 Every fork mode (`plain`, `summary`, `handoff`) stamps `parent_conversation_id`
 with the source UUID in `createConversation`, except a fresh handoff, which
-creates a root. This field controls current list nesting. Successors show a
-readable `Continued from <source title>` link in the Command Deck. They are not
-lane rows: their gauntlet lane columns remain null.
+creates a root. This field controls current list nesting. In the Command Deck a
+successor shows **Continued** on its meta line, a link to its source whose
+tooltip reads `Continued from <source title>`; the one successor the thread
+heads to shows **Latest**, and another successor of the same source is a **Side
+branch** (PAN-7110). The details card lists the whole path of sources. They are
+not lane rows: their gauntlet lane columns remain null.
 
 ### Moving successors without losing history
 
@@ -348,8 +351,9 @@ numeric `originalParentConversationId` (null when missing), and
 `originalParentLabel`. About displays the label independently of summary state,
 and links only when the source resolves. Its indexed `directSuccessorCount`
 includes archived direct non-lane children, so an archived-only group still
-has a bulk menu action. Visible disclosure counts continue to count displayed
-rows only.
+has a bulk menu action. A member's summary counts the displayed rows it holds,
+or, when it is closed, the rows it hides; archived children are counted apart,
+on the archived line (`archivedChildCount`).
 
 Operational ancestry follows the current parent first, then the original UUID.
 `resolveEffectiveLauncher` rejects missing or cyclic history, preserving lane

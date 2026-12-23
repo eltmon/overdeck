@@ -943,6 +943,40 @@ checked ? (locked ? 'switch-track-locked border-transparent' : 'switch-track-on 
 
 **Adoption.** Apply these classes one page at a time, only where you are already touching grouped-list or switch markup. There is no bulk Tailwind config change that fixes the opacity-on-`var()` problem globally — each page that needs a muted/foreground tint on a `var()`-based token gets its own named class, following this pattern.
 
+### Conversation Tree (both themes)
+
+The left column's conversation list (PAN-7110; `ConversationRowContent`,
+`styles/conversation-thread.module.css`). It is shared by the desktop list and the phone list.
+
+**Anatomy.** One row: a 14 px chevron column (members only), **one status mark per row** in a
+14 px box (12 px glyph; 11 px on lanes and side branches), then the text. Line 1 is the title
+(a favorite keeps its star, the project mark comes first in All projects). Line 2, the meta line,
+flows: Latest, Continued or Side branch, activity, pull request (`#N`, muted), cost, changes,
+chips, schedule, snooze, then the model at the right end. An item that does not fit drops whole
+and is never cut. An optional note line carries one sentence. A lane shows one line: its full key
+in UI mono, role and iteration in words (*Builder 2*), one badge, the model. The hover actions
+float over the title's right end, so the text never moves.
+
+**Thread.** A conversation and its successors are members at one left edge, joined by a 2 px
+spine through the marks (`--line`: `color-mix(--foreground 36%, --card)`). Lanes, side branches
+and the archived line hang on a 1 px bar one step in (`--pad + 33px`); deeper rows step 14 px.
+
+**Sizes.** Row padding 5 px (lanes 2 px), title 12 px on an 18 px line, meta 10 px on 15 px,
+summary 10.5 px on 16 px, lane key 11.5 px, badge 9 px. Phone: padding 9 px (lanes 8 px,
+archived line 12 px), title 14 px on 20 px, meta 12 px on 18 px, every row and toggle at least
+44 px tall, right padding 12 px (no menu button). At 245 px or narrower Settle, Favorite and
+Beside leave the hover group; at 400 px or narrower lane lines wrap. These steps are container
+queries on the rows element.
+
+**Weight.** Titles are 450 and **Latest** (the tag and that member's title) is 600 under
+Broadsheet, through `--thread-title-weight` and `--thread-strong-weight`; Ledger keeps its 500
+cap through the `var()` fallback. Older members of a thread use `--body-foreground` for the title.
+No other weight goes above 600.
+
+**Colour.** One coloured signal per row: the status mark. Notes are muted, except a permission
+wait (`--state-needs-you-foreground`) and a lost transcript (`--state-stuck-foreground`). A failed
+handoff is one muted sentence with its reason in the tooltip.
+
 ### Status Indicators
 
 ```
