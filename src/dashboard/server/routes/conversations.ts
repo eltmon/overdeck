@@ -362,7 +362,7 @@ const postConversationStopRoute = HttpRouter.add(
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
     const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
+    const name = conversationNameFromKey(params['name'] ?? '');
     return yield* Effect.promise(async () => handleConversationStop(name, {
       resolveSessionFileForCleanup: (conv) => (conv as { sessionFile?: string | null }).sessionFile ?? null,
     }));
@@ -484,7 +484,7 @@ const postConversationAbortRoute = HttpRouter.add(
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
     const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
+    const name = conversationNameFromKey(params['name'] ?? '');
     return yield* Effect.promise(async () => {
       try {
         return await handleConversationAbort(name);
@@ -947,7 +947,7 @@ const postConversationPlanActionRoute = HttpRouter.add(
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
     const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
+    const name = conversationNameFromKey(params['name'] ?? '');
     const body = yield* readJsonBody;
     return yield* Effect.promise(() => handleConversationPlanAction(name, body));
   }),

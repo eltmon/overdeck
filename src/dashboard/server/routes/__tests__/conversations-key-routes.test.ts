@@ -13,9 +13,12 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { handleMessageMock, resurfaceMock } = vi.hoisted(() => ({
+const { handleMessageMock, resurfaceMock, stopMock, abortMock, planActionMock } = vi.hoisted(() => ({
   handleMessageMock: vi.fn(),
   resurfaceMock: vi.fn(),
+  stopMock: vi.fn(),
+  abortMock: vi.fn(),
+  planActionMock: vi.fn(),
 }));
 
 vi.mock('../../../../lib/overdeck/conversation-message.js', async (importOriginal) => ({
@@ -26,6 +29,17 @@ vi.mock('../../../../lib/overdeck/conversation-message.js', async (importOrigina
 vi.mock('../../services/conversation-idle-resurface.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/conversation-idle-resurface.js')>()),
   resurfaceIdleSettleAfterMessage: resurfaceMock,
+}));
+
+vi.mock('../../../../lib/overdeck/conversation-runtime.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/overdeck/conversation-runtime.js')>()),
+  handleConversationStop: stopMock,
+}));
+
+vi.mock('../../../../lib/overdeck/conversation-delivery.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/overdeck/conversation-delivery.js')>()),
+  handleConversationAbort: abortMock,
+  handleConversationPlanAction: planActionMock,
 }));
 
 const { jsonResponse } = await import('../../http-helpers.js');
@@ -56,6 +70,21 @@ async function postMessage(key: string, body: Record<string, unknown>) {
   return { status: raw.status, json: text ? (JSON.parse(text) as Record<string, unknown>) : null };
 }
 
+async function postControl(path: 'stop' | 'abort' | 'plan-action', key: string) {
+  const request = HttpServerRequest.fromWeb(new Request(`http://127.0.0.1:3011/api/conversations/${encodeURIComponent(key)}/${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...ORIGIN },
+    body: '{}',
+  }));
+  const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+    HttpRouter.toHttpEffect(conversationsRouteLayer),
+    (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, request),
+  )));
+  const raw = response as { status: number; body: { body?: Uint8Array } };
+  const text = raw.body?.body ? new TextDecoder().decode(raw.body.body) : '';
+  return { status: raw.status, json: text ? (JSON.parse(text) as Record<string, unknown>) : null };
+}
+
 beforeEach(async () => {
   savedEnv = {};
   for (const key of ENV_KEYS) {
@@ -72,6 +101,12 @@ beforeEach(async () => {
   handleMessageMock.mockImplementation(async (name: string) => jsonResponse({ name, delivered: true }));
   resurfaceMock.mockReset();
   resurfaceMock.mockImplementation(() => []);
+  stopMock.mockReset();
+  stopMock.mockImplementation(async (name: string) => jsonResponse({ name, stopped: true }));
+  abortMock.mockReset();
+  abortMock.mockImplementation(async (name: string) => jsonResponse({ name, aborted: true }));
+  planActionMock.mockReset();
+  planActionMock.mockImplementation(async (name: string) => jsonResponse({ name, planned: true }));
 });
 
 afterEach(async () => {
@@ -139,5 +174,29 @@ describe('POST /api/conversations/:name/message resolves a numeric id (PAN-6948)
     expect(answer).toMatchObject({ status: 404, json: { error: 'Conversation not found' } });
     expect(handleMessageMock).toHaveBeenCalledTimes(1);
     expect(handleMessageMock.mock.calls[0]?.[0]).toBe('999999');
+  });
+});
+
+describe('POST /api/conversations/:name/stop|abort|plan-action resolve a numeric id (PAN-6948)', () => {
+  const routes: Array<{ path: 'stop' | 'abort' | 'plan-action'; mock: typeof stopMock }> = [
+    { path: 'stop', mock: stopMock },
+    { path: 'abort', mock: abortMock },
+    { path: 'plan-action', mock: planActionMock },
+  ];
+
+  it.each(routes)('control-routes-by-id.ac1: resolves the numeric id to the stored name for POST /$path', async ({ path, mock }) => {
+    const id = getConversationByName(NAME)?.id;
+    expect(typeof id).toBe('number');
+    const answer = await postControl(path, String(id));
+    expect(answer.status).toBe(200);
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(mock.mock.calls[0]?.[0]).toBe(NAME);
+  });
+
+  it.each(routes)('control-routes-by-id.ac2: leaves the stored name unchanged for POST /$path', async ({ path, mock }) => {
+    const answer = await postControl(path, NAME);
+    expect(answer.status).toBe(200);
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(mock.mock.calls[0]?.[0]).toBe(NAME);
   });
 });
