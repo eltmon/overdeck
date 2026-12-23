@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6951",
+  "created": "2026-12-23T02:34:35.550Z",
+  "updated": "2026-12-23T02:34:35.550Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "restore-after-disconnect": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6951",
+      "claimedAt": "2026-12-23T02:34:35.550Z"
+    }
+  }
+}
