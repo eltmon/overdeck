@@ -4,6 +4,8 @@ import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { isExternalReviewWorktree } from './issue-members.js';
+
 const execFileAsync = promisify(execFile);
 
 /**
@@ -69,6 +71,9 @@ export async function removeWorkspaceDirectory(
     // caller clear recorded state while the directory still exists.
     if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return;
     throw error;
+  }
+  if (isExternalReviewWorktree(resolved)) {
+    throw new Error(`refusing to remove ${JSON.stringify(path)}: it is the review worktree of an issue, which Overdeck does not own (PAN-7003)`);
   }
   // A realpath failure (e.g. EACCES on a parent component) likewise
   // propagates rather than being treated as absence.

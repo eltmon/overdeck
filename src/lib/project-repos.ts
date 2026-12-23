@@ -205,12 +205,17 @@ export function resolveProjectReposFromResolvedIssue(
     });
   }
 
-  return resolveConfiguredRepos(
+  const configured = resolveConfiguredRepos(
     resolvedProject.projectKey,
     resolvedProject.projectPath,
     projectConfig,
     issueId
   );
+  // PAN-7003: an issue reviewed from an external worktree is on that worktree's branch.
+  const home = members?.[0]?.entry;
+  return home?.reviewWorktree && configured.length === 1
+    ? [{ ...configured[0]!, sourceBranch: memberSourceBranch(issueId, home) }]
+    : configured;
 }
 
 // ─── Workspace repo roots (PAN-2948) ─────────────────────────────────────────
