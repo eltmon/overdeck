@@ -97,6 +97,7 @@ import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab, 
 import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
 import { loadMemberMergeAggregate, type MemberListingReaders, memberCountFacts } from './derived-member-state.js';
 import { type GitHubRowReaders, isPolyrepoProject, loadGitHubMemberPrsForIssues } from './github-member-prs.js';
+import type { StoredMergedPr } from './stored-merged-prs.js';
 
 export {
   type GhPrRow,
@@ -344,6 +345,13 @@ export interface IssueStateLoaderDeps {
    * also each member listing of an issue that spans registered projects.
    */
   readonly readMemberPullRequests?: (repoPath: string) => Promise<readonly GhPrRow[] | null>;
+  /**
+   * PAN-7130: the stored-merged-PR fallback, called only when the live PR
+   * listing has none and the tracker does not say the issue is open. No
+   * default: an omitted dep means the fallback never runs, the same as
+   * before this item.
+   */
+  readonly readStoredMergedPrs?: (projectPath: string, issueIds: readonly string[]) => Promise<Map<string, StoredMergedPr>>;
 }
 
 /** The tracker's answer for one issue. */
@@ -719,7 +727,12 @@ export async function loadIssueStateFacts(
   const branch = await (deps.readBranch ?? readBranchWithGit)(projectPath, branchName);
   // PAN-6944: a spanning issue's PR is the member aggregate's; its home PR alone never merges it.
   const members = await loadMemberMergeAggregate(issueId, memberReaders(deps));
-  const pr = members ? members.primaryPr : await (deps.readPr ?? forgeReader(projectPath))(issueId, projectPath, branchName);
+  let pr = members ? members.primaryPr : await (deps.readPr ?? forgeReader(projectPath))(issueId, projectPath, branchName);
+  // PAN-7130: with no listed PR and the tracker not saying the issue is open,
+  // a stored merged PR (from the pull-request sync sweep) is the last resort.
+  if (!members && !pr && issue?.open !== true && deps.readStoredMergedPrs) {
+    pr = (await deps.readStoredMergedPrs(projectPath, [issueId])).get(issueId.toUpperCase())?.pr ?? null;
+  }
 
   const readPaneText = deps.readPaneText ?? readTmuxPaneText;
   let apiError = false;
@@ -913,11 +926,21 @@ export async function loadIssueStatesForProject(
     return branchMapPromise.then((branches) => branches.get(branch) ?? null);
   };
 
+  // PAN-7130: one call for the whole batch, only for ids the listing missed
+  // whose cached tracker row does not say they are open.
+  const storedMergedPrs = deps.readStoredMergedPrs
+    ? await deps.readStoredMergedPrs(
+      projectPath,
+      normalizedIds.filter((issueId) => !prByIssue.has(issueId) && deps.issues?.[issueId]?.open !== true),
+    )
+    : new Map<string, StoredMergedPr>();
+
   const spanningReaders = memberReaders(deps);
   for (const issueId of normalizedIds) {
     // PAN-6944: one stat per ordinary issue; a spanning issue's PR is its member aggregate's.
     const members = await loadMemberMergeAggregate(issueId, spanningReaders);
     const pr = members ? members.primaryPr : prByIssue.get(issueId)
+      ?? storedMergedPrs.get(issueId)?.pr
       ?? (gitlab && deps.readPr
         ? await deps.readPr(issueId, projectPath, featureBranchFor(issueId))
         : !gitlab && !githubMembers && deps.perIssuePrIds?.has(issueId)

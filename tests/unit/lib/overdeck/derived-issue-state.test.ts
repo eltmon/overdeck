@@ -315,6 +315,36 @@ describe('an unknown tracker does not derive working from leftover commits (PAN-
   });
 });
 
+// PAN-7130: the stored-merged-PR fallback, for the single-issue loader. The
+// batch door's wiring (and the ac5 call-count test) lives in
+// derived-issue-state-batch.test.ts, beside loadIssueStatesForProject's other tests.
+describe('the stored-merged-PR fallback (PAN-7130)', () => {
+  const storedPr = {
+    url: 'https://github.com/eltmon/overdeck/pull/99', number: 99, reviewState: 'none' as const,
+    checks: 'green' as const, mergeable: null, merged: true, headRef: 'feature/pan-3917',
+  };
+
+  it('(ac1) derives merged from a stored merged PR when the tracker is unknown and no PR is listed', async () => {
+    const derived = await getDerivedIssueState('PAN-3917', {
+      ...offline,
+      readIssue: async () => null,
+      readStoredMergedPrs: async () => new Map([['PAN-3917', { pr: storedPr, title: 'Stored title' }]]),
+    });
+    expect(derived.state).toBe('merged');
+    expect(derived.pr?.merged).toBe(true);
+  });
+
+  it('(ac2) does not use the stored PR for an open issue', async () => {
+    const derived = await getDerivedIssueState('PAN-3917', {
+      ...offline,
+      readIssue: async () => ({ open: true, labels: [] }),
+      readStoredMergedPrs: async () => new Map([['PAN-3917', { pr: storedPr, title: 'Stored title' }]]),
+    });
+    expect(derived.state).not.toBe('merged');
+    expect(derived.pr).toBeUndefined();
+  });
+});
+
 // PAN-4383: an open `pan ask` decision is the operator's move.
 describe('the pipeline journal owns an open operator decision', () => {
   const idleWithUnpushedWork = {
