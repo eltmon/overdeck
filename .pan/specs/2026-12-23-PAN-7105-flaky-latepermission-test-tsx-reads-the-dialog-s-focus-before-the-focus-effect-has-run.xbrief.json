@@ -4,17 +4,17 @@
     "created": "2026-12-23T11:51:06.236Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7105: Flaky: latePermission.test.tsx reads the dialog's focus before the focus effect has run",
-    "updated": "2026-12-23T11:55:39.423Z"
+    "updated": "2026-12-23T11:56:05.179Z"
   },
   "plan": {
     "id": "pan-7105",
     "title": "Flaky: latePermission.test.tsx reads the dialog's focus before the focus effect has run",
-    "status": "proposed",
+    "status": "running",
     "uid": "b3d00693-3b50-4c4d-a145-d0fa9a08e7ce",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T11:51:06.236Z",
-    "updated": "2026-12-23T11:55:39.423Z",
+    "updated": "2026-12-23T11:56:05.179Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7105",
@@ -175,5 +175,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
