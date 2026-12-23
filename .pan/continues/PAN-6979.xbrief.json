@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6979",
   "created": "2026-12-21T17:51:29.093Z",
-  "updated": "2026-12-23T17:27:10.468Z",
+  "updated": "2026-12-23T17:27:19.444Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,12 +150,21 @@
       "doneAt": "2026-12-22T01:30:42.449Z"
     },
     "w8-live-three-repo-check": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261221-5fed",
-      "claimedAt": "2026-12-23T17:27:05.901Z"
+      "claimedAt": "2026-12-23T17:27:05.901Z",
+      "doneAt": "2026-12-23T17:27:19.444Z"
     },
     "w8-live-three-repo-check.ac3": {
       "status": "cancelled"
+    },
+    "w8-live-three-repo-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:27:19.444Z"
+    },
+    "w8-live-three-repo-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:27:19.444Z"
     }
   }
 }
