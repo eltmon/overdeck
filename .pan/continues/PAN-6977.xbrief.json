@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6977",
   "created": "2026-12-23T02:43:31.858Z",
-  "updated": "2026-12-23T03:23:27.429Z",
+  "updated": "2026-12-23T03:23:28.661Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "home-band-fit.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T03:23:27.428Z"
+    },
+    "needs-you-card": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6977",
+      "claimedAt": "2026-12-23T03:23:28.660Z"
     }
   }
 }
