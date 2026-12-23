@@ -35,6 +35,7 @@ import { useHomeSkillStates } from './useHomeSkillStates';
 import { VoiceWidget } from '../chat/VoiceWidget';
 import { clearDraft, loadDraft, saveDraft } from '../../lib/composerDraft';
 import { writePendingComposerCommand } from '../../lib/pendingComposerCommand';
+import { rememberFirstMessage } from '../../lib/firstMessage';
 import { HOME_TALK_LINK, homeEditorHint, homeSendRoutes, homeWhere, type HomeRouteId } from './homeComposerIntents';
 import { useTypeToFocus } from './useTypeToFocus';
 import { useHomeComposerSeed } from './homeComposerSeed';
@@ -60,6 +61,7 @@ interface ConversationSpawn {
   name: string;
   /** PAN-6034: the draft attachments' paths after the create moved them. */
   attachments?: string[];
+  createdAt?: string;
 }
 
 /**
@@ -221,6 +223,11 @@ export function HomeComposer({ mode }: HomeComposerProps) {
       if (params.command !== undefined) {
         saveDraft(conv.name, params.command);
         writePendingComposerCommand({ conversationName: conv.name, command: params.command });
+      }
+      // PAN-7143: keep the first message in the browser until the transcript has it. A /pan
+      // command waits as the composer draft and a scheduled message as a scheduled row.
+      if (params.command === undefined && params.scheduleText === undefined) {
+        rememberFirstMessage(conv, { text: params.body.message, attachments: params.body.attachments });
       }
       // The create moved the draft's files into the conversation; start a fresh draft.
       consumeAttachments(attachmentKey);

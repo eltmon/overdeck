@@ -9,6 +9,7 @@ import { takePendingTerminal } from '../pendingTerminal';
 import { seedDiscussPrompt } from '../homeComposerIntents';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 import { installShortcutListener, resetShortcutsForTests, useShortcut } from '../../../lib/shortcuts/registry';
+import { resetFirstMessages } from '../../../lib/firstMessage';
 
 // PAN-6032 (D-10): the prompt editor is stubbed with a <textarea>, as in
 // ComposerFooter.test.tsx; the stub records its props and keyboard callbacks.
@@ -159,7 +160,11 @@ beforeEach(() => {
 afterEach(() => {
   resetShortcutsForTests();
   vi.unstubAllGlobals();
+  resetFirstMessages();
 });
+
+/** PAN-7143: the stored first-message keys. */
+const firstMessageKeys = () => Object.keys(localStorage).filter((key) => key.startsWith('overdeck:first-message:'));
 
 describe('HomeComposer', () => {
   it.each(['advanced', 'simple'] as const)('leaves the activity shortcut to the registry on %s Home', async (mode) => {
@@ -207,6 +212,18 @@ describe('HomeComposer', () => {
     expect(editorState.update).toHaveBeenCalled();
     expect(editorState.text).toBe('');
     expect(localStorage.getItem('conv-draft:home-composer')).toBeNull();
+  });
+
+  it('stores the first message before it leaves Home (PAN-7143)', async () => {
+    let storedAtAssign: string | null = null;
+    assignMock.mockImplementationOnce(() => { storedAtAssign = localStorage.getItem('overdeck:first-message:conv-e2e'); });
+    renderWithProviders(<HomeComposer mode="advanced" />);
+    typeText('line one\nline two');
+    pressEnter();
+
+    await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
+    expect(storedAtAssign).not.toBeNull();
+    expect(JSON.parse(storedAtAssign!)).toMatchObject({ body: 'line one\nline two', attachments: [] });
   });
 
   it('sends the chosen effort level in the create payload (PAN-4254)', async () => {
@@ -521,6 +538,7 @@ describe('HomeComposer', () => {
       expect(body).not.toHaveProperty('message');
       expect(localStorage.getItem('conv-draft:conv-e2e')).toBe('/pan status');
       expect(JSON.parse(sessionStorage.getItem('overdeck:pending-composer-command')!)).toMatchObject({ conversationName: 'conv-e2e', command: '/pan status' });
+      expect(firstMessageKeys()).toEqual([]);
     });
 
     it('/pan fork posts nothing and explains why', () => {
@@ -645,6 +663,7 @@ describe('HomeComposer', () => {
       expect(body.deliverFirstMessage).toBe(false);
       expect(body).not.toHaveProperty('message');
       expect(JSON.parse(String(scheduledPosts()[0]![1]!.body))).toEqual({ message: 'later please' });
+      expect(firstMessageKeys()).toEqual([]);
     });
 
     it('a failed schedule saves the text as the conversation draft and still navigates', async () => {
