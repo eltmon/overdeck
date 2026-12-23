@@ -6299,8 +6299,13 @@ recognition live in `packages/xbrief/model.mjs` for every host.
   and `CodePane` shows `PlanPane` as the `preview` view (labelled **Plan**) and
   Monaco as `edit` (**JSON**). `PlanPane` saves through `explorerWriteFile` with
   the signature of the text it loaded, so a changed file is refused; on a
-  `project:` root the save moves to an edit workspace. Unsaved edits are in
-  `planDrafts.ts`, keyed like the code drafts, so a file has two draft stores.
+  `project:` root the save moves to an edit workspace. A finished save drops
+  the draft only when it still holds the document that was written
+  (`dropSaved`); edits made during the save stay and move to the version it
+  wrote (`rebase`), so a second save is not refused as a disk conflict. On a
+  project root this happens after the move, at the edit root's key. Unsaved
+  edits are in `planDrafts.ts`, keyed like the code drafts, so a file has two
+  draft stores.
   Code that asks whether a file has unsaved edits, or that moves or drops a
   file's drafts, must handle both: `switchRoot` and `leaveEditWorkspace`, rename,
   delete, the editor bar, the tab dot and the new-window check do.
