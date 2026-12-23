@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6978",
   "created": "2026-12-23T09:27:16.408Z",
-  "updated": "2026-12-23T10:09:27.352Z",
+  "updated": "2026-12-23T10:09:34.453Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "tracker-keys-person.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T10:09:27.352Z"
+    },
+    "integrations-panel-person": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6978",
+      "claimedAt": "2026-12-23T10:09:34.452Z"
     }
   }
 }
