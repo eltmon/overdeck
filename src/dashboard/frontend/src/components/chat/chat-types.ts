@@ -25,6 +25,9 @@ export interface ScheduledMessage {
   deliveredAt: string | null;
 }
 
+/** PAN-7143: where a new conversation's first message stands while the transcript does not have it yet. */
+export type FirstMessageStatus = 'starting' | 'waiting' | 'unsent' | 'failed' | 'missing';
+
 /** Mirrors `ConversationLimitState` in src/lib/overdeck/conversation-usage-limit.ts. */
 export interface ConversationLimitState {
   limited: boolean;
@@ -52,7 +55,7 @@ export interface ChatMessage {
   /** Local send identity and transcript reconciliation metadata. */
   clientMessageId?: string;
   echoBaselineIds?: string[];
-  deliveryState?: 'pending' | 'accepted' | 'unknown' | 'subagent' | 'held' | 'scheduled';
+  deliveryState?: 'pending' | 'accepted' | 'unknown' | 'subagent' | 'held' | 'scheduled' | 'first-message';
   /** When deliveryState is 'held': epoch ms the server refused the paste because a
    * permission prompt was up (PAN-4278). Release waits for a newer feed read. */
   heldAt?: number;
@@ -67,6 +70,8 @@ export interface ChatMessage {
   deliveredToSubagent?: { agentId: string; description: string };
   /** Set when deliveryState is 'scheduled': the server-held message (PAN-4641). */
   scheduled?: ScheduledMessage;
+  /** PAN-7143: set when deliveryState is 'first-message': the browser's copy, shown until the transcript has it. */
+  firstMessage?: { conversationName: string; status: FirstMessageStatus };
   /** Local-only structured result for a dashboard-intercepted `/pan` command. */
   commandResult?: ComposerCommandResult;
   /** Exact command text that produced commandResult, used for confirmations. */

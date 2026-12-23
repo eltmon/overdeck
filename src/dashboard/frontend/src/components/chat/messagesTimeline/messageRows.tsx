@@ -17,6 +17,7 @@ import { type AttachmentImageRef, extractAttachmentImageRefs, formatElapsed, for
 import { SlashCommandDivider } from './dividers';
 import { MessageRoleIcon } from '../bookmarks/MessageRoleIcon';
 import { ScheduledMessageRow } from './ScheduledMessageRow';
+import { FirstMessageRow } from './FirstMessageRow';
 import { ContextEnvelopeBlock } from './ContextEnvelopeBlock';
 import { useCitationHighlight } from '../citations/citationHighlight';
 import { useChannelMediaSrc } from '../../../lib/useChannelMediaSrc';
@@ -170,6 +171,15 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
   // PAN-6041: notes sent in a context envelope render as collapsed blocks after the text.
   const { text: visibleText, entries: contextEntries } = splitContextEnvelope(message.text);
   const userMessageText = visibleText.trim() ? <ChatMarkdown text={visibleText} cwd={cwd} issueId={issueId} /> : null;
+  if (message.deliveryState === 'first-message') {
+    return (
+      <FirstMessageRow message={message}>
+        <div className={styles.userMessageText}>{userMessageText}</div>
+        <ContextEnvelopeBlock entries={contextEntries} />
+        <AttachmentThumbnails text={message.text} />
+      </FirstMessageRow>
+    );
+  }
   return (
     <div className={`${styles.userMessageRow} group/msg`} data-message-id={message.id}>
       <div
