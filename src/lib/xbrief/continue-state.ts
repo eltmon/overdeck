@@ -29,6 +29,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { EffortLevel } from '@overdeck/contracts';
 import { hostGitEnv } from '../git/folder-git.js';
+import { hasLocalPlan, localPlanContinuePath } from './local-plan-store.js';
 import type { XBriefDifficulty } from './types.js';
 
 const execFileAsync = promisify(execFile);
@@ -214,8 +215,9 @@ export interface ContinueState {
 
 // ─── Durable I/O ──────────────────────────────────────────────────────────────
 
-/** `<planHome>/.pan/continues/<ISSUE>.xbrief.json`. */
+/** `<planHome>/.pan/continues/<ISSUE>.xbrief.json`, or the local plan store's file when the store exists (PAN-7128). */
 export function continueStatePath(planHome: string, issueId: string): string {
+  if (hasLocalPlan(issueId)) return localPlanContinuePath(issueId);
   return join(planHome, '.pan', 'continues', `${issueId.toUpperCase()}${CONTINUE_FILENAME_SUFFIX}`);
 }
 
