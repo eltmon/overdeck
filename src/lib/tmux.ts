@@ -34,6 +34,7 @@ import { MessageDeliveryFailed, TmuxError } from './errors.js';
 export { MessageDeliveryFailed } from './errors.js';
 import { resolveTerminalBackground } from './color-themes/terminal-background.js';
 import { paneTreeHasHarnessProcess } from './tmux-process-tree.js';
+import { parsePermissionPrompt } from './agents/permission-prompt.js';
 import { paneHasBlockingChoiceMenu } from './pane-choice-menu.js';
 import { deliveryVerifyLine, type PaneViewport } from './pane-composer.js';
 import { tmuxSubmitKeys, type SubmitMode } from './terminal-backends/steer-keys.js';
@@ -810,6 +811,12 @@ export const sendKeys = (
             }
           }
         } else {
+          // PAN-7057: Enter would answer a permission prompt with its highlighted "Yes", however short the text.
+          const pane = await capturePane(sessionName, 90).catch(() => '');
+          if (parsePermissionPrompt(pane)) {
+            await tmuxExecAsync(['delete-buffer', '-b', bufferName], { encoding: 'utf-8' }).catch(() => {});
+            throw new MessageDeliveryFailed(`Delivery to ${sessionName} aborted: a permission prompt is on screen and Enter would answer it`, sessionName, pane);
+          }
           const delayMs = Math.max(600, Math.min(3000, keys.split('\n').length * 15 + Math.floor(keys.length / 1000) * 50));
           await new Promise(r => setTimeout(r, delayMs));
           pasteVerified = true;

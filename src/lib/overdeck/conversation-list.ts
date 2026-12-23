@@ -21,6 +21,7 @@ import {
   conversationSessionAliveFromState,
 } from './conversation-runtime.js';
 import { isSupersededConversation } from './conversation-clear-chain.js';
+import { withApprovalWaits } from './conversation-approval-waits.js';
 import { codexConversationPendingInput } from './conversation-delivery.js';
 import { readConversationInputTarget } from './conversation-input-target.js';
 import { readCodexConversationProviderError } from './codex-provider-error.js';
@@ -101,10 +102,18 @@ export interface EnrichedConversationListOptions {
   allowStale?: boolean;
 }
 
-export function getEnrichedConversationList(
+export async function getEnrichedConversationList(
   limit: number,
   offset: number,
   options: EnrichedConversationListOptions = {},
+): Promise<readonly unknown[]> {
+  return withApprovalWaits(await enrichedListSnapshot(limit, offset, options));
+}
+
+function enrichedListSnapshot(
+  limit: number,
+  offset: number,
+  options: EnrichedConversationListOptions,
 ): Promise<readonly unknown[]> {
   const key = `${limit}:${offset}`;
   if (options.allowStale) {

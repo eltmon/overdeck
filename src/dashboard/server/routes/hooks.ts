@@ -33,6 +33,9 @@ import { captureTurnSnapshot, TURN_BEGIN_DEDUP_MS } from '../../../lib/conversat
 import { generateAiTitle, resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { handleTurnComplete } from '../../../lib/overdeck/title-refinement.js';
 import { clearPermissionRequest, listPermissionRequests, recordPermissionRequest } from '../../../lib/overdeck/conversation-permission-registry.js';
+import { settlePermissionOnHook } from '../../../lib/overdeck/conversation-permission-release.js';
+import { permissionToolInputPreview } from '../../../lib/agents/permission-prompt-start.js';
+import type { EmitPermissionAnswer } from '../../../lib/permission-answer-record.js';
 import { subagentsDirFor } from '../../../lib/transcript-landing.js';
 import { appendFreshBriefingUpdate, recordBriefingSessionStart } from '../../../lib/briefing-freshness.js';
 import {
@@ -578,18 +581,6 @@ const postPermissionEventRoute = HttpRouter.add(
   })),
 );
 
-const PERMISSION_INPUT_PREVIEW_CHARS = 200;
-
-function permissionToolInputPreview(toolName: string, toolInput: unknown): string {
-  if (toolInput === undefined || toolInput === null) return '';
-  const input = typeof toolInput === 'object' ? toolInput as Record<string, unknown> : {};
-  let preview: string;
-  if (toolName === 'Bash' && typeof input.command === 'string') preview = input.command;
-  else if (['Edit', 'Write', 'Read'].includes(toolName) && typeof input.file_path === 'string') preview = input.file_path;
-  else preview = JSON.stringify(toolInput);
-  return preview.slice(0, PERMISSION_INPUT_PREVIEW_CHARS);
-}
-
 async function subagentDescription(transcriptPath: unknown, agentId: string): Promise<string | null> {
   if (typeof transcriptPath !== 'string' || !transcriptPath) return null;
   // agent_id becomes a filename; accept only Claude Code's id alphabet.
@@ -604,6 +595,7 @@ async function subagentDescription(transcriptPath: unknown, agentId: string): Pr
 
 export interface HandlePermissionEventBodyOptions {
   now?: () => Date;
+  record?: EmitPermissionAnswer;
 }
 
 /**
@@ -611,11 +603,16 @@ export interface HandlePermissionEventBodyOptions {
  * permission registry, then emit `conversation.permission_changed` with
  * `waiting` true while ANY agent of the conversation still has an entry. A
  * main-thread PostToolUse therefore no longer clears a subagent's prompt.
+ *
+ * PAN-7057: a finished call that waited for approval is recorded when it was
+ * answered in the terminal, and `note` tells the agent about a long wait; the
+ * hook script prints it as the tool result's `additionalContext`. A finished
+ * call other than the waiting one leaves the waiting one's entry in place.
  */
 export async function handlePermissionEventBody(
   body: Record<string, unknown>,
   options: HandlePermissionEventBodyOptions = {},
-): Promise<{ ok: true; conversationName?: string; waiting?: boolean }> {
+): Promise<{ ok: true; conversationName?: string; waiting?: boolean; note?: string }> {
   const sessionId = typeof body.session_id === 'string' ? body.session_id : null;
   const hookEvent = typeof body.hook_event_name === 'string' ? body.hook_event_name : null;
   const toolName = typeof body.tool_name === 'string' ? body.tool_name : undefined;
@@ -628,7 +625,10 @@ export async function handlePermissionEventBody(
 
   const agentId = typeof body.agent_id === 'string' && body.agent_id ? body.agent_id : null;
   const agentKey = agentId ?? 'main';
+  const now = options.now?.() ?? new Date();
+  let note: string | null = null;
   if (hookEvent === 'PermissionRequest') {
+    settlePermissionOnHook(conv, agentKey, { kind: 'new-request' }, options.record);
     recordPermissionRequest(conv.name, {
       agentKey,
       agentId,
@@ -636,9 +636,17 @@ export async function handlePermissionEventBody(
       agentDescription: agentId ? await subagentDescription(body.transcript_path, agentId) : null,
       toolName: toolName ?? '',
       toolInputPreview: permissionToolInputPreview(toolName ?? '', body.tool_input),
-      requestedAt: (options.now?.() ?? new Date()).toISOString(),
+      requestedAt: now.toISOString(),
     });
+  } else if (hookEvent === 'PostToolUse' || hookEvent === 'PostToolUseFailure') {
+    note = settlePermissionOnHook(conv, agentKey, {
+      kind: 'call-finished',
+      toolName: toolName ?? '',
+      inputPreview: permissionToolInputPreview(toolName ?? '', body.tool_input),
+      startedAt: new Date(now.getTime() - (typeof body.duration_ms === 'number' ? body.duration_ms : 0)).toISOString(),
+    }, options.record);
   } else if (CLEAR_ON.has(hookEvent)) {
+    settlePermissionOnHook(conv, agentKey, hookEvent === 'PermissionDenied' ? { kind: 'denied-by-rules' } : { kind: 'turn-ended', at: now.toISOString() }, options.record);
     clearPermissionRequest(conv.name, agentKey);
   } else {
     return { ok: true };
@@ -653,7 +661,7 @@ export async function handlePermissionEventBody(
     payload: { conversationName: conv.name, waiting, toolName },
   });
 
-  return { ok: true, conversationName: conv.name, waiting };
+  return { ok: true, conversationName: conv.name, waiting, ...(note ? { note } : {}) };
 }
 
 export interface HandleUserPromptSubmitBodyOptions {

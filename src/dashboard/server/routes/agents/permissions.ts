@@ -24,12 +24,15 @@ import {
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { DEFT_ESCALATION_TOOL_ID_PREFIX, DEFT_MENU_TOOL_ID_PREFIX } from '../../../../lib/deft/pending.js';
 import { answerDeftEscalation, answerDeftMenu } from '../../../../lib/deft/pending-answer.js';
+import { guardSessionPermissionAnswer } from '../../../../lib/overdeck/session-permission-guard.js';
+import { recordPermissionAnswer } from '../../../../lib/permission-answer-record.js';
 import { noteOperatorAnswer } from '../../../../lib/push/operator-answers.js';
 import { liveFactoryQueueDeps, submitDecisionAnswer, teamDecisionRef, type FactoryQueueDeps } from '../../services/factory-queue.js';
 import { ReadModelService } from '../../read-model.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
+import { permissionAnswerPathOf } from '../../permission-answer-path.js';
 import { validateOrigin } from '../origin-validation.js';
 import {
   buildPermissionActivityDetails,
@@ -53,6 +56,8 @@ interface AgentPaneChoiceDeps {
     body: Record<string, unknown>,
   ) => Promise<SessionPaneChoiceResult>;
   emitActivityEntry?: typeof emitActivityEntry;
+  /** PAN-7057: the path the answer came through. */
+  via?: string;
 }
 
 export async function handleGetAgentPaneChoice(
@@ -78,7 +83,11 @@ export async function handlePostAgentPaneChoice(
   const agentState = await readAgentState(agentId);
   if (!agentState) return { body: { error: `Agent ${agentId} not found` }, status: 404 };
 
-  const answer = deps.answerSessionPaneChoice ?? answerSessionPaneChoice;
+  const answer = deps.answerSessionPaneChoice ?? ((name: string, choice: Record<string, unknown>) => answerSessionPaneChoice(name, choice, {
+    permissionGuard: (session, prompt, picked, confirmedSince) => guardSessionPermissionAnswer(session, prompt, picked, confirmedSince, {
+      via: deps.via ?? 'Overdeck', issueId: agentState.issueId,
+    }),
+  }));
   const result = await answer(agentId, body);
   const answeredLabel = result.body['answeredLabel'];
   if (result.status === undefined && result.body['ok'] === true && typeof answeredLabel === 'string') {
@@ -114,7 +123,7 @@ export const postAgentPaneChoiceRoute = HttpRouter.add(
     }
     const params = yield* HttpRouter.params;
     const body = (yield* readJsonBody) as Record<string, unknown>;
-    const result = yield* Effect.promise(() => handlePostAgentPaneChoice(params['id'] ?? '', body));
+    const result = yield* Effect.promise(() => handlePostAgentPaneChoice(params['id'] ?? '', body, { via: permissionAnswerPathOf(request) }));
     return jsonResponse(result.body, { status: result.status });
   })),
 );
@@ -441,24 +450,28 @@ export const postAgentPermissionResponseRoute = HttpRouter.add(
         deliverDecision: (agentId, permissionRequestId, decisionBehavior) =>
           deliverAgentPermissionDecision(agentId, permissionRequestId, decisionBehavior),
         emitResolvedActivity: (pendingRequest, decisionBehavior) => {
-          emitActivityEntry({
-            id: permissionActivityId(pendingRequest.requestId),
-            source: 'dashboard',
-            level: decisionBehavior === 'allow' ? 'success' : 'warn',
-            audience: 'timeline',
-            message: `Permission ${permissionResolutionVerb(decisionBehavior)} for ${pendingRequest.toolName}`,
-            details: buildPermissionActivityDetails(
-              pendingRequest.description,
-              pendingRequest.inputPreview,
-            ),
+          // PAN-7057: the answer's row carries no command; the same id takes the request out of Needs you.
+          recordPermissionAnswer({
+            subject: pendingRequest.agentId,
+            kind: 'agent',
             issueId: pendingRequest.issueId,
-          });
+            toolName: pendingRequest.toolName,
+            since: pendingRequest.createdAt,
+            answeredAt: new Date().toISOString(),
+            answer: permissionResolutionVerb(decisionBehavior),
+            via: permissionAnswerPathOf(request),
+          }, (entry) => emitActivityEntry({
+            ...entry,
+            id: permissionActivityId(pendingRequest.requestId),
+            level: decisionBehavior === 'allow' ? 'success' : 'warn',
+          }));
         },
       },
       {
         agentId: id,
         requestId,
         behavior,
+        confirmedSince: body['confirmedSince'],
       },
     ));
 

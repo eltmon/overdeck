@@ -14,6 +14,7 @@
 import { createHash } from 'node:crypto';
 
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
+import { isCodexHooksReviewToolUseId } from '../../../lib/overdeck/conversation-delivery.js';
 import type { ConversationReadResult } from '../../../lib/overdeck/conversation-reads.js';
 import { type AgentPendingRow, readAgentSnapshots } from './agent-snapshots-access.js';
 
@@ -69,12 +70,40 @@ export function invalidateConversationsPendingInputShared(): void {
 
 /** PAN-5048: the last successful conversation list; a failed read is no evidence that a question was answered. */
 let lastGoodConversations: unknown[] = [];
+let lastGoodAt = 0;
 
 async function pendingConversations(): Promise<unknown[]> {
   const read = await readConversationsPendingInputShared();
   // PAN-6440: a successful ConversationReadResult has no status; only failures set one.
-  if (read.status === undefined && Array.isArray(read.body)) lastGoodConversations = read.body;
+  if (read.status === undefined && Array.isArray(read.body)) {
+    lastGoodConversations = read.body;
+    lastGoodAt = Date.now();
+  }
   return lastGoodConversations;
+}
+
+/** A conversation list never waits for a pane sweep once a feed this recent exists. */
+const APPROVAL_WAITS_FRESH_MS = 15_000;
+
+/**
+ * PAN-7057: conversation name → when its tool call began waiting for approval,
+ * from the shared pending-input feed. A recent feed answers at once and is
+ * refreshed behind the caller; otherwise the shared read is awaited, so the
+ * first reader after a restart does not see a waiting conversation as idle.
+ */
+export async function conversationApprovalWaits(): Promise<ReadonlyMap<string, string>> {
+  const refresh = pendingConversations();
+  let rows = lastGoodConversations;
+  if (Date.now() - lastGoodAt < APPROVAL_WAITS_FRESH_MS) refresh.catch(() => undefined);
+  else rows = await refresh;
+  const waits = new Map<string, string>();
+  for (const row of rows as Array<{ name: string; pendingPermission?: { since: string }; pendingAskUserQuestion?: { toolUseId?: string; askedAt?: string } }>) {
+    const codex = row.pendingAskUserQuestion;
+    const since = row.pendingPermission?.since
+      ?? (codex?.toolUseId?.startsWith('codex-approval:') && !isCodexHooksReviewToolUseId(codex.toolUseId) ? codex.askedAt : undefined);
+    if (since) waits.set(row.name, since);
+  }
+  return waits;
 }
 
 export const defaultNeedsYouDeps: NeedsYouDeps = { conversations: pendingConversations, agents: readAgentSnapshots, now: Date.now };
@@ -117,5 +146,6 @@ export function _resetNeedsYouForTests(): void {
   cached = null;
   lastHash = undefined;
   lastGoodConversations = [];
+  lastGoodAt = 0;
   invalidateConversationsPendingInputShared();
 }
