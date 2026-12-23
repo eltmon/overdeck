@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7119",
   "created": "2026-12-23T20:47:10.486Z",
-  "updated": "2026-12-23T21:26:14.913Z",
+  "updated": "2026-12-23T21:26:16.311Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "other-version-line.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T21:26:14.913Z"
+    },
+    "health-version": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T21:26:16.310Z"
     }
   }
 }
