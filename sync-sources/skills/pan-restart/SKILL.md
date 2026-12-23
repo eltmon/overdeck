@@ -17,7 +17,7 @@ system or kill unrelated dependencies.
 | Dashboard restart (rebuild, stale state, `EADDRINUSE` on 3010/3011) | `pan restart`                  |
 | GPT-routed agents returning 502s (CLIProxy died)                 | `pan restart --cliproxy`       |
 | `.localhost` routing / Traefik changes                           | `pan restart --traefik`        |
-| Whole-stack rebuild (use sparingly — stops CLIProxy & Traefik)   | `pan restart --full`           |
+| Whole-stack rebuild (use sparingly — stops CLIProxy & Traefik); also starts Herdr when it is down | `pan restart --full` |
 
 ## Execution
 
@@ -44,6 +44,10 @@ pan restart --cliproxy --force
 Each stage is health-gated: the command waits for `GET /api/health` from the
 newly spawned dashboard process, or port binding for CLIProxy, before reporting
 `✓`. It exits non-zero with a `[stage] reason` message on timeout.
+
+`--full` waits at most 10 minutes for the operator's approval; the dashboard scope waits without
+limit. It never restarts a running Herdr server. Every `--full` run, also a refused or interrupted
+one, leaves an entry in `~/.overdeck/restart-events.jsonl` (PAN-7054).
 
 ## Operator restart hold (PAN-5007)
 

@@ -165,6 +165,28 @@ but its server is stopped, the button can start it. Only the default home can up
 binary, and only if Herdr confirms the server is stopped. A stale click while the server is
 running or its status is unknown leaves the binary unchanged.
 
+**A dead session server (PAN-7052).** A socket file outlives its server: after a host reboot it is
+still on disk and refuses every connection. On a systemd host the unit starts the server again; macOS
+has no unit, so `startTerminalBackendBoot` starts it, under the same conditions as the binary install
+(`herdrAutoInstallAllowed`: default home, primary dashboard, not root, not CI or Vitest). It starts
+nothing until `probeHerdrServer` (`src/lib/herdr-setup/server-probe.ts`) proves the server dead:
+
+| Connection to the session socket | `herdr --session <session> server` process | State | A server is started |
+| --- | --- | --- | --- |
+| accepted (also a frozen server: the kernel queues the connection) | not checked | `listening` | no |
+| refused, or no socket file | exists | `process-only` | no |
+| refused, or no socket file | none | `dead` | yes |
+| no socket file | process table unreadable | `dead` | yes |
+| refused | process table unreadable | `unknown` | no |
+| any other error, or no answer in 2 s | not checked | `unknown` | no |
+
+`ensureHerdrServer` applies the same rule for every caller (`pan up`, `pan sync`, `pan install`,
+`pan restart --full`): a server that may be alive is waited for and never given a twin. The start goes
+through `ensureHerdr({ mode: 'up' })`, so `resume_agents_on_restore = false` is in place first. If it
+fails, the dashboard logs the reason and the next step, the **Get set up** card offers **Set up**
+(`checkHostBackend` reads a refused socket as unavailable), and every launch error names Herdr and
+`pan sync` (`herdrFailureMessage`). Nothing falls back to tmux.
+
 `pan up` requires tmux only under the tmux backend. Under Herdr a missing tmux prints a warning
 and `pan up` keeps starting; it does not try to install tmux. On macOS, no installer runs
 `brew install` when `brew` is not on PATH; the manual hint names a download URL instead
@@ -289,7 +311,9 @@ restart of Overdeck itself (step 5):
    in-window session that is paused, held, stopped on purpose, or ended more than 60 s before the run
    ended is **not listed**: the dialog shows it, with the reason, under "N not listed". An unclean
    boot that finds nothing the offer does not already hold changes nothing, so the saved offer keeps
-   its loss time.
+   its loss time. While the backend does not answer, the boot keeps asking (every 5 s for the first
+   minute, then every 15 s) and never gives up (PAN-7052), so the offer also appears when Herdr
+   starts late.
 
 The offer (never the run) is saved to `<OVERDECK_HOME>/restart-recovery-offer.json` on every change
 and loaded at primary boot, so a dashboard restart such as the Flywheel's `pan reload` keeps it. A
@@ -877,8 +901,11 @@ released to another machine, and Session Vault rows. It also skips `conv-flywhee
 watchdog reads an `ended_at` before boot as "stopped before the reboot" and refuses to resume, so
 the conversation poll ends that row in the same tick with `ended_at = now`. When the view is null
 or does not vouch for legacy tmux, the repair ends nothing and the tick ends and revives nothing;
-the next tick retries and the poller logs `skipped tick` at most once per 5 minutes with the
-census error. The repair is idempotent, so after the first run a boot finds only the rows the
+the next tick retries and the poller logs `skipped tick` at most once per 5 minutes with Herdr's
+error, when Herdr is the backend that did not answer, and the census error. A Herdr server that
+`probeHerdrServer` proves dead counts as an answer for the repair (PAN-7053): its panes died with it,
+so after a host reboot the rows end and offer Resume even when Herdr cannot start. The poll itself
+never uses that rule: a crashed server is back in seconds, and the restart offer needs the rows. The repair is idempotent, so after the first run a boot finds only the rows the
 last shutdown killed.
 
 **The agent pass runs every tick after the repair** (`agent-row-lifecycle.ts`). It ends an active
@@ -1010,7 +1037,10 @@ A THROW from the Herdr prompt stays a Herdr failure (`ok: false, path: 'herdr'`)
 
 The dashboard terminal follows the same rule: `/ws/terminal` resolves the session name to a Herdr
 terminal id first (`resolveHerdrTerminalId`) and serves that client from `observe` plus a lazily
-opened `control`; a null answer means the PTY hub path, exactly as before. The RPC
+opened `control`; a null answer means the PTY hub path, exactly as before.
+When Herdr gives no answer, the attach target is `backend-down` and the socket closes with `4504`: the
+terminal names Herdr and keeps retrying. `4404` (no such session) stays an answer, and ends it with
+"This session has ended" (PAN-7053). The RPC
 `TerminalService` uses the same bridge, wearing the PTY interface (`HerdrTerminalProcess`). A Herdr
 full frame repaints the grid but carries no DEC private modes, and Herdr exposes none. So
 `serveHerdrTerminal` prefixes the snapshot with `\x1b[?2004h` (PAN-4557). This is safe because
@@ -1031,6 +1061,11 @@ landed, and its own guide says never to re-send on one. `agent_blocked` stays an
 refuses a blocked agent before writing any input. The kickoff retry's "is the terminal still there"
 check is backend-aware for the same reason: without it a Herdr spawn would look like a session that
 exited before kickoff.
+
+**The tmux tier on a Herdr host (PAN-7053)** serves only a legacy agent whose tmux session still
+exists. Without that session, `failMissingTmuxTargetOnHerdr` (`src/lib/agents/delivery-herdr-host.ts`)
+fails the delivery with `MessageDeliveryFailed` and Herdr's own answer: it did not answer, or the
+agent is not running and needs a resume. It never runs `tmux`, which may not be installed.
 
 Spawn guards are backend-aware too: "is this agent already running" is `agentPaneExists`, a live
 tmux session or a live Herdr agent of that name, and the tmux-only session options
