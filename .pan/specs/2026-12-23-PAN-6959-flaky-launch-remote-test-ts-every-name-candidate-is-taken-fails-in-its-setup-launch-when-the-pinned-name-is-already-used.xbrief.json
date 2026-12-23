@@ -4,17 +4,17 @@
     "created": "2026-12-23T06:33:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6959: Flaky: launch-remote.test.ts 'every name candidate is taken' fails in its setup launch when the pinned name is already used",
-    "updated": "2026-12-23T06:35:25.307Z"
+    "updated": "2026-12-23T06:36:11.461Z"
   },
   "plan": {
     "id": "pan-6959",
     "title": "Flaky: launch-remote.test.ts 'every name candidate is taken' fails in its setup launch when the pinned name is already used",
-    "status": "proposed",
+    "status": "running",
     "uid": "202c75e1-12fa-447e-8ef1-fc5273949a32",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T06:33:47Z",
-    "updated": "2026-12-23T06:35:25.307Z",
+    "updated": "2026-12-23T06:36:11.461Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6959",
@@ -185,5 +185,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
