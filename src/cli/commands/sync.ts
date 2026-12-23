@@ -50,18 +50,22 @@ import { pruneDanglingGitHookLinks } from '../../lib/git-hooks.js';
 import { migrateTraefikCompose } from '../../lib/traefik.js';
 import { runOperatorMemorySyncStep } from './memory-sync.js';
 import { writePanCliShims } from '../../lib/pan-cli-shim.js';
+import { ensurePanOnShellPath } from '../../lib/pan-shell-path.js';
+import { logPanShellPath } from '../pan-path-step.js';
 
 // Bundled git hooks distributed to registered projects (PAN-1201: sync-sources/).
 const BUNDLED_GIT_HOOKS_DIR = SYNC_SOURCES.gitHooks;
 
-/** PAN-2630: writes the pan/overdeck PATH shim. A failure never fails the sync. */
+/** PAN-2630/PAN-7056: writes the pan/overdeck PATH shim, then adds it to the shell's own PATH. A failure never fails the sync. */
 export async function syncPanCliShimStep(deps: {
   write: typeof writePanCliShims;
+  ensurePath: typeof ensurePanOnShellPath;
   log: (line: string) => void;
 }): Promise<void> {
   const result = await deps.write();
   if (result.status === 'written') {
     deps.log(chalk.dim(`pan shim → ${result.dir}`));
+    logPanShellPath(await deps.ensurePath(), deps.log);
     return;
   }
   const reason = result.status === 'missing-bundle' ? `CLI bundle missing at ${result.bundle}` : result.message;
@@ -572,7 +576,7 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   }
 
   if (!options.dryRun) {
-    await timeAsync('sync-pan-shim', () => syncPanCliShimStep({ write: writePanCliShims, log: (line) => console.log(line) }));
+    await timeAsync('sync-pan-shim', () => syncPanCliShimStep({ write: writePanCliShims, ensurePath: ensurePanOnShellPath, log: (line) => console.log(line) }));
   }
 
   // Sync statusline to all runtimes
