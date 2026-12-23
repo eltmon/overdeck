@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7089",
   "created": "2026-12-23T07:58:32.732Z",
-  "updated": "2026-12-23T08:17:43.522Z",
+  "updated": "2026-12-23T08:20:51.809Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -59,14 +59,23 @@
       "claimedAt": "2026-12-23T08:08:31.348Z"
     },
     "native-workflows": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7089",
-      "claimedAt": "2026-12-23T08:15:02.906Z"
+      "claimedAt": "2026-12-23T08:15:02.906Z",
+      "doneAt": "2026-12-23T08:20:51.808Z"
     },
     "release-workflow": {
       "status": "in_progress",
       "claimedBy": "agent-pan-7089",
       "claimedAt": "2026-12-23T08:17:43.522Z"
+    },
+    "native-workflows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:20:51.808Z"
+    },
+    "native-workflows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:20:51.808Z"
     }
   }
 }
