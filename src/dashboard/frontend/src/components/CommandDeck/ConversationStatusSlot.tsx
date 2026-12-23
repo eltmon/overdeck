@@ -101,7 +101,7 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
     case 'permission':
       return (
         <span title={status.label} style={{ display: 'contents' }}>
-          <TriangleAlert size={size} className={styles.conversationPermissionAlert} aria-label={`Waiting for permission in ${conv.name}`} />
+          <TriangleAlert size={size} className={styles.conversationPermissionAlert} aria-label={`${status.label}: ${conv.name}`} />
         </span>
       );
     case 'pending-input':

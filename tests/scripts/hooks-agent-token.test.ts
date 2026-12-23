@@ -94,4 +94,29 @@ describe('hook scripts and the agent token (PAN-5754 WI-13)', () => {
     rmSync(curlLog, { force: true })
     expect(run(hook, '{}', {}).curl).not.toContain('Authorization')
   })
+
+  describe('permission-event-hook output (PAN-7057)', () => {
+    const NOTE = 'Overdeck: this Bash call waited 22 h for permission.'
+    const stdout = (event: string, env: Record<string, string> = {}, body: unknown = { ok: true, note: NOTE }) => {
+      writeFileSync(join(bin, 'curl'), `#!/bin/bash\nprintf '%s' '${JSON.stringify(body)}'\n`)
+      return spawnSync('bash', [join(HOOKS, 'permission-event-hook')], {
+        input: JSON.stringify({ hook_event_name: event }),
+        encoding: 'utf8',
+        env: { ...process.env, HOME: home, OVERDECK_AGENT_TOKEN_FILE: '', OVERDECK_BARE_CONTEXT: '', PATH: `${bin}:${process.env.PATH ?? ''}`, ...env },
+      }).stdout
+    }
+
+    it('passes the note to the agent beside the tool result', () => {
+      for (const event of ['PostToolUse', 'PostToolUseFailure']) {
+        expect(JSON.parse(stdout(event))).toEqual({ hookSpecificOutput: { hookEventName: event, additionalContext: NOTE } })
+      }
+    })
+
+    it('prints nothing that could read as a decision, and nothing without a note or in a bare conversation', () => {
+      expect(stdout('PermissionRequest')).toBe('')
+      expect(stdout('Stop')).toBe('')
+      expect(stdout('PostToolUse', {}, { ok: true, waiting: false })).toBe('')
+      expect(stdout('PostToolUse', { OVERDECK_BARE_CONTEXT: '1' })).toBe('')
+    })
+  })
 })

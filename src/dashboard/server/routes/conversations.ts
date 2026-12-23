@@ -66,6 +66,9 @@ import {
   resolveSessionFile,
 } from '../../../lib/overdeck/conversation-reads.js';
 import { readMessagesQuery } from '../services/conversation/window.js';
+import { withApprovalWait } from '../services/conversation-approval-wait.js';
+import { permissionAnswerPathOf } from '../permission-answer-path.js';
+import { guardSessionPermissionAnswer } from '../../../lib/overdeck/session-permission-guard.js';
 import { getMergedConversationList } from '../services/conversation-list-merged.js';
 import {
   invalidateConversationFavoritesCache,
@@ -512,7 +515,8 @@ const getConversationMessagesRoute = HttpRouter.add(
     if (options === 'invalid-cursor') return jsonResponse({ error: 'Invalid cursor' }, { status: 400 });
     return yield* Effect.promise(async () => {
       const agentId = searchParams.get('agentId') ?? undefined;
-      return conversationReadJson(await getConversationMessagesRead(name, conversationReadDependencies, agentId, options));
+      const read = await getConversationMessagesRead(name, conversationReadDependencies, agentId, options);
+      return conversationReadJson(agentId === undefined ? await withApprovalWait(name, read) : read);
     });
   }),
 );
@@ -654,7 +658,7 @@ const postConversationCodexApprovalRoute = HttpRouter.add(
     const rawId = params['id'] ?? '';
     const body = yield* readJsonBody;
     const caller = codexApprovalCaller(resolveRequestCredential(request));
-    return yield* Effect.promise(() => handleConversationCodexApproval(rawId, body, caller));
+    return yield* Effect.promise(() => handleConversationCodexApproval(rawId, body, caller, { via: permissionAnswerPathOf(request) }));
   }),
 );
 //
@@ -675,7 +679,10 @@ const postConversationPaneChoiceRoute = HttpRouter.add(
     const rawId = params['id'] ?? '';
     const body = yield* readJsonBody;
     return yield* Effect.promise(async () => {
-      const result = await handleConversationPaneChoiceAnswer(rawId, body);
+      const via = permissionAnswerPathOf(request);
+      const result = await handleConversationPaneChoiceAnswer(rawId, body, {
+        permissionGuard: (session, prompt, choice, confirmedSince) => guardSessionPermissionAnswer(session, prompt, choice, confirmedSince, { via }),
+      });
       return jsonResponse(result.body, { status: result.status });
     });
   }),

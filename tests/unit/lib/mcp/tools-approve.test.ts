@@ -146,6 +146,19 @@ describe('MCP approval tools (PAN-4649 W-7)', () => {
     expect(api.calls.filter((call) => call.method === 'POST').map((call) => call.path)).toEqual(['/api/conversations/conv-old/message']);
   });
 
+  it('a late approval is refused with the value that confirms it, and passes that value on (PAN-7057)', async () => {
+    const since = '2026-12-21T14:56:09.000Z';
+    const refusal = { status: 409, json: { error: 'This prompt has waited 22 h.', code: 'late-approval-unconfirmed', since, ageMs: 79_200_000 } };
+    const api = fakeApi({ 'POST /api/conversations/conv-a/permission': refusal, 'POST /api/agents/agent-1/permissions/r1/respond': refusal });
+    const client = await connectClient(api, APPROVER);
+    const refused = await callTool(client, 'answer_permission', { conversation: 'conv-a', signature: 'sig-1', choice: 'allow-once' });
+    expect(refused.isError).toBe(true);
+    expect(resultText(refused)).toContain(`waited 22 h. To allow it anyway, call again with confirmedSince: "${since}"`);
+    await callTool(client, 'answer_permission', { conversation: 'conv-a', signature: 'sig-1', choice: 'allow-once', confirmedSince: since });
+    await callTool(client, 'answer_agent_permission', { agentId: 'agent-1', requestId: 'r1', behavior: 'allow', confirmedSince: since });
+    expect(api.calls.map((call) => (call.body as { confirmedSince?: string }).confirmedSince)).toEqual([undefined, since, since]);
+  });
+
   it('answer_permission with an unknown choice posts nothing', async () => {
     const api = fakeApi({});
     const client = await connectClient(api, APPROVER);

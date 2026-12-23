@@ -824,6 +824,13 @@ describe('withPendingPaneChoices (PAN-5681)', () => {
     expect(result[1]).toBe(conversations[1]);
   });
 
+  it('folds a permission prompt in with the time it began waiting (PAN-7057)', () => {
+    const permission = { signature: 's', answerable: true, agentLabel: 'Main agent', agentKey: 'main', toolName: 'Bash', header: null, clipped: false,
+      inputPreview: null, detailLines: ['ls'], reason: null, options: [], since: '2026-12-21T14:56:09.000Z' };
+    const [folded] = withPendingPaneChoices([{ name: 'child', pendingInputCount: 0, pendingInputKinds: [] as string[] }], [{ name: 'child', pendingPermission: permission }]);
+    expect(folded).toMatchObject({ pendingInputKinds: ['permissionRequest'], pendingInputCount: 1, approvalWaitingSince: permission.since });
+  });
+
   it('does not double-count a kind the row already reports', () => {
     const row = { name: 'conv-x', pendingInputCount: 1, pendingInputKinds: ['paneChoice'] };
     const [folded] = withPendingPaneChoices([row], [{ name: 'conv-x', pendingPaneChoice: resumeGateChoice }]);

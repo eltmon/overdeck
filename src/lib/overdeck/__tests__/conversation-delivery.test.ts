@@ -248,7 +248,8 @@ describe('conversation codex approvals', () => {
     transport = 'tui';
     paneIoBackend = 'tmux';
 
-    const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 });
+    // The rollout lookup is real file I/O, which fake timers do not wait for.
+    const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 }, { operator: false }, { rolloutPath: async () => null });
     await vi.advanceTimersByTimeAsync(70);
     await handled;
 
@@ -266,7 +267,8 @@ describe('conversation codex approvals', () => {
     paneIoBackend = 'herdr';
     paneIoMocks.sendKey.mockClear();
 
-    const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 });
+    // The rollout lookup is real file I/O, which fake timers do not wait for.
+    const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 }, { operator: false }, { rolloutPath: async () => null });
     await vi.advanceTimersByTimeAsync(70);
     await handled;
 

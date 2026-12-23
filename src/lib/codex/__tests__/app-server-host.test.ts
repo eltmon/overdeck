@@ -850,8 +850,8 @@ describe('CodexAppServerHost', () => {
       app.send({ id: 10, method: 'item/commandExecution/requestApproval', params: { threadId: 'grandchild', command: 'pwd' } });
 
       expect(host.status().pendingRequests).toEqual([
-        { id: 9, method: 'item/commandExecution/requestApproval', params: { threadId: 'sub', command: 'ls' } },
-        { id: 10, method: 'item/commandExecution/requestApproval', params: { threadId: 'grandchild', command: 'pwd' } },
+        { id: 9, method: 'item/commandExecution/requestApproval', params: { threadId: 'sub', command: 'ls' }, receivedAt: expect.any(String) },
+        { id: 10, method: 'item/commandExecution/requestApproval', params: { threadId: 'grandchild', command: 'pwd' }, receivedAt: expect.any(String) },
       ]);
       expect(await host.handleOp({ op: 'approval', requestId: 9, decision: 'accept' })).toEqual({ status: 200, body: { ok: true } });
       expect(app.messages).toContainEqual({ id: 9, result: { decision: 'accept' } });

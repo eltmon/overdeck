@@ -11,6 +11,7 @@ import { Effect } from 'effect'
 vi.mock('../../../../src/lib/overdeck/conversations.js', () => ({
   getConversationById: vi.fn(),
   getConversationByName: vi.fn(),
+  getConversationByTmuxSession: vi.fn(() => null),
 }))
 vi.mock('../../../../src/lib/terminal-backends/agent-pane-io.js', () => ({
   resolveAgentPaneIo: vi.fn(async () => ({ backend: 'tmux', read: async () => '', sendKey: async () => {} })),

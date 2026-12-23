@@ -355,6 +355,7 @@ program
 program
   .command('answer <id> [option]')
   .description('Show a pending pane choice, or answer its numbered option')
+  .option('--confirm-wait <since>', 'Allow a permission prompt that waited over an hour; the refusal prints the value')
   .action(lazyAction(() => import('./commands/answer.js'), 'answerCommand'));
 await groups.register('monitor');
 program

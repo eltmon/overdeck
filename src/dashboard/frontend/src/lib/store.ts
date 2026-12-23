@@ -761,6 +761,7 @@ export const selectPendingInputSubjects = deriveMemo<
         a.pendingAskUserQuestion?.askedAt ??
         a.pendingProposedPlan?.askedAt ??
         agentPerms.map((p) => p.createdAt).sort()[0] ??
+        a.approvalWaitingSince ??
         ''
       subjects.push({
         agentId: a.id,

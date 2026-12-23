@@ -20,6 +20,7 @@ import {
   SESSION_EXITED_BEFORE_KICKOFF,
 } from '../agents.js';
 import { isPaneDead, sendKeys, sessionExists } from '../tmux.js';
+import { tmuxPermissionPromptOnScreen } from './tmux-permission-prompt.js';
 import { checkPrompt, senderFromEnv, tokensFromLaunchMetadata } from '../terminal-backends/prompt-guard.js';
 import { selectTerminalBackend } from '../terminal-backends/select.js';
 import { describeHerdrRefusal, textLeftInComposer } from '../terminal-backends/agent-pane-io.js';
@@ -589,11 +590,10 @@ export async function deliverAgentMessage(
   if (resolvedMethod === 'auto' || resolvedMethod === 'supervisor') {
     const supervisorSocketPath = join(overdeckHomeForSockets(), 'sockets', `pty-${normalizedId}.sock`);
     const ptyToken = await readPtyToken(normalizedId);
-    if (!existsSync(supervisorSocketPath)) {
-      supervisorFailure = 'socket-missing';
-    } else if (!ptyToken) {
-      supervisorFailure = 'pty-token-missing';
-    } else {
+    supervisorFailure = !existsSync(supervisorSocketPath) ? 'socket-missing' : !ptyToken ? 'pty-token-missing' : undefined;
+    // PAN-7057: typed characters would answer a permission prompt; the tmux tier below refuses one too.
+    if (!supervisorFailure && await tmuxPermissionPromptOnScreen(normalizedId)) supervisorFailure = 'permission-prompt';
+    if (ptyToken && !supervisorFailure) {
       try {
         // The client deadline must remain above the supervisor's payload-aware
         // worst-case injection budget. Abandoning the POST mid-injection would
@@ -714,6 +714,8 @@ async function deliverKeyedAgentMessage(
   if (unkeyedOnly) {
     throw new Error(`MessageDeliveryFailed: keyed delivery failed for ${normalizedId} (${caller}): the ${unkeyedOnly} tier cannot enforce a dedup key`);
   }
+  // PAN-7057: both keyed tiers type before they look, and a retry of the key must stay with its tier, so refuse first.
+  if (await tmuxPermissionPromptOnScreen(normalizedId)) throw new Error(`MessageDeliveryFailed: a permission prompt is on screen for ${normalizedId} (${caller})`);
   if (resolvedMethod === 'tmux') {
     return deliverKeyedViaTmux(normalizedId, message, caller, dedupKey);
   }
@@ -721,11 +723,8 @@ async function deliverKeyedAgentMessage(
   let supervisorFailure: string | undefined;
   const supervisorSocketPath = join(overdeckHomeForSockets(), 'sockets', `pty-${normalizedId}.sock`);
   const ptyToken = await readPtyToken(normalizedId);
-  if (!existsSync(supervisorSocketPath)) {
-    supervisorFailure = 'socket-missing';
-  } else if (!ptyToken) {
-    supervisorFailure = 'pty-token-missing';
-  } else {
+  supervisorFailure = !existsSync(supervisorSocketPath) ? 'socket-missing' : !ptyToken ? 'pty-token-missing' : undefined;
+  if (ptyToken && !supervisorFailure) {
     try {
       // The client deadline must remain above the supervisor's payload-aware
       // worst-case injection budget. Abandoning the POST mid-injection would

@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import type { HarnessTranscriptKind, PullRequestLink, PullRequestLinkSource, PullRequestState } from '@overdeck/contracts';
 
 import { exitCli } from '../../exit.js';
+import { readApprovalWaits } from '../../approval-waits.js';
 import { livenessLabel } from '../worker.js';
 import { isAlive as livenessIsAlive, type LivenessVerdict } from '../../../lib/agents/liveness.js';
 import { agentsRoot } from '../../../lib/agents/worker/ids.js';
@@ -55,6 +56,8 @@ export interface TreeCliDeps {
   launches: (path: string) => Promise<string[]>;
   agentExists: (agentId: string) => boolean;
   isAlive: (id: string) => Promise<LivenessVerdict>;
+  /** PAN-7057: who waits for approval, by conversation name or agent id. */
+  approvalWaits: () => Promise<ReadonlyMap<string, string>>;
   log: (line: string) => void;
   error: (line: string) => void;
 }
@@ -67,6 +70,8 @@ export interface TreeJsonConversation {
   name: string;
   title: string | null;
   state: ConversationState;
+  /** "waiting for approval, 22 h" while a tool call waits for permission: mid-turn, not finished. */
+  approvalWait: string | null;
   system: boolean;
   relation: ScopeRelation;
   self: boolean;
@@ -88,6 +93,7 @@ export interface TreeJsonWorker {
   issueId: string | null;
   name: string | null;
   state: AgentState;
+  approvalWait: string | null;
   latestReport: { seq: number; status: string; at: string } | null;
 }
 
@@ -147,6 +153,7 @@ function defaultDeps(): TreeCliDeps {
     launches: readTranscriptLaunches,
     agentExists: (agentId) => existsSync(join(agentsRoot(), agentId)),
     isAlive: (id) => livenessIsAlive(id),
+    approvalWaits: () => readApprovalWaits(),
     log: (line) => console.log(line),
     error: (line) => console.error(line),
   };
@@ -189,6 +196,7 @@ export async function buildTreeOutput(
   }
 
   const tree = collectTreeConversations(root.uuid, rows);
+  const waits = await deps.approvalWaits();
   const conversations: TreeJsonConversation[] = [];
   const keys: string[] = [];
   for (const node of tree.conversations) {
@@ -207,6 +215,7 @@ export async function buildTreeOutput(
       name: row.name,
       title: row.title,
       state: conversationState(row),
+      approvalWait: conversationState(row) === 'active' ? waits.get(row.name) ?? null : null,
       system: !/^\d{8}-/.test(row.name),
       relation: node.relation,
       self: node.self,
@@ -239,6 +248,7 @@ export async function buildTreeOutput(
       issueId: worker.issueId,
       name: worker.name,
       state: await agentState(deps, worker.id),
+      approvalWait: waits.get(worker.id) ?? null,
       latestReport: worker.latestReport
         ? { seq: worker.latestReport.seq, status: worker.latestReport.status, at: worker.latestReport.at }
         : null,
@@ -319,10 +329,10 @@ function printSection(log: (line: string) => void, heading: string, lines: strin
 
 function printTree(json: TreeJson, log: (line: string) => void): void {
   for (const conv of json.conversations) {
-    log(`${'  '.repeat(conv.depth)}#${conv.id} ${conv.name} [${conv.state}] ${conv.relation} — ${conv.title ?? '(untitled)'}`);
+    log(`${'  '.repeat(conv.depth)}#${conv.id} ${conv.name} [${conv.approvalWait ? `${conv.state}, ${conv.approvalWait}` : conv.state}] ${conv.relation} — ${conv.title ?? '(untitled)'}`);
   }
   printSection(log, 'Workers', json.workers.map((worker) =>
-    `${worker.id} [${worker.state}] parent ${worker.parentId ?? '—'}${worker.latestReport ? `, last report ${worker.latestReport.status}` : ''}`));
+    `${worker.id} [${worker.approvalWait ? `${worker.state}, ${worker.approvalWait}` : worker.state}] parent ${worker.parentId ?? '—'}${worker.latestReport ? `, last report ${worker.latestReport.status}` : ''}`));
   printSection(log, 'Linked (not read)', json.linked.map((entry) =>
     `${entry.kind} ${entry.name} on ${entry.label} (parent ${entry.parent ?? '—'})`));
   printSection(log, 'Issues', json.issues.map((issue) =>

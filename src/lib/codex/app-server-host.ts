@@ -40,7 +40,7 @@ type JsonRecord = Record<string, unknown>;
 export interface PendingAppServerRequest {
   id: string | number;
   method: string;
-  params?: unknown;
+  params?: unknown; receivedAt: string; // PAN-7057: dates an approval that waits
 }
 
 interface AppServerHostManager extends EventEmitter {
@@ -509,7 +509,7 @@ export class CodexAppServerHost {
       // Fail open: a request from any thread the manager did not positively
       // classify as foreign is pending until answered. Dropping one would hang
       // the turn (a sub-agent's approval, PAN-3835 review).
-      this.pendingRequests.set(String(message.id), { id: message.id, method: message.method, params: message.params });
+      this.pendingRequests.set(String(message.id), { id: message.id, method: message.method, params: message.params, receivedAt: new Date().toISOString() });
       const threadId = messageThreadId(message);
       if (threadId && this.scopeOf(threadId) === 'unknown') {
         this.writePaneLine(`[request #${message.id}] from unrecognized thread ${threadId}; showing it anyway`);

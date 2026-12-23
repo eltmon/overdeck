@@ -22,11 +22,14 @@
  * feed comes from the shared `['conv-ask-user-question']` query, so the card
  * adds no polling.
  */
+import { LATE_PERMISSION_ANSWER_MS, permissionWaitLabel } from '@overdeck/contracts';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { useNow } from '../../hooks/useNow';
+import { LatePermissionNotConfirmed } from '../../lib/latePermission';
 import { respondToTerminalPermission } from '../../lib/terminalPermissionAnswer';
 import { useTerminalFocusRequest } from '../../lib/terminalFocusRequest';
 import { usePermissionDismissals } from '../../lib/permissionDismissals';
@@ -72,6 +75,7 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
   });
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const nowMs = useNow(60_000).getTime();
 
   const dismissedKeys = usePermissionDismissals((s) => s.keys);
   const dismiss = usePermissionDismissals((s) => s.dismiss);
@@ -106,7 +110,8 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
         toast.error(result.error ?? `Failed to answer the permission prompt (${result.status})`);
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to answer the permission prompt');
+      if (error instanceof LatePermissionNotConfirmed) toast.info(error.message);
+      else toast.error(error instanceof Error ? error.message : 'Failed to answer the permission prompt');
     }
     // No `finally`: the React Compiler skips a component that uses one. The
     // catch above never rethrows, so this always runs.
@@ -117,6 +122,7 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
   // The pane's own lines, which the signature covers; never the hook's preview, which may be cut off.
   const command = permission.detailLines.join('\n');
   const asker = [permission.agentLabel, permission.toolName ?? permission.header].filter(Boolean).join(' · ');
+  const late = nowMs - Date.parse(permission.since) > LATE_PERMISSION_ANSWER_MS;
   const alwaysOption = permission.options.find((o) => o.choice === 'allow-always');
 
   return (
@@ -131,6 +137,7 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
           <div className={styles.rowTop}>
             <span className={`${styles.badge} ${styles.badgeBlocking}`}>Permission needed</span>
             <span className={styles.subject}>{asker}</span>
+            <span data-testid="permission-wait" className={styles.meta}>{permissionWaitLabel(permission.since, nowMs)}</span>
           </div>
           {view === 'inline' ? (
             <>
@@ -146,6 +153,11 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
               )}
               {permission.reason && (
                 <div data-testid="permission-reason" className={styles.permissionWarning}>{permission.reason}</div>
+              )}
+              {late && (
+                <p data-testid="permission-late" className={styles.meta}>
+                  The workspace may have changed since the agent asked. Allowing asks you to confirm.
+                </p>
               )}
               {alwaysOption && (
                 <p data-testid="permission-always-scope" className={styles.meta}>

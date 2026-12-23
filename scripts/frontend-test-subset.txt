@@ -980,6 +980,7 @@ src/lib/__tests__/issueActions.parity.test.tsx
 src/lib/__tests__/issueActions.test.ts
 src/lib/__tests__/issueLinks.test.ts
 src/lib/__tests__/lastProject.test.ts
+src/lib/__tests__/latePermission.test.tsx
 src/lib/__tests__/linkedConversation.test.ts
 src/lib/__tests__/markdownDocAssets.test.ts
 src/lib/__tests__/markdownDocLinks.test.ts

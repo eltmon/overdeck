@@ -28,6 +28,9 @@ describe('conversationMachineState (PAN-4650 WI-12)', () => {
   });
 
   it('labels the non-live states with a hollow neutral dot and keeps the signal law otherwise', () => {
+    // PAN-7057: a waiting call never reads as merely active.
+    const waiting = { sessionAlive: true, approvalWaitingSince: '2026-12-21T14:56:09Z' };
+    expect(conversationHeaderStatus(waiting, FLAGS, Date.parse('2026-12-22T13:27:20Z'))).toMatchObject({ label: 'waiting for approval, 22 h', color: 'var(--state-needs-you)' });
     expect(conversationHeaderStatus({ releasedTo: 'env-laptop', sessionAlive: false }, FLAGS)).toEqual({ color: 'var(--muted-foreground)', label: 'released', hollow: true });
     expect(conversationHeaderStatus({ origin: 'linked', machineState: 'offline', sessionAlive: true }, FLAGS)).toMatchObject({ label: 'offline', hollow: true });
     expect(conversationHeaderStatus({ origin: 'linked', machineState: 'online', sessionAlive: true }, FLAGS)).toEqual({ color: 'var(--info)', label: 'active', hollow: false });

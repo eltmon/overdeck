@@ -19,6 +19,18 @@ import { errorResult, isOk, jsonResult, optionalInteger, optionalString, require
 
 const PERMISSION_CHOICES = ['allow-once', 'allow-always', 'deny'] as const;
 
+/** PAN-7057: allowing a prompt that waited over an hour is refused once; the refusal names this value. */
+const CONFIRMED_SINCE_PROPERTY = {
+  type: 'string',
+  description: 'Only after a refusal that says the prompt has waited too long: the refusal\'s since value, to allow it anyway. Check first that the command is still right for the workspace as it is now.',
+} as const;
+
+function confirmedSinceArg(args: Record<string, unknown>): ArgResult<{ confirmedSince?: string }> {
+  const value = optionalString(args, 'confirmedSince');
+  if (!value.ok) return value;
+  return { ok: true, value: value.value === undefined ? {} : { confirmedSince: value.value } };
+}
+
 /** The four plan actions `deliverPlanActionToSession` accepts (conversation-delivery.ts:58-62, 87). Copied: src/lib/mcp imports no server code. */
 export const PLAN_ACTIONS = ['approve-auto', 'approve-manual', 'reject-ultraplan', 'reject-feedback'] as const;
 
@@ -214,6 +226,7 @@ const answerPermission: OverdeckTool = {
       conversation: { type: 'string', description: 'The conversation name or id.' },
       signature: { type: 'string', description: 'The prompt signature from list_pending_input.' },
       choice: { type: 'string', enum: [...PERMISSION_CHOICES], description: 'allow-once, allow-always or deny.' },
+      confirmedSince: CONFIRMED_SINCE_PROPERTY,
     },
     required: ['conversation', 'signature', 'choice'],
   },
@@ -226,8 +239,10 @@ const answerPermission: OverdeckTool = {
     if (typeof choice !== 'string' || !(PERMISSION_CHOICES as readonly string[]).includes(choice)) {
       return errorResult(`choice must be one of ${PERMISSION_CHOICES.join(', ')}`);
     }
+    const confirmed = confirmedSinceArg(args);
+    if (!confirmed.ok) return confirmed.error;
     const path = `/api/conversations/${encodeURIComponent(conversation.value)}/permission`;
-    return routeResult(await ctx.api.request('POST', path, { signature: signature.value, choice }));
+    return routeResult(await ctx.api.request('POST', path, { signature: signature.value, choice, ...confirmed.value }));
   },
 };
 
@@ -243,6 +258,7 @@ const answerPaneChoice: OverdeckTool = {
       conversation: CONVERSATION_PROPERTY,
       selectedIndex: { type: 'integer', minimum: 0, maximum: 8, description: '0-based index of the option, from pendingPaneChoice.options.' },
       signature: { type: 'string', description: 'pendingPaneChoice.signature from list_pending_input.' },
+      confirmedSince: CONFIRMED_SINCE_PROPERTY,
     },
     required: ['conversation', 'selectedIndex', 'signature'],
   },
@@ -253,7 +269,9 @@ const answerPaneChoice: OverdeckTool = {
     if (!selectedIndex.ok) return selectedIndex.error;
     const signature = requiredString(args, 'signature');
     if (!signature.ok) return signature.error;
-    return routeResult(await ctx.api.request('POST', path.value, { selectedIndex: selectedIndex.value, signature: signature.value }));
+    const confirmed = confirmedSinceArg(args);
+    if (!confirmed.ok) return confirmed.error;
+    return routeResult(await ctx.api.request('POST', path.value, { selectedIndex: selectedIndex.value, signature: signature.value, ...confirmed.value }));
   },
 };
 
@@ -269,6 +287,7 @@ const answerCodexApproval: OverdeckTool = {
       conversation: CONVERSATION_PROPERTY,
       optionNumber: { type: 'integer', minimum: 1, maximum: 9 },
       toolUseId: { type: 'string', description: 'pendingAskUserQuestion.toolUseId from list_pending_input (starts with codex-approval:). Required when Codex runs over its app server.' },
+      confirmedSince: CONFIRMED_SINCE_PROPERTY,
     },
     required: ['conversation', 'optionNumber'],
   },
@@ -279,7 +298,9 @@ const answerCodexApproval: OverdeckTool = {
     if (!optionNumber.ok) return optionNumber.error;
     const toolUseId = optionalString(args, 'toolUseId');
     if (!toolUseId.ok) return toolUseId.error;
-    const body: Record<string, unknown> = { optionNumber: optionNumber.value };
+    const confirmed = confirmedSinceArg(args);
+    if (!confirmed.ok) return confirmed.error;
+    const body: Record<string, unknown> = { optionNumber: optionNumber.value, ...confirmed.value };
     if (toolUseId.value !== undefined) body['toolUseId'] = toolUseId.value;
     return routeResult(await ctx.api.request('POST', path.value, body));
   },
@@ -383,6 +404,7 @@ const answerAgentPermission: OverdeckTool = {
       agentId: { type: 'string', description: 'The agent id from list_pending_input (this machine only).' },
       requestId: { type: 'string', description: 'permissionRequests[].requestId from list_pending_input.' },
       behavior: { type: 'string', enum: ['allow', 'deny'] },
+      confirmedSince: CONFIRMED_SINCE_PROPERTY,
     },
     required: ['agentId', 'requestId', 'behavior'],
   },
@@ -394,7 +416,9 @@ const answerAgentPermission: OverdeckTool = {
     const behavior = args['behavior'];
     if (behavior !== 'allow' && behavior !== 'deny') return errorResult('behavior must be allow or deny');
     const path = `/api/agents/${agentId.value}/permissions/${encodeURIComponent(requestId.value)}/respond`;
-    return routeResult(await ctx.api.request('POST', path, { behavior }));
+    const confirmed = confirmedSinceArg(args);
+    if (!confirmed.ok) return confirmed.error;
+    return routeResult(await ctx.api.request('POST', path, { behavior, ...confirmed.value }));
   },
 };
 

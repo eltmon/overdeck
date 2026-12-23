@@ -120,6 +120,7 @@ export interface Conversation extends LinkedRowFields {
   /** PAN-1520 — unified pending-input surfaces (same shape as AgentSnapshot). */
   pendingInputCount?: number;
   pendingInputKinds?: ReadonlyArray<string>;
+  approvalWaitingSince?: string; // PAN-7057: a tool call has waited for permission since then
   pendingAskUserQuestion?: {
     toolUseId: string;
     askedAt: string;

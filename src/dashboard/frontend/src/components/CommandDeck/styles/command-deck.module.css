@@ -2463,6 +2463,16 @@
   font-family: var(--font-sans), system-ui, sans-serif;
 }
 
+/* PAN-7057: a call that waits for approval, with its age. */
+.conversationApprovalWait {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--state-needs-you-foreground);
+}
+
 /* PAN-6564: line 2 of a flat row is a grid of four fixed tracks —
    ACTIVITY, DIFF, COST, TAIL. An empty slot keeps its width, so the columns
    line up across rows. Values: docs/design/pan-6564-conversation-row.md. */

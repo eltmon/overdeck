@@ -1998,6 +1998,52 @@ chosen row and Enter** — never digits, never Escape — and confirms the promp
 reporting that prompt's signature. The PAN-4278 `TerminalPermissionDialog` modal, which popped
 over any page with the pane parse and garbled long prompts, is gone.
 
+**How long a prompt has waited (PAN-7057).** A prompt's `since` is the earliest of its tool call in the transcript
+and its hook entry. Claude Code writes the call before it asks, so `waitingToolCall`
+(`src/lib/agents/permission-prompt-start.ts`) finds the start again after a dashboard restart, which empties the
+registry; a prompt with no entry then gets one rebuilt from the transcript. With parallel calls this is the longest
+the prompt can have waited. The shared pending-input feed is the one signal: `withApprovalWaits`
+(`conversation-approval-waits.ts`) folds it into the conversation list as `permissionRequest` and
+`approvalWaitingSince`, so rows, the Agents Directory, lanes, `list_conversations` and `read_conversation` all carry
+it, and linked rows take it from the link's cached Needs-You feed. An agent's `approvalWaitingSince` comes from its
+enrichment. The label is `permissionWaitLabel` in `@overdeck/contracts`.
+
+**Late approvals (PAN-7057).** `latePermissionAnswerRefusal` (`packages/contracts/src/permission-wait.ts`) refuses to
+allow a prompt older than `LATE_PERMISSION_ANSWER_MS` (1 hour, a constant) with 409 `late-approval-unconfirmed`,
+`since` and `ageMs`. The caller confirms by sending `confirmedSince` equal to that `since`, so nobody can confirm an
+age they were not shown. Denials are never checked. Every route that answers a prompt runs it: the conversation
+permission route, both pane-choice routes, the Codex approval route and the agent permission response.
+`answerSessionPaneChoice` refuses a permission prompt when its caller passes no `permissionGuard`, because a
+two-option prompt also parses as a menu; `pan answer` therefore sends those to the dashboard. In the frontend,
+`postPermissionAnswer` (`lib/latePermission.ts`) is the one door that shows the dialog and resends.
+
+| Answer path | Age check | Recorded | Agent told after a long wait |
+| --- | --- | --- | --- |
+| Dashboard, phone, linked machine, `pan answer`, MCP tools (Claude Code conversation) | Yes | Yes | Yes |
+| The same paths, for an agent's prompt | Yes | Yes | No: agents have no hook registry |
+| The same paths, for a Codex approval | Yes | Yes | No: Codex runs no Overdeck `PostToolUse` note |
+| Keys typed in the terminal (Claude Code conversation) | Not possible | When the call finishes or the turn ends | Yes |
+| Keys typed in the terminal (Codex, or an agent) | Not possible | No | No |
+| ACP harnesses | Overdeck answers at once by policy, so nothing waits | No | Not needed |
+
+Claude Code documents no timeout for its own prompt, and its hooks stop after 600 seconds, so neither ends a long
+wait.
+
+**The note and the record (PAN-7057).** `settlePermissionOnHook` (`conversation-permission-release.ts`) reads what a
+hook says about a waiting call. When the call finished after waiting more than an hour, the
+`/api/hooks/permission-event` answer carries `note`, and `permission-event-hook` prints it as `PostToolUse` or
+`PostToolUseFailure` `additionalContext`; Claude Code puts it beside the tool result, and nothing is typed into the
+session. The hook prints nothing for `PermissionRequest` or `Stop`, where output could be read as a decision, and
+nothing in a bare conversation. The wait excludes the tool's own `duration_ms`. `recordPermissionAnswer`
+(`src/lib/permission-answer-record.ts`) writes one `timeline` activity row per answer and never the command.
+
+**Nothing but an answer may press Enter on a prompt.** `paneHasBlockingChoiceMenu` also asks
+`parsePermissionPrompt`, because a prompt with a long or wrapped "always allow" row is not a numbered menu to the menu
+parser, and the highlighted row is "Yes" (PAN-7057). tmux `sendKeys` looks before it pastes, whatever the text, and types
+nothing onto a menu or prompt: a pasted digit can pick a row, and an earlier copy of the message on screen makes the
+paste look verified. It looks again before Enter and before resending it. Keyed delivery and the PTY supervisor tier
+check first for the same reason, and a plan action is refused while a permission prompt is on screen, because its digit would pick a row.
+
 **Held dialogs.** A question or plan answer is keystrokes, and Enter would land on a permission
 menu, so `usePendingInputDialogs` keeps a subject's question and plan dialogs closed while its
 permission prompt is up: a conversation with a `pendingPermission` (not dismissed), or an agent

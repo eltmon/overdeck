@@ -366,22 +366,28 @@ export function withPendingAgentRequests<C extends { name: string; pendingInputC
  * pending-input feed folded in as `paneChoice` or `usageLimit`, for local list
  * sectioning and the row indicator. The list read carries no pane read, so
  * without this a conversation held by the usage-limit menu looked idle.
+ *
+ * PAN-7057: and each permission prompt as `permissionRequest` with the time it
+ * began waiting. The server folds it too; the feed here is up to a poll newer.
  */
-export function withPendingPaneChoices<C extends { name: string; pendingInputCount?: number; pendingInputKinds?: ReadonlyArray<string> }>(
+export function withPendingPaneChoices<C extends { name: string; pendingInputCount?: number; pendingInputKinds?: ReadonlyArray<string>; approvalWaitingSince?: string }>(
   conversations: readonly C[],
   feedRows: readonly ConversationPendingInputRow[],
 ): C[] {
-  const kindByName = new Map<string, string>();
-  for (const row of feedRows) {
-    if (row.pendingPaneChoice) kindByName.set(row.name, paneChoiceKind(row.pendingPaneChoice));
-  }
-  if (kindByName.size === 0) return [...conversations];
+  const byName = new Map(feedRows.filter((row) => row.pendingPaneChoice || row.pendingPermission).map((row) => [row.name, row]));
+  if (byName.size === 0) return [...conversations];
   return conversations.map((conversation) => {
-    const kind = kindByName.get(conversation.name);
+    const row = byName.get(conversation.name);
+    if (!row) return conversation;
     const existing = conversation.pendingInputKinds ?? [];
-    if (!kind || existing.includes(kind)) return conversation;
-    const kinds = [...existing, kind];
-    return { ...conversation, pendingInputKinds: kinds, pendingInputCount: kinds.length };
+    const kinds = [...new Set([
+      ...existing,
+      ...(row.pendingPaneChoice ? [paneChoiceKind(row.pendingPaneChoice)] : []),
+      ...(row.pendingPermission ? ['permissionRequest'] : []),
+    ])];
+    const since = row.pendingPermission?.since ?? conversation.approvalWaitingSince;
+    if (kinds.length === existing.length && since === conversation.approvalWaitingSince) return conversation;
+    return { ...conversation, pendingInputKinds: kinds, pendingInputCount: kinds.length, ...(since ? { approvalWaitingSince: since } : {}) };
   });
 }
 
