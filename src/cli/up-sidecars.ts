@@ -80,6 +80,8 @@ export async function startPostLaunchSidecars(config: {
   selfCli: string;
   projectRoot: string;
 }): Promise<void> {
+  await (await import('./pan-path-step.js')).ensurePanCommandForLaunch();
+
   try {
     const { startCliproxy, CLIPROXY_PORT } = await import('../lib/cliproxy.js');
     console.log(chalk.dim('Starting CLIProxyAPI sidecar (GPT subscription router)...'));

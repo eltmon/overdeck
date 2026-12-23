@@ -4,13 +4,60 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { ensureHerdrMock, startSupervisorProcessMock, startSupervisorUnitMock, isSupervisorAgentLoadedMock, ensureCurrentDeploymentMock } = vi.hoisted(() => ({
+const {
+  ensureHerdrMock,
+  startSupervisorProcessMock,
+  startSupervisorUnitMock,
+  isSupervisorAgentLoadedMock,
+  ensureCurrentDeploymentMock,
+  ensurePanCommandForLaunchMock,
+  startCliproxyMock,
+  startSmeeProcessMock,
+  loadConfigSyncMock,
+  startTtsDaemonMock,
+  spawnMock,
+} = vi.hoisted(() => ({
   ensureCurrentDeploymentMock: vi.fn(async () => 'exists'),
   ensureHerdrMock: vi.fn(),
   startSupervisorProcessMock: vi.fn(),
   startSupervisorUnitMock: vi.fn(),
   isSupervisorAgentLoadedMock: vi.fn(),
+  ensurePanCommandForLaunchMock: vi.fn(async () => {}),
+  startCliproxyMock: vi.fn(async () => {}),
+  startSmeeProcessMock: vi.fn(),
+  loadConfigSyncMock: vi.fn(() => ({ config: { tts: { daemonAutoStart: false } } })),
+  startTtsDaemonMock: vi.fn(),
+  spawnMock: vi.fn(() => ({ on: vi.fn(), unref: vi.fn() })),
 }));
+
+vi.mock('../../../src/cli/pan-path-step.js', () => ({
+  ensurePanCommandForLaunch: ensurePanCommandForLaunchMock,
+}));
+
+vi.mock('../../../src/lib/cliproxy.js', () => ({
+  startCliproxy: startCliproxyMock,
+  CLIPROXY_PORT: 8317,
+}));
+
+vi.mock('../../../src/lib/smee.js', () => ({
+  startSmeeProcess: startSmeeProcessMock,
+}));
+
+vi.mock('../../../src/lib/config-yaml.js', () => ({
+  loadConfigSync: loadConfigSyncMock,
+}));
+
+vi.mock('../../../src/lib/tts-daemon.js', () => ({
+  startTtsDaemon: startTtsDaemonMock,
+}));
+
+// PAN-7056: `startPostLaunchSidecars` calls `spawnDeferredSync` with no
+// `spawnImpl`, which falls back to the real `spawn` — mock it so no real
+// `pan sync --if-changed` process starts. Keep every other export real.
+vi.mock('child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('child_process')>();
+  return { ...actual, spawn: spawnMock };
+});
 
 vi.mock('../../../src/lib/herdr-setup/ensure.js', () => ({
   ensureHerdr: ensureHerdrMock,
@@ -41,6 +88,7 @@ import {
   deferredSyncLogPath,
   ensureHerdrBeforeDashboard,
   spawnDeferredSync,
+  startPostLaunchSidecars,
   startSupervisorSidecar,
 } from '../../../src/cli/up-sidecars.js';
 
@@ -52,6 +100,12 @@ afterEach(() => {
   startSupervisorProcessMock.mockReset();
   startSupervisorUnitMock.mockReset();
   isSupervisorAgentLoadedMock.mockReset();
+  ensurePanCommandForLaunchMock.mockReset().mockImplementation(async () => {});
+  startCliproxyMock.mockReset().mockImplementation(async () => {});
+  startSmeeProcessMock.mockReset();
+  loadConfigSyncMock.mockReset().mockImplementation(() => ({ config: { tts: { daemonAutoStart: false } } }));
+  startTtsDaemonMock.mockReset();
+  spawnMock.mockReset().mockImplementation(() => ({ on: vi.fn(), unref: vi.fn() }));
   if (originalPlatform) Object.defineProperty(process, 'platform', originalPlatform);
 });
 
@@ -215,5 +269,19 @@ describe('startSupervisorSidecar creates the stable deployment link first (PAN-5
 
     expect(lines.join('\n')).toContain('Could not create the supervisor deployment link: EACCES');
     expect(lines.join('\n')).toContain('✓ Supervisor managed by overdeck-supervisor.service');
+  });
+});
+
+describe('startPostLaunchSidecars calls ensurePanCommandForLaunch first (PAN-7056)', () => {
+  it('calls ensurePanCommandForLaunch exactly once, before startCliproxy', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const order: string[] = [];
+    ensurePanCommandForLaunchMock.mockImplementationOnce(async () => { order.push('ensurePanCommand'); });
+    startCliproxyMock.mockImplementationOnce(async () => { order.push('cliproxy'); });
+
+    await startPostLaunchSidecars({ selfCli: '/opt/pan/cli.js', projectRoot: '/repo' });
+
+    expect(ensurePanCommandForLaunchMock).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['ensurePanCommand', 'cliproxy']);
   });
 });
