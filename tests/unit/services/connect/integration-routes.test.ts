@@ -345,8 +345,29 @@ describe('Linear install flow (PAN-6140 WI-9)', () => {
     expect(res.status).toBe(403);
     expect(res.text).toContain('Finish this sign-in in the browser where you opened the link.');
     expect(t.linear.tokenForms.length).toBe(before);
+    expect(res.headers.get('set-cookie')).toBeNull();
     expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), 'new')).toBe('unknown');
     expect(t.installCalls).toEqual([]);
+  });
+
+  it("an older install's callback keeps a newer install's owner cookie, and the newer install finishes (PAN-6972)", async () => {
+    const t = setup();
+    const older = (await t.newState()).state;
+    const newer = (await t.newState()).state;
+    const install = await t.get(`/i/linear/install?state=${newer}`);
+    const cookie = (install.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    expect((await t.get(`/i/linear/owner?code=${ODCI}&state=${newer}`, cookie)).status).toBe(302);
+    expect((await t.get(`/i/linear/identify?code=${USER_CODE}&state=${newer}`, cookie)).status).toBe(302);
+    // 403: the older state refuses the newer cookie and is spent. 400: the same callback again, now unknown.
+    for (const status of [403, 400]) {
+      const res = await t.get(`/i/linear/callback?code=${APP_CODE}&state=${older}`, cookie);
+      expect(res.status).toBe(status);
+      expect(res.headers.get('set-cookie')).toBeNull();
+    }
+    const done = await t.get(`/i/linear/callback?code=${APP_CODE}&state=${newer}`, cookie);
+    expect(done.status).toBe(200);
+    expect(done.headers.get('set-cookie')).toBe(CLEARED_COOKIE);
+    expect(t.installCalls).toHaveLength(1);
   });
 
   it.each(['identify', 'callback'])('/%s from another browser answers 403 and spends the state', async (step) => {
