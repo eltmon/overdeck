@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7061",
   "created": "2026-12-23T14:46:13.498Z",
-  "updated": "2026-12-23T15:27:32.311Z",
+  "updated": "2026-12-23T15:27:37.278Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "board-touch-swipe.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T15:27:32.311Z"
+    },
+    "board-list-view-rows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7061",
+      "claimedAt": "2026-12-23T15:27:37.277Z"
     }
   }
 }
