@@ -12,7 +12,31 @@ vi.mock('../../../lib/github-quota/run-gh.js', async (importOriginal) => ({
   runGh: runGhMock,
 }));
 
-import { augmentCommentWithWaiver, commitPendingIssueArtifacts, recordTestWaiver } from '../done.js';
+// PAN-7108 (WI-7, done-gate): updateLinearToInReview checks trackerOwnsStatus itself.
+const { trackerOwnsStatusMock, linearMocks } = vi.hoisted(() => ({
+  trackerOwnsStatusMock: vi.fn(() => false),
+  linearMocks: {
+    searchIssues: vi.fn(),
+    issue: vi.fn(),
+    createComment: vi.fn(),
+    issueUpdate: vi.fn(),
+  },
+}));
+vi.mock('../../../lib/tracker/status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/tracker/status-owner.js')>()),
+  trackerOwnsStatus: trackerOwnsStatusMock,
+}));
+vi.mock('@linear/sdk', () => ({
+  LinearClient: vi.fn().mockImplementation(function () {
+    return {
+      searchIssues: linearMocks.searchIssues,
+      issue: linearMocks.issue,
+      createComment: linearMocks.createComment,
+    };
+  }),
+}));
+
+import { augmentCommentWithWaiver, commitPendingIssueArtifacts, recordTestWaiver, updateLinearToInReview } from '../done.js';
 import { verifyStrikeBranchMergedIntoMain } from '../strike-merge-verification.js';
 import { readContinueState } from '../../../lib/xbrief/continue-state.js';
 
@@ -60,6 +84,36 @@ describe('pan done CLI options', () => {
     expect(() => execFileSync('node', [CLI, 'done', 'PAN-1501', '--test-waived'])).toThrow(
       /error: option '--test-waived <reason>' argument missing/i,
     );
+  });
+});
+
+describe('updateLinearToInReview (PAN-7108, done-gate.ac2)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    trackerOwnsStatusMock.mockReturnValue(false);
+    linearMocks.searchIssues.mockResolvedValue({ nodes: [{ id: 'issue-uuid', identifier: 'MIN-1' }] });
+    linearMocks.issue.mockResolvedValue({
+      id: 'issue-uuid',
+      team: Promise.resolve({ states: async () => ({ nodes: [{ id: 'state-in-review', name: 'In Review', type: 'started' }] }) }),
+      update: linearMocks.issueUpdate,
+    });
+    linearMocks.createComment.mockResolvedValue({});
+  });
+
+  it('skips the state lookup and the write, but still posts the comment, for a kept ticket', async () => {
+    trackerOwnsStatusMock.mockReturnValue(true);
+
+    await expect(updateLinearToInReview('key', 'MIN-1', 'note')).resolves.toBe(false);
+
+    expect(linearMocks.issueUpdate).not.toHaveBeenCalled();
+    expect(linearMocks.createComment).toHaveBeenCalledWith({ issueId: 'issue-uuid', body: '🤖 **Agent completed work:**\n\nnote' });
+  });
+
+  it('updates the state and returns true when the setting is unset', async () => {
+    await expect(updateLinearToInReview('key', 'MIN-1', 'note')).resolves.toBe(true);
+
+    expect(linearMocks.issueUpdate).toHaveBeenCalledWith({ stateId: 'state-in-review' });
+    expect(linearMocks.createComment).toHaveBeenCalled();
   });
 });
 

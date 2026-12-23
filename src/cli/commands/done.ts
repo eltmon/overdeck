@@ -48,6 +48,7 @@ export { commitPendingIssueArtifacts };
 import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/conversation-pull-requests.js';
 import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../lib/review-artifact-title.js';
 import { refuseIfJiraIssueClosed, updateJiraToInReview } from './done-jira.js';
+import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -65,7 +66,7 @@ interface DoneOptions {
 
 // ─── Tracker ─────────────────────────────────────────────────────────────────
 
-async function updateLinearToInReview(apiKey: string, issueIdentifier: string, comment?: string): Promise<boolean> {
+export async function updateLinearToInReview(apiKey: string, issueIdentifier: string, comment?: string): Promise<boolean> {
   try {
     const { LinearClient } = await import('@linear/sdk');
     const client = new LinearClient({ apiKey });
@@ -76,6 +77,14 @@ async function updateLinearToInReview(apiKey: string, issueIdentifier: string, c
     if (!searchHit) return false;
 
     const issue = await client.issue(searchHit.id);
+
+    // PAN-7108: status_owner: tracker — skip the state lookup and the write,
+    // but still post the comment the agent asked for.
+    if (trackerOwnsStatus(issueIdentifier)) {
+      if (comment) await client.createComment({ issueId: issue.id, body: `🤖 **Agent completed work:**\n\n${comment}` });
+      return false;
+    }
+
     const { findLinearStateByName, getLinearStateName } = await import('../../core/state-mapping.js');
     const team = await issue.team;
     if (!team) return false;
@@ -506,8 +515,11 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
         const apiKey = await Effect.runPromise(getLinearApiKey());
         return apiKey ? updateLinearToInReview(apiKey, issueId, options.comment) : false;
       })();
+    const kept = trackerOwnsStatus(issueId);
     console.log(trackerUpdated
       ? chalk.green(`  ✓ Updated ${issueId} to In Review`)
+      : kept
+      ? chalk.green('  ✓ Ticket status left to the tracker')
       : chalk.yellow('  ⚠ Tracker not updated'));
 
     // Step 4: ask the dashboard to start verification and the review convoy —
@@ -544,7 +556,7 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     console.log(chalk.bold('Summary:'));
     console.log(`  Issue:   ${chalk.cyan(issueId)}`);
     console.log(`  PR:      ${chalk.cyan(opened.map((pr) => pr.url).filter(Boolean).join(', ') || 'unknown')}`);
-    console.log(`  Tracker: ${trackerUpdated ? chalk.green('In Review') : chalk.dim('Not updated')}`);
+    console.log(`  Tracker: ${trackerUpdated ? chalk.green('In Review') : kept ? chalk.dim('Left to the tracker') : chalk.dim('Not updated')}`);
     console.log(`  Review:  ${reviewStarted.started
       ? chalk.green('verification started')
       : chalk.yellow(`not started — run pan review request ${issueId}`)}`);
