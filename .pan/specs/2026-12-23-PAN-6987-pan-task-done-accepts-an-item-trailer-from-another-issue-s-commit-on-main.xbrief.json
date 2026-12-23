@@ -4,17 +4,17 @@
     "created": "2026-12-23T03:37:55Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6987: pan task done accepts an Item: trailer from another issue's commit on main",
-    "updated": "2026-12-23T03:38:33.091Z"
+    "updated": "2026-12-23T03:41:58.475Z"
   },
   "plan": {
     "id": "pan-6987",
     "title": "pan task done accepts an Item: trailer from another issue's commit on main",
-    "status": "proposed",
+    "status": "running",
     "uid": "658563be-04d7-4f59-9492-ac0a093eab3b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T03:37:55Z",
-    "updated": "2026-12-23T03:38:33.091Z",
+    "updated": "2026-12-23T03:41:58.475Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6987",
@@ -282,5 +282,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
