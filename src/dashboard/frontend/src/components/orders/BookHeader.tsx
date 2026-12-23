@@ -146,9 +146,9 @@ export function BookHeader({ book, project, onBookChange, onError, activeBookNam
   }
 
   return (
-    <header className="grid gap-2" data-section="OrderBookHeader">
+    <header className="grid grid-cols-[minmax(0,1fr)] gap-2" data-section="OrderBookHeader">
       <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-[min(100%,240px)] flex-1">
+        <div className="min-w-[240px] flex-1">
           {renaming ? (
             <input
               aria-label="Book name"

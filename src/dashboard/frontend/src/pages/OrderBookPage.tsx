@@ -176,7 +176,7 @@ export function OrderBookPage() {
     <main className="flex h-full w-full flex-col overflow-hidden bg-background @container/orders" aria-label="Order books page">
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 @[600px]/orders:px-5">
         <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div className="min-w-[min(100%,200px)] flex-1">
+        <div className="min-w-[200px] flex-1">
           <h1 className="text-sm font-medium text-foreground">Order books</h1>
           <p className="text-[12px] text-muted-foreground">A book is a list of issues the Flywheel works through, in the order you set.</p>
         </div>
