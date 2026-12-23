@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7143",
   "created": "2026-12-23T21:10:07.965Z",
-  "updated": "2026-12-23T22:39:57.779Z",
+  "updated": "2026-12-23T22:40:03.580Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "panel-first-message.ac6": {
       "status": "completed",
       "doneAt": "2026-12-23T22:39:57.779Z"
+    },
+    "project-home-create": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7143",
+      "claimedAt": "2026-12-23T22:40:03.579Z"
     }
   },
   "agentModel": "claude-opus-5-5"
