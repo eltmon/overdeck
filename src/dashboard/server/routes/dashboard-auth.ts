@@ -14,7 +14,7 @@ import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikIdentity, type ManagedTraefikIdentity } from '../managed-traefik-identity.js';
 import { publicIngressOf, publicIngressOfIncoming, socketOfRequest } from '../public-ingress.js';
-import { isIsolatedPeerSelfAuthRoute, isPeerRuleFreeSurface, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
+import { canonicalIp, isIsolatedPeerSelfAuthRoute, isPeerRuleFreeSurface, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
 import { agentIsolationEnabled } from '../../../lib/agent-isolation/config.js';
 import { phoneMayUseBrowserRoute } from '../phone-browser-access.js';
 import { gatePathname, gatePathnameCased, requiredScopeFor } from '../route-scopes.js';
@@ -496,8 +496,19 @@ function isPeerRuleExempt(request: HttpServerRequest.HttpServerRequest): boolean
   return isIsolatedPeerSelfAuthRoute(request.method, requestPathname(request), request.headers as HeaderMap);
 }
 
-function isOwnInterfaceAddress(addr: string): boolean {
-  return Object.values(networkInterfaces()).some((entries) => entries?.some((entry) => entry.address === addr));
+/**
+ * PAN-7048: true when a process on this machine can have opened a connection from `address`: any
+ * loopback address, or an address of one of its interfaces, however it is spelled (`canonicalIp`).
+ */
+export function isOwnMachineAddress(
+  address: string,
+  interfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces,
+): boolean {
+  const ip = canonicalIp(address);
+  const family = isIP(ip);
+  if (family === 0) return false;
+  if (LOOPBACK_ADDRESSES.check(ip, family === 6 ? 'ipv6' : 'ipv4')) return true;
+  return Object.values(interfaces()).some((entries) => entries?.some((entry) => canonicalIp(entry.address) === ip));
 }
 
 /**
@@ -519,10 +530,9 @@ async function resolveIsolatedLoopbackPeer(request: HttpServerRequest.HttpServer
   if (!agentIsolationEnabled()) return;
   const socket = socketOfRequest(request);
   if (typeof socket !== 'object' || socket === null) return;
-  const addr = stripMappedPrefix(requestPeerAddress(request));
   if (isPeerRuleExempt(request) || resolveRequestCredential(request) !== null) return;
   // PAN-7023: also a connection to one of this machine's own addresses, which an isolated agent can open too.
-  if (addr !== '127.0.0.1' && addr !== '::1' && !isOwnInterfaceAddress(addr)) return;
+  if (!isOwnMachineAddress(requestPeerAddress(request))) return;
   await markIsolatedPeer(socket as object & PeerSocket);
 }
 

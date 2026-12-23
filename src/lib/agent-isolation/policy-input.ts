@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 
 import { loadGlobalConfig } from '../config-yaml/load.js';
 import type { YamlConfig } from '../config-yaml/schema.js';
-import { getOverdeckHome } from '../paths.js';
+import { getCanonicalOverdeckHome, getOverdeckHome } from '../paths.js';
 import { claudeProjectDir, claudeProjectsRoot } from '../runtimes/storage/claude-code.js';
 import { HOME_TRANSCRIPT_ENTRIES } from '../runtimes/storage/home-transcripts.js';
 import { herdrSocketPath } from '../terminal-backends/select.js';
@@ -160,10 +160,16 @@ async function existingHomeEntries(root: string, entries: readonly string[]): Pr
   return found;
 }
 
-/** The conversation search index and its journal files, when `conversationSearch.dbPath` moves it (PAN-7023). */
-async function movedSearchIndex(config: YamlConfig | null): Promise<string[]> {
+/**
+ * The conversation search index and its journal files, at the default path and where
+ * `conversationSearch.dbPath` puts it (PAN-7023). The default is in `~/.overdeck` even when
+ * OVERDECK_HOME names another directory (PAN-7048; `conversationSearch` in config-yaml/defaults.ts).
+ */
+async function searchIndexPaths(config: YamlConfig | null): Promise<string[]> {
+  const paths = [join(getCanonicalOverdeckHome(), 'conversations', 'embeddings.db')];
   const dbPath = config?.conversationSearch?.dbPath;
-  return dbPath && isAbsolute(dbPath) ? existingHomeEntries(dirname(dbPath), [`${basename(dbPath)}*`]) : [];
+  if (dbPath && isAbsolute(dbPath)) paths.push(dbPath);
+  return (await Promise.all(paths.map((path) => existingHomeEntries(dirname(path), [`${basename(path)}*`])))).flat();
 }
 
 export async function resolveIsolationPolicyInput(
@@ -200,7 +206,7 @@ export async function resolveIsolationPolicyInput(
     homeAllowReadPaths: await existingHomeEntries(homeDir, HOME_ALLOW_READ_ENTRIES),
     homeTranscriptPaths: [
       ...await existingHomeEntries(homeDir, HOME_TRANSCRIPT_ENTRIES),
-      ...await movedSearchIndex(globalConfig === undefined ? loadGlobalConfig() : globalConfig),
+      ...await searchIndexPaths(globalConfig === undefined ? loadGlobalConfig() : globalConfig),
     ],
     claudeProjectsDir,
     ownClaudeProjectDirs: [...new Set([workspace, realWorkspace])].map((cwd) => claudeProjectDir(cwd, claudeProjectsDir)),

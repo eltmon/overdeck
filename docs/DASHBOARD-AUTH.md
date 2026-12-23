@@ -1645,8 +1645,8 @@ reach any route at all:
    carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` counts as
    remote; a managed-Traefik peer whose forwarded client is local stays local.
    Agent isolation (PAN-5754) narrows this rule twice:
-   - **Peer rule (D-10).** On Linux, for a literal-loopback request with no
-     credential, `ensurePeerIdentityFresh` resolves once per connection whether
+   - **Peer rule (D-10).** On Linux, for a request with no credential from
+     loopback or any of this machine's own addresses, `ensurePeerIdentityFresh` resolves once per connection whether
      a process in a live isolated launcher's tree owns the connection
      (`src/dashboard/server/isolated-peer.ts`: `/proc/net/tcp{,6}` inode, the
      roots in `~/.overdeck/isolation/roots/`, `/proc/<pid>/fd`). Such a
