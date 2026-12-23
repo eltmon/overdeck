@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7049",
   "created": "2026-12-23T06:11:04.789Z",
-  "updated": "2026-12-23T06:36:11.894Z",
+  "updated": "2026-12-23T06:36:17.015Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "seed-page-specs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T06:36:11.894Z"
+    },
+    "docs-seed-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7049",
+      "claimedAt": "2026-12-23T06:36:17.015Z"
     }
   }
 }
