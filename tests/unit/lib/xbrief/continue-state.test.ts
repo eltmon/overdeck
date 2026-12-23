@@ -298,6 +298,32 @@ describe("markItemsDone counts only the branch's own commits (PAN-6987)", () => 
   });
 });
 
+describe('markItemsDone refuses when the target branch ref is missing (PAN-6987)', () => {
+  const options = { requirePushed: true };
+
+  it('names the missing target branch ref instead of searching the whole history', async () => {
+    commitWithItemTrailer(planHome, 'docs', 'docs.ts');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
+
+    const targetBranchByRoot = new Map([[planHome, 'develop']]);
+    const error: ItemNotVerifiable = await markItemsDone(
+      planHome, ISSUE, ['docs', 'docs.ac1'], { ...options, targetBranchByRoot },
+    ).then(
+      () => {
+        throw new Error('expected rejection');
+      },
+      (caught: unknown) => caught as ItemNotVerifiable,
+    );
+
+    expect(error.failures).toHaveLength(1);
+    expect(error.failures[0]!.kind).toBe('no-base');
+    expect(error.failures[0]!.itemIds).toEqual(['docs', 'docs.ac1']);
+    expect(error.failures[0]!.reason).toContain(`no origin/develop in ${planHome}`);
+    expect(error.failures[0]!.reason).toContain('pan sync-main');
+    expect(existsSync(continueStatePath(planHome, ISSUE))).toBe(false);
+  });
+});
+
 describe('markItemsDone across a polyrepo workspace', () => {
   let apiRepo: string;
 

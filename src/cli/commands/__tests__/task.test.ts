@@ -190,6 +190,29 @@ describe('pan task CLI', () => {
     expect([...stderr.matchAll(/ahead of its upstream/g)]).toHaveLength(1);
   });
 
+  it.each([
+    [['PAN-1-a']],
+    [['PAN-1-a', 'PAN-1-a.ac1']],
+  ])('done names a missing target branch ref for %j', async (ids: string[]) => {
+    mocks.markItemsDone.mockRejectedValue(new mocks.ItemNotVerifiable('x', [
+      {
+        kind: 'no-base',
+        itemIds: ids,
+        reason: `cannot tell this issue's commits from the target branch's: no origin/main in /tmp/x — run \`pan sync-main <issue>\` to fetch it before completing ${ids.join(', ')}`,
+      },
+    ]));
+    const errors: string[] = [];
+    vi.mocked(console.error).mockImplementation((message: unknown) => { errors.push(String(message)); });
+
+    await program().parseAsync(['node', 'pan', 'task', 'done', 'PAN-1', ...ids]);
+
+    expect(process.exitCode).toBe(1);
+    const stderr = errors.join('\n');
+    expect(stderr).toContain('no origin/main in /tmp/x');
+    expect(stderr).toContain('Nothing was written.');
+    expect(stderr).not.toContain('Commit the ');
+  });
+
   it('done processes a repeated id once', async () => {
     await program().parseAsync(['node', 'pan', 'task', 'done', 'PAN-1', 'PAN-1-a', 'PAN-1-a']);
 

@@ -260,20 +260,24 @@ function notDoneMessage(itemIds: readonly string[], evidence: IssueEvidenceRoots
   if (itemIds.length === 1) {
     const [itemId] = itemIds;
     const reason = error.failures[0]?.reason ?? error.message;
+    if (error.failures[0]?.kind === 'no-base') {
+      return `${itemId} is not done yet: ${reason}.\nNothing was written.`;
+    }
     return `${itemId} is not done yet: ${reason}.\n`
       + `Nothing was written. Commit the work with a body line "Item: ${itemId}", push it with \`pan task push <issue>\`, then run this again.`;
   }
   const missing = error.failures.filter((failure) => failure.kind === 'missing-trailer').flatMap((failure) => failure.itemIds);
-  const unpushed = error.failures.filter((failure) => failure.kind === 'unpushed');
+  const others = error.failures.filter((failure) => failure.kind !== 'missing-trailer');
   const failing = new Set(error.failures.flatMap((failure) => failure.itemIds));
+  const onlyNoBase = error.failures.length > 0 && error.failures.every((failure) => failure.kind === 'no-base');
   return [
     `${failing.size} of ${itemIds.length} items are not done yet. Nothing was written.`,
     ...(missing.length === 0 ? [] : evidence.rootById
       ? [`  - No commit in its assigned repository carries the line "Item: <id>" for: ${missing.map((id) => `${id} (${evidence.rootById?.get(id) ?? 'no repository'})`).join(', ')}`]
       : [`  - No commit in ${evidence.roots.join(', ')} carries the line "Item: <id>" for: ${missing.join(', ')}`]),
-    ...unpushed.map((failure) => `  - ${failure.reason}`),
+    ...others.map((failure) => `  - ${failure.reason}`),
     ...(error.failures.length === 0 ? [`  - ${error.message}`] : []),
-    'Commit the missing work with one body line "Item: <id>" per id, push it with `pan task push <issue>`, then run this again.',
+    ...(onlyNoBase ? [] : ['Commit the missing work with one body line "Item: <id>" per id, push it with `pan task push <issue>`, then run this again.']),
   ].join('\n');
 }
 

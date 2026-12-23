@@ -397,6 +397,16 @@ async function hasTrailerCommit(repoRoot: string, trailer: string, baseRef: stri
   }
 }
 
+/** Whether `ref` names a commit in `repoRoot`. PAN-6987: used to tell a missing base ref apart from one with no matching commit. */
+async function hasCommitRef(repoRoot: string, ref: string): Promise<boolean> {
+  try {
+    await execFileAsync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: repoRoot, env: await hostGitEnv(repoRoot) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The ref the current branch is pushed to: its upstream, or else `origin/<branch>`. PAN-6131:
  * `pan task push` never sets an upstream (a host write to `config` would detach the sandbox's
@@ -445,9 +455,14 @@ export interface MarkItemsDoneOptions {
   targetBranchByRoot?: ReadonlyMap<string, string>;
 }
 
-/** One reason a set of ids cannot be completed: a missing trailer (one id) or an unpushed repository (every id it corroborates). */
+/**
+ * One reason a set of ids cannot be completed: a missing trailer (one id), an
+ * unpushed repository (every id it corroborates), or, PAN-6987, `no-base` — none
+ * of an id's searched roots has its configured target-branch ref, so this
+ * issue's commits cannot be told apart from the target branch's.
+ */
 export interface ItemVerificationFailure {
-  readonly kind: 'missing-trailer' | 'unpushed';
+  readonly kind: 'missing-trailer' | 'unpushed' | 'no-base';
   readonly itemIds: readonly string[];
   readonly reason: string;
 }
@@ -473,6 +488,10 @@ export async function markItemsDone(
   if (ids.length === 0) throw new Error('markItemsDone needs at least one item id');
   const repoRoots = options.repoRoots?.length ? [...new Set(options.repoRoots)] : [planHome];
   const baseRefOf = (root: string) => `refs/remotes/origin/${options.targetBranchByRoot?.get(root) ?? 'main'}`;
+  const searchedRoots = options.rootById ? new Set(ids.flatMap((id) => options.rootById?.get(id) ?? [])) : new Set(repoRoots);
+  const rootsWithBase = new Set<string>();
+  for (const root of searchedRoots) if (await hasCommitRef(root, baseRefOf(root))) rootsWithBase.add(root); // once per root (NFR-1)
+  const idsWithoutBase = new Map<string, string[]>();
   const failures: ItemVerificationFailure[] = [];
   const idsByRoot = new Map<string, string[]>();
   for (const id of ids) {
@@ -481,9 +500,14 @@ export async function markItemsDone(
       failures.push({ kind: 'missing-trailer', itemIds: [id], reason: `${id} has no assigned repository in this issue` });
       continue;
     }
+    if (!searchRoots.some((root) => rootsWithBase.has(root))) {
+      const missing = searchRoots.map((root) => `${baseRefOf(root).slice('refs/remotes/'.length)} in ${root}`).join(', ');
+      idsWithoutBase.set(missing, [...(idsWithoutBase.get(missing) ?? []), id]);
+      continue;
+    }
     let corroborating: string | null = null;
     for (const root of searchRoots) {
-      if (await hasTrailerCommit(root, `Item: ${id}`, baseRefOf(root))) {
+      if (rootsWithBase.has(root) && (await hasTrailerCommit(root, `Item: ${id}`, baseRefOf(root)))) {
         corroborating = root;
         break;
       }
@@ -497,6 +521,13 @@ export async function markItemsDone(
       continue;
     }
     idsByRoot.set(corroborating, [...(idsByRoot.get(corroborating) ?? []), id]);
+  }
+  for (const [missing, missingIds] of idsWithoutBase) {
+    failures.push({
+      kind: 'no-base',
+      itemIds: missingIds,
+      reason: `cannot tell this issue's commits from the target branch's: no ${missing} — run \`pan sync-main <issue>\` to fetch it before completing ${missingIds.join(', ')}`,
+    });
   }
   if (options.requirePushed) {
     for (const [root, rootIds] of idsByRoot) {
