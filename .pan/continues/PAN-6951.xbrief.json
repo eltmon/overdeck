@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6951",
   "created": "2026-12-23T02:34:35.550Z",
-  "updated": "2026-12-23T02:34:35.550Z",
+  "updated": "2026-12-23T02:45:32.119Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "restore-after-disconnect": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6951",
-      "claimedAt": "2026-12-23T02:34:35.550Z"
+      "claimedAt": "2026-12-23T02:34:35.550Z",
+      "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "restore-after-disconnect.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "restore-after-disconnect.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "restore-after-disconnect.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "restore-after-disconnect.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:45:32.119Z"
+    },
+    "restore-after-disconnect.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T02:45:32.119Z"
     }
   }
 }
