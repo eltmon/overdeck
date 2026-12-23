@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-23T23:25:59.452Z",
+  "updated": "2026-12-23T23:27:32.347Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -207,6 +207,9 @@
       "claimedAt": "2026-12-23T23:25:27.673Z"
     },
     "docs-and-changelog.ac2": {
+      "status": "cancelled"
+    },
+    "docs-and-changelog.ac1": {
       "status": "cancelled"
     }
   },
