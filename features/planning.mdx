@@ -150,7 +150,7 @@ An edge is `{ from, to, type }`, with `type` one of `blocks`, `informs`, `invali
 | --- | --- |
 | `difficulty` | `trivial`, `simple`, `medium`, `complex` or `expert`; used for model routing |
 | `kind` | `docs`, `api`, `backend`, `frontend`, `infra`, `test`, `refactor`, `design` or `spike` |
-| `files_scope` | Concrete files or narrow globs the item may modify |
+| `files_scope` | Concrete files or narrow globs the item may modify. An extensionless file is written by its plain path, such as `Makefile`, never a glob; a directory is refused. |
 | `files_scope_confidence` | `high`, `medium` or `low` confidence in `files_scope` |
 | `verify_commands` | Commands that verify the committed item |
 | `expected_outputs` | Observable evidence expected from those commands |

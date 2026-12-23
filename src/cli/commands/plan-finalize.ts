@@ -9,8 +9,9 @@ import { getDashboardApiUrl } from '../../lib/config.js';
 import { checkPrdGate, getIssueDraftPath, MIN_PRD_LINES, type PrdGateResult, PAN_DIRNAME, PAN_SPEC_FILENAME, WORKSPACE_RUNTIME_DIRNAME } from '../../lib/pan-dir/index.js';
 import { PENDING_PROMOTION_FILENAME } from '../../lib/pan-dir/types.js';
 import type { XBriefDocument } from '../../lib/xbrief/types.js';
-import { formatQualityIssues, lintPlanMembers, lintPlanQuality, type PlanMembershipContext, type QualityIssue } from '../../lib/xbrief/quality-lint.js';
+import { formatQualityIssues, lintPlanMembers, lintPlanQuality, type PlanMembershipContext, type QualityIssue, type ScopeKindLookup } from '../../lib/xbrief/quality-lint.js';
 import { resolvePlanMembershipContext } from '../../lib/xbrief/plan-membership.js';
+import { resolveScopeKinds } from '../../lib/xbrief/files-scope-kinds.js';
 import { applyScenarioPins, canonicalJson, collectScenarioRefs } from '../../lib/xbrief/factory-cases.js';
 import { checkPlanScenarios } from '../../lib/xbrief/factory-cases-load.js';
 import { applyWorkflowPin, type PinnedWorkflowSnapshot } from '../../lib/xbrief/factory-recipes.js';
@@ -61,7 +62,7 @@ export type PlanFinalizeQualityGateResult =
 
 export function evaluatePlanFinalizeQualityGate(
   doc: XBriefDocument,
-  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[]; issueId?: string; members?: PlanMembershipContext } = {},
+  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[]; issueId?: string; members?: PlanMembershipContext; scopeKind?: ScopeKindLookup } = {},
 ): PlanFinalizeQualityGateResult {
   if (options.qualityLint === false) {
     // PAN-6944: member keys are a trust check, so --no-quality-lint never skips them.
@@ -70,7 +71,7 @@ export function evaluatePlanFinalizeQualityGate(
       ? { ok: false, skipped: false, issues: memberIssues }
       : { ok: true, skipped: true, issues: [] };
   }
-  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots, issueId: options.issueId, members: options.members });
+  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots, issueId: options.issueId, members: options.members, scopeKind: options.scopeKind });
   const errors = issues.filter(issue => issue.severity === 'error');
   return errors.length > 0
     ? { ok: false, skipped: false, issues }
@@ -381,7 +382,8 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   const planDoc = readPlanSync(planPath);
   const prdText = readPrdDraftText(workspacePath, issueId);
   const hotspots = getProjectSwarmHotspots(findProjectByPath(workspacePath));
-  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots, issueId, members });
+  const scopeKind = await resolveScopeKinds(planDoc, { workspacePath, issueId, home: members.home });
+  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots, issueId, members, scopeKind });
   const readinessReport = formatReadinessReport(analyzeSwarmReadiness(planDoc, { hotspots }));
   if (qualityGate.skipped) {
     if (!options.json) {
