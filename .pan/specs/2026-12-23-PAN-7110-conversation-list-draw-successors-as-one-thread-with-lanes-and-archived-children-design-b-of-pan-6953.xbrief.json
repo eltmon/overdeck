@@ -4,17 +4,17 @@
     "created": "2026-12-23T15:04:58Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7110: Conversation list: draw successors as one thread, with lanes and archived children",
-    "updated": "2026-12-23T15:05:01.294Z"
+    "updated": "2026-12-23T15:06:35.798Z"
   },
   "plan": {
     "id": "pan-7110",
     "title": "Conversation list: draw successors as one thread, with lanes and archived children (design B of PAN-6953)",
-    "status": "proposed",
+    "status": "running",
     "uid": "dbf175c5-aad0-496b-a254-58dbdf4fb723",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T15:04:58Z",
-    "updated": "2026-12-23T15:05:01.294Z",
+    "updated": "2026-12-23T15:06:35.798Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7110",
@@ -1356,5 +1356,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
