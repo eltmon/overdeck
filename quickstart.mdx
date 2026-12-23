@@ -43,7 +43,7 @@ Open a new terminal so the PATH change applies, then start the dashboard. If you
 overdeck up
 ```
 
-Running `npx @overdeck/core` instead adds `pan` and `overdeck` to your shell's own PATH the first time it starts, the same way `overdeck install` and `overdeck sync` do — by appending one line to your shell's startup file. Open a new terminal afterward to use either command directly. See [pan: command not found](/reference/troubleshooting#pan-command-not-found) for the file it changes and how to opt out.
+Running `npx @overdeck/core` instead adds `~/.overdeck/cli-bin` (which holds `pan` and `overdeck`) to the end of your shell's PATH the first time it starts, the same way `overdeck install` and `overdeck sync` do — by appending one line to your shell's startup file. Open a new terminal afterward to use either command directly. See [pan: command not found](/reference/troubleshooting#pan-command-not-found) for the file it changes and how to opt out.
 
 `overdeck up` starts the dashboard and opens it in your browser. `pan up` does the same thing. Add `--detach` to run it in the background, and stop it later with `overdeck down`. See [pan up](/cli/core-commands#pan-up) for every option.
 

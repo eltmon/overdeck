@@ -49,25 +49,43 @@ describe('checkPanOnPath', () => {
   it('reports ok naming the startup file and adds the open-a-new-terminal note when the shim is not yet on PATH', async () => {
     const result = await checkPanOnPath({
       pathEnv: '/usr/bin',
-      shimDir: '/h/cli-bin',
-      find: fakeFind(new Set(['/h/cli-bin'])),
+      home: '/h',
+      shimDir: '/h/.overdeck/cli-bin',
+      find: fakeFind(new Set(['/h/.overdeck/cli-bin'])),
       findLine: async () => ({ file: '/home/u/.bashrc', active: true }),
     });
 
     expect(result.status).toBe('ok');
-    expect(result.message).toBe('/h/cli-bin/pan (Overdeck shim, added to PATH in /home/u/.bashrc); open a new terminal to use it');
+    expect(result.message).toBe('/h/.overdeck/cli-bin/pan (Overdeck shim, added to PATH in /home/u/.bashrc); open a new terminal to use it');
   });
 
   it('reports ok naming the startup file without the note when the shim is already on PATH', async () => {
     const result = await checkPanOnPath({
-      pathEnv: '/h/cli-bin:/usr/bin',
-      shimDir: '/h/cli-bin',
-      find: fakeFind(new Set(['/h/cli-bin'])),
+      pathEnv: '/h/.overdeck/cli-bin:/usr/bin',
+      home: '/h',
+      shimDir: '/h/.overdeck/cli-bin',
+      find: fakeFind(new Set(['/h/.overdeck/cli-bin'])),
       findLine: async () => ({ file: '/home/u/.bashrc', active: true }),
     });
 
     expect(result.status).toBe('ok');
-    expect(result.message).toBe('/h/cli-bin/pan (Overdeck shim, added to PATH in /home/u/.bashrc)');
+    expect(result.message).toBe('/h/.overdeck/cli-bin/pan (Overdeck shim, added to PATH in /home/u/.bashrc)');
+  });
+
+  it('does not credit a non-default OVERDECK_HOME shim with the default home\'s startup line (PAN-7056 review)', async () => {
+    const result = await checkPanOnPath({
+      pathEnv: '/custom/cli-bin:/usr/bin',
+      home: '/h',
+      shimDir: '/custom/cli-bin',
+      find: fakeFind(new Set(['/custom/cli-bin'])),
+      // The real default home (~h/.zshenv) happens to have an active line —
+      // it must not be credited to this unrelated custom shim directory.
+      findLine: async () => ({ file: '/h/.zshenv', active: true }),
+    });
+
+    expect(result.status).toBe('ok');
+    expect(result.message).toBe('/custom/cli-bin/pan (Overdeck shim)');
+    expect(result.message).not.toContain('added to PATH');
   });
 
   it('reports warn when the only startup-file mention is commented out', async () => {

@@ -43,4 +43,15 @@ describe('syncPanCliShimStep', () => {
     expect(ensurePath).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith(expect.stringContaining('pan shim not written: disk full'));
   });
+
+  it('resolves and logs a warning when ensurePath rejects', async () => {
+    const log = vi.fn();
+    const write = vi.fn(async (): Promise<PanCliShimWriteResult> => ({ status: 'written', dir: '/h/cli-bin' }));
+    const ensurePath = vi.fn(async (): Promise<never> => { throw new Error('boom'); });
+
+    await expect(syncPanCliShimStep({ write, ensurePath, log })).resolves.toBeUndefined();
+
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('pan shim → /h/cli-bin'));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('boom'));
+  });
 });

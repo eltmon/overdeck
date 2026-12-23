@@ -8,6 +8,7 @@
  * doctor failure — agents get `pan` from the launcher's own shim write.
  */
 
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { findExecutableOnPath, panCliShimDir } from '../../lib/pan-cli-shim.js';
@@ -27,20 +28,27 @@ export async function checkPanOnPath(deps: {
   find?: typeof findExecutableOnPath;
   shimDir?: string;
   findLine?: typeof findPanPathLine;
+  home?: string;
 } = {}): Promise<CheckResult> {
   const pathEnv = deps.pathEnv ?? process.env.PATH;
   const find = deps.find ?? findExecutableOnPath;
   const shimDir = deps.shimDir ?? panCliShimDir();
   const findLine = deps.findLine ?? findPanPathLine;
+  const home = deps.home ?? homedir();
   const shimPath = join(shimDir, 'pan');
+  // A startup line only ever adds the default `<home>/.overdeck/cli-bin`
+  // (ensurePanOnShellPath writes nowhere for any other OVERDECK_HOME), so a
+  // non-default shimDir must never be credited with a line that in fact
+  // points at a different, unrelated shim directory.
+  const isDefaultShimDir = shimDir === join(home, '.overdeck', 'cli-bin');
 
   const resolved = find('pan', persistentPathEnv(pathEnv));
   if (resolved !== null && resolved !== shimPath) {
     return { name: 'pan on PATH', status: 'ok', message: resolved };
   }
 
-  if (find('pan', shimDir) !== null) {
-    const line = await findLine();
+  if (isDefaultShimDir && find('pan', shimDir) !== null) {
+    const line = await findLine({ home });
     if (line !== null && line.active) {
       const suffix = resolved === null ? '; open a new terminal to use it' : '';
       return {

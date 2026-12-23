@@ -148,6 +148,18 @@ describe('ensurePanOnShellPath: reachable', () => {
     const result = await ensurePanOnShellPath({ env, home, platform: 'linux', shimDir });
     expect(result).toEqual({ status: 'added', files: [join(home, '.bashrc'), join(home, '.profile')] });
   });
+
+  it('returns reachable without writing when the shim directory comes first on PATH but another directory also has pan', async () => {
+    const shimDir = defaultShimDir(home);
+    makeExecutable(join(shimDir, 'pan'));
+    const otherDir = join(home, 'usr-bin');
+    makeExecutable(join(otherDir, 'pan'));
+    const env = { SHELL: '/bin/bash', PATH: `${shimDir}:${otherDir}` };
+
+    const result = await ensurePanOnShellPath({ env, home, platform: 'linux', shimDir });
+    expect(result).toEqual({ status: 'reachable', path: join(otherDir, 'pan') });
+    expect(() => readFileSync(join(home, '.bashrc'))).toThrow();
+  });
 });
 
 describe('ensurePanOnShellPath: manual', () => {

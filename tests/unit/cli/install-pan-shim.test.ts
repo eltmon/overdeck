@@ -69,4 +69,15 @@ describe('installPanCliShimStep', () => {
     expect(ensurePath).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith(expect.stringContaining('pan shim not written: CLI bundle missing at /r/dist/cli/index.js'));
   });
+
+  it('resolves and logs a warning when ensurePath rejects', async () => {
+    const log = vi.fn();
+    const write = vi.fn(async (): Promise<PanCliShimWriteResult> => ({ status: 'written', dir: '/h/cli-bin' }));
+    const ensurePath = vi.fn(async (): Promise<never> => { throw new Error('boom'); });
+
+    await expect(installPanCliShimStep({ write, ensurePath, log })).resolves.toBeUndefined();
+
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('pan shim written to /h/cli-bin'));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('boom'));
+  });
 });

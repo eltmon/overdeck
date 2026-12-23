@@ -166,11 +166,18 @@ export async function ensurePanOnShellPath(deps: PanShellPathDeps = {}): Promise
 
   if (platform === 'win32') return { status: 'unsupported' };
 
-  const found = find('pan', persistentPathEnv(env.PATH));
-  if (found !== null && found !== join(shimDir, 'pan')) {
-    return { status: 'reachable', path: found };
+  const persistentPath = persistentPathEnv(env.PATH);
+  // An agent launcher puts the shim directory first on PATH, which would
+  // otherwise hide a `pan` installed in a later directory from
+  // findExecutableOnPath's first-match search — exclude the shim directory's
+  // own segment so a real install elsewhere is still found regardless of
+  // where the shim directory sits on PATH.
+  const elsewhere = find('pan', persistentPath.split(':').filter((segment) => segment !== shimDir).join(':'));
+  if (elsewhere !== null) {
+    return { status: 'reachable', path: elsewhere };
   }
 
+  const found = find('pan', persistentPath);
   const defaultShimDir = join(home, '.overdeck', 'cli-bin');
   if (shimDir !== defaultShimDir) {
     if (found !== null) return { status: 'reachable', path: found };

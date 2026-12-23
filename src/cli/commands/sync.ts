@@ -65,7 +65,11 @@ export async function syncPanCliShimStep(deps: {
   const result = await deps.write();
   if (result.status === 'written') {
     deps.log(chalk.dim(`pan shim → ${result.dir}`));
-    logPanShellPath(await deps.ensurePath(), deps.log);
+    try {
+      logPanShellPath(await deps.ensurePath(), deps.log);
+    } catch (err) {
+      deps.log(chalk.yellow(`pan PATH setup failed: ${err instanceof Error ? err.message : String(err)}`));
+    }
     return;
   }
   const reason = result.status === 'missing-bundle' ? `CLI bundle missing at ${result.bundle}` : result.message;
