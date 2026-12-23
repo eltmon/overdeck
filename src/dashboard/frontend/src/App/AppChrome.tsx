@@ -132,13 +132,13 @@ export function AppChrome({
         <button
           type="button"
           onClick={onPaletteOpen}
-          className="mx-auto flex w-auto sm:w-full min-w-0 max-w-md items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent"
+          className="mx-auto flex max-w-md flex-1 basis-0 items-center gap-2 rounded-lg border border-border px-3 py-1.5 max-sm:min-w-[26px] max-sm:px-1 sm:min-w-9 min-[900px]:min-w-[140px] lg:min-w-[200px] text-sm text-muted-foreground transition-colors hover:bg-accent"
           title="Search"
           data-testid="topbar-search"
         >
           <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate max-sm:hidden">{PALETTE_SEARCH_PLACEHOLDER}</span>
-          <kbd className="ml-auto shrink-0 rounded border border-border px-1.5 text-[11px] max-sm:hidden">{paletteKeycap()}</kbd>
+          <span className="truncate max-[899px]:hidden">{PALETTE_SEARCH_PLACEHOLDER}</span>
+          <kbd className="ml-auto shrink-0 rounded border border-border px-1.5 text-[11px] max-lg:hidden">{paletteKeycap()}</kbd>
         </button>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -197,7 +197,7 @@ function BrandHome({ onGoHome }: { onGoHome: () => void }) {
       className="flex shrink-0 items-center gap-2 rounded-md px-1 py-1 transition-opacity hover:opacity-80"
     >
       <OverdeckMark className="h-5 w-5 shrink-0 text-primary" orbiting={busy} />
-      <span className="font-display text-base font-semibold text-foreground max-sm:hidden">Overdeck</span>
+      <span className="font-display text-base font-semibold text-foreground max-lg:hidden">Overdeck</span>
     </button>
   );
 }
