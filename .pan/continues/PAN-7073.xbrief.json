@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7073",
   "created": "2026-12-23T06:47:18.619Z",
-  "updated": "2026-12-23T07:19:51.935Z",
+  "updated": "2026-12-23T07:30:11.850Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,22 @@
       "doneAt": "2026-12-23T07:19:43.589Z"
     },
     "dock-beside-memory": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7073",
-      "claimedAt": "2026-12-23T07:19:51.935Z"
+      "claimedAt": "2026-12-23T07:19:51.935Z",
+      "doneAt": "2026-12-23T07:30:11.850Z"
+    },
+    "dock-beside-memory.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:30:11.850Z"
+    },
+    "dock-beside-memory.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:30:11.850Z"
+    },
+    "dock-beside-memory.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:30:11.850Z"
     }
   }
 }
