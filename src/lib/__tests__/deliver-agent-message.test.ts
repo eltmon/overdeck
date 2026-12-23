@@ -67,7 +67,7 @@ vi.mock('../paths.js', async (importOriginal) => {
 import { BRIDGE_TOKEN_HEADER, writeBridgeToken } from '../bridge-token.js';
 import { PTY_TOKEN_HEADER, writePtyToken } from '../pty-token.js';
 import { deliverAgentMessage, deliverAgentPermissionDecision, deliverInitialPromptWithRetry, deliverResumeMessageWithTranscriptConfirmation, getAgentDir, type AgentState } from '../agents.js';
-import { sendKeys } from '../tmux.js';
+import { capturePane, sendKeys } from '../tmux.js';
 import { readySignalTimeoutFailure } from '../agents/ready-timeout-failure.js';
 import {
   SUPERVISOR_CLIENT_MARGIN_MS,
@@ -642,6 +642,24 @@ describe('channel bridge delivery', () => {
       expect(capture.lastHeaders?.[PTY_TOKEN_HEADER]).toBe(token);
       expect(readDeliveryLog(agentId).at(-1)).toMatchObject({ path: 'supervisor' });
     } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+
+  it('types nothing through the supervisor while a permission prompt is on screen (PAN-7057)', async () => {
+    const agentId = 'agent-prompted';
+    writeAgentState(agentId, { channelsEnabled: false });
+    await writePtyToken(agentId);
+    const capture: { lastBody?: string } = {};
+    const server = await startFakeBridge(join(socketDir, `pty-${agentId}.sock`), { status: 200, body: 'ok', capture });
+    const prompt = readFileSync(new URL('../agents/__fixtures__/claude-code-2.1.280/permission-dangerous-rm.txt', import.meta.url), 'utf8');
+    vi.mocked(capturePane).mockResolvedValue(prompt);
+    try {
+      await expect(deliverAgentMessage(agentId, '1. first', 'caller-prompted', 'supervisor')).rejects.toThrow('permission-prompt');
+      await expect(deliverAgentMessage(agentId, '1. first', 'caller-prompted', undefined, { dedupKey: 'k' })).rejects.toThrow('permission prompt is on screen');
+      expect(capture.lastBody).toBeUndefined();
+    } finally {
+      vi.mocked(capturePane).mockResolvedValue('');
       await new Promise<void>((r) => server.close(() => r()));
     }
   });
