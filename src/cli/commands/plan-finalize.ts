@@ -2,7 +2,8 @@ import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
-import { findPlanSync, findWorkspaceDraftPlanSync, readPlanSync, serializeXBriefDocument } from '../../lib/xbrief/io.js';
+import { readPlanSync, serializeXBriefDocument } from '../../lib/xbrief/io.js';
+import { resolveFinalizeTarget } from './plan-finalize-target.js';
 import { generateXBriefFilename, slugify } from '../../lib/xbrief/lifecycle.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { getDashboardApiUrl } from '../../lib/config.js';
@@ -41,6 +42,8 @@ interface PlanFinalizeOptions {
   prd?: boolean;
   /** `--critic`: require a plan critique even without a critic label (PAN-4341). */
   critic?: boolean;
+  /** `--issue <id>`: the plan's issue, for a workspace folder not named feature-<issue> (PAN-6991). */
+  issue?: string;
 }
 
 export interface PendingPromotionMarker {
@@ -150,16 +153,6 @@ function emitAutoPromotePhase(
     issueId,
     details: JSON.stringify({ issueId, timestamp, phase, status, reason, ...details }),
   });
-}
-
-function findWorkspaceRoot(start: string): string | null {
-  let dir = resolve(start);
-  while (true) {
-    if (findPlanSync(dir)) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
 }
 
 function canonicalPath(path: string): string {
@@ -320,27 +313,13 @@ export async function runCritiqueStep(
 
 export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Promise<void> {
   const startDir = options.workspace ? resolve(options.workspace) : process.cwd();
-  const workspacePath = findWorkspaceRoot(startDir);
-
-  if (!workspacePath) {
-    const msg = 'No workspace spec found in current directory or any parent. Run this from a workspace where the planning agent wrote .overdeck/spec.vbrief.json (or legacy .pan/spec.vbrief.json).';
-    if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
-    else console.error(chalk.red('✗ ' + msg));
+  const target = resolveFinalizeTarget(startDir, options.issue);
+  if (!target.ok) {
+    if (options.json) console.log(JSON.stringify({ success: false, error: target.error }));
+    else console.error(chalk.red('✗ ' + target.error));
     return exitCli(1);
   }
-
-  const planPath = findWorkspaceDraftPlanSync(workspacePath, 'authored-first') ?? findPlanSync(workspacePath);
-  if (!planPath) {
-    const msg = `xBRIEF plan not readable at ${workspacePath}/.overdeck/spec.vbrief.json (or legacy .pan/spec.vbrief.json)`;
-    if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
-    else console.error(chalk.red('✗ ' + msg));
-    return exitCli(1);
-  }
-
-  // Derive issue ID from workspace directory name (feature-<id> or <id>) so we
-  // can stamp the canonical filename onto the plan before generating beads.
-  const workspaceName = workspacePath.split('/').pop() || '';
-  const issueId = workspaceName.replace(/^feature-/, '').toUpperCase();
+  const { workspacePath, planPath, issueId } = target;
 
   // PRD-first gate (PAN-2234): refuse to finalize without a non-trivial PRD
   // draft. The prompt in roles/plan.md has always required this; this is the
