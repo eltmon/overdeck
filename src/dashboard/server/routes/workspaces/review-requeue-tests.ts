@@ -5,7 +5,7 @@
 import { join } from 'node:path';
 
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
-import { externalReviewCheckout } from '../../../../lib/workspace-manager/issue-members.js';
+import { recheckExternalReviewWorktree } from '../../../../lib/workspace-manager/external-review-worktree.js';
 
 const errorMessage = (e: unknown): string | undefined => e instanceof Error ? e.message : undefined;
 
@@ -18,8 +18,13 @@ export async function requeueTestsForApprovedPr(issueId: string, onDispatchFaile
         `[request-review] No project configured for ${issueId} — cannot spawn test role`
       );
     } else {
-      const external = externalReviewCheckout(issueId);
-      const workspacePath = external?.path ?? join(
+      // PAN-7003: checked again, because not every caller came through the request route.
+      const external = await recheckExternalReviewWorktree(issueId);
+      if (external && !external.ok) {
+        onDispatchFailed(`Test dispatch refused: ${external.error}. ${external.hint}`);
+        return;
+      }
+      const workspacePath = external?.checkout.path ?? join(
         resolved.projectPath,
         'workspaces',
         `feature-${issueId.toLowerCase()}`

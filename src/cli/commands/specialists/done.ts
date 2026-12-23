@@ -637,6 +637,8 @@ async function recordVerdict(
       await withFeedbackDeadline(deliverReviewVerdictFeedback({
         issueId: normalizedIssueId,
         verdict: options.status,
+        // PAN-7003: the report, the feedback file and the journal are in the reviewed folder.
+        workspacePath,
         notes: options.notes,
         prUrl: artifact.url,
         ...(options.runId ? { runId: options.runId } : {}),

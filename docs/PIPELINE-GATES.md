@@ -4255,7 +4255,9 @@ worktree, and every later review of the issue reads it.
 - **Overdeck does not own the folder.** Verification runs with
   `syncTargetBranch: false` (no merge of the target branch, no reset to the PR
   head), skips the plan checklist and the acceptance-criteria check, which
-  `pan task` cannot tick there (the review judges the criteria), and
+  `pan task` cannot tick there (the review judges the
+  criteria, which `externalReviewPlanPath` finds by issue id: on the branch, then in
+  the pipeline workspace, then on the main checkout), and
   installs packages without writing a lockfile. The conflict gate names the fix
   and starts no resolver. `isExternalReviewWorktree` guards
   `findAllWorkspacePaths` (teardown), `removeWorkspaceDirectory`, the handoff

@@ -692,7 +692,8 @@ function operatorDecisionOpenFor(issueId: string, projectPath: string): boolean 
 
 /** PAN-5762: the issue workspace's journal holds a deferred verification that needs the operator. */
 function verificationDeferralNeedsYouFor(issueId: string, projectPath: string): boolean {
-  return verificationDeferralNeedsYou(readPipelineJournal(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)));
+  // PAN-7003: the verification of an external worktree is journaled there.
+  return verificationDeferralNeedsYou(readPipelineJournal(externalCheckoutOf(issueId)?.path ?? join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)));
 }
 
 /**
@@ -954,7 +955,7 @@ export async function loadIssueStatesForProject(
       ...(pr && !pr.merged ? { prApprovedAtHead: approvedAtEveryHead(issueId, pr, approvalAtHead) } : {}),
       ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
       operatorDecisionOpen: hasWorkspaceDir && operatorDecisionOpenFor(issueId, projectPath),
-      ...(hasWorkspaceDir && verificationDeferralNeedsYouFor(issueId, projectPath) ? { verificationDeferralNeedsYou: true } : {}),
+      ...((hasWorkspaceDir || externalCheckoutOf(issueId) !== null) && verificationDeferralNeedsYouFor(issueId, projectPath) ? { verificationDeferralNeedsYou: true } : {}),
       ...(workStart ? { workStart } : {}),
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...(deftPipeline ? { deftPipeline: true } : {}),

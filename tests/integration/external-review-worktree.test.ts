@@ -69,9 +69,30 @@ vi.mock('../../src/lib/cloister/merge-verification.js', async (importOriginal) =
   shouldSkipDispatchAsMerged: async () => ({ skip: false }),
 }));
 // No test here may reach GitHub or revive an agent.
+const gh = vi.hoisted(() => ({ comments: [] as string[] }));
 vi.mock('../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/github-quota/run-gh.js')>()),
-  runGh: async () => { throw new Error('gh is stubbed'); },
+  runGh: async (args: string[]) => {
+    const body = args.find((arg) => arg.startsWith('body='));
+    if (!args.some((arg) => arg.endsWith('/comments')) || !body) throw new Error('gh is stubbed');
+    gh.comments.push(body.slice('body='.length));
+    return { stdout: '{}', stderr: '' };
+  },
+}));
+vi.mock('../../src/lib/forge.js', async (importOriginal) => {
+  const { Effect } = await import('effect');
+  return {
+    ...(await importOriginal<typeof import('../../src/lib/forge.js')>()),
+    discoverArtifact: () => Effect.succeed({ forge: 'github', url: 'https://github.com/acme/service/pull/9', id: '9', created: false }),
+  };
+});
+vi.mock('../../src/lib/cloister/pr-review-verdict.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/cloister/pr-review-verdict.js')>()),
+  postReviewVerdict: async () => ({ posted: true, forge: 'github', url: 'https://github.com/acme/service/pull/9', verdict: 'request-changes' }),
+}));
+vi.mock('../../src/lib/cloister/verdict-caller.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/cloister/verdict-caller.js')>()),
+  readAncestorAgentIds: () => [],
 }));
 vi.mock('../../src/lib/cloister/verification-check-run.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/cloister/verification-check-run.js')>()),
@@ -103,10 +124,10 @@ vi.mock('../../src/lib/agents/spawn.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/agents/spawn.js')>()),
   spawnRun,
 }));
-const prFacts = vi.hoisted(() => ({ open: false }));
+const prFacts = vi.hoisted(() => ({ open: false, rejectedHead: null as string | null }));
 vi.mock('../../src/lib/cloister/pr-facts.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/lib/cloister/pr-facts.js')>();
-  return { ...actual, getPrFacts: async (issueId: string) => ({ ...actual.emptyPrFacts(issueId), exists: prFacts.open, open: prFacts.open }) };
+  return { ...actual, getPrFacts: async (issueId: string) => ({ ...actual.emptyPrFacts(issueId), exists: prFacts.open, open: prFacts.open, ...(prFacts.rejectedHead ? { headSha: prFacts.rejectedHead, changesRequested: true, url: 'https://github.com/acme/service/pull/9', forge: 'github' as const } : {}) }) };
 });
 vi.mock('../../src/lib/sageox/merge-guard.js', () => ({ sageoxMergeGuardForIssue: async () => ({ ok: true }) }));
 vi.mock('../../src/lib/cloister/factory-proof-load.js', () => ({ readAcceptanceMergeDecision: async () => ({ mode: 'disabled', ok: true }) }));
@@ -131,6 +152,10 @@ const { getXBriefACStatus } = await import('../../src/lib/xbrief/acceptance-crit
 const { runVerificationForIssue } = await import('../../src/lib/cloister/verification-runner.js');
 const { spawnReviewRoleForIssue } = await import('../../src/lib/cloister/review-agent.js');
 const { dispatchTestAgentAndNotify } = await import('../../src/lib/cloister/test-agent-queue.js');
+const { doneCommand } = await import('../../src/cli/commands/specialists/done.js');
+const { externalReviewPlanPath } = await import('../../src/lib/xbrief/external-review-plan.js');
+const { buildReviewContext } = await import('../../src/lib/cloister/review-context.js');
+const { readPlanIssueTitle } = await import('../../src/lib/review-artifact-title.js');
 const { reapIssueResidue } = await import('../../src/lib/cloister/reap-issue-residue.js');
 const { teardownWorkspace } = await import('../../src/lib/lifecycle/teardown-workspace.js');
 const { removeHandoffWorktrees } = await import('../../src/lib/lifecycle/handoff-worktree.js');
@@ -173,6 +198,8 @@ const record = () => recordExternalReviewWorktree(ISSUE, { path: external() }, i
 beforeEach(async () => {
   spawnRun.mockClear();
   prFacts.open = false;
+  prFacts.rejectedHead = null;
+  gh.comments.length = 0;
   vi.stubEnv('npm_config_offline', 'true');
   root = realpathSync(mkdtempSync(join(tmpdir(), 'external-review-')));
   odb = setupOverdeckTestDb();
@@ -385,6 +412,56 @@ describe('what Overdeck does in a folder it does not own', () => {
     const readiness = vi.fn(async () => ({ ready: true }) as never);
     expect(await isAutoMergeEligible(ISSUE, { readiness })).toMatchObject({ eligible: false });
     expect(readiness).not.toHaveBeenCalled();
+  });
+});
+
+describe('a planned issue in a folder its owner named', () => {
+  const named = () => join(root, 'projects', BRANCH);
+  const writePlan = (dir: string) => {
+    mkdirSync(join(dir, '.pan', 'specs'), { recursive: true });
+    writeFileSync(join(dir, '.pan', 'specs', '2026-12-01-SVC-42-login.xbrief.json'), JSON.stringify({
+      xBRIEFInfo: { version: '0.8' },
+      plan: { id: ISSUE, title: 'Login form', status: 'approved', items: [{ id: 'login', title: 'Login form', status: 'pending', acceptanceCriteria: ['The form shows an error for a wrong password'] }] },
+    }));
+  };
+
+  beforeEach(async () => {
+    await git(clone(), 'worktree', 'move', external(), named());
+    expect(await recordExternalReviewWorktree(ISSUE, { path: named() }, idle)).toMatchObject({ ok: true });
+  });
+
+  it('gives the reviewer the criteria and the pull request the title, from the branch, the pipeline workspace or main', async () => {
+    const pipeline = join(clone(), 'workspaces', 'feature-svc-42');
+    for (const holder of [clone(), pipeline, named()]) {
+      writePlan(holder);
+      expect(externalReviewPlanPath(ISSUE, named())).toBe(join(holder, '.pan', 'specs', '2026-12-01-SVC-42-login.xbrief.json'));
+    }
+    const manifest = await buildReviewContext({ runId: 'agent-svc-42-review-1', issueId: ISSUE, workspace: named(), branch: BRANCH });
+    expect(manifest.acceptanceCriteria.join(' ')).toContain('an error for a wrong password');
+    expect(await readPlanIssueTitle(named(), externalReviewPlanPath(ISSUE, named()))).toBe('Login form');
+    // Any other workspace keeps its own lookup.
+    expect(externalReviewPlanPath(ISSUE, pipeline)).toBeNull();
+    expect(externalReviewPlanPath('SVC-43', named())).toBeNull();
+  });
+});
+
+describe('a blocked verdict', () => {
+  it('puts the whole report on the pull request, and its feedback file in the reviewed folder', async () => {
+    await record();
+    const head = await git(external(), 'rev-parse', 'HEAD');
+    const runId = `agent-svc-42-review-${head.slice(0, 8)}`;
+    mkdirSync(join(external(), '.pan', 'review', runId), { recursive: true });
+    writeFileSync(join(external(), '.pan', 'review', runId, 'review.md'), '# Review\n\nThe login form accepts an empty password.\n');
+    prFacts.open = true;
+    prFacts.rejectedHead = head;
+    for (const [key, value] of [['OVERDECK_AGENT_ID', 'agent-svc-42-review'], ['OVERDECK_ISSUE_ID', ''], ['OVERDECK_SESSION_TYPE', '']]) vi.stubEnv(key!, value!);
+
+    await doneCommand('review', ISSUE, { status: 'blocked', notes: 'one finding', runId });
+
+    expect(gh.comments.join('\n')).toContain('accepts an empty password');
+    expect(readdirSync(join(external(), '.overdeck', 'feedback'))).toHaveLength(1);
+    // Nothing invents a pipeline workspace for the issue.
+    expect(existsSync(getIssueWorkspacePath(ISSUE)!)).toBe(false);
   });
 });
 
