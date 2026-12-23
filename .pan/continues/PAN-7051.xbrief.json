@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7051",
   "created": "2026-12-23T06:05:51.359Z",
-  "updated": "2026-12-23T06:28:08.947Z",
+  "updated": "2026-12-23T06:28:15.381Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
       "claimedBy": "agent-pan-7051",
       "claimedAt": "2026-12-23T06:22:20.897Z",
       "doneAt": "2026-12-23T06:28:08.947Z"
+    },
+    "warn-duplicates-issue-verbs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7051",
+      "claimedAt": "2026-12-23T06:28:15.381Z"
     }
   }
 }
