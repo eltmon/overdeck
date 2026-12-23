@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6955",
   "created": "2026-12-23T04:27:03.542Z",
-  "updated": "2026-12-23T04:27:03.542Z",
+  "updated": "2026-12-23T04:38:43.504Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "extensionless-scope-lint": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6955",
-      "claimedAt": "2026-12-23T04:27:03.542Z"
+      "claimedAt": "2026-12-23T04:27:03.542Z",
+      "doneAt": "2026-12-23T04:38:43.504Z"
+    },
+    "extensionless-scope-lint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:38:43.504Z"
+    },
+    "extensionless-scope-lint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:38:43.504Z"
+    },
+    "extensionless-scope-lint.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:38:43.504Z"
+    },
+    "extensionless-scope-lint.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:38:43.504Z"
+    },
+    "extensionless-scope-lint.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:38:43.504Z"
     }
   }
 }
