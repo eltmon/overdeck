@@ -4,17 +4,17 @@
     "created": "2026-12-23T07:42:34Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6972: CodeRabbit follow-up for PAN-6957 (PR #6970): 4 unsettled finding(s)",
-    "updated": "2026-12-23T07:42:54.099Z"
+    "updated": "2026-12-23T07:43:42.752Z"
   },
   "plan": {
     "id": "pan-6972",
     "title": "CodeRabbit follow-up for PAN-6957 (PR #6970): 4 unsettled finding(s)",
-    "status": "proposed",
+    "status": "running",
     "uid": "b376792d-4a42-40c0-ad15-5dc701e08b0e",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-23T07:42:34Z",
-    "updated": "2026-12-23T07:42:54.099Z",
+    "updated": "2026-12-23T07:43:42.752Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6972",
@@ -607,5 +607,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
