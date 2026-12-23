@@ -35,31 +35,17 @@ import { DeckDialogsHost } from './deck/DeckDialogsHost';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 import { ColumnDivider, useColumnDividers } from './columnDividers';
 
-export const LEFT_COLUMN_WIDTH_KEY = 'overdeck.ui.leftColumnWidth';
-export const LEFT_COLUMN_COLLAPSED_KEY = 'overdeck.ui.leftColumnCollapsed';
-export const LEFT_COLUMN_DEFAULT_WIDTH = 264;
-export const LEFT_COLUMN_MIN_WIDTH = 240;
-export const LEFT_COLUMN_MAX_WIDTH = 640;
-export const LEFT_COLUMN_COLLAPSED_WIDTH = 48;
+import {
+  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_COLLAPSED_WIDTH, LEFT_COLUMN_WIDTH_KEY,
+  clampLeftColumnWidth as clampWidth, readLeftColumnCollapsed as readCollapsed, readLeftColumnWidth as readWidth,
+} from './sidePanelFit';
+
+// PAN-6977: the width constants and readers live in sidePanelFit.ts; the keys stay importable from here.
+export { LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY } from './sidePanelFit';
 /** Below this window width the column is a drawer. */
 export const LEFT_COLUMN_DRAWER_QUERY = '(max-width: 899px)';
 /** The app bar's "Open navigation" button (AppChrome) dispatches this window event. */
 export const OPEN_LEFT_COLUMN_EVENT = 'overdeck:open-left-column';
-
-const clampWidth = (width: number) => Math.max(LEFT_COLUMN_MIN_WIDTH, Math.min(LEFT_COLUMN_MAX_WIDTH, width));
-
-function readWidth(): number {
-  try {
-    const saved = Number(localStorage.getItem(LEFT_COLUMN_WIDTH_KEY));
-    return saved ? clampWidth(saved) : LEFT_COLUMN_DEFAULT_WIDTH;
-  } catch {
-    return LEFT_COLUMN_DEFAULT_WIDTH;
-  }
-}
-
-function readCollapsed(): boolean {
-  try { return localStorage.getItem(LEFT_COLUMN_COLLAPSED_KEY) === 'true'; } catch { return false; }
-}
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches);

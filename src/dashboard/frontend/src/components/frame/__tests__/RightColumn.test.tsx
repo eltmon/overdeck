@@ -7,6 +7,9 @@ import {
   SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY,
 } from '../RightColumn';
 import { ALL_PROJECTS_KEY, NO_PROJECT_KEY } from '../../CommandDeck/projectsData';
+import {
+  LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY, fitSidePanel, savedLeftColumnWidth,
+} from '../sidePanelFit';
 
 vi.mock('../../sessionFeed/SessionFeedSidebar', () => ({
   SessionFeedSidebar: (props: { selectedProjectKey: string | null; onClose: () => void }) => (
@@ -163,5 +166,36 @@ describe('RightColumn', () => {
     setNarrow(true);
     expect(readSessionFeedSidebarOpen()).toBe(false);
     vi.restoreAllMocks();
+  });
+});
+
+describe('fitSidePanel (PAN-6977)', () => {
+  it.each([
+    [0, 320, false, 320],
+    [760, 320, false, 280],
+    [719, 320, true, 320],
+    [720, 320, false, 240],
+    [300, 640, true, 300],
+  ] as const)('host=%s saved=%s -> overlay=%s width=%s', (host, saved, overlay, width) => {
+    expect(fitSidePanel({ host, saved, min: 240, neighbourMin: 480 })).toEqual({ overlay, width });
+  });
+});
+
+describe('savedLeftColumnWidth (PAN-6977)', () => {
+  afterEach(() => {
+    localStorage.removeItem(LEFT_COLUMN_WIDTH_KEY);
+    localStorage.removeItem(LEFT_COLUMN_COLLAPSED_KEY);
+  });
+
+  it('returns the collapsed width when the column is collapsed', () => {
+    localStorage.setItem(LEFT_COLUMN_COLLAPSED_KEY, 'true');
+    localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, '640');
+    expect(savedLeftColumnWidth()).toBe(48);
+  });
+
+  it('leaves the page 480 px of the window', () => {
+    vi.stubGlobal('innerWidth', 900);
+    localStorage.setItem(LEFT_COLUMN_WIDTH_KEY, '640');
+    expect(savedLeftColumnWidth()).toBe(420);
   });
 });
