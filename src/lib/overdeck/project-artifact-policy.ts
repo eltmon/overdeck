@@ -22,7 +22,12 @@ export type ProjectArtifactCommitDecision =
   | { readonly commit: false; readonly basis: 'config' | 'upstream'; readonly reason: string; readonly projectKey?: string };
 
 export interface ProjectArtifactCommitOptions {
-  /** The project that owns `planHome`. Omit to look it up by path; `null` means no registered project. */
+  /**
+   * The project the caller resolved; its setting decides. Pass it whenever it
+   * is known: a plan home can be registered as a project of its own
+   * (PAN-6961). Omit to look it up by path; `null` means no registered
+   * project.
+   */
   readonly project?: ProjectConfig | null;
 }
 

@@ -512,6 +512,7 @@ function renderIssueFile(
  * file and commit it through the plan-artifact door.
  */
 async function persistIssueFile(
+  project: ProjectConfig,
   planHome: string,
   path: string,
   issue: string,
@@ -531,7 +532,7 @@ async function persistIssueFile(
     await writeFile(path, renderIssueFile(issue, overrides.skills, overrides.packs, overrides.pipeline), 'utf8');
   }
 
-  const decision = await decideProjectArtifactCommit(planHome);
+  const decision = await decideProjectArtifactCommit(planHome, { project });
   if (!decision.commit) return { committed: false, reason: keptLocalMessage('Skill overrides', path, decision) };
 
   const commit = await commitPlanArtifacts({ cwd: planHome, paths: [path], message });
@@ -564,7 +565,7 @@ async function setIssue(issueId: string, skill: string, enabled: boolean | null)
     if (had && skills[skill] === enabled) return {};
     skills[skill] = enabled;
   }
-  return persistIssueFile(planHome, path, issue, overrides);
+  return persistIssueFile(owner.project, planHome, path, issue, overrides);
 }
 
 /**
@@ -586,7 +587,7 @@ export async function setIssuePipeline(issueId: string, pipeline: 'deft' | 'over
     if (overrides.pipeline === undefined) return {};
     delete overrides.pipeline;
   }
-  return persistIssueFile(planHome, path, issue, overrides, `chore(workspace): pipeline for ${issue}`);
+  return persistIssueFile(owner.project, planHome, path, issue, overrides, `chore(workspace): pipeline for ${issue}`);
 }
 
 async function setPackOverride(update: PackOverrideUpdate): Promise<SkillOverrideWriteResult> {
@@ -653,7 +654,7 @@ async function setPackOverride(update: PackOverrideUpdate): Promise<SkillOverrid
         if (had && overrides.packs[pack] === enabled) return {};
         overrides.packs[pack] = enabled;
       }
-      return persistIssueFile(planHome, path, issue, overrides);
+      return persistIssueFile(owner.project, planHome, path, issue, overrides);
     }
   }
 }

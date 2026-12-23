@@ -216,6 +216,66 @@ describe('issue overrides', () => {
     expect(readFileSync(issuePath(), 'utf8')).toContain('issue: TST-1');
     expect(git('log', '--format=%H')).toBe(before);
   });
+
+  /** A project `app` whose plan home is the sub-repo `infra`, with the two commit settings given. */
+  function nestedProjectFixture(appCommit: boolean, infraCommit: boolean): { app: string; infra: string } {
+    const app = mkdtempSync(join(tmpdir(), 'skill-store-app-'));
+    const infra = join(app, 'infra');
+    mkdirSync(infra, { recursive: true });
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: infra });
+    execFileSync('git', ['config', 'user.email', 'test@overdeck.local'], { cwd: infra });
+    execFileSync('git', ['config', 'user.name', 'Overdeck Test'], { cwd: infra });
+    execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: infra });
+    writeFileSync(join(infra, 'README.md'), 'seed\n');
+    execFileSync('git', ['add', '-A'], { cwd: infra });
+    execFileSync('git', ['commit', '-q', '-m', 'chore: seed'], { cwd: infra });
+    writeFileSync(projectsPath, [
+      'projects:',
+      '  app:',
+      '    name: App',
+      `    path: ${app}`,
+      '    issue_prefix: APP',
+      `    commit_project_artifacts: ${appCommit}`,
+      '    pan_records:',
+      '      repo: infra',
+      '    workspace:',
+      '      type: polyrepo',
+      '      repos:',
+      '        - name: infra',
+      '          path: infra',
+      '  infra:',
+      '    name: Infra',
+      `    path: ${infra}`,
+      '    issue_prefix: INF',
+      `    commit_project_artifacts: ${infraCommit}`,
+      '',
+    ].join('\n'));
+    invalidateProjectsConfigCache();
+    return { app, infra };
+  }
+
+  it('PAN-6961: follows the issue owner project\'s setting, not the plan home project\'s', async () => {
+    const { infra } = nestedProjectFixture(false, true);
+    const infraLog = () => execFileSync('git', ['log', '--format=%H'], { cwd: infra, encoding: 'utf8' });
+    const before = infraLog();
+
+    const result = await setSkillOverride({ level: 'issue', issueId: 'APP-1', skill: 'grilling', enabled: false });
+
+    expect(result.committed).toBe(false);
+    expect(result.reason).toContain('commit_project_artifacts is false for project app');
+    expect(infraLog()).toBe(before);
+  });
+
+  it('PAN-6961: commits when the issue owner project is true even though its plan home project is false', async () => {
+    const { infra } = nestedProjectFixture(true, false);
+    const infraLog = () => execFileSync('git', ['log', '--format=%H'], { cwd: infra, encoding: 'utf8' });
+    const before = infraLog();
+
+    const result = await setSkillOverride({ level: 'issue', issueId: 'APP-1', skill: 'grilling', enabled: false });
+
+    expect(result.committed).toBe(true);
+    expect(infraLog()).not.toBe(before);
+  });
 });
 
 describe('listLowerLevelOverrides', () => {
