@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7107",
   "created": "2026-12-23T14:27:51.533Z",
-  "updated": "2026-12-23T14:46:14.827Z",
+  "updated": "2026-12-23T14:46:25.340Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "browser-evidence.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T14:46:14.826Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7107",
+      "claimedAt": "2026-12-23T14:46:25.340Z"
     }
   }
 }
