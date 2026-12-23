@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6977",
   "created": "2026-12-23T02:43:31.858Z",
-  "updated": "2026-12-23T03:16:58.897Z",
+  "updated": "2026-12-23T03:17:00.133Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "top-bar.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T03:16:58.896Z"
+    },
+    "home-band-fit": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6977",
+      "claimedAt": "2026-12-23T03:17:00.132Z"
     }
   }
 }
