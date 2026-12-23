@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7074",
   "created": "2026-12-23T14:46:34.996Z",
-  "updated": "2026-12-23T15:22:22.089Z",
+  "updated": "2026-12-23T15:22:27.657Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "path-viewer-newer-draft.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T15:22:22.089Z"
+    },
+    "copy-window-message": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7074",
+      "claimedAt": "2026-12-23T15:22:27.657Z"
     }
   }
 }
