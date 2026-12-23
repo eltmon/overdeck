@@ -129,7 +129,7 @@ lockfile drift through.
 
 Bun exits 0 and leaves an optional package out of `node_modules` when only
 its download fails (for example `sqlite-vec-linux-x64`, matched as a
-`warn: GET <url> - 403` or `- 5xx` line). The script treats that as a
+`warn: GET <url> - <code>` line, any 4xx or 5xx code). The script treats that as a
 failed attempt and retries it; if the third attempt also skips the
 package, the step exits 1, because a job that needs it (a test, a release
 build) must not run on an incomplete install even though bun itself
