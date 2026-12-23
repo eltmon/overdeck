@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7089",
   "created": "2026-12-23T07:58:32.732Z",
-  "updated": "2026-12-23T08:24:02.009Z",
+  "updated": "2026-12-23T08:34:35.316Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,22 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7089",
       "claimedAt": "2026-12-23T08:24:02.008Z"
+    },
+    "contract-gate-row": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:34:35.315Z"
+    },
+    "contract-gate-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:34:35.315Z"
+    },
+    "contract-gate-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:34:35.315Z"
+    },
+    "contract-gate-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:34:35.315Z"
     }
   }
 }
