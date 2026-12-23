@@ -1,0 +1,1654 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T15:59:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7108: Let the tracker own a ticket's status: no status change on merge or close-out",
+    "updated": "2026-12-23T15:59:08.639Z"
+  },
+  "plan": {
+    "id": "pan-7108",
+    "title": "Let the tracker own a ticket's status: no status change on merge or close-out",
+    "status": "proposed",
+    "uid": "9534c68e-157c-4d52-9fad-97cd621e3583",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T15:59:06Z",
+    "updated": "2026-12-23T15:59:08.639Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7108",
+        "label": "PAN-7108",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "tracker",
+      "jira",
+      "linear",
+      "rally",
+      "close-out",
+      "project-settings"
+    ],
+    "metadata": {
+      "sizeJustification": "The write gate and the closed-out display depend on each other: with only the gate, every ticket closed out under the new setting would say it still needs close-out, and the issue asks for both. Most of the source files need one guard at an existing status write, and the rest of the count is one test file per write site, the setting on three surfaces (CLI, route, settings page) and the docs.",
+      "canonicalFilename": "2026-12-23-PAN-7108-let-the-tracker-own-a-ticket-s-status-no-status-change-on-merge-or-close-out.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck writes a Jira, Linear or Rally ticket's status at every lifecycle step and nothing turns that off. Where a deploy pipeline and QA move the ticket, a merge can pull it back out of QA and close-out can mark it Done. Overdeck also infers its own 'closed out' from the closed ticket, so a merged ticket that stays open would look unfinished for ever.",
+      "Proposal": "Add a per-project status_owner setting (overdeck by default, or tracker) read by one policy function. Gate each tracker status, label and close-comment call with it while events, agent stops and Jira pull request links keep working. Derive 'closed out in Overdeck' from the workspace, show the merge and the tracker's own status side by side, and expose the setting in project settings and pan project status-owner.",
+      "NonGoals": "- Tickets gathered from existing pull requests (#6979) and their own rule\n- Changing GitHub or GitLab issue status behavior; the setting is refused there\n- A middle setting that writes some statuses and not others\n- Automatic close-out for trackers other than GitHub\n- Changing shadow mode\n- Changing pan admin tracker\n- pan reopen support for Rally\n- New pull request link writers for Linear or Rally\n- Any new stored status in overdeck.db or a state file"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Two values only: overdeck and tracker",
+        "rationale": "A middle value would need a merged check before each write, because a second pan start on a ticket in QA would move it back to In Progress. The setting is a string, so a value can be added later."
+      },
+      {
+        "summary": "Supported on Jira, Linear and Rally; refused on GitHub and GitLab",
+        "rationale": "The issue names those three. On GitHub the status is the closed state plus labels that Overdeck itself reads."
+      },
+      {
+        "summary": "Linear workflow labels, the close comment and the reopen comment are skipped too",
+        "rationale": "They state a status that would not be true of the ticket. The pan done --comment text is kept because a person or agent asked for it."
+      },
+      {
+        "summary": "\"Closed out in Overdeck\" is derived from the missing workspace, or from a journal entry when the workspace is kept",
+        "rationale": "Overdeck stores no status it can derive, and the old close-out record was removed on purpose."
+      },
+      {
+        "summary": "The board Sync to tracker button obeys the setting",
+        "rationale": "One rule with no bypass; the response says the ticket was left alone."
+      },
+      {
+        "summary": "One plan instead of sibling issues",
+        "rationale": "The gate without the display would leave closed-out tickets marked as needing close-out."
+      }
+    ],
+    "items": [
+      {
+        "id": "status-owner-policy",
+        "title": "Add the status_owner setting and the one policy that reads it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "jira-seam-gate",
+            "lifecycle-service-gate",
+            "spawn-gate",
+            "close-issue-gate",
+            "reset-cancel-label-gate",
+            "done-gate",
+            "reopen-remote-gate",
+            "honest-status-events",
+            "honest-tracker-rows",
+            "closed-out-signal",
+            "status-owner-verb",
+            "status-owner-route"
+          ],
+          "files_scope": [
+            "src/lib/tracker/status-owner.ts",
+            "src/lib/projects.ts",
+            "tests/unit/lib/tracker/status-owner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tracker/status-owner.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "status-owner.test.ts passes",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-11",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. Create src/lib/tracker/status-owner.ts with the exports shown there and add the one status_owner line to ProjectConfig in projects.ts. The setter lives in the new file, never in projects.ts."
+        },
+        "items": [
+          {
+            "id": "status-owner-policy.ac1",
+            "title": "Given a Jira, a Linear and a Rally project with status_owner: tracker, when trackerOwnsStatus is asked about one of their tickets, then it returns true; with the key unset it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-policy.ac2",
+            "title": "Given status_owner: tracker on a GitHub project, on tracker: linear with github_repo, or an issue prefix no project has, then trackerOwnsStatus returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-policy.ac3",
+            "title": "When setProjectStatusOwner is called with overdeck, then it deletes the key from projects.yaml; with tracker it saves the key and preserves every other field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-policy.ac4",
+            "title": "When setProjectStatusOwner sets tracker on a GitHub or GitLab project, then it throws StatusOwnerUnsupportedError naming that tracker and projects.yaml is not written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-seam-gate",
+        "title": "Skip Jira transitions when the tracker owns the status",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/jira-lifecycle.ts",
+            "src/lib/tracker/jira-status.ts",
+            "tests/unit/lib/tracker/jira-lifecycle.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tracker/jira-lifecycle.test.ts tests/unit/lib/tracker/jira-status.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Add the 'kept' outcome and check status_owner on the project the seam already loaded. Leave commentOnJiraIssue and linkJiraPullRequest as they are."
+        },
+        "items": [
+          {
+            "id": "jira-seam-gate.ac1",
+            "title": "Given a Jira project with status_owner: tracker, when transitionJiraIssue runs, then it returns kind 'kept' and transitionToCanonical is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-seam-gate.ac2",
+            "title": "Given the same project, when linkJiraPullRequest or commentOnJiraIssue runs, then it still sends its request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-seam-gate.ac3",
+            "title": "Given a Jira project without the setting, then transitionJiraIssue returns the same outcomes as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lifecycle-service-gate",
+        "title": "Skip Linear and Rally status calls in the dashboard lifecycle service",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/issue-lifecycle.ts",
+            "src/dashboard/server/services/__tests__/issue-lifecycle-status-owner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-lifecycle-status-owner.test.ts src/dashboard/server/services/__tests__/issue-lifecycle.unit.test.ts src/dashboard/server/services/__tests__/issue-lifecycle-jira.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Add the kept branch after the Jira branch in transitionTo and in close. Do not return early: the row patch and the domain event after the branches must still run, because role dispatch reads that event."
+        },
+        "items": [
+          {
+            "id": "lifecycle-service-gate.ac1",
+            "title": "Given a kept Linear or Rally ticket, when transitionTo runs for each lifecycle state, then no updateState call is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle-service-gate.ac2",
+            "title": "Given a kept ticket, when transitionTo or close runs, then it still emits issue.transitioned or issue.closed with the same payload as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle-service-gate.ac3",
+            "title": "Given the setting is unset, when transitionTo runs, then exactly one updateState call is sent, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spawn-gate",
+        "title": "Skip the status move when an agent starts or enters review",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/spawn-prep.ts",
+            "src/lib/tracker/__tests__/in-review-transition.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/tracker/__tests__/in-review-transition.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "in-review-transition.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Add the guard to transitionIssueState after the missing-project check and before the Jira branch."
+        },
+        "items": [
+          {
+            "id": "spawn-gate.ac1",
+            "title": "Given a kept ticket on Jira, Linear or Rally, when transitionIssueToInProgress or transitionIssueToInReview runs, then no tracker is created and one log line records that the status was left alone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-gate.ac2",
+            "title": "Given a workspace with no registered project, then the function still throws the same error as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-gate.ac3",
+            "title": "Given a GitHub project, then transitionIssue is still called when the function runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "close-issue-gate",
+        "title": "Leave the ticket open when closing an issue in Overdeck",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/close-issue.ts",
+            "tests/unit/lib/lifecycle/close-issue-status-owner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/close-issue-status-owner.test.ts tests/unit/lib/lifecycle/close-issue-jira.test.ts tests/unit/lib/lifecycle/close-issue.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Return leaveTicketToTracker(ctx) at the top of closeIssue for a kept ticket. It links the Jira pull request, marks the work agent stopped and returns a skipped step."
+        },
+        "items": [
+          {
+            "id": "close-issue-gate.ac1",
+            "title": "Given a kept Jira, Linear or Rally ticket, when closeIssue runs, then no transition, comment or label request is sent and it returns one skipped close-issue:transition step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-issue-gate.ac2",
+            "title": "Given a kept Jira ticket with a merged PR URL, when closeIssue runs, then linkJiraPullRequest sends that URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-issue-gate.ac3",
+            "title": "Given a kept ticket with a running work agent record, when closeIssue runs, then it saves that agent as stopped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-issue-gate.ac4",
+            "title": "Given the setting is unset, then close-issue-jira.test.ts passes without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reset-cancel-label-gate",
+        "title": "Skip status and label writes on reset, cancel and merge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/workflows.ts",
+            "src/lib/lifecycle/label-cleanup.ts",
+            "tests/unit/lib/lifecycle/workflows-status-owner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/workflows-status-owner.test.ts tests/unit/lib/lifecycle/workflows-jira-reset.test.ts tests/unit/lib/lifecycle/label-cleanup.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Guard resetIssueToTodoImpl, resetIssueToCanceledImpl and the non-GitHub branch of cleanupMergedLabelsImpl with trackerOwnsStatus."
+        },
+        "items": [
+          {
+            "id": "reset-cancel-label-gate.ac1",
+            "title": "Given a kept ticket, when the reset or the cancel workflow runs, then the workspace teardown steps still run and the issue step returns as skipped with no tracker request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reset-cancel-label-gate.ac2",
+            "title": "Given a kept Linear ticket, when cleanupMergedLabels runs, then no issue.update or label request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reset-cancel-label-gate.ac3",
+            "title": "Given the setting is unset, then the Jira reset still sends its transition back to the open state and cancel sends the canceled transition",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "done-gate",
+        "title": "Make pan done link and comment without moving the ticket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/done.ts",
+            "tests/cli/commands/done-jira.test.ts",
+            "src/cli/commands/__tests__/done.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/done-jira.test.ts src/cli/commands/__tests__/done.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. Export updateLinearToInReview and check trackerOwnsStatus inside it, not in the caller. Change the two printed lines in pan done for a kept ticket."
+        },
+        "items": [
+          {
+            "id": "done-gate.ac1",
+            "title": "Given a kept Jira ticket, when pan done runs with --comment, then every PR link and the comment are sent and no transition is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-gate.ac2",
+            "title": "Given a kept Linear ticket, when pan done runs with --comment, then createComment is sent and issue.update is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-gate.ac3",
+            "title": "Given a kept ticket, when pan done finishes, then it prints 'Ticket status left to the tracker' and does not print 'Tracker not updated'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reopen-remote-gate",
+        "title": "Make pan reopen and pan start --remote leave the ticket alone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/reopen.ts",
+            "src/cli/commands/reopen-jira.ts",
+            "src/cli/commands/start-remote.ts",
+            "tests/cli/commands/reopen-tracker-routing.test.ts",
+            "src/cli/commands/__tests__/start-remote.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/reopen-tracker-routing.test.ts src/cli/commands/__tests__/start-remote.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8. Skip the transition and the reopen comment for a kept ticket in both reopen paths, export markInProgress from start-remote.ts and return early from it."
+        },
+        "items": [
+          {
+            "id": "reopen-remote-gate.ac1",
+            "title": "Given a kept Linear or Jira ticket, when pan reopen --force runs, then no status or comment request is sent and the workspace state reset still runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen-remote-gate.ac2",
+            "title": "Given a kept ticket, when pan reopen or pan start --remote runs, then it prints that the ticket status was left to the tracker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reopen-remote-gate.ac3",
+            "title": "Given the setting is unset, then pan reopen still sends the transition and the reopen comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "honest-status-events",
+        "title": "Mark status events whose ticket was not touched",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/events.ts",
+            "packages/contracts/src/event-reducers.ts",
+            "packages/contracts/src/activity-feed.ts",
+            "src/dashboard/server/event-store.ts",
+            "src/dashboard/server/services/domain-services.ts",
+            "tests/dashboard/event-reducers.test.ts",
+            "tests/unit/event-store.test.ts",
+            "packages/contracts/src/__tests__/activity-feed.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run tests/dashboard/event-reducers.test.ts tests/unit/event-store.test.ts packages/contracts/src/__tests__/activity-feed.test.ts",
+            "test \"$(wc -l < packages/contracts/src/events.ts)\" -le \"$(git show origin/main:packages/contracts/src/events.ts | wc -l)\"",
+            "test \"$(wc -l < packages/contracts/src/event-reducers.ts)\" -le \"$(git show origin/main:packages/contracts/src/event-reducers.ts | wc -l)\"",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "events.ts and event-reducers.ts have no more lines than on origin/main",
+            "typecheck and lint:changed exit 0"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9. Stamp ticketStatusKept on issue.statusChanged in the event store, and make the shared reducer, the activity feed and the activity message respect it. events.ts and event-reducers.ts must not gain lines."
+        },
+        "items": [
+          {
+            "id": "honest-status-events.ac1",
+            "title": "Given a kept ticket, when issue.statusChanged is appended through append, appendAsync or appendOnce, then the stored payload contains ticketStatusKept: true; for any other ticket the payload is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-status-events.ac2",
+            "title": "Given a stamped event, when the shared reducer applies it, then the issue row preserves its status, canonicalStatus, state and labels and the sequence advances",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-status-events.ac3",
+            "title": "Given a stamped done event after a merge, then the activity feed shows 'merged and Overdeck closed it out' and does not say the issue is closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-status-events.ac4",
+            "title": "Given a stamped event with the closed-out label, then the resource refresh trigger still receives that label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "honest-tracker-rows",
+        "title": "Keep the cached ticket row and the API answers true",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/lib/overdeck/issue-transitions.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service.test.ts",
+            "src/dashboard/server/routes/__tests__/issues-reopen.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-data-service.test.ts src/dashboard/server/routes/__tests__/issues-reopen.test.ts",
+            "test \"$(wc -l < src/dashboard/server/services/issue-data-service.ts)\" -le 1754",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "issue-data-service.ts has at most 1754 lines",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-10. Drop status fields in patchIssue for a kept ticket, return the tracker status name from getTrackerIssue, and correct the reopen and move-status responses."
+        },
+        "items": [
+          {
+            "id": "honest-tracker-rows.ac1",
+            "title": "Given a kept ticket whose row says QA, when patchIssue is called with status Done and a closed-out label, then the row still returns QA with its own labels",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-tracker-rows.ac2",
+            "title": "When getTrackerIssue reads a Jira, Rally or Linear row, then it returns the status name that tracker reported",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-tracker-rows.ac3",
+            "title": "Given a kept ticket, when the reopen route answers, then its message says the ticket status was left to the tracker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-tracker-rows.ac4",
+            "title": "Given a kept ticket, when move-status is called with syncToTracker true, then the response returns syncToTracker false and says the ticket status was left to the tracker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "closed-out-signal",
+        "title": "Finish close-out while the ticket stays open",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "membership-closed-out",
+            "derived-ticket-facts"
+          ],
+          "files_scope": [
+            "src/lib/lifecycle/ticket-close-out.ts",
+            "src/lib/cloister/pipeline-journal.ts",
+            "src/lib/lifecycle/workflows.ts",
+            "src/cli/commands/close.ts",
+            "tests/unit/lib/lifecycle/ticket-close-out.test.ts",
+            "tests/unit/lib/lifecycle/workflows-status-owner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/ticket-close-out.test.ts tests/unit/lib/lifecycle/workflows-status-owner.test.ts tests/unit/lib/lifecycle/workflows.test.ts src/cli/commands/__tests__/close.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-11. Add overdeckClosedOut on the same workspace lookup teardown uses, mergedTicketFacts, the close-out.completed journal entry, the repeat-run short circuit with its merge proof and the kept-ticket wording in closeOut and pan close."
+        },
+        "items": [
+          {
+            "id": "closed-out-signal.ac1",
+            "title": "Given a merged kept ticket, when closeOut runs, then the workspace is removed, no status request is sent and the result returns success",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-out-signal.ac2",
+            "title": "Given a merged kept ticket whose workspace is gone, when closeOut runs again, then it returns success with a skipped close-out:idempotent step; given no proof of a merge, then the Definition-of-Done gate runs and refuses",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-out-signal.ac3",
+            "title": "Given close_out.remove_workspace is off, when closeOut finishes on a kept ticket, then it records a close-out.completed journal entry and overdeckClosedOut returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-out-signal.ac4",
+            "title": "Given a later handoff.started, review.requested or merge.completed entry in the same journal, then overdeckClosedOut returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-out-signal.ac5",
+            "title": "Given the setting is unset, then closeOut records no close-out.completed entry and still closes the ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "membership-closed-out",
+        "title": "Take a closed-out kept ticket out of the pipeline",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pipeline-membership.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "src/lib/__tests__/pipeline-membership.test.ts",
+            "tests/unit/lib/pipeline-membership-gather.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pipeline-membership.test.ts tests/unit/lib/pipeline-membership-gather.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files pass, including the unchanged import-graph test",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-12. Add the ticketClosedOut lens to the resolver and fill it in the gatherer for landed work when trackerOwnsStatus answers true for the ticket."
+        },
+        "items": [
+          {
+            "id": "membership-closed-out.ac1",
+            "title": "Given an open kept ticket with landed work and no workspace, when membership is resolved, then it returns clean_terminal and inPipeline false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-closed-out.ac2",
+            "title": "Given the same ticket with its workspace still present, then it returns post_merge_limbo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-closed-out.ac3",
+            "title": "Given the same ticket with an open pull request, then it returns in_flight",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-closed-out.ac4",
+            "title": "Given a project without the setting, then a merged open ticket still returns post_merge_limbo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "derived-ticket-facts",
+        "title": "Carry the merge and the tracker status in the derived state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/lifecycle/ticket-close-out.ts",
+            "src/cli/commands/show.ts",
+            "src/dashboard/server/services/__tests__/derived-issue-state.test.ts",
+            "src/dashboard/server/services/__tests__/derived-issue-state-batch-door.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/derived-issue-state.test.ts src/dashboard/server/services/__tests__/derived-issue-state-batch-door.test.ts",
+            "test \"$(wc -l < src/lib/overdeck/derived-issue-state.ts)\" -le 1000",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "derived-issue-state.ts has at most 1000 lines",
+            "typecheck and lint:changed exit 0"
+          ],
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-13. Add the DerivedTicket contract, fill it in the single and the batch loader through mergedTicketFacts, and print it in pan show."
+        },
+        "items": [
+          {
+            "id": "derived-ticket-facts.ac1",
+            "title": "Given a merged kept ticket the tracker reports as QA, when either loader derives it, then it returns state merged with ticket.status QA and ticket.closedOut false while the workspace exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "derived-ticket-facts.ac2",
+            "title": "Given the same ticket with no workspace, then ticket.closedOut returns true and no attention value is set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "derived-ticket-facts.ac3",
+            "title": "Given an unmerged, closed or non-kept issue, then the derived state contains no ticket field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "derived-ticket-facts.ac4",
+            "title": "When pan show runs on that ticket, then it prints 'Ticket: QA in Jira (status owned by the tracker)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-page-both-facts",
+        "title": "Show the merge and the tracker status on the issue page",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/ticketStatus.ts",
+            "src/dashboard/frontend/src/lib/issuePipelineState.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issue-pipeline-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/IssueHeaderFacts.test.tsx src/components/issue-view/useIssueView.test.tsx src/components/Stage/cockpit/StatusNarrative.test.ts src/lib/__tests__/issue-pipeline-state.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-14. Render the tracker status as plain muted text beside the Merged badge, and use the ticket-aware wording in the narrative and the now and next lines. Without derived.ticket every string stays the same."
+        },
+        "items": [
+          {
+            "id": "issue-page-both-facts.ac1",
+            "title": "Given derived state merged with ticket QA in Jira, when the issue header renders, then it shows the Merged badge and the text 'QA in Jira'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-both-facts.ac2",
+            "title": "Given the ticket is closed out in Overdeck, when the narrative renders, then it shows 'The ticket is QA in Jira. Nothing needs you.' and needsYou is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-both-facts.ac3",
+            "title": "Given the ticket is closed out in Overdeck, then the phase rail shows the last step as done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-both-facts.ac4",
+            "title": "Given a merged issue with no ticket field, then the header, narrative and next line render the same text as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "close-out-action-copy",
+        "title": "Make the Close out action match what it does",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueActions.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",
+            "src/dashboard/frontend/src/components/CloseOutIssueButton.tsx",
+            "src/dashboard/frontend/src/components/CloseOutIssueButton.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/issueActions.menu-by-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CloseOutIssueButton.test.tsx src/lib/__tests__/issueActions.menu-by-state.test.ts src/lib/__tests__/issueActions.parity.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-15. Disable Close out once the kept ticket is closed out in Overdeck, and change both confirmation texts for a kept ticket."
+        },
+        "items": [
+          {
+            "id": "close-out-action-copy.ac1",
+            "title": "Given a merged kept ticket with closedOut false, when the actions menu renders, then Close out is enabled; with closedOut true it shows as unavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-action-copy.ac2",
+            "title": "Given a kept ticket, when the Close out confirmation opens, then it shows 'Leave the ticket open: the tracker owns its status' and does not mention closing the tracker issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-action-copy.ac3",
+            "title": "Given any other merged issue, then both confirmations render the same text as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-owner-verb",
+        "title": "Add pan project status-owner",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/project-status-owner.ts",
+            "src/cli/commands/project.ts",
+            "sync-sources/skills/pan-projects/SKILL.md",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/project-status-owner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/project-status-owner.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "bash scripts/lint-skills.sh",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "project-status-owner.test.ts passes",
+            "Both lint scripts exit 0",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-16. Add the verb in its own file, register it, print the owner in pan project show, update the pan-projects skill in the same commit and regenerate the slash-command manifest."
+        },
+        "items": [
+          {
+            "id": "status-owner-verb.ac1",
+            "title": "When pan project status-owner <key> runs without a value, then it prints the owner and the tracker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-verb.ac2",
+            "title": "When it runs with tracker or overdeck on a Jira, Linear or Rally project, then it saves the choice and prints the new owner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-verb.ac3",
+            "title": "Given a GitHub project, an unknown key or another value, then the command prints the reason and exits 1 without writing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-verb.ac4",
+            "title": "When pan project show runs on a kept project, then it prints that the ticket status is owned by that tracker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-owner-route",
+        "title": "Add the status-owner route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/projects-status-owner.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/projects-status-owner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/projects-status-owner.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-17. Model the module on projects-merge-train.ts, register its layer beside that one and add two no-loss matrix rows. Add no route-scopes row, so the route stays admin only."
+        },
+        "items": [
+          {
+            "id": "status-owner-route.ac1",
+            "title": "When GET is sent for a Jira project, then it returns value and tracker jira; for a GitHub project it returns tracker null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-route.ac2",
+            "title": "When POST is sent with tracker or overdeck, then it saves the setting and returns the new value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-route.ac3",
+            "title": "Given another value, an unknown project or a GitHub project, then POST returns 400, 404 or 409 with a reason and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-route.ac4",
+            "title": "Given a POST that fails the dashboard mutation guard, then the route returns that refusal and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-owner-control",
+        "title": "Add the Ticket status control to project settings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/TicketStatusOwnerSetting.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectSettingsDisclosure.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/TicketStatusOwnerSetting.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/TicketStatusOwnerSetting.test.tsx src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-18. Build the control in its own file with useOptimisticProjectSetting, render it after the merge train row, and add its test to the CI subset in sorted position."
+        },
+        "items": [
+          {
+            "id": "status-owner-control.ac1",
+            "title": "Given a Jira project, when project settings render, then a Ticket status row shows Overdeck and Jira with the current owner pressed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-control.ac2",
+            "title": "When the other option is clicked, then it shows as pressed at once and a POST is sent; if the POST fails, then the old option is restored and an error toast shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-control.ac3",
+            "title": "Given a project whose issues live on GitHub, then the row renders the reason and no buttons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-point-proof",
+        "title": "Prove that no lifecycle step writes the status",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/tracker/status-owner-entry-points.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tracker/status-owner-entry-points.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "status-owner-entry-points.test.ts passes with both runs of the table",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-19. Fake only the tracker clients, use a real projects.yaml, call exactly the functions the PRD table names, and run the table twice: once with the tracker as owner and once with the setting unset."
+        },
+        "items": [
+          {
+            "id": "entry-point-proof.ac1",
+            "title": "Given status_owner: tracker, when start, done, merge handoff, close-out, reopen, reset and cancel run on Jira, Linear and Rally, then the test records zero status calls at the tracker clients",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-point-proof.ac2",
+            "title": "Given the setting is unset, then the same table records at least one status call for every combination in the PRD table except reset and cancel on Rally",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-point-proof.ac3",
+            "title": "Given a kept Jira ticket, then the test records the pull request link calls at done and at close-out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-owner-docs",
+        "title": "Document who owns the ticket status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:59:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7108",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/issue-trackers.mdx",
+            "configuration/projects.mdx",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-7108.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"status_owner\" configuration/issue-trackers.mdx configuration/projects.mdx docs/MERGE-WORKFLOW.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints at least one line for each of the three files"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-20. Write the new section, the projects.yaml field row, the close-out paragraph and the changelog entry in plain sentences."
+        },
+        "items": [
+          {
+            "id": "status-owner-docs.ac1",
+            "title": "configuration/issue-trackers.mdx contains the section 'Who owns the ticket's status' that covers both ways to set it, what stops, what continues and how it differs from shadow mode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-docs.ac2",
+            "title": "configuration/projects.mdx contains a status_owner table row and shows the pan project status-owner command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-docs.ac3",
+            "title": "docs/MERGE-WORKFLOW.md contains a close-out paragraph that covers how a ticket left open counts as closed out in Overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-owner-docs.ac4",
+            "title": "When npm run lint:docs runs, then changelog.d/pan-7108.md passes with a New entry that links issue 7108",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "status-owner-policy",
+        "to": "jira-seam-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-policy",
+        "to": "lifecycle-service-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-policy",
+        "to": "spawn-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-policy",
+        "to": "close-issue-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-policy",
+        "to": "reset-cancel-label-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-policy",
+        "to": "done-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-policy",
+        "to": "reopen-remote-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-policy",
+        "to": "honest-status-events",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-policy",
+        "to": "honest-tracker-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-policy",
+        "to": "closed-out-signal",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-policy",
+        "to": "status-owner-verb",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-policy",
+        "to": "status-owner-route",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-seam-gate",
+        "to": "done-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-seam-gate",
+        "to": "reopen-remote-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "close-issue-gate",
+        "to": "closed-out-signal",
+        "type": "blocks"
+      },
+      {
+        "from": "reset-cancel-label-gate",
+        "to": "closed-out-signal",
+        "type": "blocks"
+      },
+      {
+        "from": "closed-out-signal",
+        "to": "membership-closed-out",
+        "type": "blocks"
+      },
+      {
+        "from": "closed-out-signal",
+        "to": "derived-ticket-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "honest-tracker-rows",
+        "to": "derived-ticket-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "derived-ticket-facts",
+        "to": "issue-page-both-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "derived-ticket-facts",
+        "to": "close-out-action-copy",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-route",
+        "to": "status-owner-control",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-seam-gate",
+        "to": "entry-point-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "lifecycle-service-gate",
+        "to": "entry-point-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "spawn-gate",
+        "to": "entry-point-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "close-issue-gate",
+        "to": "entry-point-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "reset-cancel-label-gate",
+        "to": "entry-point-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "done-gate",
+        "to": "entry-point-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "reopen-remote-gate",
+        "to": "entry-point-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "closed-out-signal",
+        "to": "status-owner-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-page-both-facts",
+        "to": "status-owner-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-verb",
+        "to": "status-owner-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "status-owner-control",
+        "to": "status-owner-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
