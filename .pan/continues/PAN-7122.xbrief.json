@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7122",
   "created": "2026-12-23T19:48:03.209Z",
-  "updated": "2026-12-23T19:59:05.883Z",
+  "updated": "2026-12-23T20:03:09.120Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,18 @@
       "doneAt": "2026-12-23T19:58:53.751Z"
     },
     "abandoned-sign-in-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7122",
-      "claimedAt": "2026-12-23T19:59:05.883Z"
+      "claimedAt": "2026-12-23T19:59:05.883Z",
+      "doneAt": "2026-12-23T20:03:09.120Z"
+    },
+    "abandoned-sign-in-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T20:03:09.120Z"
+    },
+    "abandoned-sign-in-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T20:03:09.120Z"
     }
   }
 }
