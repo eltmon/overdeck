@@ -83,7 +83,9 @@ per request — a stdio server serves one caller for its whole life.
   the `MEMORY.md` index) is held by neither, and hooks run outside the sandbox, so none of them changes.
   - *Policy.* `denyRead` holds `~/.claude/projects` always (created by the launcher when missing), and
     `HOME_TRANSCRIPT_ENTRIES` (`src/lib/runtimes/storage/home-transcripts.ts`; add a new harness's store there) and
-    `.overdeck.env*` when present. `allowRead` holds the agent's own project directory, named after the launch
+    `.overdeck.env*` when present. The conversation search index is denied at `~/.overdeck/conversations/embeddings.db`
+    and at `conversationSearch.dbPath` (`searchIndexPaths`), because its default path does not follow
+    `OVERDECK_HOME` (PAN-7048). `allowRead` holds the agent's own project directory, named after the launch
     directory and its real path: Claude Code saves tool output over its size limit there and tells the agent to read
     it. Transcripts and output of its subagents, worktree subagents included, lie inside it, and an agent launched in an item worktree has that worktree's directory.
   - *Read rules.* A deny rule has no exception in Claude Code (P42), and a rule on `~/.claude/projects` would hide
@@ -99,6 +101,8 @@ per request — a stdio server serves one caller for its whole life.
     `OVERDECK_EVENTS_TOKEN`: `isFromIsolatedPeer` is true for a connection an isolated process tree owns (to loopback or
     to any of this machine's own addresses) and for every connection on the agent socket.
     `findConnectionInode` also matches a connection whose source address Docker's address translation rewrote.
+    Own addresses are all of `127.0.0.0/8`, `::1` and every interface address (`isOwnMachineAddress`).
+    `canonicalIp` gives socket, `/proc` and interface addresses one spelling, without the IPv6 zone (PAN-7048).
 - **Private caches.** `agentCacheEnv` (`agent-isolation/cache-env.ts`) points package managers at
   `<home>/agent-caches/<kind>/<id>/` for a Claude Code launch, through `bash-env.sh` in the isolation dir, which the
   launcher names in `CLAUDE_ENV_FILE`: sandboxed Bash sources it, hooks and MCP servers never see it.
@@ -489,8 +493,9 @@ per request — a stdio server serves one caller for its whole life.
   from an older dashboard, which holds the marker with fewer entries, is completed.
   `buildPaneServerEnv` (`child-env.ts`) drops it for the tmux server, which panes inherit, and
   the Codex app server's spawn drops it too.
-- **Peer rule.** `src/dashboard/server/isolated-peer.ts`: for an uncredentialed loopback request, the dashboard
-  finds the connection's inode in `/proc/net/tcp{,6}` and checks whether a process in a live root's tree holds it
+- **Peer rule.** `src/dashboard/server/isolated-peer.ts`: for an uncredentialed request from loopback or any of this
+  machine's own addresses, the dashboard finds the connection's inode in `/proc/net/tcp{,6}` and checks whether a
+  process in a live root's tree holds it
   (D-10). Marked connections are not trusted local callers. A failed lookup (neither table readable, or any
   thrown error) marks the connection as isolated and logs a warning. Separately, `localPeerKind` answers null for
   any request that carries an agent token, so such a request is judged by its token whatever its peer. Roots: `<home>/isolation/roots/<agentId>.json`, read by

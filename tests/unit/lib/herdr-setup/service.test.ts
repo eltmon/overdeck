@@ -15,6 +15,7 @@ import {
   renderHerdrUnit,
   type HerdrSystemd,
 } from '../../../../src/lib/herdr-setup/service.js';
+import type { HerdrServerProbe } from '../../../../src/lib/herdr-setup/server-probe.js';
 import type { HerdrExec } from '../../../../src/lib/herdr-setup/status.js';
 import { HAND_WRITTEN_UNIT, STATUS_NOT_RUNNING_JSON, STATUS_RUNNING_JSON } from './fixtures.js';
 
@@ -57,6 +58,7 @@ function harness(options: { running: boolean; systemd: boolean; socketAfterStart
     systemd,
     spawnDetached,
     exists: vi.fn(async (path: string) => path === SOCKET && serverUp),
+    probeServer: vi.fn(async (): Promise<HerdrServerProbe> => ({ state: 'dead', detail: 'nothing listens' })),
   };
 }
 
@@ -185,6 +187,43 @@ describe('ensureHerdrServer', () => {
     assertNeverStopsOrRestarts(h.calls);
   });
 
+  it.each([
+    ['listening', true], ['listening', false],
+    ['process-only', true], ['process-only', false],
+    ['unknown', true], ['unknown', false],
+  ] as const)('starts nothing while the probe says %s (systemd: %s), and names why (PAN-7052)', async (state, systemd) => {
+    vi.useFakeTimers();
+    const h = harness({ running: false, systemd });
+    h.probeServer.mockResolvedValue({ state, detail: 'server process 42 exists' });
+    const pending = ensureHerdrServer({ binary: BINARY, session: 'overdeck', socket: SOCKET, ...h });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const result = await pending;
+    expect(result.running).toBe(false);
+    expect(result.managedBy).toBeUndefined();
+    expect(result.reason).toContain('no second one was started');
+    expect(result.reason).toContain('server process 42 exists');
+    expect(h.spawnDetached).not.toHaveBeenCalled();
+    expect(h.systemd.enableUserUnitNow).not.toHaveBeenCalled();
+    assertNeverStopsOrRestarts(h.calls);
+  });
+
+  it.each([false, true])('waits for a slow server instead of starting a second one, and keeps its unit enabled (systemd: %s, PAN-7052)', async (systemd) => {
+    vi.useFakeTimers();
+    const h = harness({ running: false, systemd });
+    h.probeServer.mockResolvedValue({ state: 'process-only', detail: 'still starting' });
+    let up = false;
+    h.exists.mockImplementation(async () => up);
+    h.exec.mockImplementation(async () => ({ stdout: STATUS_RUNNING_JSON, stderr: '', exitCode: 0 }));
+    const pending = ensureHerdrServer({ binary: BINARY, session: 'overdeck', socket: SOCKET, ...h });
+    await vi.advanceTimersByTimeAsync(3_000);
+    up = true;
+    await vi.advanceTimersByTimeAsync(250);
+    await expect(pending).resolves.toEqual({ running: true, managedBy: 'already-running', ...(systemd ? { unit: 'overdeck-herdr.service' } : {}) });
+    expect(h.spawnDetached).not.toHaveBeenCalled();
+    expect(h.systemd.enableUserUnitNow).not.toHaveBeenCalled();
+    expect(h.systemd.enableUserUnit).toHaveBeenCalledTimes(systemd ? 1 : 0);
+  });
+
   it('keeps reporting a running server when unit upkeep fails (review finding 9)', async () => {
     const h = harness({ running: true, systemd: true });
     vi.mocked(h.systemd.installUserUnit).mockRejectedValueOnce(new Error('daemon-reload timed out'));
@@ -271,6 +310,10 @@ describe('defaultSpawnDetached (review finding 7)', () => {
       GIT_CONFIG_VALUE_0: 'op',
       OVERDECK_DESKTOP_BROWSER_EVENTS_FD: '3',
       OVERDECK_DESKTOP_BROWSER_COMMANDS_FD: '4',
+      PORT: '3011',
+      API_PORT: '3011',
+      DASHBOARD_PORT: '3010',
+      DASHBOARD_URL: 'https://overdeck.localhost',
     };
     applyGitRepoExecGuard(base);
     const before = { ...base };

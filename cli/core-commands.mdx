@@ -467,7 +467,7 @@ CLIProxy and Traefik running.
 
 ```bash
 pan restart                                          # dashboard only
-pan restart --full                                   # same as pan down, then pan up
+pan restart --full                                   # the whole stack; also starts Herdr when it is down
 pan restart --cliproxy --force                       # redownload the pinned CLIProxy binary first
 pan restart hold --reason "live demo" --until 2h
 pan restart release
@@ -476,6 +476,12 @@ pan restart release
 Dashboard restarts, reloads, and post-merge deploy restarts wait for operator approval before
 they run, so they cannot interrupt live work. `pan restart --now` approves everything already
 waiting and restarts immediately, the same as the dashboard banner's Restart now button.
+
+`pan restart --full` prints each step and always ends: it gives up after 10 minutes without an
+approval, and when a step takes too long. It starts the Herdr session server when it is down, before
+it asks for approval, and never restarts a running one, because that closes every agent terminal. How
+each run ended is in `~/.overdeck/restart-events.jsonl`; a run that another approved restart already
+covered shares that restart's entry.
 
 | Command | What it does |
 | --- | --- |

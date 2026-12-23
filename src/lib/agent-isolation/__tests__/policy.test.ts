@@ -1,15 +1,19 @@
 import { execFileSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEFAULT_CONFIG } from '../../config-yaml/defaults.js';
 import { LEGACY_DB_FILENAME } from '../../legacy-names.js';
 import { buildIsolationPolicy, HOME_ALLOW_READ_ENTRIES, HOME_SECRET_ENTRIES, serializePolicy, type IsolationPolicyInput } from '../policy.js';
 import { findProjectConfigPaths, removeStaleLockPlaceholders, resolveIsolationPolicyInput } from '../policy-input.js';
 
 const HOME = '/home/op';
 const OD = '/home/op/.overdeck';
+// The default search index's path relative to HOME, computed from the real home at import time
+// (PAN-7048 D-7): DEFAULT_CONFIG read the same real home when it was computed.
+const DEFAULT_INDEX = relative(homedir(), DEFAULT_CONFIG.conversationSearch.dbPath);
 
 function input(overrides: Partial<IsolationPolicyInput> = {}): IsolationPolicyInput {
   return {
@@ -443,6 +447,45 @@ describe('resolveIsolationPolicyInput', () => {
       // Readable is not writable, and the root exists before the deny is applied.
       expect(writable(policy, join(projects, encode(workspace), 'session.jsonl'))).toBe(false);
       expect(policy.mkdirBeforeLaunch).toContain(projects);
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  it('denies the default search index at HOME even when OVERDECK_HOME names another directory (PAN-7048)', async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'pan-7048-search-index-')));
+    const home = join(dir, 'home');
+    const overdeckHome = join(dir, 'overdeck');
+    const defaultIndex = join(home, DEFAULT_INDEX);
+    await mkdir(join(defaultIndex, '..'), { recursive: true });
+    for (const file of [defaultIndex, `${defaultIndex}-wal`, `${defaultIndex}-shm`]) await writeFile(file, 'x');
+    const conv1 = join(home, '.overdeck', 'conversations', 'conv-1');
+    await writeFile(conv1, 'x');
+    const movedIndex = join(dir, 'elsewhere', 'index.db');
+    await mkdir(join(dir, 'elsewhere'));
+    await writeFile(movedIndex, 'x');
+
+    const previous = { HOME: process.env.HOME, OVERDECK_HOME: process.env.OVERDECK_HOME };
+    try {
+      process.env.HOME = home;
+      process.env.OVERDECK_HOME = overdeckHome;
+
+      const bare = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, dir, {}));
+      expect(bare.denyRead).toContain(defaultIndex);
+      expect(bare.denyRead).toContain(`${defaultIndex}-wal`);
+      expect(bare.denyRead).toContain(`${defaultIndex}-shm`);
+      expect(bare.denyRead).not.toContain(conv1);
+
+      const moved = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, dir, { conversationSearch: { dbPath: movedIndex } }));
+      expect(moved.denyRead).toContain(defaultIndex);
+      expect(moved.denyRead).toContain(movedIndex);
+
+      process.env.OVERDECK_HOME = join(home, '.overdeck');
+      const sameHome = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, dir, {}));
+      expect(sameHome.denyRead.filter((path) => path === defaultIndex)).toEqual([defaultIndex]);
     } finally {
       for (const [key, value] of Object.entries(previous)) {
         if (value === undefined) delete process.env[key];

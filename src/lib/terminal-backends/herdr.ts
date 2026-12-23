@@ -40,7 +40,7 @@ import { Effect } from 'effect';
 
 import { openAgentTab, type SizeTerminal } from './herdr-agent-tab.js';
 import {
-  getHerdrApiClient,
+  getHerdrApiClient, herdrFailureMessage,
   HerdrApiClient,
   HerdrApiError,
 } from './herdr-api.js';
@@ -112,7 +112,7 @@ interface HerdrPaneInfo {
 
 function fail(operation: string, cause: unknown): TerminalBackendError {
   const message = cause instanceof HerdrApiError
-    ? `${cause.code}: ${cause.message}`
+    ? herdrFailureMessage(cause)
     : cause instanceof Error ? cause.message : String(cause);
   return new TerminalBackendError({ backend: BACKEND, operation, message, cause });
 }

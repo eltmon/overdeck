@@ -17,7 +17,7 @@ system or kill unrelated dependencies.
 | Dashboard restart (rebuild, stale state, `EADDRINUSE` on 3010/3011) | `pan restart`                  |
 | GPT-routed agents returning 502s (CLIProxy died)                 | `pan restart --cliproxy`       |
 | `.localhost` routing / Traefik changes                           | `pan restart --traefik`        |
-| Whole-stack rebuild (use sparingly — stops CLIProxy & Traefik)   | `pan restart --full`           |
+| Whole-stack rebuild (use sparingly — stops CLIProxy & Traefik); also starts Herdr when it is down | `pan restart --full` |
 
 ## Execution
 
@@ -45,6 +45,11 @@ Each stage is health-gated: the command waits for `GET /api/health` from the
 newly spawned dashboard process, or port binding for CLIProxy, before reporting
 `✓`. It exits non-zero with a `[stage] reason` message on timeout.
 
+`--full` waits at most 10 minutes for the operator's approval; the dashboard scope waits without
+limit. It never restarts a running Herdr server. Every `--full` run, also a refused or interrupted
+one, leaves an entry in `~/.overdeck/restart-events.jsonl` (PAN-7054). The exception: a run that
+another approved restart already covered writes none, because that restart did.
+
 ## Operator restart hold (PAN-5007)
 
 ```bash
@@ -53,7 +58,7 @@ pan restart hold --status
 pan restart release
 ```
 
-While a hold is active, `pan restart` (dashboard and `--full`, `--now` and `--force` included), `pan reload` and `pan restart approve` refuse with exit 1 and print the reason. Only `pan restart release` or the `--until` expiry lifts it. A restart that was approved just before the hold was set does not run either; it runs by itself within about 5 seconds of the release, with no second approval (PAN-5057). **Never release a hold you did not set unless the operator asks you to.** If a restart is refused by a hold, stop and report it; do not work around it (`pan down` then `pan up` included). The supervisor watchdog's crash-recovery restart is exempt.
+While a hold is active, `pan restart` (dashboard and `--full`, `--now` and `--force` included), `pan reload` and `pan restart approve` refuse with exit 1 and print the reason. Only `pan restart release` or the `--until` expiry lifts it. A restart that was approved just before the hold was set does not run either; it runs by itself within about 5 seconds of the release, with no second approval (PAN-5057), as long as the command still waits: `pan restart --full` gives up 16 minutes after it started, and must then be run again. **Never release a hold you did not set unless the operator asks you to.** If a restart is refused by a hold, stop and report it; do not work around it (`pan down` then `pan up` included). The supervisor watchdog's crash-recovery restart is exempt.
 
 ## Identity guard
 

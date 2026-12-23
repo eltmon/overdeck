@@ -20,6 +20,9 @@ vi.mock('../../XTerminal', () => ({
   },
 }));
 
+const invalidateQueries = vi.hoisted(() => vi.fn());
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries }) }));
+
 vi.mock('../../CommandDeck/styles/command-deck.module.css', () => ({
   default: new Proxy({}, { get: (_target, key) => String(key) }),
 }));
@@ -56,6 +59,12 @@ describe('ConversationTerminalView', () => {
       expect(api.openCompanionTerminal).not.toHaveBeenCalled();
     },
   );
+
+  it('re-reads the conversations when its pane is gone, so the panel offers Resume (PAN-7053)', () => {
+    render(<ConversationTerminalView conversation={{ ...OPENCODE, harness: 'claude-code' }} />);
+    act(() => terminals.onDisconnect.get('conv-20260923-0001')!());
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['conversations'] });
+  });
 
   it('attaches the native CLI companion for OpenCode', async () => {
     api.openCompanionTerminal.mockResolvedValue(ATTACHED);

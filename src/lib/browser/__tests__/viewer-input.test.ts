@@ -10,6 +10,7 @@ vi.mock('../captures/tab-recording.js', async (importOriginal) => ({
 }));
 
 import type { ServerTab, ViewerOutput, ViewerState } from '../host-types.js';
+import { CONTROL_RESTORE_DELAY_MS } from '../tab-control.js';
 import { clampFillViewport, dispatchViewerInput, type ViewerInputDeps } from '../viewer-input.js';
 import type { BrowserViewer } from '../viewer.js';
 import { hostHarness, settle, stopServerBrowser, type FakeCdp, type FakePage, type HostHarness } from './browser-host-fakes.js';
@@ -18,6 +19,7 @@ import { hostHarness, settle, stopServerBrowser, type FakeCdp, type FakePage, ty
 // waiting hover moves and same-direction wheel ticks merge; resize is Fill, clamped (D-8).
 
 afterEach(async () => {
+  vi.useRealTimers();
   await stopServerBrowser();
 });
 
@@ -201,6 +203,68 @@ describe('viewer input', () => {
       buttons: 0,
       clickCount: 1,
     });
+  });
+});
+
+describe('control restore after a disconnect (PAN-6951)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Accumulates `attached`'s outputs across calls, so an earlier `control` is not lost to a later drain. */
+  const controlTracker = (attached: Attached) => {
+    const seen: ViewerOutput[] = [];
+    return async () => {
+      seen.push(...(await attached.outputs()));
+      return seen.filter((output) => output.type === 'control').at(-1) as Extract<ViewerOutput, { type: 'control' }>;
+    };
+  };
+
+  it('sends a click after control is restored exactly once and never replays one sent before (PAN-6951)', async () => {
+    const harness = hostHarness();
+    const { snapshot, page } = await openTab(harness);
+    const a = await attach(harness, snapshot.tabId, page);
+    const b = await attach(harness, snapshot.tabId, page);
+    const bControl = controlTracker(b);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await a.close();
+    await b.send(mouse('down', 5, 5, 'left'));
+    await b.send(mouse('up', 5, 5, 'left'));
+    await vi.advanceTimersByTimeAsync(CONTROL_RESTORE_DELAY_MS);
+    expect(sentParams(b.cdp, 'Input.dispatchMouseEvent')).toEqual([]);
+    const beforeClick = await bControl();
+    expect(beforeClick).toMatchObject({ controller: 'you' });
+    await b.send(mouse('down', 5, 5, 'left'));
+    await b.send(mouse('up', 5, 5, 'left'));
+    expect(sentParams(b.cdp, 'Input.dispatchMouseEvent').map((event) => event.type)).toEqual(['mousePressed', 'mouseReleased']);
+    expect((await bControl()).generation).toBe(beforeClick.generation);
+  });
+
+  it("lifts the disconnected controller's held button before the restored viewer's click (PAN-6951)", async () => {
+    const harness = hostHarness();
+    const { snapshot, page } = await openTab(harness);
+    const a = await attach(harness, snapshot.tabId, page);
+    const b = await attach(harness, snapshot.tabId, page);
+    const bControl = controlTracker(b);
+    await a.send({ type: 'key', action: 'down', key: 'Shift', code: 'ShiftLeft', modifiers: 8 });
+    await a.send(mouse('down', 3, 4, 'left'));
+    const gate = Promise.withResolvers<void>();
+    a.cdp.hold = (method, params) =>
+      method === 'Input.dispatchMouseEvent' && (params as { type?: string }).type === 'mouseReleased' ? gate.promise : undefined;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const closing = a.close();
+    await vi.advanceTimersByTimeAsync(CONTROL_RESTORE_DELAY_MS);
+    expect(await bControl()).toMatchObject({ controller: 'you' });
+    const clicking = b.send(mouse('down', 6, 6, 'left'));
+    await settle();
+    expect(sentParams(b.cdp, 'Input.dispatchMouseEvent')).toEqual([]);
+    gate.resolve();
+    await Promise.all([closing, clicking]);
+    expect(sentParams(b.cdp, 'Input.dispatchMouseEvent')).toHaveLength(1);
+    const aKeyEvents = sentParams(a.cdp, 'Input.dispatchKeyEvent');
+    const aMouseEvents = sentParams(a.cdp, 'Input.dispatchMouseEvent');
+    expect(aKeyEvents.at(-1)).toMatchObject({ type: 'keyUp', key: 'Shift', code: 'ShiftLeft' });
+    expect(aMouseEvents.at(-1)).toMatchObject({ type: 'mouseReleased', button: 'left', x: 3, y: 4 });
   });
 });
 

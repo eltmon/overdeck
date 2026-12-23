@@ -14,7 +14,9 @@
  *   before boot as "stopped before the reboot", so the conversation poll ends
  *   that row with `ended_at = now` instead.
  * - It ends nothing when the backend did not answer or the view cannot vouch
- *   for legacy tmux sessions; the poll tick retries on the next tick.
+ *   for legacy tmux sessions; the poll tick retries on the next tick. A Herdr
+ *   server proven dead (PAN-7053) is an answer: no pane outlived it, so after a
+ *   host reboot the rows end and offer Resume even if Herdr cannot start.
  */
 import { FLYWHEEL_CONVERSATION_SESSION } from '../../../lib/flywheel/constants.js';
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
@@ -55,7 +57,7 @@ export interface ConversationRowRepairDeps {
 }
 
 const defaultDeps: ConversationRowRepairDeps = {
-  readView: () => readConversationLivenessView(true),
+  readView: () => readConversationLivenessView(true, { deadServerIsEmpty: true }),
   listRows: () => listConversationLifecycleRows({ scope: 'all', status: 'active' }),
   markEnded: markConversationRowsEnded,
   lastWriteMs: (tmuxSession) => lastTranscriptWriteMs(tmuxSession),

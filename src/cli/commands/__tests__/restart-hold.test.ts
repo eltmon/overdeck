@@ -36,7 +36,7 @@ vi.mock('../../../lib/restart-lock.js', () => ({
   readRestartLockHolder: mocks.readRestartLockHolder,
 }));
 
-vi.mock('../../../lib/restart-status.js', () => ({ writeRestartStatus: mocks.writeRestartStatus }));
+vi.mock('../../../lib/restart-status.js', () => ({ writeRestartStatus: mocks.writeRestartStatus, writeRestartEvent: async () => undefined }));
 
 vi.mock('../../../lib/platform-lifecycle.js', async (importActual) => ({
   ...(await importActual<typeof import('../../../lib/platform-lifecycle.js')>()),

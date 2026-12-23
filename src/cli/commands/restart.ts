@@ -10,7 +10,9 @@ import { exitCli } from '../exit.js';
  *                                  failure mode.
  *   pan restart --cliproxy         Restart only CLIProxy.
  *   pan restart --traefik          Restart only Traefik.
- *   pan restart --full             Stop and restart the whole stack.
+ *   pan restart --full             Stop and restart the whole stack, and start
+ *                                  Herdr when it is down. Ends within set limits
+ *                                  (./restart-full.ts, PAN-7054).
  *
  * Each stage is health-gated. On failure, the command exits non-zero with a
  * `[stage] reason` message. A failed dashboard restart leaves shared sidecars
@@ -38,6 +40,16 @@ import {
   RESTART_GATE_CLAIMED_ENV,
 } from '../../lib/restart-gate-client.js';
 import { writeRestartStatus, type RestartPhase } from '../../lib/restart-status.js';
+import {
+  ensureHerdrForFullRestart,
+  FULL_RESTART_APPROVAL_LIMIT_MS,
+  FULL_RESTART_STAGE_LIMIT_MS,
+  recordFullRestartInterrupts,
+  recordFullRestartNotStarted,
+  runRestartStage,
+  SUBPROCESS_MARGIN_MS,
+  StageTimeoutError,
+} from './restart-full.js';
 import { refuseIfRestartHeld } from './restart-hold.js';
 import {
   applyBootGateEnv,
@@ -351,6 +363,11 @@ export function spawnDashboardDetached(config: PlatformConfig, opts?: DashboardS
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const SYSTEMD_MAIN_PID_POLL_MS = 100;
 const SYSTEMD_MAIN_PID_TIMEOUT_MS = 5_000;
+/** PAN-7054: these calls are synchronous, so only their own timeout can end one that hangs. */
+const SYSTEMD_QUERY_LIMIT_MS = 5_000;
+const SYSTEMD_RUN_LIMIT_MS = 30_000;
+/** Above systemd's default 90 s before it kills a unit that does not stop. */
+const SYSTEMD_STOP_LIMIT_MS = 100_000;
 
 async function resolveSystemdMainPid(unit: string, runSystemctl: SystemctlRunner): Promise<number | null> {
   const deadline = Date.now() + SYSTEMD_MAIN_PID_TIMEOUT_MS;
@@ -383,7 +400,7 @@ function spawnDashboardSystemdUnit(
     mkdirSync(dirname(DASHBOARD_LOG_FILE), { recursive: true });
     const unitName = `overdeck-dashboard-${Date.now()}`;
     const runSystemctl = systemctlRunner ?? ((args: readonly string[]) =>
-      execFileSync('systemctl', [...args], { encoding: 'utf8' }));
+      execFileSync('systemctl', [...args], { encoding: 'utf8', timeout: SYSTEMD_QUERY_LIMIT_MS }));
     const setenvArgs = Object.entries(fullEnv)
       .filter(([k, v]) => v !== undefined && ENV_NAME_RE.test(k))
       .flatMap(([k, v]) => ['--setenv', `${k}=${v}`]);
@@ -404,16 +421,16 @@ function spawnDashboardSystemdUnit(
         ...setenvArgs,
         resolveNode22(), serverPath,
       ],
-      { stdio: 'ignore' },
+      { stdio: 'ignore', timeout: SYSTEMD_RUN_LIMIT_MS },
     );
     return {
       stop: () => {
         const unit = `${unitName}.service`;
         try {
-          execFileSync('systemctl', ['--user', 'stop', unit], { stdio: 'ignore' });
+          execFileSync('systemctl', ['--user', 'stop', unit], { stdio: 'ignore', timeout: SYSTEMD_STOP_LIMIT_MS });
         } catch (stopError) {
           try {
-            execFileSync('systemctl', ['--user', 'is-active', '--quiet', unit], { stdio: 'ignore' });
+            execFileSync('systemctl', ['--user', 'is-active', '--quiet', unit], { stdio: 'ignore', timeout: SYSTEMD_QUERY_LIMIT_MS });
           } catch {
             return; // The unit already exited and was collected.
           }
@@ -422,7 +439,11 @@ function spawnDashboardSystemdUnit(
       },
       pid: () => resolveSystemdMainPid(`${unitName}.service`, runSystemctl),
     };
-  } catch {
+  } catch (error) {
+    // A call that timed out may still have started the unit: a detached spawn would then be a second dashboard.
+    if ((error as NodeJS.ErrnoException).code === 'ETIMEDOUT') {
+      throw new StageError({ stage: 'dashboard', reason: `systemd-run did not answer within ${SYSTEMD_RUN_LIMIT_MS / 1000}s` });
+    }
     return null;
   }
 }
@@ -546,7 +567,7 @@ const INVOLUNTARY_RESTART_INITIATORS = new Set(['supervisor-watchdog']);
  * Returns false when another approved requester already restarted the
  * dashboard, in which case this command must not restart again.
  */
-async function awaitRestartGate(scope: 'dashboard' | 'full'): Promise<boolean> {
+async function awaitRestartGate(scope: 'dashboard' | 'full', startedAt: number): Promise<boolean> {
   if (process.env[RESTART_GATE_CLAIMED_ENV] === '1') return true;
   if (INVOLUNTARY_RESTART_INITIATORS.has(process.env.OVERDECK_RESTART_INITIATOR ?? '')) return true;
 
@@ -554,8 +575,16 @@ async function awaitRestartGate(scope: 'dashboard' | 'full'): Promise<boolean> {
     requesterId: restartGateRequesterId('restart'),
     kind: 'restart',
     reason: `pan restart --${scope}`,
-  });
+  }, scope === 'full' ? { maxWaitMs: FULL_RESTART_APPROVAL_LIMIT_MS } : {});
   if (outcome.proceed) return true;
+
+  if (outcome.reason === 'timed-out') {
+    console.error(chalk.red(`✗ Nothing was restarted: ${outcome.detail}.`));
+    console.error(chalk.dim('  Run `pan restart --full --now` to restart without the approval wait.'));
+    await recordFullRestartNotStarted(startedAt, outcome.detail);
+    process.exitCode = 1;
+    return false;
+  }
 
   console.log(chalk.green('✓ Dashboard already restarted by an approved request — nothing left to do here.'));
   console.log(chalk.dim(`  ${outcome.detail}.`));
@@ -576,9 +605,20 @@ export async function shouldRunManualSupervisorCycle(env: NodeJS.ProcessEnv = pr
 }
 
 export async function restartCommand(options: RestartOptions): Promise<void> {
-  let startedAt = Date.now();
   const scope = await resolveScope(options);
+  if (scope !== 'full') return runRestart(options, scope);
+  const stopRecordingInterrupts = recordFullRestartInterrupts(Date.now());
+  try {
+    await runRestart(options, scope);
+  } finally {
+    stopRecordingInterrupts();
+  }
+}
+
+async function runRestart(options: RestartOptions, scope: 'dashboard' | 'cliproxy' | 'traefik' | 'full'): Promise<void> {
+  let startedAt = Date.now();
   if ((scope === 'dashboard' || scope === 'full') && refuseNonPrimaryDashboardCwd(process.cwd(), 'restart')) {
+    if (scope === 'full') await recordFullRestartNotStarted(startedAt, 'refused: run from a checkout that is not the primary one');
     return;
   }
   const config = readPlatformConfig();
@@ -600,6 +640,7 @@ export async function restartCommand(options: RestartOptions): Promise<void> {
     && !INVOLUNTARY_RESTART_INITIATORS.has(process.env.OVERDECK_RESTART_INITIATOR ?? '')
     && await refuseIfRestartHeld('restart the dashboard')
   ) {
+    if (scope === 'full') await recordFullRestartNotStarted(startedAt, 'refused: the operator restart hold is active');
     return;
   }
 
@@ -616,10 +657,13 @@ export async function restartCommand(options: RestartOptions): Promise<void> {
       for (const line of devSupervisorRefusalLines('restart the dashboard', dev)) {
         console.error(chalk.yellow(line));
       }
+      if (scope === 'full') await recordFullRestartNotStarted(startedAt, 'refused: a `pan dev` session owns the dashboard');
       process.exitCode = 2;
       return;
     }
   }
+
+  let herdrFailure = scope === 'full' ? await ensureHerdrForFullRestart(options) : null;
 
   const lockInherited = process.env.OVERDECK_RESTART_LOCK_HELD === '1';
   const needsRestartLock = (scope === 'dashboard' || scope === 'full') && !lockInherited;
@@ -646,10 +690,10 @@ export async function restartCommand(options: RestartOptions): Promise<void> {
   if (scope === 'dashboard' || scope === 'full') {
     if (options.now) {
       if (await runRestartNowBypass(scope) === 'handed-off') return;
-    } else if (!await awaitRestartGate(scope)) {
+    } else if (!await awaitRestartGate(scope, startedAt)) {
       return;
     }
-    // The wait is unbounded, so the pre-wait clock would report a restart that
+    // The wait can be long, so the pre-wait clock would report a restart that
     // "took" as long as the operator was away.
     startedAt = Date.now();
   }
@@ -663,6 +707,7 @@ export async function restartCommand(options: RestartOptions): Promise<void> {
     }
   }
 
+  let stageTimedOut = false;
   try {
     if (scope === 'dashboard' || scope === 'full') {
       await restartLock?.refresh();
@@ -715,7 +760,14 @@ export async function restartCommand(options: RestartOptions): Promise<void> {
       }
       case 'full': {
         await runFullRestart(config, { healthTimeoutMs, bootGateOptions: options });
-        await recordRestartStatus(startedAt, true);
+        // It may have come back since, during the approval wait or with the new dashboard.
+        if (herdrFailure !== null) herdrFailure = await ensureHerdrForFullRestart(options);
+        await recordRestartStatus(startedAt, herdrFailure === null, herdrFailure === null ? undefined : `[herdr] ${herdrFailure}`);
+        if (herdrFailure !== null) {
+          console.error(chalk.red(`✗ [herdr] ${herdrFailure}`));
+          console.error(chalk.dim('  Everything else restarted. Agents and conversations cannot start until Herdr runs: see `pan doctor`.'));
+          process.exitCode = 1;
+        }
         break;
       }
     }
@@ -738,9 +790,12 @@ export async function restartCommand(options: RestartOptions): Promise<void> {
       console.error(chalk.red('✗ Restart failed:'), message);
     }
     process.exitCode = 1;
+    // A stage that passed its limit may have left a child running, which would keep this process alive.
+    stageTimedOut = err instanceof StageTimeoutError;
   } finally {
     await restartLock?.release();
   }
+  if (stageTimedOut) await exitCli(1);
 }
 
 /**
@@ -748,7 +803,9 @@ export async function restartCommand(options: RestartOptions): Promise<void> {
  * lifecycle primitives so the health-gating is identical to scoped restarts.
  *
  * Covers the same three components that `pan down` + `pan up` cover — dashboard,
- * CLIProxy, Traefik — so `pan restart --full` is a true stack rebuild.
+ * CLIProxy, Traefik — so `pan restart --full` is a true stack rebuild. Herdr is
+ * never stopped here, because that closes every agent pane; a dead one was
+ * already started by `ensureHerdrForFullRestart`.
  */
 async function runFullRestart(
   config: PlatformConfig,
@@ -756,7 +813,7 @@ async function runFullRestart(
 ): Promise<void> {
   // ── Stop phase ──
   // Dashboard first so it doesn't spam errors while sidecars die.
-  await stopDashboard(config);
+  await runRestartStage('Stopping the dashboard', 'dashboard', FULL_RESTART_STAGE_LIMIT_MS.stopDashboard, () => stopDashboard(config));
 
   try {
     const { stopSupervisorProcess } = await import('../../lib/supervisor.js');
@@ -766,25 +823,26 @@ async function runFullRestart(
   }
 
   if (config.traefikEnabled) {
-    await stopTraefik(config);
+    await runRestartStage('Stopping Traefik', 'traefik', FULL_RESTART_STAGE_LIMIT_MS.stopTraefik, () => stopTraefik(config, FULL_RESTART_STAGE_LIMIT_MS.stopTraefik - SUBPROCESS_MARGIN_MS));
   }
 
   // ── Start phase ──
   // Traefik first so routes exist before anything binds; CLIProxy before
   // dashboard so GPT-backed agents have their router from t=0.
   if (config.traefikEnabled) {
-    await startTraefik(config);
+    await runRestartStage('Starting Traefik', 'traefik', FULL_RESTART_STAGE_LIMIT_MS.startTraefik, () => startTraefik(config, FULL_RESTART_STAGE_LIMIT_MS.startTraefik - SUBPROCESS_MARGIN_MS));
   }
 
   // restartCliproxy handles stop-sleep-start-verify in one shot.
   const cliproxy = await import('../../lib/cliproxy.js');
-  await restartCliproxy({
+  await runRestartStage('Restarting CLIProxy', 'cliproxy', FULL_RESTART_STAGE_LIMIT_MS.cliproxy, () => restartCliproxy({
     stopCliproxy: cliproxy.stopCliproxy,
     startCliproxy: cliproxy.startCliproxy,
     isCliproxyRunning: cliproxy.isCliproxyRunning,
     installCliproxy: cliproxy.installCliproxy,
-  });
+  }));
 
+  console.log(chalk.dim('  Starting the dashboard and waiting for its health check…'));
   const spawnedDashboard = spawnDashboardDetached(config, opts.bootGateOptions);
   const spawnedPid = await spawnedDashboard.pid?.() ?? null;
   try {

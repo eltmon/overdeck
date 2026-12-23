@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir, uptime } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { detectConcurrentRestartWriters, readRestartEvents, readRestartStatus, writeRestartStatus } from '../restart-status.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../../tests/helpers/eventually.js';
+import { detectConcurrentRestartWriters, readRestartEvents, readRestartStatus, writeRestartEvent, writeRestartStatus } from '../restart-status.js';
 
 const originalOverdeckHome = process.env.OVERDECK_HOME;
 let testHome: string;
@@ -14,6 +15,7 @@ describe('restart status', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     if (originalOverdeckHome === undefined) {
       delete process.env.OVERDECK_HOME;
     } else {
@@ -49,6 +51,41 @@ describe('restart status', () => {
       gaveUp: true,
     });
     expect(existsSync(join(testHome, 'restart-status.json'))).toBe(true);
+  });
+
+  it('takes over an event-log lock left behind before a reboot, even when its pid is alive again (PAN-7054)', async () => {
+    const lock = join(testHome, 'restart-events.jsonl.lock');
+    mkdirSync(lock, { recursive: true });
+    writeFileSync(join(lock, 'pid'), String(process.pid));
+    const old = new Date(Date.now() - (uptime() + 3600) * 1000);
+    utimesSync(lock, old, old);
+    const entry = { ts: '2026-12-22T15:00:00.000Z', trigger: 'pan restart' as const, success: true, durationMs: 1, attempts: 1 };
+
+    await writeRestartStatus(entry);
+
+    expect(await readRestartEvents()).toEqual([entry]);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  it('never evicts a live lock owner, and still records the event after a bounded wait (PAN-7054)', async () => {
+    vi.useFakeTimers();
+    const lock = join(testHome, 'restart-events.jsonl.lock');
+    mkdirSync(lock, { recursive: true });
+    writeFileSync(join(lock, 'pid'), String(process.pid));
+    const entry = { ts: '2026-12-22T15:00:00.000Z', trigger: 'pan restart' as const, success: true, durationMs: 1, attempts: 1 };
+    let done = false;
+    const write = writeRestartEvent(entry).then(() => { done = true; });
+    await eventually(() => expect(done).toBe(true), { intervalMs: 500 });
+    await write;
+    expect(await readRestartEvents()).toEqual([entry]);
+    expect(existsSync(lock)).toBe(true);
+  });
+
+  it('writeRestartEvent creates the home, appends to the log and leaves the current status alone (PAN-7054)', async () => {
+    const entry = { ts: '2026-12-22T15:00:00.000Z', trigger: 'pan restart' as const, success: false, phase: 'failed' as const, error: 'nobody approved', durationMs: 1, attempts: 1 };
+    await writeRestartEvent(entry);
+    expect(await readRestartEvents()).toEqual([entry]);
+    expect(await readRestartStatus()).toBeNull();
   });
 
   it('appends every write to a journal while restart-status.json keeps only the latest', async () => {
