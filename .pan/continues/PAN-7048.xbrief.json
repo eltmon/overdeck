@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7048",
   "created": "2026-12-23T02:32:13.235Z",
-  "updated": "2026-12-23T03:40:24.292Z",
+  "updated": "2026-12-23T03:40:31.861Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "deny-default-search-index.ac3": {
       "status": "completed",
       "doneAt": "2026-12-23T03:40:24.291Z"
+    },
+    "isolation-docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7048",
+      "claimedAt": "2026-12-23T03:40:31.860Z"
     }
   }
 }
