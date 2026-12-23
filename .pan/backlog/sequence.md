@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-23T05:57:01.000Z · model: claude-opus-5-6 · open: 798_
+_Last sequenced: 2026-12-23T05:59:24.000Z · model: claude-opus-5-6 · open: 798_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -101,7 +101,7 @@ _Last sequenced: 2026-12-23T05:57:01.000Z · model: claude-opus-5-6 · open: 798
 | 94 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
 | 95 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
 | 96 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
-| 97 | PAN-7058 | M | medium | ok |  |  | xbrief-planning (0.50) | Landed with the PAN-6949 merge (#7064): chat links, explorer and pan open show plans in the viewer; verify and close. |
+| 97 | PAN-7058 | M | medium | needs-refinement |  |  | xbrief-planning (0.50) | Landed with the PAN-6949 merge (#7064): chat links, explorer and pan open show plans in the viewer; verify and close. |
 | 98 | PAN-7074 | S | medium | ok |  |  | stage-dock (0.60), xbrief-planning (0.40) | Plan viewer: a finishing save can drop edits made since it started; the new-window message is also wrong for an edited copy. |
 | 99 | PAN-7056 | S | medium | ok |  |  | setup-onboarding (0.60) | npx installs never put ~/.overdeck/cli-bin on the shell PATH, so pan is not found; the doctor check for it cannot run without pan. |
 | 100 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
@@ -1133,7 +1133,7 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-23T05:57:01.000Z",
+  "generatedAt": "2026-12-23T05:59:24.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 798,
@@ -3704,7 +3704,7 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "size": "M",
       "importance": "medium",
       "score": 58,
-      "condition": "ok",
+      "condition": "needs-refinement",
       "dependsOn": [],
       "zones": [
         {
