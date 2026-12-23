@@ -1238,3 +1238,11 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - 2026-12-23 02:20 UTC (operator asked): added the 31 recent open issues (opened Dec 21-22) to the active December book, with PAN-7058 (opening an .xbrief.json file must use the xBRIEF viewer). Left out: PAN-6976 (epic), PAN-6953 (needs design), PAN-6698 (epic). Order: PAN-6949+7058 (handoff in workspaces/feature-pan-6949) and PAN-7052+7053+7054 (handoff ~/Projects/hoff-pan-7052) first, then PAN-7048, 7056, 6948 with `pan start`. Supervised handoffs still to launch, one at a time: PAN-7055 (deacon memory shedding), 7057 (late tool call), 7003 (review pipeline), 6965 (flywheel book release).
 - Mistake to avoid: PAN-6949 was reported as "not started" although `feature/pan-6949` held a finished, unmerged implementation from Dec 20. "No agent running" in the status only says there is no agent. Check the workspace and branch (`git log origin/main..`) before saying an issue is unstarted.
 - Claude weekly usage was 81% at 02:15 UTC, reset 2026-12-24 19:00 UTC. The previous night used about 13%. Launch in order of value.
+
+## 2026-12-23 05:00 UTC
+
+- PAN-7059 filed: a work agent start is refused right after its own stack rebuild, because the health re-check reads the shared cached container list. Three issues planned at the same moment hit it together; the retry two minutes later worked.
+- `pan merge cancel <id>` blocks automatic merging for the whole issue on every later head (`auto-merge-rearm.ts`). Release it with `pan merge <id>`. GitHub keeps showing APPROVED after a push, so compare the `review.verdict` headSha with the PR head first. Holding PR #7062 this way let a second review catch a test that started real dashboard units on the host.
+- An order book prerequisite counts as done only when its issue is closed, not merged. Close-out runs 60 minutes after the deploy, so a dependent issue waits about that long.
+- Read the output of a background `pan start`: exit code 0 also covers "cannot start because prerequisite ...". I reported PAN-6952 as started when it was not.
+- `/api/restart-gate` lists waiting restarts; there is no `pan restart status`.
