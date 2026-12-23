@@ -90,6 +90,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'stack.evicted': 'stack brought down to free a network',
   'close-out.deploy-observed': 'merge is live, automatic close-out timer started',
   'close-out.completed': 'closed out in overdeck; the ticket stays open until the tracker closes it',
+  'reopen.reset': 'reopened; an earlier close-out no longer counts',
   'release.accepted': 'release tag accepted',
 };
 

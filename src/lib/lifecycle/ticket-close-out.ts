@@ -31,7 +31,10 @@ export function overdeckClosedOut(projectPath: string, issueId: string): boolean
   const entries = readPipelineJournal(workspace);
   const last = (types: readonly string[]) => entries.findLastIndex((entry) => types.includes(entry.type));
   const closed = last(['close-out.completed']);
-  return closed >= 0 && closed > last(['handoff.started', 'review.requested', 'merge.completed']);
+  // CodeRabbit (thread 5039870494): reopening invalidates a prior completion the
+  // same way a new handoff, review or merge does — reopen.reset is appended by
+  // the shared reopen path whenever the workspace still exists to append it to.
+  return closed >= 0 && closed > last(['handoff.started', 'review.requested', 'merge.completed', 'reopen.reset']);
 }
 
 /** The ticket facts of a MERGED issue, or null when Overdeck writes this ticket's status. Callers prove the merge first. */

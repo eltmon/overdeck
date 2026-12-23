@@ -55,7 +55,8 @@ describe('overdeckClosedOut', () => {
     expect(overdeckClosedOut(projectPath, 'PROJ-7')).toBe(true);
   });
 
-  it.each(['handoff.started', 'review.requested', 'merge.completed'] as const)(
+  // CodeRabbit (thread 5039870494): reopen.reset invalidates a prior completion too.
+  it.each(['handoff.started', 'review.requested', 'merge.completed', 'reopen.reset'] as const)(
     'is false when %s comes after close-out.completed',
     (laterType) => {
       appendPipelineEntry(workspacePath, { type: 'close-out.completed', issueId: 'PROJ-7', source: 'close-out' });
