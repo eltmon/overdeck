@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6951",
   "created": "2026-12-23T02:34:35.550Z",
-  "updated": "2026-12-23T03:04:54.744Z",
+  "updated": "2026-12-23T03:05:03.375Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "pane-restored-control-test.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T03:04:54.743Z"
+    },
+    "real-chromium-click-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6951",
+      "claimedAt": "2026-12-23T03:05:03.375Z"
     }
   }
 }
