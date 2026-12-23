@@ -42,6 +42,7 @@ import {
 } from '../telemetry/pipeline.js';
 import { acceptFlagFor, buildAbandonedDodGate, buildResidueDodGate, describeTeardownObserved, DOD_ROWS, type DodGateResult, type DodRowId, type DodRowResult } from './dod.js';
 import { verifyBranchMergedImpl } from './verify-merged.js';
+import { removeLocalPlan } from '../xbrief/local-plan-store.js';
 import { runGh } from '../github-quota/run-gh.js';
 
 function trackerName(ctx: LifecycleContext, fallback: string): string {
@@ -530,6 +531,14 @@ function destructiveResetWorkflow(
     allSteps.push(...teardownSteps);
     const teardownFailed = teardownSteps.some(s => !s.success && !s.skipped);
     progress('Tearing down workspace', teardownFailed ? 'Some steps failed' : 'Workspace torn down', teardownFailed ? 'error' : 'complete');
+    // PAN-7128: a new plan may reuse the item ids, so a wipe with its branches drops the local plan store.
+    if (deleteBranches) {
+      try {
+        removeLocalPlan(ctx.issueId);
+      } catch {
+        // An id that is not an issue id has no store.
+      }
+    }
 
     stepNum = 2;
     progress('Deleting git branches', `feature/${ctx.issueId.toLowerCase()}`);
