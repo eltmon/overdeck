@@ -254,8 +254,7 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
       originConv(1, 'op-parent', 'operator'),
       originConv(2, 'ag-child', 'agent', { parentConversationId: 1 }),
     ]);
-    expect(screen.queryByText('ag-child')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 successor of op-parent' }));
+    expect(screen.getByRole('button', { name: 'Hide 1 successor of op-parent' })).toBeInTheDocument();
     expect(screen.getByText('ag-child')).toBeInTheDocument();
   });
 

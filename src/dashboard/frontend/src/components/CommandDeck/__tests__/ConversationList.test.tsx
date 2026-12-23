@@ -598,7 +598,7 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
   function renderRows(rows: unknown[], selectedConversation: string | null = null) {
     const client = makeClient();
     client.setQueryData(['conversations'], rows);
-    render(
+    return render(
       <DialogProvider>
         <QueryClientProvider client={client}>
           <ConversationList selectedConversation={selectedConversation} onSelectConversation={() => {}} />
@@ -661,11 +661,11 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     expect(screen.queryByText('Lane 11')).not.toBeInTheDocument();
   });
 
-  it('collapses a group with a working successor by default', () => {
+  it('opens a group with a working successor by default', () => {
     const successor = { ...mockConversation, id: 20, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10, sessionAlive: true, status: 'active', isWorking: true };
     renderRows([parent, successor]);
-    expect(screen.getByRole('button', { name: 'Show 1 successor · 1 working of Orchestrator' })).toBeInTheDocument();
-    expect(screen.queryByText('Successor')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide 1 successor · 1 working of Orchestrator' })).toBeInTheDocument();
+    expect(screen.getByText('Successor')).toBeInTheDocument();
   });
 
   it('collapses a group whose descendants have all ended', () => {
@@ -691,12 +691,50 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
   });
 
   it('shows only the selected descendant when a collapsed group has a selection', () => {
+    localStorage.setItem('commandDeck.groups.collapsed', JSON.stringify(['orchestrator']));
     const successorA = { ...mockConversation, id: 22, name: 'successor-a', tmuxSession: 'conv-successor-a', title: 'Successor A', parentConversationId: 10 };
     const successorB = { ...mockConversation, id: 23, name: 'successor-b', tmuxSession: 'conv-successor-b', title: 'Successor B', parentConversationId: 10 };
     renderRows([parent, successorA, successorB], 'successor-a');
     expect(screen.getByRole('button', { name: 'Show 2 successors of Orchestrator' })).toBeInTheDocument();
     expect(screen.getByText('Successor A')).toBeInTheDocument();
     expect(screen.queryByText('Successor B')).not.toBeInTheDocument();
+  });
+
+  it('shows a finished successor without a click', () => {
+    const successor = { ...mockConversation, id: 24, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10 };
+    renderRows([parent, successor]);
+    expect(screen.getByRole('button', { name: 'Hide 1 successor of Orchestrator' })).toBeInTheDocument();
+    expect(screen.getByText('Successor')).toBeInTheDocument();
+  });
+
+  it('opens a group that mixes lanes and a successor', () => {
+    const successor = { ...mockConversation, id: 25, name: 'mixed-successor', tmuxSession: 'conv-mixed-successor', title: 'Mixed Successor', parentConversationId: 10 };
+    renderRows([parent, lane(11), successor]);
+    expect(screen.getByText('Lane 11')).toBeInTheDocument();
+    expect(screen.getByText('Mixed Successor')).toBeInTheDocument();
+  });
+
+  it('keeps a successor group closed after a reload', () => {
+    const successor = { ...mockConversation, id: 26, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10 };
+    const { unmount } = renderRows([parent, successor]);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide 1 successor of Orchestrator' }));
+    unmount();
+
+    renderRows([parent, successor]);
+    expect(screen.getByRole('button', { name: 'Show 1 successor of Orchestrator' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Successor')).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('commandDeck.groups.collapsed') ?? '[]')).toEqual(['orchestrator']);
+  });
+
+  it('opens a successor group in the Settled section', () => {
+    localStorage.removeItem('commandDeck.sections.expanded');
+    const settledParent = { ...parent, settledAt: '2026-09-01T00:00:00.000Z' };
+    const successor = { ...mockConversation, id: 27, name: 'settled-successor', tmuxSession: 'conv-settled-successor', title: 'Settled Successor', parentConversationId: 10 };
+    renderRows([settledParent, successor]);
+
+    fireEvent.click(screen.getByRole('button', { name: /Settled · 1/ }));
+    expect(screen.getByText('Settled Successor')).toBeInTheDocument();
+    localStorage.removeItem('commandDeck.sections.expanded');
   });
 });
 
@@ -1239,8 +1277,6 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
         </QueryClientProvider>
       </DialogProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 successor of alpha-root' }));
-
     const alphaHeader = screen.getByTestId('conversation-project-group-alpha');
     const betaHeader = screen.getByTestId('conversation-project-group-beta');
     const noProjectHeader = screen.getByTestId('conversation-project-group-__no-project__');
@@ -1434,7 +1470,7 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
       if (nested) {
         expect(conversations.find(c => c.name === 'nested')?.parentConversationId).toBe(2000);
         if (!moveFocus && (scope === 'all' || destination === 'inbox')) {
-          expect(screen.getByRole('button', { name: 'Show 1 successor of Source' })).toHaveAttribute('aria-expanded', 'false');
+          expect(screen.getByRole('button', { name: 'Hide 1 successor of Source' })).toHaveAttribute('aria-expanded', 'true');
           expect(targetRow()).toHaveFocus();
         }
       }
