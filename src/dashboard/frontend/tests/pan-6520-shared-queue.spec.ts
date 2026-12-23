@@ -16,6 +16,7 @@
 import path from 'node:path';
 import { test, expect, type Browser, type Page, type Route } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 
 test.setTimeout(180_000);
 
@@ -221,6 +222,7 @@ async function openTeamDialog(browser: Browser, width: Width, theme: Theme, stat
   const unreachable = (route: Route) => route.fulfill({ status: 503, json: { error: 'team-unavailable', code: 'team-unavailable' } });
   await page.route('**/api/team/projects/alpha/queue', state === 'unreachable' ? unreachable : queueHandler(state, operatorQueue(state === 'empty' ? [] : OPERATOR_TASKS)));
   await page.route('**/api/team/projects/alpha/issues/*/owner', (route) => route.fulfill({ json: { changed: true } }));
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${dashboard.baseUrl}/command-deck/alpha`);
   await page.getByRole('button', { name: 'Team' }).click({ timeout: 30_000 });

@@ -1,0 +1,89 @@
+{
+  "version": "1",
+  "issueId": "PAN-7049",
+  "created": "2026-12-23T06:11:04.789Z",
+  "updated": "2026-12-23T06:37:34.105Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "seed-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7049",
+      "claimedAt": "2026-12-23T06:11:04.789Z",
+      "doneAt": "2026-12-23T06:20:09.824Z"
+    },
+    "seed-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:20:09.824Z"
+    },
+    "seed-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:20:09.824Z"
+    },
+    "seed-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:20:09.824Z"
+    },
+    "seed-home-deck-specs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7049",
+      "claimedAt": "2026-12-23T06:20:16.511Z",
+      "doneAt": "2026-12-23T06:26:24.191Z"
+    },
+    "seed-home-deck-specs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:26:24.191Z"
+    },
+    "seed-home-deck-specs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:26:24.191Z"
+    },
+    "seed-home-deck-specs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:26:24.191Z"
+    },
+    "seed-page-specs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7049",
+      "claimedAt": "2026-12-23T06:26:35.544Z",
+      "doneAt": "2026-12-23T06:36:11.894Z"
+    },
+    "seed-page-specs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:36:11.894Z"
+    },
+    "seed-page-specs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:36:11.894Z"
+    },
+    "seed-page-specs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:36:11.894Z"
+    },
+    "seed-page-specs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:36:11.894Z"
+    },
+    "docs-seed-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7049",
+      "claimedAt": "2026-12-23T06:36:17.015Z",
+      "doneAt": "2026-12-23T06:37:34.105Z"
+    },
+    "docs-seed-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:37:34.105Z"
+    },
+    "docs-seed-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:37:34.105Z"
+    },
+    "docs-seed-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:37:34.105Z"
+    }
+  }
+}
