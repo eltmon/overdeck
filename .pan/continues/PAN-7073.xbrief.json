@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7073",
   "created": "2026-12-23T06:47:18.619Z",
-  "updated": "2026-12-23T07:30:17.381Z",
+  "updated": "2026-12-23T07:36:22.183Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,9 +86,26 @@
       "doneAt": "2026-12-23T07:30:11.850Z"
     },
     "dock-file-pick": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7073",
-      "claimedAt": "2026-12-23T07:30:17.381Z"
+      "claimedAt": "2026-12-23T07:30:17.381Z",
+      "doneAt": "2026-12-23T07:36:22.182Z"
+    },
+    "dock-file-pick.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:36:22.182Z"
+    },
+    "dock-file-pick.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:36:22.182Z"
+    },
+    "dock-file-pick.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:36:22.182Z"
+    },
+    "dock-file-pick.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:36:22.182Z"
     }
   }
 }
