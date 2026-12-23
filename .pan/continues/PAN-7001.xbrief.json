@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7001",
   "created": "2026-12-23T08:20:36.795Z",
-  "updated": "2026-12-23T08:30:10.667Z",
+  "updated": "2026-12-23T08:30:18.127Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "skip-retired-traces.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T08:30:10.667Z"
+    },
+    "name-marker-in-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7001",
+      "claimedAt": "2026-12-23T08:30:18.127Z"
     }
   }
 }
