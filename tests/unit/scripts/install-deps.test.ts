@@ -102,10 +102,14 @@ process.exitCode = scenario.code;
       const done = installWithRetry(command, { run, log });
       await nextLog();
       expect(run).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(run).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
       expect(run).toHaveBeenCalledTimes(2);
       await nextLog();
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(run).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
       expect(run).toHaveBeenCalledTimes(3);
 
       expect(await done).toBe(127);
