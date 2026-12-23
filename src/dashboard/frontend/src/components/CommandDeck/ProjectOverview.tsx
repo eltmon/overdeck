@@ -94,9 +94,12 @@ function openBacklogPage(projectKey: string | null) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** PAN-6977: a lane of one uses the singular. Only one lane title is a plural noun. */
+const laneWords = (title: string, count: number) => (count === 1 && title === 'Parent tickets' ? 'parent ticket' : title.toLowerCase());
+
 /** FR-17: the lane counts, for example "1 building · 2 in review", empty lanes left out. */
 export function laneSummary(groups: ReadonlyArray<{ title: string; entries: readonly unknown[] }>): string {
-  const parts = groups.filter((g) => g.entries.length > 0).map((g) => `${g.entries.length} ${g.title.toLowerCase()}`);
+  const parts = groups.filter((g) => g.entries.length > 0).map((g) => `${g.entries.length} ${laneWords(g.title, g.entries.length)}`);
   return parts.length > 0 ? parts.join(' · ') : 'nothing in flight';
 }
 
@@ -183,13 +186,15 @@ export function ProjectOverview({
 
   return (
     <section aria-label="Pipeline" className="flex flex-col gap-2.5">
-      <div className="flex items-baseline gap-2.5">
-        <h3 className="text-[14px] font-semibold text-foreground">Pipeline</h3>
-        <span className="text-[12px] text-muted-foreground" data-testid="pipeline-summary">{laneSummary(groups)}</span>
+      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <h3 className="shrink-0 text-[14px] font-semibold text-foreground">Pipeline</h3>
+        <span className="min-w-0 text-[12px] text-muted-foreground" data-testid="pipeline-summary">{laneSummary(groups)}</span>
+        {/* PAN-6977: the links keep their words on one line and wrap as whole links. */}
+        <div className="ml-auto flex flex-wrap justify-end gap-x-1">
         <button
           type="button"
           onClick={() => openInWork(projectKey ?? null)}
-          className="ml-auto rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           Open in Work
         </button>
@@ -198,7 +203,7 @@ export function ProjectOverview({
             type="button"
             data-testid="project-overview-delivery-metrics"
             onClick={() => openDeliveryMetrics(projectKey)}
-            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             Delivery metrics
           </button>
@@ -208,7 +213,7 @@ export function ProjectOverview({
             type="button"
             data-testid="project-overview-acceptance"
             onClick={() => openAcceptanceInWork(projectKey)}
-            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             Acceptance in Work
           </button>
@@ -218,11 +223,12 @@ export function ProjectOverview({
             type="button"
             data-testid="project-overview-feedback"
             onClick={() => openFeedbackInWork(projectKey)}
-            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             Feedback in Work
           </button>
         ) : null}
+        </div>
       </div>
 
       <div className={tableStyles.card} data-testid="pipeline-section">
