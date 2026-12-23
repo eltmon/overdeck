@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-23T21:22:25.895Z",
+  "updated": "2026-12-23T21:25:48.632Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,9 @@
     "derive-unknown-not-working.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T21:22:25.894Z"
+    },
+    "new-conversation-own-row": {
+      "status": "cancelled"
     }
   }
 }
