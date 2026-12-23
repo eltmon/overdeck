@@ -21,6 +21,9 @@
  * (the frame cap never grows past it), `isLinkLive` (an unreachable machine is not a refusal) and
  * `resizeFor` (maps every `resize` this view sends, for the phone's Desktop site) and `sendsResize`
  * (false for the phone's mini player, which must never shrink the page to its box).
+ *
+ * PAN-6952: a click, tap or key on a page this viewer does not control shows `BrowserPausedPrompt`
+ * and sends nothing.
  */
 import type { BrowserStreamInput, BrowserViewerOutput } from '@overdeck/contracts'
 import {
@@ -48,7 +51,9 @@ import {
 import { hasExplorerMove, readExplorerMove } from '../../../../lib/explorer-drag-paths'
 import { NativeBrowserSlot } from './native/NativeBrowserSlot'
 import { AgentBrowserCursor, type AgentPointer } from './AgentBrowserCursor'
+import { BrowserPausedPrompt } from './BrowserPausedPrompt'
 import { createTouchInput, type TouchInput, type TouchPagePoint } from './browserTouchInput'
+import { pausedInputAnchor, type PausedInputAnchor } from './browserPausedInput'
 import { cursorController } from './agentBrowserCursorLogic'
 import styles from './BrowserPane.module.css'
 
@@ -196,6 +201,8 @@ export function BrowserStreamView({
   const [cap, setCap] = useState<Viewport | null>(null)
   const [stalled, setStalled] = useState(false)
   const [pointer, setPointer] = useState<AgentPointer | null>(null)
+  /** PAN-6952: where the paused-input card is; null while it is closed. */
+  const [pausedAt, setPausedAt] = useState<PausedInputAnchor | null>(null)
 
   const send = (input: BrowserStreamInput) => clientRef.current?.send(input) ?? false
   const maxFrameWidth = maxFrameSize?.width
@@ -234,6 +241,15 @@ export function BrowserStreamView({
 
   const scheduleFlush = () => {
     if (inputFrameRef.current === null) inputFrameRef.current = requestAnimationFrame(flushInput)
+  }
+
+  /** PAN-6952: explains input this viewer's page ignores. It sends nothing, and the input is not kept. */
+  const showPaused = (point: { readonly x: number; readonly y: number } | null) => {
+    const stage = stageRef.current
+    if (!stage || controlRef.current?.controller === 'you') return
+    const anchor = pausedInputAnchor(point, stage.getBoundingClientRect())
+    // A key or paste keeps a card that is already open where it is.
+    setPausedAt((open) => (point === null && open !== null ? open : anchor))
   }
 
   /** The letterboxed image box inside the canvas element, in client px. */
@@ -389,6 +405,7 @@ export function BrowserStreamView({
       controlRef.current = next
       setControl(next)
       controlEvent(next)
+      if (next?.controller === 'you') setPausedAt(null)
       if (next?.controller !== 'you') {
         clearInput()
         touchRef.current?.reset()
@@ -441,6 +458,7 @@ export function BrowserStreamView({
       if (clientRef.current === client) clientRef.current = null
       controlRef.current = null
       setControl(null)
+      setPausedAt(null)
       clearInput()
       touchRef.current?.reset()
     }
@@ -673,6 +691,7 @@ export function BrowserStreamView({
         onPointerCancel={handlePointer}
         onMouseDown={(event) => event.preventDefault()}
         onContextMenu={(event) => event.preventDefault()}
+        onClick={(event) => showPaused({ x: event.clientX, y: event.clientY })}
       />
       <textarea
         ref={inputRef}
@@ -714,6 +733,14 @@ export function BrowserStreamView({
             Reload
           </button>
         </div>
+      ) : null}
+      {pausedAt ? (
+        <BrowserPausedPrompt
+          control={control}
+          anchor={pausedAt}
+          onTake={() => send({ type: 'takeControl' })}
+          onDismiss={() => setPausedAt(null)}
+        />
       ) : null}
       <AgentBrowserCursor pointer={pointer} controller={cursorController(control)} label={control?.agent?.label ?? 'Agent'} />
       {overlay}
