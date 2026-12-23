@@ -1,0 +1,277 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T05:15:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6989: pan memory add refusal in a repo that git-ignores .overdeck/memory",
+    "updated": "2026-12-23T05:14:10.354Z"
+  },
+  "plan": {
+    "id": "pan-6989",
+    "title": "pan memory add: refusal in a repo that git-ignores .overdeck/memory reads like a hint, not a failure",
+    "status": "proposed",
+    "uid": "948384c9-569f-4e83-ae80-0aea677d8ad0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T05:15:00Z",
+    "updated": "2026-12-23T05:14:10.354Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6989",
+        "label": "PAN-6989",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "memory",
+      "cli",
+      "mcp",
+      "error-messages"
+    ],
+    "narratives": {
+      "Problem": "In a repo that git-ignores .overdeck/memory/, pan memory add writes nothing but prints a line that reads like advice, so an agent reported the fact as saved. The .gitignore line it suggests also does not work when .overdeck/ itself is ignored.",
+      "Proposal": "Start the refusal with 'Not saved:', print .gitignore lines that work for the rule in force, and offer --user and --machine. Keep exit code 1 and cover it with tests. Name the refusal in the memory_add tool description and the docs.",
+      "NonGoals": "- No change that turns a non-zero self-job exit into an MCP tool error\n- No automatic fallback to another store and no automatic edit of .gitignore\n- No ignore check in pan memory edit or retire\n- No rewording of the command's other refusals\n- No handling of a nested .overdeck/.gitignore, which outranks the root file\n- No new flag, environment variable or setting"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep exit code 1 and add a regression assertion instead of changing it",
+        "rationale": "The installed CLI already exits 1 for this refusal, with and without --json."
+      },
+      {
+        "summary": "Correct the suggested .gitignore lines as part of this issue",
+        "rationale": "The issue asks the message to offer the exception, and the current line leaves the store ignored when .overdeck/ is excluded, which is the reported case."
+      },
+      {
+        "summary": "Pick the lines by probing .overdeck/ignore-probe with the existing check",
+        "rationale": "Probing .overdeck/ itself answers 'not ignored' once the repo tracks a file under it, and always printing .overdeck/* could ignore files a repo does not ignore today."
+      },
+      {
+        "summary": "Leave the MCP answer shape alone and change only the text and the tool description",
+        "rationale": "The answer already carries exitCode 1 and stderr; changing the shape would affect every self-job tool."
+      }
+    ],
+    "items": [
+      {
+        "id": "refusal-message",
+        "title": "Rewrite the git-ignored store refusal of pan memory add",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T05:15:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6989",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/memory-facts.ts",
+            "tests/unit/cli/memory-facts.test.ts",
+            "tests/unit/cli/memory-facts-ignored-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/memory-facts.test.ts tests/unit/cli/memory-facts-ignored-store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both test files pass, including the new real-git tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. In memory-facts.ts add OVERDECK_DIR_PROBE and ignoredStoreRefusal with the exact text from the PRD, and print its result in the ignored branch of memoryFactAddCommand before exitCli(1). Keep the checkIgnored type. Extend the existing refusal test and add memory-facts-ignored-store.test.ts, which uses real git with host git config isolated."
+        },
+        "items": [
+          {
+            "id": "refusal-message.ac1",
+            "title": "Given a project store that git ignores, when pan memory add runs, then stderr starts with 'Not saved: .overdeck/memory/<id>.md is git-ignored in <root>' and names --user and --machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-message.ac2",
+            "title": "Given the same refusal, the command exits 1, prints nothing to stdout and creates no .overdeck directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-message.ac3",
+            "title": "Given each of the rules '.overdeck/', '.overdeck/*', '*.md' and '.overdeck/memory/', when the printed lines are appended to .gitignore and the same command runs again, then it creates the fact file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-message.ac4",
+            "title": "Given a repo that ignores .overdeck/ but tracks a file under it, the refusal prints '!.overdeck/' and '.overdeck/*' before the two memory lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-message.ac5",
+            "title": "Given a repo that ignores only .overdeck/memory/, the refusal prints no '.overdeck/*' line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-refusal",
+        "title": "Name the git-ignored store refusal for memory_add callers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T05:15:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6989",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-self.ts",
+            "configuration/mcp.mdx",
+            "tests/unit/cli/memory-self-roundtrip.test.ts",
+            "tests/unit/lib/mcp/tools-self.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/memory-self-roundtrip.test.ts tests/unit/lib/mcp/tools-self.test.ts",
+            "npm run lint:changed",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both test files pass, including the new git-ignored store round trip",
+            "lint:changed exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Change the last sentence of the memory_add tool description in tools-self.ts and the memory_add row in configuration/mcp.mdx to the PRD text, and add the round-trip test for a workspace whose .gitignore excludes .overdeck/. Assert the new description through listTools() in tools-self.test.ts."
+        },
+        "items": [
+          {
+            "id": "mcp-refusal.ac1",
+            "title": "Given a workspace that git-ignores .overdeck/, when memory_add's route runs, then it returns status done with exitCode 1, empty stdout and stderr that contains 'Not saved: .overdeck/memory/'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-refusal.ac2",
+            "title": "The memory_add tool description contains 'nothing was saved (a git-ignored project store'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-refusal.ac3",
+            "title": "The memory_add row in configuration/mcp.mdx shows that a non-zero exitCode means nothing was saved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe the Not saved refusal in the memory docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T05:15:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6989",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/memory.mdx",
+            "sync-sources/skills/pan-memory/SKILL.md",
+            "changelog.d/pan-6989.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'Not saved:' configuration/memory.mdx sync-sources/skills/pan-memory/SKILL.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints a count of at least 1 for both files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Replace the gitignore sentence in configuration/memory.mdx, add the refusal sentence to the add/edit/retire note in the pan-memory skill, and create changelog.d/pan-6989.md, all with the text given in the PRD."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/memory.mdx shows that add prints 'Not saved:' and exits 1 in a repo that git-ignores the store, and no longer contains 'the exact line to add'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The pan-memory skill note contains 'Not saved:' with the .gitignore, --user and --machine remedies",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6989.md contains one Fixed entry that links issue 6989",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "refusal-message",
+        "to": "mcp-refusal",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The code change is one refusal message in one CLI file. The other nine files are its tests, one sentence in the MCP tool description, three doc edits and a changelog entry that describe that message, so splitting them would ship docs that disagree with the command.",
+      "canonicalFilename": "2026-12-23-PAN-6989-pan-memory-add-refusal-in-a-repo-that-git-ignores-overdeck-memory-reads-like-a-hint-not-a-failure.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
