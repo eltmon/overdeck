@@ -667,4 +667,35 @@ describe('PAN-6945 commit decision', () => {
     expect(created.id).toBe('2026-07-18-committed-line');
     expect(logSpy).not.toHaveBeenCalled();
   });
+
+  it('PAN-6961: keeps local and names the resolved project when the plan home is registered as another project with commit true', async () => {
+    const panDir = gitFixture();
+    const home = dirname(panDir);
+    mockGetProjectSync.mockImplementation((key: string) =>
+      (key === 'app' ? ({ name: 'app', path: '/fake/app', commit_project_artifacts: false } as ProjectConfig) : null));
+    mockGetProjectPanPaths.mockImplementation(() => ({ panDir }));
+    mockFindProjectByPath.mockReturnValue({ name: 'infra', path: home, commit_project_artifacts: true } as ProjectConfig);
+    const beforeHead = git(['rev-parse', 'HEAD'], home);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await runOrdersCreate('Owner', { projectKey: 'app', now: () => new Date(at) });
+
+    expect(git(['rev-parse', 'HEAD'], home)).toBe(beforeHead);
+    expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('commit_project_artifacts is false for project app'))).toBe(true);
+  });
+
+  it('PAN-6961: commits when the resolved project is true even though the plan home is registered as another project with commit false', async () => {
+    const panDir = gitFixture();
+    const home = dirname(panDir);
+    mockGetProjectSync.mockImplementation((key: string) =>
+      (key === 'app' ? ({ name: 'app', path: '/fake/app', commit_project_artifacts: true } as ProjectConfig) : null));
+    mockGetProjectPanPaths.mockImplementation(() => ({ panDir }));
+    mockFindProjectByPath.mockReturnValue({ name: 'infra', path: home, commit_project_artifacts: false } as ProjectConfig);
+    const beforeHead = git(['rev-parse', 'HEAD'], home);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await runOrdersCreate('Owner', { projectKey: 'app', now: () => new Date(at) });
+
+    expect(git(['rev-parse', 'HEAD'], home)).not.toBe(beforeHead);
+  });
 });
