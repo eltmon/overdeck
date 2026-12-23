@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7119",
   "created": "2026-12-23T20:47:10.486Z",
-  "updated": "2026-12-23T22:38:13.978Z",
+  "updated": "2026-12-23T22:38:18.316Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -160,6 +160,11 @@
     "move-supervisor.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T22:38:13.977Z"
+    },
+    "copy-cleanup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:38:18.316Z"
     }
   },
   "agentModel": "claude-opus-5-5"
