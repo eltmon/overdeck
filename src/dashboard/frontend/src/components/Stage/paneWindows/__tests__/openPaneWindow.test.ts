@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 import { draftKey, useCodeDrafts } from '../../../explorer/code/code-drafts'
 import { registerCodeEditor, resetViewStateRegistryForTests } from '../../../explorer/code/view-state-registry'
+import { usePlanDrafts } from '../../../xbrief/planDrafts'
 import { setPaneDirty } from '../dirtyPanes'
 import { codePaneDraftKey, CONVERSATION_WINDOW_FEATURES, openPaneWindow, PANE_WINDOW_FEATURES, paneHasUnsavedText } from '../openPaneWindow'
 
@@ -26,6 +27,7 @@ beforeEach(() => {
   localStorage.clear()
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
   useCodeDrafts.setState({ drafts: {} })
+  usePlanDrafts.setState({ drafts: {} })
   openSpy = vi.spyOn(window, 'open').mockReturnValue({} as Window)
 })
 
@@ -102,6 +104,27 @@ describe('openPaneWindow (PAN-6387)', () => {
     expect(openPaneWindow('proj', codePane(), { kind: 'pane' })).toBe(false)
     expect(openSpy).not.toHaveBeenCalled()
     expect(toastMock.error).toHaveBeenCalledWith(expect.stringMatching(/^Save /))
+  })
+
+  it('refuses a tab holding edits to a copy, and tells the user how to move it', () => {
+    const key = draftKey('issue:PAN-1', 'docs/a.md')
+    usePlanDrafts.setState({ drafts: { [key]: { doc: {}, base: {}, text: '', signature: '', copy: { name: 'other.xbrief.json', base: {} } } } })
+
+    expect(openPaneWindow('proj', codePane(), { kind: 'pane' })).toBe(false)
+    expect(openSpy).not.toHaveBeenCalled()
+    expect(toastMock.error).toHaveBeenCalledWith(
+      'a.md holds edits to the copy other.xbrief.json. Export the copy to keep them, then choose Review edits and Reset draft before opening it in a new window.',
+    )
+  })
+
+  it('a dirty code draft on the same tab still gets the Save message (D-6)', () => {
+    const key = draftKey('issue:PAN-1', 'docs/a.md')
+    useCodeDrafts.getState().loaded(key, '# A\n', 'sig-a')
+    useCodeDrafts.getState().edited(key, '# A changed\n')
+    usePlanDrafts.setState({ drafts: { [key]: { doc: {}, base: {}, text: '', signature: '', copy: { name: 'other.xbrief.json', base: {} } } } })
+
+    expect(openPaneWindow('proj', codePane(), { kind: 'pane' })).toBe(false)
+    expect(toastMock.error).toHaveBeenCalledWith('Save a.md before opening it in a new window.')
   })
 
   it('refuses a dirty editor pane', () => {
