@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6978",
   "created": "2026-12-23T09:27:16.408Z",
-  "updated": "2026-12-23T09:49:51.999Z",
+  "updated": "2026-12-23T09:50:01.827Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,18 @@
     "jira-person-name.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T09:49:51.999Z"
+    },
+    "cli-person": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:50:01.827Z"
+    },
+    "cli-person.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:50:01.827Z"
+    },
+    "cli-person.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T09:50:01.827Z"
     }
   }
 }
