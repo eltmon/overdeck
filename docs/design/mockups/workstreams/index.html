@@ -101,6 +101,7 @@ h1{font-size:25px;line-height:1.25;font-weight:600;letter-spacing:-.015em;margin
 .it .st{white-space:nowrap;display:flex;align-items:center;gap:6px;font-size:12px;padding-top:1px}.it .ac{display:flex;justify-content:flex-end}
 .wait{grid-column:1/-1;display:flex;align-items:flex-start;gap:8px;margin-top:5px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--background);font-size:12px}.wait .i{margin-top:3px;color:var(--muted-foreground)}.wait .w{flex:1;min-width:0}.wait b{font-weight:500}
 .wait .ib{width:22px;height:22px}.wait.ok>.i{color:var(--done-fg)}
+.fd{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin-top:5px;padding:5px 8px;border:1px dashed var(--border);border-radius:6px;font-size:12px}.fd .w{flex:1;min-width:0}.fd .tag{display:inline-block}.fd.rl{margin:0;border:0;border-top:1px solid var(--border);border-radius:0;padding:8px 14px}
 .pop{position:absolute;z-index:5;right:0;top:28px;width:210px;padding:4px;background:var(--popover);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow)}.pop button{display:block;width:100%;padding:5px 9px;border-radius:5px}.pop button:hover{background:var(--hover)}.rel{position:relative}
 .panel{padding:13px 14px;margin-bottom:10px}.it .panel{grid-column:1/-1;margin:6px 0 2px;background:var(--background)}
 .panel h3{font-size:14px;font-weight:600}.panel .lead{font-size:12px;color:var(--muted-foreground);margin-bottom:9px;max-width:64ch}.ph{display:flex;gap:8px;align-items:flex-start}.ph>div{flex:1}
@@ -127,7 +128,7 @@ h1{font-size:25px;line-height:1.25;font-weight:600;letter-spacing:-.015em;margin
 .work{container:work/inline-size}
 @container work (max-width:560px){
   .it{grid-template-columns:minmax(0,1fr) auto 32px;gap:4px 8px;padding-right:8px}.it .mn{grid-column:1/3}.it .mo{grid-column:3;grid-row:1}.it .st{grid-column:1}.it .ac{grid-column:2/4}
-  .it .tt{flex-wrap:wrap;gap:0 8px}.gh .hint{display:none}.wait{flex-wrap:wrap;align-items:center}.wait>.i{align-self:flex-start}.wait .w{flex:1 1 calc(100% - 70px)}.wait .btn{margin-left:22px}
+  .it .tt{flex-wrap:wrap;gap:0 8px}.gh .hint{display:none}.wait{flex-wrap:wrap;align-items:center}.wait>.i{align-self:flex-start}.wait .w{flex:1 1 calc(100% - 70px)}.wait .btn{margin-left:22px}.fd{flex-wrap:wrap}.fd .w{flex:1 1 100%}
 }
 @media (max-width:760px){.tool{padding:6px 8px;gap:5px 10px;font-size:11px}.tool .hs,.tool .say{display:none}.seg button{padding:3px 7px}}
 </style>
@@ -148,20 +149,23 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const EPIC='FERRY-200',EPIC_TITLE='Group bookings for ferries';
 const seed=()=>({
  tickets:[
-  {key:'FERRY-203',title:'Group booking form',st:'In review',pr:'rider-web #132'},
-  {key:'FERRY-204',title:'Let a group pick seats together',st:'In review',pr:'booking-api #93'},
-  {key:'FERRY-207',title:'Share the passenger list with a link',st:'In progress',pr:'rider-web #139'},
-  {key:'FERRY-201',title:'Hold seats for a group',st:'In QA',pr:'booking-api #88'},
-  {key:'FERRY-206',title:'Show groups on the dock screens',st:'To do',repo:'dock-screens',optional:true},
-  {key:'FERRY-202',title:'Group price rules',st:'Done',pr:'fare-engine #41'},
-  {key:'FERRY-205',title:'Email the passenger list',st:"Won't do",pr:'booking-api #79',replaced:'FERRY-207'}],
- loose:['dock-screens #58'],
+  {key:'FERRY-203',title:'Group booking form',st:'In review',prs:['rider-web #132']},
+  {key:'FERRY-204',title:'Let a group pick seats together',st:'In review',prs:['booking-api #93']},
+  {key:'FERRY-207',title:'Share the passenger list with a link',st:'In progress',prs:['rider-web #139'],found:['rider-web #128']},
+  {key:'FERRY-201',title:'Hold seats for a group',st:'In QA',prs:['booking-api #88']},
+  {key:'FERRY-206',title:'Show groups on the dock screens',st:'To do',prs:[],found:['dock-screens #61'],repo:'dock-screens',optional:true},
+  {key:'FERRY-202',title:'Group price rules',st:'Done',prs:['fare-engine #41']},
+  {key:'FERRY-205',title:'Email the passenger list',st:"Won't do",prs:['booking-api #79'],replaced:'FERRY-207'}],
+ loose:['dock-screens #58'],mentions:[{pr:'fare-engine #44',key:'FERRY-202'}],left:[],
  prs:{
   'rider-web #132':{state:'open',ok:1,review:'Approved'},
   'booking-api #93':{state:'open',ok:1,review:'Approved',waits:[{pr:'seat-gateway #318',until:'deployed'}]},
   'rider-web #139':{state:'draft',ok:1,review:'No review yet',waits:[{pr:'rider-web #132',until:'merged'}]},
   'booking-api #88':{state:'merged',when:'yesterday'},'fare-engine #41':{state:'merged',when:'Monday'},'booking-api #79':{state:'closed'},
   'dock-screens #58':{state:'open',ok:1,review:'Waiting for review by Tomas Reed',title:'Raise the log limit for group events'},
+  'dock-screens #61':{state:'open',ok:1,review:'No review yet',title:'Show the group name on the dock screens',by:'Tomas Reed',how:'title'},
+  'rider-web #128':{state:'open',ok:1,review:'No review yet',title:'Try a link token',by:'you',how:'branch spike/FERRY-207-token'},
+  'fare-engine #44':{state:'merged',when:'last week',title:'Tidy the price tables',by:'Ines Varga'},
   'fare-engine #47':{state:'open',ok:1,review:'No review yet',title:'Round group discounts down'},
   'seat-gateway #318':{state:'merged',when:'2 h ago',title:'Reserve adjacent seats',by:'Ines Varga',ticket:'QUAY-61',theirs:1},
   'seat-gateway #325':{state:'open',title:'Raise the seat lock timeout',by:'Ines Varga',ticket:'QUAY-66',theirs:1}},
@@ -177,11 +181,12 @@ const seed=()=>({
 });
 let D=seed();
 const q=new URLSearchParams(location.search);
-const S={a:q.get('a')==='b'?'b':'a',theme:q.get('theme')||'light',w:q.get('w')||'full',view:q.get('view')||'group',t:q.get('t')||null,dep:q.get('dep')||'merged',all:q.get('all')==='1',
+const S={a:q.get('a')==='b'?'b':'a',theme:q.get('theme')||'light',w:q.get('w')||'full',view:q.get('view')||'group',t:q.get('t')||null,dep:q.get('dep')||'merged',all:q.get('all')==='1',first:q.get('first')==='1',off:new Set(),rel:q.get('rel')==='1',
  panel:q.get('panel')||null,tab:q.get('tab')||'pr',ask:q.get('ask')||null,pop:null,fin:q.get('fin')==='1',tree:true,drawer:q.get('drawer')==='1',chrome:q.get('chrome')!=='0',toast:null,name:'Group bookings launch',rename:false,made:false,pick:EPIC,wpr:null,wun:'merged',ref:'',done:false};
 function scenario(){D=seed();const g=D.prs['seat-gateway #318'];
- if(S.dep==='open')Object.assign(g,{state:'open',when:null});if(S.dep==='deployed')g.deployed='you, just now';
- if(S.all){g.state='merged';g.deployed='you, yesterday';for(const t of D.tickets)if(!t.optional&&!t.replaced)t.st='Done';for(const p of Object.values(D.prs))if(!p.theirs&&p.state!=='closed'){p.state='merged';p.when='yesterday'}
+ if(S.dep==='open')Object.assign(g,{state:'open',when:null});if(S.dep==='deployed')g.deployed='you, just now';S.off=new Set();
+ if(S.first&&!S.all){for(const t of D.tickets){t.found=[...t.prs,...(t.found||[])];t.prs=[]}D.loose=[];D.attached=[]}
+ if(S.all){g.state='merged';g.deployed='you, yesterday';for(const t of D.tickets)if(!t.optional&&!t.replaced)t.st='Done';D.tickets.forEach(t=>{delete t.found});D.mentions=[];for(const p of Object.values(D.prs))if(!p.theirs&&p.state!=='closed'){p.state='merged';p.when='yesterday'}
   D.convs.forEach(c=>{c.s='idle';delete c.ask;c.when=c.when||'yesterday'})}
  S.done=false}
 scenario();
@@ -191,29 +196,34 @@ const kids=()=>D.tickets;const tk=k=>[...D.tickets,...D.extra].find(t=>t.key===k
 const convsHere=()=>[...D.convs,...D.more].filter(c=>c.k||D.attached.includes(c.id));
 const waitDone=w=>{const p=D.prs[w.pr];return w.until==='merged'?p.state==='merged':!!p.deployed};
 const openWaits=n=>(D.prs[n]?.waits||[]).filter(w=>!waitDone(w));
-const waiters=n=>[...D.tickets.filter(t=>t.pr&&openWaits(t.pr).some(w=>w.pr===n)).map(t=>t.key),...D.loose.filter(x=>openWaits(x).some(w=>w.pr===n))];
-function stateOf(x){const p=x.pr&&D.prs[x.pr];
+const live=x=>x.prs.filter(n=>['open','draft'].includes(D.prs[n].state));
+const waiters=n=>[...D.tickets,...D.loose.map(p=>({key:p,prs:[p]}))].filter(t=>t.prs.some(p=>openWaits(p).some(w=>w.pr===n))).map(t=>t.key);
+const readyPr=x=>live(x).find(n=>{const p=D.prs[n];return p.state==='open'&&p.ok&&p.review==='Approved'&&!openWaits(n).length});
+const started=t=>!['To do','Done',"Won't do"].includes(t.st);
+const foundAll=()=>[...D.tickets,...D.extra].flatMap(t=>(t.found||[]).map(pr=>({pr,key:t.key})));
+/* A found, unconfirmed pull request is never read here: it changes no state. */
+function stateOf(x){const L=live(x),merged=x.prs.some(n=>D.prs[n].state==='merged'),agent=D.convs.some(c=>x.key&&c.k===x.key&&c.s==='live');
  if(x.replaced)return{g:'fin',tone:'',text:'Replaced by '+x.replaced};
- if(p?.state==='merged'&&(x.loose||x.st==='Done'))return{g:'fin',tone:'done',text:'Finished'};
- if(p?.state==='merged')return{g:'merged',tone:'ring',text:'Merged, '+(x.st==='In QA'?'in QA':'still '+x.st.toLowerCase())};
- if(!p)return{g:'todo',tone:'ring',text:'Not started'};
- if(openWaits(x.pr).length)return{g:'blocked',tone:'',text:'Blocked'};
- if(p.state==='open'&&p.ok&&p.review==='Approved')return{g:'you',tone:'needs',text:'Ready to merge'};
- if(p.state==='draft')return{g:'prog',tone:D.convs.some(c=>c.k===x.key&&c.s==='live')?'live':'',text:D.convs.some(c=>c.k===x.key&&c.s==='live')?'Agent working':'Draft'};
- return{g:'prog',tone:'',text:'In review'}}
-const items=()=>[...kids().map(t=>({...t})),...D.loose.map(n=>({loose:1,pr:n,title:D.prs[n].title,key:null})),...D.extra];
+ if(!L.length&&((x.loose&&merged)||x.st==='Done'))return{g:'fin',tone:'done',text:'Finished'};
+ if(!L.length&&merged)return{g:'merged',tone:'ring',text:'Merged, '+(x.st==='In QA'?'in QA':'still '+x.st.toLowerCase())};
+ if(!L.length)return agent?{g:'prog',tone:'live',text:'Agent working'}:started(x)?{g:'prog',tone:'',text:x.st+' in Jira'}:{g:'todo',tone:'ring',text:'Not started'};
+ if(L.some(n=>openWaits(n).length))return{g:'blocked',tone:'',text:'Blocked'};
+ if(readyPr(x))return{g:'you',tone:'needs',text:'Ready to merge'};
+ if(agent)return{g:'prog',tone:'live',text:'Agent working'};
+ return{g:'prog',tone:'',text:L.every(n=>D.prs[n].state==='draft')?'Draft':'In review'}}
+const items=()=>[...kids().map(t=>({...t})),...D.loose.map(n=>({loose:1,prs:[n],title:D.prs[n].title,key:null})),...D.extra];
 const needed=()=>[...D.tickets,...D.extra].filter(t=>!t.optional&&!t.replaced);
 function counts(){const n=needed(),s=n.map(stateOf);const all=items().map(stateOf);const asks=convsHere().filter(c=>c.s==='needs').length;
  return{n:n.length,fin:s.filter(x=>x.g==='fin').length,mer:s.filter(x=>x.g==='merged').length,you:all.filter(x=>x.g==='you').length+asks,blocked:all.filter(x=>x.g==='blocked').length}}
 const rootSig=()=>{const c=counts();return S.done?['done','Finished']:c.you?['needs',c.you===1?'1 waits for you':c.you+' wait for you']:c.fin===c.n?['done','Work finished']:c.blocked?['',c.blocked+' blocked']:['','In progress']};
 
-function next(){const y=items().filter(x=>stateOf(x).g==='you').sort((a,b)=>waiters(b.pr).length-waiters(a.pr).length)[0];const c=counts();const ask=convsHere().find(x=>x.s==='needs');
- if(y){const w=waiters(y.pr);return{h:`Merge ${y.pr}`,p:`${y.key?y.key+' · ':''}Approved, and every check passes.${w.length?` ${w.join(' and ')} ${w.length>1?'wait':'waits'} for it.`:''}`,b:`<button class="btn primary" data-a="merge" data-k="${y.pr}">Merge on GitHub ${I('ext')}</button>`}}
+function next(){const y=items().filter(x=>stateOf(x).g==='you').sort((a,b)=>waiters(readyPr(b)).length-waiters(readyPr(a)).length)[0];const c=counts();const ask=convsHere().find(x=>x.s==='needs');
+ if(y){const m=readyPr(y),w=waiters(m);return{h:`Merge ${m}`,p:`${y.key?y.key+' · ':''}Approved, and every check passes.${w.length?` ${w.join(' and ')} ${w.length>1?'wait':'waits'} for it.`:''}`,b:`<button class="btn primary" data-a="merge" data-k="${m}">Merge on GitHub ${I('ext')}</button>`}}
  if(ask)return{h:`Answer "${ask.t}"`,p:ask.ask,b:`<button class="btn primary" data-a="answer" data-k="${ask.id}">Open conversation</button>`};
  if(c.fin===c.n){return S.a==='a'?{h:'All needed work is finished',p:`${EPIC} is still In progress in Jira. When you close it there, it moves to Finished here. Overdeck doesn't change it.`,b:`<button class="btn primary" data-a="say" data-k="Opens ${EPIC} in Jira">Open in Jira ${I('ext')}</button>`}
   :S.done?{h:'You finished this workstream',p:`${EPIC} is still In progress in Jira. That status is separate, and Overdeck doesn't change it.`,b:`<button class="btn" data-a="finish">Reopen</button>`}:{h:'All needed work is finished',p:'A workstream has no status in Jira, so you mark it finished yourself.',b:`<button class="btn primary" data-a="finish">Finish workstream</button>`}}
- const b=items().find(x=>stateOf(x).g==='blocked');if(b){const w=openWaits(b.pr)[0];return{h:'Nothing needs you now',p:`${b.key||b.pr} moves next, when ${w.pr} is ${w.until}.`,b:''}}
- return{h:'Nothing needs you now',p:'The open work is with agents, reviewers or QA.',b:''}}
+ const b=items().find(x=>stateOf(x).g==='blocked');if(b){const w=b.prs.flatMap(openWaits)[0];return{h:'Nothing needs you now',p:`${b.key||b.prs[0]} moves next, when ${w.pr} is ${w.until}.`,b:''}}
+ const f=foundAll().length;return f?{h:'No confirmed pull request needs you',p:`${f} found pull request${f>1?'s do':' does'} not count until you confirm ${f>1?'them':'it'}.`,b:''}:{h:'Nothing needs you now',p:'The open work is with agents, reviewers or QA.',b:''}}
 
 /* ── Left column ── */
 const wrow=(o)=>`<button class="wr ${o.on?'on':''}" data-a="${o.a||'say'}" data-k="${o.k||'Opens this workspace'}" ${o.on?'aria-current="page"':''}><span class="a">${o.key?`<span class="k">${o.key}</span>`:''}<span class="t">${esc(o.t)}</span></span><span class="b"><span>${o.s}</span><span class="sig"><span class="dot ${o.tone||''}"></span>${o.sig}</span></span></button>`;
@@ -240,24 +250,35 @@ function waitRow(n,w,i){const p=D.prs[w.pr],ok=waitDone(w);let d;
  else d=`Still open${p.ok?', checks pass':''}.`;
  const who=p.theirs?` <span class="muted">By ${p.by} for ${p.ticket}.</span>`:'';
  return`<div class="wait ${ok?'ok':''}">${I(ok?'check':'wait')}<div class="w"><b>${ok?'Waited':'Waits'} for <span class="mono">${w.pr}</span> to be ${w.until}.</b> ${d}${who}</div>${!ok&&w.until==='deployed'&&p.state==='merged'?`<button class="btn" data-a="deployed" data-k="${w.pr}">It's deployed</button>`:''}<button class="ib" data-a="unwait" data-k="${n}|${i}" aria-label="Remove this wait" title="Remove this wait">${I('x')}</button></div>`}
-function item(x,inTicket){const s=stateOf(x),p=x.pr&&D.prs[x.pr],id=x.key||x.pr,open=p&&['open','draft'].includes(p.state);
- const prl=p?`<a href="#" class="mono" data-a="say" data-k="Opens ${x.pr} on GitHub">${x.pr}</a><span>${p.state==='merged'?'Merged '+p.when:p.state==='closed'?'Closed, not merged':(p.state==='draft'?'Draft · ':'')+p.review+(p.ok?' · checks pass':'')}</span>${open?`<button class="lk" data-a="waits" data-k="${x.pr}">${I('plus')}Waits for…</button>`:''}`:`<span class="mono">${x.repo}</span><span>No pull request yet</span>`;
- const act=s.g==='you'?`<button class="btn" data-a="merge" data-k="${x.pr}">Merge ${I('ext')}</button>`:'';
+const prText=p=>p.state==='merged'?'Merged '+p.when:p.state==='closed'?'Closed, not merged':(p.state==='draft'?'Draft · ':'')+p.review+(p.ok?' · checks pass':'');
+const prLink=n=>`<a href="#" class="mono" data-a="say" data-k="Opens ${n} on GitHub">${n}</a>`;
+const foundState=p=>p.state==='open'?'Open':p.state==='draft'?'Draft':p.state==='merged'?'Merged':'Closed, not merged';
+function item(x,inTicket){const s=stateOf(x),id=x.key||x.prs[0],m=s.g==='you'&&readyPr(x);
+ const lines=x.prs.map(n=>{const p=D.prs[n],o=['open','draft'].includes(p.state);return`<div class="pr">${prLink(n)}<span>${prText(p)}</span>${o?`<button class="lk" data-a="waits" data-k="${n}">${I('plus')}Waits for…</button>`:''}</div>`}).join('')||(x.found?.length?'':`<div class="pr">${x.repo?`<span class="mono">${x.repo}</span>`:''}<span>No pull request yet</span></div>`);
+ const found=(x.found||[]).map(n=>`<div class="fd"><div class="w">${prLink(n)} <span class="muted">${foundState(D.prs[n])}</span> <span class="tag">Found, not confirmed</span></div><button class="btn" data-a="yes" data-k="${x.key}|${n}" aria-label="Confirm ${n} for ${x.key}">Confirm</button><button class="lk" data-a="no" data-k="${x.key}|${n}">Not this ticket</button></div>`).join('');
+ const act=m?`<button class="btn" data-a="merge" data-k="${m}">Merge ${I('ext')}</button>`:'';
  const title=x.loose?`<span class="tt"><span class="n">${esc(x.title)}</span><span class="tag">No ticket</span></span>`:`<button class="tt" data-a="open" data-k="${x.key}"><span class="k">${x.key}</span><span class="n">${esc(x.title)}</span>${x.optional?'<span class="tag">Optional</span>':''}</button>`;
- const menu=S.pop===id?`<div class="pop">${x.loose?`<button data-a="dropPr" data-k="${x.pr}">Detach</button>`:x.replaced?`<button data-a="unreplace" data-k="${x.key}">Not replaced after all</button>`:`<button data-a="optional" data-k="${x.key}">${x.optional?'Mark as needed':'Mark as optional'}</button><button data-a="replace" data-k="${x.key}">Replaced by another ticket…</button>${D.extra.includes(tk(x.key))?`<button data-a="dropT" data-k="${x.key}">Detach</button>`:''}`}</div>`:'';
+ const menu=S.pop===id?`<div class="pop">${x.loose?`<button data-a="dropPr" data-k="${id}">Detach</button>`:x.replaced?`<button data-a="unreplace" data-k="${x.key}">Not replaced after all</button>`:`<button data-a="optional" data-k="${x.key}">${x.optional?'Mark as needed':'Mark as optional'}</button><button data-a="replace" data-k="${x.key}">Replaced by another ticket…</button>${D.extra.includes(tk(x.key))?`<button data-a="dropT" data-k="${x.key}">Detach</button>`:''}`}</div>`:'';
  const rep=S.panel==='replace:'+x.key?`<div class="card panel"><div class="ph"><div><h3>Which ticket replaces ${x.key}?</h3><p class="lead">${x.key} then stops counting as needed work. Its status in Jira stays as it is.</p></div><button class="ib" data-a="close" aria-label="Close">${I('x')}</button></div>${[...D.tickets,...D.extra].filter(t=>t.key!==x.key&&!t.replaced).map(t=>`<button class="opt" data-a="setrep" data-k="${x.key}|${t.key}"><span class="mono muted">${t.key}</span><span class="w">${t.title}</span></button>`).join('')}</div>`:'';
- return`<div class="it"><div class="mn">${title}<div class="pr">${prl}</div></div><div class="st ${s.tone&&s.tone!=='ring'?'t-'+s.tone:'muted'}"><span class="dot ${s.tone}"></span>${s.text}</div><div class="ac">${act}</div><div class="rel mo">${inTicket?'':`<button class="ib" data-a="pop" data-k="${id}" aria-label="More for ${id}" aria-expanded="${S.pop===id}">${I('more')}</button>${menu}`}</div>${open?(p.waits||[]).map((w,i)=>waitRow(x.pr,w,i)).join(''):''}${S.panel==='waits:'+x.pr?waitsPanel(x.pr):''}${rep}</div>`}
+ return`<div class="it"><div class="mn">${title}${lines}</div><div class="st ${s.tone&&s.tone!=='ring'?'t-'+s.tone:'muted'}"><span class="dot ${s.tone}"></span>${s.text}</div><div class="ac">${act}</div><div class="rel mo">${inTicket?'':`<button class="ib" data-a="pop" data-k="${id}" aria-label="More for ${id}" aria-expanded="${S.pop===id}">${I('more')}</button>${menu}`}</div>${live(x).map(n=>(D.prs[n].waits||[]).map((w,i)=>waitRow(n,w,i)).join('')+(S.panel==='waits:'+n?waitsPanel(n):'')).join('')}${found}${rep}</div>`}
+/* The list behind the small count: everything found, ticked, nothing counted until the button. */
+function foundPanel(){const f=foundAll(),on=f.filter(x=>!S.off.has(x.pr)).length,off=f.length-on;
+ return`<section class="card panel" aria-label="Found pull requests"><div class="ph"><div><h3>Do these pull requests belong here?</h3><p class="lead">Their branch or title names a ticket of this epic. They count only after you confirm them. Untick the ones that don't belong, such as a throwaway branch.</p></div><button class="ib" data-a="close" aria-label="Close">${I('x')}</button></div>
+ ${f.map(({pr,key})=>{const p=D.prs[pr],t=tk(key);return`<label class="opt"><input type="checkbox" ${S.off.has(pr)?'':'checked'} data-a="tick" data-k="${pr}"><span class="w"><span class="mono">${pr}</span> <span style="font-weight:500">${esc(p.title||t.title)}</span><br><span class="muted">For ${key} · ${foundState(p)} · by ${p.by||'you'} · matched ${p.how||'branch feature/'+key.toLowerCase()}</span></span></label>`}).join('')}
+ <div class="pf"><span class="muted">${off?`${off} left out: marked "Not this ticket". You can bring ${off>1?'them':'it'} back under Maybe related.`:'You are asked once for each.'}</span><span class="sp"></span><button class="btn strong" data-a="yesall">${on===f.length?`Confirm all ${on}`:on?`Confirm ${on}, leave out ${off}`:`Leave out ${off}`}</button></div></section>`}
+function related(){const m=D.mentions,l=D.left;if(!m.length&&!l.length)return'';
+ return`<section class="grp"><button class="gh" data-a="rel" aria-expanded="${S.rel}">${I(S.rel?'down':'right')}Maybe related <span class="n">${m.length+l.length}</span><span class="hint">${S.rel?'':'Not counted'}</span></button>${S.rel?m.map(({pr,key})=>`<div class="fd rl"><div class="w">${prLink(pr)} <span class="muted">${esc(D.prs[pr].title)} · only mentions ${key}</span></div>${S.ask===pr?`<span>Attach to ${key}?</span><button class="btn" data-a="ask" data-k="">Cancel</button><button class="btn strong" data-a="attachm" data-k="${key}|${pr}">Attach</button>`:`<button class="btn" data-a="ask" data-k="${pr}">Attach…</button>`}</div>`).join('')+l.map(({pr,key})=>`<div class="fd rl"><div class="w">${prLink(pr)} <span class="muted">Not ${key}, says you</span></div><button class="btn" data-a="back" data-k="${key}|${pr}">Bring back</button></div>`).join(''):''}</section>`}
 function waitsPanel(n){const reach=(a,b)=>a===b||(D.prs[a]?.waits||[]).some(w=>reach(w.pr,b));
- const c=[...items().filter(x=>x.pr&&x.pr!==n&&['open','draft'].includes(D.prs[x.pr].state)).map(x=>x.pr),'seat-gateway #325'].filter(p=>!(D.prs[n].waits||[]).some(w=>w.pr===p));
+ const c=[...items().flatMap(live).filter(p=>p!==n),'seat-gateway #325'].filter(p=>!(D.prs[n].waits||[]).some(w=>w.pr===p));
  return`<div class="card panel"><div class="ph"><div><h3>What must happen before ${n} can merge?</h3><p class="lead">Pick a pull request here, or paste a link to any other one you can read. This is your note. It doesn't lock the merge on GitHub.</p></div><button class="ib" data-a="close" aria-label="Close">${I('x')}</button></div>
  <input class="in" placeholder="Link, or repository #number" aria-label="Pull request link" data-i="wfilter" value="${esc(S.ref)}">
- <div style="margin-top:8px" id="wopts">${c.map(p=>{const loop=reach(p,n),P=D.prs[p],t=D.tickets.find(t=>t.pr===p);return`<label class="opt" data-ref="${p}"><input type="radio" name="w" ${S.wpr===p?'checked':''} ${loop?'disabled':''} data-a="wpick" data-k="${p}"><span class="w"><span class="mono">${p}</span> <span class="muted">${esc(P.title||t?.title||'')}${P.theirs?' · by '+P.by:''}${loop?' · already waits for this one':''}</span></span></label>`}).join('')}</div>
+ <div style="margin-top:8px" id="wopts">${c.map(p=>{const loop=reach(p,n),P=D.prs[p],t=D.tickets.find(t=>t.prs.includes(p));return`<label class="opt" data-ref="${p}"><input type="radio" name="w" ${S.wpr===p?'checked':''} ${loop?'disabled':''} data-a="wpick" data-k="${p}"><span class="w"><span class="mono">${p}</span> <span class="muted">${esc(P.title||t?.title||'')}${P.theirs?' · by '+P.by:''}${loop?' · already waits for this one':''}</span></span></label>`}).join('')}</div>
  <div class="pf"><span class="muted">Wait until it is</span><span class="seg"><button class="${S.wun==='merged'?'on':''}" data-a="wun" data-k="merged">Merged</button><button class="${S.wun==='deployed'?'on':''}" data-a="wun" data-k="deployed">Deployed</button></span><span class="sp"></span><button class="btn strong" data-a="wadd" data-k="${n}" ${S.wpr?'':'disabled'}>Add wait</button></div>
  ${S.wun==='deployed'?`<p class="lead" style="margin:8px 0 0">Overdeck sees a deploy only where release checks are set up for the repository. Everywhere else, you confirm it.</p>`:''}</div>`}
 const GROUPS=[['you','Waiting for you'],['blocked','Blocked'],['prog','In progress'],['merged','Merged, not finished'],['todo','Not started'],['fin','Finished']];
 function work(){const it=items();return`<div class="card work">${GROUPS.map(([g,l])=>{const r=it.filter(x=>stateOf(x).g===g),cs=g==='you'?convsHere().filter(c=>c.s==='needs'):[];const n=r.length+cs.length;if(!n)return'';
- if(g==='fin')return`<section class="grp"><button class="gh" data-a="fin" aria-expanded="${S.fin}">${I(S.fin?'down':'right')}${l} <span class="n">${n}</span><span class="hint">${S.fin?'':r.map(x=>(x.key||x.pr)+(x.replaced?' (replaced)':'')).join(', ')}</span></button>${S.fin?r.map(x=>item(x)).join(''):''}</section>`;
- return`<section class="grp"><h3 class="gh" style="margin:0">${l} <span class="n">${n}</span></h3>${r.map(x=>item(x)).join('')}${cs.map(c=>`<div class="it"><div class="mn"><span class="tt"><span class="n">${esc(c.t)}</span><span class="tag">Conversation</span></span><div class="pr">${esc(c.ask||'')}</div></div><div class="st t-needs"><span class="dot needs"></span>Has a question</div><div class="ac"><button class="btn" data-a="answer" data-k="${c.id}">Open</button></div><div class="mo"></div></div>`).join('')}</section>`}).join('')}</div>`}
+ if(g==='fin')return`<section class="grp"><button class="gh" data-a="fin" aria-expanded="${S.fin}">${I(S.fin?'down':'right')}${l} <span class="n">${n}</span><span class="hint">${S.fin?'':r.map(x=>(x.key||x.prs[0])+(x.replaced?' (replaced)':'')).join(', ')}</span></button>${S.fin?r.map(x=>item(x)).join(''):''}</section>`;
+ return`<section class="grp"><h3 class="gh" style="margin:0">${l} <span class="n">${n}</span></h3>${r.map(x=>item(x)).join('')}${cs.map(c=>`<div class="it"><div class="mn"><span class="tt"><span class="n">${esc(c.t)}</span><span class="tag">Conversation</span></span><div class="pr">${esc(c.ask||'')}</div></div><div class="st t-needs"><span class="dot needs"></span>Has a question</div><div class="ac"><button class="btn" data-a="answer" data-k="${c.id}">Open</button></div><div class="mo"></div></div>`).join('')}</section>`}).join('')}${related()}</div>`}
 
 /* ── Conversations ── */
 function conv(c){const by=c.k?`Comes with ${c.k}`:'Attached by you · no ticket';const st=c.s==='live'?'<span class="t-live">Working</span> · ':c.s==='needs'?'<span class="t-needs">Has a question</span> · ':'';
@@ -271,7 +292,7 @@ function attachPanel(cv){const tgt=S.a==='a'?EPIC:'this workstream';const tab=cv
  return`<section class="card panel" aria-label="Attach"><div class="ph"><div><h3>${cv?'Attach a conversation':tab==='pr'?'Attach a pull request':'Attach a ticket or epic'}</h3></div><button class="ib" data-a="close" aria-label="Close">${I('x')}</button></div>${tabs.length?`<div class="seg" style="margin:6px 0 8px">${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" data-a="tab" data-k="${k}">${l}</button>`).join('')}</div>`:''}<p class="lead">${lead}</p><input class="in" placeholder="${ph}" aria-label="${ph}" data-i="afilter"><div id="aopts" style="margin-top:8px">${list.join('')||'<p class="lead">Nothing left to attach in this example.</p>'}</div></section>`}
 
 /* ── Pages ── */
-function group(){const c=counts(),n=next(),cs=convsHere(),A=S.a==='a';const repos=new Set([...[...D.tickets,...D.extra].map(t=>t.pr?t.pr.split(' ')[0]:t.repo),...D.loose.map(x=>x.split(' ')[0])]).size;const [,sig]=rootSig();
+function group(){const c=counts(),n=next(),cs=convsHere(),A=S.a==='a';const repos=new Set([...[...D.tickets,...D.extra].map(t=>(t.prs[0]||t.found?.[0])?.split(' ')[0]||t.repo),...D.loose.map(x=>x.split(' ')[0])]).size;const [,sig]=rootSig();
  const segs=[...Array(c.fin).fill('f'),...Array(c.mer).fill('m'),...Array(Math.max(0,c.n-c.fin-c.mer)).fill('')];
  const h=A?`<h1>${EPIC_TITLE}</h1>`:S.rename?`<div class="name"><input class="in" id="nm" style="font-size:18px;height:38px;max-width:420px" value="${esc(S.name)}" aria-label="Workstream name" data-i="name"><button class="btn" data-a="named">Save</button></div>`:`<div class="name"><h1>${esc(S.name)}</h1><button class="ib" data-a="rename" aria-label="Rename" title="Rename">${I('pen')}</button></div>`;
  const m=A?`<span class="mono">${EPIC}</span><span>Epic in Jira</span><span>·</span><span>In progress</span>`:`<span>Workstream</span><span>·</span><span>${S.done?'Finished by you':'Active'}</span><span>·</span><span>holds epic <span class="mono">${EPIC}</span></span>`;
@@ -279,7 +300,7 @@ function group(){const c=counts(),n=next(),cs=convsHere(),A=S.a==='a';const repo
  <div style="display:flex;gap:8px;flex-wrap:wrap">${A?`<a href="#" class="btn" data-a="say" data-k="Opens ${EPIC} in Jira">Open in Jira ${I('ext')}</a>`:`<button class="btn" data-a="finish">${S.done?'Reopen':'Finish workstream'}</button>`}</div></div>
  <div class="cols"><div style="min-width:0"><section class="card" aria-label="Open next"><div class="next"><div class="w"><div class="eyebrow">Open next</div><h2>${esc(n.h)}</h2><p class="body">${esc(n.p)}</p></div>${n.b}</div>
  <div class="prog"><div class="meter" aria-hidden="true">${segs.map(s=>`<i class="${s}"></i>`).join('')}</div><p class="body" style="font-size:12px">${c.fin} of ${c.n} needed tickets finished.${c.mer?` ${c.mer} more ${c.mer>1?'are':'is'} merged but not finished in Jira.`:''} <span class="muted">Optional and replaced tickets don't count.</span></p></div></section>
- <div class="sec"><h2>Work</h2><div class="r"><button class="btn dashed" data-a="panel" data-k="attach">${I('plus')}${A?'Attach pull request…':'Attach…'}</button></div></div>${S.panel==='attach'?attachPanel():''}${work()}</div>
+ <div class="sec"><h2>Work</h2>${foundAll().length?`<button class="lk" data-a="panel" data-k="found" aria-expanded="${S.panel==='found'}">${foundAll().length} found, not confirmed ${I(S.panel==='found'?'down':'right')}</button>`:''}<div class="r"><button class="btn dashed" data-a="panel" data-k="attach">${I('plus')}${A?'Attach pull request…':'Attach…'}</button></div></div>${S.panel==='found'&&foundAll().length?foundPanel():''}${S.panel==='attach'?attachPanel():''}${work()}</div>
  <div style="min-width:0"><div class="sec" style="margin-top:0"><h2>Conversations</h2><span class="muted mono">${cs.length}</span><div class="r"><button class="btn dashed" data-a="panel" data-k="conv">${I('link')}Attach…</button></div></div>${S.panel==='conv'?attachPanel(1):''}<div class="card" style="overflow:hidden">${cs.map(conv).join('')}</div>
  <div class="sec"><h2>${A?'Epic':'What it holds'}</h2></div><div class="card">${A?`<div class="fact"><span>Tickets</span><span>Read from Jira</span></div>`:`<div class="fact"><span class="mono">${EPIC}</span><span>7 tickets, follows Jira</span></div>${D.extra.map(x=>`<div class="fact"><span class="mono">${x.key}</span><span>Added by you</span></div>`).join('')}`}<div class="fact"><span>Attached by you</span><span>${D.attached.length} conversation${D.attached.length===1?'':'s'}, ${D.loose.length} pull request${D.loose.length===1?'':'s'}</span></div><div class="fact"><span>Cost so far</span><span class="mono" style="color:var(--cost)">$41.70</span></div></div></div></div></div>`}
 function ticket(){const t=tk(S.t)||D.tickets[0],p=t.pr&&D.prs[t.pr],cs=convsHere().filter(c=>c.k===t.key);
@@ -292,28 +313,36 @@ function create(){const e=[[EPIC,EPIC_TITLE,'7 tickets · 3 conversations linked
 
 /* ── Render ── */
 const seg=(k,o)=>`<span class="seg">${o.map(([v,l])=>`<button class="${String(S[k])===String(v)?'on':''}" data-a="set" data-k="${k}" data-v="${v}" aria-pressed="${String(S[k])===String(v)}">${l}</button>`).join('')}</span>`;
-function sync(){const p=new URLSearchParams();const d={a:'a',theme:'light',w:'full',view:'group',dep:'merged',tab:'pr'};for(const k in d)if(S[k]!==d[k])p.set(k,S[k]);if(S.view==='ticket')p.set('t',S.t);if(S.panel)p.set('panel',S.panel);if(S.ask)p.set('ask',S.ask);for(const k of['all','fin','drawer'])if(S[k])p.set(k,'1');if(!S.chrome)p.set('chrome','0');try{history.replaceState(null,'',p+''?'?'+p:location.pathname)}catch{}}
+function sync(){const p=new URLSearchParams();const d={a:'a',theme:'light',w:'full',view:'group',dep:'merged',tab:'pr'};for(const k in d)if(S[k]!==d[k])p.set(k,S[k]);if(S.view==='ticket')p.set('t',S.t);if(S.panel)p.set('panel',S.panel);if(S.ask)p.set('ask',S.ask);for(const k of['all','first','rel','fin','drawer'])if(S[k])p.set(k,'1');if(!S.chrome)p.set('chrome','0');try{history.replaceState(null,'',p+''?'?'+p:location.pathname)}catch{}}
 function render(top){document.documentElement.classList.toggle('dark',S.theme==='dark');const old=document.querySelector('.main'),y=old&&!top?old.scrollTop:0,ly=document.querySelector('.left')?.scrollTop||0;const f=document.activeElement?.dataset||{},fa=f.a,fk=f.k;
  if(S.a==='a'&&S.view==='new')S.view='group';const page=S.view==='ticket'?ticket():S.view==='new'?create():group();
  const crumb=S.view==='ticket'?`<span class="mono">${S.t}</span>`:S.view==='new'?'New workstream':S.a==='a'?`<span class="mono">${EPIC}</span>`:esc(S.name);
  const c=counts();
- document.getElementById('root').innerHTML=`${S.chrome?`<div class="tool" aria-label="Mockup controls, not part of the design"><div class="g"><span class="hs">Approach</span>${seg('a',[['a','A · Epic page (chosen)'],['b','B · Named group']])}</div><div class="g hs"><span>Width</span>${seg('w',[['full','Desktop'],['phone','Phone 390']])}</div><div class="g">${seg('theme',[['light','Light'],['dark','Dark']])}</div><div class="g hs"><span>Teammate's pull request</span>${seg('dep',[['open','Open'],['merged','Merged'],['deployed','Deployed']])}</div><div class="g hs"><span>Work</span>${seg('all',[[false,'Under way'],[true,'All finished']])}</div><button class="lk" data-a="reset">Reset</button><p class="say">${S.a==='a'?'<b>A.</b> The epic is the group. You attach loose conversations and pull requests to it. Nothing new to name or to finish. The operator chose this one on 2026-12-23.':'<b>B.</b> You name a group and it holds the epic. It can also hold tickets from elsewhere, but you create it, name it and finish it yourself. Not built.'}</p></div>`:''}
+ document.getElementById('root').innerHTML=`${S.chrome?`<div class="tool" aria-label="Mockup controls, not part of the design"><div class="g"><span class="hs">Approach</span>${seg('a',[['a','A · Epic page (chosen)'],['b','B · Named group']])}</div><div class="g hs"><span>Width</span>${seg('w',[['full','Desktop'],['phone','Phone 390']])}</div><div class="g">${seg('theme',[['light','Light'],['dark','Dark']])}</div><div class="g hs"><span>Teammate's pull request</span>${seg('dep',[['open','Open'],['merged','Merged'],['deployed','Deployed']])}</div><div class="g hs"><span>Work</span>${seg('all',[[false,'Under way'],[true,'All finished']])}</div><div class="g hs"><span>Pull requests</span>${seg('first',[[false,'Mostly confirmed'],[true,'First visit']])}</div><button class="lk" data-a="reset">Reset</button><p class="say">${S.a==='a'?'<b>A.</b> The epic is the group. You attach loose conversations and pull requests to it. Nothing new to name or to finish. The operator chose this one on 2026-12-23.':'<b>B.</b> You name a group and it holds the epic. It can also hold tickets from elsewhere, but you create it, name it and finish it yourself. Not built.'}</p></div>`:''}
  <div class="stage ${S.w==='phone'?'phone':''}"><div class="app"><div class="shell ${S.drawer?'drawer':''}"><header class="top"><button class="ib menu" data-a="drawer" aria-label="Open navigation">${I('menu')}</button><span class="brand">${mark}<span class="wm">Overdeck</span></span><span class="crumbs"><span class="muted">${S.a==='a'||S.view==='ticket'?'Workspaces':'Workstreams'}</span><span class="muted">/</span>${crumb}</span><span class="sp"></span>${c.you?`<span class="pill h"><span class="dot needs"></span>Needs you · ${c.you}</span>`:''}</header>${left()}<div class="scrim" data-a="drawer"></div><main class="main">${page}</main></div>${S.toast?`<div class="toast" role="status">${esc(S.toast.t)}${S.toast.undo?'<button class="lk" data-a="undo" style="color:var(--foreground);text-decoration:underline">Undo</button>':''}</div>`:''}</div></div>`;
  document.querySelector('.main').scrollTop=y;document.querySelector('.left').scrollTop=ly;if(fa){const el=[...document.querySelectorAll(`[data-a="${fa}"]`)].find(e=>e.dataset.k===fk);el?.focus({preventScroll:true})}sync()}
+/* One answer per pull request and ticket, asked once. */
+function answer(list){for(const[key,pr,yes]of list){const t=tk(key);t.found=(t.found||[]).filter(x=>x!==pr);if(yes)t.prs.push(pr);else D.left.push({pr,key})}
+ S.undo=()=>{for(const[key,pr]of list){const t=tk(key);t.prs=t.prs.filter(x=>x!==pr);D.left=D.left.filter(x=>x.pr!==pr);t.found.push(pr)}}}
 let tm;function say(t,undo){S.toast={t,undo};render();clearTimeout(tm);tm=setTimeout(()=>{S.toast=null;render()},undo?6000:2800)}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el){if(S.pop){S.pop=null;render()}return}const{a,k,v}=el.dataset;if(el.tagName==='A')e.preventDefault();if(a!=='pop')S.pop=null;let top=false;
  switch(a){
- case'set':S[k]=v==='true'?true:v==='false'?false:v;if(k==='dep'||k==='all')scenario();if(k==='a'){S.panel=null;S.ask=null;S.drawer=false}break;
- case'reset':S.dep='merged';S.all=false;S.panel=null;S.view='group';S.fin=false;S.name='Group bookings launch';scenario();top=true;break;
+ case'set':S[k]=v==='true'?true:v==='false'?false:v;if(k==='dep'||k==='all'||k==='first')scenario();if(k==='a'){S.panel=null;S.ask=null;S.drawer=false}break;
+ case'reset':S.dep='merged';S.all=false;S.first=false;S.rel=false;S.panel=null;S.view='group';S.fin=false;S.name='Group bookings launch';scenario();top=true;break;
  case'say':return say(k);
  case'open':S.view='ticket';S.t=k;S.drawer=false;S.panel=null;top=true;break;case'group':S.view='group';S.drawer=false;S.panel=null;top=true;break;
  case'drawer':S.drawer=!S.drawer;break;case'tree':S.tree=!S.tree;break;case'fin':S.fin=!S.fin;break;case'pop':S.pop=S.pop===k?null:k;break;
  case'close':S.panel=null;S.ask=null;break;case'panel':S.panel=S.panel===k?null:k;S.ask=null;S.tab='pr';render();document.querySelector('[aria-label="Attach"]')?.scrollIntoView({block:'nearest'});return;
  case'tab':S.tab=k;S.ask=null;break;case'ask':S.ask=k||null;break;
- case'attach':S.ask=null;S.panel=null;if(D.prs[k])D.loose.push(k);else if(k==='QUAY-70')D.extra.push({key:k,title:'Seat map colours for groups',st:'To do',repo:'seat-gateway'});else D.attached.push(k);return say('Attached');
+ case'attach':S.ask=null;S.panel=null;if(D.prs[k])D.loose.push(k);else if(k==='QUAY-70')D.extra.push({key:k,prs:[],title:'Seat map colours for groups',st:'To do',repo:'seat-gateway'});else D.attached.push(k);return say('Attached');
  case'detach':S.undo=()=>D.attached.push(k);D.attached=D.attached.filter(x=>x!==k);return say('Detached. The conversation itself is unchanged.',1);
  case'dropPr':S.undo=()=>D.loose.push(k);D.loose=D.loose.filter(x=>x!==k);return say('Detached. The pull request itself is unchanged.',1);
  case'dropT':{const t=tk(k);S.undo=()=>D.extra.push(t);D.extra=D.extra.filter(x=>x!==t);return say('Detached. The ticket itself is unchanged.',1)}
+ case'yes':case'no':{const[key,pr]=k.split('|');answer([[key,pr,a==='yes']]);return say(a==='yes'?`${pr} now counts for ${key}`:`${pr} is not for ${key}. The pull request itself is unchanged.`,1)}
+ case'tick':S.off.has(k)?S.off.delete(k):S.off.add(k);break;
+ case'yesall':{const f=foundAll(),off=S.off;answer(f.map(x=>[x.key,x.pr,!off.has(x.pr)]));const n=f.filter(x=>!off.has(x.pr)).length;S.off=new Set();S.panel=null;return say(`${n} confirmed${f.length-n?`, ${f.length-n} left out`:''}`,1)}
+ case'rel':S.rel=!S.rel;break;case'back':{const[key,pr]=k.split('|');D.left=D.left.filter(x=>x.pr!==pr);(tk(key).found??=[]).push(pr);break}
+ case'attachm':{const[key,pr]=k.split('|');D.mentions=D.mentions.filter(x=>x.pr!==pr);tk(key).prs.push(pr);S.ask=null;return say(`${pr} now counts for ${key}`)}
  case'undo':S.undo?.();S.undo=null;S.toast=null;break;
  case'waits':S.panel=S.panel==='waits:'+k?null:'waits:'+k;S.wpr=null;S.wun='merged';S.ref='';break;case'wpick':S.wpr=k;break;case'wun':S.wun=k;break;
  case'wadd':(D.prs[k].waits??=[]).push({pr:S.wpr,until:S.wun});S.panel=null;return say(`${k} now waits for ${S.wpr}`);
