@@ -1,0 +1,62 @@
+/* The paused-input card (PAN-6952). --paused-x and --paused-y are the click, in % of the stage. */
+.card {
+  position: absolute;
+  left: 12px;
+  box-sizing: border-box;
+  width: min(320px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 12.5px;
+  box-shadow: var(--shadow-floating, 0 8px 24px rgb(0 0 0 / 18%));
+}
+
+.card[data-placement='below'],
+.card[data-placement='above'] {
+  left: clamp(12px, calc(var(--paused-x) - 160px), calc(100% - 332px));
+}
+
+.card[data-placement='below'] {
+  top: calc(var(--paused-y) + 16px);
+  max-height: calc(100% - var(--paused-y) - 28px);
+}
+
+.card[data-placement='above'] {
+  bottom: calc(100% - var(--paused-y) + 16px);
+  max-height: calc(var(--paused-y) - 28px);
+}
+
+.card[data-placement='pinned-top'] {
+  top: 12px;
+  max-height: calc(100% - 24px);
+}
+
+.card[data-placement='pinned-bottom'] {
+  bottom: 12px;
+  max-height: calc(100% - 24px);
+}
+
+/* The text gives way first, so the buttons stay in view. */
+.message {
+  margin: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+@media (pointer: coarse) {
+  .actions button {
+    min-height: 44px;
+  }
+}
