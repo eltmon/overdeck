@@ -598,20 +598,24 @@ agent's work activity (the last hook event or transcript write): an agent whose 
 ago is already counted as finished.
 
 The **history chart** shows the last hour, 24 hours or 7 days: the **1h**, **24h** and **7d**
-buttons pick the range, at one point per minute, per 5 minutes or per hour. The legend toggles seven
-series: CPU, memory used, swap used, disk used, running agents, Docker containers and cost. CPU and
-memory are on by default. Percentages share the top panel. A **Count** panel appears when running
+buttons pick the range, at one point per minute, per 5 minutes or per hour. The legend toggles nine
+series: CPU, memory used, swap used, disk used, memory available (GiB), swap used (GiB), running
+agents, Docker containers and cost. CPU and memory used are on by default. Memory and swap cover the
+whole host, not only Overdeck's processes. Percentages share the top panel. A **GiB, whole host**
+panel appears when available memory or swap in GiB is on. A **Count** panel appears when running
 agents or Docker containers is on, and a **Cost per hour** panel appears when cost is on, so no
 panel mixes units. Times are UTC. A value Overdeck could not read is a gap in the line, never 0, and
 a shaded band labels each stretch with no data ("No data: the dashboard restarted at 14:36"). Hover
 the plot to read every visible series at that time, with the peak inside the point when it is higher than the
-average. Numbered markers above the plot show resource events such as CPU spikes and runaway
+average; for available memory it shows the low instead. Numbered markers above the plot show resource events such as CPU spikes and runaway
 processes; markers less than 16 px apart merge into one. The list under the chart shows the newest
 three ("Show all N annotations"). Click a marker, or **Show on page** in the list, to scroll to and
 flash the row the event names in Held by issue, the agent groups or Host processes; the entry says
 "Not on this page now" when that row is gone. **Open PAN-5448** opens the issue, and **Open
 conversation** opens the conversation. The history survives a dashboard restart: Overdeck keeps each
-closed 5-minute point for 7 days in `~/.overdeck/metrics/resources-history.jsonl`. Cost is billable
+5-minute point for 7 days in `~/.overdeck/metrics/resources-history.jsonl`, and saves the current one about once a minute, so a
+frozen host loses at most the last minute or so. In that file `cpu`, `mem`, `swap`, `disk` and
+`cpuPsi` are percentages, and `memAvailable` and `swapUsed` are GiB. Cost is billable
 token spend plus Fly compute per hour, and reads &#36;0 for Claude Code work until
 [#5879](https://github.com/eltmon/overdeck/issues/5879).
 

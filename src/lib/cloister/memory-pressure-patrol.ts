@@ -13,16 +13,22 @@
  * feed keeps one governor slot that the newest governor row fills or empties:
  * the first row after a Deacon restart clears a condition this process forgot.
  * No frontend changes needed — activity.entry already renders in ActivityPanel.
+ * PAN-7055: only the first shedding row of an episode asks for a desktop
+ * notification. On entry to shedding the deacon log lines and the durable
+ * record (`memory-pressure-record.ts`) start before anything that can stall on
+ * a paging host, and while the level lasts one line a minute says what is
+ * available and that Overdeck stopped nothing.
  */
 
 import { MemoryPressureBand, MemoryVerdict, assessMemoryPressure, readGovernorPsiCalmConfig, readGovernorReserves, readGovernorWatchReserveBytes } from './memory-governor.js';
 import { RuntimeCensus, getRuntimeCensus } from '../runtime-census.js';
+import { createProcessOwnerLookup, memoryPressurePath, recordMemoryPressure, type MemoryPressureReading } from './memory-pressure-record.js';
 import { emitActivityEntry, EmitActivityOptions } from '../activity-logger.js';
 import { logDeaconEvent } from '../persistent-logger.js';
 import { loadConfigSync } from '../config-yaml/load.js';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { homedir } from 'os';
+import { homedir, totalmem } from 'os';
 import { resolve } from 'path';
 
 export type MemoryFeedLevel = 'ok' | 'watch' | 'holding' | 'shedding';
@@ -62,6 +68,25 @@ function formatPsi(value: number | null | undefined): string {
 const GOVERNOR_SCOPE = 'The governor itself only reports. CPU pressure adds a warning to a new lane launch and before an agent start, and — only when resources.governor_cpu_hold_dispatch is on — holds Flywheel-started agents. Lane launches, conversations, operator pan start, and dashboard Start are never refused for CPU pressure.';
 
 const CALIBRATION_LOG_INTERVAL_MS = 5 * 60_000;
+/** PAN-7055: how often a shedding level that persists logs that nothing was stopped. */
+const NOTHING_SHED_LOG_INTERVAL_MS = 60_000;
+/** Re-entering shedding inside one episode writes a new record only after this long. */
+const RECORD_INTERVAL_MS = 5 * 60_000;
+/** The feed row waits this long for the process census, then goes out without it. */
+const CENSUS_WAIT_MS = 5_000;
+/** The patrol waits this long for the record, which then finishes on its own. */
+const RECORD_WAIT_MS = 30_000;
+
+/** `promise`, or null when it has not settled within `ms`. */
+async function settleWithin<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<null>((done) => { timer = setTimeout(() => done(null), ms); });
+  try {
+    return await Promise.race([promise, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export interface CpuRecoveryThresholds {
   psiAvg60: number;
@@ -170,17 +195,24 @@ export interface MemoryPressurePatrolDeps {
   /** PAN-4311: clock and sink for the 5-minute CPU pressure calibration line. */
   now: () => number;
   logCalibration: (line: string) => void;
+  /** PAN-7055: write the durable record of an entry to shedding. Never rejects. */
+  recordPressure: (reading: MemoryPressureReading, census: Promise<RuntimeCensus | null>) => Promise<void>;
 }
 
 // Module-level state for transition-only emission: the level, plus the
 // trigger kind while holding (PAN-4311 D13).
 let lastKey: string | null = null;
 let lastCalibrationLogMs: number | null = null;
+let lastNothingShedLogMs: number | null = null;
 
 /** PAN-6732 FR-9: the open memory or CPU condition and the activity id all its rows share. */
 interface PressureEpisode {
   kind: 'memory' | 'cpu';
   id: string;
+  /** PAN-7055: a shedding row of this episode already asked for a desktop notification. */
+  notified: boolean;
+  /** When this episode last wrote a memory-pressure record. */
+  recordedAtMs: number | null;
 }
 let episode: PressureEpisode | null = null;
 
@@ -269,6 +301,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
     readCpuRecovery: deps.readCpuRecovery || readCpuRecoveryThresholds,
     now: deps.now || Date.now,
     logCalibration: deps.logCalibration || logDeaconEvent,
+    recordPressure: deps.recordPressure || recordMemoryPressure,
   };
 
   const verdict = await d.assess();
@@ -291,8 +324,56 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
     );
   }
 
-  // WI-4: Check for new OOM kills in the journal (runs even if level unchanged)
-  const journalText = await d.readNewKernelJournal();
+  const level = memoryFeedLevel(verdict.band, verdict.availableBytes, watchBytes);
+  const key = feedKey(level, verdict);
+  const previousKey = lastKey;
+  lastKey = key;
+
+  // PAN-6732: keep the open episode, or end it and start the one that replaces it.
+  const ended = episode;
+  const kind = episodeKind(level, verdict);
+  if (kind !== episode?.kind) {
+    episode = kind
+      ? { kind, id: `${kind}-governor:${new Date(nowMs).toISOString()}`, notified: false, recordedAtMs: null }
+      : null;
+  }
+
+  let censusRead: Promise<RuntimeCensus | null> | null = null;
+  const readCensus = (): Promise<RuntimeCensus | null> => (censusRead ??= d.census().catch(() => null));
+  let recording: Promise<void> | null = null;
+  // WI-4: Read new kernel journal entries (runs even if level unchanged)
+  const readJournal = (): Promise<string> => d.readNewKernelJournal();
+  let journalRead: Promise<string> | null = null;
+
+  // PAN-7055: the log lines and the record's first write come before the journal and census
+  // reads. The census waits for the journal, so their child processes never overlap.
+  if (level === 'shedding') {
+    if (key !== previousKey) {
+      const action = `memory-pressure-patrol: shedding-level (${formatGib(verdict.availableBytes)} available)`;
+      actions.push(action);
+      logDeaconEvent(`[deacon] ${action}`);
+      if (episode && (episode.recordedAtMs == null || nowMs - episode.recordedAtMs >= RECORD_INTERVAL_MS)) {
+        episode.recordedAtMs = nowMs;
+        journalRead = Promise.resolve().then(readJournal);
+        recording = d.recordPressure({
+          at: new Date(nowMs).toISOString(),
+          availableBytes: verdict.availableBytes,
+          totalBytes: totalmem(),
+          swapFreeBytes: verdict.swapFreeBytes ?? null,
+          swapTotalBytes: verdict.swapTotalBytes ?? null,
+          trigger: verdict.trigger?.kind ?? null,
+        }, journalRead.then(readCensus, readCensus));
+      }
+    }
+    if (lastNothingShedLogMs == null || nowMs - lastNothingShedLogMs >= NOTHING_SHED_LOG_INTERVAL_MS) {
+      lastNothingShedLogMs = nowMs;
+      logDeaconEvent(`[deacon] memory-pressure-patrol: shed nothing (${formatGib(verdict.availableBytes)} available; automatic shedding is not wired)`);
+    }
+  } else {
+    lastNothingShedLogMs = null;
+  }
+
+  const journalText = await (journalRead ?? readJournal());
   const oomKills = parseOomKills(journalText);
 
   // Emit OOM kills with backpressure: aggregate burst into one event per level
@@ -356,30 +437,18 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
     }
   }
 
-  const level = memoryFeedLevel(verdict.band, verdict.availableBytes, watchBytes);
-  const key = feedKey(level, verdict);
-
   // Transition-only: if level hasn't changed, emit nothing for level transition
-  if (key === lastKey) {
+  if (key === previousKey) {
     return oomKills.length > 0 ? actions : [];
   }
 
-  const previousKey = lastKey;
-  lastKey = key;
-
-  // PAN-6732: keep the open episode, or end it and start the one that replaces it.
-  const ended = episode;
-  const kind = episodeKind(level, verdict);
-  if (kind !== episode?.kind) {
-    episode = kind ? { kind, id: `${kind}-governor:${new Date(nowMs).toISOString()}` } : null;
-  }
   const released: Pick<EmitActivityOptions, 'id' | 'audience'> = ended
     ? { id: ended.id, audience: 'timeline' }
     : { id: `memory-governor:${new Date(nowMs).toISOString()}`, audience: 'diagnostic' };
   const held: Pick<EmitActivityOptions, 'id' | 'audience'> = { id: episode?.id, audience: 'feed' };
 
   // Fetch the runtime census for top-consumer attribution
-  const census = await d.census();
+  const census = await settleWithin(readCensus(), CENSUS_WAIT_MS);
 
   // Build details with the base reserves and top consumers
   let details = buildMemoryDetails(
@@ -391,7 +460,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
   );
 
   // WI-3: Append top memory consumers to details
-  if (!census.processAvailable) {
+  if (!census?.processAvailable) {
     details += '\n\nTop memory consumers: unavailable (process census could not be read)';
   } else {
     const topConsumers = topMemoryConsumers(census, 5);
@@ -470,10 +539,12 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
     actions.push(action);
     logDeaconEvent(`[deacon] ${action}`);
   } else if (level === 'shedding') {
+    // PAN-7055: a desktop notification shows only the start of this text.
     const message =
-      `${formatTrigger(verdict)} ${formatGib(verdict.availableBytes)} is available now. ` +
-      `${formatSheddingExit(verdict, hardBytes, recoveryBytes, psiCalmConfig)} ` +
-      `Free memory on this host now; automatic shedding is not wired, so Overdeck will not reclaim anything on its own. ${GOVERNOR_SCOPE}`;
+      `Memory is critical on this host: ${formatGib(verdict.availableBytes)} is available now. ` +
+      `Overdeck stopped nothing, and automatic shedding is not wired, so free memory on this host now. ` +
+      `${formatTrigger(verdict)} ` +
+      `${formatSheddingExit(verdict, hardBytes, recoveryBytes, psiCalmConfig)} ${GOVERNOR_SCOPE}`;
 
     d.emit({
       ...held,
@@ -482,13 +553,10 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
       source: 'cloister',
       link: '/resources',
       message,
-      details,
-      desktop: true,
+      details: `${details}\n\nMemory record: ${memoryPressurePath()}`,
+      desktop: episode?.notified !== true,
     });
-
-    const action = `memory-pressure-patrol: shedding-level (${formatGib(verdict.availableBytes)} available)`;
-    actions.push(action);
-    logDeaconEvent(`[deacon] ${action}`);
+    if (episode) episode.notified = true;
   } else if (level === 'ok') {
     const message = previousKey === 'holding:cpu'
       ? `CPU pressure cleared — the governor has released its hold. ${formatGib(verdict.availableBytes)} of memory is available.`
@@ -510,6 +578,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
     logDeaconEvent(`[deacon] ${action}`);
   }
 
+  if (recording) await settleWithin(recording, RECORD_WAIT_MS);
   return actions;
 }
 
@@ -519,6 +588,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
 export function __resetMemoryPressurePatrolState(): void {
   lastKey = null;
   lastCalibrationLogMs = null;
+  lastNothingShedLogMs = null;
   episode = null;
   oomCanaryDisabled = false;
 }
@@ -534,45 +604,23 @@ export interface TopConsumer {
 }
 
 /**
- * Pure: the N largest-RSS processes in the census, each attributed to a tmux session.
+ * Pure: the N largest-RSS processes in the census, each attributed to its tmux
+ * session or, on Herdr, its agent or conversation id.
  */
 export function topMemoryConsumers(census: RuntimeCensus, limit: number): TopConsumer[] {
   if (!census.processAvailable) return [];
-  
-  const sessionByPanePid = new Map<number, string>();
-  for (const [sessionName, panes] of census.panesBySession) {
-    for (const pane of panes) {
-      sessionByPanePid.set(pane.panePid, sessionName);
-    }
-  }
 
+  const ownerOf = createProcessOwnerLookup(census);
   const topProcs = [...census.processesByPid.values()]
     .sort((a, b) => b.rssBytes - a.rssBytes)
     .slice(0, limit);
 
-  return topProcs.map((proc) => {
-    const visited = new Set<number>();
-    let current = proc.pid;
-    let sessionName: string | null = null;
-
-    while (current > 1 && !visited.has(current)) {
-      visited.add(current);
-      if (sessionByPanePid.has(current)) {
-        sessionName = sessionByPanePid.get(current)!;
-        break;
-      }
-      const parent = census.processesByPid.get(current);
-      if (!parent?.ppid) break;
-      current = parent.ppid;
-    }
-
-    return {
-      pid: proc.pid,
-      rssBytes: proc.rssBytes,
-      comm: proc.comm,
-      sessionName,
-    };
-  });
+  return topProcs.map((proc) => ({
+    pid: proc.pid,
+    rssBytes: proc.rssBytes,
+    comm: proc.comm,
+    sessionName: ownerOf(proc.pid),
+  }));
 }
 
 /**

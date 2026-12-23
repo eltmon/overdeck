@@ -348,6 +348,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/agents/:id/skills',                               kind: 'http', disposition: 'READ',        door: 'agent-skills.readAgentSkills (PAN-6239)' },
   { surface: 'GET /api/conversations/:name/changes',                     kind: 'http', disposition: 'RELOCATE',    door: 'Diffs' },
   { surface: 'GET /api/conversations/:name/changes/lines',               kind: 'http', disposition: 'RELOCATE',    door: 'Diffs' },
+  { surface: 'GET /api/conversations/:name/changes/file',                kind: 'http', disposition: 'READ',        door: 'conversation-file-versions.getConversationFileVersions (PAN-6993)' },
   { surface: 'GET /api/projects/:projectKey/changes',                    kind: 'http', disposition: 'READ',        door: 'getProjectChanges (PAN-5288)' },
   { surface: 'GET /api/projects/:projectKey/acceptance',                 kind: 'http', disposition: 'READ',        door: 'factory-results.buildProjectAcceptanceView over the PAN-6513 receipt store (PAN-6515)' },
   { surface: 'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', kind: 'http', disposition: 'WRITE', door: 'factory-runner.replayEvaluation in the background, one job per receipt key (PAN-6515)' },

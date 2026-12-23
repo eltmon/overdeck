@@ -1,0 +1,436 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T04:47:48.713Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6991: pan plan finalize: a workspace not named feature-<issue> reports \"No workspace spec found\" even with -w",
+    "updated": "2026-12-23T04:48:37.065Z"
+  },
+  "plan": {
+    "id": "pan-6991",
+    "title": "pan plan finalize: a workspace not named feature-<issue> reports \"No workspace spec found\" even with -w",
+    "status": "running",
+    "uid": "0bcc4f22-a1f3-482f-9175-a3462ac50894",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T04:47:48.713Z",
+    "updated": "2026-12-23T04:48:37.065Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6991",
+        "label": "PAN-6991",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "planning"
+    ],
+    "metadata": {
+      "sizeJustification": "One new CLI option on one command, 14 files. The directories count as separate subsystems only because the option also needs its generated manifest, its forwarded-verb row, four doc pages and a changelog entry; shipping any of them apart from the option would leave a stale manifest, a refused flag or wrong docs.",
+      "canonicalFilename": "2026-12-23-PAN-6991-pan-plan-finalize-a-workspace-not-named-feature-issue-reports-no-workspace-spec-found-even-with-w.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "pan plan finalize recognises a workspace only when its folder is named feature-<issue>. In any other folder it reports that no spec exists, even when -w points at a valid one.",
+      "Proposal": "One resolver in the finalize command takes the issue from --issue, the folder name or plan.id, refuses when they disagree, and says why when none gives an issue. Promotion from a folder the server does not read is refused before anything is written.",
+      "NonGoals": "- Promoting from a folder not named feature-<issue>, or sending a workspace path to the complete-planning endpoint.\n- Changing issueIdFromWorkspacePath, findPlanSync or the workspace lookup of other commands.\n- Supporting dashless Rally IDs such as US123 (PAN-6605).\n- Giving pan plan finalize a positional issue argument."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The fix stays in finalize; issueIdFromWorkspacePath and findPlanSync do not change.",
+        "rationale": "Other modules use their null result as a gate, and io.test.ts asserts it."
+      },
+      {
+        "summary": "Both --issue and the plan.id fallback are supported.",
+        "rationale": "The issue offers either. The fallback fixes the reported command unchanged; the option covers a spec whose plan.id is not an issue ID."
+      },
+      {
+        "summary": "When --issue, the folder name and plan.id disagree, finalize refuses.",
+        "rationale": "Picking one silently could stamp, critique and announce a plan under the wrong issue."
+      },
+      {
+        "summary": "Finalize refuses to promote from a folder not named feature-<issue> and names --no-promote.",
+        "rationale": "The complete-planning endpoint ignores -w and reads workspaces/feature-<issue>, so promotion would fail misleadingly or promote a different plan."
+      },
+      {
+        "summary": "The plan stays one issue, with a sizeJustification, although the lint counts 9 subsystems.",
+        "rationale": "It is one CLI option in 14 files; the manifest, forwarded-verb row and docs would be wrong if shipped apart from it."
+      },
+      {
+        "summary": "A forwarded finalize always carries --issue with the caller's issue.",
+        "rationale": "Otherwise the plan.id fallback would let an isolated agent finalize for another issue with the dashboard's rights."
+      }
+    ],
+    "items": [
+      {
+        "id": "finalize-target-resolver",
+        "title": "Add a resolver that returns the workspace, issue and plan path for finalize",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:47:48.713Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6991",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/plan-finalize-target.ts",
+            "src/lib/xbrief/io.ts",
+            "tests/unit/cli/plan-finalize-target.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/plan-finalize-target.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "plan-finalize-target.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6991.md, WI-1. Create src/cli/commands/plan-finalize-target.ts with the code given there (resolveFinalizeTarget and canPromoteFrom) and the described header comment. In src/lib/xbrief/io.ts change only the \"Sync twins\" header comment to list the new caller; issueIdFromWorkspacePath and findPlanSync stay as they are. Write tests/unit/cli/plan-finalize-target.test.ts with one case per row of the WI-1 table, using real temporary folders."
+        },
+        "items": [
+          {
+            "id": "finalize-target-resolver.ac1",
+            "title": "Given a folder not named feature-<issue> whose spec has plan.id pan-6991, when no issue is passed, then resolveFinalizeTarget returns issue PAN-6991 and that folder, also when it starts in a subfolder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-target-resolver.ac2",
+            "title": "Given a spec whose plan.id is not an issue ID, then resolveFinalizeTarget returns the --issue value when one is passed, and otherwise returns an error that contains \"can't tell which issue it belongs to\" and \"--issue\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-target-resolver.ac3",
+            "title": "Given --issue that is malformed, or that differs from the folder issue or from plan.id, then resolveFinalizeTarget returns an error that contains the conflicting value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-target-resolver.ac4",
+            "title": "Given a feature-<issue> folder without a spec below a folder that holds one, then resolveFinalizeTarget returns the \"No workspace spec found\" error and does not use the parent spec",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-target-resolver.ac5",
+            "title": "canPromoteFrom returns true for a feature-<issue> folder and for a folder that the project's feature-<issue> symlink points to, and returns false for any other folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finalize-issue-option",
+        "title": "Add --issue to pan plan finalize and use the resolver",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:47:48.713Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6991",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/plan-finalize.ts",
+            "src/cli/index.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/plan-finalize-issue-option.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/plan-finalize-issue-option.test.ts tests/unit/cli/plan-finalize-success-message.test.ts tests/unit/cli/plan-finalize-prd-text.test.ts tests/unit/cli/plan-finalize-critic.test.ts src/cli/commands/__tests__/plan-finalize-scenarios.test.ts src/cli/commands/__tests__/plan-finalize-workflow.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "plan-finalize-issue-option.test.ts and the listed existing finalize tests pass",
+            "lint-slash-commands.sh exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6991.md, WI-2. Add the issue option to PlanFinalizeOptions and to the finalize command in src/cli/index.ts. In planFinalizeCommand replace findWorkspaceRoot, the plan path lookup and the workspaceName issue derivation with resolveFinalizeTarget. Regenerate the command manifest with node scripts/generate-slash-commands.mjs --from-source. Do not edit the existing finalize tests."
+        },
+        "items": [
+          {
+            "id": "finalize-issue-option.ac1",
+            "title": "Given a folder fix-login whose plan.id is PAN-9999, when finalize runs with --no-promote, then it exits 0 and marks the spec proposed with a canonicalFilename that contains PAN-9999",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-issue-option.ac2",
+            "title": "Given a folder fix-login whose plan.id is my-plan, when finalize runs with --no-promote --issue PAN-9999, then it marks the spec proposed with a canonicalFilename that contains PAN-9999",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-issue-option.ac3",
+            "title": "Given a spec whose issue is unclear, when finalize runs with --json, then it exits 1 and prints success false with an error that names --issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-issue-option.ac4",
+            "title": "Given a symlink feature-pan-9999 to a folder with another name, when finalize runs on the symlink, then it still sends the complete-planning request for PAN-9999",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-issue-option.ac5",
+            "title": "pan plan finalize --help shows --issue <id>, and the generated command manifest contains it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finalize-promotion-guard",
+        "title": "Refuse promotion from a folder the promotion endpoint cannot read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:47:48.713Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6991",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/plan-finalize.ts",
+            "tests/unit/cli/plan-finalize-issue-option.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/plan-finalize-issue-option.test.ts tests/unit/cli/plan-finalize-success-message.test.ts tests/unit/cli/plan-finalize-promote-deferred.test.ts tests/unit/cli/plan-finalize-promotion-failure-message.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "plan-finalize-issue-option.test.ts and the listed promotion tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6991.md, WI-3. In planFinalizeCommand, directly after the resolver block and before any gate, exit 1 when promotion is requested and canPromoteFrom is false. Change the closing hint of the --no-promote output for such a folder. Add the cases to tests/unit/cli/plan-finalize-issue-option.test.ts."
+        },
+        "items": [
+          {
+            "id": "finalize-promotion-guard.ac1",
+            "title": "Given a folder fix-login with plan.id PAN-9999, when finalize runs without --no-promote, then it exits 1 and prints a message that names feature-pan-9999 and --no-promote",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-promotion-guard.ac2",
+            "title": "In that refused run finalize sends no HTTP request and preserves the spec file byte for byte",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-promotion-guard.ac3",
+            "title": "Given that folder and --no-promote, then the closing hint prints that pan plan done reads the folder feature-pan-9999",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-promotion-guard.ac4",
+            "title": "Given a feature-pan-9999 folder and --no-promote, then the closing hint prints the existing \"Run `pan plan done PAN-9999`\" line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "forwarded-finalize-issue",
+        "title": "Bind a forwarded finalize to the calling agent's issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:47:48.713Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6991",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/self-cli-verbs/planning.ts",
+            "src/dashboard/server/__tests__/self-cli-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/self-cli-route.test.ts src/dashboard/server/__tests__/self-cli-coverage.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "self-cli-route.test.ts and self-cli-coverage.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6991.md, WI-4. Add issueFlag: 'issue' to the plan finalize row in src/dashboard/server/services/self-cli-verbs/planning.ts and extend its comment. Update the \"appends the planner's own issue\" test and add the two --issue cases."
+        },
+        "items": [
+          {
+            "id": "forwarded-finalize-issue.ac1",
+            "title": "Given a plan token for PAN-1, when it forwards plan finalize with or without --issue PAN-1, then the job argv contains --issue=PAN-1 exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forwarded-finalize-issue.ac2",
+            "title": "Given a plan token for PAN-1, when it forwards plan finalize --issue PAN-2, then the route returns 400 with code issue-mismatch and starts no job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finalize-docs",
+        "title": "Document --issue and the promotion rule for finalize",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T04:47:48.713Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6991",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/planning.mdx",
+            "cli/pipeline-commands.mdx",
+            "sync-sources/skills/pan-plan/SKILL.md",
+            "sync-sources/skills/pan/SKILL.md",
+            "changelog.d/pan-6991.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6991.md, WI-5. Make the listed edits in the four doc files and add changelog.d/pan-6991.md with one bullet under \"#### Fixed\", in the format of changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "finalize-docs.ac1",
+            "title": "features/planning.mdx shows a finalize example with --issue, the order of issue sources (--issue, folder name, plan.id), and that promotion exits 1 from a folder not named feature-<issue>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-docs.ac2",
+            "title": "cli/pipeline-commands.mdx and the pan-plan skill usage line each contain --issue <id>, and the pan skill shows pan plan finalize without a positional",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-docs.ac3",
+            "title": "changelog.d/pan-6991.md contains one bullet under \"#### Fixed\" that links issue 6991, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "finalize-target-resolver",
+        "to": "finalize-issue-option",
+        "type": "blocks"
+      },
+      {
+        "from": "finalize-issue-option",
+        "to": "finalize-promotion-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "finalize-issue-option",
+        "to": "forwarded-finalize-issue",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

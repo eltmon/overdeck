@@ -2995,11 +2995,12 @@ The check runs on the tree as committed, before `pan done` rebases onto the
 target branch and pushes; a contract that only breaks after the rebase is
 left to CI.
 
-The overdeck repo's nine current rows:
+The overdeck repo's eleven current rows:
 
 | id | trigger paths | command | fix |
 | --- | --- | --- | --- |
 | `telemetry-docs` | `packages/contracts/src/telemetry.ts`, `docs/TELEMETRY.md`, `docs.json`, `configuration/telemetry.mdx`, `reference/posthog-agents.mdx`, `tests/unit/telemetry-docs.test.ts` | `npx vitest run tests/unit/telemetry-docs.test.ts` | Document every event, property and allowed value in `packages/contracts/src/telemetry.ts` in the tables of `docs/TELEMETRY.md`, then commit. |
+| `github-app-docs` | `src/lib/github-app-requirements.ts`, `configuration/github-app.mdx`, `tests/unit/docs/github-app-docs.test.ts` | `npx vitest run tests/unit/docs/github-app-docs.test.ts` | Change the same row in `src/lib/github-app-requirements.ts` and in the tables of `configuration/github-app.mdx`, then commit. |
 | `react-compiler-coverage` | `src/dashboard/frontend/src/**`, `src/dashboard/frontend/reactCompiler.ts`, `src/dashboard/frontend/scripts/reactCompilerCoverage.ts`, `scripts/react-compiler-skip-baseline.txt` | `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check` | A new or raised skip: change the component so the React Compiler compiles it; the baseline never grows. A stale row: run `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update` and commit the baseline file. |
 | `slash-command-manifest` | `src/cli/**`, `scripts/slash-commands-curation.json`, `scripts/generate-slash-commands.mjs`, `packages/contracts/src/composer-commands.generated.ts` | `bash scripts/lint-slash-commands.sh --from-source` | Run `node scripts/generate-slash-commands.mjs --from-source` and commit `packages/contracts/src/composer-commands.generated.ts`. |
 | `http-route-lists` | `src/dashboard/server/routes/*.ts` and `routes/<dir>/*.ts` for each of `agents`, `misc`, `resources`, `specialists`, `workspaces` (every route source file the no-loss scanner reads; never `__tests__/`), `src/dashboard/server/route-scopes.ts`, `packages/contracts/src/rpc.ts`, `packages/contracts/src/telemetry.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, and the three test files | `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts` | A new route in any route source file, nested modules included, or `pan.*` RPC method needs a `NO_LOSS_MATRIX` row in `tests/unit/lib/overdeck/no-loss-matrix.ts`. A new `ROUTE_SCOPES` row also needs its path in `TELEMETRY_CLIENT_ROUTES`, and a new `/api/<area>` its area in `TELEMETRY_CLIENT_ROUTE_AREAS` (both in `packages/contracts/src/telemetry.ts`), plus the matching `client_route` / `client_route_area` row of `docs/TELEMETRY.md`. (PAN-6343, PAN-6344) |
@@ -3008,6 +3009,7 @@ The overdeck repo's nine current rows:
 | `cli-help-stubs` | `src/cli/**`, `scripts/generate-cli-help-stubs.ts` | `npx tsx scripts/generate-cli-help-stubs.ts --check` | Run `npx tsx scripts/generate-cli-help-stubs.ts` and commit `src/cli/command-group-help-stubs.generated.ts`. Root help (`pan --help`, `pan -h`, `pan help`) renders from that file without importing any command group. (PAN-6443) |
 | `playwright-ci-specs` | `src/dashboard/frontend/tests/**`, `src/dashboard/frontend/scripts/run-playwright-ci.mjs`, `src/dashboard/frontend/package.json`, `tests/unit/scripts/run-playwright-ci.test.ts` | `npx vitest run tests/unit/scripts/run-playwright-ci.test.ts` | Fix the malformed marker the test names. A spec CI must not run gets `// playwright-ci: exclude <reason>` as its first line; a spec CI should run carries no marker. (PAN-6567) |
 | `dashboard-route-guards` | `src/dashboard/server/routes/**` (nested modules too), `src/dashboard/server/server.ts`, `src/dashboard/server/ws-*.ts`, `route-scopes.ts`, `route-auth-policy.ts`, `remote-request-gate.ts`, `public-mcp-funnel.ts`, `linked-conversation-proxy.ts`, `isolated-agent-fence.ts`, `link-fence.ts`, `channel-listener.ts`, `relay-ingress-guard.ts` (all in `src/dashboard/server/`), `src/lib/access-tokens.ts`, and the three test files plus `__tests__/gate-target-variants.ts` | `npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts` | A new non-GET `ROUTE_SCOPES` row with scope `operate` or `tell` needs a class in `ISOLATED_ROUTE_CLASS` (`isolated-agent-fence.test.ts`) that `isolatedAgentFence` agrees with; a GET an isolated agent may read must be allowed by the fence and listed in `EXPECT_EXACT`. A new non-GET row a machine token reaches needs a class in `LINK_AGENT_ROUTE_CLASS` (`link-fence.test.ts`) that `linkActorFence` agrees with. A route outside `/api` and `/events` needs an `UNGATED_ROUTE_POLICIES` entry and a new raw listener a `RAW_NODE_HANDLERS` entry (`route-auth-policy.ts`). A renamed or removed route needs its old entry removed from the same lists. (PAN-6341) |
+| `workflow-installs` | `.github/**`, `tests/unit/scripts/workflow-installs.test.ts` | `npx vitest run tests/unit/scripts/workflow-installs.test.ts` | Install through `node scripts/ci/install-deps.mjs bun` (or `npm`), which retries a transient registry failure, then commit. (PAN-7089) |
 
 `hook-bundles` matches only the hooks' own inputs (PAN-6079). The bundles are
 build output in `dist/hooks/` (see "Hook bundles are build output" in
@@ -3203,6 +3205,31 @@ Auto-resume is intentionally suppressible:
   hysteresis; these defaults are also scaled, `min(4, RAM/8)` GB warn and
   `min(2, RAM/16)` GB block. This is separate from `--no-resume`, which
   suppresses resume outright regardless of memory.
+- **Shedding is reported and recorded (PAN-7055):** the `shedding` level stops
+  nothing, because `shed()` has no caller. On entry the patrol does this, in
+  order: (1) it writes two deacon log lines, `shedding-level (…)` and `shed
+  nothing (…)`, and repeats the second once a minute while the level lasts;
+  (2) it starts the durable record; (3) after the kernel journal read it waits
+  at most 5 s for the runtime census and emits the feed row, which opens with the available memory and says
+  that Overdeck stopped nothing. Only the first shedding row of an episode has
+  `desktop: true`. An episode ends when the governor releases its hold, and a
+  Deacon restart also starts a new one. The dashboard skips a desktop
+  notification only for an id that already asked for one, so a row that was
+  `holding` when the page loaded still notifies when it becomes critical. If
+  `shed()` ever gets a caller, it logs one `memory-shed:` line for each stack or
+  agent it stops, with the reason and the memory before, or one line for nothing.
+  **The record** (`cloister/memory-pressure-record.ts`) is
+  `~/.overdeck/metrics/memory-pressure.jsonl` (mode 0600): one JSON line per
+  entry with `at`, `availableBytes`, `totalBytes`, `swapFreeBytes`,
+  `swapTotalBytes`, `trigger` and `groups`, the 10 largest process groups by
+  resident memory. A group has `pgid`, up to 3 process `names`, `processes`,
+  `rssBytes` and `owner` (an agent or conversation id). It never holds
+  command-line arguments. The reading is appended and fsynced at once with
+  `groups: null`; the line with the groups follows under the same `at`, and the
+  last line wins. The file keeps 20 entries, and one episode adds at most one
+  every 5 minutes. The process table is the shared single-flight census, whose
+  `ps` is killed after 10 s; if it fails, one `ps` without command lines runs
+  after it. A failed record is one log line and never stops the patrol.
 - **CPU pressure (PAN-4311):** the signal is CPU PSI `some avg60` from
   `/proc/pressure/cpu` (`system-health/cpu-psi.ts`), the share of the last
   minute during which a runnable task waited for a CPU. Unlike load average
@@ -3379,6 +3406,24 @@ Auto-resume is intentionally suppressible:
   or Docker still refuses. A rebuild failure after a stack was already brought
   down keeps its attempt and its cooldown, so retries cannot bring down stack
   after stack.
+- **The check after a rebuild reads a new container list (PAN-7059):** the
+  stack health gate reads the shared `docker ps` snapshot, which the Docker
+  collector refreshes every few seconds. After the spawn-time rebuild, the spawn
+  route instead requires a listing whose `docker ps` began after the rebuild
+  finished (`listedSince` on `getWorkspaceStackHealth`). The spawn gate does the
+  same before it decides to rebuild: an unhealthy reading from the snapshot is
+  confirmed with a new listing, so a stack that is running is not torn down. Starts that need one at
+  the same moment share it (`listDockerContainersSince`,
+  `workspace/stack-health.ts`: at most one runs at a time). The snapshot carries
+  the time its `docker ps` began, and a listing that began before the cached one
+  never replaces it. Before PAN-7059 the collector held each `docker ps` result
+  until `docker stats` answered, about 2 s later, and stamped it with that later
+  time, so a poll from before the rebuild replaced the rebuilt stack's listing
+  and the start was refused with "No Docker containers found". A `docker ps` that
+  fails is refused with "Could not list Docker containers for workspace stack …",
+  still a retryable `'stack-unhealthy'` answer, and is never cached as an empty
+  list. Code that changes containers and then reads health passes `listedSince`;
+  display reads keep the snapshot.
 - **Host override on auto-start (PAN-5498):** `pan start <id> --plan auto
   --host` sends `host: true` with the confirmation phrase to start-planning,
   which records `hostOverride: true` on the auto-start consent record. A

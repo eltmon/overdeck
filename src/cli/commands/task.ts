@@ -5,7 +5,9 @@
  * file at `<planHome>/.pan/continues/<ISSUE>.xbrief.json`, on the feature
  * branch, committed by this verb. There is no record, no task door, and no
  * sequence to compare against: `pan task done` is corroborated by git — a
- * commit carrying the `Item: <id>` trailer on a branch that has been pushed.
+ * commit of the issue branch's own history, not one already on
+ * `origin/<target branch>`, carrying the `Item: <id>` trailer on a branch
+ * that has been pushed.
  * `pan task done <issue> <item...>` takes one or more ids and records all of
  * them in one continue commit, or none of them if any id's trailer or push
  * check fails (PAN-5118). For an issue that spans registered projects
@@ -21,7 +23,7 @@ import { Command } from 'commander';
 
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../lib/projects.js';
-import { computeWorkspaceRepoRoots, resolveProjectReposForIssue, type WorkspaceRepoRoot } from '../../lib/project-repos.js';
+import { computeWorkspaceRepoRoots, resolveDefaultBranchForRepo, resolveProjectReposForIssue, type WorkspaceRepoRoot } from '../../lib/project-repos.js';
 import { homeWorkspacePath } from '../../lib/workspace-manager/issue-members.js';
 import { hasRegisteredMembers } from '../../lib/workspace-manager/issue-members.js';
 import { repoForTaskId, type XBriefDocument } from '../../lib/xbrief/types.js';
@@ -218,6 +220,8 @@ export interface IssueEvidenceRoots {
   roots: string[];
   /** PAN-6944: for an issue spanning registered projects, the one root each id's evidence must come from. */
   rootById?: Map<string, string>;
+  /** PAN-6987: each root's target branch, whose commits are never evidence. */
+  targetBranchByRoot: Map<string, string>;
 }
 
 /**
@@ -226,6 +230,8 @@ export interface IssueEvidenceRoots {
  * may be none of them, so the corroborating commit is looked for in all of them.
  * PAN-6944: an issue spanning registered projects instead maps each id to the
  * one member worktree its item names; an id that maps nowhere throws.
+ * PAN-6987: every returned root carries its target branch, so a commit
+ * already on it is never mistaken for this issue's own evidence.
  */
 export function issueRepoRoots(
   issueId: string,
@@ -237,11 +243,12 @@ export function issueRepoRoots(
   const members = doc ? memberRoots(issueId, workspacePath) : null;
   if (members && doc) {
     const rootById = new Map(itemIds.map((id) => [id, assignedRoot(issueId, doc, members, id)]));
-    return { roots: members.map((root) => root.dir), rootById };
+    return { roots: members.map((root) => root.dir), rootById, targetBranchByRoot: new Map(members.map((root) => [root.dir, root.targetBranch])) };
   }
   const repos = resolveProjectReposForIssue(issueId);
-  const roots = computeWorkspaceRepoRoots(repos, issueId, workspacePath).map((root) => root.dir);
-  return { roots: [...new Set([...roots, planHome])] };
+  const targetBranchByRoot = new Map(computeWorkspaceRepoRoots(repos, issueId, workspacePath).map((root) => [root.dir, root.targetBranch]));
+  if (!targetBranchByRoot.has(planHome)) targetBranchByRoot.set(planHome, resolveDefaultBranchForRepo(planHome, repos?.[0]?.projectKey));
+  return { roots: [...targetBranchByRoot.keys()], targetBranchByRoot };
 }
 
 /**
@@ -253,20 +260,24 @@ function notDoneMessage(itemIds: readonly string[], evidence: IssueEvidenceRoots
   if (itemIds.length === 1) {
     const [itemId] = itemIds;
     const reason = error.failures[0]?.reason ?? error.message;
+    if (error.failures[0]?.kind === 'no-base') {
+      return `${itemId} is not done yet: ${reason}.\nNothing was written.`;
+    }
     return `${itemId} is not done yet: ${reason}.\n`
       + `Nothing was written. Commit the work with a body line "Item: ${itemId}", push it with \`pan task push <issue>\`, then run this again.`;
   }
   const missing = error.failures.filter((failure) => failure.kind === 'missing-trailer').flatMap((failure) => failure.itemIds);
-  const unpushed = error.failures.filter((failure) => failure.kind === 'unpushed');
+  const others = error.failures.filter((failure) => failure.kind !== 'missing-trailer');
   const failing = new Set(error.failures.flatMap((failure) => failure.itemIds));
+  const onlyNoBase = error.failures.length > 0 && error.failures.every((failure) => failure.kind === 'no-base');
   return [
     `${failing.size} of ${itemIds.length} items are not done yet. Nothing was written.`,
     ...(missing.length === 0 ? [] : evidence.rootById
       ? [`  - No commit in its assigned repository carries the line "Item: <id>" for: ${missing.map((id) => `${id} (${evidence.rootById?.get(id) ?? 'no repository'})`).join(', ')}`]
       : [`  - No commit in ${evidence.roots.join(', ')} carries the line "Item: <id>" for: ${missing.join(', ')}`]),
-    ...unpushed.map((failure) => `  - ${failure.reason}`),
+    ...others.map((failure) => `  - ${failure.reason}`),
     ...(error.failures.length === 0 ? [`  - ${error.message}`] : []),
-    'Commit the missing work with one body line "Item: <id>" per id, push it with `pan task push <issue>`, then run this again.',
+    ...(onlyNoBase ? [] : ['Commit the missing work with one body line "Item: <id>" per id, push it with `pan task push <issue>`, then run this again.']),
   ].join('\n');
 }
 
@@ -280,9 +291,12 @@ export async function runTaskDone(issue: string, itemIds: readonly string[], opt
     if (wait) throw wait;
   }
   const evidence = issueRepoRoots(issueId, workspacePath, planHome, doc, ids);
-  const markOptions = evidence.rootById
-    ? { requirePushed: true, repoRoots: evidence.roots, rootById: evidence.rootById }
-    : { requirePushed: true, repoRoots: evidence.roots };
+  const markOptions = {
+    requirePushed: true,
+    repoRoots: evidence.roots,
+    targetBranchByRoot: evidence.targetBranchByRoot,
+    ...(evidence.rootById ? { rootById: evidence.rootById } : {}),
+  };
   const lockPath = await taskStateLockPath(planHome);
   let states: Record<string, ContinueItemState>;
   try {

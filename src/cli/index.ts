@@ -330,6 +330,7 @@ planCmd
   .command('finalize')
   .description('Mark the workspace plan as proposed and promote it to canonical state')
   .option('-w, --workspace <path>', 'Workspace path (defaults to cwd, walks up to find .pan/)')
+  .option('--issue <id>', 'Issue the plan belongs to, when the workspace folder is not named feature-<issue> (defaults to plan.id)')
   .option('--json', 'Emit JSON result')
   .option('--no-promote', 'Skip auto-promotion to main; leave spec at status=proposed for manual Done')
   .option('--no-quality-lint', 'Emergency bypass for xBRIEF quality lint during finalize')
@@ -354,6 +355,7 @@ program
 program
   .command('answer <id> [option]')
   .description('Show a pending pane choice, or answer its numbered option')
+  .option('--confirm-wait <since>', 'Allow a permission prompt that waited over an hour; the refusal prints the value')
   .action(lazyAction(() => import('./commands/answer.js'), 'answerCommand'));
 await groups.register('monitor');
 program

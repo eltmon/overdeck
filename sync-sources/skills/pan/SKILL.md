@@ -38,7 +38,7 @@ LIFECYCLE VERBS (top-level)
   pan wipe <id>            Destructive reset-to-Todo for an issue
   pan close <id>           Close-out ceremony for completed issues
   pan plan <id>            Create execution plan
-  pan plan finalize <id>   Finalize the xBRIEF plan
+  pan plan finalize        Finalize the xBRIEF plan
   pan task <subcommand>    Read and update xBRIEF item state
   pan issues               List and triage work across trackers
 

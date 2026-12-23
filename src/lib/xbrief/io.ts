@@ -21,10 +21,11 @@
  * these callers run in synchronous contexts (sync functions, sync callbacks, or dependency slots typed
  * as sync) and cannot await:
  * - `findPlanSync` (async: `findPlan`): 7 sites in cli/commands/plan-finalize.ts, cli/commands/scope.ts,
- *   cli/commands/start-status.ts, cli/commands/start.ts, lib/xbrief/io.ts.
- * - `findWorkspaceDraftPlanSync` (async: `findWorkspaceDraftPlan`): src/lib/xbrief/io.ts:229.
+ *   cli/commands/start-status.ts, cli/commands/start.ts, lib/xbrief/io.ts, cli/commands/plan-finalize-target.ts.
+ * - `findWorkspaceDraftPlanSync` (async: `findWorkspaceDraftPlan`): src/lib/xbrief/io.ts:229,
+ *   cli/commands/plan-finalize-target.ts.
  * - `readPlanSync` (async: `readPlan`): 8 sites in cli/commands/plan-finalize.ts, cli/commands/scope.ts,
- *   lib/xbrief/io.ts, lib/xbrief/lifecycle-io.ts.
+ *   lib/xbrief/io.ts, lib/xbrief/lifecycle-io.ts, cli/commands/plan-finalize-target.ts.
  * - `readWorkspacePlanSync` (async: `readWorkspacePlan`): 9 sites in cli/commands/task.ts,
  *   lib/agents/registered-slot-spawn.ts, lib/agents/spawn-prep.ts, lib/cloister/handoff-context.ts,
  *   lib/cloister/swarm-slot-lifecycle.ts, lib/work/done-preflight.ts, lib/xbrief/acceptance-criteria.ts.

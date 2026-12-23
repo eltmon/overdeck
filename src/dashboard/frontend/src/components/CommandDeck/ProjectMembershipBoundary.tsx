@@ -100,7 +100,7 @@ export function ProjectMembershipBoundary({
         </div>
       )}
       {membership.isError && (
-        <div className={styles.membershipError} role="alert">
+        <div className={styles.membershipError} role="alert" data-membership-alert="">
           <CircleAlert size={16} aria-hidden="true" />
           <div className={styles.membershipErrorContent}>
             <p>

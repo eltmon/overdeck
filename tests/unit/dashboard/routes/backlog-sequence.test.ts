@@ -275,6 +275,17 @@ describe('GET /api/backlog/sequence', () => {
     expect(unranked.map((u) => u['issueId'])).toEqual(['PAN-9', 'PAN-8']);
   });
 
+  it('orders unranked Rally issues by issue number, newest first (rally-issue-number-order.ac1)', async () => {
+    mocks.dashboardKey = 'overdeck';
+    mocks.projectForIssue = () => 'overdeck';
+    mocks.issues = [readModelIssue('F10'), readModelIssue('F20')];
+
+    const { body } = await requestSequence();
+
+    const unranked = (body as unknown as { unranked: Array<Record<string, unknown>> }).unranked;
+    expect(unranked.map((u) => u['issueId'])).toEqual(['F20', 'F10']);
+  });
+
   it('classifies an unranked issue from its labels (PAN-6981)', async () => {
     writeSequence(projectRoot, ['PAN-1']);
     scopeIssuesToDashboardProject();

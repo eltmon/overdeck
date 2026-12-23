@@ -195,7 +195,10 @@ describe('MCP self tools (PAN-4927 W-SELF1)', () => {
       expect(api.calls).toEqual([]);
 
       const agent = await connectClient(api, ['tell'], true);
-      expect((await agent.listTools()).tools.map((tool) => tool.name)).toContain('memory_add');
+      const agentTools = (await agent.listTools()).tools;
+      expect(agentTools.map((tool) => tool.name)).toContain('memory_add');
+      const memoryAddTool = agentTools.find((tool) => tool.name === 'memory_add');
+      expect(memoryAddTool?.description).toContain('nothing was saved (a git-ignored project store');
     });
 
     it('records exactly POST /api/self/memory/facts with the given body', async () => {

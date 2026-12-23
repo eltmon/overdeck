@@ -199,6 +199,41 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
     expect(screen.getByTestId('left-column')).toHaveClass('hidden');
   });
 
+  it('takes the focus on open and returns it to the opener on Escape (PAN-7073)', () => {
+    // happy-dom has no checkVisibility; this drawer hides with a class instead of unmounting.
+    (HTMLElement.prototype as { checkVisibility?: () => boolean }).checkVisibility = function (this: HTMLElement) {
+      return !this.classList.contains('hidden');
+    };
+    try {
+      narrow = true;
+      stubMatchMedia();
+      renderShell();
+      const opener = document.createElement('button');
+      document.body.appendChild(opener);
+      opener.focus();
+      act(() => { window.dispatchEvent(new Event(OPEN_LEFT_COLUMN_EVENT)); });
+      expect(document.activeElement).toBe(screen.getByTestId('left-column'));
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.getByTestId('left-column')).toHaveClass('hidden');
+      expect(document.activeElement).toBe(opener);
+      opener.remove();
+    } finally {
+      delete (HTMLElement.prototype as { checkVisibility?: () => boolean }).checkVisibility;
+    }
+  });
+
+  it('at 900 px or wider has no tabindex, and Escape leaves it and the focus unchanged (PAN-7073)', () => {
+    renderShell();
+    expect(screen.getByTestId('left-column')).not.toHaveAttribute('tabindex');
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('left-column')).not.toHaveClass('hidden');
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
   it('the Files item opens the selected deck through openInDeck (PAN-5448)', () => {
     const calls: DeckNavigationCall[] = [];
     renderShell('alpha', calls);
@@ -343,6 +378,9 @@ describe('conversation list divider (PAN-6600)', () => {
     const pane = screen.getByTestId('left-column-conversations');
     fireEvent.keyDown(divider, { key: 'ArrowUp' });
     expect(pane.style.flexBasis).toBe('55%');
+    // PAN-6977: a saved split may shrink, so it never pushes the lower pane out of the column.
+    expect(pane.style.flexShrink).toBe('1');
+    expect(screen.getByTestId('left-column-lower')).toHaveClass('has-[[data-membership-alert]]:min-h-[min(190px,65%)]');
     expect(localStorage.getItem(LEFT_COLUMN_LISTS_SPLIT_KEY)).toBe('55');
     fireEvent.keyDown(divider, { key: 'ArrowDown' });
     expect(pane.style.flexBasis).toBe('60%');

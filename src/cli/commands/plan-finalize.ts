@@ -2,15 +2,17 @@ import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
-import { findPlanSync, findWorkspaceDraftPlanSync, readPlanSync, serializeXBriefDocument } from '../../lib/xbrief/io.js';
+import { readPlanSync, serializeXBriefDocument } from '../../lib/xbrief/io.js';
+import { canPromoteFrom, resolveFinalizeTarget } from './plan-finalize-target.js';
 import { generateXBriefFilename, slugify } from '../../lib/xbrief/lifecycle.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { getDashboardApiUrl } from '../../lib/config.js';
 import { checkPrdGate, getIssueDraftPath, MIN_PRD_LINES, type PrdGateResult, PAN_DIRNAME, PAN_SPEC_FILENAME, WORKSPACE_RUNTIME_DIRNAME } from '../../lib/pan-dir/index.js';
 import { PENDING_PROMOTION_FILENAME } from '../../lib/pan-dir/types.js';
 import type { XBriefDocument } from '../../lib/xbrief/types.js';
-import { formatQualityIssues, lintPlanMembers, lintPlanQuality, type PlanMembershipContext, type QualityIssue } from '../../lib/xbrief/quality-lint.js';
+import { formatQualityIssues, lintPlanMembers, lintPlanQuality, type PlanMembershipContext, type QualityIssue, type ScopeKindLookup } from '../../lib/xbrief/quality-lint.js';
 import { resolvePlanMembershipContext } from '../../lib/xbrief/plan-membership.js';
+import { resolveScopeKinds } from '../../lib/xbrief/files-scope-kinds.js';
 import { applyScenarioPins, canonicalJson, collectScenarioRefs } from '../../lib/xbrief/factory-cases.js';
 import { checkPlanScenarios } from '../../lib/xbrief/factory-cases-load.js';
 import { applyWorkflowPin, type PinnedWorkflowSnapshot } from '../../lib/xbrief/factory-recipes.js';
@@ -41,6 +43,8 @@ interface PlanFinalizeOptions {
   prd?: boolean;
   /** `--critic`: require a plan critique even without a critic label (PAN-4341). */
   critic?: boolean;
+  /** `--issue <id>`: the plan's issue, for a workspace folder not named feature-<issue> (PAN-6991). */
+  issue?: string;
 }
 
 export interface PendingPromotionMarker {
@@ -61,7 +65,7 @@ export type PlanFinalizeQualityGateResult =
 
 export function evaluatePlanFinalizeQualityGate(
   doc: XBriefDocument,
-  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[]; issueId?: string; members?: PlanMembershipContext } = {},
+  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[]; issueId?: string; members?: PlanMembershipContext; scopeKind?: ScopeKindLookup } = {},
 ): PlanFinalizeQualityGateResult {
   if (options.qualityLint === false) {
     // PAN-6944: member keys are a trust check, so --no-quality-lint never skips them.
@@ -70,7 +74,7 @@ export function evaluatePlanFinalizeQualityGate(
       ? { ok: false, skipped: false, issues: memberIssues }
       : { ok: true, skipped: true, issues: [] };
   }
-  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots, issueId: options.issueId, members: options.members });
+  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots, issueId: options.issueId, members: options.members, scopeKind: options.scopeKind });
   const errors = issues.filter(issue => issue.severity === 'error');
   return errors.length > 0
     ? { ok: false, skipped: false, issues }
@@ -150,16 +154,6 @@ function emitAutoPromotePhase(
     issueId,
     details: JSON.stringify({ issueId, timestamp, phase, status, reason, ...details }),
   });
-}
-
-function findWorkspaceRoot(start: string): string | null {
-  let dir = resolve(start);
-  while (true) {
-    if (findPlanSync(dir)) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
 }
 
 function canonicalPath(path: string): string {
@@ -320,27 +314,21 @@ export async function runCritiqueStep(
 
 export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Promise<void> {
   const startDir = options.workspace ? resolve(options.workspace) : process.cwd();
-  const workspacePath = findWorkspaceRoot(startDir);
+  const target = resolveFinalizeTarget(startDir, options.issue);
+  if (!target.ok) {
+    if (options.json) console.log(JSON.stringify({ success: false, error: target.error }));
+    else console.error(chalk.red('✗ ' + target.error));
+    return exitCli(1);
+  }
+  const { workspacePath, planPath, issueId } = target;
 
-  if (!workspacePath) {
-    const msg = 'No workspace spec found in current directory or any parent. Run this from a workspace where the planning agent wrote .overdeck/spec.vbrief.json (or legacy .pan/spec.vbrief.json).';
+  const promotable = canPromoteFrom(workspacePath, issueId);
+  if (options.promote !== false && !promotable) {
+    const msg = `Promotion reads the plan from the workspace folder feature-${issueId.toLowerCase()}, not from ${workspacePath}, so nothing was finalized. Run again with --no-promote to check and stamp this plan, or move the plan and its PRD into feature-${issueId.toLowerCase()} and finalize there.`;
     if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
     else console.error(chalk.red('✗ ' + msg));
     return exitCli(1);
   }
-
-  const planPath = findWorkspaceDraftPlanSync(workspacePath, 'authored-first') ?? findPlanSync(workspacePath);
-  if (!planPath) {
-    const msg = `xBRIEF plan not readable at ${workspacePath}/.overdeck/spec.vbrief.json (or legacy .pan/spec.vbrief.json)`;
-    if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
-    else console.error(chalk.red('✗ ' + msg));
-    return exitCli(1);
-  }
-
-  // Derive issue ID from workspace directory name (feature-<id> or <id>) so we
-  // can stamp the canonical filename onto the plan before generating beads.
-  const workspaceName = workspacePath.split('/').pop() || '';
-  const issueId = workspaceName.replace(/^feature-/, '').toUpperCase();
 
   // PRD-first gate (PAN-2234): refuse to finalize without a non-trivial PRD
   // draft. The prompt in roles/plan.md has always required this; this is the
@@ -381,7 +369,8 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   const planDoc = readPlanSync(planPath);
   const prdText = readPrdDraftText(workspacePath, issueId);
   const hotspots = getProjectSwarmHotspots(findProjectByPath(workspacePath));
-  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots, issueId, members });
+  const scopeKind = await resolveScopeKinds(planDoc, { workspacePath, issueId, home: members.home });
+  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots, issueId, members, scopeKind });
   const readinessReport = formatReadinessReport(analyzeSwarmReadiness(planDoc, { hotspots }));
   if (qualityGate.skipped) {
     if (!options.json) {
@@ -598,7 +587,9 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     console.log('');
     if (noPromote) {
       console.log(chalk.cyan('Planning is finalized. Promotion skipped (--no-promote).'));
-      console.log(chalk.dim('Run `pan plan done ' + issueId + '` or click Done in the dashboard to promote.'));
+      console.log(chalk.dim(promotable
+        ? 'Run `pan plan done ' + issueId + '` or click Done in the dashboard to promote.'
+        : `\`pan plan done ${issueId}\` and the dashboard's Done button read the workspace folder feature-${issueId.toLowerCase()}, not this one. Move the plan and its PRD there before you promote.`));
     } else if (promoted) {
       console.log(chalk.green(`✓ Plan committed on the feature branch (feature/${issueId.toLowerCase()}); it reaches main when the PR merges. Issue is ready for implementation.`));
       if (promoteMessage) console.log(chalk.dim('  ' + promoteMessage));

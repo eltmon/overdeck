@@ -96,7 +96,10 @@ export async function ownerBrowserHash(req: Request, provider: OwnerProvider): P
   return verifier === null ? null : sha256Hex(verifier);
 }
 
-/** D-9: the final pages of a callback drop the owner cookie. */
+/**
+ * D-9: drops the owner cookie. Call it only after a state op carrying this request's browser hash answered
+ * 200: the cookie is one per provider, so on any other page it may belong to a newer install (PAN-6972).
+ */
 export function clearOwnerCookie(res: Response, provider: OwnerProvider): Response {
   res.headers.append('Set-Cookie', `${ownerCookieName(provider)}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`);
   return res;

@@ -141,6 +141,16 @@
       ],
       "command": "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
       "hint": "A new or changed dashboard route must be registered with three guards. Isolated agents (PAN-5754): a new non-GET ROUTE_SCOPES row with scope operate or tell needs a class (fenced, target or handler) in ISOLATED_ROUTE_CLASS in src/dashboard/server/__tests__/isolated-agent-fence.test.ts, and isolatedAgentFence in src/dashboard/server/isolated-agent-fence.ts must agree with it; a GET an isolated agent may read must be allowed by that fence and listed in EXPECT_EXACT in the same test, otherwise it stays refused. Linked machines (PAN-6231): a new non-GET ROUTE_SCOPES row a machine token reaches needs a class in LINK_AGENT_ROUTE_CLASS in src/dashboard/server/__tests__/link-fence.test.ts, and linkActorFence in src/dashboard/server/link-fence.ts must agree with it. Auth policy (PAN-5687): a route outside /api and /events needs a guard and reason in UNGATED_ROUTE_POLICIES in src/dashboard/server/route-auth-policy.ts, a new raw listener in installRawNodeHandlers needs a RAW_NODE_HANDLERS entry there, and an /api or /events route must stay refused by src/dashboard/server/remote-request-gate.ts unless that gate allowlists it. A renamed or removed route needs its old entry removed from the same lists, because the tests also refuse stale entries. Then commit."
+    },
+    {
+      "id": "workflow-installs",
+      "description": "No GitHub workflow calls bun install or npm ci directly (tests/unit/scripts/workflow-installs.test.ts)",
+      "paths": [
+        ".github/**",
+        "tests/unit/scripts/workflow-installs.test.ts"
+      ],
+      "command": "npx vitest run tests/unit/scripts/workflow-installs.test.ts",
+      "hint": "Install through node scripts/ci/install-deps.mjs bun (or npm), which retries a transient registry failure, then commit."
     }
   ]
 }

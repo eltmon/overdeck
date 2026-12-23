@@ -1817,7 +1817,8 @@ time of the last `GET /api/resources` or `POST /api/resources/actions/preview`; 
 and the disk breakdown collector both import it, so neither imports the other. While a viewer came in
 the last 90 s (`RESOURCES_VIEWER_TTL_MS`), the service runs a full build every 3 s
 (`RESOURCES_SNAPSHOT_INTERVAL_MS`). Otherwise it runs a light tick every 30 s
-(`RESOURCES_IDLE_INTERVAL_MS`): it reads only the host vitals, records one history sample and feeds the
+(`RESOURCES_IDLE_INTERVAL_MS`): it reads only the host vitals, records one history sample (all metrics
+except memory and swap, see below) and feeds the
 host-process burst retention, and runs no process census, Herdr shell-pid probe or idle-age read: it
 reads agent cost only when a live agent pane exists, for the history's cost-per-hour series (PAN-6484),
 with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
@@ -1831,6 +1832,22 @@ state through it too. A `.venv` delete re-checks its issue through `getDerivedIs
 `rm` and refuses unless the issue is merged or closed; its preview refuses while the disk collector's
 closed-issue answers are older than 10 minutes. `forecast.ts` reads `resource-forecast-peaks.json`
 once and keeps it in memory; `saveForecastStore()` updates the copy.
+
+**Host memory in the resource history (PAN-7055).** Memory and swap do not come from the snapshot tick. A
+tick records only after its Docker, terminal-backend and cost reads settle, and it reads the health
+sampler's accepted snapshot, which keeps old metrics while a state change waits for three samples or a
+collection times out. So on a paging host the history could stop or stay flat. `system-health-service.ts` now hands
+every host reading to `recordHostMemorySample()` (`routes/resources/history.ts`) as soon as it completes
+(`setHostSampleObserver`), with no extra child process. It records `mem` and `swap` (percent) and
+`memAvailable` and `swapUsed` (GiB); `memAvailable` buckets also carry `min`, because an average and a
+maximum both hide a dip. On macOS available memory is `unusedMemoryBytes`, Activity Monitor's sum from
+`vm_stat`: `memory_pressure`'s percentage counts active and inactive pages, so app memory, as free. The
+vitals strip and the memory governor still use `memory_pressure`. The open 5-minute bucket is appended
+to `resources-history.jsonl` about once a minute and fsynced; the loader keeps the last line of a slot, and a restart
+inside a slot continues it. Lines without the new keys still load. An idle tick waits at most 10 s
+(`RESOURCES_READ_DEADLINE_MS`) for the agent cost job and for `statfs`, then records the other metrics
+without them. A full build for a viewer has no such limit, so CPU, disk, agents and cost can still pause
+there; memory and swap do not.
 
 **Resources agent stats (PAN-5843).** On Herdr, an agent row's root pid comes from
 `readPaneShellPid` (`pane.process_info`), not a tmux session lookup. `agents-stats.ts` caches
@@ -1980,6 +1997,52 @@ chosen row and Enter** — never digits, never Escape — and confirms the promp
 (`delivery-unconfirmed` otherwise). The card stays in "Confirming…" until the feed stops
 reporting that prompt's signature. The PAN-4278 `TerminalPermissionDialog` modal, which popped
 over any page with the pane parse and garbled long prompts, is gone.
+
+**How long a prompt has waited (PAN-7057).** A prompt's `since` is the earliest of its tool call in the transcript
+and its hook entry. Claude Code writes the call before it asks, so `waitingToolCall`
+(`src/lib/agents/permission-prompt-start.ts`) finds the start again after a dashboard restart, which empties the
+registry; a prompt with no entry then gets one rebuilt from the transcript. With parallel calls this is the longest
+the prompt can have waited. The shared pending-input feed is the one signal: `withApprovalWaits`
+(`conversation-approval-waits.ts`) folds it into the conversation list as `permissionRequest` and
+`approvalWaitingSince`, so rows, the Agents Directory, lanes, `list_conversations` and `read_conversation` all carry
+it, and linked rows take it from the link's cached Needs-You feed. An agent's `approvalWaitingSince` comes from its
+enrichment. The label is `permissionWaitLabel` in `@overdeck/contracts`.
+
+**Late approvals (PAN-7057).** `latePermissionAnswerRefusal` (`packages/contracts/src/permission-wait.ts`) refuses to
+allow a prompt older than `LATE_PERMISSION_ANSWER_MS` (1 hour, a constant) with 409 `late-approval-unconfirmed`,
+`since` and `ageMs`. The caller confirms by sending `confirmedSince` equal to that `since`, so nobody can confirm an
+age they were not shown. Denials are never checked. Every route that answers a prompt runs it: the conversation
+permission route, both pane-choice routes, the Codex approval route and the agent permission response.
+`answerSessionPaneChoice` refuses a permission prompt when its caller passes no `permissionGuard`, because a
+two-option prompt also parses as a menu; `pan answer` therefore sends those to the dashboard. In the frontend,
+`postPermissionAnswer` (`lib/latePermission.ts`) is the one door that shows the dialog and resends.
+
+| Answer path | Age check | Recorded | Agent told after a long wait |
+| --- | --- | --- | --- |
+| Dashboard, phone, linked machine, `pan answer`, MCP tools (Claude Code conversation) | Yes | Yes | Yes |
+| The same paths, for an agent's prompt | Yes | Yes | No: agents have no hook registry |
+| The same paths, for a Codex approval | Yes | Yes | No: Codex runs no Overdeck `PostToolUse` note |
+| Keys typed in the terminal (Claude Code conversation) | Not possible | When the call finishes or the turn ends | Yes |
+| Keys typed in the terminal (Codex, or an agent) | Not possible | No | No |
+| ACP harnesses | Overdeck answers at once by policy, so nothing waits | No | Not needed |
+
+Claude Code documents no timeout for its own prompt, and its hooks stop after 600 seconds, so neither ends a long
+wait.
+
+**The note and the record (PAN-7057).** `settlePermissionOnHook` (`conversation-permission-release.ts`) reads what a
+hook says about a waiting call. When the call finished after waiting more than an hour, the
+`/api/hooks/permission-event` answer carries `note`, and `permission-event-hook` prints it as `PostToolUse` or
+`PostToolUseFailure` `additionalContext`; Claude Code puts it beside the tool result, and nothing is typed into the
+session. The hook prints nothing for `PermissionRequest` or `Stop`, where output could be read as a decision, and
+nothing in a bare conversation. The wait excludes the tool's own `duration_ms`. `recordPermissionAnswer`
+(`src/lib/permission-answer-record.ts`) writes one `timeline` activity row per answer and never the command.
+
+**Nothing but an answer may press Enter on a prompt.** `paneHasBlockingChoiceMenu` also asks
+`parsePermissionPrompt`, because a prompt with a long or wrapped "always allow" row is not a numbered menu to the menu
+parser, and the highlighted row is "Yes" (PAN-7057). tmux `sendKeys` looks before it pastes, whatever the text, and types
+nothing onto a menu or prompt: a pasted digit can pick a row, and an earlier copy of the message on screen makes the
+paste look verified. It looks again before Enter and before resending it. Keyed delivery and the PTY supervisor tier
+check first for the same reason, and a plan action is refused while a permission prompt is on screen, because its digit would pick a row.
 
 **Held dialogs.** A question or plan answer is keystrokes, and Enter would land on a permission
 menu, so `usePendingInputDialogs` keeps a subject's question and plan dialogs closed while its
@@ -2533,7 +2596,7 @@ is replaced. The transcript link is appended with the async `appendSessionIdToHi
 
 ## Activity feed
 
-The feed renders in the desktop frame's right activity panel and on the **Feed** half of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (a saved `true` or `false` wins at every width; with no saved value, or an unrecognized one, `readSessionFeedSidebarOpen()` in `RightColumn.tsx` starts it closed below 900 px and open at 900 px and wider, PAN-6648; the default is read once at load and never written). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together.
+The feed renders in the desktop frame's right activity panel and on the **Feed** half of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (a saved `true` or `false` wins at every width; with no saved value, or an unrecognized one, `readSessionFeedSidebarOpen()` in `RightColumn.tsx` starts it closed below 900 px and open at 900 px and wider, PAN-6648; the default is read once at load and never written). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. PAN-6977: `App.tsx` wraps `<main>` and the feed in one `page-host` element, and the feed sizes itself against it with `fitSidePanel` (`components/frame/sidePanelFit.ts`): it shrinks to leave the page at least 480 px (`PAGE_MIN_WIDTH`), and when its own 240 px minimum no longer fits (a page host under 720 px) it opens as the same overlay drawer in a wide window too. With no saved value, `readSessionFeedSidebarOpen()` also starts it closed where it would be an overlay: where the window minus the saved left column width leaves less than 720 px. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together. As a drawer the feed takes the focus and closes on Escape through the shared hook — see "Focus and Escape (PAN-7073)" under Work dock below.
 
 **Audience (PAN-6732).** Every `activity.entry` row carries `audience`, set where it
 is emitted (`EmitActivityOptions.audience` is required, so the typechecker refuses a
@@ -3404,7 +3467,8 @@ opens Home (`/`). After the brand, left to right, the bar holds:
 6. **Exception chips**, each rendered only while its condition is true:
    **Auto-resume frozen** (`DeaconFrozenChip`, while Deacon is paused; click to
    resume), **N stopped** (`StoppedAgentsBanner variant="pill"`), **Low-cost
-   mode** (`LowCostModePill`, while cheap mode is on), **Build behind main**
+   mode** (`LowCostModePill`, while cheap mode is on, which is the default; below
+   1280 px it shows only its icons, so the crumb keeps its room, PAN-6977), **Build behind main**
    (`StaleBuildChip`, while the server build misses build-input commits on
    origin/main; its title names `pan reload`), **Old account · N**
    (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are still
@@ -3916,7 +3980,10 @@ root pads `env(safe-area-inset-top)`.
 
 - **Width.** 264 px by default. Dragging the right edge resizes it between 240
   and 640 px. The width persists in `localStorage` key
-  `overdeck.ui.leftColumnWidth`.
+  `overdeck.ui.leftColumnWidth`. The column never takes the page below 480 px
+  (PAN-6977): its `max-width` is `calc(100vw - 480px)`, and as a drawer
+  `calc(100vw - 48px)`, so a strip of scrim stays to tap. Its width constants
+  and readers live in `components/frame/sidePanelFit.ts`.
 - **Navigation height.** Drag the top divider to resize the navigation menu
   and New conversation button together. They scroll below the fixed project
   switcher. `overdeck.ui.leftColumnTopHeight` stores a maximum height in pixels,
@@ -3948,7 +4015,9 @@ root pads `env(safe-area-inset-top)`.
   attribute, because Tailwind's `flex` would override it. The overlay closes the drawer,
   and so does any navigation: a change of route, project, selected conversation
   or selected issue. The drawer always shows the full column, ignores the
-  collapsed preference and has no resize handle.
+  collapsed preference and has no resize handle. It takes the focus and
+  closes on Escape through the shared hook — see "Focus and Escape
+  (PAN-7073)" under Work dock below.
 
 ### Sections
 
@@ -4304,6 +4373,13 @@ recent commits. Children B, D1, D2, F and G of the workflow redesign
   `Date.parse` accepts, at most 90 days back; the default is `7d`. Anything
   else is 400, an unknown project 404. It has no route-scopes row, so it
   stays `admin`.
+- `GET /api/conversations/:name/changes/file?file=<repo path>` (PAN-6993) returns a
+  `ConversationFileVersions` — `{ path, kind: 'text', head, work }` (`head` is `''` for
+  a new file, `work` is `null` for a file deleted on disk) or `{ path, kind: 'unsupported'
+  }` for a binary or too-large file — for one file in the conversation's own uncommitted
+  list (`conversation-file-versions.ts`). It is served only when `file` is in that list:
+  400 for a missing `file`, 404 for a path not in the list or an unknown conversation. It
+  has no route-scopes row, so it stays `admin`.
 
 The Changes tab's per-file diffs use `GET /api/diffs/compare`, `GET
 /api/agents/:id/diffs/vs-main` and the explorer's `readFile` (`DockDiffView.tsx`); the
@@ -4311,7 +4387,12 @@ diff window's All turns uses `GET /api/conversations/:name/diffs/full` (PAN-5408
 Markdown file gets the `DiffViewSwitch` from `diff/DiffFileBar.tsx` and renders
 `DiffMarkdownPreview`; `dock/changes/dockDiffPreview.ts` maps the target onto PAN-5338's
 `markdownPreviewSource` (uncommitted → working tree, `committedVsMain` → `HEAD`, a commit
-→ the added file's patch text or the current file with the note) (PAN-5341).
+→ the added file's patch text or the current file with the note) (PAN-5341). When the
+dock's explorer root is `null`, or the target is outside it, an uncommitted file's diff and
+Markdown Preview instead read both versions through `GET
+/api/conversations/:name/changes/file` (`dock/changes/conversationFileDiff.ts`), for a
+local conversation; a linked conversation keeps the "Open this conversation's folder on
+this machine" sentence and sends no request (PAN-6993).
 
 ### Commits
 
@@ -4922,9 +5003,49 @@ WebSocket subscriber, and wrote derived activity to SQLite twice. PRD:
 
 ## Work dock (PAN-5289)
 
-The work dock is the right column of the Stage: `.stage` is a row of
+The work dock sits at the right of the Stage: `.stage` is a row of
 `.stageMain` (PaneBar, pane area, terminal drawer) and `<WorkDock>`
-(`components/dock/WorkDock.tsx`), full Stage height. It has the tabs Files,
+(`components/dock/WorkDock.tsx`), full Stage height.
+
+**Inline or overlay (PAN-6977).** The dock shares the Stage with the pane by
+the side-panel rule in `components/frame/sidePanelFit.ts`:
+`room = Stage width − 400 px` (`PANE_MIN_WIDTH`). If `room` is at least the
+dock's 260 px minimum, the dock is inline at `min(saved width, room)`, so the
+pane never gets less than 400 px. Otherwise, in a Stage under 660 px, the dock
+is an overlay at `min(saved width, Stage width)`, drawn over the pane with a
+scrim that closes it. The rule reads the Stage's width, measured from both the
+closed 0-width element and the open aside, which a mode switch does not
+change, so it cannot flicker. Only a drag saves a width; a click on the
+handle does not (PAN-7073). A dock nobody asked for never covers the page: a
+dock restored open from storage (`openSeq` 0), or one that was inline,
+closes when the Stage gets too narrow for it, and widening the window does
+not reopen it. The store remembers the `openSeq` last shown inline as
+`besideSeq` (PAN-7073), which survives leaving the page, unlike a component
+ref: a dock left open on a wide page stays closed on a narrow return. A dock
+opened while the Stage is narrow (a new `openDock`) shows as an overlay. In
+an overlay, a pick (the active tab or the layout changes without a new
+`openDock`) closes it, so the opened file is visible; the store also counts
+every file the Stage opens through `openBeside` as `fileOpenSeq` (PAN-7073),
+so a reused preview tab, another line of the active file and the file that
+is already active all close the overlay too.
+
+**Focus and Escape (PAN-7073).** The dock, the Activity feed and the left
+column drawer share one hook, `components/frame/useOverlayPanel.ts`. It
+gives no focus trap and no `role="dialog"`/`aria-modal`: these panels are
+navigation and tool regions, not dialogs (D-2). The panel itself gets the
+focus whenever it starts to cover the page, for any reason, unless something
+inside it already has it (D-4); when it closes the focus returns to its
+opener, unless the focus has already moved elsewhere (D-9). An open menu or
+dialog is detected in the DOM, in the capture phase, before any handler can
+remove it, because several popovers close on Escape without
+`preventDefault()` (D-5). This sees only a `role="dialog"`/`"alertdialog"`
+or `role="menu"` element, so a full-screen overlay with its own Escape
+handler needs one of those roles or it closes together with the panel
+behind it; `SearchModal.tsx` and `PlanDialog.tsx` carry `role="dialog"` for
+this reason. The panels stack by level — the dock at level 0, the feed and
+the left column at level 1 — and only the top one takes Escape (D-6).
+
+It has the tabs Files,
 Changes, Search and Live; Live renders only when it has items. Closed, it is a
 0-width element, so its shortcuts and Go to file still work. `dock/*` never
 imports `Stage/index.tsx`; it reaches the deck through `useStageDeck()`, and
@@ -4955,7 +5076,7 @@ any explorer call, dot, filter or reveal.
 
 | Changes source | File list | Diff of a committed file | Diff of an uncommitted file |
 |---|---|---|---|
-| `conversation` (chips This conversation, Last turn, Not committed) | `GET /api/conversations/:name/changes?scope=conversation\|turn\|uncommitted` | `GET /api/diffs/compare?repo=<repoRoot>&base=<sha>^&head=<sha>&file=<repo path>` | explorer `readFile` of HEAD and the working copy, diffed with `parseDiffFromFile` |
+| `conversation` (chips This conversation, Last turn, Not committed) | `GET /api/conversations/:name/changes?scope=conversation\|turn\|uncommitted` | `GET /api/diffs/compare?repo=<repoRoot>&base=<sha>^&head=<sha>&file=<repo path>` | explorer `readFile` of HEAD and the working copy, diffed with `parseDiffFromFile`; or `GET /api/conversations/:name/changes/file` when the root is `null` or the file is outside it (PAN-6993) |
 | `conversation` (chip All of main today) | `…/changes?scope=main` | same compare call | — |
 | `root` (issue or edit workspace) | explorer `gitStatus`: entries → "Not committed yet", committed → "Committed on <branch>" | issue root: `GET /api/agents/<agentId>/diffs/vs-main?file=` | `readFile` × 2 |
 | `project-main` | `GET /api/projects/:projectKey/changes?since=<local midnight>`; a commit's files from compare | compare with `&file=` | `readFile` × 2 |
@@ -5426,14 +5547,16 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 
 | Pane width, at most | What changes |
 | --- | --- |
-| 1080 px | Main checkout and New workspace move into More; the checkout path hides (it stays in the title tooltip); fact captions may wrap; Browser and Explore stack. |
+| 1080 px | Main checkout and New workspace move into More; the checkout path hides (it stays in the title tooltip); Browser and Explore stack. |
 | 900 px | "on main", "Open in", "Team" and "Settings" drop from the tool labels. |
 | 800 px | Smaller tile and title; five equal fact columns; New conversation drops the model name; Recent changes drops the author. |
 | 680 px | The primary actions move under the title; three fact columns; tool icons hide, except on More, Team and Settings. |
 | 560 px | Browser and Open in &lt;editor&gt; move into More. The no-project deck has no More and keeps Browser. |
-| 480 px | The primary actions stack; two fact columns. |
+| 900 px | (also) A Needs you row puts its title and its ask on their own lines, up to two lines each. |
+| 480 px | The primary actions stack; two fact columns, and the fifth fact fills its row; a Needs you row puts its action on its own line. |
+| 279 px | One fact column (a split layout can make a pane this narrow). |
 
-At 620 px and 480 px the page's side padding also shrinks. `tests/pan-6898-project-home-header.spec.ts` sweeps pane widths from 300 to 1300 px.
+At 620 px and 480 px the page's side padding also shrinks; only `padding-inline` changes, so the body keeps its 26 px top padding. At every width the title takes up to two lines before any of it is cut; it breaks at its spaces and hyphens whenever that fits in two lines. Only when it would need a third line (for example `t2o-structured-editor` in the 183 px title box at a 700 px pane) does `HomeHeader` set `data-break-anywhere`, which lets it break inside a word; a `ResizeObserver` and the font load re-measure it. Each fact caption shows up to two lines; the fact's tooltip holds all of it (PAN-6977). `tests/pan-6898-project-home-header.spec.ts` sweeps pane widths from 300 to 1300 px. `tests/pan-6977-responsive.spec.ts` checks Home in a matrix of window widths 375, 768, 1024, 1280, 1440, 1920 and 2560 px × left column open or collapsed × no right panel, the Activity feed or the work dock, and sweeps pane widths from 240 to 1300 px with a long title and a worst-case Needs you row.
 
 **Colour.** A CSS-module class and a Tailwind utility have equal specificity, and the module stylesheet comes later, so a module class that sets `color` beats a utility on the same element. `.metaButton` once had `color: inherit`, which rendered a failing CI run grey. So `.metaItem` and `.metaButton` set no colour, and only `.toneBad` and `.toneLive` do. Vitest applies no module CSS, so the Playwright spec proves the colour.
 
@@ -6162,6 +6285,32 @@ the cap). It streams to a `.overdeck-upload-<hex>` temp file in the target
 directory and commits with link-then-unlink, so a name that exists, or appears
 while the body streams, answers `409 ALREADY_EXISTS` and is never replaced. A
 project root answers `409 EDIT_WORKSPACE_REQUIRED`.
+
+**Plan viewer (PAN-6949, PAN-7058).** The document viewer in
+`src/dashboard/frontend/src/components/xbrief/document/` takes a parsed xBRIEF
+document and callbacks and does no file I/O. `packages/xbrief` bundles it for
+`npx @overdeck/xbrief`; in the dashboard `PlanFrame.tsx` gives it a shadow root,
+so its palette stays its own in both color modes. Its layout uses container
+queries, because a pane is narrower than the window. Parsing, validation and
+recognition live in `packages/xbrief/model.mjs` for every host.
+
+- **In a code pane:** `usePlanVerdict` recognizes a plan by name or content
+  and `CodePane` shows `PlanPane` as the `preview` view (labelled **Plan**) and
+  Monaco as `edit` (**JSON**). `PlanPane` saves through `explorerWriteFile` with
+  the signature of the text it loaded, so a changed file is refused; on a
+  `project:` root the save moves to an edit workspace. Unsaved edits are in
+  `planDrafts.ts`, keyed like the code drafts, so a file has two draft stores.
+  Code that asks whether a file has unsaved edits, or that moves or drops a
+  file's drafts, must handle both: `switchRoot` and `leaveEditWorkspace`, rename,
+  delete, the editor bar, the tab dot and the new-window check do.
+- **By absolute path:** a chat link outside the conversation's root, `pan open`
+  and `/open` for a file with no explorer root use `XBriefFile.tsx` and the
+  file-at-path door (`docs/MARKDOWN-EDITOR-PANE.md`). `POST /api/ui/open` never
+  reads the file: `pan open` recognizes the plan and sends `xbrief: true`, and
+  the route publishes an `open-xbrief` UI command with the path.
+- `packages/xbrief/COVERAGE.tsv` lists the section and control of every
+  declared field. `tests/unit/xbrief/coverage.test.ts` proves each row and fails
+  when a schema or `src/lib/xbrief/persisted-fields.ts` gains an unmapped field.
 
 **Viewers** live in `src/dashboard/frontend/src/components/explorer/viewers/`
 and read bytes only through the download route (`explorer-http.ts` builds the

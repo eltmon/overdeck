@@ -169,7 +169,7 @@ For tags like `v0.7.1` the workflow will:
 - run the full test suite and smoke-test the CLI
 - pack `@overdeck/core` into one tarball (job `pack`)
 - install that exact tarball on a bare macOS host and run the bare-host smoke (job `bare-host-macos`)
-- build `@overdeck/desktop` and check it (no `onnxruntime`/`transformers` in `server/node_modules`, tarball at most 300 MB), then publish that tarball to npm `latest`, followed by `@overdeck/contracts`, `@overdeck/desktop`, `@overdeck/okf` and `@overdeck/timelapse` (job `npm`, PAN-5424); the five publish steps publish without waiting, then one final step waits until npm makes every published version installable, so npm's reviews overlap (PAN-5595, PAN-6593). A failed publish of `@overdeck/okf` or `@overdeck/timelapse` only warns: the wait and the GitHub Release go ahead, and the release notes list the package under "Not published to npm" (PAN-6997)
+- build `@overdeck/desktop` and check it (no `onnxruntime`/`transformers` in `server/node_modules`, tarball at most 300 MB), then publish that tarball to npm `latest`, followed by `@overdeck/contracts`, `@overdeck/desktop`, `@overdeck/okf`, `@overdeck/timelapse` and `@overdeck/xbrief` (job `npm`, PAN-5424); the six publish steps publish without waiting, then one final step waits until npm makes every published version installable, so npm's reviews overlap (PAN-5595, PAN-6593). A failed publish of `@overdeck/okf`, `@overdeck/timelapse` or `@overdeck/xbrief` only warns: the wait and the GitHub Release go ahead, and the release notes list the package under "Not published to npm" (PAN-6997)
 - build the Linux desktop app
 - generate a structured release body from git history
 - create a normal GitHub Release
@@ -212,7 +212,7 @@ mkdir -p .tmp/smoke && bash scripts/bare-host-smoke.sh --tarball ".tmp/smoke/$(n
 
 ## Publishing to npm
 
-Five packages publish together, all public under the `@overdeck` scope:
+Six packages publish together, all public under the `@overdeck` scope:
 
 | Package | What it is |
 | --- | --- |
@@ -221,12 +221,13 @@ Five packages publish together, all public under the `@overdeck` scope:
 | `@overdeck/desktop` | The Electron Command Deck app (`npx @overdeck/desktop`) |
 | `@overdeck/okf` | The standalone wiki and OKF viewer (`npx @overdeck/okf <path>`) |
 | `@overdeck/timelapse` | The Gource-style codebase timelapse player and its CLI (`npx @overdeck/timelapse build <repo> --out <dir>`) |
+| `@overdeck/xbrief` | The xBRIEF plan viewer and editor (`npx @overdeck/xbrief view\|edit <file>`) |
 
 The end-user launch command is **`npx @overdeck/core`** (or `npm i -g @overdeck/core` → `overdeck up`; `pan up` is the alias).
 
 ### How CI authenticates (steady state)
 
-`.github/workflows/release.yml` publishes with **npm Trusted Publishing (OIDC)** — `npm publish --provenance --access public`, with **no `NODE_AUTH_TOKEN`**. The workflow's `id-token: write` permission lets npm verify the publisher against each package's trusted-publisher config (this repo + `release.yml`). Each publish step runs `scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state"` (PAN-5595, PAN-6425, PAN-6593): it skips the publish if npm already lists the version, treats a `previously staged version` (E409) publish failure as already held rather than a failure, and records what it did for that package (unpublished, listed, staged, published or, for a `--secondary` package whose publish npm refused, failed) in `$RUNNER_TEMP/npm-publish-state`. `--secondary` (used only for `@overdeck/okf` and `@overdeck/timelapse`) turns a publish failure into a warning instead of a job failure (PAN-6997): an auth error (`ENEEDAUTH`/`E401`/`E404`) records `failed`, any other error records `unconfirmed` unless npm's registry then lists the version. A final `--mode wait` step then polls every published package together for up to 75 minutes (150 checks, 30 s apart) until each both lists the version (`npm view <pkg>@<version> version dist.tarball --json`) and serves its tarball (an HTTP HEAD request to the `dist.tarball` URL succeeds), skipping any package its publish step recorded as unpublished. npm's automated review held a new version for about 30 minutes in v0.95.0 and v0.96.0, and about 56 minutes for `@overdeck/core@0.96.4` (run 49359371252); the tarball can also return 404 for a few minutes after `npm view` lists the version. The `npm` job's `timeout-minutes: 120` sits above that 75-minute window plus the build and publish time.
+`.github/workflows/release.yml` publishes with **npm Trusted Publishing (OIDC)** — `npm publish --provenance --access public`, with **no `NODE_AUTH_TOKEN`**. The workflow's `id-token: write` permission lets npm verify the publisher against each package's trusted-publisher config (this repo + `release.yml`). Each publish step runs `scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state"` (PAN-5595, PAN-6425, PAN-6593): it skips the publish if npm already lists the version, treats a `previously staged version` (E409) publish failure as already held rather than a failure, and records what it did for that package (unpublished, listed, staged, published or, for a `--secondary` package whose publish npm refused, failed) in `$RUNNER_TEMP/npm-publish-state`. `--secondary` (used only for `@overdeck/okf`, `@overdeck/timelapse` and `@overdeck/xbrief`) turns a publish failure into a warning instead of a job failure (PAN-6997): an auth error (`ENEEDAUTH`/`E401`/`E404`) records `failed`, any other error records `unconfirmed` unless npm's registry then lists the version. A final `--mode wait` step then polls every published package together for up to 75 minutes (150 checks, 30 s apart) until each both lists the version (`npm view <pkg>@<version> version dist.tarball --json`) and serves its tarball (an HTTP HEAD request to the `dist.tarball` URL succeeds), skipping any package its publish step recorded as unpublished. npm's automated review held a new version for about 30 minutes in v0.95.0 and v0.96.0, and about 56 minutes for `@overdeck/core@0.96.4` (run 49359371252); the tarball can also return 404 for a few minutes after `npm view` lists the version. The `npm` job's `timeout-minutes: 120` sits above that 75-minute window plus the build and publish time.
 
 So once Trusted Publishing is configured per package, publishing is hands-off: `pan release stable` → push tag → CI publishes. No tokens, no OTP.
 
@@ -244,8 +245,9 @@ Trusted Publishing can only be configured for a package that **already exists** 
    ( cd apps/desktop && npm publish )        # @overdeck/desktop
    ( cd packages/okf && npm publish )         # @overdeck/okf (after `npm run build`)
    ( cd packages/timelapse && npm publish )   # @overdeck/timelapse (prepublishOnly builds and checks it)
+   ( cd packages/xbrief && npm publish )      # @overdeck/xbrief (prepublishOnly builds and checks it)
    ```
-   `publishConfig.access=public` is set on all five, so no `--access` flag is needed. Order doesn't matter — there are no runtime cross-deps between them.
+   `publishConfig.access=public` is set on all six, so no `--access` flag is needed. Order doesn't matter — there are no runtime cross-deps between them.
 4. **Configure Trusted Publishing** for each — npmjs.com → package → Settings → Trusted Publisher → GitHub Actions:
    - Organization/user: `eltmon`
    - Repository: `overdeck`
@@ -257,6 +259,8 @@ Trusted Publishing can only be configured for a package that **already exists** 
 `@overdeck/okf` was added after the first bootstrap (PAN-6403). While npm answers E404 for the package (it has never been published), the release workflow's okf publish step (`npm-publish-retry-safe.sh --mode publish --secondary --skip-unpublished`) prints a warning and skips it, and the final wait step skips it too; the other three packages publish as usual. The skip covers only that case: once the bootstrap publish exists, the step publishes every release. If its Trusted Publisher is missing, the publish fails with `ENEEDAUTH`, the job warns (it does not fail, because of `--secondary`), and the release goes ahead without it (see "A secondary package was not published" below).
 
 `@overdeck/timelapse` was added after the first bootstrap (PAN-6672); it is skipped with a warning (`--secondary --skip-unpublished`) until the operator bootstraps it. The operator bootstraps it once: cut a release with `pan release stable --version X.Y.Z`, push `main` (not the tag), run `( cd packages/timelapse && npm publish )` authenticated as an org member (see "Authenticating a manual publish"), configure its Trusted Publisher as in step 4 (organization `eltmon`, repository `overdeck`, workflow `release.yml`, **Allow npm publish** checked), wait until `npm view @overdeck/timelapse@X.Y.Z version` prints `X.Y.Z`, then push the tag; from the next release CI publishes it with the others. The same consequence applies here too: a missing Trusted Publisher only warns and the release goes ahead without `@overdeck/timelapse`.
+
+`@overdeck/xbrief` was added after the first bootstrap (PAN-6949) and follows the same rules as `@overdeck/timelapse`: skipped with a warning until the operator bootstraps it once with `( cd packages/xbrief && npm publish )` at the release commit, then saves its Trusted Publisher as in step 4. From the next release CI publishes it with provenance.
 
 After step 4 the bootstrap is never repeated — all future releases use the steady-state flow above.
 
@@ -333,7 +337,7 @@ Never publish the same version again, and never cut a new tag just to get around
 
 ### A secondary package was not published
 
-Symptoms: the `npm` job's step summary has a "npm packages not published" or "npm publishes not confirmed" section, a `::warning::` line names the package, and the GitHub Release notes have a "Not published to npm" or "npm publish not confirmed" section. This can only happen for `@overdeck/okf` or `@overdeck/timelapse` (`--secondary`); a failure of `@overdeck/core`, `@overdeck/contracts` or `@overdeck/desktop` still fails the `npm` job, and no GitHub Release is created (PAN-6997).
+Symptoms: the `npm` job's step summary has a "npm packages not published" or "npm publishes not confirmed" section, a `::warning::` line names the package, and the GitHub Release notes have a "Not published to npm" or "npm publish not confirmed" section. This can only happen for `@overdeck/okf`, `@overdeck/timelapse` or `@overdeck/xbrief` (`--secondary`); a failure of `@overdeck/core`, `@overdeck/contracts` or `@overdeck/desktop` still fails the `npm` job, and no GitHub Release is created (PAN-6997).
 
 The recovery branches on the entry's reason:
 
@@ -351,7 +355,7 @@ This is npm's response (it returns 404 rather than 403 to avoid leaking scope ex
 
 ### A CI publish fails for a brand-new package
 
-A package npm has never seen fails `npm view <name> name` with `E404`; `--skip-unpublished` catches that and skips it with a warning (see "One-time setup per new package"). A package that already exists but has no Trusted Publisher fails the publish with `ENEEDAUTH` instead: for `@overdeck/core`, `@overdeck/contracts` or `@overdeck/desktop` that still fails the `npm` job; for `@overdeck/okf` or `@overdeck/timelapse` (`--secondary`) it only warns (see "A secondary package was not published"). Either way, configure the Trusted Publisher once the package exists on npm.
+A package npm has never seen fails `npm view <name> name` with `E404`; `--skip-unpublished` catches that and skips it with a warning (see "One-time setup per new package"). A package that already exists but has no Trusted Publisher fails the publish with `ENEEDAUTH` instead: for `@overdeck/core`, `@overdeck/contracts` or `@overdeck/desktop` that still fails the `npm` job; for `@overdeck/okf`, `@overdeck/timelapse` or `@overdeck/xbrief` (`--secondary`) it only warns (see "A secondary package was not published"). Either way, configure the Trusted Publisher once the package exists on npm.
 
 ### `npm install -g @overdeck/core` fails with `EUNSUPPORTEDPROTOCOL` / `workspace:`
 

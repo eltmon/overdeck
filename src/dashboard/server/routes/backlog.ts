@@ -9,6 +9,7 @@ import { manifestPathFor, parseSequenceMd, sequenceMdPath, writeSequenceMd } fro
 import { SequenceCycleError } from '../../../lib/backlog/sequence-canonical.js';
 import { applyDependencyEdit, applyZoneMembershipEdit, applyZoneCatalogEdit } from '../../../lib/backlog/operator-edits.js';
 import type { SequenceEditResult } from '../../../lib/backlog/operator-edits.js';
+import { extractNumber } from '../../../lib/issue-id.js';
 import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceZone } from '../../../lib/backlog/types.js';
 import {
   applyIssueVetoedLabel, removeIssueVetoedLabel,
@@ -187,7 +188,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
         });
 
         // PAN-6981: open issues the sequence has not ranked yet, newest first.
-        const issueNumber = (id: string): number => Number(id.slice(id.lastIndexOf('-') + 1)) || 0;
+        const issueNumber = (id: string): number => extractNumber(id) ?? 0;
         const unranked = openUnranked
           .map((issue) => {
             const issueUpper = issue.ref.toUpperCase();

@@ -291,4 +291,106 @@ describe('file-at-path', () => {
       expect(onDisk).toBe('{}');
     });
   });
+
+  describe('xBRIEF plans (PAN-7058)', () => {
+    const planText = (title: string, version = '0.8') =>
+      JSON.stringify({ xBRIEFInfo: { version }, plan: { title, status: 'draft', items: [] } });
+    const onDisk = (path: string) => import('node:fs/promises').then((fs) => fs.readFile(path, 'utf8'));
+
+    it('reads a plan in a project as writable, and one elsewhere under $HOME as read-only', async () => {
+      const { readFileAtPath } = await import('../file-at-path.js');
+      const inside = join(projectDir, 'a plan.xbrief.json');
+      const outside = join(fakeHome, 'plan.json');
+      await writeFile(inside, planText('In'));
+      await writeFile(outside, planText('Out'));
+
+      expect(await readFileAtPath({ path: inside })).toMatchObject({ text: planText('In'), writable: true });
+      expect(await readFileAtPath({ path: outside })).toMatchObject({ text: planText('Out'), writable: false });
+    });
+
+    it('answers an invalid file named like a plan, so the viewer can show why', async () => {
+      const { readFileAtPath } = await import('../file-at-path.js');
+      const target = join(fakeHome, 'state.xbrief.json');
+      await writeFile(target, '{"version":"1"}');
+
+      expect((await readFileAtPath({ path: target })).text).toBe('{"version":"1"}');
+    });
+
+    it('refuses every other .json file, even through a link named like a plan', async () => {
+      const { readFileAtPath } = await import('../file-at-path.js');
+      const secret = join(fakeHome, '.credentials.json');
+      await writeFile(secret, '{"token":"xBRIEFInfo"}');
+      const alias = join(fakeHome, 'plan.xbrief.json');
+      await symlink(secret, alias);
+      const markdownAlias = join(fakeHome, 'plan.md');
+      await writeFile(join(fakeHome, 'real.xbrief.json'), planText('Real'));
+      await symlink(join(fakeHome, 'real.xbrief.json'), markdownAlias);
+
+      await expectPanRpcError(readFileAtPath({ path: secret }), 'UNSUPPORTED_FILE_TYPE');
+      await expectPanRpcError(readFileAtPath({ path: alias }), 'UNSUPPORTED_FILE_TYPE');
+      await expectPanRpcError(readFileAtPath({ path: markdownAlias }), 'UNSUPPORTED_FILE_TYPE');
+    });
+
+    it('keeps the read roots: a plan outside $HOME and every project is refused', async () => {
+      const { readFileAtPath } = await import('../file-at-path.js');
+      const target = join(tempRoot, 'plan.xbrief.json');
+      await writeFile(target, planText('Elsewhere'));
+
+      await expectPanRpcError(readFileAtPath({ path: target }), 'PATH_NOT_ALLOWED');
+    });
+
+    it('replaces a plan in a project, keeps its mode and leaves no temporary file', async () => {
+      const { readFileAtPath, writeFileAtPath } = await import('../file-at-path.js');
+      const { chmod, readdir } = await import('node:fs/promises');
+      const target = join(projectDir, 'plan.xbrief.json');
+      await writeFile(target, planText('Before'));
+      await chmod(target, 0o640);
+      const { mtimeMs } = await readFileAtPath({ path: target });
+
+      await writeFileAtPath({ path: target, content: planText('After'), expectedMtimeMs: mtimeMs });
+
+      expect(await onDisk(target)).toBe(planText('After'));
+      expect((await stat(target)).mode & 0o777).toBe(0o640);
+      expect(await readdir(projectDir)).toEqual(['plan.xbrief.json']);
+    });
+
+    it('never overwrites a changed plan, and has no write without the precondition', async () => {
+      const { writeFileAtPath } = await import('../file-at-path.js');
+      const target = join(projectDir, 'plan.xbrief.json');
+      await writeFile(target, planText('Theirs'));
+
+      await expectPanRpcError(writeFileAtPath({ path: target, content: planText('Mine'), expectedMtimeMs: 1 }), 'WRITE_CONFLICT');
+      await expectPanRpcError(writeFileAtPath({ path: target, content: planText('Mine') }), 'WRITE_CONFLICT');
+      expect(await onDisk(target)).toBe(planText('Theirs'));
+    });
+
+    it.each([
+      ['an invalid plan', '{"xBRIEFInfo":{"version":"0.8"},"plan":{}}'],
+      ['another kind of JSON', '{}'],
+      ['a silent format change', planText('Mine', '0.7')],
+      ['an unknown version', planText('Mine', '0.9')],
+    ])('refuses to save %s over a plan', async (_label, content) => {
+      const { writeFileAtPath } = await import('../file-at-path.js');
+      const target = join(projectDir, 'plan.xbrief.json');
+      await writeFile(target, planText('Before'));
+      const { mtimeMs } = await stat(target);
+
+      await expectPanRpcError(writeFileAtPath({ path: target, content, expectedMtimeMs: mtimeMs }), 'INVALID_PLAN');
+      expect(await onDisk(target)).toBe(planText('Before'));
+    });
+
+    it('refuses to write a plan outside the write roots or over a file that is not a plan', async () => {
+      const { writeFileAtPath } = await import('../file-at-path.js');
+      const outside = join(fakeHome, 'plan.xbrief.json');
+      const other = join(projectDir, 'package.json');
+      await writeFile(outside, planText('Before'));
+      await writeFile(other, '{}');
+
+      for (const [path, code] of [[outside, 'PATH_NOT_ALLOWED'], [other, 'UNSUPPORTED_FILE_TYPE']] as const) {
+        const { mtimeMs } = await stat(path);
+        await expectPanRpcError(writeFileAtPath({ path, content: planText('Mine'), expectedMtimeMs: mtimeMs }), code);
+      }
+      expect(await onDisk(other)).toBe('{}');
+    });
+  });
 });

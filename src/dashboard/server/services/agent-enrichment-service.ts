@@ -81,6 +81,7 @@ function enrichmentChanged(prev: AgentEnrichment | undefined, next: AgentEnrichm
     prev.pendingQuestionCount !== next.pendingQuestionCount ||
     prev.pendingQuestionPrompt !== next.pendingQuestionPrompt ||
     prev.pendingQuestionReason !== next.pendingQuestionReason ||
+    prev.approvalWaitingSince !== next.approvalWaitingSince ||
     prev.pendingInputCount !== next.pendingInputCount ||
     prev.pendingInputKinds.join(',') !== next.pendingInputKinds.join(',') ||
     prev.pendingAskUserQuestion?.toolUseId !== next.pendingAskUserQuestion?.toolUseId ||
@@ -346,6 +347,7 @@ async function pollOnce(state: EnrichmentServiceState): Promise<void> {
           pendingQuestionCount: enrichment.pendingQuestionCount,
           pendingQuestionPrompt: enrichment.pendingQuestionPrompt,
           pendingQuestionReason: enrichment.pendingQuestionReason,
+          approvalWaitingSince: enrichment.approvalWaitingSince,
           pendingInputCount: enrichment.pendingInputCount,
           pendingInputKinds: enrichment.pendingInputKinds,
           pendingAskUserQuestion: enrichment.pendingAskUserQuestion,

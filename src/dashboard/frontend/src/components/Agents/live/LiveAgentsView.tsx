@@ -103,6 +103,7 @@ export function LiveAgentsView({ onCountsChange, onShowHistory, previewHidden: p
     return {
       derived: entry.issueId ? derivedByIssue[entry.issueId] : undefined,
       pendingInputKinds: agent?.pendingInputKinds,
+      approvalWaitingSince: agent?.approvalWaitingSince,
       pendingQuestionPrompt: agent?.pendingQuestionPrompt ?? null,
       runtime: runtime
         ? {

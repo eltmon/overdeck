@@ -33,10 +33,33 @@ pan plan done PAN-1148                  # complete planning and transition the i
 
 | Command | What it does |
 | --- | --- |
-| `pan plan finalize` | Marks the workspace plan as proposed and promotes it to canonical state; `-w, --workspace <path>`, `--json`, `--no-promote` (leaves the spec at `status=proposed` for a manual Done), `--no-quality-lint`, `--no-prd`, `--critic` (requires an independent, different-family plan critique before promotion; automatic for issues labelled architecture, substrate-improvement or security) |
+| `pan plan finalize` | Marks the workspace plan as proposed and promotes it to canonical state; `-w, --workspace <path>`, `--issue <id>` (the plan's issue, when the workspace folder is not named `feature-<issue>`; defaults to `plan.id`), `--json`, `--no-promote` (leaves the spec at `status=proposed` for a manual Done), `--no-quality-lint`, `--no-prd`, `--critic` (requires an independent, different-family plan critique before promotion; automatic for issues labelled architecture, substrate-improvement or security) |
 | `pan plan done <id>` | Completes planning: promotes the xBRIEF and transitions the issue to Planned; `--no-prd` |
 
 See [Planning](/features/planning) for what planning produces and when to skip it.
+
+## Open a local xBRIEF
+
+With Node.js 22 or later, open a saved plan without starting the dashboard.
+
+```bash
+npx @overdeck/xbrief view "./plan.xbrief.json"
+npx @overdeck/xbrief edit "./plan.xbrief.json"
+```
+
+Both commands print a private local URL. Add `--no-open` to skip launching the browser.
+Press Ctrl+C to stop the server. View mode rejects writes. In edit mode, choose **Review & save**
+to check the diff before saving. If the file changed on disk, use **Export copy** to keep your draft,
+then reload the page to load the new file.
+
+The server listens on this machine only and serves the chosen file and nothing else. The page contacts
+no other address, and commands or links inside a plan are shown as text.
+
+The viewer accepts JSON plans from 0.5 through 0.8. Version 0.5 uses 0.6 compatibility checks. A plan
+with a version it does not know opens read-only.
+Opening another file in the browser switches to a separate copy. In the dashboard, open the
+full-screen plan and choose **Edit a copy** to export changes without altering the live plan. To open a
+plan file in the dashboard, see [Read and edit a plan file](/features/planning#read-and-edit-a-plan-file).
 
 ## pan task
 
@@ -81,16 +104,22 @@ pan scope approve PAN-1148
 
 | Command | What it does |
 | --- | --- |
-| `pan scope list` | Lists every scope xBRIEF across registered projects; `--project <path>` |
-| `pan scope show <issueId>` | Displays the xBRIEF plan, items and continue-state summary; `--project <path>` |
-| `pan scope propose <issueId>` | Sets the xBRIEF status to proposed; `--project <path>` |
-| `pan scope approve <issueId>` | Sets the xBRIEF status to approved; `--project <path>` |
-| `pan scope complete <issueId>` | Sets the xBRIEF status to completed; `--project <path>` |
-| `pan scope cancel <issueId>` | Sets the xBRIEF status to cancelled; `--project <path>` |
-| `pan scope restore <issueId>` | Restores a completed or cancelled xBRIEF back to active; `--project <path>` |
+| `pan scope list` | Lists every scope xBRIEF across registered projects; `--project <key\|path>` |
+| `pan scope show <issueId>` | Displays the xBRIEF plan, items and continue-state summary; `--project <key\|path>` |
+| `pan scope propose <issueId>` | Sets the xBRIEF status to proposed; `--project <key\|path>` |
+| `pan scope approve <issueId>` | Sets the xBRIEF status to approved; `--project <key\|path>` |
+| `pan scope complete <issueId>` | Sets the xBRIEF status to completed; `--project <key\|path>` |
+| `pan scope cancel <issueId>` | Sets the xBRIEF status to cancelled; `--project <key\|path>` |
+| `pan scope restore <issueId>` | Restores a completed or cancelled xBRIEF back to active; `--project <key\|path>` |
 
-On every subcommand except `list`, `--project <path>` defaults to the project resolved from the
-issue; `pan scope list` without it lists every registered project. See
+On every subcommand except `list`, `--project <key|path>` defaults to the project resolved from
+the issue; `pan scope list` without it lists every registered project. A registered project key
+wins; any other value must resolve to an existing directory (`./name` forces a directory even
+when `name` is also a registered key). An issue key that no registered project claims fails with
+an error that names the key and says to pass `--project <key|path>`. When `.pan/specs/` holds more
+than one spec file for the issue, every subcommand prints a warning on stderr naming each
+duplicate before it shows or changes the first one by filename — `pan scope` never changes which
+spec it picks. See
 [Change lifecycle status with pan scope](/features/planning#change-lifecycle-status-with-pan-scope).
 
 ## pan map
@@ -205,6 +234,10 @@ The `<id>` may be an issue id, an agent session name, or a named singleton sessi
 of three outcomes: the menu, a confirmation that option `n` was selected, or an error that the
 menu is gone, the menu changed (run `pan answer` again), or delivery is unconfirmed (check the
 terminal).
+
+A numbered permission prompt is answered through the dashboard, which checks its age and records the answer, so the
+dashboard must be running. If the prompt has waited more than 1 hour, `pan answer` refuses and prints the command to
+allow it anyway, with `--confirm-wait <since>`. A denial needs no confirmation.
 
 ## pan close
 

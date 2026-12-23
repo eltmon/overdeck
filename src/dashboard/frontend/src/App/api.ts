@@ -1,4 +1,5 @@
 import type { ClaudeChannelPermissionBehavior } from '@overdeck/contracts';
+import { postPermissionAnswer } from '../lib/latePermission';
 import type { ConfirmationRequest } from '../components/ConfirmationDialog';
 import type { ConversationPaletteOpenRequest } from '../components/palette-conversation-hits';
 
@@ -135,11 +136,7 @@ export async function respondToChannelPermission(
   requestId: string,
   behavior: ClaudeChannelPermissionBehavior,
 ): Promise<void> {
-  const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}/permissions/${encodeURIComponent(requestId)}/respond`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ behavior }),
-  });
+  const res = await postPermissionAnswer(`/api/agents/${encodeURIComponent(agentId)}/permissions/${encodeURIComponent(requestId)}/respond`, { behavior });
   if (res.ok) return;
   let message = `Failed to respond to permission request (${res.status})`;
   try {

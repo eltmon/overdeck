@@ -6,7 +6,7 @@ Overdeck uses [xBRIEF](https://github.com/deftai/xBRIEF) for machine-readable wo
 
 The xBRIEF checklist is the task source of truth. Completion state lives in `.pan/continues/<ISSUE>.xbrief.json` (uppercase issue id, for example `PAN-123.xbrief.json`), plus the `Item: <item-id>` trailer on the commit that finished it — nothing is duplicated into a separate pipeline record.
 
-Agents use the smallest loop: `pan task next`, `pan task claim <item-id>`, implement and push the change, then `pan task done <item-id>`. `pan task done` verifies the pushed commit carries the `Item:` trailer before recording completion in the continue file. `pan task claim` refuses (exit 1, nothing written) when a running agent holds the item, or holds another item whose `files_scope` overlaps it — a low-confidence `files_scope` on either side counts as overlap, since Overdeck can't prove the two touch different files. Liveness is read live at claim time, never leased or cached. Two concurrent `pan task claim` processes on the same item are serialized by the task-state lock, so exactly one wins; the loser rereads the plan and selects the next dispatchable item. `--steal` is the foreman/operator override for both refusal kinds — a worker should never pass it.
+Agents use the smallest loop: `pan task next`, `pan task claim <item-id>`, implement and push the change, then `pan task done <item-id>`. `pan task done` verifies that a commit of the issue branch's own history — not one already on the target branch (`origin/<target branch>`), even when it carries the same id — carries the `Item:` trailer, and that the branch is pushed, before recording completion in the continue file. When a searched root's `origin/<target branch>` ref is missing, `pan task done` refuses outright and names the missing ref; run `pan sync-main <issue>` to fetch it. `pan task claim` refuses (exit 1, nothing written) when a running agent holds the item, or holds another item whose `files_scope` overlaps it — a low-confidence `files_scope` on either side counts as overlap, since Overdeck can't prove the two touch different files. Liveness is read live at claim time, never leased or cached. Two concurrent `pan task claim` processes on the same item are serialized by the task-state lock, so exactly one wins; the loser rereads the plan and selects the next dispatchable item. `--steal` is the foreman/operator override for both refusal kinds — a worker should never pass it.
 
 `pan task done` takes several ids at once, for example `pan task done <issue> <item-id> <item-id>.ac1 <item-id>.ac2`; it records all of them with one continue commit, or none of them if any id lacks its own `Item: <id>` line.
 
@@ -28,7 +28,7 @@ The plan carries three optional fields for this:
 - `memberProjects` or a `repo` names another project, but the host record does not back it; or
 - an item waits for a release of its own issue (use a `blocks` edge instead: the issue cannot release anything until all its tasks finish).
 
-**Evidence rule.** Task state stays in the home's continue file, but the evidence for each task lives in its own repo. `pan task claim` prints the worktree of the item's `repo`. `pan task done` accepts an id only when a pushed commit in that item's assigned worktree carries its `Item: <id>` line. A matching commit in another member's worktree does not count. If one id in a batch fails this check, `pan task done` records none of them. `files_scope` paths are relative to the item's repo, so items in different repos never overlap for claim purposes.
+**Evidence rule.** Task state stays in the home's continue file, but the evidence for each task lives in its own repo. `pan task claim` prints the worktree of the item's `repo`. `pan task done` accepts an id only when a pushed commit of the issue branch's own history, in that item's assigned worktree, carries its `Item: <id>` line; a commit already on the target branch does not count, even when it carries the same id. A matching commit in another member's worktree does not count either. If one id in a batch fails this check, `pan task done` records none of them. `files_scope` paths are relative to the item's repo, so items in different repos never overlap for claim purposes.
 
 **A waiting item cannot be claimed.** While any of an item's `releasePrereqs` lacks verified evidence, `pan task claim` refuses it and `pan task done` refuses to complete it. The item stays `pending`: it is never marked failed or completed. Other items that do not depend on it can still run. `pan done` refuses while any item still waits for a release, directly or through its dependencies, and names the item and the tag. A release counts only when the producer's pull request has merged and the exact tag on the producer's origin contains that merge; see [Order books](../configuration/order-books.mdx#when-a-release-counts).
 
@@ -394,7 +394,12 @@ These extensions are NOT part of the xBRIEF core spec. We've opened a feature re
 
 ## `pan scope` Commands
 
-Manual lifecycle transition overrides for xBRIEFs. All commands resolve the project from the issue ID and update the status field in `.pan/specs/`.
+Manual lifecycle transition overrides for xBRIEFs. Every command updates the status field in
+`.pan/specs/`. `--project <key|path>` picks the project: a registered key wins, otherwise the
+value must be an existing directory; without it, the project is resolved from the issue's
+prefix. `pan scope` always reads and changes the first spec file by filename for the issue, and
+prints a warning on stderr naming every other spec file when `.pan/specs/` holds more than one
+for it — it never changes which one is selected.
 
 | Command | Effect |
 |---------|--------|
@@ -496,12 +501,25 @@ Review dispatch writes nothing tracked (PAN-4690). It clears only the gitignored
 
 Planning applies quality-lint checks during plan finalization to catch oversized or overly fragmented changes before they reach the work agent. These checks are mechanical and fail loudly at finalize time.
 
+### files_scope entries
+
+A `files_scope` entry naming an existing file is accepted whether or not it has an extension: write `Makefile`, `services/mcp-relay/Dockerfile` or `sync-sources/hooks/stop-hook` directly, never `./Makefile*`. The lint judges each entry in this order:
+
+1. Empty, containing `**`, ending in `/`, or a bare wildcard with no `/` (e.g. `*.ts`) — rejected as too broad.
+2. Any other entry containing `*` — accepted (a narrow glob).
+3. An entry whose last path segment contains a `.` — accepted (it looks like a file).
+4. An extensionless entry that is a directory on disk — rejected.
+5. An extensionless entry that is a file on disk, or whose basename is a well-known extensionless filename (`Makefile`, `Dockerfile`, `LICENSE`, `README`, ...) — accepted.
+6. Anything else — rejected, with a message naming the glob to write (e.g. `hooks/new-hook*`) if the item is creating the file.
+
+Write the plain path of an extensionless file instead of a glob like `./Makefile*`. A glob hides a real overlap between items (`scopesOverlap` does not match `Makefile` against `./Makefile*`) and is skipped by the plan-freshness check, so a deleted file goes unnoticed.
+
 ### Projected-surface lint
 
 When a plan's items declare `metadata.files_scope` entries, the lint counts distinct files and subsystems and enforces these thresholds:
 
 - **Maximum files:** 25 distinct files across all items' `files_scope`
-- **Maximum subsystems:** 6 distinct subsystems (extracted as the first two segments of each file path, e.g., `src/dashboard` from `src/dashboard/frontend/src/...`)
+- **Maximum subsystems:** 6 distinct subsystems (extracted as the first two segments of each file path, e.g., `src/dashboard` from `src/dashboard/frontend/src/...`). All files directly at the repository root (no `/` in the entry) count together as one subsystem.
 
 A change exceeding either threshold is rejected with an error message. To override the thresholds, the plan's `metadata` object must include a non-empty `sizeJustification` string explaining why the scale is necessary.
 
@@ -518,6 +536,12 @@ A change exceeding either threshold is rejected with an error message. To overri
   }
 }
 ```
+
+### Requirement trace coverage
+
+Finalize prints `[warn] trace-uncovered` for each requirement ID (`FR-1`, `NFR-2`) that starts a line of the PRD and that no active item lists in `metadata.traces`. It never fails finalize. Cancelled items do not count as coverage.
+
+A retired requirement is skipped (PAN-7001). It is retired when `Retired` is the first word after its ID, in any case and with any punctuation or Markdown between them: `- **FR-3** Retired 2026-12-21: no enable flag`. One such line retires the ID for the whole PRD. Other wording, such as "Moved to PAN-1; retired here", still warns. A live requirement must not start with the word `Retired`, because the lint would skip it.
 
 ### Advisory semantic AC review (PAN-4372)
 

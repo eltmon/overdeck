@@ -37,6 +37,12 @@ export interface PlanMembershipContext {
   recordedMembers: number | null;
 }
 
+/** PAN-6955: what an extensionless files_scope entry is on disk. */
+export type ScopePathKind = 'file' | 'directory';
+
+/** Looks up an entry in the item's repo (`item.repo`, absent = home); undefined when missing or unchecked. */
+export type ScopeKindLookup = (scope: string, repo?: string) => ScopePathKind | undefined;
+
 export interface QualityLintOptions {
   prdText?: string;
   hotspots?: string[];
@@ -44,6 +50,8 @@ export interface QualityLintOptions {
   issueId?: string;
   /** PAN-6944: host membership. Without it a plan naming members, repos or release waits fails. */
   members?: PlanMembershipContext;
+  /** PAN-6955: built by `resolveScopeKinds` (files-scope-kinds.ts). Without it only known names pass. */
+  scopeKind?: ScopeKindLookup;
 }
 
 // These lists are summarized in src/lib/cloister/prompts/planning.md (WI-14) — update both together.
@@ -54,6 +62,14 @@ export const OBSERVABLE_TERMS = ['blocks', 'creates', 'deletes', 'displays', 'em
 
 export const PROJECTED_SURFACE_MAX_FILES = 25;
 export const PROJECTED_SURFACE_MAX_SUBSYSTEMS = 6;
+
+/** PAN-6955: basenames that are files by convention although they have no extension. */
+export const KNOWN_EXTENSIONLESS_FILES: ReadonlySet<string> = new Set([
+  'AUTHORS', 'BUILD', 'Brewfile', 'CHANGELOG', 'CODEOWNERS', 'CONTRIBUTORS', 'COPYING', 'Caddyfile',
+  'Containerfile', 'Dockerfile', 'Fastfile', 'GNUmakefile', 'Gemfile', 'Jenkinsfile', 'Justfile',
+  'LICENCE', 'LICENSE', 'MAINTAINERS', 'Makefile', 'NOTICE', 'Pipfile', 'Podfile', 'Procfile',
+  'README', 'Rakefile', 'VERSION', 'Vagrantfile', 'WORKSPACE', 'gradlew', 'justfile', 'makefile', 'mvnw',
+]);
 
 const BANNED_AC_PATTERNS = [
   ...PLACEHOLDER_AC_PATTERNS,
@@ -114,16 +130,21 @@ function documentsSomething(item: XBriefItem): boolean {
   return filesScope.some(scope => typeof scope === 'string' && isDocumentationPath(scope));
 }
 
-function isBroadFilesScope(value: string): boolean {
+const BROAD_SCOPE = 'is too broad; use concrete files or narrow globs';
+
+/** Why a files_scope entry is too broad, or null when it is acceptable (precedence: PAN-6955 D1). */
+function broadFilesScopeReason(value: string, kind: ScopePathKind | undefined): string | null {
   const scope = value.trim();
-  if (!scope) return true;
-  if (scope.includes('**')) return true;
-  if (scope.endsWith('/')) return true;
-  if (scope.includes('*') && !scope.includes('/')) return true;
-  return !scope.includes('*') && !hasFilenameLikeSegment(scope);
+  if (!scope || scope.includes('**') || scope.endsWith('/')) return BROAD_SCOPE;
+  if (scope.includes('*')) return scope.includes('/') ? null : BROAD_SCOPE;
+  if (hasFilenameLikeSegment(scope)) return null;
+  if (kind === 'directory') return BROAD_SCOPE;
+  if (kind === 'file' || KNOWN_EXTENSIONLESS_FILES.has(scope.split('/').at(-1)!)) return null;
+  const glob = scope.includes('/') ? `${scope}*` : `./${scope}*`;
+  return `is too broad: it has no extension and could not be confirmed as a file. Name an existing file, or write "${glob}" if this item creates the file`;
 }
 
-function lintRequiredDispatchMetadata(item: XBriefItem): QualityIssue[] {
+function lintRequiredDispatchMetadata(item: XBriefItem, scopeKind?: ScopeKindLookup): QualityIssue[] {
   const issues: QualityIssue[] = [];
   const metadata = item.metadata ?? {};
   const filesScope = metadata.files_scope;
@@ -134,8 +155,11 @@ function lintRequiredDispatchMetadata(item: XBriefItem): QualityIssue[] {
     for (const scope of filesScope) {
       if (typeof scope !== 'string' || scope.trim().length === 0) {
         issues.push(issue(item.id, 'files-scope-invalid', `Item ${item.id} metadata.files_scope contains an empty or non-string entry`));
-      } else if (isBroadFilesScope(scope)) {
-        issues.push(issue(item.id, 'files-scope-broad', `Item ${item.id} metadata.files_scope entry "${scope}" is too broad; use concrete files or narrow globs`));
+      } else {
+        const reason = broadFilesScopeReason(scope, scopeKind?.(scope, item.repo));
+        if (reason) {
+          issues.push(issue(item.id, 'files-scope-broad', `Item ${item.id} metadata.files_scope entry "${scope}" ${reason}`));
+        }
       }
     }
   }
@@ -170,7 +194,7 @@ function lintRequiredDispatchMetadata(item: XBriefItem): QualityIssue[] {
   return issues;
 }
 
-function lintItem(item: XBriefItem): QualityIssue[] {
+function lintItem(item: XBriefItem, scopeKind?: ScopeKindLookup): QualityIssue[] {
   const issues: QualityIssue[] = [];
   const acs = acceptanceCriteria(item);
 
@@ -205,7 +229,7 @@ function lintItem(item: XBriefItem): QualityIssue[] {
     issues.push(issue(item.id, 'inspection-without-foundation', `Item ${item.id} requires inspection but has no metadata.foundationFor entries`));
   }
 
-  issues.push(...lintRequiredDispatchMetadata(item));
+  issues.push(...lintRequiredDispatchMetadata(item, scopeKind));
 
   return issues;
 }
@@ -240,15 +264,22 @@ function lintDocumentReferences(doc: XBriefDocument): QualityIssue[] {
   return issues;
 }
 
-function collectDeclaredTraceIds(prdText: string): Set<string> {
-  const ids = new Set<string>();
-  const pattern = /^[-*\s]*\b(FR|NFR)-\d+\b/gm;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(prdText)) !== null) {
-    const id = match[0].match(/\b(?:FR|NFR)-\d+\b/)?.[0];
-    if (id) ids.add(id);
+/**
+ * PAN-7001: the retirement marker named in sync-sources/rules/prd-authoring.md.
+ * "Retired" must be the first word after the requirement ID, whatever the markup.
+ */
+const RETIRED_MARKER = /^[^\p{L}\p{N}]*retired(?![\p{L}\p{N}-])/iu;
+
+/** Requirement IDs the PRD declares and has not retired. One marked line retires the ID. */
+function collectLiveTraceIds(prdText: string): Set<string> {
+  const live = new Set<string>();
+  const retired = new Set<string>();
+  for (const [, id, text] of prdText.matchAll(/^[-*\s]*\b((?:FR|NFR)-\d+)\b(.*)$/gm)) {
+    live.add(id);
+    if (RETIRED_MARKER.test(text)) retired.add(id);
   }
-  return ids;
+  for (const id of retired) live.delete(id);
+  return live;
 }
 
 function collectCoveredTraceIds(doc: XBriefDocument): Set<string> {
@@ -266,7 +297,7 @@ function collectCoveredTraceIds(doc: XBriefDocument): Set<string> {
 
 function lintTraceCoverage(doc: XBriefDocument, prdText?: string): QualityIssue[] {
   if (!prdText) return [];
-  const declared = collectDeclaredTraceIds(prdText);
+  const declared = collectLiveTraceIds(prdText);
   if (declared.size === 0) return [];
   const covered = collectCoveredTraceIds(doc);
   return Array.from(declared)
@@ -371,9 +402,16 @@ function lintProjectedSurface(doc: XBriefDocument): QualityIssue[] {
     const filesScope = item.metadata?.files_scope;
     if (Array.isArray(filesScope)) {
       for (const scope of filesScope) {
+        const path = scope.replace(/^(?:\.\/)+/, '');
         // Strip wildcard tails from globs (e.g., 'src/**/*' → 'src')
-        const normalized = scope.replace(/\/\*+$/, '');
+        const normalized = path.replace(/\/\*+$/, '');
         files.add(normalized);
+
+        // PAN-6955: all root-level files together are one subsystem
+        if (!path.includes('/')) {
+          subsystems.add('(root)');
+          continue;
+        }
 
         // Extract subsystem (first two path segments)
         const parts = normalized.split('/');
@@ -468,7 +506,7 @@ export function lintPlanMembers(doc: XBriefDocument, options: QualityLintOptions
 export function lintPlanQuality(doc: XBriefDocument, options: QualityLintOptions = {}): QualityIssue[] {
   return [
     ...lintProjectedSurface(doc),
-    ...doc.plan.items.flatMap(item => item.status === 'cancelled' ? [] : lintItem(item)),
+    ...doc.plan.items.flatMap(item => item.status === 'cancelled' ? [] : lintItem(item, options.scopeKind)),
     ...lintDocumentReferences(doc),
     ...lintDocsCoverage(doc),
     ...lintTraceCoverage(doc, options.prdText),

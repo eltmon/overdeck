@@ -27,7 +27,11 @@ vi.mock('../../../lib/pan-dir/paths.js', () => ({ resolvePlanHome: (p: string) =
 vi.mock('../../../lib/project-repos.js', () => ({
   resolveProjectReposForIssue: () => mocks.repos(),
   computeWorkspaceRepoRoots: (_repos: unknown, _issue: string, workspacePath: string) =>
-    mocks.repoRoots().map((dir: string) => ({ dir: dir === '.' ? workspacePath : `${workspacePath}/${dir}` })),
+    mocks.repoRoots().map((dir: string) => ({
+      dir: dir === '.' ? workspacePath : `${workspacePath}/${dir}`,
+      targetBranch: dir === 'api' ? 'master' : 'main',
+    })),
+  resolveDefaultBranchForRepo: () => 'trunk',
 }));
 vi.mock('../../../lib/xbrief/io.js', () => ({ readWorkspacePlanSync: mocks.readPlan }));
 vi.mock('../../../lib/xbrief/continue-state.js', () => ({
@@ -97,6 +101,7 @@ describe('pan task CLI', () => {
       {
         requirePushed: true,
         repoRoots: ['/tmp/test/workspaces/feature-pan-1'],
+        targetBranchByRoot: new Map([['/tmp/test/workspaces/feature-pan-1', 'main']]),
       },
     );
     expect(mocks.commit).toHaveBeenCalled();
@@ -118,6 +123,11 @@ describe('pan task CLI', () => {
           '/tmp/test/workspaces/feature-pan-1/web',
           '/tmp/test/workspaces/feature-pan-1',
         ],
+        targetBranchByRoot: new Map([
+          ['/tmp/test/workspaces/feature-pan-1/api', 'master'],
+          ['/tmp/test/workspaces/feature-pan-1/web', 'main'],
+          ['/tmp/test/workspaces/feature-pan-1', 'trunk'],
+        ]),
       }),
     );
   });
@@ -178,6 +188,29 @@ describe('pan task CLI', () => {
 
     const stderr = errors.join('\n');
     expect([...stderr.matchAll(/ahead of its upstream/g)]).toHaveLength(1);
+  });
+
+  it.each([
+    [['PAN-1-a']],
+    [['PAN-1-a', 'PAN-1-a.ac1']],
+  ])('done names a missing target branch ref for %j', async (ids: string[]) => {
+    mocks.markItemsDone.mockRejectedValue(new mocks.ItemNotVerifiable('x', [
+      {
+        kind: 'no-base',
+        itemIds: ids,
+        reason: `cannot tell this issue's commits from the target branch's: no origin/main in /tmp/x — run \`pan sync-main <issue>\` to fetch it before completing ${ids.join(', ')}`,
+      },
+    ]));
+    const errors: string[] = [];
+    vi.mocked(console.error).mockImplementation((message: unknown) => { errors.push(String(message)); });
+
+    await program().parseAsync(['node', 'pan', 'task', 'done', 'PAN-1', ...ids]);
+
+    expect(process.exitCode).toBe(1);
+    const stderr = errors.join('\n');
+    expect(stderr).toContain('no origin/main in /tmp/x');
+    expect(stderr).toContain('Nothing was written.');
+    expect(stderr).not.toContain('Commit the ');
   });
 
   it('done processes a repeated id once', async () => {

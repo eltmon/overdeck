@@ -32,7 +32,8 @@ import { selectActivePane, usePanesStore } from '../../lib/panesStore';
 import { projectCrumbLabel, TAB_TITLES } from '../appChromeLabels';
 import { CONVERSATIONS_SHARED_STALE_MS } from '../../lib/selectors/agentsWorking';
 
-const CRUMB_CLASS = 'flex min-w-0 shrink items-center gap-1.5 text-sm max-sm:hidden';
+// PAN-6977: hidden below md, where it had 0–35 px; the tab name gives way first, but never to nothing.
+const CRUMB_CLASS = 'flex min-w-0 shrink items-center gap-1.5 text-sm max-md:hidden';
 
 /** PAN-6385: the project label of the conversation in the active pane; undefined = not a resolvable conversation pane. */
 function useConversationCrumbProject(conversationId: string | undefined): string | undefined {
@@ -59,13 +60,14 @@ function DeckCrumb({ projectKey }: { projectKey: string }) {
   const paneLabel = activePane?.label ?? 'Home';
   const conversationProject = useConversationCrumbProject(activePane?.paneType === 'agent' ? activePane.conversationId : undefined);
   const deckLabel = isNoProject ? projectCrumbLabel(projectKey) : projectName ?? projectKey;
+  const project = conversationProject ?? deckLabel;
   return (
-    <div className={CRUMB_CLASS} data-testid="topbar-crumb">
-      <span className="shrink-0 font-medium text-foreground">
-        {conversationProject ?? deckLabel}
+    <div className={CRUMB_CLASS} data-testid="topbar-crumb" title={`${project} / ${paneLabel}`}>
+      <span className="min-w-0 truncate font-medium text-foreground">
+        {project}
       </span>
       <span className="shrink-0 text-muted-foreground" aria-hidden="true">/</span>
-      <span className="min-w-0 truncate text-muted-foreground">{paneLabel}</span>
+      <span className="min-w-[2.25rem] shrink-[9999] truncate text-muted-foreground">{paneLabel}</span>
     </div>
   );
 }
@@ -76,12 +78,12 @@ function AllProjectsCrumb() {
   const shown = layout ? leafCount(layout) : 0;
   const detail = shown >= 2 ? `${shown} conversations side by side` : paneLabel || null;
   return (
-    <div className={CRUMB_CLASS} data-testid="topbar-crumb">
-      <span className="shrink-0 font-medium text-foreground">{ALL_PROJECTS_LABEL}</span>
+    <div className={CRUMB_CLASS} data-testid="topbar-crumb" title={detail ? `${ALL_PROJECTS_LABEL} / ${detail}` : ALL_PROJECTS_LABEL}>
+      <span className="min-w-0 truncate font-medium text-foreground">{ALL_PROJECTS_LABEL}</span>
       {detail && (
         <>
           <span className="shrink-0 text-muted-foreground" aria-hidden="true">/</span>
-          <span className="min-w-0 truncate text-muted-foreground">{detail}</span>
+          <span className="min-w-[2.25rem] shrink-[9999] truncate text-muted-foreground">{detail}</span>
         </>
       )}
     </div>
@@ -93,13 +95,13 @@ export function Breadcrumb({ activeTab, selectedProjectKey }: { activeTab: Tab; 
     if (selectedProjectKey === ALL_PROJECTS_KEY) return <AllProjectsCrumb />;
     if (selectedProjectKey) return <DeckCrumb projectKey={selectedProjectKey} />;
     return (
-      <div className={CRUMB_CLASS} data-testid="topbar-crumb">
+      <div className={CRUMB_CLASS} data-testid="topbar-crumb" title="All projects">
         <span className="text-muted-foreground">All projects</span>
       </div>
     );
   }
   return (
-    <div className={CRUMB_CLASS} data-testid="topbar-crumb">
+    <div className={CRUMB_CLASS} data-testid="topbar-crumb" title={TAB_TITLES[activeTab]}>
       <span className="truncate font-medium text-foreground">{TAB_TITLES[activeTab]}</span>
     </div>
   );

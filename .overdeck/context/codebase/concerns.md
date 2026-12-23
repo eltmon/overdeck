@@ -848,6 +848,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   (or one bin is named `core`). `package.json` maps `overdeck` and `pan` to `./dist/cli/index.js`, so
   the zero-install `npx @overdeck/core join <CODE>` on the share invite page works. A bin with a
   different target breaks it with "could not determine executable to run".
+- **A PATH scan inside an `npx` process finds a `pan` the user's shell does not have** (PAN-7056) — npm
+  puts `~/.npm/_npx/<hash>/node_modules/.bin` first on that process's PATH, and the dashboard it
+  starts inherits it. Ignore segments that end in `node_modules/.bin` before you judge what the user's
+  shell can run.
 - **Fixture PIDs reach the real `process.kill`** (PAN-4925) — code such as `src/lib/smee.ts`
   `stopSmeeProcess()` probes and signals the PID it reads from a pidfile. A test that mocks
   `node:fs` to return a fixture PID (`'12345'`) but does not spy `process.kill` sends a real
@@ -878,7 +882,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The MCP OAuth routes answer any direct caller, LAN included** (PAN-6283 planning) — `/oauth/mcp/*`
   is outside `/api/` (`isGatedPath`), and the dashboard binds `0.0.0.0`, so a LAN host can register and
   authorize without a trusted origin. `publicClientIp` answers `unknown` for every non-Funnel, non-relay
-  request, so locality must come from `isTrustedLocalCaller`, never from `ingress === null`.
+  request, so locality must come from `isTrustedLocalCaller`, never from `ingress === null`. On a
+  dashboard that runs in a container even `isTrustedLocalCaller` accepts any attached-network peer,
+  whichever client it forwards for (PAN-5810), so it does not prove "this machine" there (PAN-7030).
 - **2026-07-28 MCP clients probe `/mcp` first and expect a 400 from us** (PAN-6291 planning) — claude.ai
   sends `server/discover` with `MCP-Protocol-Version: 2026-07-28`; SDK 1.x (1.30.1 to 1.32.2) supports
   only up to `2025-11-25`, so the transport answers 400 (-32000) and the client falls back to
@@ -1222,7 +1228,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `hasSnapshot` is false and the server reads unreachable (one `/api/health` probe over 3 s, or two
   failed `/api/version` polls). `BackendConnectionBoundary` then replaces the whole route. An e2e spec
   that closes `/ws/rpc` without seeding `pan-snapshot-cache-v1` loses its located elements under CPU
-  load; 17 other specs had that exposure on 2026-12-21. `SettingsPage` also swaps the whole page to "Error: …" when a
+  load; PAN-7049 seeded the exposed CI specs through `seedEmptySnapshot` (`tests/fixtures/snapshot-cache.ts`). `SettingsPage` also swaps the whole page to "Error: …" when a
   background refetch fails after it loaded (PAN-7000 now keeps a loaded page mounted). Once, "Missing queryFn: '[\"settings\"]'" appeared after
   a full refresh while Settings was unmounted. Its cause is not confirmed.
 

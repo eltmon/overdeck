@@ -95,6 +95,7 @@ export interface DirectoryConversationRow {
   readonly sessionAlive: boolean;
   readonly isWorking: boolean;
   readonly pendingInputCount: number;
+  readonly approvalWaitingSince?: string;
   readonly totalCost: number | null;
   /** PAN-4223: the parent link and lane facts; absent on rows from older enrichments. */
   readonly parentConversationId?: number | null;
@@ -570,6 +571,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
       harness: row.harness ?? 'unknown',
       model: row.model ?? 'unknown',
       state: conversationState(row),
+      ...(row.approvalWaitingSince ? { approvalWaitingSince: row.approvalWaitingSince } : {}),
       startedAt: row.createdAt,
       lastActivityAt: row.lastActivityAt ?? row.endedAt ?? row.createdAt,
       costUsd: typeof row.totalCost === 'number' ? row.totalCost : null,

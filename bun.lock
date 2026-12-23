@@ -251,6 +251,13 @@
         "typescript": "catalog:",
       },
     },
+    "packages/xbrief": {
+      "name": "@overdeck/xbrief",
+      "version": "0.1.0",
+      "bin": {
+        "xbrief": "bin/xbrief.mjs",
+      },
+    },
     "services/account": {
       "name": "@overdeck/account-service",
       "version": "0.0.0",
@@ -1098,6 +1105,8 @@
     "@overdeck/share-service": ["@overdeck/share-service@workspace:services/share"],
 
     "@overdeck/timelapse": ["@overdeck/timelapse@workspace:packages/timelapse"],
+
+    "@overdeck/xbrief": ["@overdeck/xbrief@workspace:packages/xbrief"],
 
     "@oxc-project/types": ["@oxc-project/types@0.127.0", "", {}, "sha512-aIYXQBo4lCbO4z0R3FHeucQHpF46l2LbMdxRvqvuRuW2OxdnSkcng5B8+K12spgLDj93rtN3+J2Vac/TIO+ciQ=="],
 

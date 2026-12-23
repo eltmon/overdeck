@@ -150,12 +150,12 @@ An edge is `{ from, to, type }`, with `type` one of `blocks`, `informs`, `invali
 | --- | --- |
 | `difficulty` | `trivial`, `simple`, `medium`, `complex` or `expert`; used for model routing |
 | `kind` | `docs`, `api`, `backend`, `frontend`, `infra`, `test`, `refactor`, `design` or `spike` |
-| `files_scope` | Concrete files or narrow globs the item may modify |
+| `files_scope` | Concrete files or narrow globs the item may modify. An extensionless file is written by its plain path, such as `Makefile`, never a glob; a directory is refused. |
 | `files_scope_confidence` | `high`, `medium` or `low` confidence in `files_scope` |
 | `verify_commands` | Commands that verify the committed item |
 | `expected_outputs` | Observable evidence expected from those commands |
 | `readiness` | `ready`, `sequential` or `needs_refinement` |
-| `traces` | PRD requirement ids the item satisfies, such as `FR-1` |
+| `traces` | PRD requirement ids the item satisfies, such as `FR-1`. Finalize warns about a requirement no item traces, unless `Retired` is the first word after its id in the PRD. |
 | `requiresInspection` | Whether a standing tier supervisor should watch this item's commits |
 | `inspectionDepth` | `fast` or `deep` |
 
@@ -304,6 +304,24 @@ Limitations:
 - Overdeck cannot tell a person from an agent that runs `pan start` with operator provenance.
 - Hand edits of the continue file are not prevented; review checks that stage items were completed.
 
+### Read and edit a plan file
+
+Overdeck opens a plan file in the plan viewer from a link in a chat, from the [file explorer](/features/file-explorer#xbrief-plans), and with [`pan open <file>`](/features/open-in-overdeck#xbrief-plans). The plan can belong to an issue or to none. The viewer has the plan overview, the work items with their criteria, the decisions, a dependency map and the complete document source.
+
+| Where the file is | What you can do |
+| --- | --- |
+| In a workspace, or in a project's main checkout | Read and edit. Edits to the main checkout go to an edit workspace. |
+| Elsewhere in your home folder | Read |
+| Anywhere else | Run `npx @overdeck/xbrief view <file>` |
+
+To edit, choose the pencil beside a section, apply your changes to the draft, then choose **Review & save** to see the diff and **Save to file** to write it. The viewer refuses to save over a file that changed after you opened it. **Export copy** keeps your draft. Fields it does not know are kept as they are. **Open file** opens another plan from your computer as a copy. You can edit and export a copy, and it is never saved over the plan it was opened from.
+
+Renaming or removing a work item breaks the dependencies that name it. The editor lists them and **Update links** repairs them.
+
+The viewer shows what the file says. Live progress is in the issue's own plan view, and saving a file does not finalize, approve or start a plan. In a chat, right-click a plan link for **Open as JSON** or **Open in editor**. A file that isn't a valid plan opens as JSON, with the reason.
+
+To read or edit a plan without Overdeck, see [Open a local xBRIEF](/cli/pipeline-commands#open-a-local-xbrief).
+
 ### Where the plan lives
 
 The spec's filename never changes once it is created: a UTC creation date, the issue id, and a slug from the plan title. Status is a JSON field; files never move between directories. The lifecycle is:
@@ -328,6 +346,7 @@ draft -> proposed -> active -> completed
 pan plan finalize              # From the planning workspace
 pan plan finalize --no-prd     # Bypass the PRD gate for a genuinely trivial issue
 pan plan finalize --no-promote # Mark proposed, but defer promotion
+pan plan finalize --no-promote --issue PAN-123 -w ../fix-login # Workspace folder not named feature-<issue>
 pan plan done <id>             # Promote a plan already marked proposed
 ```
 
@@ -336,12 +355,14 @@ Finalize runs the PRD-first gate, then the xBRIEF quality lint, then the [protec
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Success |
-| `1` | Other failure: no workspace or plan, or a promotion that did not complete |
+| `1` | Other failure: no workspace or plan, a plan whose issue is unclear, promotion from a folder not named `feature-<issue>`, or a promotion that did not complete |
 | `3` | The xBRIEF quality lint or the [protected scenario check](#link-criteria-to-protected-scenarios) failed |
 | `4` | The PRD-first gate failed (no draft of at least 20 lines) |
 | `5` | The plan critic refused the plan |
 
 `--no-prd` bypasses the PRD gate and prints a warning. `--no-promote` stops after marking the plan `proposed`; promote it later with `pan plan done <id>` or the dashboard's `Done` button.
+
+Finalize finds the issue from the workspace folder name when it is `feature-<issue>`; otherwise from `--issue`, or from the plan's `plan.id` when `--issue` is absent. When two of these sources disagree, finalize refuses with exit code `1` instead of picking one. Promotion always reads the plan from the issue-named folder, so finalizing from another folder needs `--no-promote`; move the plan and its PRD into `feature-<issue>` before promoting.
 
 If promotion is not confirmed (exit code `1`), for example because the dashboard was down or did not answer within 90 seconds, finalize tries to record a pending-promotion marker in the workspace and stops. Nothing retries it automatically. Once the dashboard is healthy, check whether the issue reached Planned; if it did not, run `pan plan done <id>`. The dashboard reads the plan's auto-start consent itself, so a plan that began with auto-start still starts work after `pan plan done`.
 
@@ -368,7 +389,7 @@ Finalize dispatches one read only worker to critique the draft and waits up to 9
 | `reopen <issue> <item>` | Reopen a completed item |
 | `cancel <issue> <item>` | Cancel an item |
 
-The loop is `pan task next`, `pan task claim <item>`, implement and push, then `pan task done <item>`. `pan task done` checks that a pushed commit carries the trailer `Item: <id>` for every id being completed; if any id lacks one, nothing is written. It accepts several ids at once, for example `pan task done PAN-123 my-item my-item.ac1 my-item.ac2`.
+The loop is `pan task next`, `pan task claim <item>`, implement and push, then `pan task done <item>`. `pan task done` checks that a pushed commit carries the trailer `Item: <id>` for every id being completed; the pushed commit must be one of the issue branch's own commits — commits already on the target branch do not count, even when they carry the same id. If any id lacks one, nothing is written. It accepts several ids at once, for example `pan task done PAN-123 my-item my-item.ac1 my-item.ac2`.
 
 `pan task claim` refuses when a running agent already holds the item, or holds another item whose `files_scope` overlaps it.
 
@@ -395,6 +416,13 @@ pan scope restore <issueId>    # Restore from completed or cancelled to active
 ```
 
 `pan scope --help` describes these as moving the xBRIEF between directories. That text is stale: the code rewrites the status fields of the spec in place and never moves any file. `restore` refuses for a merged issue, because its spec on `main` is already `active`.
+
+Every subcommand takes `--project <key|path>`: a registered project key, or a directory. Without
+it, the project is resolved from the issue's prefix — pass `--project` for an issue key from a
+tracker that no registered project claims (for example a shared tracker another team's project
+owns). If `.pan/specs/` holds more than one spec file for the issue, `pan scope` prints a warning
+on stderr listing them before it shows or changes the one it always picks (the first by
+filename).
 
 ## Configuration
 

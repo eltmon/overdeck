@@ -4,10 +4,12 @@ import { BACKLOG_SORT_KEY_LABELS, BACKLOG_SORT_PRESETS, sortPresetOf, type Backl
 export interface BacklogSortControlProps {
   sort: BacklogSort;
   onChange: (next: BacklogSort) => void;
+  /** True while the project the sort is stored for is unknown (PAN-7002). */
+  disabled?: boolean;
 }
 
 /** PAN-6981: the visible Sort menu next to Filters, in the List view only. */
-export function BacklogSortControl({ sort, onChange }: BacklogSortControlProps) {
+export function BacklogSortControl({ sort, onChange, disabled }: BacklogSortControlProps) {
   const preset = sortPresetOf(sort);
 
   return (
@@ -17,11 +19,12 @@ export function BacklogSortControl({ sort, onChange }: BacklogSortControlProps) 
       <select
         data-testid="backlog-sort-select"
         value={preset ?? 'custom'}
+        disabled={disabled}
         onChange={(e) => {
           const found = BACKLOG_SORT_PRESETS.find((p) => p.id === e.target.value);
           if (found) onChange(found.sort);
         }}
-        className="h-7 rounded-md border border-border bg-card px-2 text-xs text-foreground focus:outline-none focus:border-primary"
+        className="h-7 rounded-md border border-border bg-card px-2 text-xs text-foreground focus:outline-none focus:border-primary disabled:opacity-50"
       >
         {preset === null && (
           <option value="custom" disabled>

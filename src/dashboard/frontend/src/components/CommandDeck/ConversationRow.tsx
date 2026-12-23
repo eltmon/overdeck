@@ -329,7 +329,12 @@ export function ConversationRow({
     isCompacting,
     usageLimited: limitEntry !== null,
     offlineLinked,
+    nowMs: now.getTime(),
   });
+  // PAN-7057: too long for the 50px activity slot, so it takes the whole line on every row shape.
+  const approvalLabel = status.approvalWait
+    ? <span className={styles.conversationApprovalWait} title={status.approvalWait}>{status.approvalWait}</span>
+    : null;
   const metaSlots = conversationMetaSlots(conv, status, now, display);
   const itemClass = (offlineLinked ? `${styles.linkedRowOffline} ` : '') + (isNested
     ? `${styles.projectConvItem} ${isSelected ? styles.projectConvItemSelected : ''} ${leavingKind ? styles.conversationRowLeaving : ''}`
@@ -569,6 +574,7 @@ export function ConversationRow({
             <ConversationProviderTag harness={conv.harness} model={conv.model} />
             {leavingLabel}
           </span>
+          {!leavingLabel && approvalLabel && <span className={successorStyles.providerLine}>{approvalLabel}</span>}
           {stalledLabel && <span className={successorStyles.providerLine} aria-label={`Agent stalled in ${conv.name}`}>{stalledLabel}</span>}
           {fallbackBadge}
         </span>
@@ -580,7 +586,7 @@ export function ConversationRow({
             <span className={`${styles.laneLabel} ${successorStyles.laneIdentity}`} title={`${conv.laneRole} ${conv.laneKey} iteration ${conv.laneIteration ?? 1}`}>{`${LANE_GLYPH[conv.laneRole]} ${conv.laneKey} i${conv.laneIteration ?? 1}`}</span>
           )}
           <span title={conv.title ?? conv.name} className={`${styles.projectConvLabel} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
-          {leavingLabel}
+          {leavingLabel ?? approvalLabel}
           {conv.laneKey && conv.laneReport && !(isJudge && conv.laneVerdict) && (
             <span className={`${styles.laneReportBadge} ${LANE_REPORT_TONE[conv.laneReport.status]}`}>
               {conv.laneReport.status.toUpperCase()}
@@ -612,8 +618,8 @@ export function ConversationRow({
             <span className={`${styles.conversationName} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
             <ConversationProviderTag harness={conv.harness} model={conv.model} tight={Boolean(markProjectKey)} />
           </span>
-          {leavingLabel ? (
-            <span className={styles.conversationMetaLine} data-testid="conversation-meta-line">{leavingLabel}</span>
+          {leavingLabel || approvalLabel ? (
+            <span className={styles.conversationMetaLine} data-testid="conversation-meta-line">{leavingLabel ?? <>{approvalLabel}{pullRequestBadge}</>}</span>
           ) : (
             // PAN-6564: four fixed slots; the tail holds the chips in a fixed order.
             <ConversationMetaLine

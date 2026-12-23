@@ -219,6 +219,7 @@ describe('pan worker report', () => {
 describe('pan worker list', () => {
   it('prints JSON rows with live state and the newest report', async () => {
     const { deps, out } = makeDeps({
+      approvalWaits: async () => new Map([[ID, 'waiting for approval, 22 h']]),
       listWorkers: vi.fn(async () => [{
         id: ID,
         facts: { id: ID, issueId: 'PAN-9', parentId: 'conv-7', readOnly: true, cwd: '/ws', branch: null, name: 'r', startedAt: 'x' },
@@ -234,6 +235,7 @@ describe('pan worker list', () => {
       name: 'r',
       readOnly: true,
       state: 'running',
+      approvalWait: 'waiting for approval, 22 h',
       latestReport: { seq: 1, status: 'done', at: '2026-09-23T12:00:00.000Z' },
     }]);
   });

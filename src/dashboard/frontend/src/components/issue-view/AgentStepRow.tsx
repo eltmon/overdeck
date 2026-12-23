@@ -41,6 +41,7 @@ import { toolNameToPhase, isSpinnerPhase, type WorkingPhase } from '../../lib/wo
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import { formatSessionCost } from './useIssueView';
+import { permissionWaitLabel } from '@overdeck/contracts';
 import type { SessionNode as SessionNodeType, Activity, AgentRuntimeSnapshot, ModelOrigin } from '@overdeck/contracts';
 import {
   ContextMenuRoot,
@@ -317,7 +318,7 @@ function useSessionCost(issueId: string | undefined): (session: SessionNodeType)
 
 function describeWaitingReason(runtime: AgentRuntimeSnapshot | undefined): string {
   switch (runtime?.waiting?.reason) {
-    case 'tool_permission': return 'Waiting for tool permission approval.';
+    case 'tool_permission': return `${permissionWaitLabel(runtime.waiting.startedAt, Date.now())}.`;
     case 'user_question': return 'Waiting for your reply before continuing.';
     case 'disambiguation': return 'Waiting for clarification before continuing.';
     case 'other': return 'Waiting for external input before continuing.';

@@ -4,16 +4,17 @@
  *
  * The planning needs the dashboard's shared issue service, so the CLI calls
  * `POST /api/orders/from-epic?project=<key>` and prints its preview. After a
- * real write it commits the orders directory, like every other `pan orders`
- * write verb (D-11). It always names the project (D-18), so the dashboard
- * writes and the CLI commits the same project's books.
+ * real write it commits the orders directory (D-11). It always names the
+ * project (D-18) and commits the directory the route wrote, which is under
+ * `project.path`, not the `issue_routing` path the other verbs use (PAN-7005).
  */
 import type { Command } from 'commander';
 
 import { dashboardFetch } from '../../lib/dashboard-client/agent-credential.js';
-import { listProjectsSync } from '../../lib/projects.js';
+import { getProjectPanPaths } from '../../lib/pan-dir/paths.js';
+import { getProjectSync, listProjectsSync } from '../../lib/projects.js';
 import { exitCli } from '../exit.js';
-import { commandAction, commitOrders, panDirFor, resolveOrdersProject } from './orders-shared.js';
+import { commandAction, commitOrders, resolveOrdersProject } from './orders-shared.js';
 
 /** The request deadline; an AbortController with setTimeout, never AbortSignal.timeout, so tests can drive it. */
 export const ADD_EPIC_TIMEOUT_MS = 30_000;
@@ -61,6 +62,13 @@ export function resolveAddEpicProjectKey(options: OrdersAddEpicOptions, cwd: str
   const key = path === undefined ? undefined : listProjectsSync().find((entry) => entry.config.path === path)?.key;
   if (!key) throw new Error(`No registered project contains ${cwd}; pass --project <key>.`);
   return key;
+}
+
+/** The plan directory `resolveOrdersStateRoot` (routes/orders.ts) writes for this key. */
+function routePanDir(projectKey: string): string {
+  const project = getProjectSync(projectKey);
+  if (!project) throw new Error(`Unknown project: ${projectKey}`);
+  return getProjectPanPaths(project.path).panDir;
 }
 
 export function formatEpicBookPreview(body: EpicBookPreviewBody): string {
@@ -131,7 +139,7 @@ export async function runOrdersAddEpic(epic: string, options: OrdersAddEpicOptio
   console.log(options.json ? JSON.stringify(preview, null, 2) : formatEpicBookPreview(preview));
   if (preview.written && preview.bookId) {
     const subject = `chore(orders): add epic ${preview.epic} to ${preview.bookId}`;
-    await (deps.commit ?? ((projectKey, message) => commitOrders(panDirFor({ projectKey }), message)))(key, subject);
+    await (deps.commit ?? ((projectKey, message) => commitOrders(routePanDir(projectKey), message)))(key, subject);
   }
 }
 
