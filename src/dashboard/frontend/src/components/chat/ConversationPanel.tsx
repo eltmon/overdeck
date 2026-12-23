@@ -54,6 +54,8 @@ import { SubagentTranscript } from './SubagentTranscript';
 import { ForkProgressView } from './ForkProgressView';
 import { HeldHandoffView, HeldKickoffLookupFailedView } from './HeldHandoffView';
 import { HistoryFetchFailedView, SpawnFailedView } from './ConversationPlaceholders';
+import { FirstMessageNotice } from './FirstMessageNotice';
+import { useFirstMessage } from './useFirstMessage';
 import { useHeldKickoff } from './heldKickoff';
 import { scheduledToChatMessages, useScheduledMessages } from './scheduledMessages';
 import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
@@ -703,6 +705,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   // conversation switches and could flash a stale empty state.
   const awaitingFirstPayload = streamMessagesEnabled && !receivedFirstPayload && messages.length === 0 && !data?.error;
   const isDiscovering = streamMessagesEnabled && data?.discovering === true && messages.length === 0;
+  // PAN-7143: the browser's copy of a first message the transcript does not have yet.
+  const firstMessage = useFirstMessage(conversation, serverMessages, { hasOlder: data?.history?.hasOlder ?? false, readPending: isLoading || isDiscovering || awaitingFirstPayload });
+  const timelineMessages = firstMessage ? [firstMessage, ...messages] : messages;
   // Zero chat messages ≠ zero activity for agent sessions (PAN-3544). Since
   // the CLIProxy 7.2 upgrade (2026-08-03) GPT-harness sessions emit only
   // thinking/tool_use blocks — no assistant text blocks — and every user entry
@@ -763,6 +768,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
     workLog,
   );
 
+  const retryMessagesRead = () => { void queryClient.invalidateQueries({ queryKey: conversationMessagesQueryKey(conversation.name) }); };
   const parentTitle = conversation.title?.replace(/^Summary Fork:\s*/, '') || undefined;
 
   // Derive round markers from roundMetadata + messages for reviewer sessions (PAN-830 high-8, PAN-847 pan-0h5k).
@@ -773,9 +779,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
 
   return (
     <div className={styles.conversationView}>
-      {isLoading || isDiscovering || awaitingFirstPayload || heldLookupPending ? (
+      {!firstMessage && (isLoading || isDiscovering || awaitingFirstPayload || heldLookupPending) ? (
         <TranscriptLoadingSkeleton discovering={isDiscovering} />
-      ) : data?.error ? (
+      ) : !firstMessage && data?.error ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning)' }}>
             ⚠ Session could not be resolved
@@ -784,9 +790,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
             {data.error}{data.checked && data.checked.length > 0 ? ` Checked: ${data.checked.join(', ')}` : ''}
           </p>
         </div>
-      ) : messagesFetchFailed ? (
-        <HistoryFetchFailedView onRetry={() => queryClient.invalidateQueries({ queryKey: conversationMessagesQueryKey(conversation.name) })} />
-      ) : isSpawning || kickoffStartPending ? (
+      ) : !firstMessage && messagesFetchFailed ? (
+        <HistoryFetchFailedView onRetry={retryMessagesRead} />
+      ) : !firstMessage && (isSpawning || kickoffStartPending) ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle}>
             <Loader2 size={16} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6, animation: 'spin 1s linear infinite' }} />
@@ -794,7 +800,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           </p>
           <p className={styles.conversationEmptyStateSubtitle}>Waiting for the session to start.</p>
         </div>
-      ) : isSpawnFailed ? (
+      ) : !firstMessage && isSpawnFailed ? (
         <SpawnFailedView error={conversation.spawnError} onArchive={onArchive} archivePending={archivePending} />
       ) : isHeldUnsent ? (
         <HeldHandoffView
@@ -818,9 +824,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           forkError={conversation.forkError}
           parentTitle={parentTitle}
         />
-      ) : heldLookupFailed ? (
+      ) : !firstMessage && heldLookupFailed ? (
         <HeldKickoffLookupFailedView onRetry={heldKickoff.refresh} onArchive={onArchive} archivePending={archivePending} />
-      ) : isOrphaned ? (
+      ) : !firstMessage && isOrphaned ? (
         <div className={styles.conversationEmptyState}>
           {conversation.transcriptMissing ? (
             <>
@@ -853,7 +859,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
             </button>
           </div>
         </div>
-      ) : isFirstMessage ? (
+      ) : !firstMessage && isFirstMessage ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle}>How can I help you?</p>
           <p className={styles.conversationEmptyStateSubtitle}>
@@ -867,9 +873,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         <BackgroundTasksContext.Provider value={data?.backgroundTasks}>
         <UsageLimitConversationContext.Provider value={conversation}>
         <MessagesTimeline
-          messages={messages}
+          messages={timelineMessages}
           workLog={workLog}
-          streaming={isWorking}
+          streaming={isWorking && !isSpawnFailed && firstMessage?.firstMessage?.status !== 'unsent'}
           roundMarkers={derivedRoundMarkers}
           failedMessages={failedMessages}
           onRetryFailed={handleRetryFailed}
@@ -915,6 +921,12 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           turnActive={isWorking}
           onReveal={workEntryReveal.reveal}
         />
+        {firstMessage && (
+          <FirstMessageNotice
+            spawnError={conversation.spawnError ?? null} starting={isSpawning} historyError={data?.error ?? null} fetchFailed={messagesFetchFailed}
+            ended={isOrphaned} transcriptMissing={conversation.transcriptMissing ?? false} onRetry={retryMessagesRead} onArchive={onArchive} archivePending={archivePending}
+          />
+        )}
         </WorkEntryRevealContext.Provider>
         </>
       )}
@@ -925,7 +937,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           banner linking to the sibling that continues the work. The composer/resume bar
           is suppressed because the conversation is permanently ended — interacting here
           would either fail or branch off historical content. */}
-      {isOrphaned || isHeldUnsent || heldLookupPending || heldLookupFailed || kickoffStartPending ? null : conversation.clearedToConvId ? (
+      {(isOrphaned && !firstMessage) || isHeldUnsent || heldLookupPending || heldLookupFailed || kickoffStartPending ? null : conversation.clearedToConvId ? (
         <button
           type="button"
           className={styles.conversationClearedBanner}
