@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7056",
   "created": "2026-12-23T02:26:02.302Z",
-  "updated": "2026-12-23T03:23:32.010Z",
+  "updated": "2026-12-23T03:23:41.753Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,6 +142,11 @@
     "doctor-check.ac4": {
       "status": "completed",
       "doneAt": "2026-12-23T03:23:32.010Z"
+    },
+    "postinstall-hint": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7056",
+      "claimedAt": "2026-12-23T03:23:41.752Z"
     }
   }
 }
