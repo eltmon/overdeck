@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7056",
   "created": "2026-12-23T02:26:02.302Z",
-  "updated": "2026-12-23T02:37:18.512Z",
+  "updated": "2026-12-23T02:37:26.541Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "path-step.ac5": {
       "status": "completed",
       "doneAt": "2026-12-23T02:37:18.512Z"
+    },
+    "install-step": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7056",
+      "claimedAt": "2026-12-23T02:37:26.541Z"
     }
   }
 }
