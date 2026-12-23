@@ -13,6 +13,7 @@ import { IssueChecksPanel } from '../issue-view/IssueChecksPanel';
 import { AcceptancePanel } from '../factory-results';
 import { ReviewActivityTracker } from '../factory-metrics';
 import { ISSUE_TAB_VIEWS, type IssueTabValue } from './issueTabs';
+import { MemberChanges, useIsSpanningIssue } from './MemberChanges';
 
 function ViewSwitch({ entry, value, label, onSelect }: { entry: 'plan' | 'changes' | 'activity'; value: IssueTabValue; label: string; onSelect: (value: IssueTabValue) => void }) {
   return (
@@ -51,6 +52,14 @@ export function IssuePlanBody({ issueId, value, onSelect }: ViewBodyProps) {
   );
 }
 
+/** PAN-6944: an issue that spans registered projects shows one column per member; any other issue shows its changed files. */
+function IssueFilesBody({ issueId }: { issueId: string }) {
+  const spanning = useIsSpanningIssue(issueId);
+  return spanning
+    ? <div data-testid="issue-changes-members" data-section="MemberChanges"><MemberChanges issueId={issueId} /></div>
+    : <div data-testid="drawer-tab-panel-files" data-section="ChangedFilesView"><ChangedFilesView issueId={issueId} /></div>;
+}
+
 export function IssueChangesBody({ issueId, value, onSelect }: ViewBodyProps) {
   return (
     <div data-testid="issue-tab-changes">
@@ -63,7 +72,7 @@ export function IssueChangesBody({ issueId, value, onSelect }: ViewBodyProps) {
           </div>
         )
         : value === 'acceptance' ? <div data-testid="issue-changes-acceptance"><AcceptancePanel issueId={issueId} variant="full" /></div>
-        : <div data-testid="drawer-tab-panel-files" data-section="ChangedFilesView"><ChangedFilesView issueId={issueId} /></div>}
+        : <IssueFilesBody issueId={issueId} />}
     </div>
   );
 }

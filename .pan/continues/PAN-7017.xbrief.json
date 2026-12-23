@@ -1,0 +1,133 @@
+{
+  "version": "1",
+  "issueId": "PAN-7017",
+  "created": "2026-12-22T00:18:25.708Z",
+  "updated": "2026-12-22T00:51:15.408Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "catalog-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7017",
+      "claimedAt": "2026-12-22T00:18:25.708Z",
+      "doneAt": "2026-12-22T00:26:16.596Z"
+    },
+    "catalog-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:26:16.596Z"
+    },
+    "catalog-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:26:16.596Z"
+    },
+    "catalog-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:26:16.596Z"
+    },
+    "catalog-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:26:16.596Z"
+    },
+    "catalog-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:26:16.596Z"
+    },
+    "cost-tracking": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7017",
+      "claimedAt": "2026-12-22T00:26:30.447Z",
+      "doneAt": "2026-12-22T00:31:31.963Z"
+    },
+    "cost-tracking.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:31:31.963Z"
+    },
+    "cost-tracking.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:31:31.963Z"
+    },
+    "cost-tracking.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:31:31.963Z"
+    },
+    "cost-tracking.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:31:31.963Z"
+    },
+    "compaction-budget": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7017",
+      "claimedAt": "2026-12-22T00:31:41.803Z",
+      "doneAt": "2026-12-22T00:35:33.785Z"
+    },
+    "compaction-budget.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:35:33.785Z"
+    },
+    "compaction-budget.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:35:33.785Z"
+    },
+    "dashboard-labels": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7017",
+      "claimedAt": "2026-12-22T00:35:39.461Z",
+      "doneAt": "2026-12-22T00:39:39.535Z"
+    },
+    "dashboard-labels.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:39:39.535Z"
+    },
+    "dashboard-labels.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:39:39.535Z"
+    },
+    "dashboard-pickers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7017",
+      "claimedAt": "2026-12-22T00:39:44.579Z",
+      "doneAt": "2026-12-22T00:43:39.658Z"
+    },
+    "dashboard-pickers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:43:39.658Z"
+    },
+    "dashboard-pickers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:43:39.658Z"
+    },
+    "dashboard-pickers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:43:39.658Z"
+    },
+    "dashboard-pickers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:43:39.658Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7017",
+      "claimedAt": "2026-12-22T00:43:49.176Z",
+      "doneAt": "2026-12-22T00:51:15.407Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:51:15.407Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:51:15.407Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:51:15.407Z"
+    },
+    "docs-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T00:51:15.407Z"
+    }
+  }
+}

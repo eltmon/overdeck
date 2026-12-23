@@ -25,6 +25,8 @@ export interface WorkspaceCreateOptions {
   dryRun?: boolean;
   /** Optional callback for streaming progress events during creation. */
   onProgress?: (event: WorkspaceProgress) => void;
+  /** PAN-6944: registered member projects to attach once the home worktree exists. */
+  memberProjects?: string[];
 }
 
 export interface WorkspaceCreateResult {

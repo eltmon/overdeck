@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
+import { PickupChip } from '../PickupChip';
 import { usePickupState } from '../usePickupState';
 
 // PAN-6327 WI-3: the pickup query and its mutations in one hook.
@@ -104,5 +105,37 @@ describe('usePickupState', () => {
 
     await act(async () => { settle(jsonResponse({ success: true })); await pending; });
     expect(result.current.busy).toBe(false);
+  });
+});
+
+describe('usePickupState constraint (PAN-6395)', () => {
+  it('exposes the constraint the server sends', async () => {
+    stubFetch(issueState({ constraint: { kind: 'blocked-by', blockers: ['PAN-1'] } }));
+    const { result } = renderHook(() => usePickupState('PAN-2'), { wrapper });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.constraint).toEqual({ kind: 'blocked-by', blockers: ['PAN-1'] });
+  });
+
+  it('exposes null when an older server sends no constraint', async () => {
+    stubFetch(issueState());
+    const { result } = renderHook(() => usePickupState('PAN-2'), { wrapper });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.constraint).toBeNull();
+  });
+
+  it('renders a blocked issue as Waiting for its blocker in the header chip', async () => {
+    stubFetch(issueState(
+      { constraint: { kind: 'blocked-by', blockers: ['PAN-1'] } },
+      { ready: true, released: true },
+    ));
+    function Chip() {
+      const pickup = usePickupState('PAN-2');
+      return pickup.loaded ? <PickupChip issueId="PAN-2" pickup={pickup} stage="open" /> : null;
+    }
+    render(<Chip />, { wrapper });
+    const chip = await screen.findByTestId('pickup-chip');
+    expect(chip.getAttribute('data-status')).toBe('blocked');
+    expect(chip.textContent).toContain('Waiting for PAN-1');
+    expect(chip.getAttribute('title')).toBe('Not startable yet: PAN-1 must land first.');
   });
 });

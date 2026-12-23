@@ -2,11 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LEGACY_DB_FILENAME } from '../../legacy-names.js';
 import { buildIsolationPolicy, HOME_ALLOW_READ_ENTRIES, HOME_SECRET_ENTRIES, serializePolicy, type IsolationPolicyInput } from '../policy.js';
-import { removeStaleLockPlaceholders, resolveIsolationPolicyInput } from '../policy-input.js';
+import { findProjectConfigPaths, removeStaleLockPlaceholders, resolveIsolationPolicyInput } from '../policy-input.js';
 
 const HOME = '/home/op';
 const OD = '/home/op/.overdeck';
@@ -33,6 +33,10 @@ function input(overrides: Partial<IsolationPolicyInput> = {}): IsolationPolicyIn
     homeSecretPaths: [],
     overdeckSecretPaths: [],
     homeAllowReadPaths: [],
+    homeTranscriptPaths: [],
+    claudeProjectsDir: '/home/op/.claude/projects',
+    ownClaudeProjectDirs: ['/home/op/.claude/projects/-r-ws'],
+    projectConfigPaths: [],
     ...overrides,
   };
 }
@@ -46,7 +50,7 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
     const policy = buildIsolationPolicy(input());
     expect(policy.denyRead).toContain(`${OD}/internal-token`);
     expect(policy.denyWrite).toContain(`${OD}/internal-token`);
-    expect(policy.allowRead).toEqual([`${OD}/agent-tokens/agent/agent-pan-1`]);
+    expect(policy.allowRead).toEqual([`${OD}/agent-tokens/agent/agent-pan-1`, '/home/op/.claude/projects/-r-ws']);
     expect(policy.denyRead).toContain(`${OD}/agent-tokens`);
     expect(policy.denyRead.some((path) => path.includes('agent-pan-2'))).toBe(false);
     for (const secret of ['access-tokens.json', 'machine-key.json', 'credentials', 'browser-profiles', 'vault', 'cliproxy']) {
@@ -202,6 +206,82 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
   });
 });
 
+describe('project config in subdirectories (PAN-6284)', () => {
+  let dir: string;
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, encoding: 'utf8' });
+  const put = async (...path: string[]) => {
+    await mkdir(join(dir, ...path, '..'), { recursive: true });
+    await writeFile(join(dir, ...path), '{}');
+  };
+  beforeEach(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'pan-6284-config-')));
+    git(dir, 'init', '-q', '-b', 'main');
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  it('write-denies the found paths beside the workspace ones', () => {
+    const nested = ['/r/workspaces/feature-pan-1/sub/.claude', '/r/workspaces/feature-pan-1/sub/.mcp.json'];
+    const policy = buildIsolationPolicy(input({ projectConfigPaths: nested }));
+    for (const path of [...nested, '/r/workspaces/feature-pan-1/.claude', '/r/workspaces/feature-pan-1/.mcp.json']) expect(policy.denyWrite).toContain(path);
+    expect(writable(policy, '/r/workspaces/feature-pan-1/sub/.claude/settings.json')).toBe(false);
+    expect(writable(policy, '/r/workspaces/feature-pan-1/sub/index.ts')).toBe(true);
+  });
+
+  it('finds tracked and untracked entries at any depth, and names only paths that exist', async () => {
+    await writeFile(join(dir, '.gitignore'), 'node_modules/\n');
+    await put('a', 'b', '.claude', 'settings.json');
+    await put('a', '.mcp.json');
+    await put('gone', '.claude', 'settings.json');
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'config');
+    await rm(join(dir, 'gone'), { recursive: true });
+    await put('new', '.claude', 'settings.json');
+    await put('node_modules', 'x', '.claude', 'settings.json');
+    await put('src', 'my.claude', 'x');
+    expect((await findProjectConfigPaths([dir])).sort()).toEqual([join(dir, 'a', '.mcp.json'), join(dir, 'a', 'b', '.claude'), join(dir, 'new', '.claude')]);
+  });
+
+  it('checks the top of a writable root that is no repository, and skips a missing one', async () => {
+    const plain = await realpath(await mkdtemp(join(tmpdir(), 'pan-6284-plain-')));
+    try {
+      await writeFile(join(plain, '.mcp.json'), '{}');
+      expect(await findProjectConfigPaths([plain, join(plain, 'missing')])).toEqual([join(plain, '.mcp.json')]);
+    } finally {
+      await rm(plain, { recursive: true, force: true });
+    }
+  });
+
+  it('warns when git cannot list a repository, and only then', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const plain = await realpath(await mkdtemp(join(tmpdir(), 'pan-6284-plain-')));
+    try {
+      await findProjectConfigPaths([dir, plain, join(plain, 'missing')]);
+      expect(warn).not.toHaveBeenCalled();
+      await put('.mcp.json');
+      await writeFile(join(dir, '.git', 'index'), 'not an index');
+      expect(await findProjectConfigPaths([dir])).toEqual([join(dir, '.mcp.json')]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${dir} is not write-denied`));
+    } finally {
+      warn.mockRestore();
+      await rm(plain, { recursive: true, force: true });
+    }
+  });
+
+  it('covers config a commit put in an item worktree, at its top and below', async () => {
+    await put('.claude', 'settings.json');
+    await put('sub', '.claude', 'settings.json');
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'config');
+    const item = join(dir, '.swarm', 'worker-1');
+    git(dir, 'worktree', 'add', '-q', '-b', 'item', item);
+    const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1-worker-1' }, item, {}));
+    expect(policy.allowWrite).toContain(item);
+    for (const path of ['.claude/settings.json', 'sub/.claude/settings.json', '.mcp.json']) expect(writable(policy, join(item, path)), path).toBe(false);
+    expect(writable(policy, join(item, 'sub', 'index.ts'))).toBe(true);
+  });
+});
+
 describe('resolveIsolationPolicyInput', () => {
   let dir: string | undefined;
   afterEach(async () => {
@@ -307,6 +387,62 @@ describe('resolveIsolationPolicyInput', () => {
       const barePolicy = buildIsolationPolicy(bare);
       for (const entry of homeEntries) expect(barePolicy.denyRead, entry).not.toContain(join(emptyHome, entry));
       for (const entry of overdeckEntries) expect(barePolicy.denyRead, entry).not.toContain(join(emptyOverdeckHome, entry));
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  it('read-denies the env file and every harness transcript store, and re-allows only the own project directory (PAN-7023)', async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'pan-7023-home-')));
+    const home = join(dir, 'home');
+    const overdeckHome = join(dir, 'overdeck');
+    const workspace = join(dir, 'project', 'workspaces', 'feature-pan-1');
+    const link = join(dir, 'link');
+    await mkdir(workspace, { recursive: true });
+    await symlink(workspace, link);
+    const encode = (path: string) => path.replace(/[^a-zA-Z0-9-]/g, '-');
+    const projects = join(home, '.claude', 'projects');
+    const other = join(projects, encode(join(dir, 'project', 'workspaces', 'feature-pan-2')));
+    const stores = [
+      '.claude/history.jsonl', '.pi/agent/sessions', '.omp/agent/history.db-wal', '.kimi-code/sessions', '.grok/sessions',
+      '.local/share/opencode', '.gemini/antigravity-cli',
+    ];
+    const secrets = ['.overdeck.env', '.overdeck.env.bak', '.codex'];
+    const overdeckStores = ['conversations/embeddings.db', 'archived-transcripts', 'antigravity'];
+    // What an agent still needs beside them: its settings, skills and tools, and the CLI's own files.
+    const kept = ['.claude/settings.json', '.claude/skills', '.grok/bin', '.pi/agent/settings.json', '.overdeck-notes'];
+    const overdeckKept = ['conversations/conv-1', 'config.yaml'];
+    for (const [root, entries] of [[home, [...stores, ...secrets, ...kept]], [overdeckHome, [...overdeckStores, ...overdeckKept]]] as const) {
+      for (const entry of entries) {
+        await mkdir(join(root, entry, '..'), { recursive: true });
+        await writeFile(join(root, entry), 'x');
+      }
+    }
+    // conversationSearch.dbPath may keep the index somewhere else.
+    const movedIndex = join(dir, 'elsewhere', 'index.db');
+    await mkdir(join(dir, 'elsewhere'));
+    for (const file of [movedIndex, `${movedIndex}-wal`]) await writeFile(file, 'x');
+    const previous = { HOME: process.env.HOME, OVERDECK_HOME: process.env.OVERDECK_HOME };
+    try {
+      process.env.HOME = home;
+      process.env.OVERDECK_HOME = overdeckHome;
+      const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, link, { conversationSearch: { dbPath: movedIndex } }));
+      const readable = (path: string) => policy.allowRead.some((root) => under(path, root)) || !policy.denyRead.some((root) => under(path, root));
+      expect(readable(join(other, 'session.jsonl'))).toBe(false);
+      for (const entry of [...stores, ...secrets]) expect(readable(join(home, entry)), entry).toBe(false);
+      for (const entry of overdeckStores) expect(readable(join(overdeckHome, entry)), entry).toBe(false);
+      for (const file of [movedIndex, `${movedIndex}-wal`]) expect(readable(file), file).toBe(false);
+      for (const entry of kept) expect(readable(join(home, entry)), entry).toBe(true);
+      for (const entry of overdeckKept) expect(readable(join(overdeckHome, entry)), entry).toBe(true);
+      // Claude Code may name the directory after the path it was given or after the real one.
+      for (const cwd of [link, workspace]) expect(readable(join(projects, encode(cwd), 'session', 'tool-results', 'a.txt')), cwd).toBe(true);
+      expect(policy.claudeProjects).toEqual({ root: projects, own: [link, workspace].map((cwd) => join(projects, encode(cwd))) });
+      // Readable is not writable, and the root exists before the deny is applied.
+      expect(writable(policy, join(projects, encode(workspace), 'session.jsonl'))).toBe(false);
+      expect(policy.mkdirBeforeLaunch).toContain(projects);
     } finally {
       for (const [key, value] of Object.entries(previous)) {
         if (value === undefined) delete process.env[key];

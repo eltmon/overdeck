@@ -88,7 +88,7 @@ runs these steps in order. Each step that fails returns early with the named
    `deferred`; the merge door (`merge-verify`) still gets `failed`, because the
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
-   (see [Deacon-lite](#deacon-lite-sixteen-routines)). The third consecutive
+   (see [Deacon-lite](#deacon-lite-seventeen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
    a polyrepo), never on the workspace head: a deferred run can merge
@@ -217,7 +217,12 @@ merge before it stamps any success commit status (PAN-5771; see
   `bash scripts/lint-effect-diagnostics.sh` run directly, still takes its own
   admission through `scripts/tsc-admitted.mjs`. A hand-typed `npx tsc …` or
   `node_modules/.bin/tsc …` is not admitted; run
-  `node scripts/tsc-admitted.mjs <tsc args…>` instead.
+  `node scripts/tsc-admitted.mjs <tsc args…>` instead. A local
+  `npx playwright test …` run against `src/dashboard/frontend/playwright.config.ts`
+  joins the same queue through `tests/playwright-gate-admission.ts`, with the
+  same three bypass variables; `--ui`, `--ui-host`, `--ui-port`, `--debug`,
+  `PWDEBUG` and the editor extension's `test-server` sessions skip the queue,
+  because a person paces them (PAN-7024).
 - **Gates yield CPU.** Local host gates run as `nice -n 19`, and the whole
   verification worker runs under a systemd user scope with `CPUWeight=20`
   (default), so gates run slower when the dashboard or other agents are busy.
@@ -580,8 +585,9 @@ main's CI treat a commit without a decisive run as "keep looking," not
   `check_suite` webhook (`webhook-handlers.ts`) verify against this CI head.
 - **The Flywheel** reads main's CI by the same rule: the red-main verdict is
   the newest run that concluded `success` or `failure` (skipping queued,
-  in-progress and `cancelled` runs), and the deploy rule requires the newest
-  run to be `completed`/`success` before `pan reload`. The Flywheel page's
+  in-progress and `cancelled` runs), and the deploy rule is
+  `pan reload --green`: deploy the newest commit on `main` whose CI passed,
+  never wait for the verdict's tip to turn green (PAN-7036). The Flywheel page's
   health strip (`flywheel/health.ts`) shows the same verdict: the newest of
   the last 20 completed main runs that concluded `success` or `failure`, so a
   superseded `cancelled` run never replaces it (PAN-6765).
@@ -677,9 +683,10 @@ CI result on the head (`gh pr checks <pr>`) where tests run on CI.
 ### CPU and memory admission (PAN-4311, PAN-4546, PAN-5248, PAN-5285, PAN-5520, PAN-5621, PAN-5623, PAN-6448)
 
 Before each local gate starts, it waits in a machine-wide FIFO queue under
-`~/.overdeck/verification-workers/admission/`. Direct local Vitest runs and
-every `tsc` lane run through `scripts/tsc-admitted.mjs` or a whole chain run
-through `scripts/gate-admitted.mjs` join the same queue. Up to `resources.quality_gate_slots` gates hold admission at
+`~/.overdeck/verification-workers/admission/`. Direct local Vitest runs,
+local Playwright runs and every `tsc` lane run through
+`scripts/tsc-admitted.mjs` or a whole chain run through
+`scripts/gate-admitted.mjs` join the same queue. Up to `resources.quality_gate_slots` gates hold admission at
 once (default 2; set it in the global `~/.overdeck/config.yaml`, because a
 project `.pan.yaml` value is ignored). A gate is admitted only when its CPU
 sample is unpressured both before and 1.5 s after it takes its slot:
@@ -710,7 +717,12 @@ already queued, without killing them:
   `chain:lint:effect-diagnostics`, PAN-5617). A chain's peak is its process
   tree's peak, which is its largest lane's, because its lanes run in series;
   lanes inside a chain record no peaks of their own.
-  Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest
+  `playwright:workers-<n>` for a local Playwright run, `<n>` being the workers
+  it can keep busy: one per named spec file on the command line, or the full
+  worker count when any filter is not an existing spec file (including an
+  option value such as `--output <dir>` passed as its own argument), when
+  there is no filter, with `--repeat-each`, or when `fullyParallel` is set
+  (PAN-7024). Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest
   run is `named` when every filter is an existing file (Vitest's
   `<file>:<line>` location form counts), however many there are, because
   `maxWorkers` bounds how many files run at once (PAN-6448). Vitest matches
@@ -728,9 +740,12 @@ already queued, without killing them:
   or under the PAN-6448 `files` shape, are no longer read; the first `named`
   or `heavy` run per cwd uses the 2.5 GiB default.
 - **Peaks.** A peak is the largest sum of `VmRSS` over the gate's process tree,
-  sampled every 2 s. It is recorded only when the gate exited on its own; a
-  timeout or a signal records nothing. macOS records no peaks and keeps the
-  default estimate.
+  sampled every 2 s. It is recorded only when the gate's own teardown runs:
+  not on a memory-reason timeout or a forced kill (a Playwright hold-limit
+  stop, PAN-7024). A signal a gate catches and still shuts down from on its
+  own — a plain Ctrl-C included — still runs that teardown and records
+  whatever was sampled up to that point. macOS records no peaks and keeps
+  the default estimate.
 - **Reservations.** Every live owner reserves the part of its footprint it has
   not allocated yet: `footprint − (current tree RSS − RSS baseline)`, floored
   at 0. The baseline is the owner's tree RSS just before it took its slot, so
@@ -748,7 +763,10 @@ already queued, without killing them:
   waited 30 minutes for memory (…)` and exits 75 without running `tsc`, and a
   local Vitest run stops with the same line. Every other admission failure (a
   CPU or queue timeout, a file-system error) runs the command unadmitted with
-  `[gate-admission] proceeding without admission: <reason>`.
+  `[gate-admission] proceeding without admission: <reason>`, except a local
+  Playwright run, which refuses to start on every admission timeout (memory,
+  CPU, queue or slots), not only a memory one, because it is much heavier than
+  Vitest and the queue is slowest when the host is busiest (PAN-7024).
   `scripts/gate-admitted.mjs` exits 75 the same way on any admission timeout,
   whatever it last waited on (`[gate-admission] refusing to start <key>:
   waited 60 minutes for admission (last waiting on <kind>)`), because a chain
@@ -757,6 +775,18 @@ already queued, without killing them:
   with `OVERDECK_GATE_ADMISSION=0` so its lanes do not each fail again. A
   chain waits up to 60 minutes for admission, a single lane 30, because a
   chain waits once behind holders that keep their slot for a whole chain.
+- **Playwright hold limit (PAN-7024).** A local Playwright run is told to stop
+  10 minutes after it takes its slot, and the processes of a run that does not
+  stop in the following minute are killed before the slot is released, so no
+  run holds a slot for longer than about 11 minutes — well under the
+  25-minute stale-owner reclaim above, so the queue never loses track of a
+  held slot while a run is still within its limit. The process tree for that
+  kill is read straight from `/proc` (Linux only), not from a spawned `ps`,
+  so a missing or hung `ps` binary cannot stop it from finding and killing a
+  leftover process; off Linux, or on the rare host where `/proc` itself
+  cannot be read, it falls back to the same `ps`-based reader every other
+  gate uses, where a failed read still releases the slot without killing
+  anything.
 - **Passing a memory-blocked head (PAN-5285).** FIFO yields only to memory. A
   waiter may pass the waiters ahead of it when every one of them is blocked on
   memory; each waiter judges the ones ahead from their tickets with the same
@@ -1220,6 +1250,32 @@ from which `recoverUndispatchedReviews` can re-request the review:
   PAN-5925 that dirt refused the dispatched review and every deacon-lite
   re-request of it. Both now skip the issue's own continue file and nothing
   else; an agent's own request still refuses it.
+
+### Issues that span registered projects (PAN-6944)
+
+For a members-layout issue, verification runs each member project's own
+checks: its own `quality_gates` and test mode, its own environment, in its
+own worktree, against its own base `origin/<target>`
+(`src/lib/cloister/verification-member.ts`). Results are keyed by issue,
+project, check and head and stored on that member's merge-set row. One
+summary, one feedback file and one cycle increment cover the whole issue,
+and each failure line is prefixed `<key>@<head8>`. One member's waiver or
+green CI never covers another member, and a missing member worktree fails
+the run with no pass recorded. Review sees every member's diff with paths
+prefixed by project key, and an approval is pinned to the complete ordered
+key-to-head map, so a new head in any member invalidates it.
+
+**Release waits at the start door.** `assertBookStartAllowed`
+(`src/lib/orders/release-prereqs.ts`) runs for every plan and work start
+(`pan start`, `POST /api/agents`, the autonomous dispatch and `spawnRun`).
+When an active order book holds the issue, it recomputes that book's
+eligibility from fresh issue states and fresh release evidence and refuses
+an unmet ordinary prerequisite, an unverified release tag ("Waiting for
+library tag v2.4.0") or a paused book, with no `--force` override. A book
+release wait is pinned in the consumer's receipt at the first work start, and
+a tag that moves afterwards refuses. A task-level wait (an xBRIEF item's
+`releasePrereqs`) still permits planning; claiming, completing or dispatching
+that task, and `pan done`, refuse until the tag is verified.
 
 ## Verification artifacts (FR-8)
 
@@ -2251,7 +2307,7 @@ checks these stages in order.
    The relay also holds findings if approval is unknown or the journal
    changes during the lookup. A blocked or failed verdict tries to release
    the findings as rework after sending the rejection. Otherwise
-   [deacon-lite](#deacon-lite-sixteen-routines) releases them after the run.
+   [deacon-lite](#deacon-lite-seventeen-routines) releases them after the run.
 3. **Rework.** Once GitHub confirms the commit is unapproved and no run
    is active, the agent fixes accepted findings and replies on the threads
    it rejects. It finishes before
@@ -3813,6 +3869,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `stack.restored` | `workspace/stack-restore.ts` `restoreReclaimedStack`, after it starts the reclaimed containers again (source `stack-restore:<trigger>`; trigger `turn` from the reclaim service, `spawn` from `workspace-stack-spawn-gate.ts` and the spawn route, `verification` from `verification-runner.ts`; `data.containers`, `started`, `alreadyRunning`, `missing`, `refused`, `trigger`, `reclaimedAt`) (PAN-5623) |
 | `workspace.adopted` | `cloister/pr-workspace-adoption.ts` `adoptPrWorkspace`, after it creates the pipeline workspace on an outside PR's head (`data.prNumber`, `headSha`, `repo`) |
 | `workspace.adoption-failed` | the same function and `preflightPrAdoption`, at the moment of every refusal once the owning project is known (PAN-5932), in the canonical workspace path, creating a metadata-only directory there when no workspace exists; also `cloister/pr-adoption-review.ts` when the review does not start after a successful adoption (`data.reason`, `detail`, `fix`) |
+| `members.adopted` | `workspace-manager/member-adopt.ts` `adoptIssueMemberPrs`, in the home workspace after it adopts existing PRs as members of a spanning issue (`data.members`: `key`, `prNumber`, `branch`, `headSha`); the out-of-band merge sweep accepts it where it otherwise needs `review.requested`, so PRs merged on their forges close the issue (PAN-6983) |
 | `workspace.synced-to-pr-head` | `cloister/workspace-pr-head-sync.ts` `syncWorkspaceRootsToPrHead`, at the start of a verification run that moved a repo root to its PR head (`data.branch`, `from`, `to`, `mode` `fast-forward` or `reset`, and `repo` for a polyrepo root) |
 
 `pan show <id>` prints the last six entries under the derived state; `--json`
@@ -3942,6 +3999,38 @@ Three readers use it:
   On success it sets `kickoffDelivered: true` and moves a `starting` row to
   `running`. On failure it raises one Needs-you item that names the reason
   and suggests `pan tell <agent>` or the terminal.
+
+### Which pull request belongs to an issue (PAN-6285)
+
+A PR belongs to an issue by its branch name (`feature/<issue>`, `strike/<issue>`,
+`bypass/<issue>`) only when its head branch is in the project's own repository.
+A PR from a fork starts nothing: no tracker move, verification, push, review,
+adoption, CI feedback or post-merge cleanup. The webhook logs one line and
+stops. A PR whose fork was deleted counts as a fork's.
+
+`src/lib/pr-head-repository.ts` holds the rule. A reader that takes a pull request
+from a list or an event by its branch name uses it (`gh pr view <branch>` needs
+nothing, because `gh` itself matches only the repository's own branch there):
+
+- **Webhooks and REST rows** use `isOwnRepository`, which compares the head
+  repository with the event's or the row's base repository, by id, or by full
+  name in any case when one side has no id.
+- **`gh pr list` reads** use `ownRepositoryRows` on `isCrossRepository`. `--head`
+  matches forks too, so a reader asks for that field, names the repository with
+  `--repo`, lists more than one row and filters before it picks. The shared
+  listing (`overdeck/pr-listing.ts`) filters once for everything built on it.
+- **GitLab listings** use `ownProjectMergeRequests` in the same way.
+
+The comparison is with the repository the PR was read from, so a project whose
+tracked repository is itself a fork works like any other. An operator's explicit
+adoption of a PR into a spanning issue (PAN-6983) is a decision, not a name
+match: it accepts any branch name in that member's own repository.
+
+A PR that moves between draft and ready asks for a review each time. Those
+requests pass the breaker of `POST /api/review/:issueId/request`
+(`cloister/review-request-breaker.ts`): both share one count of 25 spawned
+reviews per issue and process. Past it, the webhook starts nothing, and only the
+dashboard's Request review starts another one.
 
 ### A PR opened outside a pipeline workspace (PAN-4605)
 
@@ -4164,7 +4253,7 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: sixteen routines
+## Deacon-lite: seventeen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
 observe and nudge; the recovery routines re-dispatch or resume, each behind
@@ -4192,8 +4281,36 @@ The host-hygiene timers (`startHygieneScheduler` in
 `singleFlight`: a tick that fires while that routine's previous pass is still
 running is skipped and logged, never stacked.
 
-1. `checkStuckWorkAgents` — one nudge per hour to an idle work agent with
-   unpushed commits.
+1. `checkStuckWorkAgents` (`src/lib/cloister/stuck-work-nudge.ts`) — one
+   nudge per hour to a running work agent that has gone quiet, on either of
+   two triggers:
+   - **Unpushed commits:** its work activity has been stale for 20 minutes and
+     its feature branch has commits not on its upstream. The message says to
+     continue, or to push and open a PR.
+   - **Remaining work (PAN-6963):** its plan, merged with the continue file,
+     still has an item to work on (one already claimed, which `pan task
+     claim` records as `in_progress`, else the first dispatchable item;
+     `src/lib/cloister/stuck-work-remaining.ts`), and the pipeline journal
+     shows no verification or review run in flight. An agent that follows
+     `roles/work.md` pushes each item before closing it, so an agent that
+     ends its turn between items has nothing unpushed and only this trigger
+     sees it. The message names the item (to finish, or to claim with its
+     `pan task claim` command) and tells the agent not to stop for a progress
+     report. When the agent stopped between items (no item claimed) and
+     Herdr reads its pane as `idle` or `done` (the turn ended; Herdr reports
+     this for Claude Code panes), 5 minutes of stale work activity is
+     enough. Mid-item, the agent may be waiting on a backgrounded gate run,
+     so the 20-minute rule applies; it applies too on tmux and for a harness
+     Herdr reads as `unknown`, where the Deacon process has no turn-end
+     signal. An agent left with only `blocked` items is not nudged:
+     `blocker-wake.ts` wakes it when the blocker clears.
+
+   When both triggers apply, the unpushed-commits message is sent. The
+   one-hour cooldown covers both. Neither trigger nudges an issue the
+   operator paused, or a pane Herdr reads as `blocked` (waiting on a
+   question or permission prompt): the runtime mirror that `isIdle` reads
+   for `waiting-on-human` is empty in the Deacon child process, so the pane
+   state is the signal there.
 
    `checkStuckWorkAgents` does **not** read the Jev turn-end assessment
    (PAN-4371) in this release. That assessment only labels the Needs-you row
@@ -4377,14 +4494,16 @@ running is skipped and logged, never stacked.
 13. `settleDeadAgentStates` (`cloister/dead-agent-settle.ts`, PAN-6068) —
     runs right after `resumeCrashedWorkAgents` and settles the `state.json`
     status of an issue agent (an `agent-*` or `planning-*` id with role
-    plan, work, review, test or ship) whose harness is gone. Conversations,
-    workers, strike and sequencer agents, and remote Fly agents (whose state
-    is `remote-state.json`) are never touched. Every settle needs the agent
-    absent from the selected backend's inventory and confirmed dead by
-    `liveness.ts` on two ticks at least 45 s apart, at the same launch
-    generation; a null inventory or a `runtime-indeterminate` verdict is not
-    a death. The write is conditional: the door re-reads the row and writes
-    only if it still holds the probed launch generation, with no await
+    plan, work, review, test or ship) whose harness is gone, and of a
+    `starting` sequencer, worker or knowledge role run whatever its id
+    (PAN-6982). Conversations, strike agents, and remote Fly agents (whose
+    state is `remote-state.json`) are never touched. A settle of a dead
+    launch or a dead `running` row needs the agent absent from the selected
+    backend's inventory and confirmed dead by `liveness.ts` on two ticks at
+    least 45 s apart, at the same launch generation; a null inventory or a
+    `runtime-indeterminate` verdict is not a death. The write is
+    conditional: the door re-reads the row and writes only if it still
+    holds the probed launch generation, with no await
     between that check and the write. A relaunch that lands while the
     routine waits on anything wins, and nothing is announced.
     - **Launch time.** The save doors stamp `launchStartedAt` every time a
@@ -4408,12 +4527,40 @@ running is skipped and logged, never stacked.
       `pan plan <issue>` for a planning agent, or `pan resume <agent>` when
       the harness did write a transcript. The routine never relaunches
       anything.
+    - **A launch whose launcher died after its pane came up (PAN-6982).**
+      Role runs (`spawnRun`: sequencer, review, test, ship, worker,
+      knowledge) launch inside the dashboard process. A `pan reload` that
+      SIGKILLs it between the pane launch and `markAgentRunning` leaves the
+      pane up and the row `starting`; on 2026-12-20 the sequencer's kickoff
+      sat unsent in its input box for 33 hours. A `starting` row whose pane
+      the inventory lists, past the same 15-minute threshold, with no start
+      claim in flight and a probeable `liveness.ts` verdict on two ticks
+      45 s apart, is settled by evidence. A transcript written, or work
+      activity seen (`idleAgeMs`), since the launch means the harness took
+      its turn and only the state write was lost, so the row is marked
+      `running`; some harnesses index no transcript path for a role run, so
+      activity counts too. A transcript index that cannot be read defers the
+      decision to a later tick. Neither means the kickoff never ran: the routine closes the pane first (a live pane refuses
+      every later start as "already running"), then records the failed
+      launch with a `launch abandoned: …` reason in `lastFailureReason` and
+      the lifecycle log. A close that fails writes nothing and is tried on a
+      later tick. An issue role run also raises the Needs-you entry; the
+      sequencer has no issue and its next pass is the retry. Until a pass
+      runs or submits, `GET /api/backlog/sequencer-status` returns the
+      recorded reason as `failure: { reason, at }`
+      (`getSequencerStartFailure`), and the Backlog page shows "Sequencer
+      failed to start: <reason>". A work agent's
+      live pane is `recoverNeverStartedWorkAgents`' (routine 15), which
+      resubmits the kickoff instead. `spawnRun` now holds the start claim
+      for the whole role-run launch, as `spawnAgent` does, and writes a
+      `launch: pane up` line to the lifecycle log once the pane exists.
     - **Slow launches.** A start claim records its launcher's pid and that
       process's start time (`/proc/<pid>/stat`). While that same process
       still runs (not a reused pid), the launch is in flight however slow it
       is, up to `START_LAUNCH_HUNG_MS` (2 hours), past which a still-running
-      launcher counts as hung. Work spawns hold the claim for the whole
-      spawn, and `spawnPlanningSession` now holds one for the whole planning
+      launcher counts as hung. Work spawns and role runs (`spawnRun`,
+      PAN-6982) hold the claim for the whole spawn, and
+      `spawnPlanningSession` now holds one for the whole planning
       launch (workspace, stack, pane, kickoff). A claim with no process start
       time (written before this change, or off Linux) keeps the 30-minute
       window.
@@ -4504,6 +4651,29 @@ running is skipped and logged, never stacked.
       restarts, and a different set of misses posts again. A miss or a
       failure after the gate backs the issue off for 30 minutes, and a scan
       runs at most 3 close-outs.
+17. `watchStartableOrderItems` (`cloister/flywheel-startable-watch.ts`,
+    PAN-6956) runs right after `watchFlywheelLoop`. It catches a loop that
+    keeps ticking but leaves order-book items at "Starts next". It reads the
+    dashboard's `GET /api/flywheel/status` with the internal token, because
+    only the dashboard holds the issue facts behind `orderBook.startable`.
+    - **Unlaunched.** The run is `running`, and the item is in
+      `orderBook.startable`, has no row on the status's in-flight board (no
+      workspace, and not in the loop's own tick), and has no active handoff
+      conversation.
+    - **First miss.** An item unlaunched for more than 30 minutes gets one
+      message to `conv-flywheel` through `deliverAgentMessage`. The message
+      names every such item and asks the loop to start each one or write why
+      it does not. A failed delivery is logged and not retried.
+    - **Second miss.** If a tick that started after the message ends and
+      the item is still unlaunched, the routine raises a needs-you activity
+      row (`flywheel-startable:<id>`, one per item). The tick right after the
+      one current at the message may have been running already, so it does
+      not count: the miss needs tick number `told + 2` or later, or a lower
+      number, which means a new loop conversation.
+    - **Clears.** An item that starts or leaves the list is forgotten, and
+      its open row is replaced by a diagnostic row with the same id. A run
+      that is not `running` clears every item. State lives only in the
+      deacon process's memory, and the routine never throws.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all

@@ -61,7 +61,8 @@ import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionSta
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { useConversationUsageLimitEntry } from '../../lib/useUsageLimitHoldEntry';
 import { UsageLimitConversationContext } from './UsageLimitActions';
-import { BackgroundTasksContext } from './messagesTimeline/backgroundTaskOutput';
+import { BackgroundTasksContext, WorkEntryRevealContext, useWorkEntryRevealState } from './messagesTimeline/backgroundTaskOutput';
+import { BackgroundTaskWaitingStrip } from './messagesTimeline/BackgroundTaskWaitingStrip';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
 // stalled, not working. Covers a slow compaction + response (a Claude-native
@@ -608,6 +609,8 @@ export type { FailedMessage } from './chat-types';
 
 function ConversationView({ conversation, onResume, onArchive, archivePending = false, resumePending, resumeLabel, sendResumeContract, onSendResumeContractChange, hideComposer = false, onSendFailed: onSendFailedProp, modelPicker, roundMarkers, roundMetadata, agentId, hideToolCalls, workingPhase, agentBusy = false, streamMessagesEnabled = false, receivedFirstPayload = false, refreshMessagesOverHttp, transcriptSource, messagesData, messagesLoading, onOpenTerminal, permissionOpenTerminal, targetMessageId, targetMessageIndex, targetMessageNonce, onTargetMessageHandled }: ConversationViewProps) {
   const isCompacting = useDashboardStore((s) => s.conversationsCompactingByName?.[conversation.name] ?? false);
+  // PAN-7020: scopes a strip row's "reveal this entry" request to this one panel.
+  const workEntryReveal = useWorkEntryRevealState();
   // PAN-5295 D2-5: one turn card per user turn, from the server messages (never
   // optimistic echoes) and the panel's shared changes query.
   const changesContext = useConversationChangesContext();
@@ -880,6 +883,8 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           </p>
         </div>
       ) : (
+        <>
+        <WorkEntryRevealContext.Provider value={workEntryReveal}>
         <ToolBodyLoaderContext.Provider value={toolBodyLoader}>
         <BackgroundTasksContext.Provider value={data?.backgroundTasks}>
         <UsageLimitConversationContext.Provider value={conversation}>
@@ -925,6 +930,15 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         </UsageLimitConversationContext.Provider>
         </BackgroundTasksContext.Provider>
         </ToolBodyLoaderContext.Provider>
+        <BackgroundTaskWaitingStrip
+          tasks={data?.backgroundTasks ?? []}
+          workLog={workLog}
+          sessionAlive={conversation.sessionAlive}
+          turnActive={isWorking}
+          onReveal={workEntryReveal.reveal}
+        />
+        </WorkEntryRevealContext.Provider>
+        </>
       )}
       <EditFromHereHost conversationName={conversation.name} />
       {/* PAN-6014: a pending Claude Code permission prompt is answered here, above the composer. */}

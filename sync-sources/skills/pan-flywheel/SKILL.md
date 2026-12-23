@@ -4,8 +4,8 @@ description: >-
   pan flywheel start — run the Fix-All Flywheel as a loop skill: tick the
   order books and backlog sequence in `.pan/`, pick the next issue, launch
   work with `pan start`, watch its PR and checks to landing, run `pan
-  reload` after an overdeck merge lands with green CI, and park whatever it
-  cannot decide.
+  reload --green` after an overdeck merge, and park whatever it cannot
+  decide.
 triggers:
   - pan flywheel
   - flywheel
@@ -122,7 +122,9 @@ section is how they reach the loop. They bind every tick.
    marker's `needs-you`, with the same wording, so the page keeps matching it.
    Keep each item in later ticks until you verify it is resolved: an item you
    leave out of a tick reads as resolved.
-2. Read `.pan/backlog/sequence.md` for the operator-set pickup order.
+2. Run `pan backlog next --json` (with `--project <key> --book <id>` when a
+   book is bound) for what may start now, and what waits and why. Read
+   `.pan/backlog/sequence.md` only for context.
 3. If a book is active (`pan orders list` shows one book with phase `active`),
    read it with `pan orders show <book-id>`: its Lane A/B items and prereqs
    take priority over the general backlog. A
@@ -138,7 +140,8 @@ section is how they reach the loop. They bind every tick.
 ## Phase 1b — Drain what is already in flight
 
 Every tick, before picking anything new, walk every in-flight issue and ask
-"is it moving?". Clearing the pipeline outranks adding to it.
+"is it moving?". Clearing the pipeline outranks adding to it, with one
+exception: the active book's startable items start alongside draining (Phase 2).
 
 | Stall | How you see it | First move |
 | --- | --- | --- |
@@ -148,7 +151,7 @@ Every tick, before picking anything new, walk every in-flight issue and ask
 | Review never reports | review requested, no verdict, no reviewer activity | `pan review restart <id>` |
 | Checks red | the PR's checks fail | if `main` is green, the PR broke it: tell the agent |
 | Merged, not closed out | PR merged, issue still open, issue NOT labeled `epic` | With `close_out.auto` on (the default), the Deacon closes a GitHub issue out on its own `close_out.auto_delay_minutes` after its deploy once every DoD row passes (after its merge for a project the dashboard does not serve, so that project may not be deployed yet); act only on one it left open (an activity entry names the missed row) or on a non-GitHub issue. Then `pan close <id>`; a close-out refused on the deploy row needs `pan reload` first. Never `pan close` an `epic` issue because a PR merged: an epic lands in slices, a merged PR is one slice, and the close-out gate refuses it until the operator accepts `--accept-merged`. Close-out archives the issue's Claude Code handoff conversations (the successors you created with `pan handoff`) once their turns ended (other harnesses are kept), and removes their clean, pushed worktrees. Archive one by hand with `pan conversations archive <name>`, for example a successor whose issue was closed out earlier; for a GitHub issue already labelled `closed-out`, re-running `pan close <id> --force` also cleans it |
-| Merged, not deployed (Overdeck) | the deployed build lacks the merge | `pan reload` once CI passed on the merge commit (deploy rule); it waits for the operator's restart approval, so say so in `needs-you` |
+| Merged, not deployed (Overdeck) | the deployed build lacks the merge | `pan reload --green` (deploy rule); it waits for the operator's restart approval, so say so in `needs-you` |
 
 For every stall: form the root-cause hypothesis first (Doctrine), act once,
 and if the cause is in Overdeck itself, file it with the `substrate-improvement`
@@ -175,6 +178,12 @@ This mirrors `isAutoPickable()` in `src/lib/backlog/pickup.ts`. The gates:
 - **inPipeline** — already has live work/review/test.
 - **epic** — a container, never directly workable.
 
+Two more rules hold a pickable issue back, and `pan backlog next` applies
+both: **waiting for a dependency** (an enforced hard dependency has not
+landed) and **waiting: same area** (another in-flight issue holds one of its
+conflict zones). Never work around either; only the operator's manual
+`pan start` overrides them.
+
 **`vetoed` is absolute.** Never pick up, plan, or strike a `vetoed` issue, even to unblock
 the pipeline. The one exception to "never block on the operator."
 
@@ -186,13 +195,52 @@ needed, park the item and ask the operator.
 
 ## Phase 2 — Pick the next item
 
-Walk the backlog sequence (or the active order book's next lane item whose
-prereqs are terminal) and pick the first issue that is not already in flight,
-not blocked, and not parked. "Parked" means the tracker issue carries the
-`parked` label or is listed in `.pan/parked.md` — skip it silently, it was
-parked on purpose.
+**Start the book's startable items first, every tick.** `pan flywheel status
+--json` lists `.orderBook.startable`: the active book's items that may start
+now, in book order, exactly the rows the order book page labels "Starts next",
+less any item waiting for a dependency or the same area.
+Every tick, alongside draining (Phase 1b does not hold these back), launch each
+one up to the lane's free slots: `pan start <id>` (Phase 3), or a supervised
+`pan handoff` for TENET-10 machinery (Guardrails). Skip an item that is already
+started: it has a row in `.inFlight`, it is in your tick's `in-flight` list, or
+you handed it off. A handoff has no workspace until its PR is adopted, so keep
+every issue you handed off in `in-flight` until it lands. The Pickup gate
+still applies: never start a `vetoed`, objected or `epic` item.
 
-If nothing is pickable — every remaining item is blocked, parked, or the
+Every startable item you do not start this tick needs a reason in the tick's
+`needs-you`, as a plain sentence that names it, for example `PAN-6395 not
+started: vetoed`. To hold a book item for good, add the tracker's `parked`
+label: that takes it off the list, and a `.pan/parked.md` entry alone does not. An item that missed only because
+the lane filled needs no reason. An empty list means
+no book item may start. When `.orderBook.startable` is absent, the dashboard
+did not answer, so read the book with `pan orders show`. The Deacon tells you
+about an item that stays startable for 30 minutes with no workspace, agent or
+handoff. If a tick that starts after that message still misses it, the Deacon
+raises a needs-you row for the operator.
+
+With no startable book item, run `pan backlog next --json` (with
+`--project <key> --book <id>` when a book is bound, as in Phase 1) and start
+the first issue in its `start` list that is not already started or handed off
+(Phase 2's rule above) with `pan start <id>`; that issue is this tick's
+`pick`. Start at most one backlog issue per tick; the next tick runs
+the command again. Never start an issue listed in `waiting`, whatever its
+reason; its `sentence` says what it waits for, and you may quote it in the
+tick report. The command already applies the active order book's lanes and
+prereqs, the pickup gate, hard dependencies, conflict zones and the agent cap.
+Use its result as it is; never judge a dependency, a prerequisite or a tag
+yourself. `pan orders show` marks a book item waiting while an ordinary
+prerequisite has not landed or a release prerequisite's tag is not verified,
+for example `Waiting for library tag v2.4.0`. Keep a book running while it
+holds waiting items. Never start an agent only because a tag appeared: the
+next tick picks the item once the server reports it eligible. Leave a paused
+or drained book alone. Skip an issue listed in `.pan/parked.md` even when the
+command lists it: "Parked" means the tracker issue carries the `parked` label
+or is listed in `.pan/parked.md` — skip it silently, it was parked on purpose.
+If the command fails, start nothing from the backlog this tick and keep
+draining in-flight work; when it fails on two ticks in a row, add
+`pan backlog next failing: <first line of its error>` to `needs-you`.
+
+If nothing is pickable — every remaining item is waiting or parked, or the
 book/backlog is empty — do not invent work. If anything is still in flight,
 keep ticking and draining it (`phase=watch`). Only when nothing is pickable
 **and** nothing is in flight, stop the loop the way "Stop conditions" says:
@@ -256,16 +304,23 @@ nudges this case; give it a chance before you do.
 
 Once a PR onto Overdeck's own `main` merges, apply the deploy rule, then run:
 
-> Deploy with `pan reload` only when CI passed on the merge commit: run
+> Deploy with `pan reload --green`. It builds the newest commit on `main` whose
+> CI passed, so never wait for the tip: a red, running or cancelled tip does not
+> hold back an older green commit. When no green commit is newer than the running
+> build, it changes nothing, says so and exits 0: run it again on a later tick.
+> Exit 1 means nothing was deployed, and the message says why: run it again on a
+> later tick, and list it in `needs-you` if the same message comes back. Never use
+> plain `pan reload` instead: it builds the tip whatever its CI state.
+> To wait until one merge can be deployed, run
 > `pan ci wait main --commit <merge sha> --timeout 30m` (or call `wait_ci`). Exit 0
-> means CI passed on that commit. Exit 1 means it failed: do not deploy. Exit 5
-> means a newer commit superseded it: wait on the newer head the command prints.
-> Exit 2 means CI is still running: wait again on a later tick. Exit 3 means the
-> dashboard could not be asked, so the result is unknown: do not deploy on it.
-> A bookkeeping commit runs no CI (PAN-4618), so pass the merge commit, not HEAD.
+> means CI passed on that commit. Exit 1 means it failed. Exit 5 means a newer
+> commit superseded it: wait on the newer head the command prints. Exit 2 means CI
+> is still running: wait again on a later tick. Exit 3 means the dashboard could
+> not be asked, so the result is unknown. A bookkeeping commit runs no CI
+> (PAN-4618), so pass the merge commit, not HEAD.
 
 ```bash
-pan reload
+pan reload --green
 ```
 
 `pan reload` exits 0 when a reload of the same or a newer commit is already waiting, and

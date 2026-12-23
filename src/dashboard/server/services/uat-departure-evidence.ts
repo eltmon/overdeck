@@ -19,6 +19,7 @@ import { memberReposForProject } from '../../../lib/overdeck/ready-set.js';
 import { readOpenRepoPullRequests, type GhPrRow } from '../../../lib/overdeck/pr-listing.js';
 import { readRepoMergeRequests, type GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
 import { forgeForProject } from './derived-issue-state.js';
+import { excludedAsSpanning, spanningRefusal } from '../../../lib/workspace-manager/spanning-exclusion.js';
 
 export interface DepartureRepo {
   repoKey: string;
@@ -122,6 +123,8 @@ export function departureEvidenceFor(
   // Resolved on first use: the train-on pass never asks.
   let repos: DepartureRepo[] | undefined;
   return (member) => {
+    // PAN-6944: a member that gained member projects leaves the batch; its merge set owns it now.
+    if (excludedAsSpanning(member.issueId)) return Promise.resolve(spanningRefusal('batch promotion'));
     repos ??= config.workspace?.type === 'polyrepo'
       ? memberReposForProject(projectPath, config).map((r) => ({ repoKey: r.repoKey, repoPath: r.repoPath, forge: r.forge }))
       : [{ repoKey: config.name ?? projectPath, repoPath: projectPath, forge: forgeForProject(projectPath) }];

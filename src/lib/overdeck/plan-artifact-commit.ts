@@ -6,7 +6,9 @@
  * artifact commits it, on the branch it belongs to: per-issue artifacts (spec
  * promotion, drafts, continue files) on the issue's feature branch inside the
  * issue workspace; project-level artifacts (order books, notes, the parked
- * list, the backlog sequence) on `main` in the project's plan home. The backlog
+ * list, the backlog sequence) on `main` in the project's plan home — when
+ * `decideProjectArtifactCommit` (`project-artifact-policy.ts`, PAN-6945)
+ * allows it; the callers ask, this module does not. The backlog
  * sequence and order-book verbs push that commit too (`pushPlanArtifacts`,
  * PAN-3923, #4108), so the plan home does not drift ahead of origin. Moving
  * the branch onto a pushed or already-landed tip can collide with an

@@ -92,6 +92,20 @@ describe('account deletion (PAN-4293 account-deletion)', () => {
     expect((await dbOf(env).prepare('SELECT code_hash FROM gateway_codes').all()).results).toEqual([{ code_hash: 'g-bob' }]);
   });
 
+  it('requestDeletion deletes only the deleted user\'s connect codes (PAN-6957)', async () => {
+    const { env, deps, rc } = await setup();
+    const insert = (hash: string, userId: string) =>
+      dbOf(env)
+        .prepare('INSERT INTO connect_codes (code_hash, user_id, github_login, client_state, code_challenge, redirect_uri, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(hash, userId, 'l', 's', 'c', 'r', deps.now() + 1000)
+        .run();
+    await insert('c-alice-1', 'u-alice');
+    await insert('c-alice-2', 'u-alice');
+    await insert('c-bob', 'u-bob');
+    await requestDeletion(rc, 'u-alice');
+    expect((await dbOf(env).prepare('SELECT code_hash FROM connect_codes').all()).results).toEqual([{ code_hash: 'c-bob' }]);
+  });
+
   /** A fake DIRECTORY namespace answering `/delete-account` with `status`; records each call (PAN-4959 WI-9). */
   function fakeDirectory(status: number) {
     const calls: Array<{ name: string; path: string; method: string }> = [];

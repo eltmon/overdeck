@@ -13,6 +13,7 @@ import { cn } from '../../lib/utils';
 import { trackerIssueUrl } from '../../lib/issueLinks';
 import { PickupGateControls, type PickupStage } from '../backlog/PickupGateControls';
 import { PanOpenInPicker } from '../PanOpenInPicker';
+import { AddMemberRepository } from './AddMemberRepository';
 import type { WorkspaceInfo } from '../../lib/workspace-types';
 
 /** Open the issue on its tracker in a new tab (the pickup controls' "view the write-up" link). */
@@ -77,6 +78,7 @@ export function WorkspaceSection({ issueId, bare = false }: {
           <GitBranch aria-hidden className="mr-[4px] inline h-3 w-3" />{workspace.git.branch}
         </div>
       )}
+      <AddMemberRepository issueId={issueId} />
     </section>
   );
 }

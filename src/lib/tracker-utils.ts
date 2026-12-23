@@ -5,9 +5,10 @@
  * Eliminates hardcoded prefix checks like `issueId.startsWith('PAN-')`.
  */
 
-import { readFileSync, existsSync } from 'fs';
+import { existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
+import { readOverdeckEnvText } from './env-loader.js';
 import { loadProjectsConfigSync, getIssuePrefix, type ProjectConfig } from './projects.js';
 import { extractPrefix, extractNumber, parseIssueId } from './issue-id.js';
 
@@ -42,7 +43,8 @@ export function parseGitHubRepos(): GitHubRepoConfig[] {
   // 1. Check GITHUB_REPOS env var
   const envFile = join(homedir(), '.overdeck.env');
   if (existsSync(envFile)) {
-    const content = readFileSync(envFile, 'utf-8');
+    // PAN-7023: an isolated agent's sandbox denies the file; Overdeck passes this value by name instead.
+    const content = readOverdeckEnvText() ?? `GITHUB_REPOS=${process.env.GITHUB_REPOS ?? ''}`;
     const reposMatch = content.match(/GITHUB_REPOS=(.+)/);
     if (reposMatch) {
       repos.push(...reposMatch[1].trim().split(',').map(r => {

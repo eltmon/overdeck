@@ -102,30 +102,56 @@ export function resolveConversationProject(
   return key ? registeredProjects.find((project) => project.key === key) ?? null : null;
 }
 
+/** The project a conversation is grouped under; key NO_PROJECT_KEY means No project. */
+export interface ConversationProjectRef {
+  key: string;
+  label: string;
+}
+
+const NO_PROJECT_REF: ConversationProjectRef = { key: NO_PROJECT_KEY, label: NO_PROJECT_LABEL };
+
+type ConversationProjectFields = { cwd?: string | null; projectKey?: string | null; origin?: string | null; gitOrigin?: string | null };
+
+/**
+ * PAN-6990: the one answer to "which project is this conversation in" for the
+ * All projects list's group, the header project line and the Not-in-a-project
+ * chip. No project when the effective key is null or not registered.
+ */
+export function conversationProjectRef(
+  conv: ConversationProjectFields,
+  registeredProjects: readonly RegisteredProjectLite[],
+  fleet: FleetProjectIndex = fleetProjectIndex,
+): ConversationProjectRef {
+  const key = resolveEffectiveProjectKey(conv, registeredProjects, fleet);
+  const project = key ? registeredProjects.find((p) => p.key === key) : undefined;
+  return project ? { key: project.key, label: project.name || project.key } : NO_PROJECT_REF;
+}
+
 /** PAN-6385: what the conversation header shows for its project; null = No project. */
 export interface ConversationProjectChip { key: string; name: string; path: string; folderOutsideProject: boolean }
 
 export function describeConversationProject(
-  conv: { cwd?: string | null; projectKey?: string | null; origin?: string | null; gitOrigin?: string | null },
+  conv: ConversationProjectFields,
   registeredProjects: readonly RegisteredProjectLite[],
+  fleet: FleetProjectIndex = fleetProjectIndex,
 ): ConversationProjectChip | null {
-  const key = resolveEffectiveProjectKey(conv, registeredProjects);
-  const project = key ? registeredProjects.find((p) => p.key === key) : undefined;
-  if (!project) return null;
+  const ref = conversationProjectRef(conv, registeredProjects, fleet);
+  if (ref.key === NO_PROJECT_KEY) return null;
+  const project = registeredProjects.find((p) => p.key === ref.key)!;
   const cwd = conv.cwd ?? '';
   const local = conv.origin !== 'linked' && conv.origin !== 'vault';
   const inside = !!cwd && !!project.path && isPathInside(cwd, project.path);
-  return { key: project.key, name: project.name || project.key, path: project.path, folderOutsideProject: local && !!cwd && !!project.path && !inside };
+  return { key: project.key, name: ref.label, path: project.path, folderOutsideProject: local && !!cwd && !!project.path && !inside };
 }
 
 /** True when a conversation doesn't resolve to any registered project — i.e. it
  * belongs in the No-project bucket. */
 export function isUnscopedConversation(
-  conv: { cwd?: string | null; projectKey?: string | null },
+  conv: ConversationProjectFields,
   registeredProjects: readonly RegisteredProjectLite[],
+  fleet: FleetProjectIndex = fleetProjectIndex,
 ): boolean {
-  const effectiveKey = resolveEffectiveProjectKey(conv, registeredProjects);
-  return effectiveKey === null || !registeredProjects.some((rp) => rp.key === effectiveKey);
+  return conversationProjectRef(conv, registeredProjects, fleet).key === NO_PROJECT_KEY;
 }
 
 export interface ProjectData {

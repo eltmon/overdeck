@@ -20,7 +20,7 @@ import { githubPullRequestKeyFromUrl, readGithubPullRequest, readPullRequestSnap
 import { confirmChecks, type ConfirmChecks } from '../pr-checks-confirm.js';
 import { githubStateChanges } from './changes.js';
 import { holdCi, needsConfirmation, refreshCi, type CiReaderDeps } from './ci-reader.js';
-import { ciHeadOf, ciSuitesOf, ciVerdictOf, commitRecord, type CommitRing, liveRing, readBranchRecord } from './commit-ring.js';
+import { ciHeadOf, ciSuitesOf, ciVerdictOf, commitRecord, type CommitRing, greenCommitsOf, liveRing, readBranchRecord } from './commit-ring.js';
 import type { CiJudgement } from './predicates.js';
 import { readProjectCi } from './project-ci-view.js';
 
@@ -98,6 +98,7 @@ export function ciViewOf(
     suites: [...(commit?.suites.values() ?? [])].map(({ id, workflowPath, name, status, conclusion }) => ({ id, workflowPath, name, status, conclusion, isCi: deciding.has(id) })),
     hasCiWorkflow: record?.hasCiWorkflow ?? null,
     verdict: ciVerdictOf(record),
+    greenCommits: greenCommitsOf(record),
     firstSeenAt: iso(commit?.firstSeenAt),
     headFirstSeenAt: iso(head?.firstSeenAt),
     confirmed: target !== null && !needsConfirmation(repository, branch, target, ring),

@@ -3,7 +3,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { exec, execFile } from 'child_process';
 import { existsSync, readdirSync, rmSync } from 'fs';
-import { basename, join } from 'path';
+import { basename, dirname, join } from 'path';
 import { promisify } from 'util';
 import { Effect } from 'effect';
 import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
@@ -23,6 +23,7 @@ import type { WorkspaceKind } from '../../lib/workspaces/types.js';
 import { resolveIssueWorkspaceDirs, type IssueWorkspaceDir, type IssueWorkspaceShape } from '../../lib/workspaces/shapes.js';
 import { deleteWorkspace } from '../../lib/workspaces/writer.js';
 import { deleteLocalBranch } from '../../lib/git/branch-delete.js';
+import { issueMemberRoots } from '../../lib/workspaces/closed-issue-workspaces.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -64,6 +65,51 @@ function listByKind(options: ListOptions & { kind: WorkspaceKind }): void {
 }
 
 const VALID_WORKSPACE_KINDS: readonly WorkspaceKind[] = ['main', 'issue', 'scratch'];
+
+const HOME_WORKSPACE_DIR = /^feature-([a-z][a-z0-9]*-\d+)$/i;
+
+/** PAN-6944: a listed workspace, with the member worktrees of a spanning issue's home or the home of a member worktree. */
+export interface ListedWorkspace extends WorktreeInfo {
+  memberOf?: { key: string; home: string };
+  members?: Array<{ key: string; path: string }>;
+  membersError?: string;
+}
+
+/** PAN-6944: `<workspaces>/.members/<key>/feature-<issue>` is member `key` of the home workspace `<workspaces>/feature-<issue>`. */
+function memberWorktreeOf(path: string): { key: string; home: string } | null {
+  const keyDir = dirname(path);
+  if (basename(dirname(keyDir)) !== '.members' || !HOME_WORKSPACE_DIR.test(basename(path))) return null;
+  return { key: basename(keyDir), home: join(dirname(dirname(keyDir)), basename(path)) };
+}
+
+/** PAN-6944: the members of the issue whose home is `homePath`, in membership order; [] for an ordinary issue. */
+function homeMembers(homePath: string): Array<{ key: string; path: string; projectPath: string }> {
+  const issue = HOME_WORKSPACE_DIR.exec(basename(homePath))?.[1];
+  if (!issue) return [];
+  return issueMemberRoots(issue.toUpperCase(), homePath).map((member) => ({ key: member.key, path: member.dir, projectPath: member.projectPath }));
+}
+
+/** PAN-6944: annotate a listed worktree with its issue's member worktrees, or with the home it is a member of. */
+export function withIssueMembers(workspace: WorktreeInfo): ListedWorkspace {
+  const memberOf = memberWorktreeOf(workspace.path);
+  if (memberOf) return { ...workspace, memberOf };
+  try {
+    const members = homeMembers(workspace.path).map(({ key, path }) => ({ key, path }));
+    return members.length > 0 ? { ...workspace, members } : workspace;
+  } catch (error) {
+    return { ...workspace, membersError: (error instanceof Error ? error.message : String(error)).split('\n')[0] };
+  }
+}
+
+function printWorkspace(ws: ListedWorkspace, indent: string): void {
+  const status = ws.prunable ? chalk.yellow(' (prunable)') : '';
+  const member = ws.memberOf ? chalk.dim(` (member ${ws.memberOf.key} of ${basename(ws.memberOf.home)})`) : '';
+  console.log(`${indent}${chalk.cyan(basename(ws.path))}${status}${member}`);
+  console.log(`${indent}  Branch: ${ws.branch || chalk.dim('(detached)')}`);
+  console.log(`${indent}  Path:   ${chalk.dim(ws.path)}`);
+  for (const { key, path } of ws.members ?? []) console.log(`${indent}  Member: ${key}  ${chalk.dim(path)}`);
+  if (ws.membersError) console.log(`${indent}  ${chalk.yellow(`Members unreadable: ${ws.membersError}`)}`);
+}
 
 export interface StaleWorkspaceRow {
   name: string;
@@ -140,10 +186,22 @@ export async function collectStaleWorkspaceRows(projectRoot: string): Promise<St
   for (const name of names) {
     const path = join(workspacesDir, name);
     const branch = branchByPath.get(path) ?? null;
-    const [merged, sizeBytes] = await Promise.all([
-      isBranchMerged(projectRoot, branch),
-      dirSizeBytes(path),
-    ]);
+    let members: Array<{ path: string; projectPath: string }> | null;
+    try {
+      members = homeMembers(path);
+    } catch {
+      members = null;
+    }
+    // PAN-6944: a spanning issue's member worktrees count under the home, merged only when every member merged.
+    const checkouts = [{ path, projectPath: projectRoot }, ...(members ?? [])];
+    const measured = await Promise.all(checkouts.map((checkout) => Promise.all([
+      isBranchMerged(checkout.projectPath, branch),
+      existsSync(checkout.path) ? dirSizeBytes(checkout.path) : Promise.resolve(0),
+    ])));
+    const mergedStates = measured.map(([state]) => state);
+    const merged = members === null || mergedStates.includes(null) ? null : !mergedStates.includes(false);
+    const sizes = measured.map(([, size]) => size);
+    const sizeBytes = sizes.includes(null) ? null : sizes.reduce<number>((sum, size) => sum + (size ?? 0), 0);
     rows.push({ name, path, branch, merged, sizeBytes });
   }
   rows.sort((a, b) => (b.sizeBytes ?? -1) - (a.sizeBytes ?? -1));
@@ -200,7 +258,7 @@ export async function listCommand(options: ListOptions): Promise<void> {
     const allWorkspaces: Array<{
       projectName: string;
       projectPath: string;
-      workspaces: WorktreeInfo[];
+      workspaces: ListedWorkspace[];
     }> = [];
 
     for (const { key, config } of projects) {
@@ -248,7 +306,7 @@ export async function listCommand(options: ListOptions): Promise<void> {
         allWorkspaces.push({
           projectName: config.name,
           projectPath: config.path,
-          workspaces,
+          workspaces: workspaces.map(withIssueMembers),
         });
       }
     }
@@ -266,13 +324,7 @@ export async function listCommand(options: ListOptions): Promise<void> {
 
     for (const proj of allWorkspaces) {
       console.log(chalk.bold(`\n${proj.projectName}\n`));
-      for (const ws of proj.workspaces) {
-        const name = basename(ws.path);
-        const status = ws.prunable ? chalk.yellow(' (prunable)') : '';
-        console.log(`  ${chalk.cyan(name)}${status}`);
-        console.log(`    Branch: ${ws.branch || chalk.dim('(detached)')}`);
-        console.log(`    Path:   ${chalk.dim(ws.path)}`);
-      }
+      for (const ws of proj.workspaces) printWorkspace(ws, '  ');
     }
     return;
   }
@@ -295,7 +347,7 @@ export async function listCommand(options: ListOptions): Promise<void> {
   // Filter to workspaces directory only
   const workspaces = worktrees.filter((w) =>
     w.path.includes('/workspaces/') || w.path.includes('\\workspaces\\')
-  );
+  ).map(withIssueMembers);
 
   if (options.json) {
     console.log(JSON.stringify(workspaces, null, 2));
@@ -314,11 +366,7 @@ export async function listCommand(options: ListOptions): Promise<void> {
   console.log(chalk.bold('\nWorkspaces\n'));
 
   for (const ws of workspaces) {
-    const name = basename(ws.path);
-    const status = ws.prunable ? chalk.yellow(' (prunable)') : '';
-    console.log(`${chalk.cyan(name)}${status}`);
-    console.log(`  Branch: ${ws.branch || chalk.dim('(detached)')}`);
-    console.log(`  Path:   ${chalk.dim(ws.path)}`);
+    printWorkspace(ws, '');
     console.log('');
   }
 }

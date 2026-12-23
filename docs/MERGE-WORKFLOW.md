@@ -905,6 +905,55 @@ never participate in issue merges, set `readonly: true` on that entry under
 `workspace.repos` in `projects.yaml` — do not mark a writable code
 repository read-only to bypass a real stranded branch.
 
+## Issues that span registered projects (PAN-6944)
+
+An issue with attached member projects (see
+[WORKSPACES-AND-PROJECTS.md](WORKSPACES-AND-PROJECTS.md#issues-that-span-registered-projects-pan-6944))
+merges as a merge set, even when its home is a single-repository project.
+`requiresMergeSet` (`src/lib/merge-set.ts`) routes it; an unreadable
+membership record refuses the merge.
+
+- **One PR per member.** `pan done` opens or reuses one PR per member, each
+  into its own target, and records each link on the merge set the moment it
+  exists, so a crash between PRs resumes. A member with no diff refuses
+  `pan done`. A member whose PR already merged is reused, not refused. PR
+  bodies link the tracker URL and carry no closing keywords.
+- **Merge order and pinning.** The merge door merges members in record order
+  (home first), each pinned to its reviewed head and run with that member's
+  own quality gates in its own worktree. It stops at the first failure.
+- **Slots.** A spanning merge reserves the merge slot of every member project
+  in one transaction (`src/lib/overdeck/merge-slots.ts`). If any slot is busy
+  it queues once under the home and holds nothing. All slots are released
+  together, and a restart frees reservations with no live merge run.
+- **Partial merges.** After the first member lands the issue stays open, for
+  example "1 of 2 PRs merged". A retry merges only the outstanding PRs. A
+  failed second merge never rolls back the first.
+- **Closure.** Every closure path (the merge door, the out-of-band sweep and
+  `verifyBranchMergedImpl`) requires `verifyEveryMemberPr`: a merged PR for
+  every member, read from its own forge against its own target. A verified
+  ref, batch evidence, "no changes", a closed PR or a missing merge set never
+  counts. The tracker transition runs under a per-issue lock and only while
+  the tracker still reports the issue open, so a retry never repeats it.
+- **Automatic merges** need every member project's normal auto-merge policy
+  and `auto_merge_polyrepo: true` on each. Merge trains and UAT batch
+  promotion refuse spanning issues.
+- **Adopted members (PAN-6983).** A member adopted from an existing PR (see
+  [WORKSPACES-AND-PROJECTS.md](WORKSPACES-AND-PROJECTS.md#adopting-existing-prs-pan-6983))
+  merges from its own branch: its merge-set row, the ready set, the
+  candidate listing and the closure proof all read `memberSourceBranch`, so a
+  PR on `feature/<issue>` in that repository never stands in for it. The
+  merge door never pushes an adopted branch: a member that is behind its
+  target, or has unpushed commits, refuses the merge with "adopted PR …
+  Overdeck never pushes an adopted PR's branch". Bring the PR up to date on
+  its forge and request review again. An automatic merge still needs a review
+  run; merging every PR on its forge by hand closes the issue once.
+- **Teardown.** Worktrees are removed only after the full merge proof and a
+  cleanliness check of every member (local changes, untracked files, an
+  operation in progress, commits outside the merged change). Members go
+  first, each through its own registered clone, and the home goes last. Any
+  failure keeps every remaining worktree. The membership record and PR links
+  survive teardown.
+
 ## After another feature merges
 
 With the merge train on, a merge rebases the project's approved sibling
@@ -1318,7 +1367,7 @@ given and never materializes the rest of the config into the file. Four keys:
 
 The PUT endpoint takes `{ key, value }`: a boolean for the first three keys
 and a whole number for `auto_delay_minutes`; any other value is HTTP 400.
-See routine 16 in [Deacon-lite](PIPELINE-GATES.md#deacon-lite-sixteen-routines)
+See routine 16 in [Deacon-lite](PIPELINE-GATES.md#deacon-lite-seventeen-routines)
 for how the routine picks issues and what it posts.
 
 DoD row 9 ("Close-out teardown verified") always reports `pass` — a workspace
@@ -1429,9 +1478,84 @@ bundle's source repo. It publishes `project.deploy_changed` with `emitOnly`
 when the projection changes, and the frontend reads `deployByProjectKey` from
 the snapshot and those events. The frontend never polls.
 
+### Deploy the newest green commit (PAN-7036)
+
+`pan reload --green` builds the newest commit on `origin/main` that is both
+green (its CI passed) and strictly newer, by git ancestry, than the commit
+the running dashboard was built from — never the tip, which stays red,
+running or cancelled while PRs merge faster than main's CI finishes. Plain
+`pan reload` is unchanged: it still builds the tip whatever its CI state.
+
+CI state comes only from the running dashboard's
+[`greenCommits`](EXTERNAL-EVENT-STREAM.md) field of `GET /api/github/ci/:owner/:repo`,
+never from `gh`. [`green-target.ts`](../src/lib/deploy/green-target.ts) reads
+the running build (`/api/health` `buildCommit`), reads `greenCommits`, then
+runs `git rev-list --topo-order --ancestry-path <running>..<tip>`: the first
+commit that list prints which is also in `greenCommits` is the target. This
+enforces "on `origin/main`" (a wait can name a commit never pushed there) and
+"never backwards" in one command, and covers a merge commit whose second
+parent, not its first, carries the green PR. The ring holds at most the
+newest 20 commits with CI (`COMMIT_RING_SIZE`), fewer after a dashboard
+restart when one commit has several runs, so the search looks back only that
+far; the "nothing is known to have passed CI" message below says "known to",
+never that nothing passed.
+
+Three outcomes:
+
+- **A green commit newer than the running build exists:** it is built, and
+  restart approval is requested exactly as for a plain reload. Exit 0.
+- **None exists, or the running build is already the tip:** nothing is built
+  or restarted, no restart status is recorded, and it prints why. Exit 0.
+- **The answer is unknown** — the running dashboard did not report its build;
+  this checkout has no GitHub origin; the dashboard could not be asked or
+  answered; the running dashboard is older than `--green` (no `greenCommits`
+  field); the repository has no `ci.yml` workflow; GitHub's CI state for
+  `main` has not been read yet; or the running build is not a commit of
+  `origin/main` — nothing is built, a failed reload is recorded, and it
+  prints the reason. Exit 1. No message or rule falls back to plain
+  `pan reload`: see the one-time update below instead.
+
+`--green` is refused, before anything is built or signalled, together with
+`--skip-build` (there is no commit to choose without a build) and while a
+`pan dev` session owns the dashboard (`pan dev` rebuilds its own working
+tree, which can hold uncommitted code, never a commit that passed CI). Plain
+`pan reload` still hot-restarts a `pan dev` session.
+
+Taking the restart lock can wait up to 20 minutes (see below). Right after it
+is taken, `pan reload --green` checks its target again: the running build and
+`greenCommits` are read fresh, and if the target is no longer newer than the
+running build, or a CI re-run took it out of `greenCommits`, nothing is
+built — it prints why, records no restart status, and exits 0. It never
+rechecks after that: a CI re-run during the build or the approval wait does
+not stop the deploy.
+
+#### One-time update of a dashboard that cannot use `--green`
+
+The first deploy of this change runs a CLI and a dashboard that do not know
+`--green`, so it ships with plain `pan reload`, verified by hand instead of
+by the flag:
+
+1. Run `pan reload`. It prints `✓ Built dashboard from origin/main <sha12>`
+   and waits for restart approval. The restart banner shows the same
+   `build <sha12>`.
+2. Run `pan ci wait main --commit <sha12>`. If that commit is a bookkeeping
+   commit it has no CI run: use the newest commit below it that has one,
+   because its code is the same.
+3. Exit 0: run `pan restart approve`. Any other exit: do not approve, and
+   leave the reload waiting. When main has a newer commit, run `pan reload`
+   again: it replaces the waiting one, which restores the previous build
+   (above). Then repeat step 2 for the new commit.
+
+Never kill the waiting reload: it has already recorded its build as the
+active one, and `reload.ts` has no signal handler that undoes that, so the
+next `pan restart` would start the unverified build. The restart gate's one
+existing exception still applies: if the running dashboard's health check
+fails for 60 seconds, the restart goes ahead without approval.
+
 ### A newer reload replaces a waiting one (PAN-4888)
 
-`pan reload` resolves `origin/main` before it takes the restart lock, writes
+`pan reload` resolves its target — the tip of `origin/main`, or with
+`--green` the newest green commit — before it takes the restart lock, writes
 that commit (`targetSha`) and `supersedable: true` into the lock record, and
 builds exactly that commit. A reload that finds the lock held runs the
 protocol in [`reload-supersede.ts`](../src/lib/deploy/reload-supersede.ts).

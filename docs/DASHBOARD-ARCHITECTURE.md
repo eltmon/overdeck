@@ -534,6 +534,12 @@ door that does not exist; a real record read door would be a separate change.
   no timer), which also prunes `git_operations` older than 30 days. `embeddings.db`
   connections apply the same helper with a 16,000 KiB page cache and `mmap_size = 0`, so
   the multi-gigabyte file never inflates RSS (PAN-6437).
+- Transaction lock mode (PAN-7044): `SqliteDatabase.transaction()` runs `BEGIN IMMEDIATE`
+  unless the caller passes `'deferred'`. It takes the write lock before the first read, so
+  a competing writer is waited for (5 s `busy_timeout`) instead of failing the later write
+  with `database is locked`. Pass `'deferred'` only for a transaction that never writes.
+  When a poll or a GET route reaches a transaction that usually writes nothing, check with
+  a plain read first, as `expireDue` in `src/lib/overdeck/bot-task-records.ts` does.
 - Idle reap (PAN-6437): each lane counts the jobs posted to its current worker that the
   worker has not answered yet, aborted jobs included. When the count is 0 with no serial
   waiters for `IDLE_WORKER_TTL_MS` (300,000 ms), the main thread retires the worker and
@@ -1192,7 +1198,10 @@ door that does not exist; a real record read door would be a separate change.
   `<pasted_content>` too — a known, accepted side effect, not something delivery works
   around. On Herdr a Claude Code composer send is submit-verified: Overdeck presses
   Enter itself after the paste shows in the composer and resends Enter once if the
-  message is still there (PAN-4492).
+  message is still there (PAN-4492). The send counts only when the composer is seen
+  holding the message and then clearing, or the agent starts working; a message still
+  there after the resend is refused as `message_unsubmitted` and never pasted again
+  (PAN-7006, docs/TERMINAL-BACKENDS.md).
 - Composer attachments (PAN-4493): `POST /api/conversations/:name/upload-image` stores
   a file in `~/.overdeck/conversation-attachments/<name>/`. `GET
   /api/conversations/:name/attachments/:file` (`routes/conversation-attachments.ts`)
@@ -1300,11 +1309,30 @@ door that does not exist; a real record read door would be a separate change.
   are bounded to 2,000 entries and 24 hours. A retry whose receipt was lost to restart or
   expiry is refused with an unknown outcome, never injected as a new message. This is
   safe retry handling, not an exactly-once guarantee from the underlying harness.
-- `pan pause sequencer-runner` prevents both explicit and automatic sequencer starts.
-  The launcher checks the pause before preparation and immediately before spawning.
-  Resume permission requires `pan unpause sequencer-runner`.
+- Each registered project has its own sequencer, agent id `sequencer-<projectKey>` (for
+  example `sequencer-overdeck`, PAN-1999). `pan pause sequencer-<projectKey>` prevents both
+  explicit and automatic starts for that project only. The launcher checks the pause before
+  preparation and immediately before spawning. Resume permission requires
+  `pan unpause sequencer-<projectKey>`. The legacy global id `sequencer-runner` is still a
+  recognized singleton so a run left from before PAN-1999 stays addressable; nothing spawns it,
+  and a pause on it no longer applies.
+- The backlog routes take a project: `?project=<key>` on `GET /api/backlog/sequence`,
+  `/forecast` and `/sequencer-status`, body `project` on `POST /api/backlog/sequence/regenerate`,
+  `/clear` and `/zones`. An unknown key answers 404; no key is the dashboard project, at the
+  dashboard's directory. `GET /api/backlog/sequence` and `/sequencer-status` return `project`.
+  Gate, planning, dependency and zone-membership edits and `GET /api/backlog/issue-state`
+  resolve the issue's own project; a dependency across two projects answers 400. Regenerate
+  answers 409 `sequencer_already_running` while that project's pass runs, 422 `empty_backlog`
+  for a project with no open issues, and 400 when no project resolves. Route project
+  resolution lives in `routes/backlog-project.ts`; the status route's per-path progress caches
+  in `routes/backlog-sequencer-progress.ts`.
 - A sequencer pass does not close its pane when it finishes. `spawnSequencerAgent` clears a
-  finished run before it spawns, on the operator route and the auto-trigger alike.
+  finished run of the project's own sequencer before it spawns, on the operator route and the
+  auto-trigger alike, and refuses with "already running" before writing any file while that
+  run is still working. A finished legacy `sequencer-runner` run is cleared too, judged against
+  its own recorded workspace. A run still in status `starting` 10 minutes after it started,
+  with no work activity, is a failed start (`start-stalled`, PAN-6982): it is reaped and the
+  next pass retries.
   `getSequencerRunStatus` decides through `isAlive` in `src/lib/agents/liveness.ts`: a run is
   done when its pane has no live harness (`pane-dead`), it wrote a fresh `sequence.md`
   (`fresh-sequence`), or its Herdr pane is idle or done at its prompt after the prompt was
@@ -2626,8 +2654,8 @@ facts and archived lanes.
 
 **Other rules.**
 
-- Singleton runners (`flywheel-orchestrator`, `sequencer-runner`,
-  `SINGLETON_AGENT_IDS` in `@overdeck/contracts`) never render.
+- Singleton runners (`flywheel-orchestrator`, every `sequencer-<projectKey>` and the
+  legacy `sequencer-runner`; `isSingletonAgentId` in `@overdeck/contracts`) never render.
 - The conversation card's status dot is derived from the row: waiting when the
   session is alive with pending input, active when it is alive and working,
   idle otherwise.
@@ -3810,7 +3838,9 @@ root renders so App's first tab is already `usage`.
   (answer built in `services/usage-spend.ts`); the 7d and 30d totals equal the
   summary route's week and month. `machines` naming linked machines merges
   their answers (`services/usage-fleet.ts`, 5 s per peer, `coverage` per
-  machine; a 404 is `unsupported`). `GET /api/usage/window-issues
+  machine; a 404 is `unsupported`), and needs an `admin` credential (PAN-6288,
+  checked in the handler): the route's own scope, `read:costs`, covers this
+  machine only. `GET /api/usage/window-issues
   ?accountKeys=&since=&limit=` ranks the issues plan accounts served since a
   window began (Limits cards' "Used by").
 - **Read-time pricing** (`src/lib/costs/read-pricing.ts`, `effectiveCost`):
@@ -3844,7 +3874,11 @@ the shared `ColumnDivider` (`frame/columnDividers.tsx`) on its top edge when
 applies it only at `min-width: 640px`, and only inside the frame, so the Home and subagent
 composers keep auto-size. Limits: at least 60 px (the `.composerEditor` min-height); the
 frame at most 70% of the conversation view. The clamp runs at render from a
-`ResizeObserver` measurement and never rewrites the stored value. The divider is above
+`ResizeObserver` measurement and never rewrites the stored value. The divider's
+`aria-valuenow`, `aria-valuemin` and `aria-valuemax` are absent until that first
+measurement. The frame sets `data-composer-height-restored` from the first render
+after it, so the applied height is final for the current layout. E2e specs wait on
+that attribute before reading the limit (PAN-7014). The divider is above
 the editor, so its drag and arrow signs are the inverse of the left column's.
 `MessagesTimeline`'s pin observer also watches the scroll container, so a pinned
 transcript stays at the bottom when the composer grows.
@@ -4132,6 +4166,15 @@ the differences below.
   calls `selectProject(projectDeckKey(project))`, because the header carries the
   registry key (`od-registry`) while the deck key is the project's name
   (`overdeck`). The **No project** header has no button.
+- PAN-6990: `conversationProjectRef` (`projectsData.ts`) is the one resolver
+  for the list group, `describeConversationProject` (header) and
+  `isUnscopedConversation` (pane chip). In the All projects list
+  `ConversationList` and `ConversationsSection`'s count build the tree with
+  `sameGroupLinks`, so a parent link across projects is cut and the child
+  lists in its own group with `orphanOf` set; `findGroupMismatches`
+  (`conversation-tree.ts`) states the invariant. The No project header's mark
+  is `ProjectMark noProject` (dashed outline) and every group header has a
+  top border.
 
 ### Home-less decks in `panesStore`
 

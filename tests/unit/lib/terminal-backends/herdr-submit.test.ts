@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-import { pasteAndSubmitHerdrPane, pasteSettleMs } from '../../../../src/lib/terminal-backends/herdr-submit.js';
+import { herdrSubmitPromptResult, pasteAndSubmitHerdrPane, pasteSettleMs } from '../../../../src/lib/terminal-backends/herdr-submit.js';
 
 /**
  * PAN-4492. `pasteAndSubmitHerdrPane` replaces Herdr's `agent.prompt` for
@@ -55,6 +55,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 async function settle<T>(pending: Promise<T>): Promise<T> {
@@ -102,7 +103,7 @@ describe('pasteAndSubmitHerdrPane', () => {
     ]);
   });
 
-  it('resubmits once when the message is still in the composer after Enter', async () => {
+  it('retries an unconfirmed submit once with Enter only, then reports it unsubmitted without a second paste (PAN-7006)', async () => {
     const text = 'send this message';
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { api, log } = fakeApi(({ method }) => {
@@ -113,13 +114,108 @@ describe('pasteAndSubmitHerdrPane', () => {
 
     const outcome = await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', text));
 
-    expect(outcome).toBe('resubmitted');
+    expect(outcome).toBe('unsubmitted');
+    expect(log.filter((c) => c.method === 'pane.send_text')).toHaveLength(1);
     expect(log.filter((c) => c.method === 'pane.send_keys')).toEqual([
       { method: 'pane.send_keys', params: { pane_id: 'w1:p2', keys: ['enter'] } },
       { method: 'pane.send_keys', params: { pane_id: 'w1:p2', keys: ['enter'] } },
     ]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('resubmitting once (PAN-4492)'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('w1:p2: unsubmitted'));
     warn.mockRestore();
+  });
+
+  it('is resubmitted when the composer clears after the one resubmit', async () => {
+    const text = 'send this message';
+    let enters = 0;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { api, log } = fakeApi(({ method }) => {
+      if (method === 'pane.send_keys') enters += 1;
+      if (method === 'pane.read') return { type: 'pane_read', read: { text: enters < 2 ? composerWith(text) : emptyComposer } };
+      if (method === 'agent.get') return { agent: { agent_status: 'idle' } };
+      return {};
+    });
+
+    const outcome = await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', text));
+
+    expect(outcome).toBe('resubmitted');
+    expect(log.filter((c) => c.method === 'pane.send_text')).toHaveLength(1);
+    expect(log.filter((c) => c.method === 'pane.send_keys')).toHaveLength(2);
+  });
+
+  it('never calls an empty composer submitted when the paste was never seen in it (PAN-7006)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { api, log } = fakeApi(({ method }) => {
+      if (method === 'pane.read') return { type: 'pane_read', read: { text: emptyComposer } };
+      if (method === 'agent.get') return { agent: { agent_status: 'idle' } };
+      return {};
+    });
+
+    const outcome = await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', 'send this message'));
+
+    expect(outcome).toBe('unconfirmed');
+    expect(log.filter((c) => c.method === 'pane.send_keys')).toHaveLength(1);
+  });
+
+  it('is submitted when Herdr reports the agent working, even if the paste was never seen', async () => {
+    let enters = 0;
+    const { api, log } = fakeApi(({ method }) => {
+      if (method === 'pane.send_keys') enters += 1;
+      if (method === 'pane.read') return { type: 'pane_read', read: { text: emptyComposer } };
+      if (method === 'agent.get') return { agent: { agent_status: enters > 0 ? 'working' : 'idle' } };
+      return {};
+    });
+
+    const outcome = await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', 'send this message'));
+
+    expect(outcome).toBe('submitted');
+    expect(log.filter((c) => c.method === 'pane.send_keys')).toHaveLength(1);
+  });
+
+  it('does not take a mid-turn agent\'s working status as proof of the submit (PAN-7006)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { api, log } = fakeApi(({ method }) => {
+      if (method === 'pane.read') return { type: 'pane_read', read: { text: emptyComposer } };
+      if (method === 'agent.get') return { agent: { agent_status: 'working' } };
+      return {};
+    });
+
+    const outcome = await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', 'send this message'));
+
+    expect(outcome).toBe('unconfirmed');
+    expect(log.filter((c) => c.method === 'pane.send_keys')).toHaveLength(1);
+  });
+
+  it('does not take working as proof when the status before Enter was unknown (CodeRabbit 5006852505)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let enters = 0;
+    const { api } = fakeApi(({ method }) => {
+      if (method === 'pane.send_keys') enters += 1;
+      if (method === 'pane.read') return { type: 'pane_read', read: { text: emptyComposer } };
+      if (method === 'agent.get') return enters > 0 ? { agent: { agent_status: 'working' } } : new Error('agent.get failed');
+      return {};
+    });
+
+    expect(await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', 'send this message'))).toBe('unconfirmed');
+  });
+
+  it('counts a cleared placeholder as submitted: Claude Code collapses a long paste (PAN-7006)', async () => {
+    const text = Array.from({ length: 21 }, (_, i) => `brief line ${i + 1}`).join('\n');
+    let enters = 0;
+    const { api, log } = fakeApi(({ method }) => {
+      if (method === 'pane.send_keys') enters += 1;
+      if (method === 'pane.read') {
+        return { type: 'pane_read', read: { text: enters === 0 ? composerWith('[Pasted text #1 +21 lines]') : emptyComposer } };
+      }
+      if (method === 'agent.get') return { agent: { agent_status: 'idle' } };
+      return {};
+    });
+
+    const outcome = await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', text));
+
+    expect(outcome).toBe('submitted');
+    expect(log.filter((c) => c.method === 'pane.send_text')).toHaveLength(1);
+    expect(log.filter((c) => c.method === 'pane.send_keys')).toHaveLength(1);
   });
 
   it('never presses a key when the agent is blocked and the paste is visible', async () => {
@@ -188,6 +284,7 @@ describe('pasteAndSubmitHerdrPane', () => {
 
   it('resubmits a steer with the chord, never Enter', async () => {
     const text = 'change course';
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { api, log } = fakeApi(({ method }) => {
       if (method === 'pane.read') return { type: 'pane_read', read: { text: composerWith(text) } };
       if (method === 'agent.get') return { agent: { agent_status: 'idle' } };
@@ -196,7 +293,7 @@ describe('pasteAndSubmitHerdrPane', () => {
 
     const outcome = await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', text, 'steer'));
 
-    expect(outcome).toBe('resubmitted');
+    expect(outcome).toBe('unsubmitted');
     expect(log.filter((c) => c.method === 'pane.send_keys')).toEqual([
       { method: 'pane.send_keys', params: { pane_id: 'w1:p2', keys: ['ctrl+x', 'ctrl+s'] } },
       { method: 'pane.send_keys', params: { pane_id: 'w1:p2', keys: ['ctrl+x', 'ctrl+s'] } },
@@ -240,6 +337,16 @@ describe('pasteAndSubmitHerdrPane', () => {
 
     await expect(settle(pasteAndSubmitHerdrPane(api, 'w1:p2', 'send this message')))
       .resolves.toBe('unconfirmed');
+  });
+
+  it('refuses every outcome that leaves the text unsent in the composer, so no caller re-pastes it (PAN-7006)', () => {
+    expect(herdrSubmitPromptResult('unsubmitted', 'm1')).toEqual({ refused: true, reason: 'message_unsubmitted' });
+    expect(herdrSubmitPromptResult('held', 'm1')).toEqual({ refused: true, reason: 'agent_blocked_after_paste' });
+    expect(herdrSubmitPromptResult('blocked', 'm1')).toEqual({ refused: true, reason: 'agent_blocked_after_paste' });
+    expect(herdrSubmitPromptResult('menu-before-paste', 'm1')).toEqual({ refused: true, reason: 'agent_blocked' });
+    for (const outcome of ['submitted', 'resubmitted', 'unconfirmed'] as const) {
+      expect(herdrSubmitPromptResult(outcome, 'm1')).toEqual({ delivered: true, messageId: 'm1' });
+    }
   });
 
   it('computes the tmux settle formula', () => {

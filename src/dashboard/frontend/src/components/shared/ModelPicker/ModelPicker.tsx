@@ -87,9 +87,11 @@ export const FALLBACK_GROUPS: ModelGroup[] = [
     models: [
       { id: 'claude-fable-5-2', label: 'Claude Fable 5.2 (1M context)', provider: 'anthropic', costDisplay: formatCost(24), costPer1MTokens: 24 },
       { id: 'claude-fable-5-1', label: 'Claude Fable 5.1 (1M context)', provider: 'anthropic', costDisplay: formatCost(30), costPer1MTokens: 30 },
+      { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6 },
       { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6 },
       { id: 'claude-sonnet-5', label: 'Claude Sonnet 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6 },
       { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (200K context)', provider: 'anthropic', costDisplay: formatCost(9), costPer1MTokens: 9 },
+      { id: 'claude-opus-5-6', label: 'Claude Opus 5.6 (1M context)', provider: 'anthropic', costDisplay: formatCost(12), costPer1MTokens: 12 },
       { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(12), costPer1MTokens: 12 },
       { id: 'claude-opus-5', label: 'Claude Opus 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15 },
       { id: 'claude-opus-4-6', label: 'Claude Opus 4.6 (200K context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15 },

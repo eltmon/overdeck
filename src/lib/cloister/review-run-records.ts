@@ -125,9 +125,9 @@ export function appendReviewRunRecord(record: NewReviewRunRecord): ReviewRunReco
 /**
  * Append `records` (all for `issueId`) in one transaction, only while the
  * issue has no dispatch or verdict row. Returns false, appending nothing, when
- * it already has one. The check and the inserts are one SQLite transaction, so
- * another process's dispatch is either seen, lands after these rows, or makes
- * the transaction fail (and the caller logs it) rather than interleave.
+ * it already has one. The transaction holds the write lock from the check to
+ * the last insert, so another process's dispatch is either seen or lands
+ * after these rows.
  */
 export function appendReviewRunRecordsIfNone(issueId: string, records: readonly NewReviewRunRecord[]): boolean {
   const db = getOverdeckDatabase();

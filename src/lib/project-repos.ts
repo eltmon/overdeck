@@ -1,8 +1,17 @@
-import { existsSync } from 'fs';
-import { join } from 'path';
+import { existsSync, realpathSync } from 'fs';
+import { dirname, join, resolve, sep } from 'path';
 import { findProjectByPath, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from './projects.js';
 import type { ForgeType } from './forge.js';
 import type { RepoConfig } from './workspace-config.js';
+import { IncompleteMembershipError, isSafeMemberKey, memberSourceBranch, resolveIssueMembers } from './workspace-manager/issue-members.js';
+
+/**
+ * PAN-6944: how an issue workspace lays out its repositories. `single` is one
+ * checkout at the workspace path; `wrapper` is a polyrepo umbrella project whose
+ * sub-repos are nested under the workspace; `members` is a home checkout plus
+ * worktrees of other registered projects under `<parent>/.members/<key>/`.
+ */
+export type WorkspaceLayout = 'single' | 'wrapper' | 'members';
 
 export interface ResolvedProjectRepo {
   projectKey: string;
@@ -16,6 +25,16 @@ export interface ResolvedProjectRepo {
   required: boolean;
   /** PAN-5637: the repo declares `ci: none` (see `RepoConfig.ci`). Absent otherwise. */
   ciNone?: boolean;
+  /** PAN-6944: set to `members` for a registered member project; absent means single or wrapper by count. */
+  layout?: WorkspaceLayout;
+  /** PAN-6944: the member's recorded forge repository identity (members layout only). */
+  repository?: string;
+}
+
+/** PAN-6944: the layout a resolved repo list describes. */
+export function reposLayout(repos: readonly ResolvedProjectRepo[] | null | undefined): WorkspaceLayout {
+  if (repos?.[0]?.layout === 'members') return 'members';
+  return (repos?.length ?? 0) > 1 ? 'wrapper' : 'single';
 }
 
 /**
@@ -165,6 +184,27 @@ export function resolveProjectReposFromResolvedIssue(
   const projectConfig = getProjectSync(resolvedProject.projectKey);
   if (!projectConfig) return null;
 
+  const members = resolveIssueMembers(issueId);
+  if (members && members.length > 1) {
+    return members.map(({ key, config, entry }, mergeOrder) => {
+      const configured = resolveConfiguredRepos(key, mergeOrder === 0 ? resolvedProject.projectPath : config.path, config, issueId);
+      if (configured.length !== 1) {
+        throw new IncompleteMembershipError(issueId, `member ${key} is a polyrepo project; nested polyrepo members are not supported`);
+      }
+      return {
+        ...configured[0]!,
+        repoKey: key,
+        // PAN-6983: an adopted member keeps its own branch; attach creates `feature/<issue>`.
+        sourceBranch: memberSourceBranch(issueId, entry),
+        targetBranch: entry.targetBranch,
+        mergeOrder,
+        required: true,
+        layout: 'members' as const,
+        repository: entry.repository,
+      };
+    });
+  }
+
   return resolveConfiguredRepos(
     resolvedProject.projectKey,
     resolvedProject.projectPath,
@@ -188,7 +228,10 @@ export interface WorkspaceRepoRoot {
   dir: string;
   sourceBranch: string;
   targetBranch: string;
+  /** True only for a nested sub-repo of a polyrepo umbrella (`wrapper` layout), never for a member. */
   isPolyrepo: boolean;
+  /** PAN-6944: the workspace layout this root belongs to. Absent on hand-built roots: read it with {@link rootLayout}. */
+  layout?: WorkspaceLayout;
   /**
    * PAN-3254: set when a >1-repo project resolved zero sub-repo roots and the
    * fallback points at the polyrepo wrapper. Head snapshots treat this root as
@@ -197,12 +240,54 @@ export interface WorkspaceRepoRoot {
   degradedPolyrepo?: boolean;
 }
 
+/** PAN-6944: the layout of a root, inferring hand-built roots from `isPolyrepo`. */
+export function rootLayout(root: Pick<WorkspaceRepoRoot, 'isPolyrepo' | 'layout'>): WorkspaceLayout {
+  return root.layout ?? (root.isPolyrepo ? 'wrapper' : 'single');
+}
+
+/** PAN-6944: the directory that holds an issue's member worktrees, beside the home workspace. */
+export function memberWorktreesDir(homeWorkspacePath: string): string {
+  return join(dirname(resolve(homeWorkspacePath)), '.members');
+}
+
+/**
+ * PAN-6944: the worktree path of member `key` for an issue whose home workspace
+ * is `homeWorkspacePath`: `<home-parent>/.members/<key>/feature-<issue-lower>`.
+ * Throws on an unsafe key or a path that a symlink moves outside `.members`.
+ */
+export function memberWorktreePath(homeWorkspacePath: string, key: string, issueId: string): string {
+  if (!isSafeMemberKey(key)) throw new IncompleteMembershipError(issueId, `member key ${JSON.stringify(key)} is not a safe project key`);
+  const base = memberWorktreesDir(homeWorkspacePath);
+  const dir = join(base, key, `feature-${issueId.toLowerCase()}`);
+  if (existsSync(dir)) {
+    const realBase = realpathSync(base);
+    const realDir = realpathSync(dir);
+    if (realDir !== join(realBase, key, `feature-${issueId.toLowerCase()}`) || !realDir.startsWith(realBase + sep)) {
+      throw new IncompleteMembershipError(issueId, `member worktree ${dir} resolves outside ${base}`);
+    }
+  }
+  return dir;
+}
+
 /** Pure mapping from resolved repos + workspace path to on-disk repo roots. */
 export function computeWorkspaceRepoRoots(
   repos: ResolvedProjectRepo[] | null,
   issueId: string,
   workspacePath: string
 ): WorkspaceRepoRoot[] {
+  // PAN-6944: members before the count check. The home stays at the workspace
+  // path; every member is listed even when its worktree is missing, so a git
+  // call on it fails instead of the member silently dropping out.
+  if (reposLayout(repos) === 'members') {
+    return repos!.map((repo, index) => ({
+      repoKey: repo.repoKey,
+      dir: index === 0 ? workspacePath : memberWorktreePath(workspacePath, repo.repoKey, issueId),
+      sourceBranch: repo.sourceBranch,
+      targetBranch: repo.targetBranch,
+      isPolyrepo: false,
+      layout: 'members' as const,
+    }));
+  }
   if (repos && repos.length > 1) {
     const roots = repos
       .filter(repo => repo.required)
@@ -222,6 +307,7 @@ export function computeWorkspaceRepoRoots(
           sourceBranch: repo.sourceBranch,
           targetBranch: repo.targetBranch,
           isPolyrepo: true,
+          layout: 'wrapper' as const,
         }];
       });
     if (roots.length > 0) return roots;
@@ -234,6 +320,7 @@ export function computeWorkspaceRepoRoots(
     sourceBranch: single?.sourceBranch ?? `feature/${issueId.toLowerCase()}`,
     targetBranch: single?.targetBranch ?? 'main',
     isPolyrepo: false,
+    layout: repos && repos.length > 1 ? 'wrapper' as const : 'single' as const,
     // PAN-3254: a >1-repo config that resolved zero sub-repo roots means this
     // fallback points at the polyrepo WRAPPER, whose HEAD never moves — head
     // snapshots must refuse to fabricate an anchor from it.

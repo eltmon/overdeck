@@ -115,7 +115,7 @@ describe('handleConversationMessage input-target check', () => {
 });
 
 describe('handleConversationMessage answer notes (PAN-5111)', () => {
-  async function answer(body: Record<string, unknown>) {
+  async function answer(body: Record<string, unknown>, sender?: { id: string }) {
     const { createConversation } = await import('../conversations.js');
     const { handleConversationMessage } = await import('../conversation-message.js');
     createConversation({
@@ -131,6 +131,7 @@ describe('handleConversationMessage answer notes (PAN-5111)', () => {
       resolveSessionFile: async () => '/tmp/session.jsonl',
       generateAiTitle: async () => {},
       conversationPendingPermission: async () => null,
+      ...(sender ? { sender } : {}),
     })) as unknown as { status: number; body: Record<string, unknown> };
   }
 
@@ -150,6 +151,16 @@ describe('handleConversationMessage answer notes (PAN-5111)', () => {
     expect(response.status).toBe(200);
     expect(getPendingQuestions).toHaveBeenCalledWith('/tmp/session.jsonl');
     expect(await noted('auq:toolu_live')).toBe(true);
+  });
+
+  it.each([
+    ['the operator', `conv-operator-${process.pid}`, true],
+    ['another conversation', 'conv-helper', false],
+  ])('PAN-6286: a delivered answer from %s is noted only when it is the operator\'s', async (_who, id, expected) => {
+    getPendingQuestions.mockResolvedValue([{ toolId: 'toolu_live' }]);
+    const response = await answer({ answersToolUseId: 'toolu_live' }, { id });
+    expect(response.status).toBe(200);
+    expect(await noted('auq:toolu_live')).toBe(expected);
   });
 
   it('writes no note for a question that is not pending', async () => {

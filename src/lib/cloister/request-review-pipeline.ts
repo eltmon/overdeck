@@ -83,7 +83,7 @@ export type RequestReviewStartOptions = { note?: string; source?: RequestReviewS
 export type RequestReviewStarter = (
   issueId: string,
   options?: RequestReviewStartOptions,
-) => Promise<StartRequestReviewOutcome>;
+) => Promise<StartRequestReviewOutcome | { started: false; reason: 'circuit-breaker' }>;
 
 let requestReviewStarter: RequestReviewStarter | null = null;
 

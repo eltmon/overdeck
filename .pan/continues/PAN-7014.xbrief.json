@@ -1,0 +1,95 @@
+{
+  "version": "1",
+  "issueId": "PAN-7014",
+  "created": "2026-12-21T22:06:49.741Z",
+  "updated": "2026-12-21T22:25:27.233Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "baseline-run": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7014",
+      "claimedAt": "2026-12-21T22:06:49.741Z",
+      "doneAt": "2026-12-21T22:10:25.596Z"
+    },
+    "baseline-run.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:10:25.596Z"
+    },
+    "baseline-run.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:10:25.596Z"
+    },
+    "restored-marker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7014",
+      "claimedAt": "2026-12-21T22:10:50.951Z",
+      "doneAt": "2026-12-21T22:15:24.649Z"
+    },
+    "restored-marker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:15:24.649Z"
+    },
+    "restored-marker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:15:24.649Z"
+    },
+    "restored-marker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:15:24.649Z"
+    },
+    "restored-marker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:15:24.649Z"
+    },
+    "spec-wait": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7014",
+      "claimedAt": "2026-12-21T22:15:28.562Z",
+      "doneAt": "2026-12-21T22:20:16.379Z"
+    },
+    "spec-wait.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:20:16.379Z"
+    },
+    "spec-wait.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:20:16.379Z"
+    },
+    "spec-wait.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:20:16.379Z"
+    },
+    "after-run": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7014",
+      "claimedAt": "2026-12-21T22:20:20.101Z",
+      "doneAt": "2026-12-21T22:23:21.112Z"
+    },
+    "after-run.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:23:21.112Z"
+    },
+    "after-run.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:23:21.112Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7014",
+      "claimedAt": "2026-12-21T22:23:25.937Z",
+      "doneAt": "2026-12-21T22:25:27.233Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:25:27.233Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:25:27.233Z"
+    }
+  }
+}

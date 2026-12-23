@@ -215,6 +215,36 @@ describe('authorize and approvals (D-5, D-6)', () => {
   });
 });
 
+describe('fromThisMachine on the pending view (PAN-6283 D-3)', () => {
+  it('lists fromThisMachine false for a direct caller with a recorded clientIp', async () => {
+    const clientId = await register();
+    await service.authorize(authorizeParams(clientId), { ingress: null, clientIp: '192.168.1.50', fromThisMachine: false });
+    const [approval] = service.listApprovals();
+    expect(approval).toMatchObject({ fromThisMachine: false, clientIp: '192.168.1.50' });
+  });
+
+  it('lists fromThisMachine true only when the route proved the caller local', async () => {
+    const clientId = await register();
+    await service.authorize(authorizeParams(clientId), { ingress: null, fromThisMachine: true });
+    const [approval] = service.listApprovals();
+    expect(approval).toMatchObject({ fromThisMachine: true });
+  });
+
+  it('lists fromThisMachine false when authorize is called with no opts at all', async () => {
+    const clientId = await register();
+    await service.authorize(authorizeParams(clientId));
+    const [approval] = service.listApprovals();
+    expect(approval).toMatchObject({ fromThisMachine: false });
+  });
+
+  it('lists fromThisMachine false for a public-ingress sign-in even if fromThisMachine is passed true', async () => {
+    const clientId = await register();
+    await service.authorize(authorizeParams(clientId), { ingress: 'funnel', fromThisMachine: true });
+    const [approval] = service.listApprovals();
+    expect(approval).toMatchObject({ fromThisMachine: false, ingress: 'funnel' });
+  });
+});
+
 describe('an approval that expires unapproved (PAN-6236 FR-7)', () => {
   const TTL = 10 * 60_000;
   let expired: ReturnType<typeof vi.fn>;

@@ -14,6 +14,7 @@ export const MODEL_CAPABILITY_CLASSES: Readonly<Record<string, ModelCapabilityCl
   'claude-fable-5-2': 'frontier',
   'claude-fable-5-1': 'frontier',
   'claude-fable-5': 'frontier',
+  'claude-opus-5-6': 'frontier',
   'claude-opus-5-5': 'frontier',
   'claude-opus-5': 'frontier',
   'claude-opus-4-8': 'frontier',
@@ -62,6 +63,7 @@ export const MODEL_CAPABILITY_CLASSES: Readonly<Record<string, ModelCapabilityCl
   'grok/grok-4.7': 'frontier',
   'grok/grok-4.7-build-fast': 'frontier',
   // workhorse
+  'claude-sonnet-5-6': 'workhorse',
   'claude-sonnet-5-5': 'workhorse',
   'claude-sonnet-5': 'workhorse',
   'claude-sonnet-4-6': 'workhorse',

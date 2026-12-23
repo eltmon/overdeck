@@ -48,6 +48,8 @@ export interface Env {
   MCP_GATEWAY_BASE_URL?: string;
   /** Secret, optional (PAN-6242): 32 random bytes, standard base64; the relay sends it as a bearer. The relay holds the same value. */
   MCP_GATEWAY_SECRET?: string;
+  /** Var (PAN-6957): the connect origin, https://connect.overdeck.ai. Its /i/<provider>/owner URLs are the only owner-check redirects. */
+  CONNECT_BASE_URL?: string;
 }
 
 /** Time and outbound HTTP are injected so tests control both without waiting (D-24). */

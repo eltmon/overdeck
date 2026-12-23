@@ -1,6 +1,6 @@
 import type { SequenceNode } from './BacklogDAG';
 
-export type BacklogSortKey = 'rank' | 'issue' | 'why' | 'size' | 'condition' | 'gate' | 'score' | 'ready';
+export type BacklogSortKey = 'rank' | 'issue' | 'title' | 'why' | 'size' | 'condition' | 'gate' | 'score' | 'ready';
 export type SortDirection = 'asc' | 'desc';
 export interface BacklogSort {
   key: BacklogSortKey;
@@ -60,6 +60,8 @@ function compareByKey(key: BacklogSortKey, a: SequenceNode, b: SequenceNode): nu
       return a.score - b.score;
     case 'issue':
       return ISSUE_COLLATOR.compare(a.issueId, b.issueId);
+    case 'title':
+      return WHY_COLLATOR.compare(a.title ?? a.issueId, b.title ?? b.issueId);
     case 'why':
       return WHY_COLLATOR.compare(a.why, b.why);
     case 'size':
@@ -75,12 +77,53 @@ function compareByKey(key: BacklogSortKey, a: SequenceNode, b: SequenceNode): nu
   }
 }
 
-/** Returns a new array; never mutates input. Ties → rank ascending in both directions. */
+const INTERLEAVED_KEYS: ReadonlySet<BacklogSortKey> = new Set(['issue', 'title']);
+const newestFirst = (a: SequenceNode, b: SequenceNode) => ISSUE_COLLATOR.compare(b.issueId, a.issueId);
+
+/** Returns a new array; never mutates input. Unranked rows: D-4 (PAN-6981). */
 export function sortBacklogNodes(nodes: readonly SequenceNode[], sort: BacklogSort): SequenceNode[] {
   const multiplier = sort.direction === 'asc' ? 1 : -1;
+  const interleaved = INTERLEAVED_KEYS.has(sort.key);
   return [...nodes].sort((a, b) => {
+    const aUnranked = a.unranked === true;
+    const bUnranked = b.unranked === true;
+    if (!interleaved && aUnranked !== bUnranked) return aUnranked ? 1 : -1;
+    if (!interleaved && aUnranked && bUnranked) return newestFirst(a, b);
     const primary = compareByKey(sort.key, a, b) * multiplier;
     if (primary !== 0) return primary;
+    if (aUnranked !== bUnranked) return aUnranked ? 1 : -1;
+    if (aUnranked) return newestFirst(a, b);
     return a.rank - b.rank;
   });
+}
+
+export type BacklogSortPreset = 'pickup' | 'newest' | 'oldest' | 'title' | 'size' | 'score';
+
+export const BACKLOG_SORT_PRESETS: ReadonlyArray<{ id: BacklogSortPreset; label: string; sort: BacklogSort }> = [
+  { id: 'pickup', label: 'Pickup order', sort: { key: 'rank', direction: 'asc' } },
+  { id: 'newest', label: 'Newest issue first', sort: { key: 'issue', direction: 'desc' } },
+  { id: 'oldest', label: 'Oldest issue first', sort: { key: 'issue', direction: 'asc' } },
+  { id: 'title', label: 'Title', sort: { key: 'title', direction: 'asc' } },
+  { id: 'size', label: 'Size', sort: { key: 'size', direction: 'asc' } },
+  { id: 'score', label: 'Score', sort: { key: 'score', direction: 'desc' } },
+];
+
+export const BACKLOG_SORT_KEY_LABELS: Record<BacklogSortKey, string> = {
+  rank: 'Rank', issue: 'Issue', title: 'Title', why: 'Why', size: 'Size', condition: 'Condition', gate: 'Gate', score: 'Score', ready: 'Pickup',
+};
+
+/** The preset matching `sort`, or null for a sort only a column header can set. */
+export function sortPresetOf(sort: BacklogSort): BacklogSortPreset | null {
+  return BACKLOG_SORT_PRESETS.find((preset) => preset.sort.key === sort.key && preset.sort.direction === sort.direction)?.id ?? null;
+}
+
+const BACKLOG_SORT_KEYS: ReadonlySet<string> = new Set(Object.keys(BACKLOG_SORT_KEY_LABELS));
+
+/** A stored value back to a BacklogSort; null when it is not one (unknown key or direction, wrong type). */
+export function parseBacklogSort(value: unknown): BacklogSort | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { key, direction } = value as Record<string, unknown>;
+  if (typeof key !== 'string' || !BACKLOG_SORT_KEYS.has(key)) return null;
+  if (direction !== 'asc' && direction !== 'desc') return null;
+  return { key: key as BacklogSortKey, direction };
 }

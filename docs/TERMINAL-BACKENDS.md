@@ -372,7 +372,7 @@ The primitives live in `src/lib/terminal-backends/launch.ts` and go through the 
 
 | Primitive | Herdr | tmux |
 | --- | --- | --- |
-| `closeAgentPane(agentId)` | `pane.close` on every pane the agent occupies: the live agent's pane, every pane stamped with its `agentId` token, and the pane its `state.json` recorded (`backend: herdr`, `paneId`), per `herdr-agent-terminals.ts` — **with no liveness check**, so a residue pane whose shell is back at `$` closes too. The recorded pane is the fallback once a Herdr restore has dropped every pane's tokens (PAN-3966); it is skipped when another agent's `agentId` token, or a detected harness under another name, sits in it. A workspace the agent owns alone (its label or `issue` token is the agent id: a role run such as `sequencer-runner`) closes whole with `workspace.close`, root shell included. An issue workspace is shared by the issue's agents (`launchAgentPane` opens every role its own tab in it, PAN-4582), so closing one agent's pane closes only its tab — never the workspace — and a stop never closes the workspace either. Closing a workspace's last pane closes the workspace itself. A same-name tmux session left from before the host moved to Herdr is killed as well. | `kill-session` through the tmux adapter, when the session exists. |
+| `closeAgentPane(agentId)` | `pane.close` on every pane the agent occupies: the live agent's pane, every pane stamped with its `agentId` token, and the pane its `state.json` recorded (`backend: herdr`, `paneId`), per `herdr-agent-terminals.ts` — **with no liveness check**, so a residue pane whose shell is back at `$` closes too. The recorded pane is the fallback once a Herdr restore has dropped every pane's tokens (PAN-3966); it is skipped when another agent's `agentId` token, or a detected harness under another name, sits in it. A workspace the agent owns alone (its label or `issue` token is the agent id: a role run such as `sequencer-<projectKey>`, for example `sequencer-overdeck`) closes whole with `workspace.close`, root shell included. An issue workspace is shared by the issue's agents (`launchAgentPane` opens every role its own tab in it, PAN-4582), so closing one agent's pane closes only its tab — never the workspace — and a stop never closes the workspace either. Closing a workspace's last pane closes the workspace itself. A same-name tmux session left from before the host moved to Herdr is killed as well. | `kill-session` through the tmux adapter, when the session exists. |
 | `closeIssuePanes(issueId, { roles? })` | `pane.close` on every inventory pane whose `issue` token matches, optionally filtered by `role` — never an operator conversation pane (`conv-*`). Without `roles` (close-out) the issue's workspaces close whole with `workspace.close`, root shell and untagged residue included. They are found by `issue` token, or by label once a Herdr restore has dropped the token (#4096). A workspace holding a pane that names another owner (another issue's token, or a `conv-*` agent) is not closed whole; only the issue's and untagged panes in it are closed. With `roles`, an untagged pane is left alone. | No-op — the callers' session-name scans already reach every tmux session, and a tmux pane carries no tokens. |
 
 Both never throw; a Herdr socket failure closes nothing and the stop still completes.
@@ -959,6 +959,33 @@ Sender identity: the Herdr adapter reads the target's tokens from `agent.get`; o
 `OVERDECK_AGENT_ID` and the target's tokens come from the agent's launch metadata
 (`getAgentState`), because a tmux pane carries no tokens.
 
+**A message over HTTP speaks for its credential (PAN-6286).** The dashboard process has no
+`OVERDECK_AGENT_ID`, so a route that passed no sender would speak as the operator. Every HTTP message
+door (`/api/agents/:id/message`, `/tell`, `/send-now`, `/poke`, `/api/conversations/:name/message` and
+`/send-now`, and the teammate message route) builds its sender with
+`src/dashboard/server/message-caller.ts`:
+
+| Credential | Sender | Answers an open `pan ask` |
+| --- | --- | --- |
+| none (a trusted local caller), internal token, dashboard session, paired device or phone | the operator | yes |
+| `odk_` token with `admin`, operator on a linked machine | the operator | no |
+| agent token | that agent, with its issue and role | no |
+| conversation or Flywheel token | that conversation (`conv-…`), with its issue if linked | no |
+| agent on a linked machine | `machine:<environment>/<agent>` | no |
+| scoped token, OAuth client, connector, teammate | `token:`, `oauth:`, `connector:`, `member:` id | no |
+
+An agent or conversation token gets the identity a forwarded `pan tell` has, so both doors give the
+same answer. A token whose agent is gone is refused (404 `agent-gone`), never treated as the operator.
+`messageAgent` checks a passed sender before it resumes the target or writes mail, and `/send-now`
+before it presses a key (`promptAuthorityRefusal`, which records no message id). A refused sender gets
+403 `sender-refused`, and the target gets nothing. Overdeck's own deliveries (review feedback, CI
+failures, nudges) run in the dashboard process and pass no sender. So do scheduled messages, recurring
+schedules and triggers: Overdeck delivers them later, only to a conversation, and they answer no
+decision. The route's scope and the isolation fence judge who may queue one; the sender is not stored.
+
+`pan tell` answers an open `pan ask` only from an operator shell or a conversation that holds the
+operator credential (the operator's own and the Flywheel's), never from an agent or a lane.
+
 `deliverAgentMessage` returns the drop or refusal in `DeliveryResult.failure` (`refused: …` /
 `dropped: …`); a refusal is `ok: false`, so `pan tell` exits non-zero.
 
@@ -1053,10 +1080,46 @@ types the text with `pane.send_text` in bracketed paste, waits until the compose
 `[Pasted text #N` placeholder) plus the usual 600 ms–3 s settle, presses Enter with `pane.send_keys`,
 then watches the composer for up to 2 s and presses Enter once more only when the payload is still
 there, the agent is not `blocked`, and no choice menu or permission prompt is on screen. The routine
-lives in `src/lib/terminal-backends/herdr-submit.ts` (`pasteAndSubmitHerdrPane`); its resubmit and
-held-for-menu cases log a single `console.warn` line prefixed `[herdr-submit]`. Every other
+lives in `src/lib/terminal-backends/herdr-submit.ts` (`pasteAndSubmitHerdrPane`). Every other
 Herdr-detected harness, and any Claude Code prompt that carries `options.wait`, still goes through
 `agent.prompt` unchanged.
+
+**Submit confirmation (PAN-7006).** A submit counts as confirmed only on positive evidence: the
+composer was seen holding the payload (or Claude Code's `[Pasted text #N` placeholder) and then seen
+without it, or Herdr reports the agent `working` when it was not `working` just before the Enter (a
+mid-turn agent's status proves nothing). A composer that never showed the payload and reads
+empty proves nothing, so that delivery is `unconfirmed`, never `submitted`. The one resubmit is
+confirmed the same way. The outcomes and what `prompt` returns for each:
+
+| Outcome | Meaning | `prompt` returns |
+| --- | --- | --- |
+| `submitted` | Cleared after the first Enter, or the agent started working | delivered |
+| `resubmitted` | Cleared, or started working, after the one resubmit | delivered |
+| `unconfirmed` | The screen never proved either way; no second Enter is pressed blind | delivered |
+| `unsubmitted` | Still in the composer after Enter twice | refused, `message_unsubmitted` |
+| `held` | Still in the composer, and a menu or `blocked` agent appeared after Enter | refused, `agent_blocked_after_paste` |
+| `blocked` | A menu or `blocked` agent before Enter; nothing pressed | refused, `agent_blocked_after_paste` |
+| `menu-before-paste` | A menu before the paste; nothing typed | refused, `agent_blocked` |
+
+The text is never pasted a second time. `textLeftInComposer` (`agent-pane-io.ts`) is true for `message_unsubmitted` and
+`agent_blocked_after_paste`, and `refusedBeforeTyping` is false for them. The two redelivery loops
+in `src/lib/agents/delivery.ts` (`deliverMessageWithTranscriptConfirmation`,
+`deliverInitialPromptWithRetry`) stop on such a failure, so nothing redelivers text that is
+already in the composer.
+Every outcome logs one line prefixed `[herdr-submit] <pane>: <outcome>` (`console.log` for the two
+delivered outcomes, `console.warn` for the rest), so a lost Enter can be traced in `dashboard.log`.
+
+A new conversation's first message also leaves a fact behind. `startConversationRuntime` logs the
+delivery result and writes `<agents>/<conv-session>/first-message.json` (`at`, `sessionId`, `ok`,
+`path`, `failure`); a failed delivery is not thrown, because the session is alive and one Enter can send
+the text. The conversation list and the conversation read derive `firstMessageUnsent` from it
+(`src/lib/overdeck/conversation-first-message-delivery.ts`). The flag is true for a live Claude Code
+conversation that has no transcript yet, whose Claude session id matches the record's (a `/clear`
+successor shares the terminal session but not the id), when the delivery failed or was made at
+least 30 s ago (`FIRST_MESSAGE_START_GRACE_MS`). Claude Code writes the transcript when a turn starts, so the
+flag clears itself, even when the operator presses Enter by hand. The row then shows the `unsent`
+status, "First message not sent: open the terminal", instead of Idle, and
+`list_conversations` returns the field.
 
 Message text is sanitized before it reaches a pane on either backend (`sanitizePanePasteText` in
 `src/lib/terminal-backends/pane-paste-text.ts`, PAN-6231): `\r\n` and a lone `\r` become `\n`, and
@@ -1195,15 +1258,20 @@ two close the companion before marking the row ended, because later writers skip
 (PAN-3937), the cwd from the conversation record, and the binary from `resolveHarnessBinary`, then
 asks `GET http://127.0.0.1:<port>/session/<id>` (2 s timeout) before handing out
 `opencode attach http://127.0.0.1:<port> --session <id> --dir <cwd>`. Attach only; never `--fork`,
-`--continue`, `serve`, or a second `acp`.
+`--continue`, `serve`, or a second `acp`. The probe and the client authenticate with the password the
+ACP host recorded in `~/.overdeck/agent-tokens/opencode-server/<ownerSession>` (PAN-6256): the pane runs
+a small `/bin/sh -c` wrapper that reads that file into the client's environment, because the tmux host
+passes pane environment as arguments. With no file (a host launched before PAN-6256) both go without.
 
 | owner session | `opencode-port` | `acp-session-id` | `GET /session/<id>` | result |
 | --- | --- | --- | --- | --- |
 | gone | – | – | – | `owner-not-running` |
 | alive | any | missing | – | `owner-starting` |
+| alive | missing, `opencode-version` present | present | – | `cli-cannot-attach`: OpenCode 2.x has no `attach` and keeps its server private (PAN-7028) |
 | alive | missing | present | – | `restart-required` (pre-PAN-3937 host) |
 | alive | malformed | or malformed | – | `restart-required` |
-| alive | present | present | error / non-2xx | `owner-starting` |
+| alive | present | present | 401, or a malformed password file | `restart-required` |
+| alive | present | present | error / other non-2xx | `owner-starting` |
 | alive | present | present | 404 | `session-missing` |
 | alive | present | present | 2xx | attach |
 
@@ -1541,7 +1609,8 @@ agent.list: the pane is listed as a first-class agent.
 title and stamping a pane title would not have helped. Detection follows the pane's foreground
 process, which the supervisor's node-pty replaces with `node`. Every agent Herdr had already
 detected on the live session (`flywheel-orchestrator`, `agent-pan-2468-knowledge`,
-`sequencer-runner`) also runs `claude` directly — none is supervisor-wrapped.
+`sequencer-runner`, the legacy id of what is now `sequencer-<projectKey>`) also runs `claude`
+directly — none is supervisor-wrapped.
 
 Teardown: `workspace.close wF` → `{"result":{"type":"ok"}}`; no `fix11-*` processes survived.
 
@@ -1726,7 +1795,7 @@ ran on their own isolated Herdr session.
 | Caller | With `''` (before PAN-5232) | With real text (after) |
 |--------|-------------------------------|----------------------------|
 | `waitForClaudeReady` (`src/lib/overdeck/claude-readiness.ts`) | Never saw `❯`, waited the full 30 s, then logged a timeout and continued. The startup-dialog error and the early-exit throw could never fire. | Returns as soon as the prompt shows (751 ms and 5824 ms, above). A blocking startup dialog or an early harness exit now throws a spawn error. |
-| `pasteAndSubmitHerdrPane` (`src/lib/terminal-backends/herdr-submit.ts`) | Composer never parsed; every delivery polled, pressed Enter, polled again, and returned `unconfirmed`. The menu guard was blind; only `agent_status === 'blocked'` protected it, and a visible paste used to skip even that check. | Returns `submitted` once the composer clears, and never presses a keystroke while the agent is `blocked` or a menu is on screen, paste seen or not. |
+| `pasteAndSubmitHerdrPane` (`src/lib/terminal-backends/herdr-submit.ts`) | Composer never parsed; every delivery polled, pressed Enter, polled again, and returned `unconfirmed`. The menu guard was blind; only `agent_status === 'blocked'` protected it, and a visible paste used to skip even that check. | Returns `submitted` once the composer is seen holding the payload and then clearing, or the agent starts working (PAN-7006); never presses a keystroke while the agent is `blocked` or a menu is on screen, paste seen or not. |
 | `prepareAutonomousAgentResumePane` (`src/lib/agents/resume-pane-choice.ts`) | `paneChoiceFromText('')` found no menu and returned `{ready: true, action: 'clear'}`, typing the continuation into whatever screen was there, including the resume-summary gate. A permission menu the card parser drops was invisible. | Detects the resume-summary gate and selects it; a guard-mode menu (permission, multi-select) the card parser drops now returns `ready: false` instead of being typed into. |
 | `ensureMainInputTarget` (`src/lib/agents/input-target.ts`) | Empty state, `rows.length === 0`, returned `{ok: true, check: 'no-selector'}`. The selector check never ran. | Parses Claude Code's agent selector and may press keys to move input back to `main`, or refuse delivery when the prompt holds unsent text. |
 | `progressFingerprint` (`src/lib/cloister/service-crash.ts`) | `!pane.trim()` → `null` (unknown) on every check; pane-based progress detection never contributed. | A real fingerprint; an unchanged pane can now count toward the stall tiers. |

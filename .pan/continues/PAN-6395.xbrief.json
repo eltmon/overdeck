@@ -1,0 +1,438 @@
+{
+  "version": "1",
+  "issueId": "PAN-6395",
+  "created": "2026-12-21T10:25:44.221Z",
+  "updated": "2026-12-21T11:28:28.179Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T11:28Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-21T11:28:01.511Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T11:28Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-21T11:28:28.178Z"
+    }
+  ],
+  "items": {
+    "scopes-overlap": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:25:44.221Z",
+      "doneAt": "2026-12-21T10:31:33.197Z"
+    },
+    "pr-listing-peek": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:28:14.602Z",
+      "doneAt": "2026-12-21T10:31:44.754Z"
+    },
+    "pickup-constraints": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:28:49.110Z",
+      "doneAt": "2026-12-21T10:31:48.278Z"
+    },
+    "scopes-overlap.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:33.197Z"
+    },
+    "scopes-overlap.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:33.197Z"
+    },
+    "scopes-overlap.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:33.197Z"
+    },
+    "pr-listing-peek.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:44.754Z"
+    },
+    "pr-listing-peek.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:44.754Z"
+    },
+    "pr-listing-peek.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:44.754Z"
+    },
+    "pickup-constraints.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:48.278Z"
+    },
+    "pickup-constraints.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:48.278Z"
+    },
+    "pickup-constraints.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:48.278Z"
+    },
+    "pickup-constraints.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:48.278Z"
+    },
+    "pickup-constraints.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:48.278Z"
+    },
+    "pickup-select": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:31:51.612Z",
+      "doneAt": "2026-12-21T10:32:31.784Z"
+    },
+    "pickup-select.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:32:31.784Z"
+    },
+    "pickup-select.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:32:31.784Z"
+    },
+    "pickup-select.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:32:31.784Z"
+    },
+    "pickup-select.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:32:31.784Z"
+    },
+    "pickup-select.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:32:31.784Z"
+    },
+    "pickup-select.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:32:31.784Z"
+    },
+    "pickup-forecast": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:32:35.897Z",
+      "doneAt": "2026-12-21T10:34:11.203Z"
+    },
+    "pickup-forecast.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:34:11.203Z"
+    },
+    "pickup-forecast.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:34:11.203Z"
+    },
+    "pickup-forecast.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:34:11.203Z"
+    },
+    "pickup-forecast.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:34:11.203Z"
+    },
+    "lookups-facts": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:34:14.604Z",
+      "doneAt": "2026-12-21T10:36:36.972Z"
+    },
+    "lookups-facts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:36:36.972Z"
+    },
+    "lookups-facts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:36:36.972Z"
+    },
+    "lookups-facts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:36:36.972Z"
+    },
+    "lookups-facts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:36:36.972Z"
+    },
+    "lookups-facts.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:36:36.972Z"
+    },
+    "lookups-facts.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:36:36.972Z"
+    },
+    "pickup-input": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:36:40.170Z",
+      "doneAt": "2026-12-21T10:40:07.812Z"
+    },
+    "pickup-input.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:40:07.812Z"
+    },
+    "pickup-input.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:40:07.812Z"
+    },
+    "pickup-input.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:40:07.812Z"
+    },
+    "pickup-input.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:40:07.812Z"
+    },
+    "pickup-input.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:40:07.812Z"
+    },
+    "next-route": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:40:11.146Z",
+      "doneAt": "2026-12-21T10:44:20.431Z"
+    },
+    "next-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:44:20.431Z"
+    },
+    "next-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:44:20.431Z"
+    },
+    "next-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:44:20.431Z"
+    },
+    "next-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:44:20.431Z"
+    },
+    "next-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:44:20.431Z"
+    },
+    "sequence-route-verdicts": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:44:23.962Z",
+      "doneAt": "2026-12-21T10:46:00.016Z"
+    },
+    "sequence-route-verdicts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:46:00.016Z"
+    },
+    "sequence-route-verdicts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:46:00.016Z"
+    },
+    "sequence-route-verdicts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:46:00.016Z"
+    },
+    "sequence-route-verdicts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:46:00.016Z"
+    },
+    "issue-state-constraint": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:46:03.808Z",
+      "doneAt": "2026-12-21T10:47:17.876Z"
+    },
+    "issue-state-constraint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:47:17.876Z"
+    },
+    "issue-state-constraint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:47:17.876Z"
+    },
+    "issue-state-constraint.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:47:17.876Z"
+    },
+    "cli-backlog-next": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:47:21.899Z",
+      "doneAt": "2026-12-21T10:48:26.436Z"
+    },
+    "cli-backlog-next.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:48:26.436Z"
+    },
+    "cli-backlog-next.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:48:26.436Z"
+    },
+    "cli-backlog-next.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:48:26.436Z"
+    },
+    "cli-backlog-next.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:48:26.436Z"
+    },
+    "cli-backlog-next.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:48:26.436Z"
+    },
+    "start-warning": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:48:29.934Z",
+      "doneAt": "2026-12-21T10:50:19.374Z"
+    },
+    "start-warning.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:50:19.374Z"
+    },
+    "start-warning.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:50:19.374Z"
+    },
+    "start-warning.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:50:19.374Z"
+    },
+    "start-warning.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:50:19.374Z"
+    },
+    "start-warning.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:50:19.374Z"
+    },
+    "dispatch-gate": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:50:23.087Z",
+      "doneAt": "2026-12-21T10:52:09.239Z"
+    },
+    "dispatch-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:52:09.239Z"
+    },
+    "dispatch-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:52:09.239Z"
+    },
+    "dispatch-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:52:09.239Z"
+    },
+    "dispatch-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:52:09.239Z"
+    },
+    "frontend-pickup-keys": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:52:12.705Z",
+      "doneAt": "2026-12-21T10:53:43.239Z"
+    },
+    "frontend-pickup-keys.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:53:43.239Z"
+    },
+    "frontend-pickup-keys.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:53:43.239Z"
+    },
+    "frontend-pickup-keys.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:53:43.239Z"
+    },
+    "frontend-pickup-keys.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:53:43.239Z"
+    },
+    "frontend-chip-constraint": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:53:46.530Z",
+      "doneAt": "2026-12-21T10:55:28.998Z"
+    },
+    "frontend-chip-constraint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:55:28.998Z"
+    },
+    "frontend-chip-constraint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:55:28.998Z"
+    },
+    "frontend-chip-constraint.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:55:28.998Z"
+    },
+    "flywheel-skill": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T11:09:13.369Z",
+      "doneAt": "2026-12-21T10:59:46.188Z"
+    },
+    "flywheel-skill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:59:46.188Z"
+    },
+    "flywheel-skill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:59:46.188Z"
+    },
+    "flywheel-skill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:59:46.188Z"
+    },
+    "flywheel-skill.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:59:46.188Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:59:49.683Z",
+      "doneAt": "2026-12-21T11:01:09.238Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T11:01:09.238Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T11:01:09.238Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T11:01:09.238Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T11:01:09.238Z"
+    },
+    "docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T11:01:09.238Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-21T11:28:01Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6395\n\n# Review — PAN-6395\n## Verdict: CHANGES REQUESTED — GET /api/backlog/next adds 2 NEW Effect diagnostics in routes/backlog.ts; CI lint-group (effect) is red on this head\n\n## Context\n- Run ID: agent-pan-6395-review-773b63c2\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6395/.pan/review/agent-pan-6395-review-773b63c2/context.json\n- Branch / workspace: feature/pan-6395 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6395\n- PR: https://github.com/eltmon/overdeck/pull/6974 (MERGEABLE)\n- HEAD reviewed: 773b63c2f437a5da64c1d6b0ff427f9b92db105c\n- Base: e0b2f2f3653 (merge-base with origin/main); prior cycle: none (first review run)\n\n## Blocking Findings\n\n### [correctness] The new `/api/backlog/next` route's `Effect.tryPromise` fails with a global `Error`, which regresses the Effect diagnostics ratchet — `src/dashboard/server/routes/backlog.ts:479` and `:513`\n- Severity: ! MUST (a mandatory CI gate fails on this head)\n- Classification / requirement scope: implementation defect, in_pr_scope.\n- Trigger and changed-code connection: `getBacklogNextRoute` (added by this PR) ends its `Effect.tryPromise` with `catch: (err) => new Error(String(err))`. The language service reports `globalErrorInEffectCatch` (TS36, line 479) and `globalErrorInEffectFailure` (TS35, line 513). The other backlog routes use the same shape, but they are baselined; this route is new, so the file's count rises from 9 to 11.\n- Expected / observed / impact: expected `npm run lint:effect-diagnostics` to pass; observed `✖ Effect diagnostics regressed: 229 findings (baseline 227). NEW: src/dashboard/server/routes/backlog.ts (11, baseline 9)`. On GitHub, `lint-group (effect)` and the aggregate `lint` check fail for head 773b63c2 (run 50788005845), so the PR cannot merge.\n- Evidence: local `npm run lint:effect-diagnostics` (exit 1, output above); `node scripts/tsc-admitted.mjs --noEmit -p src/dashboard/server/tsconfig.effect-diag.json` lists the two warnings at 479 and 513 (that run read the working tree; in the committed file the catch is at line 513); `gh pr checks 6974` shows `lint-group (effect) fail` and `lint fail`. Limitation: the workspace has an uncommitted edit to `routes/backlog.ts` (a `BacklogNextError` tagged class appeared at line 470 during this review), so a fix may be in progress, but this review judges the committed HEAD only.\n- Fix: give the route a tagged error, as other routes do (for example `class BacklogNextError extends Data.TaggedError('BacklogNextError')<{ readonly cause: unknown }> {}` and `catch: (cause) => new BacklogNextError({ cause })`), make sure `httpHandler` still maps it to a 500, commit it, and confirm `npm run lint:effect-diagnostics` passes. Do not raise the baseline.\n\n## Non-blocking Findings\n\n### [performance] Plan-scope lookup scans every spec filename once per sequence node — `src/lib/backlog/lookups.ts` (`newestSpecFor`, the `planScopes` block)\n- Severity: ~ SHOULD\n- Classification / scope: implementation defect (bounded), in_pr_scope.\n- Trigger and changed-code connection: `buildClassifyLookups(root, { nodeIssues })` now runs, for each node, `newestSpecFor(specFiles, u)`, which calls `parseXBriefFilename` on every file in `.pan/specs`. That is O(nodes × spec files). It runs on every `GET /api/backlog/sequence` (polled every 60 s by the Backlog page and by Project Overview through `useProjectBacklog`), `/forecast`, `/next`, and on each 5 s cache miss of `issue-state` and the work-dispatch gate.\n- Expected / observed / impact: Read-only probe on the real repo data (785 nodes, 937 spec files, Node 22 via tsx): `buildClassifyLookups` went from 41 ms wall (no `nodeIssues`, the main-branch shape) to about 262–270 ms wall, with a maximum event-loop delay of 78–108 ms (`monitorEventLoopDelay`). The filename scan alone is about 240 ms of CPU. This is a bounded stall per request, not a hang, so it does not block.\n- Evidence limit: synthetic timing of the lookup builder, not an end-to-end dashboard measurement.\n- Fix: build a `Map<issueId, newest spec filename>` from `specFiles` once per build (one `parseXBriefFilename` per file), then look each node up in it.\n\n### [performance] `pickupConstraint` and the sequence route rebuild the full index per issue\n- Severity: ~ SHOULD\n- Classification / scope: implementation inefficiency, in_pr_scope.\n- `pickupConstraint` always runs `buildIndex` + `orderOf` over all nodes, even for an issue with no effective zones (the order only matters for zone holders). The sequence route calls `effectiveZones` and `suggestedZones` per node, and each call rebuilds the index; `explainPickup` does linear `find`/`some` scans per node. Synthetic probe on the live 785-node sequence with 10 fabricated zones: `pickupConstraint` about 30 ms per call; per-node enrichment about 110–120 ms; `selectStartable` about 60–80 ms; forecast waves+lanes+cohort about 140–155 ms. The live catalog has 0 zones, so real costs are lower. Fix when convenient: skip `orderOf` when the node has no zones, and build one index for the per-node enrichment.\n\n### [requirements/UX] A planning-only workspace can show in the forecast's \"in flight\" list and in wave 1 at once\n- Severity: ~ SHOULD (spec concern)\n- Classification: specification consequence, in_pr_scope. The forecast route's `inFlight` list still filters on `state.inPipeline` (workspace exists), while waves use \"work started\" (M-5a). PRD D-15 requires this split (\"every route field that shows it keep the workspace meaning\"), so the code follows the spec. A planned issue whose workspace holds only `planning-<id>` is now listed under in flight and also placed in a wave. A follow-up could label such rows \"planned, not started\" in the forecast.\n\n### [requirements] The Backlog page never fills its new `blocked` / `zonebusy` counts\n- Severity: ? MAY\n- Classification: whole_feature_scope. `BacklogSequencerPage.tsx` adds the two keys to `pickupCounts` (AC-62) but builds `pickupById` without a `constraint`, and `PICKUP_FILTERS` has no chip for them, so both counts stay 0 and the per-node `verdict` the sequence route now returns is unused. The PRD lists the backlog view redesign as a non-goal (#6396), so this is not a defect of this PR.\n\n### [correctness] Constraint freshness windows (spec-accepted)\n- Severity: ? MAY\n- `pickupConstraintForIssue` uses the 5 s cached context (D-11), so two zone-mates whose planning finishes within one 5 s window can both pass the dispatch gate. `GET /api/backlog/issue-state` judges against the dashboard cwd's sequence (D-12), so `pan start` on an issue of another project never prints a warning. Both are documented decisions; impact would need two near-simultaneous finalizes or a multi-project sequence to show.\n\n### [pre_existing] Book items with release prerequisites are never eligible in these reads\n- `bookPickupInput.allows` calls `evaluateOrderDispatchEligibility` without `releaseStates`, so an item with `releasePrereqs` reads as \"Waiting for … tag\" even after the tag is verified. `startableOrderItems` on main does the same, so `pan backlog next` matches `orderBook.startable`; the start door (`bookStartRefusal`) still checks the real tags. Not introduced here.\n\n### [correctness] Hypothesis: a reactive re-dispatch of an issue that was started manually despite a blocker is now refused\n- Severity: ? MAY (unconfirmed hypothesis)\n- The only caller of the gate is `service-reactive.ts` line 326, which dispatches the work role whenever an issue enters `in_progress` and no work run is active (`ROLE_RUN_STATES.in_progress = 'work'`; nothing on the `pan start`, start-route or spawn path calls the gate, so non-goal 2 holds). `pickupConstraint` excludes the issue itself only for zones, so if an operator overrode a blocker with `pan start` and the issue later re-enters `in_progress` with no live work agent, the gate now refuses `blocked-by-dependency`. The docs say waits \"never apply to work already in flight\". The existing gate already refuses such re-dispatches for an unreleased manual start, so this follows the gate's established shape. Impact would be shown by a trace where a feedback or reopen path relies on this reactive spawn for an in-flight issue; consider skipping the constraint when `isWorkStarted(issue)` is true.\n\nCodeRabbit: no findings in the manifest (check still pending on GitHub). Semgrep: absent.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/lib/backlog/pickup.ts | Reviewed: M-1..M-7, D-4, D-5, D-14, waves/lanes/cohort, stats |\n| src/lib/backlog/pickup-input.ts | Reviewed: sequence cache move, context cache, book input, slots, `startableWithoutWaits` |\n| src/lib/backlog/lookups.ts | Reviewed: isClosed, hasLanded, isWorkStarted, planFilesScope, workspaceIssues; perf finding |\n| src/lib/overdeck/pr-listing.ts | Reviewed: `peekPullRequestIssueIds` (no I/O; open wins over merged) |\n| src/lib/xbrief/dag.ts | Reviewed: `scopesOverlap` delegates to `hasFileOverlap`, no new glob code |\n| src/lib/cloister/autonomous-work-dispatch.ts | Reviewed: constraint gathered only on allowable paths; refusal after release check |\n| src/lib/flywheel/derive-status.ts, order-book-summary.ts | Reviewed: `startableWithoutWaits` filter, failed read keeps list; `bookId` view |\n| src/dashboard/server/routes/backlog.ts | Reviewed: `/next`, sequence enrichment, forecast context, issue-state constraint |\n| src/dashboard/server/routes/flywheel.ts | Reviewed: wires `startableWithoutWaits` |\n| src/cli/commands/backlog-next.ts, start-constraint-warning.ts, start.ts, src/cli/index.ts | Reviewed: output, errors, 2 s bounded warning, no refusal added |\n| packages/contracts/src/composer-commands.generated.ts | Reviewed: `pan-backlog-next` entry |\n| Frontend: pickupStatus.ts, usePickupState.ts, PickupChip.tsx, PickupPanel.tsx, BacklogSequencerPage.tsx | Reviewed: order keeps flight/vetoed/parked first; constraint parsed defensively |\n| sync-sources/skills/pan-flywheel/SKILL.md, roles/flywheel.md | Reviewed: Prompt-Change trailers present (5f6276a03c7, 773b63c2f43) |\n| docs/BACKLOG-SEQUENCING.md, docs/FLYWHEEL.md, features/*.mdx, cli/pipeline-commands.mdx, changelog.d/pan-6395.md | Reviewed against AC-70..74 |\n| tests (12 new/changed files), no-loss-matrix.ts | Reviewed; all in the default Vitest include globs |\n| .pan/continues, .pan/drafts, .pan/specs xBRIEF | Not applicable to runtime: plan artifacts; PRD read for requirements |\n\n### Dimensions\n- Correctness: one blocker (CI-red Effect diagnostics regression). Traced selection, wait reasons, order (priority inheritance, cycle termination), zone holders (planning-only workspace holds nothing), dispatch gate order, book eligibility and the handoff of `startableWithoutWaits` into `orderBook.startable`. No blocker.\n- Security: new route `GET /api/backlog/next` is unlisted in route-scopes (admin, per D-13, same as the other backlog routes); query values are a digit-checked number, a registered-project lookup, and a book id matched by equality. No path or shell use of input. No secrets. No finding.\n- Performance: two bounded SHOULD findings above, measured with read-only probes.\n- Requirements/UX: AC matrix below; non-goals respected (no change to `selectNeedsPlanning`, no refusal in `pan start`, no route-scopes or telemetry change, `ENFORCE_CONFIDENCE` only under `src/lib/backlog/`, file sizes 800 / 832 lines; `index.ts` +6, `start.ts` +4).\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1–3 | Met | dag.test.ts `scopesOverlap`; diff shows delegation only |\n| 4–6 | Met | pr-listing-peek.test.ts |\n| 7–17 | Met | pickup-constraints.test.ts (selection, order, holders, verdicts, sentences, deadlock case) |\n| 18–20 | Met | pickup-constraints.test.ts forecast cases |\n| 21 | Met | pickup.test.ts / pickup-epics.test.ts diffs change only call arguments |\n| 22–27 | Met | lookups-pickup-facts.test.ts |\n| 28–31 | Met | pickup-input.test.ts (fake Date timers) |\n| 32 | Met | `readSequenceCached` removed from routes/backlog.ts and imported from pickup-input.ts |\n| 33–37 | Met | tests/unit/dashboard/routes/backlog-next.test.ts |\n| 38–41 | Met | backlog-sequence.test.ts new cases |\n| 42–44 | Met | backlog-next.test.ts issue-state cases |\n| 45–49 | Met | src/cli/commands/__tests__/backlog-next.test.ts; generated manifest entry |\n| 50–54 | Met | start-constraint-warning.test.ts; start.ts diff (spinner.warn, no exit added) |\n| 55–58 | Met | autonomous-work-dispatch.test.ts |\n| 59–65 | Met | pickupStatus.test.ts, usePickupState.test.tsx (chip render) |\n| 66–69 | Met | grep: SKILL.md has `pan backlog next` (4×), no `not blocked`, keeps `## Pickup gate` and the formula; Phase 2 rules present; Prompt-Change trailer on 5f6276a03c7 |\n| 70–73 | Met | grep of docs/BACKLOG-SEQUENCING.md (`## Enforcement points`, codes, constraint field), features/backlog-sequencing.mdx `## Why an issue is waiting`, features/flywheel.mdx, cli/pipeline-commands.mdx |\n| 74 | Met (lint:docs unverified locally) | changelog.d/pan-6395.md has one `#### Improved` and a #6395 link; `lint:docs` runs in CI lint-group |\n\n## Verification\n- Focused Vitest, backend: 9 files / 180 tests passed (pickup-constraints, pickup-input, lookups-pickup-facts, pickup, pr-listing-peek, dag, pickup-epics, autonomous-work-dispatch, derive-status).\n- Focused Vitest, routes/CLI/skill: 6 files / 46 tests passed (backlog-next route, backlog-sequence route, backlog-next CLI, start-constraint-warning, start-remote-planned, pan-flywheel-skill).\n- Focused Vitest, frontend: 2 files / 27 tests passed (pickupStatus, usePickupState).\n- `overdeck/test` verification gate: pass (install + typecheck) on this head.\n- `npm run lint:effect-diagnostics` (run once, this head): FAILED — `NEW: src/dashboard/server/routes/backlog.ts (11, baseline 9)`; blocker above.\n- CI re-read once after the local run: `lint-group (effect)` fail, `lint` fail; `lint-group (core)` (runs lint:circular and lint:docs) pass; `build (22)`, test-shards 1, 2 and 4, test-browser pass; test-shard 3, test-frontend and test-e2e still pending (unverified).\n- Dispatch-gate callers traced: `service-reactive.ts:326` only.\n- PR-listing peek key: the dashboard's cwd and the projects.yaml path for overdeck are both `/home/eltmon/Projects/overdeck`, so `peekPullRequestIssueIds(process.cwd())` reads the listing the PR sync sweep settles.\n- Prior cycle: the PR has no reviews; the only comment is CodeRabbit's summary.\n- Performance probes (scratchpad, read-only, tsx on Node 22): numbers quoted in the findings.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6395/.pan/review/agent-pan-6395-review-773b63c2/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6395 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-21T11:28:28Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6395 (PR #6974)\n\nCodeRabbit posted 11 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5000488329 · src/cli/commands/backlog-next.ts:74 [Minor]: Keep the timeout active until the response body settles.\n  https://github.com/eltmon/overdeck/pull/6974#discussion_r5000488329\n- Thread 5000488339 · src/cli/commands/backlog-next.ts:81 [Minor]: Return failure when the selection body cannot be decoded.\n  https://github.com/eltmon/overdeck/pull/6974#discussion_r5000488339\n- Thread 5000488346 · src/cli/commands/start.ts:734 [Minor]: Include linked-machine starts in the warning path.\n  https://github.com/eltmon/overdeck/pull/6974#discussion_r5000488346\n- Thread 5000488360 · src/lib/backlog/lookups.ts:66 [Minor]: Do not cache transient spec-read failures.\n  https://github.com/eltmon/overdeck/pull/6974#discussion_r5000488360\n- Thread 5000488372 · src/lib/backlog/lookups.ts:157 [Major]: Load closure facts for workspace slot holders too.\n  https://github.com/eltmon/overdeck/pull/6974#discussion_r5000488372\n- Thread 5000488379 · src/lib/backlog/pickup-input.ts:111 [Minor]: Check the sequence stamp before reusing a pending build.\n  https://github.com/eltmon/overdeck/pull/6974#discussion_r5000488379\n- Thread 5000488390 · src/lib/backlog/pickup-input.ts:199 [Major]: Supply release evidence to book eligibility.\n  https://github.com/eltmon/overdeck/pull/6974#discussion_r5000488390\n- Thread 5000488397 · src/lib/backlog/pickup.ts:214 [Minor]: Allow an empty first wave to reach the post-flight phase.\n  https://github.com/eltmon/overdeck/pull/6974#discussion_r5000488397\n- Thread 5000488405 · src/lib/cloister/autonomous-work-dispatch.ts:295 [Major]: Keep separate roots for planning artifacts and workspaces.\n  https://github.com/eltmon/overdeck/pull/6974#discussion_r5000488405\n- Thread 5000488419 · src/lib/xbrief/dag.ts:345 [Major]: Detect overlap between two glob patterns.\n  https://github.com/eltmon/overdeck/pull/6974#discussion_r5000488419\n- Thread 5000488432 · sync-sources/skills/pan-flywheel/SKILL.md:221 [Major]: Preserve the bound project and book in Phase 2.\n  https://github.com/eltmon/overdeck/pull/6974#discussion_r5000488432\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6974/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6395 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #6974 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

@@ -28,7 +28,16 @@ import { STATUS_LABELS, type Agent, type Issue, type WorkAgentLifecycle } from '
 export type IssueActionDialogState = {
   key: IssueActionKey;
   action: IssueActionEntry;
+  /** PAN-6398: the existing book an epic's preview targets; absent for a new book. */
+  orderBookTarget?: { bookId: string; bookName: string };
 } | null;
+
+const EPIC_TITLE_RE = /^\s*\[EPIC\]/i;
+
+/** PAN-6398 D-8: the menu's cheap epic check, the `detectIsEpic` rule (label `epic` or an `[EPIC]` title prefix). */
+export function isEpicIssue(title: string | undefined, labels: readonly string[] | undefined): boolean {
+  return EPIC_TITLE_RE.test(title ?? '') || (labels ?? []).some((label) => label.toLowerCase() === 'epic');
+}
 
 export type IssueActionSubmenuOption = {
   key: string;
@@ -71,6 +80,10 @@ export type UseIssueActionsResult = IssueActionLayout & {
     endpoint?: string,
   ) => void;
   createOrderBookForIssue: (name: string) => Promise<void>;
+  /** The single-issue add to an existing book. */
+  addIssueToOrderBook: (bookId: string) => void;
+  /** PAN-6398: "Add to order book" previews the epic's children instead of adding the epic. */
+  isEpic: boolean;
   isActionPending: (key: IssueActionKey) => boolean;
 };
 
@@ -483,6 +496,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
   }, [confirm, issueId, openIssue, state, submitDialogAction]);
 
   const writeBlocked = isWriteBlockedPhase(useConnectionPhase());
+  const isEpic = isEpicIssue(issue?.title, issue?.labels);
   const all = useMemo<IssueActionView[]>(() => ISSUE_ACTIONS.map((action) => {
     const stateEnabled = action.enabledWhen(state);
     const blockedOffline = stateEnabled && action.endpoint !== null && writeBlocked;
@@ -500,7 +514,9 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
             ...activeOrderBooks.map((book) => ({
               key: book.id,
               label: book.name,
-              invoke: () => addIssueToOrderBook(book.id),
+              invoke: isEpic
+                ? () => setActiveDialog({ key: action.key, action, orderBookTarget: { bookId: book.id, bookName: book.name } })
+                : () => addIssueToOrderBook(book.id),
             })),
             { key: 'new', label: '+ New book…', invoke },
           ]
@@ -512,7 +528,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
             }))
           : undefined,
     };
-  }), [activeOrderBooks, addIssueToOrderBook, isActionPending, runAction, state, submitDialogAction, writeBlocked]);
+  }), [activeOrderBooks, addIssueToOrderBook, isActionPending, isEpic, runAction, state, submitDialogAction, writeBlocked]);
 
   const layout = useMemo<IssueActionLayout>(() => {
     const byKey = new Map(all.map((view) => [view.action.key, view]));
@@ -542,6 +558,8 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     closeDialog: () => setActiveDialog(null),
     submitDialogAction,
     createOrderBookForIssue,
+    addIssueToOrderBook,
+    isEpic,
     isActionPending,
   };
 }

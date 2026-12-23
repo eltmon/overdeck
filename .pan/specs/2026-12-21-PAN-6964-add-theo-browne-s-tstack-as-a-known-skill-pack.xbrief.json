@@ -1,0 +1,404 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T05:48:21Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6964: Add Theo Browne's tstack as a known skill pack",
+    "updated": "2026-12-21T05:53:29.118Z"
+  },
+  "plan": {
+    "id": "pan-6964",
+    "title": "Add Theo Browne's tstack as a known skill pack",
+    "status": "running",
+    "uid": "e624bd8b-3d5e-4767-b285-2c0258e509b9",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T05:48:21Z",
+    "updated": "2026-12-21T05:53:29.118Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6964",
+        "label": "PAN-6964",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6964.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "skill-packs",
+      "known-packs",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Theo Browne's tstack (t3dotgg/tstack, MIT, 10 skills) is not a known skill pack, so operators must find the url and a ref themselves, and every skill, including the ones that open, watch and merge PRs on their own, turns on with the pack.",
+      "Proposal": "Add a data-only KNOWN_PACKS.tstack entry (plain adapter, eltmon/tstack fork pinned to b4260d887cf22bd26617cdf86847138577d46414, six opt-in skills, aliases theo/t3/t3dotgg/tstack), prove it with fixture tests and a pre-merge live check through the workspace CLI, and list it in features/skill-packs.mdx, docs/SKILL-PACKS.md, configuration/skills.mdx, docs/USAGE.md and a changelog.d entry. Full detail: .pan/drafts/PAN-6964.md.",
+      "NonGoals": "- No new KnownPack field (dependencies, notes) and no adapter, catalog or mount code change\n- No disclosure field on the tstack entry\n- No change to tstack's skill content, no host notice or mount transform for babysit-pr\n- No built-in pack group for tstack\n- No upstream issue, PR or comment on t3dotgg/tstack, and no push to the eltmon/tstack fork\n- No change to the agent gh shim's limits so pr-wait can poll\n- No conversation-level live check against the deployed dashboard before merge"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use adapter 'plain' without skillsRoot.",
+        "rationale": "readPackManifest scans 'skills' by default (opts.skillsRoot ?? 'skills'); remotion uses the same shape, so skillsRoot: 'skills' would be redundant."
+      },
+      {
+        "summary": "Pin ref to b4260d887cf22bd26617cdf86847138577d46414.",
+        "rationale": "Verified as both eltmon/tstack main and t3dotgg/tstack main on 2026-12-21; every default-ref known pack uses a 40-hex commit."
+      },
+      {
+        "summary": "No disclosure field.",
+        "rationale": "The issue's field list omits it, and pstack and mattpocock, which also drive gh, have none; caveats go in the docs."
+      },
+      {
+        "summary": "Record skill dependencies and the babysit-pr/pr-wait caveat in a new ### tstack section and the catalog Notes cell of features/skill-packs.mdx.",
+        "rationale": "KnownPack has no dependency or notes field; the pstack section is the precedent for this kind of note."
+      },
+      {
+        "summary": "Put the user-facing listing in features/skill-packs.mdx as well as the two docs the issue names.",
+        "rationale": "configuration/skills.mdx has no pack catalog (only the default-ref row); the catalog, alias table, addable list and fork table live in features/skill-packs.mdx."
+      },
+      {
+        "summary": "Run the live check pre-merge through the workspace CLI (pack add + launch-settings mount), and leave the conversation-level pan skills add check for after pan reload.",
+        "rationale": "pan skills add posts to the deployed dashboard, whose KNOWN_PACKS lacks tstack until merge and reload, so it would fail or mount all 10 skills; launch-settings exercises the same opt-in filter locally (PAN-4728 precedent)."
+      },
+      {
+        "summary": "Put the new tstack tests in a new tstack.test.ts file.",
+        "rationale": "Keeps adapters.test.ts (778 lines) flat under the 1000-line file-size guard and avoids shared-file edits with other items."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One data-only KNOWN_PACKS entry (about 15 lines) with its tests; the other subsystems are the doc pages that list known packs (features/, docs/, configuration/, changelog.d/, .pan/drafts/ checkpoint). Splitting the docs into sibling issues would ship a known pack that the catalog and changelog do not mention, so the 10 files ship together.",
+      "canonicalFilename": "2026-12-21-PAN-6964-add-theo-browne-s-tstack-as-a-known-skill-pack.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "tstack-entry",
+        "title": "Add KNOWN_PACKS.tstack with fixture, alias and addable tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T05:48:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6964",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-packs/adapters.ts",
+            "src/lib/skill-packs/__tests__/tstack.test.ts",
+            "src/lib/skill-packs/__tests__/pack-metadata.test.ts",
+            "src/lib/skill-packs/__tests__/known.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-packs/__tests__/tstack.test.ts src/lib/skill-packs/__tests__/pack-metadata.test.ts src/lib/skill-packs/__tests__/known.test.ts src/lib/skill-packs/__tests__/adapters.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tstack.test.ts, pack-metadata.test.ts, known.test.ts and adapters.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. In src/lib/skill-packs/adapters.ts insert the tstack entry after the pstack entry, above the comment '// Atlassian's official Rovo MCP plugin': id 'tstack', displayName 'tstack', author 'Theo Browne', aliases ['theo', 't3', 't3dotgg', 'tstack'], summary \"Theo Browne's PR workflow skills: file, modernize, catch up, and PR comment style.\", url 'https://github.com/eltmon/tstack', ref 'b4260d887cf22bd26617cdf86847138577d46414', adapter 'plain', optIn ['full-send', 'full-stop', 'takeover', 'babysit-pr', 'sol-loop', 'council']. No skillsRoot, no disclosure, no new field. Create src/lib/skill-packs/__tests__/tstack.test.ts with temp-dir fixture helpers copied from adapters.test.ts lines 23-41 and the three tests in PRD WI-1 step 2 (entry toEqual; 10-skill scan in alphabetical order with optIn flags and license MIT; executables ['skills/babysit-pr/scripts/pr-wait'] after chmodSync 0o755, agents false, notAppliedLabels ['executables (1)', 'project-mutating skills (6)']). Add the alias test from WI-1 step 3 to pack-metadata.test.ts and add 'tstack' to the known.test.ts line-102 addable list plus a packAddCommand('tstack') assertion. Tests use fixtures only: never read source files, never add .skip/.only/skipIf. Commit with an 'Item: tstack-entry' trailer."
+        },
+        "items": [
+          {
+            "id": "tstack-entry.ac1",
+            "title": "Given the new entry, when tstack.test.ts runs, then KNOWN_PACKS['tstack'] equals the FR-1 object exactly and its ref matches /^[0-9a-f]{40}$/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tstack-entry.ac2",
+            "title": "Given a fixture with the 10 tstack skill dirs, when readPackManifest runs with the entry's adapter and optIn, then it returns 10 skills in alphabetical order with optIn true for full-send, full-stop, takeover, babysit-pr, sol-loop, council and false for file-pr, modernize, catch-up, leaving-pr-comments, and license 'MIT'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tstack-entry.ac3",
+            "title": "Given the same fixture with pr-wait mode 0755, when notAppliedLabels runs on its capabilities, then it returns ['executables (1)', 'project-mutating skills (6)'] and capabilities.agents is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tstack-entry.ac4",
+            "title": "Given registered ids ['tstack', 'pstack'], when resolvePackAlias receives 'theo', 'T3', 't3dotgg', 'tstack' or 'Theo Browne', then it returns { ok: true, id: 'tstack' }, and the existing alias-collision test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tstack-entry.ac5",
+            "title": "known.test.ts asserts notAddableReason('tstack') returns null and packAddCommand('tstack') returns 'pan skills pack add tstack', and adapters.test.ts passes with no edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-checkpoint",
+        "title": "Live-check tstack add and default mount through the workspace CLI",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T05:48:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6964",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/drafts/PAN-6964-live-checkpoint.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts && npm run build:cli",
+            "node dist/cli/index.js skills pack add tstack --yes",
+            "ls .tmp/pan-6964-live/project-link/tstack/skills"
+          ],
+          "expected_outputs": [
+            "the add preview prints 'Skills       10 (6 opt-in: babysit-pr, council, full-send, full-stop, sol-loop, takeover)' and 'Trusted tstack @ b4260d8.'",
+            "ls prints exactly catch-up, file-pr, leaving-pr-comments, modernize"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implementation checkpoint, PRD WI-2. From the workspace root with WS=/home/eltmon/Projects/overdeck/workspaces/feature-pan-6964 and CLI=\"node $WS/dist/cli/index.js\": build (npm run build:contracts && npm run build:cli); run $CLI skills pack add tstack --yes; $CLI skills pack list --offline --json; mkdir -p $WS/.tmp/pan-6964-live; $CLI skills set --pack tstack on --project overdeck; $CLI skills launch-settings --harness claude-code --cwd \"$WS\" --plugin-link \"$WS/.tmp/pan-6964-live/project-link\"; ls \"$WS/.tmp/pan-6964-live/project-link/tstack/skills\"; then always $CLI skills set --pack tstack inherit --project overdeck (run it before investigating any failure). Record every command and its output in .pan/drafts/PAN-6964-live-checkpoint.md in the shape of .pan/drafts/PAN-4728-live-checkpoint.md. Fallback if launch-settings flags or output changed: run $CLI skills list --project overdeck while the pack is on and record the four default skills 'on' and the six opt-in skills 'off', then revert with inherit. If the add fails on the network twice, record the error and raise it with pan ask; do not mark the item done. Leave tstack registered (registering enables nothing). Never commit .tmp/. Do not use the deployed dashboard (pan skills add <conv>) for this check: it lacks the entry until merge and pan reload. Commit the checkpoint file with an 'Item: live-checkpoint' trailer."
+        },
+        "items": [
+          {
+            "id": "live-checkpoint.ac1",
+            "title": "The checkpoint file records the workspace-CLI add preview showing source eltmon/tstack @ b4260d8, adapter plain, license MIT, 'Skills 10 (6 opt-in: babysit-pr, council, full-send, full-stop, sol-loop, takeover)' and 'Trusted tstack @ b4260d8.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-checkpoint.ac2",
+            "title": "Given the pack on at project overdeck, when launch-settings builds the plugin link, then the recorded ls of tstack/skills prints exactly catch-up, file-pr, leaving-pr-comments and modernize",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-checkpoint.ac3",
+            "title": "The checkpoint file records 'skills set --pack tstack inherit --project overdeck' succeeding, and git status shows no .tmp/ path staged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "List tstack in features/skill-packs.mdx with a ### tstack section",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T05:48:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6964",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/skill-packs.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c tstack features/skill-packs.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep count is at least 10"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Make the seven edits in PRD WI-3 to features/skill-packs.mdx, each located by its quoted anchor: (1) catalog row after pstack: `tstack` | `t3dotgg/tstack` | fork `eltmon/tstack` at `b4260d8` (default ref) | `plain` | 4 / 6 | No. `pr-wait` is copied, never run by Overdeck | MIT; opt-in skills open, watch or merge PRs; (2) alias row: tstack | Theo Browne | theo, t3, t3dotgg, tstack; (3) add tstack to the 'For a known pack (' list and to the default-ref list in that paragraph; (4) add tstack to the dashboard-addable list ('…, `pstack`, `tstack` and `atlassian`'); (5) add tstack to the 'default to commit refs' list; (6) fork sync row: eltmon/tstack | t3dotgg/tstack | No | gh repo sync eltmon/tstack | pan skills pack update tstack --ref <commit>; (7) a new '### tstack' section above '### gstack' with: intro paragraph (fork, pin, re-pin command), the add command and the preview block copied verbatim from .pan/drafts/PAN-6964-live-checkpoint.md, the on/off command block, the four default skills, one bullet per opt-in skill (babysit-pr bullet must say pr-wait polls gh pr checks every 20 seconds, the agent gh shim refuses the same read within 30 seconds so pr-wait can be refused inside a managed agent, and to wait with pan pr wait or wait_pull_request instead), the pipeline-overlap sentence, the dependency list from the PRD (full-send uses sol-loop, file-pr, babysit-pr; full-stop uses full-send; takeover uses modernize, file-pr, babysit-pr, leaving-pr-comments; file-pr, babysit-pr, modernize, catch-up use leaving-pr-comments; catch-up can hand off to modernize; file-pr continues with babysit-pr only when asked), the council/sol-loop provider note, and the gstack:modernize vs tstack:modernize note. Commit with an 'Item: docs-user' trailer."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "features/skill-packs.mdx renders a catalog row for tstack with source 'fork `eltmon/tstack` at `b4260d8`', adapter `plain` and counts '4 / 6', and an alias row listing `theo`, `t3`, `t3dotgg`, `tstack` with author Theo Browne",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "The known-pack, default-ref, dashboard-addable and commit-ref sentences and the fork sync table each name `tstack` (grep -c tstack features/skill-packs.mdx returns at least 10)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac3",
+            "title": "features/skill-packs.mdx contains a ### tstack section above ### gstack that shows the four default skills, the six opt-in skills, the skill dependencies, and a babysit-pr sentence naming the 30-second gh shim refusal and `pan pr wait`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac4",
+            "title": "The section's preview block matches the add preview recorded in .pan/drafts/PAN-6964-live-checkpoint.md line for line, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-dev",
+        "title": "Name tstack in the KnownPack fields table, skills config and USAGE",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T05:48:21Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6964",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/SKILL-PACKS.md",
+            "configuration/skills.mdx",
+            "docs/USAGE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n tstack docs/SKILL-PACKS.md configuration/skills.mdx docs/USAGE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints the ref and optIn rows of docs/SKILL-PACKS.md, the ref row of configuration/skills.mdx and the pack add line of docs/USAGE.md"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In docs/SKILL-PACKS.md, table '## `KnownPack` fields': the ref row's 'Packs that use it' cell becomes `pstack`, `tstack`, `sageox`, `atlassian`; the optIn row's cell becomes `mattpocock`, `sageox`, `pstack`, `tstack`, `atlassian`. In configuration/skills.mdx line 64 (row starting '| `ref` | non-empty string'), the default text becomes 'none; `pstack`, `tstack`, `sageox`, `atlassian` and the video packs (…) default it'. In docs/USAGE.md line 431, the comment becomes 'known packs default the url; pstack, tstack, sageox, atlassian and the four video packs also default the ref'. Change nothing else in these files. Commit with an 'Item: docs-dev' trailer."
+        },
+        "items": [
+          {
+            "id": "docs-dev.ac1",
+            "title": "docs/SKILL-PACKS.md contains `tstack` in both the `ref` row and the `optIn` row of its KnownPack fields table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac2",
+            "title": "configuration/skills.mdx's `ref` row and docs/USAGE.md's 'pan skills pack add <id>' comment each name tstack among the packs that default the ref, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog",
+        "title": "Add changelog.d/pan-6964.md announcing the tstack pack",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-21T05:48:21Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6964",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6964.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Create changelog.d/pan-6964.md with exactly the '#### New' block in PRD WI-5 (one bullet, bold lead 'Theo Browne's tstack is a known skill pack:', ending with the ([#6964](https://github.com/eltmon/overdeck/issues/6964)) link). Follow changelog.d/README.md: one heading, '- ' bullet, two-space continuation indent. Do not edit changelog.mdx. Commit with an 'Item: changelog' trailer."
+        },
+        "items": [
+          {
+            "id": "changelog.ac1",
+            "title": "changelog.d/pan-6964.md contains a single #### New heading and one bullet that shows the four default and six opt-in tstack skills and links issue #6964",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog.ac2",
+            "title": "npm run lint:docs exits 0 with the new file present, and changelog.mdx is unchanged in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "tstack-entry",
+        "to": "live-checkpoint",
+        "type": "blocks"
+      },
+      {
+        "from": "live-checkpoint",
+        "to": "docs-user",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

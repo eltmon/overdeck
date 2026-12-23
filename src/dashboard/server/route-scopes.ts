@@ -40,6 +40,11 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/issues/:id/costs', scope: 'read:costs' },
   // PAN-6709 D5: the issue's workspace registry row, for the phone's timelapse link.
   { method: 'GET', path: '/api/issues/:id/workspace', scope: 'read:state' },
+  // PAN-6944: the issue's registered member projects (public data), and the attach door; the route refuses agent tokens on POST.
+  { method: 'GET', path: '/api/issues/:id/members', scope: 'read:state' },
+  { method: 'POST', path: '/api/issues/:id/members', scope: 'operate' },
+  // PAN-6984: a ticket key's PRs and branches across registered projects (read-only forge search).
+  { method: 'GET', path: '/api/tickets/:key/work', scope: 'read:state' },
   // PAN-6515 D-7: the Work UI's acceptance results (structured, already-redacted receipts).
   { method: 'GET', path: '/api/projects/:projectKey/acceptance', scope: 'read:state' },
   // PAN-6515 D-7: a replay writes a newer receipt, so agent tokens (never `approve`) cannot replay their own result.
@@ -119,6 +124,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/agents/:id/send-now', scope: 'tell' },
   { method: 'GET', path: '/api/conversations/:name/kickoff', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/kickoff', scope: 'tell' },
+  // PAN-6985: link a conversation to a ticket; the handler refuses every isolated agent token.
+  { method: 'PATCH', path: '/api/conversations/:name/issue', scope: 'operate' },
   { method: 'GET', path: '/api/conversations/:name/bookmarks', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/scheduled-messages', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/scheduled-messages', scope: 'tell' },
@@ -404,6 +411,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/orders/:id/preview-brief', scope: 'read:state' },
   { method: 'POST', path: '/api/orders/:id/start', scope: 'operate' },
   { method: 'POST', path: '/api/orders/:id/items', scope: 'operate' },
+  { method: 'POST', path: '/api/orders/from-epic', scope: 'operate' },
   { method: 'PATCH', path: '/api/orders/:id/items/:issue', scope: 'operate' },
   { method: 'DELETE', path: '/api/orders/:id/items/:issue', scope: 'operate' },
   // PAN-5683: skill packs for agent tokens (MCP list/preview/add/set_skill_pack). The listing is read:state

@@ -54,7 +54,7 @@ beforeEach(() => {
   writeFileSync(join(repo, 'README.md'), 'seed\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'chore: seed');
-  writeFileSync(projectsPath, `projects:\n  tst:\n    name: Test\n    path: ${repo}\n    issue_prefix: TST\n`);
+  writeFileSync(projectsPath, `projects:\n  tst:\n    name: Test\n    path: ${repo}\n    issue_prefix: TST\n    commit_project_artifacts: true\n`);
   invalidateProjectsConfigCache();
 });
 

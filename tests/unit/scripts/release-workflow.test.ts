@@ -1,8 +1,10 @@
-import { existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
 // PAN-5595: the npm publish steps call scripts/npm-publish-retry-safe.sh
@@ -103,5 +105,98 @@ describe('release workflow npm publishes', () => {
 
   it('ships scripts/npm-publish-retry-safe.sh', () => {
     expect(existsSync(join(process.cwd(), 'scripts', 'npm-publish-retry-safe.sh'))).toBe(true);
+  });
+});
+
+// PAN-6997: a failed publish of a secondary package (@overdeck/okf,
+// @overdeck/timelapse) only warns; the npm job surfaces what it could not
+// confirm as a job output, and the release job appends that text to a copy
+// of the committed notes instead of editing them in place.
+describe('release workflow secondary packages and release notes (PAN-6997)', () => {
+  const tempRoots: string[] = [];
+
+  afterEach(() => {
+    for (const root of tempRoots.splice(0)) {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  function makeRoot(): string {
+    const root = mkdtempSync(join(tmpdir(), 'release-workflow-'));
+    tempRoots.push(root);
+    return root;
+  }
+
+  it('passes --secondary only to the okf and timelapse publish steps', async () => {
+    const workflow = await loadWorkflow();
+    const steps: Array<Record<string, any>> = workflow.jobs.npm.steps;
+    const byName = new Map(steps.map((step) => [step.name, step]));
+
+    expect(byName.get('Publish okf viewer to npm')!.run).toContain('--secondary --skip-unpublished packages/okf');
+    expect(byName.get('Publish timelapse to npm')!.run).toContain(
+      '--secondary --skip-unpublished packages/timelapse',
+    );
+
+    for (const name of ['Publish CLI to npm', 'Publish contracts to npm', 'Publish desktop to npm']) {
+      expect(byName.get(name)!.run).not.toContain('--secondary');
+    }
+  });
+
+  it("exposes the wait step's not_published_notes as an npm job output", async () => {
+    const workflow = await loadWorkflow();
+    const npmJob = workflow.jobs.npm;
+
+    expect(npmJob.outputs.not_published_notes).toBe('${{ steps.wait.outputs.not_published_notes }}');
+    const lastStep = npmJob.steps.at(-1);
+    expect(lastStep.id).toBe('wait');
+    expect(lastStep.name).toBe('Wait for npm to make the packages installable');
+  });
+
+  it('appends the not-published notes to a copy of the committed notes', async () => {
+    const workflow = await loadWorkflow();
+    const releaseJob = workflow.jobs.release;
+    const steps: Array<Record<string, any>> = releaseJob.steps;
+    const resolveStep = steps.find((step) => step.name === 'Resolve release notes');
+    const createStep = steps.find((step) => step.name === 'Create GitHub Release');
+
+    expect(resolveStep, 'missing step: Resolve release notes').toBeDefined();
+    expect(resolveStep!.env?.NOT_PUBLISHED_NOTES).toBe('${{ needs.npm.outputs.not_published_notes }}');
+    expect(createStep!.with.body_path).toBe('${{ runner.temp }}/release-notes.md');
+
+    // Actions runs a `run:` block as `bash -e {0}`, i.e. a script file, not `bash -e -c`.
+    const root = makeRoot();
+    mkdirSync(join(root, '.release'), { recursive: true });
+    writeFileSync(join(root, '.release', 'v9.9.9.md'), '## Summary\n');
+    const script = join(root, 'resolve-notes.sh');
+    writeFileSync(script, resolveStep!.run);
+
+    execFileSync('bash', ['-e', script], {
+      cwd: root,
+      env: {
+        ...process.env,
+        GITHUB_REF_NAME: 'v9.9.9',
+        RUNNER_TEMP: root,
+        NOT_PUBLISHED_NOTES: '## Not published to npm\n\n- x',
+      },
+    });
+
+    const copy = readFileSync(join(root, 'release-notes.md'), 'utf-8');
+    expect(copy.startsWith('## Summary')).toBe(true);
+    expect(copy).toContain('## Not published to npm');
+    expect(readFileSync(join(root, '.release', 'v9.9.9.md'), 'utf-8')).toBe('## Summary\n');
+
+    execFileSync('bash', ['-e', script], {
+      cwd: root,
+      env: {
+        ...process.env,
+        GITHUB_REF_NAME: 'v9.9.9',
+        RUNNER_TEMP: root,
+        NOT_PUBLISHED_NOTES: '',
+      },
+    });
+
+    expect(readFileSync(join(root, 'release-notes.md'), 'utf-8')).toBe(
+      readFileSync(join(root, '.release', 'v9.9.9.md'), 'utf-8'),
+    );
   });
 });

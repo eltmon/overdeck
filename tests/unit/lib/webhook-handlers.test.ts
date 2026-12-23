@@ -136,6 +136,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** The head repository of the project's own PRs (PAN-6285). */
+const OWN_REPO = { full_name: 'test-owner/test-repo' };
+
 function makePayload(overrides: Partial<WebhookPayload> = {}): WebhookPayload {
   return {
     action: 'completed',
@@ -160,7 +163,7 @@ describe('handleCheckSuite', () => {
       check_suite: {
         status: 'completed',
         conclusion: 'failure',
-        pull_requests: [{ number: 11, head: { ref: 'feature/pan-123', sha: 'deadbee' } }],
+        pull_requests: [{ number: 11, head: { ref: 'feature/pan-123', sha: 'deadbee', repo: OWN_REPO } }],
       },
     }));
 
@@ -179,7 +182,7 @@ describe('handleCheckSuite', () => {
       check_suite: {
         status: 'completed',
         conclusion: 'success',
-        pull_requests: [{ number: 1, head: { ref: 'feature/pan-123', sha: 'abc' } }],
+        pull_requests: [{ number: 1, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO } }],
       },
     }));
 
@@ -221,7 +224,7 @@ describe('handleCheckSuite', () => {
       check_suite: {
         status: 'completed',
         conclusion: 'failure',
-        pull_requests: [{ number: 1, head: { ref: 'feature/pan-123', sha: 'abc' } }],
+        pull_requests: [{ number: 1, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO } }],
       },
     });
 
@@ -261,7 +264,7 @@ describe('handleCheckRun', () => {
       check_run: {
         name: 'build',
         conclusion: 'failure',
-        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe' } }],
+        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe', repo: OWN_REPO } }],
       },
     }));
 
@@ -280,7 +283,7 @@ describe('handleCheckRun', () => {
         conclusion: 'failure',
         details_url: 'https://github.com/o/r/actions/runs/900/job/456',
         app: { slug: 'github-actions' },
-        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe' } }],
+        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe', repo: OWN_REPO } }],
       },
     }));
 
@@ -297,7 +300,7 @@ describe('handleCheckRun', () => {
         conclusion: 'cancelled',
         head_sha: 'old0',
         app: { slug: 'github-actions' },
-        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe' } }],
+        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe', repo: OWN_REPO } }],
       },
     }));
 
@@ -310,7 +313,7 @@ describe('handleCheckRun', () => {
       check_run: {
         name: 'CodeRabbit',
         conclusion: 'failure',
-        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe' } }],
+        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe', repo: OWN_REPO } }],
       },
     }));
 
@@ -324,8 +327,8 @@ describe('handleCheckRun', () => {
         name: 'build',
         conclusion: 'failure',
         pull_requests: [
-          { number: 5, head: { ref: 'feature/pan-123', sha: 'a' } },
-          { number: 6, head: { ref: 'feature/min-42', sha: 'b' } },
+          { number: 5, head: { ref: 'feature/pan-123', sha: 'a', repo: OWN_REPO } },
+          { number: 6, head: { ref: 'feature/min-42', sha: 'b', repo: OWN_REPO } },
         ],
       },
     }));
@@ -340,7 +343,7 @@ describe('handleCheckRun', () => {
       check_run: {
         name: 'test (22)',
         conclusion: 'success',
-        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe' } }],
+        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe', repo: OWN_REPO } }],
       },
     }));
 
@@ -357,7 +360,7 @@ describe('handleCheckRun', () => {
       check_run: {
         name: 'lint',
         conclusion: 'success',
-        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe' } }],
+        pull_requests: [{ number: 5, head: { ref: 'feature/pan-123', sha: 'cafe', repo: OWN_REPO } }],
       },
     }));
 
@@ -448,7 +451,7 @@ describe('handlePullRequest', () => {
       action: 'closed',
       pull_request: {
         number: 9,
-        head: { ref: 'feature/pan-123', sha: 'abc' },
+        head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO },
         state: 'closed',
         merged: true,
       },
@@ -466,7 +469,7 @@ describe('handlePullRequest', () => {
       action: 'closed',
       pull_request: {
         number: 9,
-        head: { ref: 'feature/pan-123', sha: 'abc' },
+        head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO },
         state: 'closed',
         merged: false,
       },
@@ -479,7 +482,7 @@ describe('handlePullRequest', () => {
     for (const action of ['opened', 'closed', 'reopened']) {
       await handlePullRequest(makePayload({
         action,
-        pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' } },
+        pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO } },
       }));
     }
 
@@ -489,10 +492,90 @@ describe('handlePullRequest', () => {
   it('bumps the PR tab cache for any pull_request action', async () => {
     await handlePullRequest(makePayload({
       action: 'synchronize',
-      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO } },
     }));
 
     expect(mockBumpIssuePrTabCacheGeneration).toHaveBeenCalledWith('PAN-123');
+  });
+});
+
+describe('a pull request from a fork (PAN-6285)', () => {
+  const startReview = vi.fn(async () => ({ started: true as const }));
+  const FORKS = [
+    ['another repository', { id: 2, full_name: 'stranger/test-repo' }],
+    ['a deleted fork', null],
+    ['a head that names no repository', undefined],
+  ] as const;
+  const repository = { id: 1, full_name: 'test-owner/test-repo' };
+
+  beforeEach(() => {
+    startReview.mockClear();
+    registerRequestReviewStarter(startReview);
+  });
+  afterEach(() => {
+    registerRequestReviewStarter(null);
+  });
+
+  it.each(FORKS)('starts nothing for the issue its branch names: %s', async (_label, repo) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const head = { ref: 'feature/pan-123', sha: 'abc', repo };
+
+    for (const [action, extra] of [
+      ['opened', { draft: false }],
+      ['ready_for_review', { draft: false }],
+      ['closed', { state: 'closed', merged: true }],
+    ] as const) {
+      log.mockClear();
+      await handlePullRequest({ action, repository, pull_request: { number: 9, head, ...extra } });
+      expect(log).toHaveBeenCalledTimes(1);
+    }
+    await handlePullRequestReview({ action: 'submitted', repository, pull_request: { number: 9, head }, review: { id: 3, state: 'commented' } });
+    await handleCheckSuite({
+      action: 'completed', repository,
+      check_suite: { status: 'completed', conclusion: 'failure', head_sha: 'abc', pull_requests: [{ number: 9, head }] },
+    });
+    await handleCheckRun({
+      action: 'completed', repository,
+      check_run: { name: 'lint', status: 'completed', conclusion: 'failure', head_sha: 'abc', pull_requests: [{ number: 9, head }] },
+    });
+    log.mockRestore();
+
+    expect(startReview).not.toHaveBeenCalled();
+    expect(mockAdopt).not.toHaveBeenCalled();
+    expect(mockPostMergeLifecycle).not.toHaveBeenCalled();
+    expect(mockRelayCiFailureFeedback).not.toHaveBeenCalled();
+    expect(mockMaybeRelayCodeRabbitReview).not.toHaveBeenCalled();
+    expect(mockRefreshIssuePullRequestStateNow).not.toHaveBeenCalled();
+    expect(mockEnqueueProjectResourceRefresh).not.toHaveBeenCalled();
+    expect(mockBumpIssuePrTabCacheGeneration).not.toHaveBeenCalled();
+  });
+
+  it('a comment on a fork PR touches no issue', async () => {
+    mockRunGh.mockResolvedValue({ stdout: JSON.stringify({ headRefName: 'feature/pan-123', isCrossRepository: true }) });
+    await handleIssueComment({ action: 'created', repository, issue: { number: 9, pull_request: {} } });
+    expect(mockBumpIssuePrTabCacheGeneration).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the same id, after a rename', { id: 1, full_name: 'test-owner/old-name' }],
+    ['the same name in another case, with no id', { full_name: 'Test-Owner/Test-Repo' }],
+    // A project whose tracked repository is itself a fork: GitHub marks the head repository `fork: true`.
+    ['a tracked repository that is itself a fork', { id: 1, full_name: 'test-owner/test-repo', fork: true }],
+  ])('still starts the review when the head is in the project repository: %s', async (_label, repo) => {
+    await handlePullRequest({
+      action: 'opened', repository,
+      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo }, draft: false },
+    });
+    expect(startReview).toHaveBeenCalledTimes(1);
+    expect(startReview.mock.calls[0]).toEqual(['PAN-123', expect.objectContaining({ source: 'webhook' })]);
+  });
+
+  it('relays CI for an own PR that a check event names by repository id only', async () => {
+    await handleCheckSuite({
+      action: 'completed', repository,
+      check_suite: { status: 'completed', conclusion: 'failure', pull_requests: [{ number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: { id: 1 } } }] },
+    });
+    expect(mockRelayCiFailureFeedback).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -512,7 +595,7 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
   it('starts the review pipeline when a PR is opened', async () => {
     await handlePullRequest(makePayload({
       action: 'opened',
-      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' }, draft: false },
+      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO }, draft: false },
     }));
 
     expect(startReview).toHaveBeenCalledTimes(1);
@@ -522,7 +605,7 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
   it('starts the review pipeline when a draft PR is readied', async () => {
     await handlePullRequest(makePayload({
       action: 'ready_for_review',
-      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' }, draft: false },
+      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO }, draft: false },
     }));
 
     expect(startReview).toHaveBeenCalledTimes(1);
@@ -531,15 +614,15 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
   it('does not start review for a draft PR, another action, or a merged PR', async () => {
     await handlePullRequest(makePayload({
       action: 'opened',
-      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' }, draft: true },
+      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO }, draft: true },
     }));
     await handlePullRequest(makePayload({
       action: 'synchronize',
-      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO } },
     }));
     await handlePullRequest(makePayload({
       action: 'opened',
-      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' }, state: 'closed', merged: true },
+      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO }, state: 'closed', merged: true },
     }));
 
     expect(startReview).not.toHaveBeenCalled();
@@ -548,11 +631,11 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
   it('does not start review for a strike or bypass PR — the pipeline reviews feature/<issue>', async () => {
     await handlePullRequest(makePayload({
       action: 'opened',
-      pull_request: { number: 9, head: { ref: 'bypass/pan-123', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'bypass/pan-123', sha: 'abc', repo: OWN_REPO } },
     }));
     await handlePullRequest(makePayload({
       action: 'opened',
-      pull_request: { number: 9, head: { ref: 'strike/pan-123', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'strike/pan-123', sha: 'abc', repo: OWN_REPO } },
     }));
 
     expect(startReview).not.toHaveBeenCalled();
@@ -562,11 +645,11 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
     await handlePullRequest({
       action: 'opened',
       repository: { full_name: 'someone-else/repo' },
-      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: { full_name: 'someone-else/repo' } } },
     });
     await handlePullRequest(makePayload({
       action: 'opened',
-      pull_request: { number: 9, head: { ref: 'chore/cleanup', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'chore/cleanup', sha: 'abc', repo: OWN_REPO } },
     }));
 
     expect(startReview).not.toHaveBeenCalled();
@@ -577,7 +660,7 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
 
     await expect(handlePullRequest(makePayload({
       action: 'opened',
-      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO } },
     }))).resolves.toBeUndefined();
   });
 
@@ -586,7 +669,7 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
 
     await handlePullRequest(makePayload({
       action: 'opened',
-      pull_request: { number: 9, head: { ref: 'feature/pan-1', sha: 'f00d' }, draft: false },
+      pull_request: { number: 9, head: { ref: 'feature/pan-1', sha: 'f00d', repo: OWN_REPO }, draft: false },
     }));
 
     expect(mockAdopt).toHaveBeenCalledTimes(1);
@@ -603,7 +686,7 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
     for (let delivery = 0; delivery < 2; delivery += 1) {
       await handlePullRequest(makePayload({
         action: 'opened',
-        pull_request: { number: 9, head: { ref: 'feature/pan-1', sha: 'f00d' } },
+        pull_request: { number: 9, head: { ref: 'feature/pan-1', sha: 'f00d', repo: OWN_REPO } },
       }));
     }
 
@@ -618,7 +701,7 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
 
     await expect(handlePullRequest(makePayload({
       action: 'opened',
-      pull_request: { number: 9, head: { ref: 'feature/pan-1', sha: 'f00d' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-1', sha: 'f00d', repo: OWN_REPO } },
     }))).resolves.toBeUndefined();
   });
 
@@ -626,7 +709,7 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
     for (const action of ['opened', 'ready_for_review']) {
       await handlePullRequest(makePayload({
         action,
-        pull_request: { number: 9, head: { ref: 'feature/pan-1', sha: 'f00d' } },
+        pull_request: { number: 9, head: { ref: 'feature/pan-1', sha: 'f00d', repo: OWN_REPO } },
       }));
     }
 
@@ -640,14 +723,14 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
 
     await expect(handlePullRequest(makePayload({
       action: 'opened',
-      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO } },
     }))).resolves.toBeUndefined();
   });
 });
 
 describe('handlePullRequestReview / ReviewComment / ReviewThread', () => {
   it('bumps the PR tab cache and writes nothing back', async () => {
-    const pull_request = { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' } };
+    const pull_request = { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO } };
 
     await handlePullRequestReview(makePayload({
       action: 'submitted', pull_request, review: { state: 'changes_requested' },
@@ -664,7 +747,7 @@ describe('handlePullRequestReview / ReviewComment / ReviewThread', () => {
   it('hands a submitted review to the CodeRabbit relay with the issue id (PAN-4773)', async () => {
     const payload = makePayload({
       action: 'submitted',
-      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-123', sha: 'abc', repo: OWN_REPO } },
       review: { id: 77, state: 'commented', user: { login: 'coderabbitai[bot]' } },
     });
 
@@ -676,7 +759,7 @@ describe('handlePullRequestReview / ReviewComment / ReviewThread', () => {
   it('does not reach the CodeRabbit relay for a branch with no issue id', async () => {
     await handlePullRequestReview(makePayload({
       action: 'submitted',
-      pull_request: { number: 9, head: { ref: 'some-branch', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'some-branch', sha: 'abc', repo: OWN_REPO } },
       review: { id: 77, state: 'commented', user: { login: 'coderabbitai[bot]' } },
     }));
 
@@ -686,14 +769,14 @@ describe('handlePullRequestReview / ReviewComment / ReviewThread', () => {
 
 describe('handleIssueComment', () => {
   it('asks the forge which issue the commented PR belongs to', async () => {
-    mockRunGh.mockResolvedValue({ stdout: JSON.stringify({ headRefName: 'feature/pan-123' }) });
+    mockRunGh.mockResolvedValue({ stdout: JSON.stringify({ headRefName: 'feature/pan-123', isCrossRepository: false }) });
 
     await handleIssueComment(makePayload({
       issue: { number: 9, pull_request: {} },
     }));
 
     expect(mockRunGh).toHaveBeenCalledExactlyOnceWith(
-      ['pr', 'view', '9', '--repo', 'test-owner/test-repo', '--json', 'headRefName'],
+      ['pr', 'view', '9', '--repo', 'test-owner/test-repo', '--json', 'headRefName,isCrossRepository'],
       { caller: 'review', timeout: 15000 },
     );
     expect(mockBumpIssuePrTabCacheGeneration).toHaveBeenCalledWith('PAN-123');
@@ -806,7 +889,7 @@ describe('notePullRequestWebhook coalescer calls (PAN-5224)', () => {
   it('handlePullRequest calls notePullRequestWebhook with the issue id and reason (ac1)', async () => {
     await handlePullRequest(makePayload({
       action: 'synchronize',
-      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc', repo: OWN_REPO } },
     }));
 
     expect(mockNotePullRequestWebhook).toHaveBeenCalledWith(
@@ -841,7 +924,7 @@ describe('notePullRequestWebhook coalescer calls (PAN-5224)', () => {
       action: 'completed',
       check_run: {
         name: 'build', conclusion: 'success',
-        pull_requests: [{ number: 5, head: { ref: 'feature/pan-7', sha: 'cafe' } }],
+        pull_requests: [{ number: 5, head: { ref: 'feature/pan-7', sha: 'cafe', repo: OWN_REPO } }],
       },
     }));
     expect(mockNotePullRequestWebhook).not.toHaveBeenCalled();
@@ -850,7 +933,7 @@ describe('notePullRequestWebhook coalescer calls (PAN-5224)', () => {
       action: 'created',
       check_run: {
         name: 'build',
-        pull_requests: [{ number: 5, head: { ref: 'feature/pan-7', sha: 'cafe' } }],
+        pull_requests: [{ number: 5, head: { ref: 'feature/pan-7', sha: 'cafe', repo: OWN_REPO } }],
       },
     }));
     expect(mockNotePullRequestWebhook).toHaveBeenCalledWith(
@@ -861,7 +944,7 @@ describe('notePullRequestWebhook coalescer calls (PAN-5224)', () => {
   it('handlePullRequestReview and handleStatus call it; an untracked repository never does (ac4)', async () => {
     await handlePullRequestReview(makePayload({
       action: 'submitted',
-      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc', repo: OWN_REPO } },
       review: { state: 'commented' },
     }));
     expect(mockNotePullRequestWebhook).toHaveBeenCalledWith(
@@ -883,7 +966,7 @@ describe('notePullRequestWebhook coalescer calls (PAN-5224)', () => {
     await handlePullRequest(makePayload({
       repository: { full_name: 'untracked/repo' },
       action: 'synchronize',
-      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc', repo: OWN_REPO } },
     }));
     expect(mockNotePullRequestWebhook).not.toHaveBeenCalled();
   });
@@ -891,7 +974,7 @@ describe('notePullRequestWebhook coalescer calls (PAN-5224)', () => {
   it('handlePullRequest invalidates the membership open-PR snapshot before enqueueing the resource refresh (ac5)', async () => {
     await handlePullRequest(makePayload({
       action: 'opened',
-      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc', repo: OWN_REPO } },
     }));
 
     expect(mockInvalidateOpenPullRequestsSnapshot).toHaveBeenCalledWith('test-owner', 'test-repo');
@@ -973,7 +1056,7 @@ describe('webhook fire filters: no PR and no issue branch never fire the coalesc
   it("handlePullRequest passes 'pr-state'; handlePullRequestReview and check_suite completed pass 'pr-status' (ac5)", async () => {
     await handlePullRequest(makePayload({
       action: 'synchronize',
-      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc', repo: OWN_REPO } },
     }));
     expect(mockNotePullRequestWebhook).toHaveBeenCalledWith(
       'test-owner/test-repo', ['PAN-7'], 'pull_request:synchronize', 'pr-state',
@@ -983,7 +1066,7 @@ describe('webhook fire filters: no PR and no issue branch never fire the coalesc
 
     await handlePullRequestReview(makePayload({
       action: 'submitted',
-      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc' } },
+      pull_request: { number: 9, head: { ref: 'feature/pan-7', sha: 'abc', repo: OWN_REPO } },
       review: { state: 'commented' },
     }));
     expect(mockNotePullRequestWebhook).toHaveBeenCalledWith(

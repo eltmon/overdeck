@@ -1,6 +1,6 @@
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { findPlanSync, findWorkspaceDraftPlanSync, readPlanSync, serializeXBriefDocument } from '../../lib/xbrief/io.js';
 import { generateXBriefFilename, slugify } from '../../lib/xbrief/lifecycle.js';
@@ -9,7 +9,8 @@ import { getDashboardApiUrl } from '../../lib/config.js';
 import { checkPrdGate, getIssueDraftPath, MIN_PRD_LINES, type PrdGateResult, PAN_DIRNAME, PAN_SPEC_FILENAME, WORKSPACE_RUNTIME_DIRNAME } from '../../lib/pan-dir/index.js';
 import { PENDING_PROMOTION_FILENAME } from '../../lib/pan-dir/types.js';
 import type { XBriefDocument } from '../../lib/xbrief/types.js';
-import { formatQualityIssues, lintPlanQuality, type QualityIssue } from '../../lib/xbrief/quality-lint.js';
+import { formatQualityIssues, lintPlanMembers, lintPlanQuality, type PlanMembershipContext, type QualityIssue } from '../../lib/xbrief/quality-lint.js';
+import { resolvePlanMembershipContext } from '../../lib/xbrief/plan-membership.js';
 import { applyScenarioPins, canonicalJson, collectScenarioRefs } from '../../lib/xbrief/factory-cases.js';
 import { checkPlanScenarios } from '../../lib/xbrief/factory-cases-load.js';
 import { applyWorkflowPin, type PinnedWorkflowSnapshot } from '../../lib/xbrief/factory-recipes.js';
@@ -25,6 +26,9 @@ import { resolvePlanCritic } from '../../lib/planning/plan-critic-model.js';
 import { dispatchPlanCritic } from '../../lib/planning/plan-critic-dispatch.js';
 import { reviewAcceptanceCriteria } from '../../lib/jev/acceptance-criteria.js';
 import { readAutoSpawnOnFinalizeFlagAsync } from '../../lib/planning/auto-spawn-consent.js';
+import { resolvePlanningDraftPath } from '../../lib/pan-dir/drafts.js';
+import { hasRegisteredMembers, resolveIssueHome, resolveIssueMembers } from '../../lib/workspace-manager/issue-members.js';
+import { homeWorkspacePath } from '../../lib/workspace-manager/issue-members.js';
 
 interface PlanFinalizeOptions {
   workspace?: string;
@@ -57,12 +61,16 @@ export type PlanFinalizeQualityGateResult =
 
 export function evaluatePlanFinalizeQualityGate(
   doc: XBriefDocument,
-  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[] } = {},
+  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[]; issueId?: string; members?: PlanMembershipContext } = {},
 ): PlanFinalizeQualityGateResult {
   if (options.qualityLint === false) {
-    return { ok: true, skipped: true, issues: [] };
+    // PAN-6944: member keys are a trust check, so --no-quality-lint never skips them.
+    const memberIssues = lintPlanMembers(doc, options);
+    return memberIssues.some(issue => issue.severity === 'error')
+      ? { ok: false, skipped: false, issues: memberIssues }
+      : { ok: true, skipped: true, issues: [] };
   }
-  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots });
+  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots, issueId: options.issueId, members: options.members });
   const errors = issues.filter(issue => issue.severity === 'error');
   return errors.length > 0
     ? { ok: false, skipped: false, issues }
@@ -154,8 +162,43 @@ function findWorkspaceRoot(start: string): string | null {
   }
 }
 
-/** The workspace PRD text for the trace-coverage lint: `pan-123.md` (canonical) or legacy `PAN-123.md`. */
+function canonicalPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+/**
+ * PAN-6944: the pinned home workspace and home project a spanning issue
+ * finalizes in, or null for an ordinary issue. Throws when `workspacePath` is
+ * not the home workspace, so a plan or draft in a member never finalizes.
+ */
+export function resolveFinalizeHome(workspacePath: string, issueId: string): { workspacePath: string; projectRoot: string } | null {
+  if (!hasRegisteredMembers(issueId)) return null;
+  const home = resolveIssueHome(issueId);
+  const homeWs = homeWorkspacePath(home.config, issueId);
+  if (canonicalPath(homeWs) !== canonicalPath(workspacePath)) {
+    throw new Error(`${issueId} spans registered projects, so it finalizes in its home workspace ${homeWs}, not ${workspacePath}`);
+  }
+  return { workspacePath: homeWs, projectRoot: home.config.path };
+}
+
+/**
+ * The workspace PRD text for the trace-coverage lint: `pan-123.md` (canonical) or legacy `PAN-123.md`.
+ * A spanning issue reads the home workspace's draft, then the home plan home's (PAN-6944).
+ */
 export function readPrdDraftText(workspacePath: string, issueId: string): string | undefined {
+  const home = resolveFinalizeHome(workspacePath, issueId);
+  if (home) {
+    const path = resolvePlanningDraftPath(home.workspacePath, home.projectRoot, issueId);
+    try {
+      return path ? readFileSync(path, 'utf-8') : undefined;
+    } catch {
+      return undefined;
+    }
+  }
   const draftsDir = join(workspacePath, PAN_DIRNAME, 'drafts');
   for (const name of [`${issueId.toLowerCase()}.md`, `${issueId.toUpperCase()}.md`]) {
     const path = join(draftsDir, name);
@@ -303,7 +346,18 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   // draft. The prompt in roles/plan.md has always required this; this is the
   // mechanical enforcement. --no-prd bypasses loudly (and propagates noPrd to
   // the complete-planning endpoint so the server doesn't 422 the same run).
-  const projectRootHint = findProjectByPath(workspacePath)?.path ?? null;
+  let finalizeHome: ReturnType<typeof resolveFinalizeHome>;
+  let members: PlanMembershipContext;
+  try {
+    finalizeHome = resolveFinalizeHome(workspacePath, issueId);
+    members = resolvePlanMembershipContext(issueId, readPlanSync(planPath));
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
+    else console.error(chalk.red('✗ ' + msg));
+    return exitCli(1);
+  }
+  const projectRootHint = finalizeHome?.projectRoot ?? findProjectByPath(workspacePath)?.path ?? null;
   if (options.prd === false) {
     if (!options.json) console.error(chalk.yellow('⚠ PRD gate SKIPPED (--no-prd)'));
   } else {
@@ -327,7 +381,7 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   const planDoc = readPlanSync(planPath);
   const prdText = readPrdDraftText(workspacePath, issueId);
   const hotspots = getProjectSwarmHotspots(findProjectByPath(workspacePath));
-  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots });
+  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots, issueId, members });
   const readinessReport = formatReadinessReport(analyzeSwarmReadiness(planDoc, { hotspots }));
   if (qualityGate.skipped) {
     if (!options.json) {
@@ -612,6 +666,13 @@ const promoteFailure = (error: string): PromotePlanningResult => ({
 });
 
 export async function promotePlanning(issueId: string, opts: { noPrd?: boolean; critic?: boolean } = {}): Promise<PromotePlanningResult> {
+  // PAN-6944: the server promotes into the issue's home; a spanning issue whose
+  // pinned home no longer resolves is refused before the request.
+  try {
+    if (hasRegisteredMembers(issueId)) resolveIssueMembers(issueId);
+  } catch (error) {
+    return promoteFailure(error instanceof Error ? error.message : String(error));
+  }
   const url = `${getDashboardApiUrl()}/api/issues/${issueId}/complete-planning`;
   let lastError = 'complete-planning failed';
 

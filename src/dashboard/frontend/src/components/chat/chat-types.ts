@@ -153,6 +153,8 @@ export interface BackgroundTaskOutput {
   /** Claude Code's background task id, e.g. `bew3zbuio`. */
   taskId: string;
   status: 'running' | 'completed' | 'failed' | 'killed' | 'unknown';
+  /** ISO timestamp of the launch record. */
+  launchedAt?: string;
   exitCode?: number;
   /** Last lines of the output file: ANSI removed, carriage returns applied, ≤ 40 lines, ≤ 4096 bytes. */
   tail: string;

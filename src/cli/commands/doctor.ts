@@ -2,6 +2,7 @@ import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import type { AgentStatus } from '@overdeck/contracts';
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
+import { readOverdeckEnvText } from '../../lib/env-loader.js';
 import { exec, execSync } from 'child_process';
 import { promisify } from 'util';
 import { getAgentSessionsSync, listSessionNamesSync } from '../../lib/tmux.js';
@@ -832,8 +833,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   if (process.env.LINEAR_API_KEY) {
     checks.push({ name: 'LINEAR_API_KEY', status: 'ok', message: 'Set in environment' });
   } else if (existsSync(envFile)) {
-    const content = readFileSync(envFile, 'utf-8');
-    if (content.includes('LINEAR_API_KEY')) {
+    if (readOverdeckEnvText()?.includes('LINEAR_API_KEY')) {
       checks.push({ name: 'LINEAR_API_KEY', status: 'ok', message: 'Set in config file' });
     } else {
       checks.push({

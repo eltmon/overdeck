@@ -428,6 +428,12 @@ export interface MarkItemsDoneOptions {
   requirePushed: boolean;
   /** Repository roots to search for each id's `Item: <id>` commit; the plan home alone by default. */
   repoRoots?: readonly string[];
+  /**
+   * PAN-6944: for an issue that spans registered projects, the one root each id's
+   * evidence must come from. When set, an id is searched (and its push checked)
+   * only in its own root, and an id missing from the map fails.
+   */
+  rootById?: ReadonlyMap<string, string>;
 }
 
 /** One reason a set of ids cannot be completed: a missing trailer (one id) or an unpushed repository (every id it corroborates). */
@@ -439,7 +445,8 @@ export interface ItemVerificationFailure {
 
 /**
  * Record every id as done, but only once git corroborates each one: a commit in
- * one of the issue's repositories carries the exact line `Item: <id>`, and (when
+ * one of the issue's repositories (only its assigned root when `rootById` is
+ * set) carries the exact line `Item: <id>`, and (when
  * required) that repository's branch is not ahead of its upstream. Every id is
  * checked before anything is written; any failure throws one ItemNotVerifiable
  * listing all of them, and nothing is written. On success all ids land in one
@@ -457,8 +464,13 @@ export async function markItemsDone(
   const failures: ItemVerificationFailure[] = [];
   const idsByRoot = new Map<string, string[]>();
   for (const id of ids) {
+    const searchRoots = options.rootById ? [options.rootById.get(id)].filter((root): root is string => !!root) : repoRoots;
+    if (searchRoots.length === 0) {
+      failures.push({ kind: 'missing-trailer', itemIds: [id], reason: `${id} has no assigned repository in this issue` });
+      continue;
+    }
     let corroborating: string | null = null;
-    for (const root of repoRoots) {
+    for (const root of searchRoots) {
       if (await hasTrailerCommit(root, `Item: ${id}`)) {
         corroborating = root;
         break;
@@ -468,7 +480,7 @@ export async function markItemsDone(
       failures.push({
         kind: 'missing-trailer',
         itemIds: [id],
-        reason: `no commit in ${repoRoots.join(', ')} carries the trailer "Item: ${id}" — commit the work for ${id} first`,
+        reason: `no commit in ${searchRoots.join(', ')} carries the trailer "Item: ${id}" — commit the work for ${id} first`,
       });
       continue;
     }

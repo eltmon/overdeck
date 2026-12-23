@@ -38,6 +38,11 @@ vi.mock('../../../../../lib/git/trusted-git-env.js', () => ({
   workspaceRootGitEnv: async () => ({ ...process.env }),
   workspaceGitEnvFor: () => async () => ({ ...process.env }),
 }));
+// `existsSync` is always true here, so the real lookup would read a config file that is not there.
+vi.mock('../../../../../lib/tracker-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/tracker-utils.js')>()),
+  resolveGitHubPullRequestRepo: () => ({ owner: 'eltmon', repo: 'overdeck' }),
+}));
 vi.mock('../../../../../lib/git-activity.js', () => ({ listGitOperations: vi.fn(() => []) }));
 vi.mock('../../../../../lib/agents/tier-table.js', () => ({
   DEFAULT_TIERED_EXECUTION_CONFIG: { enabled: false, tiers: [], subscription: 'all' },
@@ -103,6 +108,8 @@ vi.mock('../../../../../lib/github-app.js', () => ({
   verifyAppCanMerge: vi.fn(async () => ({ ok: true })),
 }));
 vi.mock('../../../../../lib/merge-set.js', () => ({
+  // PAN-6944: these tests have no membership record, so only the umbrella half of the merge-set predicate applies.
+  requiresMergeSet: (_issueId: string, config?: { workspace?: { type?: string; repos?: unknown } } | null) => config?.workspace?.type === 'polyrepo' && !!config.workspace.repos,
   ensureMergeSetForIssue: vi.fn(() => ({ repos: [{ targetBranch: 'main', forge: 'github', artifactUrl: PR_URL }] })),
   getMergeSet: vi.fn(() => ({ repos: [{ targetBranch: 'main', forge: 'github', artifactUrl: PR_URL }] })),
 }));
@@ -213,7 +220,7 @@ describe('triggerMerge server rebase escalation', () => {
       stderr: '',
     }));
     mocks.execFile.mockImplementation(async (file, args) => {
-      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       if (file === 'git' && args[0] === 'merge-base') throw new Error('branch is behind');
       return { stdout: '', stderr: '' };
     });
@@ -333,7 +340,7 @@ describe('triggerMerge server rebase escalation', () => {
     const PUSHED = 'd'.repeat(40);
     mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
     mocks.execFile.mockImplementation(async (file, args) => {
-      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       if (file === 'git' && args[0] === 'rev-parse') return { stdout: `${PUSHED}\n`, stderr: '' };
       return { stdout: '', stderr: '' };
     });
@@ -348,7 +355,7 @@ describe('triggerMerge server rebase escalation', () => {
   it('pins a manual up-to-date merge to the head the merge gate passed', async () => {
     mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
     mocks.execFile.mockImplementation(async (file, args) => {
-      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
       if (file === 'git' && args[0] === 'rev-parse') return { stdout: `${HEAD_SHA}\n`, stderr: '' };
       return { stdout: '', stderr: '' };
     });
@@ -488,7 +495,7 @@ describe('triggerMerge server rebase escalation', () => {
         ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL },
       });
       mocks.execFile.mockImplementation(async (file, args) => {
-        if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+        if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
         if (file === 'git' && args[0] === 'merge-base') throw new Error('branch is behind');
         if (file === 'git' && args[0] === 'rev-parse') return { stdout: `${args[1] === 'HEAD' ? worktree : remote}\n`, stderr: '' };
         return { stdout: '', stderr: '' };
@@ -541,7 +548,7 @@ describe('triggerMerge server rebase escalation', () => {
       gitHeads(HEAD_SHA, HEAD_SHA);
       let remoteReads = 0;
       mocks.execFile.mockImplementation(async (file, args) => {
-        if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+        if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' };
         if (file === 'git' && args[0] === 'merge-base') return { stdout: '', stderr: '' };
         if (file === 'git' && args[0] === 'rev-parse' && args[1] === 'HEAD') return { stdout: `${HEAD_SHA}\n`, stderr: '' };
         if (file === 'git' && args[0] === 'rev-parse') {

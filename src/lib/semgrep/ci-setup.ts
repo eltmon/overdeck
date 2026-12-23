@@ -22,6 +22,7 @@ import { loadConfigNoMigration } from '../config-yaml.js';
 import type { NormalizedSemgrepConfig } from '../config-yaml/semgrep.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { getOverdeckHome } from '../paths.js';
+import { ownRepositoryRows } from '../pr-head-repository.js';
 import { getProjectSync, type ProjectConfig } from '../projects.js';
 import { getRepoTargetBranch } from '../project-repos.js';
 import {
@@ -246,8 +247,8 @@ export async function runSemgrepCiSetup(
   // 10. An open pull request from the setup branch is success.
   let openPrs: Array<{ url?: string }>;
   try {
-    const { stdout } = await deps.run('gh', ['pr', 'list', '--repo', githubRepo, '--head', SEMGREP_SETUP_BRANCH, '--state', 'open', '--json', 'url', '--limit', '1'], { timeoutMs: READ_TIMEOUT_MS });
-    openPrs = JSON.parse(stdout.trim() || '[]') as Array<{ url?: string }>;
+    const { stdout } = await deps.run('gh', ['pr', 'list', '--repo', githubRepo, '--head', SEMGREP_SETUP_BRANCH, '--state', 'open', '--json', 'url,isCrossRepository', '--limit', '100'], { timeoutMs: READ_TIMEOUT_MS });
+    openPrs = ownRepositoryRows(JSON.parse(stdout.trim() || '[]') as Array<{ url?: string; isCrossRepository?: boolean }>);
   } catch (err) {
     return refuse(`gh pr list failed: ${firstStderrLine(err)}`);
   }

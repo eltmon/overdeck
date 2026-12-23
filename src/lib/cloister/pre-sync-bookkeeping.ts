@@ -19,6 +19,7 @@
  */
 import { nestedRepositoryExcludes } from '../git/nested-repositories.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { isKeyedRoot } from '../workspace-root-layout.js';
 import { ensureLegacyReviewImport } from './review-records-legacy-import.js';
 import { legacyReviewImportDone, listReviewRunRecords, newestDispatch, newestVerdictFor } from './review-run-records.js';
 import { runSyncGitCommand } from './sync-main-git.js';
@@ -38,11 +39,14 @@ export async function preSyncPathspec(repoDir: string, signal?: AbortSignal, git
   return ['.', ...excludes].map((spec) => `'${spec.replace(/'/g, `'"'"'`)}'`).join(' ');
 }
 
-/** The workspace's polyrepo member repo directories whose pre-sync commit may take only review-free bookkeeping. */
+/**
+ * The workspace's polyrepo sub-repo (or PAN-6944 registered member) directories whose pre-sync commit may take
+ * only review-free bookkeeping. Member merges, like wrapper merges, are held to the reviewed heads.
+ */
 export async function reviewedRepoDirs(issueId: string, workspacePath: string): Promise<Set<string>> {
   let polyrepoDirs: string[];
   try {
-    polyrepoDirs = resolveWorkspaceRepoRoots(issueId, workspacePath).filter(root => root.isPolyrepo).map(root => root.dir);
+    polyrepoDirs = resolveWorkspaceRepoRoots(issueId, workspacePath).filter(isKeyedRoot).map(root => root.dir);
   } catch {
     return new Set(); // the sync resolves the same roots and fails on its own
   }

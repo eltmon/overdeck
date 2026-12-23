@@ -215,6 +215,12 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     expect(isolatedAgentFence(work, 'POST', '/api/agents/agent-pan-2/message', deps())).toBe(ISOLATED_FENCED);
   });
 
+  it('refuses an isolated conversation linking itself to an issue (PAN-6985)', () => {
+    const chat = token('pan-1-chat', 'conversation', 'worker');
+    expect(isolatedAgentFence(chat, 'PATCH', '/api/conversations/pan-1-chat/issue', deps())).toBe(ISOLATED_FENCED);
+    expect(isolatedAgentFence(chat, 'PATCH', '/api/conversations/pan-1-chat', deps())).toBeNull();
+  });
+
   it('lets an isolated agent message its own issue\'s agents and the workers it started', () => {
     expect(isolatedAgentFence(work, 'POST', '/api/agents/agent-pan-1-review/tell', deps())).toBeNull();
     expect(isolatedAgentFence(work, 'POST', '/api/agents/agent-pan-1-worker-8/message', deps())).toBeNull();
@@ -358,6 +364,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'PATCH /api/orders/:id': 'fenced',
   'POST /api/orders/:id/start': 'fenced',
   'POST /api/orders/:id/items': 'fenced',
+  'POST /api/orders/from-epic': 'fenced',
   'PATCH /api/orders/:id/items/:issue': 'fenced',
   'DELETE /api/orders/:id/items/:issue': 'fenced',
   'POST /api/skills/packs/preview': 'fenced',
@@ -427,6 +434,10 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   // PAN-6363: the bot side refuses every credential but a bot's OAuth token (403 not-a-bot).
   'POST /api/bot-tasks/:id/claim': 'handler',
   'POST /api/bot-tasks/:id/report': 'handler',
+  // PAN-6944: attaching a member project; the handler refuses agent tokens as well.
+  'POST /api/issues/:id/members': 'fenced',
+  // PAN-6985: linking a conversation to a ticket; fenced for every target, the caller included.
+  'PATCH /api/conversations/:name/issue': 'fenced',
 };
 
 describe('every write an agent token can reach is classified for isolated tokens (PAN-5754)', () => {

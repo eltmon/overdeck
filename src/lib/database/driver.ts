@@ -21,7 +21,18 @@ export interface SqliteDatabase {
   exec(sql: string): void;
   prepare(sql: string): SqliteStatement;
   pragma(sql: string, options?: { simple?: boolean }): unknown;
-  /** Immediate mode reserves the writer before the first read. Nested calls use the outer transaction's mode. */
+  /**
+   * Run `fn` in one transaction. `fn` must not await.
+   *
+   * The default, 'immediate', takes the write lock before the first read, so a competing
+   * writer is waited for (`busy_timeout`). Pass 'deferred' only when `fn` never writes: it
+   * reads one snapshot and takes no write lock. A deferred transaction that reads and then
+   * writes fails at once with "database is locked" (SQLITE_BUSY_SNAPSHOT) if another
+   * connection committed in between, and `busy_timeout` does not apply (PAN-7044).
+   *
+   * A nested call is a savepoint and keeps the outer mode, so the outer transaction must be
+   * 'immediate' when an inner one writes. 'immediate' fails on a `query_only` connection.
+   */
   transaction<TArgs extends unknown[], TResult>(fn: (...args: TArgs) => TResult, mode?: 'deferred' | 'immediate'): (...args: TArgs) => TResult;
   loadExtension(path: string): void;
   close(): void;
@@ -253,7 +264,7 @@ function wrapDatabase(raw: RawDatabase): SqliteDatabase {
     transaction: <TArgs extends unknown[], TResult>(fn: (...args: TArgs) => TResult, mode?: 'deferred' | 'immediate') => {
       return (...args: TArgs): TResult => {
         if (transactionDepth === 0) {
-          raw.exec(mode === 'immediate' ? 'BEGIN IMMEDIATE' : 'BEGIN');
+          raw.exec(mode === 'deferred' ? 'BEGIN' : 'BEGIN IMMEDIATE');
           transactionDepth = 1;
           let committed = false;
           try {

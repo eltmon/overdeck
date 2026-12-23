@@ -188,7 +188,7 @@ describe('verifyStrikeBranchMergedIntoMain', () => {
     );
     // The branch name is one argument, not a shell-quoted string.
     expect(runGhMock).toHaveBeenCalledWith(
-      ['pr', 'list', '--head', 'strike/pan-2013', '--state', 'merged', '--json', 'headRefOid,mergeCommit', '--limit', '1'],
+      ['pr', 'list', '--head', 'strike/pan-2013', '--state', 'merged', '--json', 'headRefOid,mergeCommit,isCrossRepository', '--limit', '30'],
       { caller: 'cli', cwd: projectPath, timeout: 15000 },
     );
   });
@@ -207,7 +207,10 @@ describe('verifyStrikeBranchMergedIntoMain', () => {
     await git(projectPath, ['push', 'origin', 'main']);
     const { stdout: mainHead } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: projectPath });
     runGhMock.mockResolvedValue({
-      stdout: JSON.stringify([{ headRefOid: branchHead.trim(), mergeCommit: { oid: mainHead.trim() } }]),
+      stdout: JSON.stringify([
+        { headRefOid: 'f'.repeat(40), mergeCommit: { oid: 'f'.repeat(40) }, isCrossRepository: true },
+        { headRefOid: branchHead.trim(), mergeCommit: { oid: mainHead.trim() }, isCrossRepository: false },
+      ]),
     });
 
     await expect(verifyStrikeBranchMergedIntoMain('PAN-2013', projectPath)).resolves.toBe(

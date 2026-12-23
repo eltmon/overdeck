@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { ProjectSessionTree, SessionNode } from '@overdeck/contracts';
 import { fetchProjects, type ProjectData } from '../../CommandDeck/projectsData';
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode';
@@ -27,12 +27,20 @@ export const sessionTreesQueryKey = (projectNamesKey: string) => ['session-trees
 /** Comma-joined project names: the session-tree query's identity. */
 export const projectNamesKeyOf = (projects: readonly ProjectData[]) => projects.map(p => p.name).join(',');
 
+const EMPTY_TREES: ProjectSessionTree[] = [];
+
 export interface DeckProjects {
   projects: ProjectData[];
   projectsWithSessions: ProjectData[];
   sessionTreeMap: Record<string, ProjectSessionTree>;
   isLoading: boolean;
   isFetched: boolean;
+  /**
+   * PAN-6397 FR-15: true once the session trees have answered (or there are no
+   * projects to ask about, or the request failed). Until then features carry
+   * no sessions, so Home must not call any of them stalled or agentless.
+   */
+  sessionTreesLoaded: boolean;
 }
 
 export function useDeckProjects(): DeckProjects {
@@ -45,12 +53,17 @@ export function useDeckProjects(): DeckProjects {
   // ── Session Tree (PAN-821) ───────────────────────────────────────────────────
   // Fetch all session trees in a single request to avoid N+1 HTTP waterfall
   const projectNamesKey = useMemo(() => projectNamesKeyOf(projects), [projects]);
-  const { data: sessionTrees = [] } = useQuery({
+  // keepPreviousData: a project-set change keeps the last sessions until the
+  // new set answers, so rows do not drop their agents meanwhile (PAN-6397).
+  const { data: sessionTreeData, isError: sessionTreesError } = useQuery({
     queryKey: sessionTreesQueryKey(projectNamesKey),
     queryFn: () => fetchAllSessionTrees(projects.map(p => p.name)),
     enabled: projects.length > 0,
     refetchInterval: 30_000,
+    placeholderData: keepPreviousData,
   });
+  const sessionTrees = sessionTreeData ?? EMPTY_TREES;
+  const sessionTreesLoaded = isFetched && (projects.length === 0 || sessionTreeData !== undefined || sessionTreesError);
 
   const sessionTreeDataRef = useRef<Record<string, ProjectSessionTree>>({});
   const sessionTreeMap = useMemo(() => {
@@ -112,5 +125,5 @@ export function useDeckProjects(): DeckProjects {
     return result;
   }, [projects, sessionTreeMap]);
 
-  return { projects, projectsWithSessions, sessionTreeMap, isLoading, isFetched };
+  return { projects, projectsWithSessions, sessionTreeMap, isLoading, isFetched, sessionTreesLoaded };
 }

@@ -41,6 +41,7 @@ export function PickupChip({ issueId, pickup, stage, unavailable = false, error,
     rank: pickup.rank,
     autoPickupBacklog: pickup.autoPickupBacklog,
     activeBookMember: pickup.activeBookMember,
+    constraint: pickup.constraint,
   });
   const quiet = unavailable || stage === 'picked-up';
 

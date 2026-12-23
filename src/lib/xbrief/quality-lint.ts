@@ -24,9 +24,26 @@ export class PlanQualityLintError extends Error {
   }
 }
 
+/**
+ * PAN-6944: what the host record says about the issue's member projects, built by
+ * `resolvePlanMembershipContext` (plan-membership.ts). The lint never reads the host itself.
+ */
+export interface PlanMembershipContext {
+  /** Ready member keys, home first in record order; null when the issue does not span projects. */
+  readyKeys: string[] | null;
+  /** The home project key, when known. */
+  home: string | null;
+  /** How many members the host record lists; null when there is no record. */
+  recordedMembers: number | null;
+}
+
 export interface QualityLintOptions {
   prdText?: string;
   hotspots?: string[];
+  /** The plan's own issue id; defaults to `plan.id`. */
+  issueId?: string;
+  /** PAN-6944: host membership. Without it a plan naming members, repos or release waits fails. */
+  members?: PlanMembershipContext;
 }
 
 // These lists are summarized in src/lib/cloister/prompts/planning.md (WI-14) — update both together.
@@ -386,6 +403,68 @@ function lintProjectedSurface(doc: XBriefDocument): QualityIssue[] {
   return issues;
 }
 
+function keyList(keys: readonly string[]): string {
+  return keys.length > 0 ? keys.join(', ') : '(none)';
+}
+
+/**
+ * PAN-6944: member keys and release placement. Plan text never attaches a
+ * project: every key must already be a ready member in the host record.
+ */
+export function lintPlanMembers(doc: XBriefDocument, options: QualityLintOptions = {}): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  const issueId = (options.issueId ?? doc.plan.id ?? '').toUpperCase();
+  const active = doc.plan.items.filter(item => item.status !== 'cancelled');
+  for (const item of active) {
+    for (const prereq of item.releasePrereqs ?? []) {
+      if (issueId && prereq.issue.toUpperCase() === issueId) {
+        issues.push(issue(item.id, 'release-same-issue', `Item ${item.id} waits for release ${prereq.project}:${prereq.issue}:${prereq.tag} of its own issue ${issueId}. A same-issue release cannot exist until every task of the issue finishes; use a blocks edge instead.`));
+      }
+    }
+  }
+  const declared = doc.plan.memberProjects ?? [];
+  const hasReleases = active.some(item => (item.releasePrereqs?.length ?? 0) > 0);
+  const ctx = options.members;
+  if (!ctx) {
+    if (declared.length > 1 || hasReleases || active.some(item => item.repo !== undefined)) {
+      issues.push(issue(null, 'members-unchecked', `The plan names member projects, item repos or release waits, but no host membership record was checked for ${issueId || 'this issue'}.`));
+    }
+    return issues;
+  }
+
+  if (ctx.readyKeys) {
+    const ready = ctx.readyKeys;
+    if (declared.length !== ready.length || declared.some((key, index) => key !== ready[index])) {
+      issues.push(issue(null, 'member-projects-mismatch', `plan.memberProjects must be exactly the ready member projects of ${issueId} in host-record order: ${keyList(ready)}. Got: ${keyList(declared)}.`));
+    }
+    for (const item of active) {
+      if (item.repo === undefined) {
+        issues.push(issue(item.id, 'item-repo-missing', `Item ${item.id} names no repo. Every task of a spanning issue names one ready member project: ${keyList(ready)}.`));
+      } else if (!ready.includes(item.repo)) {
+        issues.push(issue(item.id, 'item-repo-foreign', `Item ${item.id} repo ${item.repo} is not a ready member project of ${issueId} (ready: ${keyList(ready)}).`));
+      }
+    }
+    for (const key of ready) {
+      if (!active.some(item => item.repo === key)) {
+        issues.push(issue(null, 'member-without-items', `Member project ${key} has no actionable item. Add a task for ${key} or detach it.`));
+      }
+    }
+    return issues;
+  }
+
+  if (declared.length > 1) {
+    issues.push(issue(null, 'member-projects-unbacked', `plan.memberProjects lists ${keyList(declared)}, but ${issueId} has no host record with those members. Attach them to the issue first; plan text never attaches a project.`));
+  } else if (declared.length === 1 && declared[0] !== ctx.home) {
+    issues.push(issue(null, 'member-projects-mismatch', `plan.memberProjects for a single-project issue may list only its home ${ctx.home ?? '(unresolved)'}. Got: ${keyList(declared)}.`));
+  }
+  for (const item of active) {
+    if (item.repo !== undefined && item.repo !== ctx.home) {
+      issues.push(issue(item.id, 'item-repo-foreign', `Item ${item.id} repo ${item.repo} is not the home project ${ctx.home ?? '(unresolved)'} of ${issueId}, which spans no other project.`));
+    }
+  }
+  return issues;
+}
+
 export function lintPlanQuality(doc: XBriefDocument, options: QualityLintOptions = {}): QualityIssue[] {
   return [
     ...lintProjectedSurface(doc),
@@ -394,6 +473,7 @@ export function lintPlanQuality(doc: XBriefDocument, options: QualityLintOptions
     ...lintDocsCoverage(doc),
     ...lintTraceCoverage(doc, options.prdText),
     ...lintOverlapAudit(doc, options),
+    ...lintPlanMembers(doc, options),
   ];
 }
 

@@ -46,6 +46,7 @@ import { promisify } from 'util';
 import { mergeInPrivateWorktree, mergeTreeEnv, moveWorkspace, readHead, withPrivateWorktree } from '../git/private-worktree.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
+import { isKeyedRoot, layoutOfRoot } from '../workspace-root-layout.js';
 import { hasChangesBeyondContinueFile } from './bookkeeping-paths.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 
@@ -256,7 +257,9 @@ export async function syncWorkspaceRootsToPrHead(
   const journal = deps.journal ?? appendPipelineEntry;
   const failures: SyncResult[] = [];
   for (const root of roots) {
-    const repoName = root.isPolyrepo ? root.repoKey : basename(root.dir);
+    // PAN-6944: a wrapper or members root is named by its key (member worktrees share a basename).
+    const keyed = isKeyedRoot(root);
+    const repoName = keyed ? root.repoKey : basename(root.dir);
     let git = deps.git;
     let env: NodeJS.ProcessEnv | undefined;
     if (!git) {
@@ -276,7 +279,7 @@ export async function syncWorkspaceRootsToPrHead(
         type: 'workspace.synced-to-pr-head',
         issueId,
         source: logPrefix,
-        data: { branch: root.sourceBranch, from: outcome.from, to: outcome.to, mode: outcome.mode, ...(root.isPolyrepo ? { repo: root.repoKey } : {}) },
+        data: { branch: root.sourceBranch, from: outcome.from, to: outcome.to, mode: outcome.mode, ...(keyed ? { repo: root.repoKey } : {}) },
       });
     } else if (outcome.kind === 'refused') {
       console.log(`[${logPrefix}] ${repoName}: not moved to the PR head (${outcome.reason}): ${outcome.detail}`);
@@ -313,6 +316,7 @@ export async function readPrHeadIdentity(
     return undefined;
   }
   if (roots.some((root) => root.degradedPolyrepo)) return undefined;
+  const composite = roots.some((root) => layoutOfRoot(root) !== 'single');
   const heads: string[] = [];
   for (const root of roots) {
     // PAN-6772: a root refused its trusted git dir gives no identity at all.
@@ -326,7 +330,7 @@ export async function readPrHeadIdentity(
     }
     try {
       const sha = (await git(root.dir, ['rev-parse', '--verify', `refs/remotes/origin/${root.sourceBranch}`])).slice(0, 8);
-      if (sha) heads.push(root.isPolyrepo ? `${root.repoKey}@${sha}` : sha);
+      if (sha) heads.push(composite ? `${root.repoKey}@${sha}` : sha);
     } catch { /* no PR branch for this root — omit it */ }
   }
   return heads.length > 0 ? heads.join(' ') : undefined;

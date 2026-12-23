@@ -44,6 +44,24 @@ describe('ProjectMark (PAN-5335 WI-9/D-8)', () => {
     expect(mark.style.backgroundColor).toBe('');
   });
 
+  it('carries data-mark="project" on the colored mark and data-mark="muted" on the muted mark', () => {
+    const { unmount } = render(<ProjectMark name="krux" />);
+    expect(screen.getByText('KR')).toHaveAttribute('data-mark', 'project');
+    unmount();
+    render(<ProjectMark name="No project" muted />);
+    expect(screen.getByText('–')).toHaveAttribute('data-mark', 'muted');
+  });
+
+  it('renders the No project mark as a dashed neutral outline, never bg-muted (PAN-6990)', () => {
+    render(<ProjectMark size="sm" name="No project" noProject />);
+    const mark = screen.getByText('–');
+    expect(mark).toHaveAttribute('data-mark', 'no-project');
+    expect(mark).toHaveAttribute('aria-hidden', 'true');
+    expect(mark).toHaveClass('border-dashed');
+    expect(mark).toHaveClass('border-muted-foreground');
+    expect(mark).not.toHaveClass('bg-muted');
+  });
+
   it.each([
     [undefined, 'h-7 w-7 rounded-md text-[11px]'],
     ['md', 'h-7 w-7 rounded-md text-[11px]'],
