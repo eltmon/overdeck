@@ -453,6 +453,45 @@ describe('WorkDock fit (PAN-6977)', () => {
     expect(saved().open).toBe(false)
   })
 
+  it('a click on the handle leaves the saved width unchanged (PAN-7073)', () => {
+    localStorage.setItem(dockStorageKey(DECK), JSON.stringify({ open: false, tab: 'files', width: 420 }))
+    stubStage(760)
+    render(inStage())
+    openDock()
+    expect(screen.getByTestId('work-dock')).toHaveStyle({ width: '360px' })
+    const handle = screen.getByTestId('work-dock-resize')
+    fireEvent.mouseDown(handle, { clientX: 500 })
+    fireEvent.mouseUp(window)
+    expect(screen.getByTestId('work-dock')).toHaveStyle({ width: '360px' })
+    expect(saved().width).toBe(420)
+  })
+
+  it('a zero-distance move between press and release leaves the saved width unchanged (PAN-7073)', () => {
+    localStorage.setItem(dockStorageKey(DECK), JSON.stringify({ open: false, tab: 'files', width: 420 }))
+    stubStage(760)
+    render(inStage())
+    openDock()
+    const handle = screen.getByTestId('work-dock-resize')
+    fireEvent.mouseDown(handle, { clientX: 500 })
+    fireEvent.mouseMove(window, { clientX: 500 })
+    fireEvent.mouseUp(window)
+    expect(screen.getByTestId('work-dock')).toHaveStyle({ width: '360px' })
+    expect(saved().width).toBe(420)
+  })
+
+  it('a drag 40 px to the right saves 320 (PAN-7073)', () => {
+    localStorage.setItem(dockStorageKey(DECK), JSON.stringify({ open: false, tab: 'files', width: 420 }))
+    stubStage(760)
+    render(inStage())
+    openDock()
+    const handle = screen.getByTestId('work-dock-resize')
+    fireEvent.mouseDown(handle, { clientX: 500 })
+    fireEvent.mouseMove(window, { clientX: 540 })
+    fireEvent.mouseUp(window)
+    expect(screen.getByTestId('work-dock')).toHaveStyle({ width: '320px' })
+    expect(saved().width).toBe(320)
+  })
+
   it('closes an open overlay dock when the active tab changes', () => {
     stubStage(500)
     const view = render(inStage())

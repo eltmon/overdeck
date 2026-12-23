@@ -227,8 +227,10 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
       const startX = event.clientX
       // Start from the width on screen, which the pane's 400 px may hold below the saved one.
       const startWidth = shownWidth
-      let latest = startWidth
+      // A click saves nothing: only a pointer that moved makes a width to save (PAN-7073).
+      let latest: number | null = null
       const onMove = (e: MouseEvent) => {
+        if (latest === null && e.clientX === startX) return
         // The handle is on the left edge: moving left widens the dock.
         latest = clampWidth(startWidth + (startX - e.clientX))
         setDragWidth(latest)
@@ -236,7 +238,7 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
       const onUp = () => {
         window.removeEventListener('mousemove', onMove)
         window.removeEventListener('mouseup', onUp)
-        useWorkDockStore.getState().setWidth(deckKey, latest)
+        if (latest !== null) useWorkDockStore.getState().setWidth(deckKey, latest)
         setDragWidth(null)
       }
       window.addEventListener('mousemove', onMove)
