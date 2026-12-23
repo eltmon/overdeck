@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6948",
   "created": "2026-12-23T02:31:37.759Z",
-  "updated": "2026-12-23T02:52:02.310Z",
+  "updated": "2026-12-23T02:52:06.346Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "control-routes-by-id.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T02:52:02.310Z"
+    },
+    "send-message-tool-forms": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6948",
+      "claimedAt": "2026-12-23T02:52:06.346Z"
     }
   }
 }
