@@ -171,7 +171,7 @@ describe('resolvePrimaryDashboardIdentity', () => {
     expect(processMocks.execFileSync).toHaveBeenLastCalledWith(
       'systemctl',
       ['--user', 'stop', 'overdeck-dashboard-123456.service'],
-      { stdio: 'ignore' },
+      { stdio: 'ignore', timeout: 100_000 }, // above systemd's own 90 s stop limit (PAN-7054)
     );
     expect(processMocks.spawn).not.toHaveBeenCalled();
   });
