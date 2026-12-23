@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 
 // Headless Chromium hides scrollbars by default; without this an overflow
 // check would pass on broken code because there is no scrollbar width to blow
@@ -62,6 +63,7 @@ async function openDeck(page: Page, deckPath: string, width: number) {
   // navigation, not retroactively, so setting it after page.goto leaves the
   // column at its 264 px default (PAN-6825 review finding).
   await page.addInitScript((w) => localStorage.setItem('overdeck.ui.leftColumnWidth', String(w)), width);
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
