@@ -156,7 +156,7 @@ writable paths.
   outside the sandbox and still read the file.
 - **Hidden conversations.** Every directory in `~/.claude/projects` except the agent's own, `~/.claude/history.jsonl`
   and `~/.claude/paste-cache`, and the session stores of Codex, Pi, Oh My Pi, Kimi, Grok, OpenCode, Gemini and
-  Antigravity in your home directory. Also Overdeck's conversation search index (where `conversationSearch.dbPath` puts it), `archived-transcripts/` and
+  Antigravity in your home directory. Also Overdeck's conversation search index (at `~/.overdeck/conversations/embeddings.db`, also when `OVERDECK_HOME` names another directory, and where `conversationSearch.dbPath` puts it), `archived-transcripts/` and
   `antigravity/` under `~/.overdeck`. The agent can read its own directory, where Claude Code saves long tool
   output, but not write to it. Starting, resuming and compacting a session work as before. Claude Code still loads
   the project's `MEMORY.md` index, but the agent cannot open the memory files it points to.
