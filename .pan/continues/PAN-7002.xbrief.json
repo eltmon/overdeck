@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7002",
+  "created": "2026-12-23T07:52:26.214Z",
+  "updated": "2026-12-23T07:52:26.214Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "sort-key-resolved-project": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7002",
+      "claimedAt": "2026-12-23T07:52:26.214Z"
+    }
+  }
+}
