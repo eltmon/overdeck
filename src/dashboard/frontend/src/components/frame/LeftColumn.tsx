@@ -34,6 +34,7 @@ import { DeckDataHost } from './deck/DeckDataHost';
 import { DeckDialogsHost } from './deck/DeckDialogsHost';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 import { ColumnDivider, useColumnDividers } from './columnDividers';
+import { useOverlayPanel } from './useOverlayPanel';
 
 import {
   LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_COLLAPSED_WIDTH, LEFT_COLUMN_WIDTH_KEY, PAGE_MIN_WIDTH,
@@ -134,6 +135,8 @@ export function LeftColumn({
 
   const shownWidth = collapsed ? LEFT_COLUMN_COLLAPSED_WIDTH : width;
   const hidden = isDrawer && !drawerOpen;
+  const panelRef = useRef<HTMLElement | null>(null);
+  useOverlayPanel({ panelRef, active: isDrawer && drawerOpen, level: 1, onClose: () => setDrawerOpen(false) });
 
   // Shown for Project, No project deck and All projects deck; hidden for no project
   // selected, the drawer and the collapsed rail (PAN-6600 FR-6).
@@ -159,14 +162,16 @@ export function LeftColumn({
         <div data-testid="left-column-overlay" className="fixed inset-0 z-40 bg-black/40" onClick={() => setDrawerOpen(false)} />
       )}
       <aside
+        ref={panelRef}
         data-testid="left-column"
         data-collapsed={collapsed ? 'true' : undefined}
         aria-label="Navigation"
         aria-hidden={hidden || undefined}
+        tabIndex={isDrawer ? -1 : undefined}
         // PAN-6977: the page keeps 480 px; the drawer keeps a strip of scrim to tap. shrink-0 holds the width.
         style={{ width: shownWidth, maxWidth: collapsed ? undefined : isDrawer ? 'calc(100vw - 48px)' : `calc(100vw - ${PAGE_MIN_WIDTH}px)` }}
         // A display class, not the hidden attribute: Tailwind's `flex` would override [hidden].
-        className={`${hidden ? 'hidden' : 'flex'} h-full shrink-0 flex-col border-r border-border bg-card ${isDrawer ? 'fixed inset-y-0 left-0 z-50 shadow-overlay' : 'relative'}`}
+        className={`${hidden ? 'hidden' : 'flex'} h-full shrink-0 flex-col border-r border-border bg-card outline-none ${isDrawer ? 'fixed inset-y-0 left-0 z-50 shadow-overlay' : 'relative'}`}
       >
         <div className={collapsed ? 'flex flex-col items-center px-1 pt-2' : 'shrink-0 px-2 pt-2'}>
           <ProjectSwitcher
