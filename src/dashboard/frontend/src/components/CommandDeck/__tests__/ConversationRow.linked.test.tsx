@@ -68,10 +68,11 @@ describe('linked conversation rows (PAN-4650 WI-13)', () => {
   });
 
   // PAN-7110: a linked row's meta line is its machine chip and activity; the offline state is a note.
-  it('ac1: an offline row without a saved copy says so in a note, with no model', () => {
-    renderRow({ machineState: 'offline' });
+  it('ac1: an offline row without a saved copy says so in a note, and keeps its known model', () => {
+    renderRow({ machineState: 'offline', model: 'claude-opus-5-5' });
     expect(document.querySelector('[data-note="offline"]')!.textContent).toBe('Offline, no saved copy');
-    expect(screen.queryByTestId('conversation-provider-tag')).toBeNull();
+    expect(screen.getByTestId('conversation-provider-tag')).toHaveTextContent('Opus 5.5');
+    expect(screen.getByTestId('linked-machine-chip')).toBeInTheDocument();
   });
 
   it('an offline row with a saved copy names when it was saved', () => {

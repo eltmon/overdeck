@@ -181,12 +181,12 @@ export function ConversationRowContent({
   if (row.kind === 'lane') {
     return (
       <span className={css.main} data-component="conversation-row-content" data-kind="lane" data-density={density}>
-        <span className={css.laneLine}>
+        <span className={css.laneLine} data-testid="lane-line">
           {/* The role and iteration, then the key; at 400 px or narrower the key moves onto its own first line. */}
           {roleAndIteration(conv) && <span className={css.role} data-testid="lane-role">{roleAndIteration(conv)}</span>}
           <span className={css.key} data-testid="lane-key" {...hover}>{conv.laneKey ?? title}</span>
           <LaneBadge conv={conv} />
-          <span className={css.model}>{leavingItems ?? <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />}</span>
+          <span className={css.model} data-testid="row-model">{leavingItems ?? <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />}</span>
         </span>
         <Notes conv={conv} status={status} />
       </span>
@@ -259,7 +259,8 @@ export function ConversationRowContent({
       </span>
       <span className={css.meta} data-testid="conversation-meta-line" title={slots.title || undefined}>
         <span className={css.items}>{items}</span>
-        {!linked && !leaving && <span className={css.model}><ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" /></span>}
+        {/* A linked row's items are its chip and activity; its model still sits at the end when it is known. */}
+        {!leaving && (!linked || conv.model) && <span className={css.model} data-testid="row-model"><ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" /></span>}
       </span>
       <Notes conv={conv} status={status} />
       {row.summary && row.expanded !== null && onToggle && (

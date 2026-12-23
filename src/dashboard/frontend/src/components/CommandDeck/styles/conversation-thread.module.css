@@ -123,6 +123,8 @@
 .barEnd { padding-bottom: 6px; }
 .barEnd .bar { bottom: 8px; }
 .branch { padding-right: 2px; }
+/* D-18 gives a side branch's title 6 px more room; its meta line still ends where every row's does. */
+.branch .meta { margin-right: 6px; }
 .familyStart { padding-top: 2px; }
 .familyEnd { padding-bottom: 2px; }
 
@@ -189,6 +191,8 @@
 @container (max-width: 400px) {
   .laneLine { flex-wrap: wrap; gap: 0 6px; }
   .key { flex: 1 0 calc(100% - 12px); order: -1; }
+  /* The model takes the rest of the second line and sits at the right edge, in line with every row. */
+  .laneLine .model { flex: 1 1 30px; justify-content: flex-end; }
 }
 
 /* Phone: larger targets. */
@@ -212,6 +216,8 @@
 .phone .summary { font-size: 12px; line-height: 20px; padding: 12px 0; margin: -12px 0; }
 .phone .badge { font-size: 10px; line-height: 16px; }
 .phone.child { --py: 8px; --cy: 18px; }
+/* The phone keeps its 12 px right padding on side branches too, so their meta line needs no margin. */
+.phone.branch .meta { margin-right: 0; }
 
 /* The status mark's spinner and pulse come from command-deck.module.css; stop them all here. */
 @media (prefers-reduced-motion: reduce) {

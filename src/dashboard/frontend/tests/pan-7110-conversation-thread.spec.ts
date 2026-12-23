@@ -68,6 +68,25 @@ async function setColumn(page: Page, width: number) {
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 }
 
+/**
+ * Every row's meta line (or lane line) fits its row and ends exactly at the row's shared right edge
+ * (`rightInset` px in), and a model, when shown, sits at that edge. Returns the rows that break it.
+ */
+async function lineOverflows(page: Page, rightInset: number) {
+  return page.locator('[data-row-kind]').evaluateAll((rows, inset) => rows.flatMap((row) => {
+    const line = row.querySelector<HTMLElement>('[data-testid="conversation-meta-line"], [data-testid="lane-line"]');
+    if (!line || line.offsetParent === null) return [];
+    const rowRight = row.getBoundingClientRect().right;
+    const lineRight = line.getBoundingClientRect().right;
+    const model = line.querySelector<HTMLElement>('[data-testid="row-model"]');
+    const problems: string[] = [];
+    if (line.scrollWidth > line.clientWidth + 1) problems.push(`overflows by ${line.scrollWidth - line.clientWidth}px`);
+    if (Math.abs(lineRight - (rowRight - inset)) > 0.5) problems.push(`ends ${(lineRight - (rowRight - inset)).toFixed(1)}px from the shared edge`);
+    if (model && Math.abs(model.getBoundingClientRect().right - lineRight) > 1) problems.push(`model ${(lineRight - model.getBoundingClientRect().right).toFixed(1)}px short of the edge`);
+    return problems.length ? [`${row.getAttribute('data-conversation-name') ?? row.getAttribute('data-row-kind')}: ${problems.join(', ')}`] : [];
+  }), rightInset);
+}
+
 for (const look of ['broadsheet', 'ledger'] as const) {
   test(`threads, lanes, side branches, notes and archived children (${look})`, async ({ page }) => {
     const archivedReads = await openDesktop(page, threadRows());
@@ -91,6 +110,7 @@ for (const look of ['broadsheet', 'ledger'] as const) {
           expect(Math.abs(boxes[`${name}-title`]!.x - boxes['exp0-title']!.x), `${name} title at ${width} px`).toBeLessThan(0.5);
         }
         expect(await page.locator('[data-component="conversation-list-rows"]').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        expect(await lineOverflows(page, 8), `meta and lane lines at ${width} px (${dark ? 'dark' : 'light'})`).toEqual([]);
       }
     }
 
@@ -130,6 +150,10 @@ for (const look of ['broadsheet', 'ledger'] as const) {
     await expect(page.locator('[data-row-kind="archived"]')).toHaveCount(2);
     expect(archivedReads).toHaveLength(1);
     await expect(page.locator('[data-row-kind="archived"] [data-testid="archived-mark"]')).toHaveCount(2);
+    for (const width of [240, 320, 420]) {
+      await setColumn(page, width);
+      expect(await lineOverflows(page, 8), `meta and lane lines with archived rows open at ${width} px`).toEqual([]);
+    }
     // A click opens the archived conversation in the deck.
     await row(page, 'viewsX').click();
     await expect(page).toHaveURL(/900/);
@@ -218,6 +242,7 @@ test('the phone list draws the same threads at 390 px with no horizontal scroll'
       .filter((target) => target.height < 44));
     expect(short).toEqual([]);
     expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= document.scrollingElement!.clientWidth)).toBe(true);
+    expect(await lineOverflows(page, 12), 'phone meta and lane lines').toEqual([]);
   } finally {
     await phone.close();
   }

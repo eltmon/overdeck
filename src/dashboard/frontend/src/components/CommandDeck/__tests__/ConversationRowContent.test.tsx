@@ -119,13 +119,18 @@ describe('ConversationRowContent: where every signal goes', () => {
     expect(note.getAttribute('title')).toMatch(/^Transcript missing/);
   });
 
-  it('an offline linked row: machine chip and activity only, and an offline note', () => {
+  it('an offline linked row: machine chip and activity, its known model at the end, and an offline note', () => {
     const offline = conv({ origin: 'linked', machineLabel: 'Studio-Laptop', machineState: 'offline', savedCopyName: null, totalCost: 3 });
     const { meta } = draw(offline);
     expect(within(meta).getByTestId('linked-machine-chip').getAttribute('title')).toBe('Runs on Studio-Laptop, which is offline');
     expect(metaOrder(meta)).toEqual(['activity']);
-    expect(within(meta).queryByTestId('conversation-provider-tag')).toBeNull();
+    expect(within(meta).getByTestId('conversation-provider-tag')).toHaveTextContent('Opus 5.5');
     expect(document.querySelector('[data-note="offline"]')!.textContent).toBe('Offline, no saved copy');
+  });
+
+  it('a linked row with no known model draws no model', () => {
+    const { meta } = draw(conv({ origin: 'linked', machineLabel: 'Desk', machineState: 'online', model: null }));
+    expect(within(meta).queryByTestId('conversation-provider-tag')).toBeNull();
   });
 
   it('an offline linked row with a saved copy says when it was saved', () => {
