@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6972",
   "created": "2026-12-23T07:44:16.671Z",
-  "updated": "2026-12-23T07:58:22.948Z",
+  "updated": "2026-12-23T07:58:29.901Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "docs-cookie-rule.ac2": {
       "status": "completed",
       "doneAt": "2026-12-23T07:58:22.948Z"
+    },
+    "docs-code-retention": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6972",
+      "claimedAt": "2026-12-23T07:58:29.901Z"
     }
   }
 }
