@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process';
 import { readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { promisify } from 'node:util';
 import { Effect } from 'effect';
 import { compareIssueIds } from '@overdeck/contracts';
 
@@ -32,13 +30,13 @@ import type { IssueState } from '@overdeck/contracts';
 import { loadIssueStatesForProject } from './derived-issue-state.js';
 import { resolveAgentGitInfo } from './git-info.js';
 import { resolveMissingIssueTitles } from './issue-title-fallback.js';
+import { loadProjectBranchSnapshot } from './project-branches.js';
 import { parseIssueIdFromText } from '../../../lib/resource-utils.js';
 import {
   readPipelineMembershipSnapshotsForProjects,
   refreshMembershipSnapshotsForProjects,
 } from './pipeline-membership.js';
 
-const execFileAsync = promisify(execFile);
 const RECENT_ACTIVITY_WINDOW_MS = 5_000;
 
 export { RECENCY_DAYS } from './resource-discovery-signals.js';
@@ -360,43 +358,6 @@ async function loadOpenPullRequests(projects: ProjectRef[]): Promise<Map<string,
   }
 
   return pullRequests;
-}
-
-const PROJECT_BRANCH_PATTERNS = [
-  'refs/heads/feature/*',
-  'refs/remotes/origin/feature/*',
-  'refs/heads/bypass/*',
-  'refs/remotes/origin/bypass/*',
-];
-
-async function loadProjectBranchSnapshot(projectPath: string): Promise<{
-  local: string[];
-  remote: string[];
-  ahead: Set<string>;
-}> {
-  const run = (extraArgs: string[] = []) => execFileAsync('git', [
-    'for-each-ref',
-    '--format=%(refname:short)',
-    ...extraArgs,
-    ...PROJECT_BRANCH_PATTERNS,
-  ], {
-    cwd: projectPath,
-    encoding: 'utf-8',
-    timeout: 10000,
-  }).catch(() => ({ stdout: '' }));
-
-  const [allRefs, unmergedRefs] = await Promise.all([
-    run(),
-    run(['--no-merged=main']),
-  ]);
-  const branches = allRefs.stdout.split('\n').map((line) => line.trim()).filter(Boolean);
-  const ahead = new Set(unmergedRefs.stdout.split('\n').map((line) => line.trim()).filter(Boolean));
-
-  return {
-    local: branches.filter((branch) => !branch.startsWith('origin/')),
-    remote: branches.filter((branch) => branch.startsWith('origin/')),
-    ahead,
-  };
 }
 
 interface WorkspaceScanResult {

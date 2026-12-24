@@ -24,7 +24,8 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { GitHubQuotaBucket, GitHubQuotaCaller, GitHubQuotaPool } from '@overdeck/contracts';
+import { NON_ESSENTIAL_GITHUB_CALLERS, type GitHubQuotaBucket, type GitHubQuotaCaller, type GitHubQuotaPool } from '@overdeck/contracts';
+import { backgroundExecFile } from '../background-exec.js';
 import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
 import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
@@ -90,6 +91,12 @@ function defaultExec(args: string[], options: GhExecOptions): Promise<{ stdout: 
   });
 }
 
+/** PAN-6176: a read-model poller's `gh` waits for its turn among the background children; a merge or a verdict does not. */
+function backgroundGh(args: string[], options: GhExecOptions): Promise<{ stdout: string }> {
+  const { env, ...rest } = options;
+  return backgroundExecFile('gh', args, { ...rest, env: { ...process.env, ...env, OVERDECK_GH_METERED: '1' } });
+}
+
 /**
  * Which user-pool bucket a `gh` invocation spends, and whether its cost of 1
  * is an estimate. `gh pr|issue|repo|release …` run on GraphQL with no visible
@@ -126,7 +133,7 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
   const op = opForGhArgs(args);
   assertGitHubCallAllowed(caller, pool, bucket, Date.now(), family);
 
-  const exec = opts.exec ?? defaultExec;
+  const exec = opts.exec ?? (NON_ESSENTIAL_GITHUB_CALLERS.has(caller) ? backgroundGh : defaultExec);
   const base: LedgerEntryInput = { kind: 'call', caller, pool, bucket, cost: 1, estimated, outcome: 'ok', family, op };
 
   let result: { stdout: string };
