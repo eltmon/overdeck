@@ -144,6 +144,20 @@ describe('updateTranscriptIndex', () => {
     expect(outline().map((row) => row.preview)).toEqual(['other']);
   });
 
+  it('goes on with an index that was stored before its rows had a name of their own', async () => {
+    await writeFile(file, user(0, 'one') + answer(1));
+    await index();
+    db().exec('ALTER TABLE transcript_index DROP COLUMN epoch');
+    closeOverdeckDatabase();
+
+    await appendFile(file, user(2, 'two'));
+    const { transcript } = await updateTranscriptIndex(file, { db: db() });
+    expect(transcript).toMatch(/:0$/);
+    expect(starts).toHaveLength(2);
+    expect(starts[1]).toBeGreaterThan(0);
+    expect(outline().map((row) => row.preview)).toEqual(['one', 'two']);
+  });
+
   it('treats a missing transcript as empty', async () => {
     expect(await updateTranscriptIndex(file, { db: db() })).toEqual({ transcript: null, complete: true });
     expect(outline()).toEqual([]);
