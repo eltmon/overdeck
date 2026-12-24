@@ -23,6 +23,7 @@ import { gitEnvForFolder } from '../git/folder-git.js';
 import { listTurnSnapshots, turnSnapshotGeneration, type TurnSnapshot } from '../conversations/turn-snapshots.js';
 import { editEntryPath } from './conversation-change-edit-entry.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
+import { messagesInTimeOrder } from './conversation-turn-index.js';
 
 const execFileAsync = promisify(execFile);
 const OBJECT_ID_LINE_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -75,14 +76,14 @@ function sortTime(value: string): number {
 
 /** User-turn-compatible assistant groups with the activity bounds used for snapshot pairing. */
 export function turnWindows(parsed: ConversationDiffParseResult): TurnWindow[] {
-  const sorted = [...parsed.messages].sort((a, b) => sortTime(a.createdAt) - sortTime(b.createdAt));
+  const sorted = messagesInTimeOrder(parsed.messages);
   const groups: Array<{
     startMs: number;
     endMs: number;
-    assistants: typeof sorted;
+    assistants: ConversationDiffParseResult['messages'];
   }> = [];
   let startMs = Number.NEGATIVE_INFINITY;
-  let assistants: typeof sorted = [];
+  let assistants: ConversationDiffParseResult['messages'] = [];
 
   const close = (endMs: number): void => {
     groups.push({ startMs, endMs, assistants });

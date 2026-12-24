@@ -2,7 +2,7 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import type { FleetInstallMode } from '@overdeck/contracts';
 
-import { isRuntimePackageRoot } from '../../../../lib/anywhere/connect-runtime.js';
+import { updatedPackageRoot, updateRuntimeHome } from '../../../../lib/deploy/dashboard-copy.js';
 import { getOverdeckHome, packageRoot } from '../../../../lib/paths.js';
 import { UpdateManager } from '../../../../lib/update-manager.js';
 import { jsonResponse } from '../../http-helpers.js';
@@ -20,9 +20,13 @@ export function currentInstallMode(): FleetInstallMode {
   return overdeckDevMode ? 'development' : 'npm-global';
 }
 
-/** The OVERDECK_HOME whose `pan connect` runtime this dashboard runs from, or null (PAN-4722). */
+/**
+ * The OVERDECK_HOME whose `pan connect` runtime an update installs into, or
+ * null for the global prefix (PAN-4722). A dashboard copy of an npx or
+ * runtime install updates the runtime too (PAN-7119 D-12).
+ */
 export function connectRuntimeHome(root: string = packageRoot, overdeckHome: string = getOverdeckHome()): string | null {
-  return isRuntimePackageRoot(root, overdeckHome) ? overdeckHome : null;
+  return updateRuntimeHome(root, overdeckHome);
 }
 
 let managerPromise: Promise<UpdateManager> | null = null;
@@ -33,6 +37,7 @@ export async function getUpdateManager(): Promise<UpdateManager> {
     currentVersion,
     installMode: overdeckDevMode ? 'development' : 'npm-global',
     runtimeHome: connectRuntimeHome(),
+    updatedRoot: updatedPackageRoot(),
   }));
   return managerPromise;
 }

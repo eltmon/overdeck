@@ -37,7 +37,8 @@ export interface DeckProjects {
   isFetched: boolean;
   /**
    * PAN-6397 FR-15: true once the session trees have answered (or there are no
-   * projects to ask about, or the request failed). Until then features carry
+   * projects to ask about, or the request failed), and no project's first tree
+   * is still outstanding (PAN-7164). Until then features carry
    * no sessions, so Home must not call any of them stalled or agentless.
    */
   sessionTreesLoaded: boolean;
@@ -63,7 +64,9 @@ export function useDeckProjects(): DeckProjects {
     placeholderData: keepPreviousData,
   });
   const sessionTrees = sessionTreeData ?? EMPTY_TREES;
-  const sessionTreesLoaded = isFetched && (projects.length === 0 || sessionTreeData !== undefined || sessionTreesError);
+  // PAN-7164: a tree marked stale with no date has not been read yet, so its features' missing sessions say nothing.
+  const sessionTreesRead = sessionTreeData !== undefined && !sessionTreeData.some((tree) => tree.stale?.since === null);
+  const sessionTreesLoaded = isFetched && (projects.length === 0 || sessionTreesRead || sessionTreesError);
 
   const sessionTreeDataRef = useRef<Record<string, ProjectSessionTree>>({});
   const sessionTreeMap = useMemo(() => {

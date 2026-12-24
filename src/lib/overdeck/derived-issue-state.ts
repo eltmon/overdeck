@@ -23,7 +23,7 @@
  * | backlog           | issue open, no spec file                                          |
  * | parked            | tracker label `parked`, or listed in `.pan/parked.md`             |
  * | planned           | spec file exists                                                  |
- * | working           | a live pane whose `issue` token is this issue, or feature branch ahead of main with no PR |
+ * | working           | a live pane whose `issue` token is this issue, or (tracker open) feature branch ahead of main with no PR |
  * | in-review         | PR open (any review state but changes-requested), or a reviewer pane live |
  * | changes-requested | latest PR review state is `CHANGES_REQUESTED`                     |
  * | ready             | PR approved, checks green, `mergeable` true                       |
@@ -67,6 +67,7 @@ import type {
   DerivedIssueState,
   DerivedPrOutsidePipeline,
   DerivedPrState,
+  DerivedTicket,
   DerivedWorkStart,
   IssueAttention,
   IssueState,
@@ -97,6 +98,8 @@ import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab, 
 import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
 import { loadMemberMergeAggregate, type MemberListingReaders, memberCountFacts } from './derived-member-state.js';
 import { type GitHubRowReaders, isPolyrepoProject, loadGitHubMemberPrsForIssues } from './github-member-prs.js';
+import type { StoredMergedPr } from './stored-merged-prs.js';
+import { mergedTicketFacts } from '../lifecycle/ticket-close-out.js';
 
 export {
   type GhPrRow,
@@ -193,6 +196,8 @@ export interface IssueStateFacts {
   /** PAN-6944: a spanning issue's landed and required member PR counts (`derived-member-state.ts`). */
   readonly landedCount?: number;
   readonly requiredCount?: number;
+  /** PAN-7108: a merged, kept issue's ticket facts (`mergedTicketFacts`); present only then. */
+  readonly ticket?: DerivedTicket;
 }
 
 // ─── the pure function ───────────────────────────────────────────────────────
@@ -242,7 +247,8 @@ function deriveState(facts: IssueStateFacts): IssueState {
   if (livePanes.length > 0) return 'working';
   // A squash-merged slice leaves its own commits ahead of main, so for a
   // merged-slice epic the branch says nothing about new work.
-  if (!mergedSlice && facts.branch && facts.branch.aheadOfMain > 0) return 'working';
+  // PAN-7130: a squash merge leaves the branch ahead of main for good, so with no tracker answer commits prove nothing.
+  if (!mergedSlice && facts.issueOpen !== null && facts.branch && facts.branch.aheadOfMain > 0) return 'working';
 
   if (facts.labels.includes('parked') || facts.parkedListed) return 'parked';
   if (facts.specExists) return 'planned';
@@ -281,12 +287,16 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
 /** The FR-6 table, as a pure function over an extracted snapshot. */
 export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   const attention = deriveAttention(facts);
+  const state = deriveState(facts);
   const derived: { -readonly [K in keyof DerivedIssueState]: DerivedIssueState[K] } = {
     issueId: facts.issueId,
-    state: deriveState(facts),
+    state,
   };
+  if (state === 'merged' && facts.ticket) derived.ticket = facts.ticket;
   if (attention) derived.attention = attention;
   if (facts.issueOpen === null) derived.trackerUnknown = true;
+  // PAN-7130: present only when a live pane carries this issue's token.
+  if (facts.panes.some(isLive)) derived.agentLive = true;
   if (facts.pr && isOpenEpicWithMergedSlice(facts)) derived.mergedSlice = { number: facts.pr.number, url: facts.pr.url };
   else if (facts.pr) derived.pr = facts.pr;
   if (facts.branch) derived.branch = facts.branch;
@@ -341,6 +351,11 @@ export interface IssueStateLoaderDeps {
    * also each member listing of an issue that spans registered projects.
    */
   readonly readMemberPullRequests?: (repoPath: string) => Promise<readonly GhPrRow[] | null>;
+  /**
+   * PAN-7130: stored merged PRs, read only when the listing has no PR and the
+   * tracker does not say the issue is open. No default: omitted, it never runs.
+   */
+  readonly readStoredMergedPrs?: (projectPath: string, issueIds: readonly string[]) => Promise<Map<string, StoredMergedPr>>;
 }
 
 /** The tracker's answer for one issue. */
@@ -349,6 +364,8 @@ export interface TrackerIssueFacts {
   readonly labels: readonly string[];
   /** The tracker's title, when the read carried one. */
   readonly title?: string;
+  /** PAN-7108: the tracker's own status name (`issue.rawState`), when the read carried one. */
+  readonly status?: string;
 }
 
 /**
@@ -646,7 +663,7 @@ export async function readIssueFromTracker(issueId: string): Promise<TrackerIssu
   if (resolveTrackerType(issueId) === 'jira') {
     try {
       const issue = await Effect.runPromise(createJiraTrackerForIssue(issueId).getIssue(issueId));
-      return { open: issue.state !== 'closed', labels: issue.labels ?? [], ...(issue.title ? { title: issue.title } : {}) };
+      return { open: issue.state !== 'closed', labels: issue.labels ?? [], ...(issue.title ? { title: issue.title } : {}), ...(issue.rawState ? { status: issue.rawState } : {}) };
     } catch {
       // Jira did not answer; the configured trackers below may.
     }
@@ -676,7 +693,7 @@ export async function readIssueFromTracker(issueId: string): Promise<TrackerIssu
         ? createTracker({ ...trackers.github, type: 'github', owner: gh.owner, repo: gh.repo })
         : createTrackerFromConfig(trackers, type);
       const issue = await Effect.runPromise(tracker.getIssue(issueId));
-      return { open: issue.state !== 'closed', labels: issue.labels ?? [], ...(issue.title ? { title: issue.title } : {}) };
+      return { open: issue.state !== 'closed', labels: issue.labels ?? [], ...(issue.title ? { title: issue.title } : {}), ...(issue.rawState ? { status: issue.rawState } : {}) };
     } catch {
       // This tracker does not know the issue (or could not be reached); the
       // next one may.
@@ -716,7 +733,11 @@ export async function loadIssueStateFacts(
   const branch = await (deps.readBranch ?? readBranchWithGit)(projectPath, branchName);
   // PAN-6944: a spanning issue's PR is the member aggregate's; its home PR alone never merges it.
   const members = await loadMemberMergeAggregate(issueId, memberReaders(deps));
-  const pr = members ? members.primaryPr : await (deps.readPr ?? forgeReader(projectPath))(issueId, projectPath, branchName);
+  let pr = members ? members.primaryPr : await (deps.readPr ?? forgeReader(projectPath))(issueId, projectPath, branchName);
+  // PAN-7130: a stored merged PR is the last resort, never for an open issue.
+  if (!members && !pr && issue?.open !== true && deps.readStoredMergedPrs) {
+    pr = (await deps.readStoredMergedPrs(projectPath, [issueId])).get(issueId.toUpperCase())?.pr ?? null;
+  }
 
   const readPaneText = deps.readPaneText ?? readTmuxPaneText;
   let apiError = false;
@@ -755,6 +776,7 @@ export async function loadIssueStateFacts(
     ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
     ...memberCountFacts(members),
+    ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
   };
   return facts;
 }
@@ -910,11 +932,21 @@ export async function loadIssueStatesForProject(
     return branchMapPromise.then((branches) => branches.get(branch) ?? null);
   };
 
+  // PAN-7130: one call for the whole batch, only for ids the listing missed
+  // whose cached tracker row does not say they are open.
+  const storedMergedPrs = deps.readStoredMergedPrs
+    ? await deps.readStoredMergedPrs(
+      projectPath,
+      normalizedIds.filter((issueId) => !prByIssue.has(issueId) && deps.issues?.[issueId]?.open !== true),
+    )
+    : new Map<string, StoredMergedPr>();
+
   const spanningReaders = memberReaders(deps);
   for (const issueId of normalizedIds) {
     // PAN-6944: one stat per ordinary issue; a spanning issue's PR is its member aggregate's.
     const members = await loadMemberMergeAggregate(issueId, spanningReaders);
     const pr = members ? members.primaryPr : prByIssue.get(issueId)
+      ?? storedMergedPrs.get(issueId)?.pr
       ?? (gitlab && deps.readPr
         ? await deps.readPr(issueId, projectPath, featureBranchFor(issueId))
         : !gitlab && !githubMembers && deps.perIssuePrIds?.has(issueId)
@@ -960,6 +992,7 @@ export async function loadIssueStatesForProject(
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...(deftPipeline ? { deftPipeline: true } : {}),
       ...memberCountFacts(members),
+      ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
     };
     out.set(issueId, deriveIssueState(facts));
   }

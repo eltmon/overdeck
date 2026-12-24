@@ -380,7 +380,8 @@ export function fleetUpdateService(): FleetUpdateService {
     runCommand: (argv) => runQueuedUpdateCommand(argv, { timeoutMs: UPDATE_TIMEOUT_MS }),
     countWorkingTurns,
     overdeck: { installMode: currentInstallMode, version: getOverdeckVersion, manager: getUpdateManager },
-    restart: restartDashboardDetached,
+    // PAN-7119: after an update from a dashboard copy, restart the updated CLI.
+    restart: async (requester) => restartDashboardDetached(requester, (await getUpdateManager()).installedRoot() ?? undefined),
     emit: (message, details, failed) => emitActivityEntry({
       source: 'dashboard',
       level: failed ? 'error' : 'info',

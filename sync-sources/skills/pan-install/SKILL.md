@@ -226,6 +226,24 @@ npm install -g @overdeck/core
 npx @overdeck/core doctor
 ```
 
+### "The dashboard's files were replaced on disk after it started"
+
+Running a command with `npx @overdeck/core <cmd>` is safe while the dashboard runs: `serve`,
+`up`, `restart`, `connect` and `join` run the dashboard from its own copy under
+`~/.overdeck/dashboard-copies`, and `npx @overdeck/core` commands leave a running dashboard
+alone (`up` and `serve` of another version only print the command that moves it). A dashboard
+from pnpm, yarn, bun or a project-local install still runs in place, and so does one whose
+launch printed "Overdeck could not make its own copy of the dashboard": that warning means the
+running dashboard is not protected. When such a dashboard loses its files to a later npm run,
+every failed request answers this error with code `dashboard-files-changed` (a dashboard
+started before PAN-7119 answers a bare HTTP 500 instead). The fix is a restart:
+
+```bash
+pan restart
+# or, when the CLI is not on your PATH:
+npx --yes @overdeck/core@latest restart
+```
+
 ### Docker permission denied
 
 **Problem:** `docker: permission denied while trying to connect to Docker daemon`

@@ -113,6 +113,16 @@ export const DerivedMergedSlice = Schema.Struct({
 })
 export type DerivedMergedSlice = typeof DerivedMergedSlice.Type
 
+/** PAN-7108: a merged issue whose ticket status the tracker owns. Present only while `state` is `merged`. */
+export const DerivedTicket = Schema.Struct({
+  tracker: Schema.Literals(["jira", "linear", "rally"]),
+  /** The status name the tracker reports; absent when no tracker answered. */
+  status: Schema.optional(Schema.String),
+  /** Overdeck finished its own close-out. */
+  closedOut: Schema.Boolean,
+})
+export type DerivedTicket = typeof DerivedTicket.Type
+
 /** Everything the dashboard needs to render an issue's pipeline position. */
 export const DerivedIssueState = Schema.Struct({
   issueId: Schema.String,
@@ -143,6 +153,10 @@ export const DerivedIssueState = Schema.Struct({
    */
   landedCount: Schema.optional(Schema.Number),
   requiredCount: Schema.optional(Schema.Number),
+  /** PAN-7130: a live pane carries this issue's token right now. Present only when true. */
+  agentLive: Schema.optional(Schema.Literal(true)),
+  /** PAN-7108: present only while `state` is `merged` and the tracker owns this ticket's status. */
+  ticket: Schema.optional(DerivedTicket),
 })
 export type DerivedIssueState = typeof DerivedIssueState.Type
 

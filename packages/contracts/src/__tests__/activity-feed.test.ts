@@ -393,6 +393,21 @@ describe("composeFeed", () => {
     ])
   })
 
+  // PAN-7108 (WI-9): a kept ticket's merge-close summary says Overdeck closed it
+  // out, never that the issue itself is closed (the tracker owns that).
+  it("says Overdeck closed it out, not that the issue is closed, for a kept ticket", () => {
+    const { rows } = foldActivityFeed(
+      [
+        journal("09:50", "PAN-9", "merge.completed", { reason: "GitHub PR #40 is merged" }),
+        { type: "issue.statusChanged", timestamp: at("10:00"), payload: { issueId: "PAN-9", canonicalStatus: "done", ticketStatusKept: true } },
+      ],
+      { now: NOW },
+    )
+    expect(rows).toEqual([
+      expect.objectContaining({ kind: "issue", issueId: "PAN-9", summary: "PR #40 merged and Overdeck closed it out." }),
+    ])
+  })
+
   it("a project shows its own issues and no system rows", () => {
     const fold = createActivityFeedFold({ resolveProject: (id) => (id.startsWith("PAN-") ? "overdeck" : "krux") })
     for (const event of [planning("10:00", "PAN-1"), planning("10:00", "KRUX-1"), entry("10:00", { id: "x", audience: "feed", message: "Access token created" })]) {

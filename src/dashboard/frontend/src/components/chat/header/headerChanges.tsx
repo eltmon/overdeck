@@ -32,7 +32,7 @@ export function useHeaderChanges(conversation: Conversation): HeaderTotals | nul
   // A synthetic row (id < 0) has no conversation row and the route 404s; a
   // linked or vault conversation is not on this machine's disk.
   const enabled = conversation.id >= 0 && conversation.origin !== 'linked' && conversation.origin !== 'vault';
-  const { data } = useConversationChanges(conversation, 'conversation', { rootId, enabled });
+  const { data } = useConversationChanges(conversation, 'conversation', { rootId, enabled, live: false });
   return enabled && data ? data.totals : null;
 }
 

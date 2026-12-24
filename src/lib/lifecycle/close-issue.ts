@@ -20,6 +20,7 @@ import { extractNumber, extractPrefix, normalizeIssueId } from '../issue-id.js';
 import { getAgentState, markAgentStoppedState, saveAgentState } from '../agents.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { commentOnJiraIssue, linkJiraPullRequest, transitionJiraIssue } from '../tracker/jira-lifecycle.js';
+import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { trackerOwnsStatusMessage, trackerOwnsTicketStatus } from '../tracker/ticket-status-owner.js';
@@ -69,23 +70,37 @@ async function markWorkAgentStoppedForIssue(issueId: string): Promise<void> {
   await Effect.runPromise(saveAgentState(state));
 }
 
+/** PAN-7108 (D-9): the tracker owns this ticket's status. Link the PR (Jira only), stop the agent, write nothing else. */
+async function leaveTicketToTracker(ctx: LifecycleContext): Promise<StepResult> {
+  if (ctx.prUrl && resolveTrackerType(ctx.issueId) === 'jira') {
+    await linkJiraPullRequest(ctx.issueId, ctx.prUrl);
+  }
+  await markWorkAgentStoppedForIssue(ctx.issueId);
+  return stepSkipped('close-issue:transition', [`Ticket left as it is: ${TICKET_STATUS_KEPT}`]);
+}
+
 export function closeIssue(
   ctx: LifecycleContext,
   opts: CloseIssueOptions = {},
 ): Effect.Effect<StepResult[]> {
   return Effect.gen(function* () {
-    const results: StepResult[] = [];
-    const { applyLabel = true, labelOnly = false, comment } = opts;
-
-    // PAN-6979: a ticket gathered from existing PRs on Jira, Linear or Rally
-    // keeps the status its own workflow gives it: no transition, no close
-    // comment and no labels. The work agent still stops.
+    // PAN-6979: a ticket gathered from existing PRs on Jira, Linear or Rally keeps
+    // the status its own workflow gives it: no transition, no close comment, no PR
+    // link and no labels. The work agent still stops. Checked before the milder
+    // status_owner: tracker case (PAN-7108, below), which still links the PR.
     if (trackerOwnsTicketStatus(ctx.issueId)) {
       yield* Effect.promise(() => markWorkAgentStoppedForIssue(ctx.issueId));
       const message = trackerOwnsStatusMessage(ctx.issueId);
       console.log(`[close-issue] ${message}`);
       return [stepSkipped('close-issue:transition', [message])];
     }
+
+    if (trackerOwnsStatus(ctx.issueId)) {
+      return [yield* Effect.promise(() => leaveTicketToTracker(ctx))];
+    }
+
+    const results: StepResult[] = [];
+    const { applyLabel = true, labelOnly = false, comment } = opts;
 
     // Step 1: Transition to closed (unless labelOnly)
     if (!labelOnly) {

@@ -1,4 +1,5 @@
 import { stat, watch } from 'node:fs/promises';
+import { readClaudeTranscript } from './claude-transcript-reader.js';
 import { parseConversationMessages } from './parser.js';
 import type { ParseResult, ParseState } from './types.js';
 
@@ -67,7 +68,7 @@ export function watchConversation(
         // File was truncated or rotated — reset to full re-parse
         byteOffset = 0;
         priorState = undefined;
-        const fullResult = await parseConversationMessages(sessionFile, 0);
+        const { result: fullResult } = await readClaudeTranscript(sessionFile);
         if (fullResult.byteOffset > 0) {
           byteOffset = fullResult.byteOffset;
           priorState = {

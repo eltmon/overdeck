@@ -173,6 +173,47 @@ describe('TicketWorkspacePage (PAN-6979 W4)', () => {
     expect(screen.getByTestId('ticket-merge-footnote')).toHaveTextContent("Overdeck does not close ABC-123: Jira's own workflow moves it.");
   });
 
+  // PAN-7108 review blocker 2 (case A): a merged, open ticket's own status field
+  // is Overdeck's "Verifying" projection, not the tracker's real one — the panel
+  // must read rawTrackerState instead, or it states a status Jira never had.
+  it("shows the tracker's own status, not Overdeck's Verifying projection, for a merged kept ticket", async () => {
+    useDashboardStore.setState({
+      issuesRaw: [{ id: 'ABC-123', identifier: 'ABC-123', title: 'Apple Pay at checkout', status: 'Verifying', rawTrackerState: 'QA', priority: 2, labels: [], url: 'https://acme.atlassian.net/browse/ABC-123', source: 'jira', createdAt: '', updatedAt: '' } as Issue],
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    const merged = { state: 'merged', checks: 'passing', review: 'approved', mergeable: null } as const;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/issues/ABC-123/members') {
+        return Response.json({ ...MEMBERS, landedCount: 3, members: MEMBERS.members.map((row) => ({ ...row, blockers: [], pr: { ...row.pr!, ...merged } })) });
+      }
+      return Response.json(url === '/api/conversations' ? [] : {});
+    });
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('ticket-merge-summary')).toHaveTextContent('All 3 PRs merged.'));
+    expect(screen.getByTestId('ticket-tracker-status')).toHaveTextContent('Jira status: QA');
+  });
+
+  // Review follow-up: a polled Linear row carries no rawTrackerState at all
+  // (status IS its real name, until computeIssues overwrites it with
+  // "Verifying" for a merged, open ticket) — derived.ticket.status must win.
+  it("shows the tracker's own status from derived.ticket for a merged Linear ticket with no rawTrackerState", async () => {
+    useDashboardStore.setState({
+      issuesRaw: [{ id: 'ABC-123', identifier: 'ABC-123', title: 'Apple Pay at checkout', status: 'Verifying', priority: 2, labels: [], url: 'https://linear.app/acme/issue/ABC-123', source: 'linear', createdAt: '', updatedAt: '' } as Issue],
+      derivedIssueStateByIssueId: { 'ABC-123': { issueId: 'ABC-123', state: 'merged', ticket: { tracker: 'linear', status: 'QA', closedOut: false } } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    const merged = { state: 'merged', checks: 'passing', review: 'approved', mergeable: null } as const;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/issues/ABC-123/members') {
+        return Response.json({ ...MEMBERS, landedCount: 3, members: MEMBERS.members.map((row) => ({ ...row, blockers: [], pr: { ...row.pr!, ...merged } })) });
+      }
+      return Response.json(url === '/api/conversations' ? [] : {});
+    });
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('ticket-merge-summary')).toHaveTextContent('All 3 PRs merged.'));
+    expect(screen.getByTestId('ticket-tracker-status')).toHaveTextContent('Linear status: QA');
+  });
+
   it('keeps the close promise only where Overdeck closes the ticket', () => {
     expect(trackerOwnsStatus('jira', [{ adopted: true }])).toBe(true);
     expect(trackerOwnsStatus('linear', [{ adopted: true }])).toBe(true);

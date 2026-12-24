@@ -18,6 +18,8 @@ import { Effect, FileSystem, Layer, Option, Path } from 'effect';
 import { FetchHttpClient, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import { ServerConfig } from './config.js';
 import { markDashboardListening } from './dashboard-listening.js';
+import { deploymentCoherenceLayer } from './deployment-coherence-layer.js';
+import { startDashboardCopyService } from './services/dashboard-copy-service.js';
 import { EventStoreServiceLive } from './services/domain-services.js';
 import { ReadModelServiceLive } from './read-model.js';
 import { AgentsResolverLive } from '../../lib/overdeck/agents.js';
@@ -205,6 +207,7 @@ import { conversationRewindRouteLayer } from './routes/conversation-rewind.js';
 import { eventsRouteLayer } from './routes/events.js';
 import { projectsRouteLayer } from './routes/projects.js';
 import { projectsMergeTrainRouteLayer } from './routes/projects-merge-train.js';
+import { projectsStatusOwnerRouteLayer } from './routes/projects-status-owner.js';
 import { projectChangesRouteLayer } from './routes/project-changes.js';
 import { mergeTrainRouteLayer } from './routes/merge-train.js';
 import { mergeTrainLanesRouteLayer } from './routes/merge-train-lanes.js';
@@ -494,6 +497,8 @@ const staticRouteLayer = HttpRouter.add(
 // ─── Route composition ────────────────────────────────────────────────────────
 
 export const makeRoutesLayer = Layer.mergeAll(
+  // PAN-7119 WI-8: first, so it wraps every other layer; names the cause of a 500 after the files changed.
+  deploymentCoherenceLayer,
   // PAN-3762: global middleware; requires a credential for non-local /api and /events requests.
   remoteRequestGateLayer,
   // PAN-4947 D-5: rate limit and audit public MCP requests through Tailscale Funnel.
@@ -594,6 +599,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   eventsRouteLayer,
   projectsRouteLayer,
   projectsMergeTrainRouteLayer,
+  projectsStatusOwnerRouteLayer,
   projectChangesRouteLayer,
   mergeTrainRouteLayer,
   mergeTrainLanesRouteLayer,
@@ -781,6 +787,7 @@ export const makeServerLayer = Layer.unwrap(
         yield* HttpServer.HttpServer;
         yield* Effect.sync(() => {
           markDashboardListening();
+          startDashboardCopyService(config.port);
           console.log(`[boot-timing] HTTP server listening at +${Math.round(performance.now())}ms (since process start)`);
           console.log(`[overdeck] Dashboard listening on http://${config.host}:${config.port}`);
           const mode = process.env['OVERDECK_MODE'] === 'production' ? 'production mode' : 'development mode';

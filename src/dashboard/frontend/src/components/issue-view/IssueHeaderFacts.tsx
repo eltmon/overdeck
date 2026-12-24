@@ -13,6 +13,7 @@ import { isEndedAgent, type SessionAgent } from '../../lib/agentConversation';
 import { resolveFeatureStateBadge, type FeatureStateTone } from '../CommandDeck/ProjectTree/featureStateBadge';
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { Money } from '../shared/Money';
+import { ticketStatusText } from '../../lib/ticketStatus';
 
 const TONE_CLASS: Record<FeatureStateTone, string> = {
   rest: 'badge-bg-muted badge-border-muted text-muted-foreground',
@@ -34,17 +35,31 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
     rawTrackerState: trackerStatus ?? undefined,
     workStart: derived?.workStart,
     prOutsidePipeline: derived?.prOutsidePipeline,
+    // PAN-7130: "working" needs a live agent; a running work agent counts,
+    // the same as the Status section's workRunning check.
+    agentLive: derived?.agentLive === true || agents.some((agent) => agent.role === 'work' && !isEndedAgent(agent)),
   });
   if (!badge) return null;
   return (
-    <span
-      data-testid="drawer-state-badge"
-      data-state={badge.key}
-      title={badge.title}
-      className={cn('inline-flex h-[20px] shrink-0 items-center whitespace-nowrap rounded-[4px] border px-[7px] text-[11.5px] font-medium', TONE_CLASS[badge.tone])}
-    >
-      {badge.label}
-    </span>
+    <>
+      <span
+        data-testid="drawer-state-badge"
+        data-state={badge.key}
+        title={badge.title}
+        className={cn('inline-flex h-[20px] shrink-0 items-center whitespace-nowrap rounded-[4px] border px-[7px] text-[11.5px] font-medium', TONE_CLASS[badge.tone])}
+      >
+        {badge.label}
+      </span>
+      {derived?.ticket && (
+        <span
+          data-testid="ticket-status"
+          title="The tracker owns this ticket's status. Overdeck does not change it."
+          className="text-[11.5px] text-muted-foreground"
+        >
+          {ticketStatusText(derived.ticket)}
+        </span>
+      )}
+    </>
   );
 }
 

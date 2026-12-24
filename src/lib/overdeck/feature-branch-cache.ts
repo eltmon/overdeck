@@ -15,7 +15,12 @@ import { promisify } from 'node:util';
 
 import type { DerivedBranchState } from '@overdeck/contracts';
 
+import { settleWithin } from '../time-limit.js';
+
 const execFileAsync = promisify(execFile);
+
+/** PAN-7164: one shared listing is given up after this; its git calls stop after 45 s at most. */
+export const FEATURE_BRANCH_READ_LIMIT_MS = 60_000;
 
 /** How long a settled branch map is reused before the next read lists again. */
 export const FEATURE_BRANCH_CACHE_TTL_MS = 5_000;
@@ -64,7 +69,7 @@ async function probeAheadBehind(): Promise<boolean> {
  */
 export function gitSupportsAheadBehind(): Promise<boolean> {
   if (aheadBehindSupported !== null) return Promise.resolve(aheadBehindSupported);
-  aheadBehindProbe ??= probeAheadBehind().finally(() => { aheadBehindProbe = null; });
+  aheadBehindProbe ??= settleWithin(probeAheadBehind(), FEATURE_BRANCH_READ_LIMIT_MS / 2, () => new Error('no answer')).catch(() => false).finally(() => { aheadBehindProbe = null; });
   return aheadBehindProbe;
 }
 
@@ -209,7 +214,12 @@ export function readFeatureBranchesCached(
   const hit = branchMaps.get(projectPath);
   if (hit && (hit.settledAt === null || now() - hit.settledAt < hit.ttlMs)) return hit.promise;
   const entry: BranchMapEntry = { promise: Promise.resolve(new Map()), settledAt: null, ttlMs: FEATURE_BRANCH_CACHE_TTL_MS };
-  entry.promise = readFeatureBranchesRead(projectPath).then((read) => {
+  const listing = settleWithin(readFeatureBranchesRead(projectPath), FEATURE_BRANCH_READ_LIMIT_MS, () => new Error('no answer'))
+    .catch((): BranchRead => {
+      console.warn(`[shared-read] branch listing for ${projectPath} did not answer within ${FEATURE_BRANCH_READ_LIMIT_MS / 1000} s; the next caller starts a new read`);
+      return { branches: new Map(), cacheable: false };
+    });
+  entry.promise = listing.then((read) => {
     entry.settledAt = now();
     if (read.cacheable) {
       lastGoodBranchMaps.set(projectPath, read.branches);

@@ -33,7 +33,7 @@ const registry = [
     memberProjects: ['api', 'web', 'deploy'],
     pipeline: { state: 'in-review', landedCount: 1, requiredCount: 3, pr: { checks: 'red', reviewState: 'review-requested', mergeable: false, merged: false } },
   }),
-  registryRow('ws-refund', 'ABC-130', 'Retry failed refund webhooks', { projectId: 'ledger', memberProjects: ['ledger', 'api'], lastAccessedAt: Date.now() - 120_000, pipeline: { state: 'working', landedCount: 0, requiredCount: 2 } }),
+  registryRow('ws-refund', 'ABC-130', 'Retry failed refund webhooks', { projectId: 'ledger', memberProjects: ['ledger', 'api'], lastAccessedAt: Date.now() - 120_000, pipeline: { state: 'working', landedCount: 0, requiredCount: 2, agentLive: true } }),
   registryRow('ws-tax', 'ABC-118', 'Round tax per line item', { lastAccessedAt: Date.now() - 86_400_000, pipeline: { state: 'in-review', pr: { checks: 'pending', reviewState: 'review-requested', mergeable: null, merged: false } } }),
 ];
 

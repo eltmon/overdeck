@@ -182,6 +182,7 @@ export async function startSupervisorUnitIfAvailable(options: StartSupervisorUni
 }
 
 /** `ExecStart="<node>" "<bundle>"` exactly as renderSupervisorUnit writes it. */
+const SUPERVISOR_WORKING_DIRECTORY = /^WorkingDirectory=.*$/m;
 const SUPERVISOR_EXEC_START = /^ExecStart=("(?:[^"\\]|\\.)*") ("(?:[^"\\]|\\.)*")$/m;
 
 /**
@@ -190,11 +191,13 @@ const SUPERVISOR_EXEC_START = /^ExecStart=("(?:[^"\\]|\\.)*") ("(?:[^"\\]|\\.)*"
  * environment, so a fresh render could drop OVERDECK_TRUSTED_ORIGINS (the
  * #5715 gate) or swap the node binary; only the bundle word is rewritten.
  * `unexpected` means the unit's ExecStart= is not in the rendered form (hand
- * edited), and it is left as it is.
+ * edited), and it is left as it is. With `workingDirectory` (PAN-7119, a
+ * dashboard copy), the WorkingDirectory= line moves too.
  */
 export async function retargetSupervisorUnit(
   supervisorBundle: string,
   unitDir?: string,
+  workingDirectory?: string,
 ): Promise<'retargeted' | 'unchanged' | 'missing' | 'unexpected'> {
   const path = supervisorUnitPath(unitDir);
   let existing: string;
@@ -205,7 +208,12 @@ export async function retargetSupervisorUnit(
   }
   const match = SUPERVISOR_EXEC_START.exec(existing);
   if (!match) return 'unexpected';
-  const updated = existing.replace(SUPERVISOR_EXEC_START, () => `ExecStart=${match[1]} ${execStartQuote(supervisorBundle)}`);
+  let updated = existing.replace(SUPERVISOR_EXEC_START, () => `ExecStart=${match[1]} ${execStartQuote(supervisorBundle)}`);
+  // PAN-7119: a unit installed from an npx folder names it as its working
+  // directory; npm can delete that folder, and systemd then refuses to start.
+  if (workingDirectory !== undefined) {
+    updated = updated.replace(SUPERVISOR_WORKING_DIRECTORY, () => `WorkingDirectory=${workingDirectory}`);
+  }
   if (updated === existing) {
     if (await unitNeedsDaemonReload(SUPERVISOR_UNIT_NAME)) await systemctl('daemon-reload');
     return 'unchanged';

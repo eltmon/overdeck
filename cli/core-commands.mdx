@@ -424,6 +424,18 @@ pan up --detach
 
 `pan up` runs in the foreground by default. Before the other sidecars start, it writes the `pan`/`overdeck` shim and, when your shell doesn't already resolve it, adds `~/.overdeck/cli-bin` to the end of your shell's PATH — see [pan: command not found](/reference/troubleshooting#pan-command-not-found).
 
+`pan up` and `pan serve` (also bare `npx @overdeck/core`) leave a running dashboard of another
+version alone. They change nothing, print one line and exit 0:
+
+```
+Overdeck 0.99.0 is already running at http://localhost:3011, so nothing was changed. To move it to 0.100.0: npx --yes @overdeck/core@0.100.0 restart
+```
+
+Started from an npx folder, a global npm install or the `pan connect` runtime, the dashboard runs
+from its own copy under `~/.overdeck/dashboard-copies`, so a later `npx` or `npm` run cannot
+replace its files while it runs. See
+[The dashboard's files changed while it was running](/reference/troubleshooting#the-dashboards-files-changed-while-it-was-running).
+
 Starts:
 - **Dashboard** - the React dashboard and its API, served by one Node server (default: http://localhost:3011)
 - **Traefik** - Reverse proxy (when `traefik.enabled` is true; skip with `--skip-traefik`)
@@ -478,6 +490,15 @@ pan restart release
 Dashboard restarts, reloads, and post-merge deploy restarts wait for operator approval before
 they run, so they cannot interrupt live work. `pan restart --now` approves everything already
 waiting and restarts immediately, the same as the dashboard banner's Restart now button.
+
+To move a dashboard to the newest published version, run the restart from that version:
+
+```bash
+npx --yes @overdeck/core@latest restart
+```
+
+It copies the new version into `~/.overdeck/dashboard-copies`, moves the supervisor to it, then
+restarts the dashboard from it.
 
 `pan restart --full` prints each step and always ends: it gives up after 10 minutes without an
 approval, and when a step takes too long. It starts the Herdr session server when it is down, before
@@ -575,6 +596,12 @@ pan update --force     # reinstall even when already on the latest version
 | --- | --- |
 | `--check` | Only checks for updates; does not install |
 | `--force` | Updates even when already on the latest version |
+
+Run from a dashboard copy (`~/.overdeck/dashboard-copies`), `pan update` updates the install the
+copy came from: a copy of an npx folder or the runtime installs into `~/.overdeck/runtime` (no
+`sudo`), a copy of a global install updates the global install. Its last line then names the
+updated CLI to restart the dashboard with, for example
+`node ~/.overdeck/runtime/node_modules/@overdeck/core/dist/cli/index.js restart --dashboard`.
 
 An Overdeck source checkout uses `pan reload` instead; `pan update` installs the published npm
 package.

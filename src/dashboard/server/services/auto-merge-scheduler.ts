@@ -63,13 +63,14 @@
  * changes.
  */
 import { resolve } from 'node:path';
+import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import type { PendingAutoMerge } from '../../../lib/overdeck/merge-sync.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
 import type { GhPrRow } from '../../../lib/overdeck/derived-issue-state.js';
 import type { GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
 import type { ReadySetRepo } from '../../../lib/overdeck/ready-set.js';
-import { recordSchedulerOutcomes } from './auto-merge-skip-reasons.js';
+import { recordAbandonedPass, recordSchedulerOutcomes } from './auto-merge-skip-reasons.js';
 import type { StaleApprovalFacts } from './stale-approval-rereview.js';
 
 type DoorResult = { status: number; body: unknown };
@@ -145,6 +146,10 @@ export interface AutoMergeSchedulerDeps {
    * nothing more. Set by {@link runAutoMergeSchedulerTick}.
    */
   isCurrent?: () => boolean;
+  /** PAN-7164: hears the project keys not finished yet, the current one first, as the pass reaches each project. */
+  onProject?: (unfinished: readonly string[]) => void;
+  /** PAN-7164: reports the first abandoned pass of a streak, and the first completed one after it; the activity feed by default. */
+  notify?: (notice: SchedulerNotice) => void;
 }
 
 export interface AutoMergeScheduleOutcome {
@@ -438,8 +443,10 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
   const spanningDeps = await defaultSpanningDeps(deps);
 
   const outcomes: AutoMergeScheduleOutcome[] = [];
-  for (const { key, config } of listProjects()) {
+  const projects = listProjects();
+  for (const [index, { key, config }] of projects.entries()) {
     if (!isCurrent()) return outcomes;
+    deps.onProject?.(projects.slice(index).map((project) => project.key));
     const projectPath = resolve(config.path);
 
     // PAN-6070: a polyrepo project lists every member repo; single-repo GitLab waits for PAN-6075 (D1).
@@ -579,6 +586,15 @@ export const AUTO_MERGE_SCHEDULER_PASS_TIMEOUT_MS = 5 * 60_000;
 let activePass: Promise<AutoMergeScheduleOutcome[]> | null = null;
 /** The generation of the pass allowed to act; bumped when a pass is abandoned. */
 let passGeneration = 0;
+/** An abandoned pass was reported and no pass has completed since. */
+let abandonedReported = false;
+
+type SchedulerNotice = { readonly level: 'warn' | 'success'; readonly message: string };
+
+/** One activity-feed row, so a stopped auto-merge is seen without opening the board. */
+function defaultNotify({ level, message }: SchedulerNotice): void {
+  emitActivityEntry({ id: 'auto-merge-pass-abandoned', source: 'dashboard', level, audience: 'feed', message, link: '/flywheel' });
+}
 
 /**
  * Single-flight: a tick that lands while the previous pass is still reading the
@@ -592,19 +608,36 @@ export function runAutoMergeSchedulerTick(
   const log = deps.log ?? console.log;
   const generation = ++passGeneration;
   const isCurrent = () => generation === passGeneration;
+  const notify = (notice: SchedulerNotice): void => {
+    try {
+      (deps.notify ?? defaultNotify)(notice);
+    } catch (error) {
+      log(`[auto-merge-scheduler] could not report "${notice.message}": ${errorMessage(error)}`);
+    }
+  };
+  let unfinished: readonly string[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<AutoMergeScheduleOutcome[]>((resolveTimeout) => {
     timer = setTimeout(() => {
       passGeneration += 1;
-      log(`[auto-merge-scheduler] pass still running after ${timeoutMs}ms; abandoning it so the next tick can run`);
+      log(`[auto-merge-scheduler] pass still running after ${timeoutMs}ms${unfinished[0] ? ` on ${unfinished[0]}` : ''}; abandoning it so the next tick can run`);
       resolveTimeout([]);
+      // PAN-7164: the board shows the reason, and the activity feed says it once per streak.
+      const reason = recordAbandonedPass(unfinished, timeoutMs, deps.now ? { now: deps.now } : {});
+      if (!abandonedReported) notify({ level: 'warn', message: `Auto-merge is not running: ${reason}` });
+      abandonedReported = true;
     }, timeoutMs);
     timer.unref?.();
   });
-  const pass: Promise<AutoMergeScheduleOutcome[]> = Promise.race([scheduleReadyAutoMerges({ ...deps, isCurrent }), timedOut])
+  const onProject = (keys: readonly string[]) => { if (isCurrent()) unfinished = keys; };
+  const pass: Promise<AutoMergeScheduleOutcome[]> = Promise.race([scheduleReadyAutoMerges({ ...deps, isCurrent, onProject }), timedOut])
     .then((outcomes) => {
       // PAN-4772: only a pass that ran to completion replaces the visible skips.
-      if (isCurrent()) recordSchedulerOutcomes(outcomes, { log, ...(deps.now ? { now: deps.now } : {}) });
+      if (isCurrent()) {
+        recordSchedulerOutcomes(outcomes, { log, ...(deps.now ? { now: deps.now } : {}) });
+        if (abandonedReported) notify({ level: 'success', message: 'Auto-merge passes complete again' });
+        abandonedReported = false;
+      }
       return outcomes;
     })
     .finally(() => {

@@ -205,7 +205,7 @@ export function IssueDrawerDetails({
   // is folded in here rather than inside its own workRunning check — the
   // derived issue state already reflects that liveness.
   const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
-    || derived?.state === 'working';
+    || (derived?.state === 'working' && derived.agentLive === true);
   const [costsOpen, setCostsOpen] = useState(false);
   const costsData = useIssueCostsQuery(issueId).data;
   const sessions = costsData?.sessions ?? [];

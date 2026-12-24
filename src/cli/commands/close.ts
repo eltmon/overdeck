@@ -18,6 +18,7 @@ import { acceptFlagFor, canAcceptDodMisses, DOD_ROWS, type DodRowId } from '../.
 import { isTrackerIssueClosed } from '../../lib/cloister/issue-closed.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { sendCloseOutMembershipRefresh } from '../../lib/cloister/close-out-refresh.js';
+import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
 
 async function notifyCloseOutMembershipRefresh(issueId: string): Promise<void> {
@@ -305,7 +306,9 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
     console.log(chalk.gray('  1. Run the Definition-of-Done gate before any cleanup'));
     console.log(chalk.gray('  2. Verify PRD is preserved and archive workspace artifacts'));
     console.log(chalk.gray('  3. Clean up workspace and agent state'));
-    console.log(chalk.gray('  4. Close the tracker issue and clear review status'));
+    console.log(chalk.gray(trackerOwnsStatus(issueUpper)
+      ? '  4. Leave the ticket open (the tracker owns its status) and clear review status'
+      : '  4. Close the tracker issue and clear review status'));
     console.log();
 
     // PAN-2628: with no TTY, readline never answers and Node exits 13 on the

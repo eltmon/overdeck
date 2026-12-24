@@ -81,6 +81,7 @@ src/components/CommandDeck/__tests__/ConversationRow.test.tsx
 src/components/CommandDeck/__tests__/ConversationRowContent.test.tsx
 src/components/CommandDeck/__tests__/DeckEmptyState.test.tsx
 src/components/CommandDeck/__tests__/ForkModal.test.tsx
+src/components/CommandDeck/__tests__/TicketStatusOwnerSetting.test.tsx
 src/components/CommandDeck/__tests__/TriageMenuItems.test.tsx
 src/components/CommandDeck/__tests__/UnscopedConversationChip.test.tsx
 src/components/CommandDeck/__tests__/conversation-origin.cutLinks.test.ts
@@ -211,6 +212,7 @@ src/components/frame/deck/__tests__/useDeckProjects.test.tsx
 src/components/frame/deck/__tests__/useIssueSessionActions.test.tsx
 src/components/frame/deck/__tests__/useOpenConversation.test.tsx
 src/components/frame/deck/__tests__/useProjectScope.test.ts
+src/components/frame/ticketWorkspaces.test.ts
 src/components/frame/TicketWorkspacesList.test.tsx
 src/components/home/__tests__/GetSetUpCard.test.tsx
 src/components/home/__tests__/SetupStrip.test.tsx
@@ -965,6 +967,7 @@ src/lib/__tests__/bootRequests.test.ts
 src/lib/__tests__/browserDocuments.test.ts
 src/lib/__tests__/browserPasswordsApi.test.tsx
 src/lib/__tests__/buildDrift.test.ts
+src/lib/__tests__/busyServerSocket.test.ts
 src/lib/__tests__/citationFormat.test.ts
 src/lib/__tests__/colorThemeEditor.test.ts
 src/lib/__tests__/commandDeckSelection.test.ts

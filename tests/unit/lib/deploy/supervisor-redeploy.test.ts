@@ -27,6 +27,7 @@ function fakeDeps(overrides: Partial<SupervisorRedeployDeps> = {}) {
     },
     launchd: {
       loaded: async () => ({ loaded: false }),
+      servesThisHome: async () => true,
       retargetAndRestart: vi.fn(async (bundle: string) => { calls.push(`launchd:retarget ${bundle}`); return { result: 'retargeted' as const }; }),
     },
     process: {
@@ -152,6 +153,7 @@ describe('redeploySupervisor (PAN-5729)', () => {
   it('retargets and restarts a loaded launchd agent on macOS', async () => {
     const { deps, calls } = fakeDeps({ platform: 'darwin', launchd: {
       loaded: async () => ({ loaded: true }),
+      servesThisHome: async () => true,
       retargetAndRestart: vi.fn(async (bundle: string) => { calls.push(`launchd:retarget ${bundle}`); return { result: 'unchanged' as const }; }),
     } });
     deps.systemd.available = async () => false;
@@ -165,6 +167,7 @@ describe('redeploySupervisor (PAN-5729)', () => {
   it('refuses to restart a hand-edited launch agent', async () => {
     const { deps } = fakeDeps({ platform: 'darwin', launchd: {
       loaded: async () => ({ loaded: true }),
+      servesThisHome: async () => true,
       retargetAndRestart: vi.fn(async () => ({ result: 'unexpected' as const })),
     } });
     deps.systemd.available = async () => false;
@@ -190,5 +193,21 @@ describe('redeploySupervisor (PAN-5729)', () => {
 
     expect(await redeploySupervisor(NEW_SHA, deps)).toMatchObject({ kind: 'skipped' });
     expect(calls).toEqual([]);
+  });
+
+  it('leaves a launch agent of another OVERDECK_HOME alone and moves this home\'s process (PAN-7119 review)', async () => {
+    const { deps, calls } = fakeDeps({ platform: 'darwin', launchd: {
+      loaded: async () => ({ loaded: true }),
+      servesThisHome: async () => false,
+      retargetAndRestart: vi.fn(async (bundle: string) => { calls.push(`launchd:retarget ${bundle}`); return { result: 'retargeted' as const }; }),
+    } });
+    deps.systemd.allowed = () => false;
+    deps.process.running = () => true;
+
+    const outcome = await redeploySupervisor(NEW_SHA, deps);
+
+    expect(deps.launchd.retargetAndRestart).not.toHaveBeenCalled();
+    expect(calls).toEqual(['process:restart']);
+    expect(outcome).toMatchObject({ kind: 'restarted', manager: 'process' });
   });
 });

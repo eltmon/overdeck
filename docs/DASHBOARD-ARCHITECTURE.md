@@ -615,8 +615,9 @@ door that does not exist; a real record read door would be a separate change.
 - `subscribeConversationMessages` resolves the conversation row with a `read`-lane point
   lookup (`getConversationByName`), then resolves transcript paths on the main thread and
   shares worker parse results across subscribers. The Claude initial transcript snapshot
-  goes through `sharedTranscriptParser('claude-initial')`: reused while the file's stat
-  signature is unchanged, with each subscriber getting its own copy of the mutable
+  goes through `sharedTranscriptParser('claude-window')`: reused while the file's stat
+  signature is unchanged (`'claude-initial'` parses the whole file and serves only a shared
+  session's full history), with each subscriber getting its own copy of the mutable
   parse-state containers (`parseStateFromSnapshot`), since the incremental parser mutates
   those containers in place and a shared copy would corrupt other subscribers. A missing
   session file (a freshly spawned conversation subscribing before its transcript exists)
@@ -691,12 +692,18 @@ door that does not exist; a real record read door would be a separate change.
       pi, prime-agent, ohmypi and kimi. ACP keeps its 500-character cap.
     - The reader cache and the main-thread snapshot cache (`shared-transcript-parser.ts`)
       budget retained characters, not file bytes: 32 Mi characters in total and a 16 Mi
-      hard cap per entry (an entry over it is returned and then dropped). The reader cache
+      hard cap per entry. The reader cache returns an entry over the cap and drops it. The
+      snapshot cache moves it to a separate cache of over-cap results with its own budget of
+      64 Mi characters (`OVERSIZED_SNAPSHOTS_MAX_RETAINED_CHARS`, PAN-7155), so a viewer who
+      reconnects while the file's device, inode, size and mtime are unchanged causes no read,
+      and a very large conversation never evicts the ordinary snapshots. A result larger than
+      that budget is not kept. The reader cache
       keeps at most 32 files by default (`DEFAULT_INCREMENTAL_READER_MAX_FILES`, which the
       `maxFiles` option overrides), and the snapshot cache (`MAX_SNAPSHOTS` in
       `shared-transcript-parser.ts`) keeps 8. Each budget applies per cache. There are
-      four caches: the reader cache on the main thread, the reader cache in the worker
-      parse lane, the snapshot cache, and `messagesCache` in `conversation-reads.ts`,
+      five caches: the reader cache on the main thread, the reader cache in the worker
+      parse lane, the snapshot cache, its over-cap cache, and `messagesCache` in
+      `conversation-reads.ts`,
       which evicts by count (100 entries) and has no character budget. There is no
       dashboard-wide limit.
     - List enrichment's activity summary (`services/conversation/activity-summary.ts`,
@@ -715,6 +722,25 @@ door that does not exist; a real record read door would be a separate change.
       retained characters it drops the oldest rows down to 12 Mi.
       `ParseResult.historyStartOffset` is the byte offset of the oldest record held; above
       0 the conversation is bounded and older history exists only on disk.
+    - **Claude transcripts (PAN-7155)** follow the same limits through
+      `services/conversation/claude-transcript-reader.ts`. A first read of a file over 64 MiB
+      parses only its last 64 MiB. A later read of the same file (same device and inode, and
+      the first and last 4 KiB of the parsed part unchanged) parses only the appended bytes;
+      anything else starts over. The parse lane, the HTTP message reads and the agent
+      conversation route all use it, each with its own cache. A Claude row's `sequence` is the
+      byte offset of its record, so a row has the same number in every read, and a search hit
+      (`conversation-message-resolver.ts`) parses only the line it points at. Older pages and
+      tool bodies come from disk, as for Codex; `ParseResult.historyFormat` selects the Claude
+      parser. Results are not cut to 65,536 characters. A tool call from before the window that
+      never finished, or finished late, stays in memory but takes no part in paging
+      (`rowsInWindow` in `window.ts`): the first window shows it only while it is open, and the
+      disk page that covers its record returns it.
+    - A Claude read that starts inside the file has partial totals (`parsedFromOffset` > 0). They
+      never replace the stored conversation totals, and `GET .../messages` returns the stored
+      ones. The cost shown in the dashboard comes from the cost ledger, which grows with the
+      file. `GET /api/agents/:id/conversation` returns the partial sums; nothing displays them.
+      Effort, permission mode, a plan and compaction markers from before the part read are not
+      known. `?window=all` still reads a bounded Claude conversation whole, in the parse lane.
     - Windows of a bounded conversation (initial, paged and WebSocket) carry
       `bounded: true` and `hasOlder: true`. The timeline shows "Large conversation: the
       dashboard keeps recent history in memory and loads older history from the
@@ -734,11 +760,11 @@ door that does not exist; a real record read door would be a separate change.
       kind), applies all renames in one transaction, and records success for the life of
       the process; a pass that could not read the transcript runs again on the next list.
       Ids it cannot map are left alone.
-    - Every other consumer of a bounded Codex conversation sees only its in-memory rows:
+    - Every other consumer of a bounded conversation sees only its in-memory rows:
       title generation, retitle, title refinement and the admin title backfill read the
       newest rows; conversation diffs cover the in-memory rows only;
       `readFlywheelTranscript` reads the newest rows; the unwindowed agent body and
-      `?window=all` exports hold only the in-memory rows, with bounded results; and
+      Codex `?window=all` exports hold only the in-memory rows, with bounded results; and
       `listCodexSubagents` loses the `spawn_agent` match for calls outside the window and
       falls back to the thread's own metadata.
   - Wire projection (`services/conversation/wire-projection.ts`): on every windowed or
@@ -1390,6 +1416,14 @@ marker so the no-loss gate proves that no existing surface disappeared.
 
 **Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn. The server's single-issue door reads branch facts from the same map, so `getDerivedIssueState` costs no per-issue `git` on the server; only the CLI (`pan show`) still runs `readBranchWithGit`. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop. GitLab projects resolve a batch from one MR listing per member repo (`loadGitLabPrsForIssues`, PAN-6480), and the server batch doors read that listing stale-while-revalidate (`readRepoMergeRequestsStaleOk`, the same two-minute rule as GitHub). A batch reads panes, `.pan/parked.md`, `.pan/specs/` and `workspaces/` once, and skips the work-start and Deft pipeline reads where the derivation ignores them.
 
+PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answered), a branch ahead of main alone no longer derives `working` — a squash merge leaves that forever, so leftover commits prove nothing once the tracker cannot confirm the issue is still open. `DerivedIssueState.agentLive` is present only when a live pane carries the issue's token, so a caller can tell "a live agent" from "unmerged commits, no agent" in the `working` case. When the live PR listing has no row for an issue and the tracker does not say it is open, `readStoredMergedPrs()` (`src/lib/overdeck/stored-merged-prs.ts`) is an opt-in fallback: a `conversation_pull_requests` row the pull-request sync sweep already wrote can still answer `merged`, no extra forge read. It has no default — only `workspace-registry.ts`'s `pipelineBadges`/`pipelineBadgeFor` pass it, so the reclaim and disk-action routes, which delete on `merged`/`closed`, never see a state derived from it.
+
+**A read that never answers (PAN-7164):** on 2026-12-23 one lost GitLab answer for one project left `GET /api/workspace-registry` and `GET /api/session-trees` open for ever. Both are polled, a browser has six HTTP/1.1 connections per host, and so no message could be sent. Three limits now apply, each a race with a timer that Overdeck owns (`src/lib/time-limit.ts`), because an abort signal alone is not a limit: on Node 22.22.0, an abort that fires as a gzip response finishes can leave `response.json()` pending for ever.
+
+- *One request:* `withRequestLimit` covers the headers and the body. The forge and tracker clients use it (`withGitHubTimeout` is built on it). `npm run lint:fetch-limit` refuses a new server-side `fetch` that pairs a signal with a body read outside it; `scripts/fetch-limit-baseline.txt` lists the older ones.
+- *One shared read:* `createSettledTtlPromiseCache` gives up a pending load after `limitMs` (5 minutes unless the cache sets its own; 60 s for the PR and MR listings), logs `[shared-read] <step> for <key> did not answer within …`, answers every caller that joined it, and lets the next caller load again. The MR facts, the branch map, the merged-PR read and the pane inventory have their own limits.
+- *One project in a polled route:* `services/last-good-read.ts` runs one load per project. A caller waits at most 4 s after that load started. Then it gets the project's last good data and a mark: `stale: { since }` on a session tree, `pipelineStale: true` on a workspace row. A late answer still becomes the last good data, and a load that takes 90 s is given up and logged. The other projects never wait for it. A new polled route that reads per project uses this module.
+
 **Session lifecycle rules:**
 - On WebSocket close, do NOT kill the PTY — the tmux session survives independently.
 - Do NOT pre-resize tmux windows. Let the PTY spawn handle sizing via client dimensions.
@@ -1791,6 +1825,76 @@ and tells a dead dashboard from a starved one.
   that never started a child keeps the streak and the grace as they were.
 - **A healthy answer** clears the streak, the restart attempts and a previous
   give-up, so a later crash is recovered again.
+
+## Dashboard copies (PAN-7119)
+
+`npx @overdeck/core` runs the dashboard from `~/.npm/_npx/<hash>/`. A later npx run, an
+`npm install -g` or an in-place update of the `pan connect` runtime replaces those files, and
+the running server can no longer load its content-hashed lazy chunks: every first-time
+`import()` fails with `ERR_MODULE_NOT_FOUND`. So the dashboard runs from a copy Overdeck owns.
+
+- **Which roots are copied (D-1, D-2).** `installKindOf` (`src/lib/deploy/dashboard-copy.ts`)
+  names a package root `npx` (an `_npx` path segment), `runtime` (`<home>/runtime`) or
+  `npm-global` (`<prefix>/lib/node_modules/@overdeck/core`). A source checkout, a `pan reload`
+  generation, a copy, the desktop app and pnpm, yarn, bun or project-local installs are `null`
+  and start in place.
+- **The copy.** `ensureDashboardCopy` builds `<home>/dashboard-copies/<version>-<fingerprint>/`
+  (fingerprint: the first 12 hex characters of SHA-256 over `package.json`,
+  `dist/cli/index.js`, `dist/dashboard/server.js` and the origin, the install kind plus the real
+  source root, so an npx and a global install of one version get separate copies and each
+  record routes updates to its own install). npx and runtime copies take the whole
+  `node_modules` folder; a global copy takes the package folder. Files are hard links; when
+  the first link fails (another filesystem, a root-owned install) they are `COPYFILE_FICLONE`
+  copies after a check for twice the size in free space. It is built under `.tmp-<pid>-<hex>`,
+  checked (fingerprint unchanged, bootable), given `copy.json`, then renamed into place. An
+  existing copy is never rewritten, because a changed mtime would mark its server incoherent.
+- **Re-run from the copy (D-3, D-4).** `runEarlyCliSteps` (`src/cli/cli-preflight.ts`) sends
+  `serve` (and bare `npx @overdeck/core`), `up`, `restart` (dashboard scopes), `connect` and
+  `join` to `runFromDashboardCopy` (`src/cli/dashboard-copy-reexec.ts`), which makes the copy
+  and runs `node <copy root>/dist/cli/index.js <same args>`. Everything derived from
+  `packageRoot` then points into the copy. `connect` under npx is skipped; its second run, from
+  the runtime, is copied. A failed copy prints one warning and runs in place (D-8).
+- **Another version is left alone (D-11).** Before copying, `up` and `serve` read `/api/health`
+  (which now reports `version`); a primary dashboard of another version gets one stderr line
+  with the npx restart command and exit 0. Only `restart`, `connect`, `down`, `shutdown` and an
+  operator-started update change the running version.
+- **Stable identity (D-5).** A dashboard run from a copy has `repoRoot` = the real path of
+  `OVERDECK_HOME`, whatever its version (`dashboardCopyWorkingDirectory`, used by
+  `resolvePrimaryDashboardIdentity`, `resolveSupervisorPrimaryRepoRoot` and `serve`). The
+  supervisor's watchdog evicts a dashboard whose identity differs from its own
+  (`ForeignDashboardIdentityError`), so a version in the identity would undo every update.
+  `pan connect` therefore also compares the running `buildCommit` to replace an older copy.
+- **The supervisor moves first (D-6).** `moveSupervisorToCopy`
+  (`src/lib/deploy/copy-supervisor.ts`) retargets a supervisor of another build at the copy's
+  `dist/supervisor/server.js`, with `OVERDECK_HOME` as the unit's `WorkingDirectory=` or the
+  plist's working directory, through `redeploySupervisor`. `pan restart` calls it after the
+  approval gate and the lock and before the old dashboard stops; `pan up` after the supervisor
+  starts. The other order fails: an old supervisor treats the new dashboard as foreign and
+  stops it. A failed move warns and the restart goes on. A systemd unit is moved only from the
+  canonical home (`supervisorUnitAllowed`), and a launch agent only when its plist's
+  `OVERDECK_HOME` is this process's home (`supervisorAgentHome`); another home's supervisor is
+  left alone.
+- **Updates (D-12).** `updateRuntimeHome` and `updatedPackageRoot`: an npx or runtime copy
+  updates into the connect runtime, a global copy updates its global install. The sync after
+  the install and the restart after it run the updated CLI (`UpdateManager.installedRoot()`).
+- **Keep rules (D-9).** `removeUnusedDashboardCopies`
+  (`src/lib/deploy/dashboard-copy-cleanup.ts`), run by `startDashboardCopyService` 60 s after
+  boot and every 24 h in the host's primary dashboard that runs from a copy, keeps a copy that
+  is this process's own, is under an hour old, appears in any running process's command line
+  (`/proc/*/cmdline` on Linux, one `ps` on macOS), or appears in the `pan`/`overdeck` shims, the
+  supervisor unit or the launch agent. An unreadable or empty process list, or another platform,
+  removes nothing. A copy is renamed to `.trash-*` before it is deleted; `.tmp-*` and `.trash-*`
+  folders older than an hour go too. There is no `current` link for copies (D-7): direct paths
+  in command lines are what make safe cleanup possible.
+- **The error when it happens anyway (D-10).** `deploymentCoherenceLayer`
+  (`src/dashboard/server/deployment-coherence-layer.ts`), the first entry of
+  `makeRoutesLayer`, rewrites a status-500 answer or a defect on `/api/*` while `/api/health`
+  reports the deployment incoherent. The status stays 500, because clients treat 503 as
+  "restarting", and the body is `{ "error": <cause and fix>, "code": "dashboard-files-changed",
+  "detail": <original text or null> }`. Background fork and start failures store the same text
+  through `startFailureMessage` (`src/lib/deploy/deployment-coherence.ts`).
+- **Smoke.** `scripts/npx-replace-smoke.mjs`, run by the `npx-replace-linux` CI job, replaces
+  the npx folder under a running dashboard with a version whose chunks are renamed.
 
 ## CPU weight and the runaway patrol (PAN-4311)
 
@@ -4514,6 +4618,13 @@ messages cache (`peekCachedMessages`); a cold transcript is never parsed for
 this. Every other file gets `attribution: 'file'` with no line counts. The
 rule is decided from the data, never from the harness name.
 
+This runs on the main thread, so its work follows the size of the transcript and
+never edits times messages (PAN-7159). `conversation-turn-index.ts` sorts a parse
+result's messages once and finds the turn of an edit or commit by binary search.
+`conversation-change-uncommitted.ts` collects a parse result's edits once per
+folder mapping. Both are kept with the parse result and dropped with it, so a
+refresh reuses them for every conversation whose transcript did not change.
+
 The changes cache carries the turn-snapshot generation counter. A changes
 request waits for a pending end capture before reading that counter, so an end
 snapshot invalidates a result even when the transcript and `HEAD` are unchanged.
@@ -4526,6 +4637,17 @@ before the turn card, header count and Changes tab settle on the same evidence.
 One full result per conversation is cached for 30 s while the transcript's
 size and mtime and `HEAD` are unchanged; scopes `turn` and
 `uncommitted` filter it. Scope `main` has its own 30 s entry keyed on `HEAD`.
+
+A background refresh of a list row's totals first checks the transcript's size and
+mtime, the snapshot generation and `HEAD`. It reads files and runs no git process,
+and when none of them changed, the last totals stand and nothing is computed
+(PAN-7159). An edit by hand that changes none of them shows when the conversation is
+opened. A push does not refresh the row either: `commitsLocal` can be old there, and
+no row shows it. In the browser, only an open list or editor that shows the
+changes refetches every 5 s and on file changes. The header count and the turn cards
+(`live: false` in `useConversationChanges`) refetch every 30 s while the conversation
+works and when a turn ends. While it is idle, an edit by hand shows in them after the
+window gets focus again, an open list refetches, or the next turn.
 
 Below that cache, the git reads are shared and memoized (PAN-5812), because
 the list pump recomputes many conversations in the same few repositories:
@@ -4637,7 +4759,9 @@ a minute. PAN-5812 removed several sources of that work. PRD:
   the pane. "No server running" is stored as an empty list; any other tmux
   failure is not stored.
 - **Context usage** reads only the transcript bytes appended since the last
-  call; see the conversation-read notes above.
+  call; see the conversation-read notes above. A cold `findLastCompactBoundary`
+  searches back from the end of the file and decodes only lines that hold the
+  marker (PAN-7155), so it reads the whole file only when there is no boundary.
 - **Session index.** `readSessionIndexFile(path)` (`src/lib/session-history.ts`)
   returns what `parseSessionIndex` and `latestSessionResetTime` give for the
   whole `sessions.json`, but parses only the bytes appended since its last
@@ -5023,7 +5147,14 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
 - **Conversation pollers**: every stream for one parent transcript shares one
   subagent poller and one background-task poller, keyed by `sessionFile`
   (see `docs/CONVERSATION-SUBAGENTS.md` and
-  `docs/CONVERSATION-BACKGROUND-TASKS.md`).
+  `docs/CONVERSATION-BACKGROUND-TASKS.md`). The subagent poller's
+  task-notification scan runs on the main thread, so it reads only the end of
+  the transcript and keeps its position between viewers (PAN-7155). A main
+  thread busy past the RPC client's 5 s ping interval used to make every client
+  reconnect, and each reconnect scanned the whole transcript again. The browser
+  now keeps its socket for 20 s after it last heard from the server
+  (`BUSY_SERVER_GRACE_MS` in `src/dashboard/frontend/src/lib/busyServerSocket.ts`),
+  so a busy server drops nobody and a dead socket still closes within 30 s.
 - **Conversation stop**: `stopConversationRuntime()` finds the managed tmux
   server PID with `findManagedServerPidAsync()` (`src/lib/tmux-server-pid.ts`):
   an async `systemctl` MainPID on Linux, else the lowest PID in the process

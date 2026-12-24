@@ -76,6 +76,13 @@ vi.mock('../../../../src/lib/overdeck/pr-listing.js', async (importOriginal) => 
   return { ...actual, listRepoPullRequests: async () => prListing.rows };
 });
 
+// PAN-7108 (WI-13): the batch loader fills `ticket` through mergedTicketFacts.
+const mockMergedTicketFacts = vi.hoisted(() => vi.fn(() => null as { tracker: 'jira'; closedOut: boolean; status?: string } | null));
+vi.mock('../../../../src/lib/lifecycle/ticket-close-out.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/lifecycle/ticket-close-out.js')>()),
+  mergedTicketFacts: mockMergedTicketFacts,
+}));
+
 import {
   _resetFeatureBranchCacheForTests,
   FEATURE_BRANCH_CACHE_TTL_MS,
@@ -650,6 +657,66 @@ describe('the batch door reads a merged PR for a backfilled issue (PAN-5310)', (
   });
 });
 
+describe('the batch door reads ticket facts for a merged, kept issue (PAN-7108, derived-ticket-facts)', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = mkdtempSync(join(tmpdir(), 'derived-issue-state-ticket-'));
+    git.handler = () => '';
+    mockMergedTicketFacts.mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  const mergedRow = {
+    number: 9, url: 'https://example.test/pr/9', state: 'MERGED', mergedAt: '2026-10-24T00:00:00Z',
+    headRefName: 'feature/pan-1', headRefOid: sha('a'),
+  };
+
+  it('fills ticket from mergedTicketFacts for an open, merged, kept issue', async () => {
+    mockMergedTicketFacts.mockReturnValue({ tracker: 'jira', status: 'QA', closedOut: false });
+
+    const states = await loadIssueStatesForProject(projectPath, ['PAN-1'], {
+      panes: [],
+      issues: { 'PAN-1': { open: true, labels: [] } },
+      listPullRequests: async () => [mergedRow],
+    });
+
+    expect(states.get('PAN-1')?.state).toBe('merged');
+    expect(states.get('PAN-1')?.ticket).toEqual({ tracker: 'jira', status: 'QA', closedOut: false });
+    expect(mockMergedTicketFacts).toHaveBeenCalledWith('PAN-1', projectPath, { open: true, labels: [] });
+  });
+
+  it('leaves ticket unset when the PR has not merged', async () => {
+    mockMergedTicketFacts.mockReturnValue({ tracker: 'jira', status: 'QA', closedOut: false });
+
+    const states = await loadIssueStatesForProject(projectPath, ['PAN-1'], {
+      panes: [],
+      issues: { 'PAN-1': { open: true, labels: [] } },
+      listPullRequests: async () => [],
+      perIssuePrIds: new Set(['PAN-1']),
+      readMergedPr: async () => null,
+    });
+
+    expect(states.get('PAN-1')?.ticket).toBeUndefined();
+  });
+
+  it('leaves ticket unset when mergedTicketFacts answers null', async () => {
+    mockMergedTicketFacts.mockReturnValue(null);
+
+    const states = await loadIssueStatesForProject(projectPath, ['PAN-1'], {
+      panes: [],
+      issues: { 'PAN-1': { open: true, labels: [] } },
+      listPullRequests: async () => [mergedRow],
+    });
+
+    expect(states.get('PAN-1')?.state).toBe('merged');
+    expect(states.get('PAN-1')?.ticket).toBeUndefined();
+  });
+});
+
 // PAN-5279: an epic's branch carries one PR per slice.
 describe('a branch with several PRs (an epic\'s slices)', () => {
   const ISSUE = 'PAN-999901';
@@ -916,5 +983,65 @@ describe('batch door skips reads the derivation ignores (PAN-6480)', () => {
       const single = await loadIssueStatesForProject(projectPath, [issueId], { panes: [], ...deps });
       expect(batch.get(issueId)).toEqual(single.get(issueId));
     }
+  });
+});
+
+describe('the stored-merged-PR fallback, batch door (PAN-7130)', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = mkdtempSync(join(tmpdir(), 'derived-issue-state-batch-stored-pr-'));
+    git.calls.length = 0;
+    git.handler = gitListings({});
+  });
+
+  afterEach(() => {
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('(ac5) calls the reader once for a whole batch of candidate issues', async () => {
+    const ids = Array.from({ length: 100 }, (_, index) => `PAN-${9100 + index}`);
+    const readStoredMergedPrs = vi.fn(async () => new Map());
+
+    await loadIssueStatesForProject(projectPath, ids, {
+      panes: [], listPullRequests: async () => [], readBranch: async () => null, readStoredMergedPrs,
+    });
+
+    expect(readStoredMergedPrs).toHaveBeenCalledTimes(1);
+    expect(readStoredMergedPrs).toHaveBeenCalledWith(projectPath, ids);
+  });
+
+  it('(ac3) reads no stored PR and derives the same state as before when no reader is passed', async () => {
+    const states = await loadIssueStatesForProject(projectPath, ['PAN-9300'], {
+      panes: [], listPullRequests: async () => [], readBranch: async () => null,
+    });
+
+    expect(states.get('PAN-9300')?.pr).toBeUndefined();
+    expect(states.get('PAN-9300')?.state).toBe('backlog');
+  });
+
+  it('derives merged from a stored merged PR for an unknown-tracker issue the listing missed', async () => {
+    const storedPr = {
+      url: 'https://github.com/eltmon/overdeck/pull/99', number: 99, reviewState: 'none' as const,
+      checks: 'green' as const, mergeable: null, merged: true, headRef: 'feature/pan-9400',
+    };
+    const readStoredMergedPrs = vi.fn(async () => new Map([['PAN-9400', { pr: storedPr, title: 'Stored title' }]]));
+
+    const states = await loadIssueStatesForProject(projectPath, ['PAN-9400'], {
+      panes: [], listPullRequests: async () => [], readBranch: async () => null, readStoredMergedPrs,
+    });
+
+    expect(states.get('PAN-9400')?.state).toBe('merged');
+    expect(states.get('PAN-9400')?.pr?.merged).toBe(true);
+  });
+
+  it('never passes an open issue to the reader', async () => {
+    const readStoredMergedPrs = vi.fn(async () => new Map());
+
+    await loadIssueStatesForProject(projectPath, ['PAN-9500'], {
+      panes: [], issues: openIssues(['PAN-9500']), listPullRequests: async () => [], readBranch: async () => null, readStoredMergedPrs,
+    });
+
+    expect(readStoredMergedPrs).toHaveBeenCalledWith(projectPath, []);
   });
 });
