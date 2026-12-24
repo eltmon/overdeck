@@ -27,6 +27,8 @@ export interface RedMain {
   url: string;
   /** The attempt that failed last. */
   attempt: number;
+  /** An attempt before that one failed too. */
+  again: boolean;
   /** The newest attempt of the run. Above `attempt` when that one runs now, or was cancelled. */
   runAttempt: number;
   /** A newer run has not finished. It holds the red commit too, so it gives the next verdict. */
@@ -55,8 +57,8 @@ export async function readMainCiState(repo: string, branch: string, ghApi: Proje
   ) as { workflow_runs?: MainRun[] };
 
   /** The attempt that failed before this unfinished or cancelled one, or null. */
-  const failedBefore = async (run: MainRun): Promise<number | null> => {
-    for (let attempt = (run.run_attempt ?? 1) - 1; attempt >= 1; attempt -= 1) {
+  const failedBefore = async (run: MainRun, from = run.run_attempt ?? 1): Promise<number | null> => {
+    for (let attempt = from - 1; attempt >= 1; attempt -= 1) {
       const { conclusion } = await ghApi(`${base}/runs/${run.id}/attempts/${attempt}`) as { conclusion?: string | null };
       if (conclusion && FAILED.has(conclusion)) return attempt;
       if (conclusion !== 'cancelled') return null;
@@ -76,7 +78,7 @@ export async function readMainCiState(repo: string, branch: string, ghApi: Proje
     if (red) continue;
     const attempt = done && FAILED.has(run.conclusion ?? '') ? run.run_attempt ?? 1
       : !done || run.conclusion === 'cancelled' ? await failedBefore(run) : null;
-    if (attempt !== null) red = { kind: 'red', sha: run.head_sha, runId: run.id, url: run.html_url, attempt, runAttempt: run.run_attempt ?? 1, rechecking: !done, newerRun };
+    if (attempt !== null) red = { kind: 'red', sha: run.head_sha, runId: run.id, url: run.html_url, attempt, again: await failedBefore(run, attempt) !== null, runAttempt: run.run_attempt ?? 1, rechecking: !done, newerRun };
     else if (!done) newerRun = true;
   }
   if (red && verdict.kind === 'unknown') verdict = { ...red, lastGreenSha: null };
@@ -169,6 +171,12 @@ export async function readMergesSince(repo: string, red: RedMain, tests: readonl
   }));
   // A stable sort: merges of the same nearness stay newest first.
   return read.sort((a, b) => b.nearness - a.nearness);
+}
+
+/** The branches of the open pull requests that say they repair this red run. */
+export async function readRepairBranches(repo: string, red: Pick<RedMain, 'runId'>, ghApi: ProjectCiGhApi): Promise<string[]> {
+  const open = await ghApi(`repos/${repo}/pulls?state=open&sort=updated&direction=desc&per_page=100`) as Array<{ title: string; body: string | null; head: { ref: string; repo: { full_name: string } | null } }>;
+  return open.filter((pr) => pr.head.repo?.full_name.toLowerCase() === repo.toLowerCase() && repairsMain(`${pr.title}\n${pr.body ?? ''}`, red)).map((pr) => pr.head.ref);
 }
 
 /** True when a pull request says that it repairs this red run. */

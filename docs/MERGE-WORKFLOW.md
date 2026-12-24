@@ -871,7 +871,11 @@ flaky-test issue is opened; the activity feed names the test instead.
    the Merge button in the project tree, or `pan merge` from the operator's own
    shell. A merge asked for with an API token counts as an agent's. A held car on
    the merge train card offers only **Cancel**. The hold is a rule for the
-   pipeline, not an access check.
+   pipeline, not an access check. With the merge train on, a repair leaves the
+   batch path: the patrol notes the open repairs at every look
+   (`src/lib/ci/red-main-repairs.ts`), and the merge route rule asks that note.
+   An operator's merge that waits in the queue loses its exemption when the
+   dashboard restarts; asking again merges it.
 
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
 

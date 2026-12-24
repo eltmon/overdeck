@@ -206,11 +206,8 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string, wakeWai
     dequeue: dequeueMerge,
     listQueued: (key) => getAllActiveQueues().find((queue) => queue.projectKey === key)?.queue ?? [],
     slotBusy: (key) => getCurrentMerge(key) !== null,
-    hold: async (issueId, verdict) => {
-      const hold = operatorMerges.has(issueId) ? null : await redMainHold(issueId, verdict.facts?.number);
-      if (hold) setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: hold });
-      return hold;
-    },
+    hold: async (issueId, verdict) => (operatorMerges.has(issueId) ? null : redMainHold(issueId, verdict.facts?.number)),
+    held: (issueId, reason) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: reason }); },
     waiting: (issueId, verdict) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: checksWaitNote(verdict.facts?.number, verdict.facts) }); },
     getDerivedState: (issueId) => getDerivedIssueState(issueId),
     // The walk has asked for the hold itself.
@@ -313,8 +310,10 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   if (request.kind === 'normal' && !approvedHead) {
     if (!request.byAgent) operatorMerges.add(normalizedId);
     else if (getCurrentMerge(projectKey) !== normalizedId) {
-      operatorMerges.delete(normalizedId);
-      const hold = await redMainHold(issueId, gate.facts?.number);
+      // An agent never takes back what the operator asked for: that entry still waits in the queue.
+      const waits = getAllActiveQueues().some((queue) => queue.projectKey === projectKey && queue.queue.includes(normalizedId));
+      if (!waits) operatorMerges.delete(normalizedId);
+      const hold = operatorMerges.has(normalizedId) ? null : await redMainHold(issueId, gate.facts?.number);
       if (hold) {
         enqueueMerge(projectKey, normalizedId);
         setStatus(issueId, { phase: 'queued', step: 'queued', notes: hold });

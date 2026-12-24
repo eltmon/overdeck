@@ -24,7 +24,7 @@ vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityTts: vi.fn() 
 vi.mock('../../../../lib/cloister/factory-release-store.js', () => ({ releaseAutoMergeHold: vi.fn(async () => null) }));
 // #3983: the executor reads the tracker live before it merges.
 const tracker = vi.hoisted(() => ({ open: true as boolean | null }));
-vi.mock('../red-main.js', () => ({ redMainHold: vi.fn(async () => null) }));
+vi.mock('../red-main.js', () => ({ redMainHold: vi.fn(async () => null), redMainRepairUnknown: vi.fn(() => false) }));
 vi.mock('../derived-issue-state.js', () => ({
   readIssueFromTracker: vi.fn(async () => (tracker.open === null ? null : { open: tracker.open, labels: [] })),
 }));
@@ -63,6 +63,7 @@ import {
   tickAutoMergeExecutor,
 } from '../auto-merge-executor.js';
 import type { PendingAutoMerge } from '../../../../lib/overdeck/merge-types.js';
+import { BATCH_ROUTE_REASON } from '../../../../lib/cloister/merge-route.js';
 import { emptyPrFacts, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import type { MergeGateResult } from '../../../../lib/cloister/merge-gate.js';
 
@@ -845,6 +846,18 @@ describe('auto-merge executor waits for the checks of a pushed head (PAN-7238)',
     expect(markBlocked).not.toHaveBeenCalled();
     expect(mergeIssue).toHaveBeenCalledTimes(1);
     expect(mergeIssue).toHaveBeenCalledWith('PAN-1487', expect.anything(), 'feature');
+  });
+
+  it('keeps a batch-routed row until the first look says whether it repairs a red main (PAN-7272)', async () => {
+    const markBlocked = vi.fn(() => true);
+    const tick = (unknown: boolean) => tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry()], mergeGate: async () => gate(), mergeIssue: vi.fn(), markBlocked, latestEntry: () => pendingEntry(),
+      isEligible: async () => ({ eligible: false, reason: BATCH_ROUTE_REASON }), redMainRepairUnknown: () => unknown,
+    });
+    await tick(true);
+    expect(markBlocked).not.toHaveBeenCalled();
+    await tick(false);
+    expect(markBlocked).toHaveBeenCalledWith(1, BATCH_ROUTE_REASON);
   });
 
   it('blocks the row when its checks are still pending after 60 minutes', async () => {

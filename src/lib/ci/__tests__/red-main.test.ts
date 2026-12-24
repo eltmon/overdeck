@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { failedTestsInLog, nearnessOf, readFailedTests, readMainCiState, readMergesSince, repairsMain, type MainRun, type RedMain } from '../red-main.js';
+import { failedTestsInLog, nearnessOf, readFailedTests, readMainCiState, readMergesSince, readRepairBranches, repairsMain, type MainRun, type RedMain } from '../red-main.js';
 
 const run = (id: number, conclusion: string | null, extra: Partial<MainRun> = {}): MainRun =>
   ({ id, head_sha: `sha${id}`, status: conclusion === null ? 'in_progress' : 'completed', conclusion, run_attempt: 1, html_url: `u/${id}`, updated_at: '2026-12-24T05:00:00Z', ...extra });
@@ -11,11 +11,24 @@ const read = (runs: MainRun[], attempts: Record<string, string> = {}) => readMai
 describe('readMainCiState (PAN-7272)', () => {
   it('is red at the first failure, and names the last green commit', async () => {
     expect((await read([run(3, null), run(2, 'failure'), run(1, 'success')])).verdict)
-      .toEqual({ kind: 'red', sha: 'sha2', runId: 2, url: 'u/2', attempt: 1, runAttempt: 1, newerRun: true, rechecking: false, lastGreenSha: 'sha1' });
+      .toEqual({ kind: 'red', sha: 'sha2', runId: 2, url: 'u/2', attempt: 1, again: false, runAttempt: 1, newerRun: true, rechecking: false, lastGreenSha: 'sha1' });
   });
 
   it.each([['cancelled', false], [null, true]])('tells a newer run that ended (%s) from one that will give a verdict', async (conclusion, newerRun) => {
     expect((await read([run(3, conclusion), run(2, 'failure'), run(1, 'success')])).verdict).toMatchObject({ kind: 'red', runId: 2, newerRun });
+  });
+
+  it('counts only attempts that failed: a cancelled first attempt is no first failure', async () => {
+    expect((await read([run(2, 'failure', { run_attempt: 2 }), run(1, 'success')], { '2/1': 'cancelled' })).verdict).toMatchObject({ attempt: 2, again: false });
+    expect((await read([run(2, 'failure', { run_attempt: 3 }), run(1, 'success')], { '2/1': 'failure', '2/2': 'cancelled' })).verdict).toMatchObject({ attempt: 3, again: true });
+  });
+
+  it('names the branches of open pull requests that repair the run, and none of a fork', async () => {
+    const pr = (ref: string, title: string, body: string | null, repo = 'O/r') => ({ title, body, head: { ref, repo: { full_name: repo } } });
+    expect(await readRepairBranches('o/r', { runId: 77 }, async () => [
+      pr('feature/pan-1', 'PAN-1: x', 'Repairs main'), pr('feature/pan-2', 'PAN-2: fixes run 77', null), pr('feature/pan-3', 'PAN-3: x', 'run 778'),
+      pr('feature/pan-4', 'PAN-4: x', 'Repairs main', 'someone/r'), { title: 'x', body: 'Repairs main', head: { ref: 'feature/pan-5', repo: null } },
+    ])).toEqual(['feature/pan-1', 'feature/pan-2']);
   });
 
   it('never takes a cancelled run for red', async () => {

@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../helpers/overdeck-test-db.js';
 
 interface Run { id: number; head_sha: string; status: string; conclusion: string | null; run_attempt: number }
-const github = vi.hoisted(() => ({ runs: [] as Run[], failedAttempts: new Set<string>(), prText: '', calls: [] as string[], issues: [] as Array<{ number: number; title: string; body: string; state: string }> }));
+const github = vi.hoisted(() => ({ runs: [] as Run[], failedAttempts: new Set<string>(), prText: '', open: [] as Array<{ branch: string; title: string }>, calls: [] as string[], issues: [] as Array<{ number: number; title: string; body: string; state: string }> }));
 const messages = vi.hoisted(() => ({ sent: [] as Array<{ to: string; text: string }>, live: new Set<string>() }));
 
 vi.mock('../../src/lib/agents/liveness.js', async (importOriginal) => ({
@@ -47,6 +47,7 @@ vi.mock('../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
     }
     // A project that Overdeck only shows costs no read and gets no write.
     if (!path.includes('acme/service') && !path.includes('acme/own-linear')) { github.calls.push(`READ ${path}`); throw new Error('not to be asked'); }
+    if (path.includes('/pulls?state=open')) return json(github.open.map(({ branch, title }) => ({ title, body: '', head: { ref: branch, repo: { full_name: 'acme/service' } } })));
     const attempt = /runs\/(\d+)\/attempts\/(\d+)$/.exec(path);
     if (attempt) return json({ conclusion: github.failedAttempts.has(`${attempt[1]}/${attempt[2]}`) ? 'failure' : 'success' });
     if (path.includes('/workflows/ci.yml/runs')) return json({ workflow_runs: github.runs.map((run) => ({ ...run, html_url: `https://github.com/acme/service/actions/runs/${run.id}`, updated_at: new Date().toISOString() })) });
@@ -58,7 +59,7 @@ vi.mock('../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
     ] });
     if (path.includes('/files')) return json([{ filename: 'src/x.ts' }]);
     if (path.includes('/commits?')) return json([{ commit: { message: `x\n\nOverdeck-Conversation: conv-author-${/pulls\/(\d+)/.exec(path)![1]}` } }]);
-    if (/pulls\/\d+$/.test(path)) return json({ title: 'PAN-9: x', body: github.prText });
+    if (/pulls\/\d+$/.test(path)) return json({ title: github.open.find(({ branch }) => path.endsWith(`/${branch.split('-').pop()}`))?.title ?? 'PAN-9: x', body: github.prText });
     throw new Error(`gh is stubbed: ${args.join(' ')}`);
   },
 }));
@@ -107,6 +108,13 @@ const { createEventStore } = await import('../../src/dashboard/server/event-stor
 const { getOverdeckDatabase } = await import('../../src/lib/overdeck/infra.js');
 const { setActivityEventStoreProvider } = await import('../../src/lib/activity-logger.js');
 const { createConversation } = await import('../../src/lib/overdeck/conversations.js');
+const { _resetRedMainRepairsForTests } = await import('../../src/lib/ci/red-main-repairs.js');
+const { isAutoMergeEligible } = await import('../../src/lib/cloister/auto-merge-eligibility.js');
+const { autoMergePolicyRefusal } = await import('../../src/dashboard/server/services/auto-merge-door-policy.js');
+const { mergePathOwner } = await import('../../src/dashboard/server/services/merge-path-owner.js');
+const { tickAutoMergeExecutor } = await import('../../src/dashboard/server/services/auto-merge-executor.js');
+const { setMergeTrainEnabled } = await import('../../src/lib/overdeck/control-settings.js');
+const { emptyPrFacts } = await import('../../src/lib/cloister/pr-facts.js');
 const { _resetRedMainForTests, redMainHold, redMainProjectHold, redMainRole, runRedMainTick } = await import('../../src/dashboard/server/services/red-main.js');
 
 let odb: OverdeckTestDb;
@@ -132,10 +140,11 @@ beforeEach(() => {
   messages.sent.length = 0;
   messages.live = new Set(['conv-author-11', 'conv-author-12']);
   Object.assign(github, {
-    prText: '', calls: [], issues: [], failedAttempts: new Set(),
+    prText: '', open: [], calls: [], issues: [], failedAttempts: new Set(),
     runs: [{ id: 78, head_sha: 'later', status: 'completed', conclusion: 'cancelled', run_attempt: 1 }, { id: 77, head_sha: 'red', status: 'completed', conclusion: 'failure', run_attempt: 1 }, { id: 76, head_sha: 'green', status: 'completed', conclusion: 'success', run_attempt: 1 }],
   });
   _resetRedMainForTests();
+  _resetRedMainRepairsForTests();
 }, 15_000);
 
 afterEach(() => {
@@ -238,6 +247,42 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     expect(github.calls.filter((call) => call.startsWith('POST'))).toHaveLength(1);
     expect(entries()).toHaveLength(2);
     expect(entries()[1]!.message).toContain('the second check was cancelled before it finished');
+  });
+
+  it('merges the repair by itself with the merge train on, and nothing else (PAN-7272)', async () => {
+    setMergeTrainEnabled(true);
+    github.open = [{ branch: 'feature/pan-20', title: 'PAN-20: repairs main' }, { branch: 'feature/pan-21', title: 'PAN-21: other' }];
+    const row = (id: number, number: number) => ({
+      id, issueId: `PAN-${number}`, prUrl: `https://github.com/acme/service/pull/${number}`, prNumber: number, projectKey: 'overdeck', forge: 'github' as const,
+      status: 'pending' as const, scheduledMergeAt: '2026-12-24T04:59:00Z', scheduledAt: '2026-12-24T04:54:00Z', headSha: 'aaaaaaaaaaaaaaaa', kind: 'feature' as const,
+    });
+    const merged: string[] = [];
+    const blocked: number[] = [];
+    const executor = (rows = [row(1, 20), row(2, 21)]) => tickAutoMergeExecutor({
+      listEntries: () => rows, latestEntry: () => null, transition: () => true, markMerged: () => true, releaseHold: async () => null, deftHold: async () => null,
+      isEligible: (issueId) => isAutoMergeEligible(issueId, { readiness: async () => ({ ready: true }), getIssueLabels: async () => [] }),
+      mergeGate: async (issueId) => ({ ready: true, facts: { ...emptyPrFacts(issueId), forge: 'github', number: Number(issueId.slice(4)), exists: true, open: true, headSha: 'aaaaaaaaaaaaaaaa', headBranch: `feature/${issueId.toLowerCase()}` } }),
+      readTrackerIssue: async () => ({ open: true }), markBlocked: (id) => { blocked.push(id); return true; },
+      mergeIssue: async (issueId) => { merged.push(issueId); return { success: true, outcome: 'merged' }; }, log: () => undefined,
+    });
+    const policy = (issueId: string) => autoMergePolicyRefusal(issueId, { getIssueLabels: () => [], isIssueClosed: () => false });
+    const owner = (issueId: string) => mergePathOwner(issueId, '/repos/overdeck', getProjectSync('overdeck')!, { env: {}, policyRefusal: policy, deftHold: async () => null, latestAutoMerge: () => null, forgeOf: () => 'github' });
+
+    // Right after a restart nobody knows the repairs: the rows wait, and none is blocked.
+    await executor();
+    expect([merged, blocked]).toEqual([[], []]);
+
+    await look();
+    expect([policy('PAN-20'), policy('PAN-21')?.status]).toEqual([null, 412]);
+    expect([await owner('PAN-20'), await owner('PAN-21')]).toEqual(['per-pr', 'batch']);
+    expect(await redMainProjectHold('overdeck')).toContain('waits because main is red');
+    await executor();
+    expect([merged, blocked]).toEqual([['PAN-20'], [2]]);
+
+    // Green again: the train takes everything as before.
+    Object.assign(github.runs[1]!, { status: 'completed', conclusion: 'success' });
+    await look();
+    expect(policy('PAN-20')?.status).toBe(412);
   });
 
   it('a cancelled run is not red', async () => {

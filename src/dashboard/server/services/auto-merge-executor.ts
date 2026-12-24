@@ -1,5 +1,7 @@
 import { emitActivityTts } from '../../../lib/activity-logger.js';
+import { BATCH_ROUTE_REASON } from '../../../lib/cloister/merge-route.js';
 import {
+  getActionableAutoMerge,
   getLatestAutoMerge,
   listDuePendingAutoMerges,
   markBlocked,
@@ -20,7 +22,7 @@ import { releaseAutoMergeHold } from '../../../lib/cloister/factory-release-stor
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { checksWaitNote } from './merge-check-wait.js';
 import { getMergeRun, setMergeRun } from './merge-queue-service.js';
-import { redMainHold } from './red-main.js';
+import { redMainHold, redMainRepairUnknown } from './red-main.js';
 import { automaticMergeEligibility, automaticMergeGate } from './merge-set-gate.js';
 
 export const AUTO_MERGE_EXECUTOR_INTERVAL_MS = 30_000;
@@ -113,6 +115,8 @@ export interface AutoMergeExecutorDeps {
   requeueAtHead?: (id: number, nextScheduledMergeAt: string, headSha: string) => boolean;
   /** PAN-7272: why no automatic merge of this PR may start now, or null; `redMainHold` by default. */
   redMainHold?: (issueId: string, prNumber: number | null | undefined) => Promise<string | null>;
+  /** PAN-7272: the red-main patrol has not looked at the project since the start; `redMainRepairUnknown` by default. */
+  redMainRepairUnknown?: (issueId: string) => boolean;
   /** PAN-7238: shows what a waiting row waits for on its merge run. */
   noteWait?: (issueId: string, note: string) => void;
   /** PAN-7272: shows the hold; the row has no merge run yet. */
@@ -155,6 +159,9 @@ function waitsForForge(facts: GateFacts): boolean {
 
 /** Step `validating-pr`: `queued` is the manual queue's, and `endQueuedMergeRun` leaves it alone. */
 function defaultNoteHold(issueId: string, note: string): void {
+  // The operator may have started this merge, or cancelled the row, while the hold was read.
+  const phase = getMergeRun(issueId)?.phase;
+  if (phase === 'merging' || phase === 'verifying' || getActionableAutoMerge(issueId)?.status !== 'pending') return;
   setMergeRun(issueId, { phase: 'queued', step: 'validating-pr', notes: note });
 }
 
@@ -339,6 +346,8 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
       ? await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId, branch)
       : await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId);
     if (!eligibility.eligible) {
+      // PAN-7272: right after a start nobody knows yet whether it repairs a red main, and a blocked row stays blocked.
+      if (eligibility.reason === BATCH_ROUTE_REASON && (deps.redMainRepairUnknown ?? redMainRepairUnknown)(entry.issueId)) continue;
       if (!(deps.markBlocked ?? markBlocked)(entry.id, eligibility.reason)) {
         log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
       }

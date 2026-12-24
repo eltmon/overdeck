@@ -59,6 +59,7 @@ import { polyrepoAutoMergeOptedIn, projectAutoMergeDefault, shouldHoldForUat } f
 import { AUTO_MERGE_COOLDOWN_MS } from '../../../lib/cloister/auto-merge-config.js';
 import { blockerReasonsFor } from '../../../lib/cloister/merge-blocker-types.js';
 import { isHighPriorityMerge, mergeRouteFor } from '../../../lib/cloister/merge-route.js';
+import { isRedMainRepair } from '../../../lib/ci/red-main-repairs.js';
 import { recentMergesForProject } from './recent-merges.js';
 import { stripIssueIdPrefix } from '../../../lib/review-artifact-title.js';
 import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-exclusion.js';
@@ -305,6 +306,7 @@ function routingFor(issueId: string, branch: string, config: ProjectConfig, root
     heldForUat,
     trainOn,
     highPriority,
+    repairsRedMain: isRedMainRepair(issueId),
     droppedFromBatch: trainOn && !highPriority && !heldForUat && deps.droppedFromBatch(issueId, root),
   });
   return {

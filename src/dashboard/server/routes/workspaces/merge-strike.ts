@@ -185,6 +185,8 @@ export interface MergeQueueAdvanceDeps {
   waiting?: (issueId: string, verdict: MergeGateVerdict) => void;
   /** PAN-7272: why a ready entry must wait although nothing is wrong with it, or null. It then waits without a limit. */
   hold?: (issueId: string, verdict: MergeGateVerdict) => Promise<string | null>;
+  /** PAN-7272: the entry is held now, for this reason. */
+  held?: (issueId: string, reason: string) => void;
   /** The issue's derived pipeline state — approvals, checks, and mergeability. */
   getDerivedState: (issueId: string) => Promise<DerivedIssueState>;
   /**
@@ -316,11 +318,13 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string): 
     if (readError !== null && wait) verdict = wait.verdict;
     // The entry may have left the queue during the reads (it completed, a
     // cancel, an operator): then it is neither started nor dropped here.
-    if (!deps.listQueued(projectKey).includes(issueId)) {
+    const leftQueue = (): boolean => {
+      if (deps.listQueued(projectKey).includes(issueId)) return false;
       deps.log(`[merge] ${issueId} left the ${projectKey} merge queue while its readiness was checked`);
       queuedWaits.delete(waitKey(issueId));
-      continue;
-    }
+      return true;
+    };
+    if (leftQueue()) continue;
 
     let unstartable = ineligible ?? (verdict ? mergeGateRefusal(verdict) : null);
     const limit = verdict ? forgeWaitLimit(verdict) : null;
@@ -341,7 +345,13 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string): 
       const suffix = readError === null ? '' : ` (the last forge read failed: ${readError})`;
       unstartable = { success: false, statusCode: 400, error: `Cannot merge: after ${(overall ? QUEUED_CHECKS_TIMEOUT_MS : limit) / 60_000} minutes, ${verdict.reason}${suffix}` };
     }
-    if (!unstartable && verdict && await deps.hold?.(issueId, verdict)) {
+    const hold = !unstartable && verdict ? await deps.hold?.(issueId, verdict) : null;
+    // The hold reads the forge too, so the entry may have been cancelled meanwhile.
+    if (leftQueue()) continue;
+    if (hold) {
+      // Its wait for the forge is over; the time under the hold must not count as one.
+      queuedWaits.delete(waitKey(issueId));
+      deps.held?.(issueId, hold);
       waiting += HELD_ENTRY_PACE;
       continue;
     }

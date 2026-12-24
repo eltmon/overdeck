@@ -208,7 +208,7 @@ describe('runBatchAutoPromoteTick', () => {
     // The stored drop routes PAN-3 per-PR; PAN-1 and PAN-2 stay on the batch path.
     const invalidated = [{ ...gen, status: 'invalidated' as const, members, heldOut }];
     const routeOf = (id: string) => mergeRouteFor({
-      heldForUat: false, trainOn: true, highPriority: false,
+      heldForUat: false, trainOn: true, highPriority: false, repairsRedMain: false,
       droppedFromBatch: droppedFromBatch(id, '/repos/overdeck', { listInvalidated: () => invalidated }),
     });
     expect(routeOf('PAN-3')).toBe('per-pr');

@@ -560,6 +560,14 @@ describe('advanceMergeQueue: a waiting head does not hold the queue (PAN-7238)',
     expect(triggered[1]).toEqual(['PAN-1', undefined]);
   });
 
+  it.each([['nothing holds it', null], ['main is red', 'waits because main is red']])('starts and notes nothing for an entry that is cancelled while the hold is read, and %s (PAN-7272)', async (_name, answer) => {
+    const { deps, triggered, queue } = harness(['PAN-1'], { 'PAN-1': 'ready' });
+    const held = vi.fn();
+    await advanceMergeQueue({ ...deps, held, hold: async () => { queue.splice(0, 1); return answer; } }, 'pan');
+    expect(triggered).toEqual([]);
+    expect(held).not.toHaveBeenCalled();
+  });
+
   it('drops an entry whose merge is refused before it takes the slot, so no walk tries it for ever', async () => {
     const { deps, queue } = harness(['PAN-1'], { 'PAN-1': 'ready' });
     const drops: string[] = [];

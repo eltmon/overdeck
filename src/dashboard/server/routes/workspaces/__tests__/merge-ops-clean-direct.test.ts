@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   markMergeProcessing: vi.fn(),
   clearManualQueueRun: vi.fn(),
   advanceMergeQueue: vi.fn(async () => {}),
+  queues: [] as Array<{ projectKey: string; queue: string[] }>,
   journalQueueDrop: vi.fn(),
   validateStrikeMergeRequest: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
   ciGreen: true,
@@ -134,7 +135,7 @@ vi.mock('../../../../../lib/merge-set.js', () => ({
 vi.mock('../../../../../lib/overdeck/merge.js', () => ({
   dequeueMerge: vi.fn(() => null),
   enqueueMerge: (...args: unknown[]) => mocks.enqueueMerge(...args),
-  getAllActiveQueues: vi.fn(() => []),
+  getAllActiveQueues: () => mocks.queues,
   getCurrentMerge: (...args: unknown[]) => mocks.getCurrentMerge(...args),
   markMergeProcessing: (...args: unknown[]) => mocks.markMergeProcessing(...args),
 }));
@@ -1299,7 +1300,16 @@ describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
       mocks.mergeGate.mockResolvedValue({ ready: false, reason: 'CI checks still pending on PR HEAD', facts });
       await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ message: 'Already queued for merge: waits for 20 checks of #3102' });
       expect(await hold('PAN-3110', { facts })).toBeNull();
+
+      // The entry of the operator waits, so an agent that asks again does not take it back.
+      mocks.mergeRun = null as never;
+      mocks.mergeGate.mockResolvedValue({ ready: true, facts });
+      mocks.getCurrentMerge.mockReturnValue('PAN-9');
+      mocks.queues = [{ projectKey: 'pan', queue: ['PAN-3110'] }];
+      await triggerMerge('PAN-3110', { kind: 'normal', byAgent: true });
+      expect(await hold('PAN-3110', { facts })).toBeNull();
     } finally {
+      mocks.queues = [];
       mocks.redMainHold.mockReset();
       mocks.redMainHold.mockResolvedValue(null);
     }
