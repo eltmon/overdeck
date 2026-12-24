@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T07:21:45.356Z",
+  "updated": "2026-12-24T07:28:09.108Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -27,6 +27,11 @@
       "reason": "feedback",
       "note": "[2026-12-24T07:21Z] ci-monitor → FAILED — seq 3",
       "timestamp": "2026-12-24T07:21:45.355Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T07:28Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-24T07:28:09.107Z"
     }
   ],
   "items": {
@@ -433,6 +438,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-24T07:21:45Z",
       "markdownBody": "# CI Failure Feedback for PAN-7204\n\nPull request: https://github.com/eltmon/overdeck/pull/7241 (head `e940fa28`)\n\nSource: check_run:test-shard (2/4)\n\n## Failing checks (1)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159269186214/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51531841686/job/159269186214  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T07:28:09Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7204\n\nPull request: https://github.com/eltmon/overdeck/pull/7241 (head `e940fa28`)\n\nSource: check_run:lint-group (effect)\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: lint.\n\n## Failing checks (2)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159269196488/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51531841686/job/159269196488  \n*(No log excerpt available.)*\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159269196486/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51531841686/job/159269196486  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ]
 }
