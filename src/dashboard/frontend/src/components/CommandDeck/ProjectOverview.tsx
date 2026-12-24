@@ -185,7 +185,7 @@ export function ProjectOverview({
     return { feature, derived, phase: bucketFeaturePhase(feature, derived) };
   });
   const groups = groupPipelineEntries(bucketedFeatures, { agentsPending });
-  const laneOf = laneByIssue(groups);
+  const laneOf = laneByIssue(groups, { agentsPending });
   const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, laneIssueIds: new Set(laneOf.keys()), laneOf });
 
   const onRowAction = (row: BacklogRow, action: RowAction) => {
