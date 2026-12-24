@@ -18,6 +18,8 @@ type Project = { name: string; path: string; issue_prefix?: string; github_repo?
 const registry = vi.hoisted(() => ({ projects: {} as Record<string, Project> }));
 
 vi.mock('../../../src/lib/projects.js', () => ({
+  // PAN-7128: the launcher reads push_policy from projects.yaml (resolveOperatorPushRepos).
+  loadProjectsConfigSync: () => ({ projects: registry.projects }),
   getIssuePrefix: (config: Project) => config.issue_prefix,
   getProjectSync: (key: string) => registry.projects[key] ?? null,
   findProjectByPath: () => null,

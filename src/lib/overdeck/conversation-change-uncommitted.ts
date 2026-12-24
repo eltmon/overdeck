@@ -31,6 +31,7 @@ import { readRepoState, type RepoState } from './conversation-change-repo-state.
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 import type { TurnEvidenceFile } from './conversation-turn-evidence.js';
 import { turnIdAt } from './conversation-turn-index.js';
+import { conversationWork } from '../conversation-work.js';
 
 const execFileAsync = promisify(execFile);
 const MAX_UNTRACKED_BYTES = 2 * 1024 * 1024;
@@ -260,7 +261,8 @@ function editsOf(
   if (!known) editsByParse.set(parsed, known = new Map());
   let edits = known.get(key);
   if (!edits) {
-    edits = collectEdits(parsed, cwd, repoRelativeMapper(roots.repoRoot, roots.realRoot, realDirs));
+    edits = conversationWork('collectEdits', parsed, () =>
+      collectEdits(parsed, cwd, repoRelativeMapper(roots.repoRoot, roots.realRoot, realDirs)));
     if (known.size >= EDITS_PER_PARSE_MAX) known.clear();
     known.set(key, edits);
   }
@@ -276,8 +278,25 @@ export function editedFiles(input: {
   return editsOf(input.parsed, input.cwd, { repoRoot: input.repoRoot, realRoot: input.repoRoot }, new Map());
 }
 
-/** Every directory an edit of `parsed` touches, so realpaths can be resolved before mapping. */
-function editDirs(parsed: ConversationDiffParseResult, cwd: string): Set<string> {
+const editDirsByParse = new WeakMap<ConversationDiffParseResult, Map<string, ReadonlySet<string>>>();
+
+/**
+ * Every directory an edit of `parsed` touches, so realpaths can be resolved before mapping. Collected once
+ * per parse result and folder (PAN-7161): a refresh asks for each other conversation too, changed or not.
+ */
+function editDirs(parsed: ConversationDiffParseResult, cwd: string): ReadonlySet<string> {
+  let known = editDirsByParse.get(parsed);
+  if (!known) editDirsByParse.set(parsed, known = new Map());
+  let dirs = known.get(cwd);
+  if (!dirs) {
+    dirs = conversationWork('editDirs', parsed, () => collectEditDirs(parsed, cwd));
+    if (known.size >= EDITS_PER_PARSE_MAX) known.clear();
+    known.set(cwd, dirs);
+  }
+  return dirs;
+}
+
+function collectEditDirs(parsed: ConversationDiffParseResult, cwd: string): Set<string> {
   const dirs = new Set<string>();
   for (const edits of parsed.fileEditsByAssistantId?.values() ?? []) {
     for (const edit of edits) dirs.add(dirname(isAbsolute(edit.filePath) ? edit.filePath : resolve(cwd, edit.filePath)));

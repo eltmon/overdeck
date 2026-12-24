@@ -35,6 +35,7 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
     rawTrackerState: trackerStatus ?? undefined,
     workStart: derived?.workStart,
     prOutsidePipeline: derived?.prOutsidePipeline,
+    operatorPush: derived?.operatorPush,
     // PAN-7130: "working" needs a live agent; a running work agent counts,
     // the same as the Status section's workRunning check.
     agentLive: derived?.agentLive === true || agents.some((agent) => agent.role === 'work' && !isEndedAgent(agent)),

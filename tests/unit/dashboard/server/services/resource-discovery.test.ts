@@ -112,7 +112,7 @@ vi.mock('../../../../../src/lib/pan-dir/specs.js', () => ({
 }));
 
 vi.mock('../../../../../src/lib/prd-locations.js', () => ({
-  findDraftPrd: mocks.findDraftPrd,
+  createDraftPrdFinder: () => mocks.findDraftPrd,
 }));
 
 vi.mock('../../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({

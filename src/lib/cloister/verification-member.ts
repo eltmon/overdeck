@@ -28,6 +28,7 @@ import { parseCompositeSnapshot, type HeadAnchor } from '../git-utils.js';
 import { loadWorkspaceEnvForProject } from '../workspace-env.js';
 import { requireMemberConfig } from '../workspace-manager/issue-members.js';
 import { isKeyedRoot, layoutOfRoot } from '../workspace-root-layout.js';
+import { issuePushPolicy } from '../projects/push-policy.js';
 
 const execAsync = promisify(exec);
 
@@ -48,11 +49,13 @@ export async function syncRootsToTargetBranch(
   let unmergedBase: string | undefined;
   const unmergedBases = new Map<string, string>();
   const syncResults: SyncResult[] = [...prHeadFailures];
+  // PAN-7128: an operator-push workspace is never merged locally: a merge commit would make the reviewed head differ from the PR head.
+  const operatorPush = issuePushPolicy(issueId) === 'operator';
   for (const root of repoRoots) {
     if (prHeadFailures.some(f => f.repoDir === root.dir)) continue;
     // PAN-6113: pushing a merge commit cancels the CI run already testing this PR merged with the target.
     // PAN-6944: a member uses its own project's limit.
-    const maxBehind = isPolyrepo ? null
+    const maxBehind = operatorPush ? Number.MAX_SAFE_INTEGER : isPolyrepo ? null
       : targetMergeSkipLimit(layoutOfRoot(root) === 'members' ? requireMemberConfig(root.repoKey, issueId) : projectConfig);
     const repoName = isKeyedRoot(root) ? root.repoKey : undefined;
     const displayName = repoName || basename(workspacePath);
@@ -71,6 +74,13 @@ export async function syncRootsToTargetBranch(
     const skipped = maxBehind === null ? null : await skipCleanTargetMerge(root.dir, root.targetBranch, maxBehind, rootEnv);
     unmergedBase = skipped?.mergeBase;
     if (skipped?.mergeBase) unmergedBases.set(root.repoKey, skipped.mergeBase);
+    if (!skipped && operatorPush) {
+      syncResults.push({
+        repoDir: root.dir, repoName: displayName, targetBranch: root.targetBranch, success: false,
+        errorOutput: `origin/${root.targetBranch} could not be shown to merge cleanly into the pushed branch (a conflict, or a git error checking it), and push_policy is operator: rebase it and push again.`,
+      });
+      continue;
+    }
     syncResults.push(skipped ?? await syncSingleRepo(root.dir, root.targetBranch, rootEnv));
   }
   return { syncResults, unmergedBase, unmergedBases };
@@ -132,20 +142,23 @@ export function buildVerificationPlaceholders(
 /**
  * Install dependencies and build workspace packages for a monorepo workspace. Failures only warn.
  * `keepLockfile` (PAN-7003): the folder is not Overdeck's, so the install may not write a lockfile there.
+ * Returns true when the install succeeded (PAN-6115: the `install` gate then skips the admission queue).
  */
 export async function installWorkspaceDependencies(
   workspacePath: string,
   projectConfig: ProjectConfig | null | undefined,
   logPrefix: string,
   options: { keepLockfile?: boolean } = {},
-): Promise<void> {
-  if (options.keepLockfile && !existsSync(join(workspacePath, 'package.json'))) return;
+): Promise<boolean> {
+  if (options.keepLockfile && !existsSync(join(workspacePath, 'package.json'))) return false;
   const packageManager = projectConfig?.package_manager || 'npm';
   const keepLockfile = packageManager === 'npm' ? ' --no-save' : ' --frozen-lockfile';
   const installCmd = `${packageManager} install${options.keepLockfile ? keepLockfile : ''}`;
+  let installed = false;
   try {
     console.log(`[${logPrefix}] Installing dependencies: ${installCmd}`);
     await execAsync(installCmd, { cwd: workspacePath, encoding: 'utf-8', timeout: 60000 });
+    installed = true;
   } catch (installErr) {
     console.warn(`[${logPrefix}] Dependency install warning: ${(installErr as Error).message}`);
   }
@@ -163,6 +176,7 @@ export async function installWorkspaceDependencies(
       }
     }
   }
+  return installed;
 }
 
 // ─── PAN-6944: members layout ────────────────────────────────────────────────
@@ -258,9 +272,8 @@ export async function verifyMember(
     testsOnCi = testsMode === 'ci';
     // PAN-6983: BRANCH_NAME is the member's own source branch (an adopted PR keeps its branch).
     const placeholders = { ...buildVerificationPlaceholders(root.dir, config, base), BRANCH_NAME: root.sourceBranch };
-    if (!ctx.workspaceInfo.isRemote && existsSync(join(root.dir, 'package.json'))) {
-      await installWorkspaceDependencies(root.dir, config, logPrefix);
-    }
+    const dependenciesInstalled = !ctx.workspaceInfo.isRemote && existsSync(join(root.dir, 'package.json'))
+      && await installWorkspaceDependencies(root.dir, config, logPrefix);
     const testSkipStart = Date.now();
     const testSkip = await evaluateTestSkipGate(ctx.workspacePath, [root], `${root.repoKey}@${head}`);
     if (testSkip.failed) {
@@ -275,6 +288,7 @@ export async function verifyMember(
         vmName: ctx.workspaceInfo.vmName,
         placeholders,
         workspaceEnv: loadWorkspaceEnvForProject(config, root.dir),
+        dependenciesInstalled,
         ...(ctx.onGateLog ? { onLog: ctx.onGateLog } : {}),
         ...(ctx.onAdmissionPhase ? { onAdmissionPhase: ctx.onAdmissionPhase } : {}),
       }));

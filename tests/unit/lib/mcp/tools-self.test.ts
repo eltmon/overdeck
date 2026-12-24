@@ -337,6 +337,25 @@ describe('task_done itemIds (PAN-5118)', () => {
     expect(api.calls).toEqual([]);
   });
 
+  it('posts evidence or result with the ids (PAN-7128)', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, ['tell'], true);
+    await callTool(client, 'task_done', { itemIds: ['study', 'study.ac1'], evidence: '/notes/study.md' });
+    await callTool(client, 'task_done', { itemId: 'pick', result: 'Keep SQLite' });
+    expect(api.calls).toEqual([
+      { method: 'POST', path, body: { itemIds: ['study', 'study.ac1'], evidence: '/notes/study.md' } },
+      { method: 'POST', path, body: { itemId: 'pick', result: 'Keep SQLite' } },
+    ]);
+  });
+
+  it('refuses evidence and result together, with no call (PAN-7128 ac2)', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, ['tell'], true);
+    const result = await callTool(client, 'task_done', { itemId: 'pick', evidence: '/a.md', result: 'x' });
+    expect(result.isError).toBe(true);
+    expect(api.calls).toEqual([]);
+  });
+
   it('refuses an empty itemIds, with no call', async () => {
     const api = fakeApi({});
     const client = await connectClient(api, ['tell'], true);
