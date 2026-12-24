@@ -1056,6 +1056,7 @@ src/lib/__tests__/snapshotCache.test.ts
 src/lib/__tests__/socketGenerations.test.ts
 src/lib/__tests__/syntaxTheme.test.ts
 src/lib/__tests__/telemetry.test.ts
+src/lib/__tests__/tokenRate.test.ts
 src/lib/__tests__/uiTokenStyles.test.ts
 src/lib/__tests__/useChannelMediaSrc.test.tsx
 src/lib/__tests__/useDecisions-permission.test.ts
