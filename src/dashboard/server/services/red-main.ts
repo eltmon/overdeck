@@ -32,11 +32,12 @@
  * tried again; a person is told instead.
  */
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 
 import { deriveProjectCi, type ProjectCiSnapshot } from '@overdeck/contracts';
 
-import { emitActivityEntryOncePortable, emitActivityEntryPortable } from '../../../lib/activity-logger.js';
+import { emitActivityEntryOnce, emitActivityEntryOncePortable, type EmitActivityOptions } from '../../../lib/activity-logger.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { projectCiGhApi } from '../../../lib/ci/project-ci-github.js';
 import {
@@ -222,11 +223,18 @@ async function defaultAnnounce(id: string, message: string, options: { needsYou:
   return outcome === 'duplicate' ? 'known' : outcome === 'failed' ? 'failed' : 'new';
 }
 
+/**
+ * Writes the row again under its id, and answers only once it is stored: the dashboard's `appendAsync` resolves
+ * for a failed batch too (PAN-7347). The key is fresh, so the row is no repeat of the earlier one.
+ */
+const writeAgain = async (entry: EmitActivityOptions & { id: string }): Promise<boolean> =>
+  await emitActivityEntryOnce(entry, randomUUID()) === 'appended';
+
 const defaultRepeat = (id: string, message: string, link: string): Promise<boolean> =>
-  emitActivityEntryPortable({ id, message, source: 'cloister', level: 'warn', audience: 'feed', needsYou: true, details: JSON.stringify({ url: link }) });
+  writeAgain({ id, message, source: 'cloister', level: 'warn', audience: 'feed', needsYou: true, details: JSON.stringify({ url: link }) });
 
 const defaultClear = (id: string, message: string): Promise<boolean> =>
-  emitActivityEntryPortable({ id, message, source: 'cloister', level: 'success', audience: 'diagnostic' });
+  writeAgain({ id, message, source: 'cloister', level: 'success', audience: 'diagnostic' });
 
 /** Loaded on the first message: it pulls in the agent runtime. */
 let messaging: Promise<typeof import('../../../lib/agents/messaging.js')> | undefined;

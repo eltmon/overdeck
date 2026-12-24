@@ -329,8 +329,8 @@ export async function removeExpiredVolumes(overrides: Partial<ExpiryDeps> = {}):
     // Without its issue and project nobody can say whether it is still needed, so it shows no date either.
     if (kept.issueId && (kept.noProject ?? false) !== !project) {
       // It said "until somebody removes it" until now, so it gets a date that lies ahead, and 7 full days.
-      await writeRecord({ ...kept, noProject: !project, ...(project ? { keptAt: new Date(deps.now()).toISOString() } : {}) }).catch(() => undefined);
-      if (project) actions.push(`volume ${kept.volume} has a date again: its project is known`);
+      const written = await writeRecord({ ...kept, noProject: !project, ...(project ? { keptAt: new Date(deps.now()).toISOString() } : {}) }).catch(() => null);
+      if (project && written) actions.push(`volume ${kept.volume} has a date again: its project is known`);
       continue;
     }
     if (!kept.issueId || !project || deps.now() < Date.parse(kept.keptAt) + KEEP_MS) continue;

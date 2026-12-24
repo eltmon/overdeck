@@ -278,10 +278,7 @@ export async function emitActivityEntryOncePortable(
  */
 export async function emitActivityEntryPortable(options: EmitActivityOptions): Promise<boolean> {
   try {
-    const store = getActivityEventStore();
-    if (store) {
-      // PAN-7347: `appendAsync` resolves also when the batch failed (0), and in the Deacon as soon as it queued the row.
-      if (store.appendOnce) return await store.appendOnce(buildActivityEntryEvent(options), randomUUID()) === 'appended';
+    if (getActivityEventStore()) {
       await emitActivityEntryDurable(options);
       return true;
     }
