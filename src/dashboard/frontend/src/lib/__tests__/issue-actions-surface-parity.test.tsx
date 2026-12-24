@@ -671,7 +671,7 @@ beforeEach(() => {
     if (url.startsWith('/api/costs/stream')) {
       return Response.json({ events: [], byIssue: {}, count: 0 });
     }
-    if (url === '/api/issues/resource-allocated') return Response.json([]);
+    if (url === '/api/issues/resource-allocated?scan=1') return Response.json([]);
     if (url.startsWith('/api/session-trees')) return Response.json({ trees: [] });
     if (url.endsWith('/api/dashboard/session')) return Response.json({ csrfToken: 'test-csrf-token' });
     if (url === '/api/settings') return Response.json({ tts: { mutedIssues: [] } });

@@ -29,6 +29,7 @@ import { getSetting, setSetting } from '../../../lib/overdeck/control-settings.j
 import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
 import { isSupervisorUnitFailed, SUPERVISOR_UNIT_NAME } from '../../../lib/systemd.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import {
   createSupervisorReachabilityTracker,
   type SupervisorReachabilityTracker,
@@ -37,6 +38,8 @@ import { getSupervisorUrl } from '../../../lib/supervisor.js';
 
 export const RESTART_ANNOUNCER_LAST_TS_KEY = 'restart_announcer.last_announced_ts';
 const POLL_MS = 15_000;
+/** PAN-5972: asking systemd starts a process, so not every pass asks. */
+const supervisorUnitFailed = createSettledTtlPromiseCache<'unit', boolean>(60_000);
 const BOOTSTRAP_POLL_MS = 1_000;
 const BOOTSTRAP_FAST_POLL_COUNT = 30;
 const ANNOUNCE_MAX_AGE_MS = 60 * 60_000;
@@ -292,7 +295,7 @@ export async function announceNewRestart(deps: RestartAnnouncerDeps = {}): Promi
   const writeStatus = deps.writeStatus
     ?? ((status: RestartStatus) => writeRestartStatus(status));
   const readSupervisorUnitFailed = deps.readSupervisorUnitFailed
-    ?? (() => isSupervisorUnitFailed());
+    ?? (() => supervisorUnitFailed('unit', isSupervisorUnitFailed));
   const emit = deps.emit ?? emitActivityEntry;
   const getLastAnnounced = deps.getLastAnnounced
     ?? (() => getSetting(RESTART_ANNOUNCER_LAST_TS_KEY));

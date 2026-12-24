@@ -11,6 +11,9 @@
  * lock `overdeck.pane-window:<deckKey>:<paneId>` for its lifetime, which is how
  * the dashboard knows the tab is detached (D4, D8).
  *
+ * With ?plan=<target> the window shows a plan that is no dashboard tab (PAN-7200):
+ * no deck, no lock and no link.
+ *
  * PaneWindowInbox must never render here: it would load dashboard decks into
  * this window's store and persist them (NFR-2).
  */
@@ -28,6 +31,7 @@ import { paneSpecOf, paneWindowLock, popoutDeckKey } from '../components/Stage/p
 import { codePaneDraftKey, paneHasUnsavedText, stashCodePaneViewState, unsavedPaneMessage } from '../components/Stage/paneWindows/openPaneWindow';
 import { adoptedStashId, takeStashedViewState } from '../components/explorer/code/view-state-registry';
 import { decodePaneSpec, encodePaneSpec } from '../components/Stage/paneWindows/paneUrlSpec';
+import { decodeTarget } from '../components/xbrief/planWindow';
 import { needsDeckData } from '../components/Stage/paneWindows/poppable';
 import { useCodexAutoRetry } from '../hooks/useCodexAutoRetry';
 import { flushPanesPersistence, readStoredPane, usePanesStore, type WorkspacePane } from '../lib/panesStore';
@@ -36,6 +40,8 @@ import { flushPanesPersistence, readStoredPane, usePanesStore, type WorkspacePan
 const PaneWindowDeckBody = lazy(() =>
   import('../components/Stage/paneWindows/PaneWindowDeckBody').then((m) => ({ default: m.PaneWindowDeckBody })),
 );
+
+const PlanWindowPage = lazy(() => import('../components/xbrief/PlanWindowPage'));
 
 const MESSAGE_CLASS = 'flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground';
 
@@ -172,6 +178,13 @@ function returnToDashboard(popoutDeck: string, paneId: string, adoptAs?: { deckK
 export function StandalonePaneRoute() {
   useCodexAutoRetry();
   const params = new URLSearchParams(window.location.search);
+  if (params.has('plan')) {
+    return (
+      <Suspense fallback={null}>
+        <PlanWindowPage target={decodeTarget(params.get('plan'))} />
+      </Suspense>
+    );
+  }
   const deckKey = params.get('deck');
   const paneId = params.get('pane');
   if (!deckKey || !paneId) {

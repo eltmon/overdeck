@@ -459,6 +459,7 @@ The dashboard shows an issue's plan in the document viewer, the same one that `n
 | Plan tab, Map view, in the drawer and the Stage tab | `DrawerPlanPanel` → `IssuePlanPanel` | Reads the plan and opens on the dependency map |
 | Stage plan pane | `XBriefTab` → `IssuePlanPanel` | Reads the plan and opens on the overview |
 | Full-screen button, the Kanban feature card's xBRIEF action, the project tree's xBRIEF chip, **Open plan** on the workspace page | `XBriefFullscreen` | Edits a copy of the plan |
+| **Open in its own window** in the Plan tab or in full screen | `PlanWindowPage` | Reads the plan, or edits a copy, in a separate browser window (PAN-7200) |
 | Workspace page | `IssuePlanSummary` | Shows the title and the progress line |
 
 `IssuePlanDocument` is the one host that puts the viewer on an issue's plan. `XBriefFullscreen` is mounted once in `App.tsx`; an entry point calls `openXbriefViewer(issueId)` and adds no query key or route of its own.

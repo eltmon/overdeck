@@ -4,6 +4,8 @@ import { PanRpcError, type ExplorerReadFileResult } from '@overdeck/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspacePane } from '../../../../lib/panesStore'
 
+const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }))
+vi.mock('sonner', () => ({ toast: toastMock }))
 const mocks = vi.hoisted(() => ({ readFile: vi.fn(), writeFile: vi.fn(), beginEdit: vi.fn(), ensureEditRoot: vi.fn() }))
 
 vi.mock('../../rootForConversation', async (importOriginal) => ({
@@ -68,6 +70,41 @@ beforeEach(() => {
   mocks.readFile.mockResolvedValue(read(planText('Before')))
 })
 afterEach(cleanup)
+
+describe('the window button of a plan tab (PAN-7200)', () => {
+  let openSpy: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    toastMock.error.mockReset()
+    openSpy = vi.spyOn(window, 'open').mockReturnValue({} as Window)
+  })
+  afterEach(() => openSpy.mockRestore())
+  const windowButton = { name: 'Open in its own window' }
+
+  it('opens the tab in its window at the viewer’s place', async () => {
+    show()
+    const plan = await viewer()
+    fireEvent.click(plan.getAllByRole('button', { name: /^Dependency map/ })[0]!)
+    fireEvent.click(plan.getByRole('button', windowButton))
+    const { pathname, searchParams } = new URL(String(openSpy.mock.calls[0]![0]), 'http://localhost')
+    expect(pathname).toBe('/popout/pane')
+    expect([searchParams.get('deck'), searchParams.get('pane')]).toEqual(['PAN-1', 'p1'])
+    expect(JSON.parse(searchParams.get('place')!)).toMatchObject({ page: 'map', zoom: 'fit' })
+  })
+
+  it('opens nothing over unsaved edits', async () => {
+    show()
+    const plan = await retitle('Mine')
+    fireEvent.click(plan.getByRole('button', windowButton))
+    expect(openSpy).not.toHaveBeenCalled()
+    expect(toastMock.error).toHaveBeenCalledWith('Save a before opening it in a new window.')
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Mine')
+  })
+
+  it('is absent in the tab’s own window', async () => {
+    render(<CodePane pane={paneFor()} ctx={{ workspaceId: 'popout:p1', openPane: () => {} }} />)
+    expect((await viewer()).queryByRole('button', windowButton)).toBeNull()
+  })
+})
 
 describe('CodePane with an xBRIEF plan', () => {
   it('shows the plan by default and its JSON on request', async () => {

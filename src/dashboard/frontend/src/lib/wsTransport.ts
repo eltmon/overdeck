@@ -25,6 +25,7 @@ import { useConnectionState } from './connectionState'
 import { tolerateBusyServer } from './busyServerSocket'
 import { DashboardSessionUnauthorizedError } from './dashboardSessionError'
 import { isNativeShell } from './nativeShell'
+import { setMessageSocketBoot } from './messageSocket'
 import { SocketGenerationTracker, type TrackedAttempt } from './socketGenerations'
 import { WsOutageLog } from './wsOutageLog'
 
@@ -158,10 +159,11 @@ export function ensureDashboardSession(url?: string): Promise<void> {
     })
     if (response.status === 401) throw new DashboardSessionUnauthorizedError(sessionUrl)
     if (!response.ok) throw new Error(`Dashboard session bootstrap failed: HTTP ${response.status}`)
-    const data = await response.json().catch(() => null) as { csrfToken?: unknown } | null
-    return typeof data?.csrfToken === 'string' ? data.csrfToken : null
-  }))).then((csrfTokens) => {
-    dashboardCsrfToken = csrfTokens.find((csrfToken) => csrfToken !== null) ?? null
+    const data = await response.json().catch(() => null) as { csrfToken?: unknown; messageSocket?: unknown } | null
+    return { csrfToken: typeof data?.csrfToken === 'string' ? data.csrfToken : null, messageSocket: typeof data?.messageSocket === 'string' ? data.messageSocket : null }
+  }))).then((sessions) => {
+    dashboardCsrfToken = sessions.find(({ csrfToken }) => csrfToken !== null)?.csrfToken ?? null
+    setMessageSocketBoot(sessions[0]?.messageSocket ?? null) // the first is the server that /ws/rpc reaches
     useConnectionState.getState().setSessionAuthFailed(false)
   }).catch((err) => {
     dashboardSessionPromise = null
@@ -287,6 +289,37 @@ export class WsTransport {
     if (this.disposed) throw new Error('WsTransport disposed')
     const client = await this.clientPromise
     return this.runtime.runPromise(Effect.suspend(() => execute(client)))
+  }
+
+  /**
+   * One request on the socket that is open now (PAN-7164), or null when none is. `request` waits for the
+   * next socket and never hears that its own one closed; this one rejects as soon as the socket closes,
+   * and then never goes out on a later one.
+   */
+  requestOnOpenSocket<TSuccess>(
+    execute: (client: PanRpcProtocolClient) => Effect.Effect<TSuccess, Error, never>,
+    signal: AbortSignal,
+  ): Promise<TSuccess> | null {
+    if (this.disposed || !this.socketGenerations.isOpen) return null
+    const stop = new AbortController()
+    return new Promise<TSuccess>((resolve, reject) => {
+      const lost = (): void => {
+        stop.abort()
+        reject(new Error('The socket closed before the answer'))
+      }
+      const cancelClose = this.socketGenerations.onNextClose(lost)
+      signal.addEventListener('abort', lost, { once: true })
+      this.clientPromise
+        .then((client) => {
+          stop.signal.throwIfAborted()
+          return this.runtime.runPromise(Effect.suspend(() => execute(client)), { signal: stop.signal })
+        })
+        .then(resolve, reject)
+        .finally(() => {
+          cancelClose()
+          signal.removeEventListener('abort', lost)
+        })
+    })
   }
 
   /** Stream to completion (one-shot) */

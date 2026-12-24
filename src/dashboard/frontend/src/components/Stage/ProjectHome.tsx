@@ -69,6 +69,8 @@ export interface ProjectHomeProps {
   onOpenWiki?: (wiki: WikiRef) => void
   /** PAN-6397 FR-15: the session trees have not answered, so no row may read stalled or no agent. */
   agentDataPending?: boolean
+  /** PAN-7251: `features` may miss issues; see `ProjectData.scan`. */
+  scan?: 'waiting' | 'failed'
   api: StageApi
 }
 
@@ -122,6 +124,7 @@ export function ProjectHome({
   onOpenNeedsYou,
   onOpenWiki,
   agentDataPending = false,
+  scan,
   api,
 }: ProjectHomeProps) {
   const needsYouRef = useRef<HTMLElement>(null)
@@ -226,6 +229,7 @@ export function ProjectHome({
               inReview={{
                 count: reviewEntries.length,
                 prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),
+                scan,
               }}
               changes={changes}
               spend={spend.data ?? null}
@@ -266,6 +270,7 @@ export function ProjectHome({
               inReviewRef={inReviewRef}
               issuePrefixes={issuePrefixes}
               agentsPending={agentDataPending}
+              scan={scan}
               onStartIssue={projectKey ? () => openStartIssueDialog({ projectKey }) : undefined}
             />
           )}

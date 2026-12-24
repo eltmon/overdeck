@@ -22,6 +22,7 @@ import { BacklogFocusMap, MapKey } from '../components/backlog/page/BacklogFocus
 import { BacklogIssuePanel, type OpenIssue } from '../components/backlog/page/BacklogIssuePanel';
 import { CodeAreasDialog } from '../components/backlog/page/CodeAreasDialog';
 import { buildBacklogIndex } from '../components/backlog/page/backlogIndex';
+import { withRunningIssues } from '../components/backlog/page/runningIssues';
 import { useSequenceEdits } from '../components/backlog/page/useSequenceEdits';
 import { useSequencerPass } from '../components/backlog/page/useSequencerPass';
 import { useStoredIssueSort } from '../components/backlog/page/useStoredIssueSort';
@@ -37,7 +38,7 @@ import { useHostWidth } from '../components/frame/sidePanelFit';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../components/shared/ContextMenu';
 import { openIssuePlanDialog } from '../components/Stage/HomePane/startIssue';
 import { openStartIssueDialog } from '../components/Stage/HomePane/startIssueDialogStore';
-import { useDashboardStore } from '../lib/store';
+import { selectIsBootstrapped, useDashboardStore } from '../lib/store';
 
 export interface BacklogSequencerPageProps {
   onIssueAction?: OpenIssue;
@@ -99,19 +100,33 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const { data: registered = [] } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
   const { projectsWithSessions, sessionTreesLoaded } = useDeckProjects({ poll: false });
   const derivedById = useDashboardStore((state) => state.derivedIssueStateByIssueId);
+  const statesLoaded = useDashboardStore(selectIsBootstrapped);
   const registration = registered.find((entry) => entry.key === project);
-  const features = projectsWithSessions.find((entry) => project !== null && entry.key === project)?.features ?? [];
-  const entries: BucketedFeature[] = features.map((feature) => {
-    const derived = derivedById[feature.issueId] ?? derivedById[feature.issueId.toUpperCase()];
-    return { feature, derived, phase: bucketFeaturePhase(feature, derived) };
-  });
-  const laneOptions = { agentsPending: !sessionTreesLoaded };
-  const lanes = groupPipelineEntries(entries, laneOptions);
-  const laneOf = laneByIssue(lanes);
+  const deckProject = projectsWithSessions.find((entry) => project !== null && entry.key === project);
+  const features = deckProject?.features ?? [];
+  const scan = deckProject?.scan;
   const nodes = mergeUnrankedNodes(data?.nodes ?? [], data?.unranked ?? []);
   const prefixes = registration?.issuePrefixes?.length
     ? registration.issuePrefixes
     : data ? [...new Set(nodes.map((node) => issuePrefixOf(node.issueId)))] : null;
+  const ownPrefixes = new Set((prefixes ?? []).map((prefix) => prefix.toUpperCase()));
+  const nodeTitle = new Map(nodes.map((node) => [node.issueId, node.title] as const));
+  // The feature list is empty while the server warms up after a restart, so the live issue states add what it lacks.
+  const entries: BucketedFeature[] = withRunningIssues(features.map((feature) => {
+    const derived = derivedById[feature.issueId] ?? derivedById[feature.issueId.toUpperCase()];
+    return { feature, derived, phase: bucketFeaturePhase(feature, derived) };
+  }), {
+    derivedById,
+    belongs: (issueId) => ownPrefixes.has(issuePrefixOf(issueId)),
+    titleOf: (issueId) => nodeTitle.get(issueId),
+    projectName: project ?? '',
+  });
+  const agentsPending = !sessionTreesLoaded || features.length === 0;
+  // The page does not know yet whether anything runs: no source has answered, or the server has not read the project since its start (PAN-7251).
+  const runningUnknown = entries.length === 0 && (!statesLoaded || scan === 'waiting');
+  const laneOptions = { agentsPending };
+  const lanes = groupPipelineEntries(entries, laneOptions);
+  const laneOf = laneByIssue(lanes);
   const backlog = useBacklogRows(sequence, {
     projectKey: projectParam, prefixes, laneIssueIds: new Set(laneOf.keys()), laneOf, includeUnranked: true, booksOf: project,
   });
@@ -141,7 +156,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const rowById = new Map(backlog.rows.map((row) => [row.issueId, row] as const));
   const laneStatus = new Map(entries.filter((entry) => laneOf.has(entry.feature.issueId.toUpperCase()))
     .map((entry) => [entry.feature.issueId, pipelineRowStatus(entry, false, laneOptions)] as const));
-  const featureTitle = new Map(features.map((feature) => [feature.issueId, feature.title] as const));
+  const featureTitle = new Map(entries.map(({ feature }) => [feature.issueId, feature.title] as const));
   const titleOf = (issueId: string) => rowById.get(issueId)?.title ?? index.node(issueId)?.title ?? featureTitle.get(issueId) ?? issueId;
   const statusOf = (issueId: string): RowStatus => laneStatus.get(issueId) ?? rowById.get(issueId)?.status ?? UNKNOWN_STATUS;
   const slots = data?.slots ?? null;
@@ -219,11 +234,13 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           </select>
         )}
       </IssueTableHead>
-      {!condition && (
+      {!condition && runningUnknown && <div className={tableStyles.state} data-testid="running-unknown">Reading what is running…</div>}
+      {!condition && !runningUnknown && (
         <PipelineSection
           entries={entries}
           issueCosts={NO_COSTS}
-          agentsPending={!sessionTreesLoaded}
+          agentsPending={agentsPending}
+          scan={scan}
           filter={filter}
           sort={sort}
           nodeById={backlog.nodeById}
@@ -327,7 +344,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
 
         {ranked && backlog.state === 'ready' && (
           <BacklogFacts
-            lanes={{ building: count('building'), review: count('review'), ready: count('ready'), stalled: count('stalled') }}
+            scan={scan}
+            lanes={runningUnknown || (scan && entries.length === 0) ? null : { building: count('building'), review: count('review'), ready: count('ready'), stalled: count('stalled') }}
             rows={backlog.rows}
             slots={slots}
             onJump={(target) => showList(target === 'lanes' ? 'all' : target, target)}

@@ -232,6 +232,7 @@ export function productionSubmitQueueDeps(conversationName: string): SubmitQueue
     deliver: async (text) => decodeDoorResponse(await handleConversationMessage(conversationName, { message: text }, {
       resolveSessionFile,
       generateAiTitle: async () => {},
+      origin: 'typed', // PAN-7204: a person in the shared session wrote it
     })),
     activity: async () => {
       const file = await sessionFile();

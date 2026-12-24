@@ -10,11 +10,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { parse } from '../../../../../../packages/xbrief/model.mjs';
 import type { WorkspacePlanFile } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { Modal } from '../shared/Modal';
-import { DocumentViewer, type PlanCopy } from './document/DocumentViewer.jsx';
+import { DocumentViewer, type PlanCopy, type PlanPlace } from './document/DocumentViewer.jsx';
 import { PlanFrame } from './document/PlanFrame';
 import { issueDraftKey, usePlanDrafts } from './planDrafts';
 import { planRichText } from './planRichText';
 import { invalidPlanMessage } from './planText';
+import { openPlanWindow, windowPlace } from './planWindow';
 import type { XBriefDocument, XBriefInspectionPolicy } from './types';
 
 export interface IssuePlanDocumentProps {
@@ -25,7 +26,15 @@ export interface IssuePlanDocumentProps {
   initialPage: 'plan' | 'map';
   /** Closes the full-screen viewer. */
   onClose?: () => void;
+  /** This plan is all its window shows (PlanWindowPage): no overlay and no button for a window. */
+  inWindow?: boolean;
 }
+
+// Edits live in this page's memory, so they cannot move to another window.
+const UNSAVED = {
+  read: 'Discard or export your edits before opening the plan in a new window.',
+  edit: 'Export your edited copy, or choose Review edits and Reset draft, before opening it in a new window.',
+};
 
 interface Parsed {
   source: string;
@@ -75,7 +84,7 @@ function InvalidPlan({ parsed }: { parsed: Parsed }) {
   );
 }
 
-export default function IssuePlanDocument({ issueId, plan, mode, initialPage, onClose }: IssuePlanDocumentProps) {
+export default function IssuePlanDocument({ issueId, plan, mode, initialPage, onClose, inWindow = false }: IssuePlanDocumentProps) {
   // The viewer follows a new document, so the object must stay the same while the text does.
   const [parsed, setParsed] = useState(() => parsePlan(plan.source));
   if (parsed.source !== plan.source) setParsed(parsePlan(plan.source));
@@ -86,7 +95,7 @@ export default function IssuePlanDocument({ issueId, plan, mode, initialPage, on
   const policy = useInspectionPolicy(issueId);
 
   if (!parsed.doc && !draft) {
-    return mode === 'read'
+    return mode === 'read' || inWindow
       ? <div className="h-full overflow-auto p-4"><InvalidPlan parsed={parsed} /></div>
       : <Modal title={`${issueId} plan`} size="xl" onClose={() => onClose?.()}><InvalidPlan parsed={parsed} /></Modal>;
   }
@@ -96,6 +105,10 @@ export default function IssuePlanDocument({ issueId, plan, mode, initialPage, on
     const drafts = usePlanDrafts.getState();
     if (!doc) drafts.drop(key);
     else drafts.keep(key, { doc, base, text: draft?.text ?? plan.source, signature: '', copy });
+  };
+  const openWindow = (place: PlanPlace, modified: boolean) => {
+    const view = mode === 'read' ? 'live' : 'copy';
+    if (openPlanWindow({ issue: issueId, view }, place, modified ? UNSAVED[mode] : undefined)) onClose?.();
   };
   const note = plan.originOnly
     ? 'This plan is only on the main branch. Update the main checkout to change it.'
@@ -111,6 +124,8 @@ export default function IssuePlanDocument({ issueId, plan, mode, initialPage, on
       statuses={plan.statuses}
       criticalPath={plan.criticalPath}
       initialPage={initialPage}
+      place={windowPlace()}
+      onOpenWindow={inWindow ? undefined : openWindow}
       rich={planRichText}
       inspection={{
         value: policy.isPending ? policy.variables : policyOf(base),
@@ -124,7 +139,7 @@ export default function IssuePlanDocument({ issueId, plan, mode, initialPage, on
     />
   );
   return (
-    <PlanFrame overlay={mode === 'edit'} label={mode === 'edit' ? `${issueId} xBRIEF editor` : `${issueId} plan`}>
+    <PlanFrame overlay={mode === 'edit' && !inWindow} label={mode === 'edit' ? `${issueId} xBRIEF editor` : `${issueId} plan`}>
       {viewer}
     </PlanFrame>
   );

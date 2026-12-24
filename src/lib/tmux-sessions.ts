@@ -11,6 +11,8 @@
  * which starts `ps` and `list-panes` for its answer. `readTmuxSessions` also
  * says whether tmux answered, by the census's rule: no server is no answer.
  *
+ * A census another poller took in the same window answers too: every session has a pane, so its panes name them all.
+ *
  * - tmux not installed (`resolveHostTool('tmux') === null`) ⇒ empty set, no spawn.
  * - No tmux server running ⇒ empty set, stored for the window like a success.
  * - Any other failure ⇒ empty set for this call only, never stored, so the
@@ -19,6 +21,7 @@
  * Async only: the dashboard server calls this.
  */
 import { noteHostToolSpawnFailed, resolveHostTool } from './host-tools.js';
+import { getRuntimeCensusSnapshot } from './runtime-census.js';
 import { BOUNDED_TMUX_CHILD } from './tmux-managed-server.js';
 import { tmuxExecAsync } from './tmux.js';
 
@@ -66,6 +69,10 @@ async function readSnapshot(): Promise<TmuxSessions> {
 export async function readTmuxSessions(): Promise<TmuxSessions> {
   if (resolveHostTool('tmux') === null) return UNAVAILABLE;
   if (stored && Date.now() - stored.at < TMUX_SESSION_SNAPSHOT_TTL_MS) return stored.sessions;
+  const census = getRuntimeCensusSnapshot();
+  if (census?.tmuxAvailable && !census.stale && Date.now() - census.sampledAt < TMUX_SESSION_SNAPSHOT_TTL_MS) {
+    return { available: true, names: census.sessionNames };
+  }
   if (inFlight) return inFlight;
   inFlight = readSnapshot().finally(() => {
     inFlight = null;

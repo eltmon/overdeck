@@ -30,6 +30,8 @@ import {
   stopProjectResourceRefreshQueue,
   whenProjectResourceRefreshIdle,
 } from './services/project-resource-refresh-queue.js';
+import { loadFirstResourceList } from './services/resource-discovery.js';
+import { liveProjectsFirst } from './services/resource-first-list.js';
 import { whenDashboardListening } from './dashboard-listening.js';
 import { startAgentOutputService, stopAgentOutputService } from './services/agent-output-service.js';
 import { startConversationLifecycleService, stopConversationLifecycleService } from './services/conversation-lifecycle.js';
@@ -654,8 +656,14 @@ void (async () => {
 
     const warmStart = Date.now();
     // PAN-4264: one project at a time over 60 s, not one burst of GitHub calls.
+    // PAN-7251: first the live agents, known at once; then their projects before the others.
+    const live = await loadFirstResourceList().catch((err: unknown) => {
+      console.warn('[overdeck] First issue list failed:', err instanceof Error ? err.message : String(err));
+      return new Set<string>();
+    });
+    console.log(`[boot-timing] first issue list (${live.size} projects with live agents) at +${Math.round(performance.now())}ms (since process start)`);
     await enqueueProjectsResourceRefreshStaggered(
-      listProjectsSync().map((entry) => entry.config),
+      liveProjectsFirst(listProjectsSync().map((entry) => entry.config), live),
       'boot-warm',
       PROJECT_RESOURCE_BOOT_STAGGER_WINDOW_MS,
     ).done;

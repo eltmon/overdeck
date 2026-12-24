@@ -17,7 +17,7 @@ import {
   FolderOpen, FileText, Trash2, RotateCcw, Download, History,
   BookText, Copy, ClipboardCopy,
 } from 'lucide-react';
-import type { SessionNode as SessionNodeType } from '@overdeck/contracts';
+import { DASHBOARD_RESUME_NOTE, type SessionNode as SessionNodeType } from '@overdeck/contracts';
 import { useConfirm } from '../DialogProvider';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { isCodexBlockedResponse, setPendingCodexSpawn } from '../../lib/pending-codex-spawn';
@@ -92,7 +92,7 @@ export function ZoneBActionStrip({ session, issueId, onViewTerminal }: ZoneBActi
       const res = await fetch(`/api/agents/${session.sessionId}/resume`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Resumed from dashboard' }),
+        body: JSON.stringify({ message: DASHBOARD_RESUME_NOTE }),
       });
       if (!res.ok) throw new Error('Failed to resume session');
       return res.json();

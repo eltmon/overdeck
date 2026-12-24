@@ -241,7 +241,7 @@ async function pollOnce(state: EnrichmentServiceState): Promise<void> {
                 id: agentId,
                 issueId: issueId ?? agentId,
                 workspace: agent.workspace || undefined,
-                runtime: undefined,
+                runtime: agent.harness || undefined,
                 model: agent.model || undefined,
                 status: toAgentStatus('running'),
                 startedAt: agent.startedAt || undefined,

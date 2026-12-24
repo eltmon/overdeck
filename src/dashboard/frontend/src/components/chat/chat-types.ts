@@ -51,6 +51,10 @@ export interface ChatMessage {
    * prompt — working-state heuristics must not treat it as an in-flight turn
    * (PAN-5690 review: D4 amendment). */
   localCommand?: boolean;
+  /** PAN-7204: who put a user row into the transcript; absent from an older server. */
+  kind?: 'typed' | 'agent' | 'system' | 'handoff';
+  /** PAN-7204: the recorded sender of an `agent` row; absent when nobody recorded it. */
+  senderName?: string;
   acknowledged?: boolean;
   /** Local send identity and transcript reconciliation metadata. */
   clientMessageId?: string;

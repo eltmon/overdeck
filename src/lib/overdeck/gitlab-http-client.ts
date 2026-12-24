@@ -201,16 +201,18 @@ export async function resolveGitLabRepoTarget(repoDir: string): Promise<GitLabTa
   const cached = repoTargets.get(repoDir);
   if (cached && cached.expiresAt > Date.now()) return cached.target;
   let target: GitLabTarget | null = null;
+  let answered = true;
   try {
     const { stdout } = await execFileAsync('git', ['config', '--get-regexp', '^remote\\..*\\.url$'], {
       cwd: repoDir, encoding: 'utf-8', timeout: 5_000,
     });
     const urls = stdout.split('\n').map((line) => line.trim().split(/\s+/)[1]).filter((url): url is string => Boolean(url));
     target = urls.length === 1 ? parseGitLabRemoteUrl(urls[0]!) : null;
-  } catch {
-    target = null;
+  } catch (error) {
+    // git exits 1 when no remote is configured; anything else is no answer.
+    answered = (error as { code?: unknown }).code === 1;
   }
-  repoTargets.set(repoDir, { target, expiresAt: Date.now() + (target ? REPO_TARGET_TTL_MS : REPO_TARGET_FAILURE_TTL_MS) });
+  repoTargets.set(repoDir, { target, expiresAt: Date.now() + (answered ? REPO_TARGET_TTL_MS : REPO_TARGET_FAILURE_TTL_MS) });
   return target;
 }
 

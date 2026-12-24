@@ -25,9 +25,6 @@ export const FEATURE_BRANCH_READ_LIMIT_MS = 60_000;
 /** How long a settled branch map is reused before the next read lists again. */
 export const FEATURE_BRANCH_CACHE_TTL_MS = 5_000;
 
-/** PAN-5972: how long a move of a nested branch (`feature/a/b`) can go unseen; every other move is seen at once. */
-export const FEATURE_BRANCH_EXACT_MAX_AGE_MS = 60_000;
-
 /** `%(ahead-behind:<ref>)` first shipped in git 2.41. */
 const AHEAD_BEHIND_MIN = { major: 2, minor: 41 } as const;
 
@@ -38,16 +35,18 @@ const LEGACY_LINE = /^([0-9a-f]{40}|[0-9a-f]{64}) (\S+)$/;
 let aheadBehindSupported: boolean | null = null;
 let aheadBehindProbe: Promise<boolean> | null = null;
 
-type GitRun = { ok: true; stdout: string } | { ok: false; deterministic: boolean };
+type GitRun = { ok: true; stdout: string } | GitFailure;
+/** `deterministic`: cached like a listing. `lasting`: also kept until a ref changes. */
+type GitFailure = { ok: false; deterministic: boolean; lasting: boolean };
 
-/** D-9 (PAN-6174): failures that repeat until a human changes the repo. */
-const DETERMINISTIC_GIT_FAILURE = /not a git repository|not a valid object name|malformed object name|unknown revision|ambiguous argument/i;
+/** D-9 (PAN-6174): failures that repeat until a human changes the repo. `failed to find 'origin/main'` is what `%(ahead-behind:…)` says (PAN-5972). */
+const DETERMINISTIC_GIT_FAILURE = /not a git repository|failed to find '|not a valid object name|malformed object name|unknown revision|ambiguous argument/i;
 
-/** Whether git would refuse again until a human, or a ref, changes the repository. */
-export function isDeterministicGitFailure(error: unknown): boolean {
+/** Whether git itself refused, and would again until a human, or a ref, changes the repository. A git that did not start (`ENOENT`) said nothing. */
+export function gitRefusalLasts(error: unknown): boolean {
   const { code, stderr, message } = (error ?? {}) as { code?: unknown; stderr?: unknown; message?: unknown };
   const text = `${typeof stderr === 'string' ? stderr : ''}\n${typeof message === 'string' ? message : ''}`;
-  return code === 'ENOENT' || DETERMINISTIC_GIT_FAILURE.test(text);
+  return code !== 'ENOENT' && DETERMINISTIC_GIT_FAILURE.test(text);
 }
 
 async function runGit(projectPath: string | undefined, args: string[]): Promise<GitRun> {
@@ -55,7 +54,8 @@ async function runGit(projectPath: string | undefined, args: string[]): Promise<
     const { stdout } = await backgroundExecFile('git', args, { cwd: projectPath, timeout: 15_000 });
     return { ok: true, stdout };
   } catch (error) {
-    return { ok: false, deterministic: isDeterministicGitFailure(error) };
+    const lasting = gitRefusalLasts(error);
+    return { ok: false, lasting, deterministic: lasting || (error as { code?: unknown }).code === 'ENOENT' };
   }
 }
 
@@ -94,10 +94,10 @@ function buildMap(
   return branches;
 }
 
-type ExactRead = { ok: true; branches: Map<string, DerivedBranchState> } | { ok: false; deterministic: boolean };
+type ExactRead = { ok: true; branches: Map<string, DerivedBranchState> } | GitFailure;
 
-/** A deterministic failure (no `origin/main`) also lasts until a ref changes. */
-const exactReads = createRefStoreMemo<ExactRead>({ keep: (read) => read.ok || read.deterministic, maxAgeMs: FEATURE_BRANCH_EXACT_MAX_AGE_MS });
+/** A refusal (no `origin/main`) also lasts until a ref changes. */
+const exactReads = createRefStoreMemo<ExactRead>({ keep: (read) => read.ok || read.lasting });
 
 /** One call with exact ahead counts, or the failure kind when the listing fails. */
 async function readExact(projectPath: string): Promise<ExactRead> {
