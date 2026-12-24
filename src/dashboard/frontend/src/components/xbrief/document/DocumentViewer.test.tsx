@@ -66,6 +66,15 @@ describe('DocumentViewer', () => {
     expect(missing).toEqual([]);
   });
 
+  it('shows no row for a field the plan does not have', () => {
+    show(plan({ author: 'agent:x' }), { readOnly: true });
+    expect(page()).toContain('agent:x');
+    expect(document.querySelectorAll('main .fold dt')).toHaveLength(0);
+    cleanup();
+    show(plan({ uid: 'f47ac10b', sequence: 3 }), { readOnly: true });
+    expect([...document.querySelectorAll('main .fold dt')].map((label) => label.textContent)).toEqual(['Uid', 'Sequence']);
+  });
+
   it('keeps markup, scripts and links in a document inert', () => {
     const hostile = '<img src=x onerror="window.pwned=1"><script>window.pwned=1</script>';
     const link = 'javascript:window.pwned=1';

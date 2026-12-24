@@ -114,8 +114,8 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
   });
 
   it('vBRIEF viewer affordance resolves (kanban card + drawer entry points)', async () => {
-    const viewer = await import('../../../src/dashboard/frontend/src/components/xbrief/XBriefViewer.js');
-    expect(typeof viewer.XBriefViewer).toBe('function');
+    const viewer = await import('../../../src/dashboard/frontend/src/components/xbrief/IssuePlanPanel.js');
+    expect(typeof viewer.IssuePlanPanel).toBe('function');
     const drawer = await import('../../../src/dashboard/frontend/src/components/drawer/DrawerSecondaryPanels.js');
     expect(typeof drawer.DrawerPlanPanel).toBe('function');
   });
@@ -125,7 +125,7 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
     // already removed before PAN-1990 (docs/COMMAND-DECK-RESTORATION.md).
     // This row exists so the historical affordance is accounted for rather
     // than silently dropped from the inventory.
-    const relocated = 'components/drawer/DrawerSecondaryPanels.tsx (DrawerPlanPanel) + components/xbrief/XBriefViewer.tsx';
+    const relocated = 'components/drawer/DrawerSecondaryPanels.tsx (DrawerPlanPanel) + components/xbrief/IssuePlanPanel.tsx';
     expect(relocated.length).toBeGreaterThan(0);
   });
 
