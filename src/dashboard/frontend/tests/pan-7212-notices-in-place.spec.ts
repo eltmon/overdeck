@@ -62,6 +62,7 @@ async function settledPositions(page: Page): Promise<Record<string, string>> {
 async function shoot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
+  const own = await page.evaluate(() => [document.documentElement.dataset.theme ?? '', document.documentElement.classList.contains('dark')] as const);
   const themes = name.startsWith('desktop') ? ['broadsheet', 'ledger'] : ['broadsheet'];
   for (const theme of themes) {
     for (const mode of ['light', 'dark']) {
@@ -69,9 +70,15 @@ async function shoot(page: Page, name: string): Promise<void> {
         document.documentElement.dataset.theme = t;
         document.documentElement.classList.toggle('dark', m === 'dark');
       }, [theme, mode]);
+      await page.waitForTimeout(400); // the colors fade; nothing announces their end
       await page.screenshot({ path: path.join(SHOTS, `${name}-${mode}${theme === 'ledger' ? '-ledger' : ''}.png`) });
     }
   }
+  // Ledger's font is wider, so the positions compare only in the theme the page opened with.
+  await page.evaluate(([t, dark]) => {
+    document.documentElement.dataset.theme = t as string;
+    document.documentElement.classList.toggle('dark', dark as boolean);
+  }, own);
 }
 
 for (const [name, viewport, words] of [

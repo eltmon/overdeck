@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
-import { toast } from 'sonner';
 
 import { useConnectionPhase, useConnectionState, type ConnectionPhase } from '../lib/connectionState';
 
@@ -13,8 +12,6 @@ export const RECONNECTED_CONFIRMATION_MS = 2_500;
  * so a normal page load does not flash the sign.
  */
 export const FIRST_LOAD_DELAYED_GRACE_MS = 3_000;
-const TOAST_ID = 'connection-status';
-const TOAST_MS = 10_000;
 
 type Degraded = Exclude<ConnectionPhase, 'live'>;
 export type ShownConnectionPhase = Degraded | 'reconnected';
@@ -76,13 +73,13 @@ function nextShown(shown: ShownConnectionPhase | null, phase: ConnectionPhase, e
 
 /**
  * What the top bar says about the connection (PAN-4279, PAN-7212), or null while
- * it is live. The last-known UI stays mounted and usable meanwhile. A toast says
- * it too while the server takes nothing: that must not depend on a small sign.
+ * it is live. The last-known UI stays mounted and usable meanwhile. No toast says
+ * it too: that would lie over the message box, which says it itself
+ * (`chat/ComposerOutageLine.tsx`).
  */
 export function useConnectionStatus(lifecycle: DashboardLifecycleView): ConnectionStatus | null {
   const phase = useConnectionPhase();
   const lastLiveAt = useConnectionState((s) => s.lastLiveAt);
-  const queryClient = useQueryClient();
   const [seen, setSeen] = useState(phase);
   const [everLive, setEverLive] = useState(phase === 'live');
   const [shown, setShown] = useState(() => nextShown(null, phase, false));
@@ -105,15 +102,7 @@ export function useConnectionStatus(lifecycle: DashboardLifecycleView): Connecti
     return () => clearTimeout(timer);
   }, [shown]);
 
-  const sentence = shown === null ? null : sentenceFor(shown, lastLiveAt, lifecycle);
-  const toastText = shown === 'unreachable' || shown === 'unauthorized' ? sentence : null;
-  useEffect(() => {
-    if (toastText === null) return;
-    toast.error(toastText, { id: TOAST_ID, duration: TOAST_MS, action: { label: 'Retry', onClick: () => retryConnection(queryClient) } });
-    return () => { toast.dismiss(TOAST_ID); };
-  }, [toastText, queryClient]);
-
-  return shown === null || sentence === null ? null : { phase: shown, words: WORDS[shown], sentence };
+  return shown === null ? null : { phase: shown, words: WORDS[shown], sentence: sentenceFor(shown, lastLiveAt, lifecycle) };
 }
 
 /** The sign that stands in the health dot's place. */

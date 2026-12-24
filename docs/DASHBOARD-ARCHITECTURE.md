@@ -2409,8 +2409,8 @@ or a drag at that moment lands in the wrong place. So the state takes the place 
 is in the bar at every width: a spinner, a warning sign or a check. Beside it, from 1280 px, stand one or
 two words ("Updates delayed", "Restarting…", "Offline", "Session refused", "Reconnected") in a slot whose
 room is always kept. The sentence is the button's name, its tooltip, a live region, and the first thing in
-the health popover, with the actions. A toast says it too in the two phases that need the user,
-`unreachable` and `unauthorized`. The message box says it where the user writes, in the empty space
+the health popover, with the actions. There is no toast: it would lie over the message box for ten
+seconds. The message box itself says it where the user writes, in the empty space
 under the box (`chat/ComposerOutageLine.tsx`) or in place of Home's hint: in a conversation the message
 waits and goes out by itself, on Home a send cannot start. `tests/pan-7212-notices-in-place.spec.ts`
 stops and starts a server and compares every position.
