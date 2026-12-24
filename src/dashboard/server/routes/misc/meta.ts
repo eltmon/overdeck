@@ -13,7 +13,6 @@ import type { IssueDataService } from '../../services/issue-data-service.js';
 import { extractPrefix } from '../../../../lib/issue-id.js';
 import { getIssuePrefix, listProjectsSync } from '../../../../lib/projects.js';
 import { projectIssuePrefixes, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
-import { sendKeys } from '../../../../lib/tmux.js';
 import { restartDashboardDetached } from '../../services/dashboard-restart.js';
 import { getUpdateManager } from './updates.js';
 import { getSyncStatus, runSyncNow } from '../../services/sync-auto-service.js';
@@ -22,7 +21,6 @@ import {
   getOverdeckVersion,
   getProjectPath,
   overdeckDevMode,
-  readJsonBody,
 } from './shared.js';
 
 const execAsync = promisify(exec);
@@ -31,17 +29,6 @@ function getIssueDataService(): IssueDataService {
   const { getSharedIssueService } = require('../../services/issue-service-singleton.js');
   return getSharedIssueService();
 }
-
-interface ConfirmationRequest {
-  id: string;
-  agentId: string;
-  sessionName: string;
-  action: string;
-  details?: string;
-  timestamp: string;
-}
-
-const pendingConfirmations = new Map<string, ConfirmationRequest>();
 
 // ─── Runtime metrics helpers ──────────────────────────────────────────────────
 
@@ -150,51 +137,6 @@ const getRegisteredProjectsRoute = HttpRouter.add(
         { status: 500 },
       );
     }
-  }),
-);
-
-// ─── Route: GET /api/confirmations ───────────────────────────────────────────
-
-const getConfirmationsRoute = HttpRouter.add(
-  'GET',
-  '/api/confirmations',
-  Effect.sync(() => jsonResponse(Array.from(pendingConfirmations.values()))),
-);
-
-// ─── Route: POST /api/confirmations/:id/respond ──────────────────────────────
-
-const postConfirmationRespondRoute = HttpRouter.add(
-  'POST',
-  '/api/confirmations/:id/respond',
-  Effect.gen(function* () {
-    // PAN-6231: the id is the router's matched param, never re-parsed from the raw path.
-    const id = (yield* HttpRouter.params)['id'] ?? '';
-
-    const body = yield* readJsonBody;
-    const { confirmed } = body as { confirmed?: boolean };
-
-    const confirmationRequest = pendingConfirmations.get(id);
-    if (!confirmationRequest) {
-      return jsonResponse(
-        { error: 'Confirmation request not found' },
-        { status: 404 },
-      );
-    }
-
-    return yield* Effect.promise(async () => {
-    try {
-        const response = confirmed ? 'y' : 'n';
-        await Effect.runPromise(sendKeys(confirmationRequest.sessionName, response));
-        pendingConfirmations.delete(id);
-        return jsonResponse({ success: true, confirmed });
-      }    catch (error: unknown) {
-        const msg = error instanceof Error ? error.message : String(error);
-        console.error('Error sending confirmation response:', error);
-        return jsonResponse(
-          { error: 'Failed to send response: ' + msg },
-          { status: 500 },
-        );
-        }})
   }),
 );
 
@@ -431,8 +373,6 @@ export const metaRouteLayer = Layer.mergeAll(
   getSyncStatusRoute,
   postRunSyncRoute,
   getRegisteredProjectsRoute,
-  getConfirmationsRoute,
-  postConfirmationRespondRoute,
   getSkillsRoute,
   getCacheStatusRoute,
   clearCacheRoute,

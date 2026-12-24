@@ -125,7 +125,6 @@ async function routeDashboardApis(page: Page) {
   await page.route('**/api/version', route => route.fulfill({ json: { version: 'test' } }));
   await page.route('**/api/tracker-status', route => route.fulfill({ json: { primary: 'github', configured: [] } }));
   await page.route('**/api/cliproxy/status', route => route.fulfill({ json: { running: true, pid: 1234, checkedAt: new Date().toISOString() } }));
-  await page.route('**/api/confirmations', route => route.fulfill({ json: [] }));
   await page.route('**/api/settings/available-models', route => route.fulfill({ json: {} }));
   await page.route('**/api/settings', route => route.fulfill({ json: { tts: { enabled: false, mutedIssues: [] } } }));
   await page.route('**/api/conversations', route => route.fulfill({ json: [] }));

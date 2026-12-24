@@ -205,7 +205,6 @@ async function newContext(): Promise<BrowserContext> {
       if (path === '/api/costs/stream') return json({ events: [], byIssue: {}, count: 0 });
       if (path === '/api/activity') return json([]);
       if (path === '/api/decisions') return json([]);
-      if (path === '/api/confirmations') return json([]);
       if (path === '/api/issues/resource-allocated') return json([]);
       if (path === `/api/command-deck/activity/${issueId}`) return json({ sections: [] });
       if (path === `/api/issues/${issueId}/pr`) return json(null);

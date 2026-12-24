@@ -76,9 +76,6 @@ vi.mock('./components/ActivityPanel', () => ({
     <div data-testid="activity-panel">{selectedProjectKey ?? ''}</div>
   ),
 }));
-vi.mock('./components/ConfirmationDialog', () => ({
-  ConfirmationDialog: () => null,
-}));
 vi.mock('./components/ChannelPermissionDialog', () => ({
   ChannelPermissionDialog: ({ request, isOpen, onAllow, onDeny }: {
     request: { requestId: string; toolName: string } | null;
@@ -422,9 +419,6 @@ describe('App conversation view routing', () => {
       if (url === '/api/tracker-status') {
         return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
       }
-      if (url === '/api/confirmations') {
-        return new Response(JSON.stringify([]), { status: 200 });
-      }
       return new Response(JSON.stringify([]), { status: 200 });
     }));
   });
@@ -500,9 +494,6 @@ describe('App primary routing', () => {
       }
       if (url === '/api/tracker-status') {
         return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
-      }
-      if (url === '/api/confirmations') {
-        return new Response(JSON.stringify([]), { status: 200 });
       }
       return new Response(JSON.stringify([]), { status: 200 });
     }));
@@ -689,9 +680,6 @@ describe('App activity feed column (PAN-6612)', () => {
       if (url === '/api/tracker-status') {
         return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
       }
-      if (url === '/api/confirmations') {
-        return new Response(JSON.stringify([]), { status: 200 });
-      }
       return new Response(JSON.stringify([]), { status: 200 });
     }));
   });
@@ -813,9 +801,6 @@ describe('App remembers the last project (PAN-5335 WI-5)', () => {
       if (url === '/api/tracker-status') {
         return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
       }
-      if (url === '/api/confirmations') {
-        return new Response(JSON.stringify([]), { status: 200 });
-      }
       if (url === '/api/registered-projects') {
         return new Response(JSON.stringify(registeredProjects), { status: 200 });
       }
@@ -865,7 +850,6 @@ describe('App remembers the last project (PAN-5335 WI-5)', () => {
       const url = String(input);
       if (url === '/api/version') return new Response(JSON.stringify({ version: '0.5.0' }), { status: 200 });
       if (url === '/api/tracker-status') return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
-      if (url === '/api/confirmations') return new Response(JSON.stringify([]), { status: 200 });
       if (url === '/api/registered-projects') return new Promise<Response>((resolve) => { resolveRegistered = resolve; });
       return new Response(JSON.stringify([]), { status: 200 });
     }));
@@ -891,7 +875,6 @@ describe('App remembers the last project (PAN-5335 WI-5)', () => {
       const url = String(input);
       if (url === '/api/version') return new Response(JSON.stringify({ version: '0.5.0' }), { status: 200 });
       if (url === '/api/tracker-status') return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
-      if (url === '/api/confirmations') return new Response(JSON.stringify([]), { status: 200 });
       if (url === '/api/registered-projects') return new Response(JSON.stringify({ error: 'boom' }), { status: 500 });
       return new Response(JSON.stringify([]), { status: 200 });
     }));
@@ -913,9 +896,6 @@ describe('App kanban issue details', () => {
       }
       if (url === '/api/tracker-status') {
         return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
-      }
-      if (url === '/api/confirmations') {
-        return new Response(JSON.stringify([]), { status: 200 });
       }
       return new Response(JSON.stringify([]), { status: 200 });
     }));
@@ -952,9 +932,6 @@ describe('App channel permission requests', () => {
       }
       if (url === '/api/tracker-status') {
         return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 })
-      }
-      if (url === '/api/confirmations') {
-        return new Response(JSON.stringify([]), { status: 200 })
       }
       if (url === '/api/agents/agent-987/permissions/perm-123/respond') {
         return new Response(JSON.stringify({ ok: true }), { status: 200 })
@@ -1011,9 +988,6 @@ describe('App global lens chord shortcuts', () => {
       }
       if (url === '/api/tracker-status') {
         return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
-      }
-      if (url === '/api/confirmations') {
-        return new Response(JSON.stringify([]), { status: 200 });
       }
       return new Response(JSON.stringify([]), { status: 200 });
     }));

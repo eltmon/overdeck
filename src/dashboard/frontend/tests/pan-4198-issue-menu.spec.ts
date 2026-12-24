@@ -159,7 +159,6 @@ async function routeDashboardApis(page: Page) {
   await page.route('**/api/costs/stream**', route => route.fulfill({ json: { events: [], eventsByIssue: {}, totalCost: 0 } }));
   await page.route('**/api/registered-projects', route => route.fulfill({ json: [] }));
   await page.route('**/api/conversations', route => route.fulfill({ json: [] }));
-  await page.route('**/api/confirmations', route => route.fulfill({ json: [] }));
   await page.route('**/api/specialists', route => route.fulfill({ json: { projects: [] } }));
   await page.route('**/api/costs/by-issue', route => route.fulfill({ json: { issues: [] } }));
   await page.route('**/api/version', route => route.fulfill({ json: { version: 'test' } }));

@@ -232,6 +232,7 @@ blank means the row came from the docs grep, which doesn't carry a line count.
 | View | CostsPage Issues tab |  | Costs by issue with a detail panel of by-model and by-stage breakdowns | new home (PAN-6056): the Usage page breakdown, Issue tab; each issue's own breakdown stays in the issue drawer and CostBreakdownModal, which link into it |
 | View | CostsPage Machines tab |  | Each linked machine's today/week/month spend with duplicates removed | new home (PAN-6056): the Usage page's Machines section, the same `FleetUsagePanel` |
 | View | CostsPage Experiments tab |  | Caveman output-compression A/B comparison | dropped (PAN-6056): its source records nothing since PAN-611 (`cavemanVariant` is not archived) and `GET /api/costs/experiments` is already a DELETE no-loss row |
+| Dashboard route | `GET /api/confirmations`, `POST /api/confirmations/:id/respond`, and the page's `ConfirmationDialog` |  | A yes/no dialog for a destructive action found in an agent's terminal | dropped (PAN-7177) — nothing in the server ever added a pending confirmation, and each open tab asked for the empty list 6 times a minute. Agent questions and permission prompts have their own dialogs |
 
 ## Notes on surviving features (not deletions, but behavior worth knowing)
 

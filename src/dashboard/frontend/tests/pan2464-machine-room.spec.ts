@@ -89,9 +89,6 @@ async function mockResourcesApi(page: Page) {
       body: JSON.stringify({ experimental: { experimentalFeatures: true } }),
     });
   });
-  await page.route('**/api/confirmations', async (route) => {
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
-  });
   await page.route('**/api/conversations/pending-input', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
   });

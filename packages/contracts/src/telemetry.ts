@@ -592,7 +592,6 @@ const TELEMETRY_CLIENT_ROUTE_AREAS = [
   "command-deck",
   "commands",
   "computer-use",
-  "confirmations",
   "connectors",
   "context",
   "conversation-drafts",

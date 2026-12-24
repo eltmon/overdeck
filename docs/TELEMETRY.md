@@ -703,7 +703,6 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `command-deck`
 - `commands`
 - `computer-use`
-- `confirmations`
 - `connectors`
 - `context`
 - `conversation-drafts`

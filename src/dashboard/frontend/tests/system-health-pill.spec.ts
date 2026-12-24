@@ -220,7 +220,6 @@ async function mockAppShell(page: Page): Promise<void> {
   for (const path of [
     'conversations',
     'registered-projects',
-    'confirmations',
     'conversations/pending-input',
     'git-activity',
   ]) {
