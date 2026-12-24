@@ -127,6 +127,7 @@ export async function judgeOutsidePr(pr: OutsidePr, deps: FollowUpDeps = {}): Pr
     return {
       kind: 'refused', issueId, worktreePath: null,
       reason: `no worktree on this machine is on ${pr.branch}, and a follow-up is reviewed in its worktree`,
+      // git-config-write-ok: advice for a person; Overdeck does not run it, and `-B` could drop unpushed commits.
       fix: `Run \`git -C ${projectPath} worktree add ${folder} ${pr.branch}\`, then \`${reviewThere(issueId, folder)}\`.`,
     };
   }
@@ -230,7 +231,12 @@ export async function handleOutsidePr(pr: OutsidePr, deps: HandleOutsidePrDeps):
       return 'refused';
     }
     const started = await deps.startReview(issueId, { note: `Follow-up PR #${pr.number} (${pr.branch}) — starting verification`, source: 'webhook' });
-    if (started.started || started.reason === 'already-running') return 'review';
+    if (started.started || started.reason === 'already-running') {
+      // Agents switch away from a branch before they ask for a review, so Overdeck can take it. Not here.
+      await (deps.tellConversation ?? defaultTellConversation)(worktreePath, `Overdeck reviews pull request #${pr.number} in ${worktreePath}. Keep that worktree on ${pr.branch} until it is merged. After each push, run \`pan review request ${issueId}\`. Overdeck does not merge it; it is merged on the forge.`)
+        .catch((err: unknown) => console.warn(`[follow-up-pr] ${pr.repo}#${pr.number}: could not tell its conversation: ${err instanceof Error ? err.message : String(err)}`));
+      return 'review';
+    }
     await tell(pr, { issueId, worktreePath, reason: `the review of ${issueId} did not start (${started.reason})`, fix: `Resolve that, then run \`pan review request ${issueId}\`.` }, deps);
     return 'refused';
   } catch (err) {

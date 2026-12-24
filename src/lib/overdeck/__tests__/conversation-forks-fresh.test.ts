@@ -26,6 +26,7 @@ vi.mock('../conversation-runtime.js', async (importOriginal) => ({
 
 const { handleConversationSummaryFork, runForkPipeline, recoverStuckForks, buildForkRequest, __setForkPipelineRuntimeOverridesForTest, __resetForkPipelineRuntimeOverridesForTest, waitForInFlightForkPipelines } = await import('../conversation-forks.js');
 const forksModule = await import('../conversation-forks.js');
+const { withHandoffBranchRule } = await import('../handoff-branch-rule.js');
 const summaryForkModule = await import('../../conversations/summary-fork.js');
 const { sessionFilePath } = await import('../../runtimes/storage/claude-code.js');
 const { createConversation, getConversationByName, listConversations, setForkRequest } = await import('../conversations.js');
@@ -109,7 +110,7 @@ describe('fresh pipeline (PAN-4565)', () => {
     );
 
     expect(injectSpy).toHaveBeenCalledTimes(1);
-    expect(injectSpy.mock.calls[0]?.[1]).toBe(forksModule.withHandoffBranchRule('build a fort'));
+    expect(injectSpy.mock.calls[0]?.[1]).toBe(withHandoffBranchRule('build a fort'));
     expectNoAuthoring();
   });
 
@@ -146,8 +147,8 @@ describe('fresh pipeline (PAN-4565)', () => {
   });
 
   it('names the branch rule after the focus, and leaves a slash command alone (PAN-7222)', () => {
-    expect(forksModule.withHandoffBranchRule('build a fort')).toMatch(/^build a fort\n\n.*`feature\/<issue>-<anything>`/);
-    expect(forksModule.withHandoffBranchRule('/pan-flywheel start')).toBe('/pan-flywheel start');
+    expect(withHandoffBranchRule('build a fort')).toMatch(/^build a fort\n\n.*`feature\/<issue>-<anything>`/);
+    expect(withHandoffBranchRule('/pan-flywheel start')).toBe('/pan-flywheel start');
   });
 
   it('holds the focus with hold', async () => {
@@ -172,7 +173,7 @@ describe('fresh pipeline (PAN-4565)', () => {
     );
 
     expect(injectSpy).not.toHaveBeenCalled();
-    expect(readHeldKickoff('fork-conv-3')).toBe(forksModule.withHandoffBranchRule('build a fort'));
+    expect(readHeldKickoff('fork-conv-3')).toBe(withHandoffBranchRule('build a fort'));
     const conv = getConversationByName('fork-conv-3');
     expect(conv?.forkStatus).toBeNull();
     expect(conv?.status).toBe('active');

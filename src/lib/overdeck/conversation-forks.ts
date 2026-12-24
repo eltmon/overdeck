@@ -84,6 +84,7 @@ import { getIssueWorkspacePath } from './issue-projects.js';
 import { isAgentRole, type AgentRole } from '@overdeck/contracts';
 import { resolveForkSourceSessionFile, resolvePlainForkTargetSessionFile } from './fork-source-session.js';
 import { freshStartLaneRefusal, freshStartTitle } from './fork-fresh.js';
+import { withHandoffBranchRule } from './handoff-branch-rule.js';
 import * as self from './conversation-forks.js';
 import { FORK_MESSAGE_GONE, forkThroughBody, forkThroughOwnsPipeline, locateForkCut, resolveForkCutAt, runForkThrough, type ForkCutAt } from './conversation-fork-through.js';
 import { copyClaudeSessionBefore } from '../conversations/rewind-transcript.js';
@@ -349,12 +350,6 @@ export function handleForkPipelineFailure(name: string, err: unknown): void {
   const msg = startFailureMessage(err);
   updateForkStatus(name, 'failed', msg);
   markConversationEnded(name);
-}
-
-/** PAN-7222: a pull request on another branch gets no review, so every handoff names the rule. A slash command would take it as arguments. */
-export function withHandoffBranchRule(text: string): string {
-  if (text.trimStart().startsWith('/')) return text;
-  return `${text}\n\n**Note from Overdeck:** if you open a pull request, use the branch \`feature/<issue>\` of an open issue (\`feature/pan-123\`), or \`feature/<issue>-<anything>\` for a follow-up of it. Overdeck does not review a pull request on any other branch.`;
 }
 
 /** PAN-4499 D7: the shared delivery tail for a fork's kickoff — a fresh fork or a kickoff door claim. */

@@ -8,6 +8,7 @@
  * failure relay, and the post-merge lifecycle for an out-of-band merge.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { eventually } from '../../helpers/eventually.js';
 import {
   getRequestReviewStarter,
   registerRequestReviewStarter,
@@ -670,7 +671,7 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
 
     it.each(['opened', 'reopened', 'ready_for_review'])('is routed when it is %s', async (action) => {
       await outside(action);
-      await vi.waitFor(() => expect(mockHandleOutsidePr).toHaveBeenCalledWith(
+      await eventually(() => expect(mockHandleOutsidePr).toHaveBeenCalledWith(
         { repo: 'test-owner/test-repo', number: 7209, branch: 'feature/pan-7199-part-2', headSha: 'abc' }, { startReview },
       ));
     });
@@ -686,7 +687,7 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
 
     it.each(['feature/pan-7199', 'feature/pan-7199-part-2'])('lets the next follow-up start when %s is closed', async (ref) => {
       await outside('closed', { state: 'closed' }, ref);
-      await vi.waitFor(() => expect(mockStartNextFollowUp).toHaveBeenCalledWith('test-owner/test-repo', 'PAN-7199', ref, { startReview }));
+      await eventually(() => expect(mockStartNextFollowUp).toHaveBeenCalledWith('test-owner/test-repo', 'PAN-7199', ref, { startReview }));
     });
   });
 

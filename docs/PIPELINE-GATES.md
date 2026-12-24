@@ -4371,8 +4371,9 @@ worktree, and every later review of the issue reads it.
 `feature/<issue>-<anything>` is a follow-up of the issue. When such a pull
 request is opened, reopened or marked ready, the webhook gives it to
 `handleOutsidePr` (`cloister/follow-up-pr.ts`). For an open issue it records the
-worktree that holds the branch, as `pan review request --workspace` does, and
-starts the review. So everything above applies: the review reads that worktree,
+worktree that holds the branch, as `pan review request --workspace` does, starts
+the review, and tells the conversation there to keep the worktree on the branch.
+So everything above applies: the review reads that worktree,
 and the merge happens on the forge.
 
 - **Two open pull requests of one issue.** The record holds one worktree, so

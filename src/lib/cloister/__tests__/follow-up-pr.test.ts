@@ -49,6 +49,8 @@ describe('handleOutsidePr (PAN-7222)', () => {
     await expect(handleOutsidePr(PART_2, d)).resolves.toBe('review');
     expect(d.record).toHaveBeenCalledWith('PAN-7199', { path: '/w/part-2', branch: PART_2.branch });
     expect(d.startReview).toHaveBeenCalledWith('PAN-7199', expect.objectContaining({ source: 'webhook' }));
+    // Its agent would otherwise switch away, and every later review would be refused.
+    expect(d.tellConversation).toHaveBeenCalledWith('/w/part-2', expect.stringContaining('Keep that worktree on feature/pan-7199-part-2'));
     expect(d.comment).not.toHaveBeenCalled();
   });
 
