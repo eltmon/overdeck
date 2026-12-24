@@ -1072,10 +1072,11 @@ comes only from the tracker.
 repository, in the background; the route never waits for it. `prSearch` tells
 how many repositories are done, which failed, and which keys cannot be
 searched: Rally tickets and GitHub issues of an unregistered repository. The
-keys are searched in rounds of 24, with the pacing of
-[Finding a ticket's work](#finding-a-tickets-work-pan-6984). A repository that
-fails or runs out of time keeps what it found, and the keys it did not reach
-come first in the next search.
+keys are searched in rounds of 24, two repositories at a time, those of the
+tickets' own projects first
+([Finding a ticket's work](#finding-a-tickets-work-pan-6984) reads four at a
+time). A repository that fails or runs out of time keeps what it found, and the
+keys it did not reach come first in the next search.
 
 One GitHub query holds at most six keys. GitHub allows five `OR` operators,
 and answers a longer query with zero results and no error, which looks like

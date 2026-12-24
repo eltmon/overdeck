@@ -5,7 +5,7 @@ import type { DerivedIssueState, EpicPullRequest, EpicReadResponse, EpicTicket }
 import { LinearApiError } from '../../../../lib/errors.js';
 import type { StoredEpicItem } from '../../../../lib/overdeck/epic-items.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
-import type { TicketKeysSourceWork, TicketPrMatch, TicketWorkSource } from '../../../../lib/tickets/ticket-work-search.js';
+import { findTicketWorkForKeys, type TicketKeysSourceWork, type TicketPrMatch, type TicketWorkSource } from '../../../../lib/tickets/ticket-work-search.js';
 import { IssueNotFoundError, TrackerAuthError, type AnyTrackerError, type Issue, type IssueTracker } from '../../../../lib/tracker/interface.js';
 import { _resetFinishedEpicsForTests, finishedEpicKeys } from '../epic-finished.js';
 import { createEpicReader, type EpicReadDeps, type EpicReadResult } from '../epic-read.js';
@@ -723,6 +723,43 @@ describe('createEpicReader: the key search', () => {
     expect(epic.prSearch.errors).toEqual([{ repository: 'acme/web', message: 'timed out after 20s' }]);
     await reader.read('ABC-1', refresh);
     expect(calls[2]!.keys).toEqual(['ABC-3', 'ABC-2']);
+  });
+
+  it('searches two repositories at a time, those of the epic\'s own projects first', async () => {
+    const reader = setup();
+    const started: string[] = [];
+    const release: Array<() => void> = [];
+    // ABC is the prefix of `web`; both of its repositories are built last but one and last.
+    reader.deps.buildSources.mockResolvedValue([['other', 'a'], ['other', 'b'], ['web', 'c'], ['rally', 'd'], ['web', 'e']].map(([projectKey, name]) => ({
+      ...source(name!), projectKey: projectKey!,
+      remoteBranches: async () => [],
+      pullRequestsForBranches: async () => new Map(),
+      candidatePullRequests: (key: string) => new Promise((resolve) => {
+        if (key === 'ABC-2') started.push(name!);
+        release.push(() => resolve({ prs: [], truncated: false }));
+      }),
+    })));
+    reader.deps.findWork.mockImplementation((keys, searchDeps) => findTicketWorkForKeys(keys, searchDeps));
+    const answerAll = async () => {
+      for (const answer of release.splice(0)) answer();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    await reader.read('ABC-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toEqual(['c', 'e']);
+
+    // Two keys, one search each: after both answered, the next two start.
+    await answerAll();
+    await answerAll();
+    expect(started).toEqual(['c', 'e', 'a', 'b']);
+    await answerAll();
+    await answerAll();
+    await answerAll();
+    await answerAll();
+
+    expect(started).toEqual(['c', 'e', 'a', 'b', 'd']);
+    expect(epicOf(await reader.read('ABC-1')).prSearch).toMatchObject({ state: 'done', done: 5, total: 5, errors: [] });
   });
 
   it('searches 30 keys in rounds of 24 and 6, and counts a repository when every round finished it', async () => {
