@@ -27,6 +27,7 @@ import {
   type DeliveryWindowDays,
 } from '@overdeck/contracts';
 
+import { DeliverySteps } from './delivery-steps';
 import { fetchRegisteredProjects } from './CommandDeck/UnknownProjectState';
 import { Money } from './shared/Money';
 import {
@@ -430,6 +431,7 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
             </tbody>
           </table>
         </div>
+        <DeliverySteps attempts={attempts} />
       </div>
     );
   }

@@ -261,6 +261,14 @@ describe('anonymized delivery export', () => {
     click.mockRestore();
   });
 
+  it('holds no timeline, issue id or pull request number (PAN-7338)', () => {
+    const steps = { reviewer: 1, model: 2, tool: 3, gateRunning: 4, gateWaiting: 5, ciRunning: 6, runnerWait: 7, reviewWait: 8, still: 9 };
+    const timelines = [{ prNumber: 987654, way: 'pipeline' as const, startedAt: NOW - 2 * DAY, workStartedAt: null, openedAt: NOW - DAY, mergedAt: NOW, gateMs: 9, steps }];
+    const metrics = deriveDeliveryMetrics([attempt('STO-12', { timelines })], foldWindow);
+    const text = JSON.stringify(anonymizeDeliveryAggregates(metrics, 'project'));
+    for (const secret of ['timelines', 'prNumber', '987654', 'STO-12']) expect(text).not.toContain(secret);
+  });
+
   it('keeps the built-in workflow ids equal to the server list', () => {
     expect([...BUILTIN_WORKFLOW_IDS]).toEqual([...SERVER_BUILTIN_WORKFLOW_IDS]);
   });
