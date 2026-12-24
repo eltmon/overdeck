@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { otherReason, severalWaiting } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import { respondToChannelPermission } from '../../App/api';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
@@ -21,6 +22,7 @@ import type { Decision } from '../../lib/useDecisions';
 import { RowButton } from '../home/sheet/RowButton';
 import { Kc } from '../loop/LoopColumn';
 import { AgentQuestionAnswer } from './AgentQuestionCard';
+import { NeedsYouRowActions } from './NeedsYouRowActions';
 import { PendingQuestionForm } from './PendingQuestionForm';
 
 export type LoopQueueItemKind = 'question' | 'plan' | 'permission' | 'open';
@@ -200,8 +202,25 @@ export interface DecisionAnswerProps {
   keyHints?: boolean;
 }
 
-/** The per-kind answer body QueueRow (and now BoardDecision) renders. */
-export function DecisionAnswer({ item, decisions, error, onError, pick = null, replyNonce, approveNonce, sendNonce, keyHints = true }: DecisionAnswerProps) {
+/** The answer body QueueRow and BoardDecision render, after a line for what else the item holds: the others who ask about the issue, and another reason that it needs a person. */
+export function DecisionAnswer(props: DecisionAnswerProps) {
+  const { item } = props;
+  const several = severalWaiting(item.subjects);
+  const reason = otherReason(item);
+  if ((!several && reason === null) || queueItemKind(item) === 'open') return <AnswerBody {...props} />;
+  return (
+    <>
+      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground" data-testid="needs-you-several">
+        {several && <span>{several}</span>}
+        {reason && <span className="basis-full">{reason}</span>}
+        <NeedsYouRowActions item={item} />
+      </div>
+      <AnswerBody {...props} />
+    </>
+  );
+}
+
+function AnswerBody({ item, decisions, error, onError, pick = null, replyNonce, approveNonce, sendNonce, keyHints = true }: DecisionAnswerProps) {
   const kind = queueItemKind(item);
   const subject = item.subject;
   const pending = kind === 'question' ? subject?.pendingAskUserQuestion : undefined;
@@ -254,7 +273,8 @@ export function DecisionAnswer({ item, decisions, error, onError, pick = null, r
   return (
     <>
       <p className="mt-0.5 text-[12.5px] text-body-foreground">{item.ask}</p>
-      <div className="mt-1.5">
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <NeedsYouRowActions item={item} />
         <RowButton onClick={() => item.open()}>{keyHints ? <>Open<Kc>↵</Kc></> : 'Open'}</RowButton>
       </div>
     </>

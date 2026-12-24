@@ -13,6 +13,7 @@
  *
  * See docs/DASHBOARD-ARCHITECTURE.md "Work destination routes (PAN-6510)".
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { lazy, Suspense, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
@@ -113,7 +114,7 @@ export function WorkView({
   const tabStop = viewIsVisible ? view : visibleViews[0];
 
   const hiddenWaiting = project || query
-    ? needsItems.filter((item) => (project && item.projectKey !== project) || !matchesWorkQuery([item.title, item.issueId], query)).length
+    ? countNeedsYou(needsItems.filter((item) => (project && item.projectKey !== project) || !matchesWorkQuery([item.title, item.issueId], query)))
     : 0;
 
   // D-5: remember this Work URL so entering Work from elsewhere restores its project and query.

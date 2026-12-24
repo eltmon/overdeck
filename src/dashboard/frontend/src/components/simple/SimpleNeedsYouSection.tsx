@@ -3,6 +3,7 @@
  * selector item, in the selector's order, never truncated, so the count
  * always equals the top bar's. Presentational (D-12).
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
 import type { SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
@@ -19,7 +20,7 @@ export function SimpleNeedsYouSection({ cards, onOpenIssue }: { cards: SimpleNee
     <HomeSection
       id="home-needs"
       title={S.needsYouTitle}
-      count={cards.length > 0 ? needsYouCount(cards.length, gaps) : undefined}
+      count={cards.length > 0 ? needsYouCount(countNeedsYou(cards.map((card) => card.item)), gaps) : undefined}
       subtitle={cards.length > 0 ? S.needsYouSub : undefined}
     >
       {gapLine && <div className="px-4 pt-3 text-xs text-muted-foreground" data-testid="needs-you-gap">{gapLine}</div>}
