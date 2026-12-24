@@ -329,6 +329,19 @@ describe('resource-discovery before, during and after the first scan (PAN-7251)'
   });
 });
 
+describe('resource-discovery first scan (PAN-7251)', () => {
+  it('logs what a project\'s first scan waited for, and only the first', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const project = { name: 'overdeck', path: '/tmp/overdeck', issue_prefix: 'PAN', github_repo: 'eltmon/overdeck' };
+    await refreshResourceAllocatedProjects([project]);
+    await refreshResourceAllocatedProjects([project]);
+    const lines = log.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('first scan of'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[resource-discovery\] first scan of overdeck: [\d.]+ s \(pipeline data [\d.]+ s, the rest [\d.]+ s\); \d+ children waited [\d.]+ s and ran [\d.]+ s in all, ended at \+[\d.]+ s$/);
+    log.mockRestore();
+  });
+});
+
 describe('resource-discovery grouping', () => {
   it('groups issues by project and sorts project names and issue ids', () => {
     const issues: ResourceAllocatedIssue[] = [
