@@ -332,8 +332,8 @@ async function liveDeliver(asker: QuestionAsker, message: string): Promise<Quest
   return { ok: false, error: responseError(response) };
 }
 
-/** The `error` of a JSON answer built by `jsonResponse`. */
-function responseError(response: { status: number; body: unknown }): string {
+/** The `error` of a JSON answer built by `jsonResponse`. Exported for its test. */
+export function responseError(response: { status: number; body: unknown }): string {
   const bytes = (response.body as { body?: unknown } | null)?.body;
   try {
     const parsed = JSON.parse(bytes instanceof Uint8Array ? new TextDecoder().decode(bytes) : String(bytes)) as { error?: unknown };

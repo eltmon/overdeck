@@ -69,8 +69,9 @@ async function open(browser: Browser, route: string, opts: { questions: Question
   const page = await context.newPage();
   const answers: string[] = [];
   let questions = opts.questions;
-  // Reads the page makes beside these get an empty answer when no server is behind it.
-  if (process.env.PAN_7201_BASE_URL) await page.route(/\/api\//, (r) => r.fulfill({ json: {} }));
+  // No server is behind a dev server: every other read fails, as on a page that is offline. Only
+  // paths that start with /api/, because Vite serves source files with /api/ in their path.
+  if (process.env.PAN_7201_BASE_URL) await page.route((url) => url.pathname.startsWith('/api/'), (r) => r.fulfill({ status: 404, json: { error: 'not mocked' } }));
   await page.route('**/api/flywheel/status', (r) => r.fulfill({ json: { ...STATUS, lastTick: { ...STATUS.lastTick, needsYou: 'close epic PAN-5848? (q-0000000a)', needsYouItems: undefined } } }));
   await page.route('**/api/conversations/pending-input', (r) => r.fulfill({ json: [] }));
   await page.route('**/api/dashboard/session', (r) => (process.env.PAN_7201_BASE_URL ? r.fulfill({ json: { csrfToken: 'csrf' } }) : r.fallback()));
@@ -85,7 +86,7 @@ async function open(browser: Browser, route: string, opts: { questions: Question
   await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${baseUrl}${route}`, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('agent-question-card').first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('agent-question-card').first()).toBeVisible({ timeout: 30_000 });
   return { page, answers };
 }
 

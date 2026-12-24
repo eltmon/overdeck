@@ -2,8 +2,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { AGENT_TOKEN_SCOPES } from '../../../../lib/mcp/agent-token.js';
+import { jsonResponse } from '../../http-helpers.js';
 import { requiredScopeFor } from '../../route-scopes.js';
-import { isOperatorCredential } from '../../services/agent-questions.js';
+import { isOperatorCredential, responseError } from '../../services/agent-questions.js';
 
 describe('who may answer a question', () => {
   it('needs approve, which a conversation token holds, so the credential kind decides', () => {
@@ -13,5 +14,12 @@ describe('who may answer a question', () => {
     expect(isOperatorCredential({ kind: 'token', tokenId: 't', scopes: [...AGENT_TOKEN_SCOPES.conversation], agentId: 'x', agentKind: 'conversation' })).toBe(false);
     expect(isOperatorCredential(null)).toBe(false);
     expect(isOperatorCredential({ kind: 'root-session' })).toBe(true);
+  });
+});
+
+describe('why a conversation did not take the answer', () => {
+  it('is the error the message handler gave, else its status', () => {
+    expect(responseError(jsonResponse({ error: 'Session has ended' }, { status: 422 }))).toBe('Session has ended');
+    expect(responseError(jsonResponse({}, { status: 503 }))).toContain('HTTP 503');
   });
 });
