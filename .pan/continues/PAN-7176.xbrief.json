@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7176",
   "created": "2026-12-24T14:55:54.933Z",
-  "updated": "2026-12-24T16:04:44.603Z",
+  "updated": "2026-12-24T17:44:44.518Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,5 +46,75 @@
       "timestamp": "2026-12-24T16:04:44Z",
       "markdownBody": "# Review CHANGES REQUESTED for PAN-7176\n\n# Review — PAN-7176\n## Verdict: CHANGES REQUESTED — the database worker has no `rebuildUsageLedger` job, so the full read still blocks the main thread\n## Context\n- Run ID: agent-pan-7176-review-02d0a5b1\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7176/.pan/review/agent-pan-7176-review-02d0a5b1/context.json\n- Branch / workspace: feature/pan-7176, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7176 (PR #7358)\n- HEAD reviewed: 02d0a5b1452f2335d3d93e26f7941cc3cd3d7d04\n- Base / prior cycle SHA: 8ba37a6b6d94d6dabe3e6de003be0cb400f3f268 / be7908ec (approved as PR #7344; this is a new PR with new code)\n## Blocking Findings\n### [correctness] The worker job does nothing outside Vitest — `src/dashboard/server/services/dashboard-db-worker.ts:155`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Trigger and changed-code connection: the PR adds the `rebuildUsageLedger` case to `executeInline` in `dashboard-db-task.ts:589`. That function runs only under Vitest. The real server posts the job to a worker thread, and `dashboard-db-worker.ts` has its own operation list and its own `runJob` switch. Neither was changed. The switch has no default, so an unknown job returns `undefined`, and the worker answers `ok: true`.\n- Expected / observed / impact: with nothing kept, or with more than 16 MB unread, the worker should read the archive. In fact it reads nothing. `run()` in `usage-ledger.ts:293` sees success, so it logs no warning, finds no kept rows and reads every line on the main thread: about 4.5 s of CPU for the 1.1 GB archive here. This happens at the first start with this build, after `pan cost deduplicate`, after a time zone change and with a broken kept file. The PR text and `docs/DASHBOARD-ARCHITECTURE.md` say \"never the main thread, unless the worker fails\". The issue asks for no main-thread task over 50 ms.\n- Evidence:\n  - I started the real `dashboard-db-worker.ts` in a worker thread with a scratch home and an 18.4 MB archive. The known job `getSetting` answered normally. `rebuildUsageLedger` answered `ok: true` after 1 ms, without a result, and wrote no `usage-ledger.json`.\n  - A search for `rebuildUsageLedger` finds it only in `dashboard-db-task.ts` and `shared-usage-ledger.ts`.\n  - The tests pass a `rebuild` function of their own, so they never reach the worker. The type-check cannot see it, because the two files keep separate operation lists.\n- Fix: add the operation and its case to `dashboard-db-worker.ts`. Add a test that sends this job to the real worker and checks that the kept file appears; `dashboard-db-task-worker-boot.test.ts` shows how to start one. A `default` case that throws would turn this kind of mistake into the warning that `run()` already logs.\n## Non-blocking Findings\n### [performance] After the fix, cost pages can wait behind other long jobs — `src/dashboard/server/services/dashboard-db-task.ts:355`\n- Severity: ~\n- Classification / requirement scope: bounded cost; in_pr_scope\n- The `long` lane runs one job at a time and has no time limit. `scanConversations` uses the same lane; the last 60 MB of the live log show runs of up to 19.8 s. The Usage page, the cost summary and linked machines' requests all wait for `catchUp()`, so a rebuild behind such a job makes them wait as long. It matters only when a full read is needed.\n\n### [correctness] A later change to the row rules would keep old rows — `src/dashboard/server/services/usage-ledger.ts:79`\n- Severity: ~\n- Classification / requirement scope: maintainability; in_pr_scope\n- Rows used to be built again at every start. Now they outlive an update. If `fold` changes, old and new rows mix unless someone raises `version`, and nothing says so.\n- Fix: one line at `version` or `fold` that says to raise it when the meaning of a row changes.\n## Coverage\n| File | Result |\n|---|---|\n| `src/dashboard/server/services/usage-ledger.ts` | Reviewed. The checks for inode, length, last 4 KB, time zone and days hold. A half-written last line is left out of the kept offset, so it is counted once. The file is replaced by rename, so a reader never sees half of it. A failed read drops everything, as before. |\n| `src/dashboard/server/services/shared-usage-ledger.ts` | Reviewed. |\n| `src/dashboard/server/services/dashboard-db-task.ts` | Reviewed. See the blocking finding. |\n| `src/dashboard/server/services/cost-summary.ts`, `src/dashboard/server/services/usage-spend.ts`, `src/dashboard/server/routes/usage.ts` | Reviewed. Imports only. Every reader waits for `catchUp()` before it reads rows. |\n| `src/dashboard/server/services/__tests__/usage-ledger.test.ts` | Reviewed. Good cover of the kept file; none of the real worker. |\n| `docs/DASHBOARD-ARCHITECTURE.md`, `changelog.d/pan-7176.md` | Reviewed. The statement about the worker is not true yet. |\n\n- Correctness: one blocking defect. The kept rows themselves are right.\n- Security: the kept file holds issue, agent and session ids that the archive beside it already holds, and is readable by the owner only. No new input reaches a path.\n- Performance: a start with kept rows is much cheaper, see below. Every full read still blocks.\n- Requirements and UX: no visible change.\n\nThe manifest lists no acceptance criteria. Against the issue and PR text:\n\n| Requirement | Status | Evidence |\n|---|---|---|\n| A start with kept rows reads only what is new | met | Parity and timing below |\n| A full read never runs on the main thread unless the worker fails | unmet | Blocking finding |\n| \"No fix without a before and an after\" | met for the kept rows | PR text, and the timing below |\n## Verification\n- Real archive, read-only, with the kept file in a scratch folder: a full read took 4,546 ms of CPU, a start from kept rows 100 ms. Both gave 29,077 rows with 0 differences in counts, tokens or cost, and the same first date. The kept file is 14.3 MB.\n- `npx vitest run` on `usage-ledger.test.ts` and 9 files that use the ledger or the worker task: 101 passed, 1 failed. The failure, `dashboard-db-task-worker-boot.test.ts`, is an incomplete `tsx` install in this workspace (`tsx/dist/esm/api/esm/index.mjs` is missing), not this change.\n- Verification gate on 02d0a5b1: passed (install and typecheck; tests deferred to CI).\n- CI on 02d0a5b1, read at 16:04:14Z: nothing failed. Still pending: `test-shard` 1 to 4, `test-frontend` 1 to 3, `test-e2e-shard` 1 to 4, `test-browser`, `build (22)`, `lint-group` core and effect, `npx-replace-linux` and two `bare-host` jobs. `lint:effect-diagnostics` is unverified. A green CI would not cover the blocking finding, because no test reaches the worker with this job.\n- CodeRabbit: no findings in the manifest.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7176/.pan/review/agent-pan-7176-review-02d0a5b1/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7176 -m \"Fixed review issues\"`"
     }
-  ]
+  ],
+  "items": {
+    "runtime-seed.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "runtime-seed.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "runtime-seed.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "runtime-seed.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "runtime-seed.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "runtime-seed": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "agent-state-cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "agent-state-cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "agent-state-cache.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "agent-state-cache": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "worker-adoption-async.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "worker-adoption-async.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "worker-adoption-async.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "worker-adoption-async": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "start-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "start-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    },
+    "start-docs": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:44:44.517Z"
+    }
+  }
 }
