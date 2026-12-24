@@ -19,6 +19,9 @@ import { canonicalPath } from './path-containment.js';
 
 export type PushPolicy = 'agent' | 'operator';
 
+/** Canonical repo roots of operator projects, or 'all' when projects.yaml cannot be read. */
+export type OperatorPushRepos = readonly string[] | 'all';
+
 const warned = new Set<string>();
 
 /** undefined, null and 'agent' → 'agent'; anything else → 'operator' (warns once when it is not 'operator'). */
@@ -93,7 +96,7 @@ export function operatorPushWorkflowRefusal(issueId: string, deps: PushPolicyDep
 }
 
 /** Canonical repo roots of operator projects, polyrepo members included; 'all' when projects.yaml cannot be read. */
-export function resolveOperatorPushRepos(load: () => ProjectsConfig = loadProjectsConfigSync): readonly string[] | 'all' {
+export function resolveOperatorPushRepos(load: () => ProjectsConfig = loadProjectsConfigSync): OperatorPushRepos {
   try {
     const paths = new Set<string>();
     for (const [key, project] of Object.entries(load().projects ?? {})) {
