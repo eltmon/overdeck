@@ -2436,7 +2436,7 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
 
 **Where it shows (PAN-7212).** Nothing that comes and goes by itself may move the page, because a click
 or a drag at that moment lands in the wrong place. So the state takes the place of the health dot, which
-is in the bar at every width: a spinner, a warning sign or a check. Beside it, from 1280 px, stand one or
+is in the bar at every width: a spinner, a warning sign or a check. Beside it, from 1500 px, stand one or
 two words ("Updates delayed", "Restarting…", "Offline", "Session refused", "Reconnected") in a slot whose
 room is always kept. The sentence is the button's name, its tooltip, a live region, and the first thing in
 the health popover, with the actions. There is no toast: it would lie over the message box for ten
@@ -3754,7 +3754,7 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    follows `useSystemHealth()` only (success, warning, destructive with a
    motion-safe pulse, info while measuring, muted when unavailable). While the
    connection is not live, its sign takes the dot's place, and a slot to its left holds
-   its words from 1280 px (`topbar-signal-slot`, always kept; see "Degraded mode"). It is a
+   its words from 1500 px (`topbar-signal-slot`, always kept; see "Degraded mode"). It is a
    button in every state, loading and fetch errors included. Its popover holds
    the System-health section, then the sections AppChrome passes as children:
    GitHub quota (`GitHubQuotaSection`), Auto-resume (`DeaconPauseToggle`),
