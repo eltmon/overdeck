@@ -48,7 +48,7 @@ describe('page status (PAN-7177)', () => {
   it.each([
     ['diskAlert', (n: number) => disk({ availableBytes: 90 * 1024 ** 3 - n * 1024 ** 3, checkedAt: `t${n}` })],
     ['diskAlert', (n: number) => disk({ level: 'warning', availableBytes: 5 * 1024 ** 3 - n * 1024, checkedAt: `t${n}` })],
-    ['ttsControl', (n: number) => ({ enabled: true, muted: false, daemon: { phase: 'healthy', pid: 7, gpuMemoryUsedMb: 1000 + n } })],
+    ['ttsControl', (n: number) => ({ enabled: true, muted: false, speaking: n % 2 === 0, daemon: { phase: 'healthy', pid: 7, queueDepth: n, gpuMemoryUsedMb: 1000 + n } })],
     ['strandedSessions', (n: number) => ({ sessions: [], checkedAt: `t${n}` })],
     ['cliproxy', (n: number) => ({ running: true, pid: 7, checkedAt: `t${n}` })],
   ] as const)('sends no event when only a moving number of %s changes', async (name, answer) => {

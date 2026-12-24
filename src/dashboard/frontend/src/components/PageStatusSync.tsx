@@ -12,7 +12,8 @@
  * The stream names what changed (PAN-7355). For a large answer the page reads only
  * that answer's own route, and only when the page shows it. A small answer, a name
  * this page does not know, and a message without names (an older server, or an
- * answer that came or went) cause a read of `GET /api/page-status`.
+ * answer that came or went) cause a read of `GET /api/page-status`. Whether
+ * Overdeck speaks comes as a value, so speech causes no request.
  *
  * The server says how old each answer is, and an answer goes into its reader's cache
  * only when it was read later than what the page holds: right after a click on
@@ -32,7 +33,7 @@ import { useWatchedAnswers, type WatchedBody } from '../lib/useWatchedAnswers';
 import { getTransport, type PanRpcProtocolClient } from '../lib/wsTransport';
 import { DEACON_PAUSE_QUERY_KEY } from './DeaconPauseToggle';
 import { DEFT_ISSUES_QUERY_KEY } from './deft/queries';
-import { TTS_CONTROL_QUERY_KEY } from './tts/ttsControlModel';
+import { TTS_CONTROL_QUERY_KEY, type TtsControlSnapshot } from './tts/ttsControlModel';
 
 export const PAGE_STATUS_QUERY_KEY = ['page-status'] as const;
 
@@ -59,6 +60,7 @@ const OWN_ROUTE_KEYS: Record<string, readonly string[]> = {
 interface StatusChange {
   revision: number;
   changed?: readonly string[];
+  speaking?: boolean;
 }
 
 function applyStatus(client: QueryClient, { feeds, ages = {} }: WatchedBody, askedAt: number): void {
@@ -92,6 +94,13 @@ function readChanged(client: QueryClient, { changed }: StatusChange): boolean {
   return changed.some((name) => !(name in OWN_ROUTE_KEYS));
 }
 
+function applySpeaking(client: QueryClient, speaking: boolean): void {
+  const held = client.getQueryState<TtsControlSnapshot>(TTS_CONTROL_QUERY_KEY);
+  if (!held?.data || held.data.speaking === speaking) return;
+  // Only this field is new. With a new time, a shared answer read just before, such as a mute from another tab, would be dropped.
+  client.setQueryData(TTS_CONTROL_QUERY_KEY, { ...held.data, speaking }, { updatedAt: held.dataUpdatedAt });
+}
+
 export function PageStatusSync() {
   const client = useQueryClient();
   const visible = useTabVisible();
@@ -111,7 +120,10 @@ export function PageStatusSync() {
     if (!watching) return;
     return getTransport().subscribe(
       (rpc) => (rpc as PanRpcProtocolClient)[WS_METHODS.subscribePageStatus]({}) as unknown as Stream.Stream<StatusChange, Error, never>,
-      (change) => { if (readChanged(client, change)) setRevision(change.revision); },
+      (change) => {
+        if (change.speaking !== undefined) applySpeaking(client, change.speaking);
+        if (readChanged(client, change)) setRevision(change.revision);
+      },
     );
   }, [client, watching]);
   useEffect(() => {

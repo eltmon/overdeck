@@ -3,7 +3,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-interface Message { revision: number; changed?: string[] }
+interface Message { revision: number; changed?: string[]; speaking?: boolean }
 /** The open `pan.subscribePageStatus` streams: the server checks only while there is one. */
 const streams = vi.hoisted(() => new Set<(value: Message) => void>());
 vi.mock('../../lib/wsTransport', async (importOriginal) => ({
@@ -24,7 +24,7 @@ import { DEACON_PAUSE_QUERY_KEY, useDeaconPause } from '../DeaconPauseToggle';
 import { useWorkspacesSectionRows } from '../frame/useWorkspacesSectionRows';
 import { NeedsYouSync } from '../NeedsYouSync';
 import { PageStatusSync } from '../PageStatusSync';
-import { useTtsControl } from '../tts/ttsControlModel';
+import { TTS_CONTROL_QUERY_KEY, useTtsControl } from '../tts/ttsControlModel';
 
 const COMBINED = '/api/page-status';
 const TTS = { enabled: true, muted: false, volume: 1, mutedIssueCount: 0, speaking: false, daemon: { phase: 'healthy', pid: 7 } };
@@ -255,7 +255,36 @@ describe('PageStatusSync (PAN-7177)', () => {
     expect(useNeedsYouPush.getState().pushed).toBe(true);
   });
 
-  it('polls the sound control while its menu shows live numbers, or while it speaks', async () => {
+  it('shows the start and end of speech without a request (PAN-7355)', async () => {
+    await open();
+    await wait(5_000);
+    const speaking = () => client.getQueryData<typeof TTS>(TTS_CONTROL_QUERY_KEY)?.speaking;
+    for (const [index, value] of [true, false, true, false].entries()) {
+      act(() => {
+        useDashboardStore.setState({ ttsActivity: [{ id: `said-${index}` }] } as never);
+        for (const listener of streams) listener({ revision: 1, changed: [], speaking: value });
+      });
+      await wait(5_000);
+      expect(speaking()).toBe(value);
+    }
+    expect(fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/tts') || url.startsWith(COMBINED))).toEqual([]);
+  });
+
+  it('shows a mute from another tab, although the end of its speech arrives first (PAN-7355)', async () => {
+    shared.ttsControl = { ...TTS, speaking: true };
+    await open();
+    await wait(5_000);
+    // The server read the mute, sent the end of the speech, and names the change; the page reads that answer a second later.
+    shared.ttsControl = { ...TTS, muted: true };
+    ages.ttsControl = 1_000;
+    act(() => { for (const listener of streams) listener({ revision: 1, changed: [], speaking: false }); });
+    await wait(1_000);
+    changed(7, ['ttsControl']);
+    await wait(100);
+    expect(client.getQueryData(TTS_CONTROL_QUERY_KEY)).toMatchObject({ muted: true, speaking: false });
+  });
+
+  it('polls the sound control while its menu shows live numbers, and not for speech while it is closed', async () => {
     menuOpen = true;
     await open();
     await wait(30_000);
@@ -267,7 +296,29 @@ describe('PageStatusSync (PAN-7177)', () => {
     await open();
     await wait(5_000);
     OWN['/api/tts/control'] = TTS;
-    expect(sent('/api/tts/control')).toBeGreaterThanOrEqual(4);
+    expect(sent('/api/tts/control')).toBe(0);
+  });
+
+  it('polls the sound control every second during speech while its menu is open or it is not pushed (PAN-7355)', async () => {
+    shared.ttsControl = OWN['/api/tts/control'] = { ...TTS, speaking: true };
+    menuOpen = true;
+    await open();
+    await wait(10_000);
+    expect(sent('/api/tts/control')).toBeGreaterThanOrEqual(9);
+    cleanup();
+    menuOpen = false;
+    delete shared.ttsControl;
+    readNow();
+    await open();
+    await wait(10_000);
+    expect(sent('/api/tts/control')).toBeGreaterThanOrEqual(9);
+    OWN['/api/tts/control'] = TTS;
+    await wait(2_000);
+    fetchMock.mockClear();
+    // Not pushed: a new announcement is read at once, and every second for 5 s.
+    act(() => useDashboardStore.setState({ ttsActivity: [{ id: 'new' }] } as never));
+    await wait(5_000);
+    expect(sent('/api/tts/control')).toBeGreaterThanOrEqual(5);
   });
 
   it.each([['the stream is down', false, true], ['the server is older', true, false]])('polls each route as before when %s', async (_case, live, hasRoute) => {

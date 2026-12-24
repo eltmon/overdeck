@@ -25,6 +25,8 @@ export interface WatchedSource {
   everyMs?: number;
   /** What counts as a change, for an answer with parts that always move. Absent: the whole answer. */
   changeKey?: (data: never) => unknown;
+  /** Read it again this many ms after an answer, while a page watches: for one that is moving just now. Null: at its own pace. */
+  againMs?: (data: never) => number | null;
   /** The answer is large: leave it out of `feeds`, and give only the time since it changed, in `ages`. */
   large?: boolean;
 }
@@ -57,6 +59,8 @@ interface Slot {
   running?: Promise<void>;
   /** The read that starts when `running` ends: its callers asked after `running` began. */
   next?: Promise<void>;
+  /** The read that `againMs` asked for. */
+  againTimer?: ReturnType<typeof setTimeout>;
 }
 
 export function createWatchedReads<Name extends string>(
@@ -105,11 +109,13 @@ export function createWatchedReads<Name extends string>(
         SOURCE_LIMIT_MS,
         () => new Error(`no answer within ${SOURCE_LIMIT_MS / 1000} s`),
       );
-      const { changeKey, large } = sources[name];
+      const { changeKey, large, againMs } = sources[name];
       const key = JSON.stringify(changeKey ? changeKey(data as never) : data) ?? '';
       const before = slots[name].answer;
       slots[name].answer = { data: large ? undefined : data, key, readAt, changedAt: before?.key === key ? before.changedAt : Date.now() };
       if (before?.key !== key) changed(before && name);
+      const again = watchers > 0 ? againMs?.(data as never) ?? null : null;
+      if (again !== null) slots[name].againTimer = setTimeout(() => { void refresh(name); }, again);
     } catch (error) {
       console.warn(`[${label}] ${name} could not be read; pages poll it themselves:`, error instanceof Error ? error.message : error);
       if (!slots[name].answer) return;
@@ -125,6 +131,7 @@ export function createWatchedReads<Name extends string>(
       slot.next ??= slot.running.then(() => { slot.next = undefined; return refresh(name); });
       return slot.next;
     }
+    clearTimeout(slot.againTimer);
     slot.readAt = Date.now();
     slot.touched = false;
     const running = load(name).then(() => { if (slot.running === running) slot.running = undefined; });
@@ -189,6 +196,7 @@ export function createWatchedReads<Name extends string>(
         if (watchers > 0 || !checkTimer) return;
         clearInterval(checkTimer);
         checkTimer = null;
+        for (const name of names) clearTimeout(slots[name].againTimer);
       };
     },
     /** Something that this feed shows changed: read it at the next check, but at most every `TOUCHED_EVERY_MS`. */
