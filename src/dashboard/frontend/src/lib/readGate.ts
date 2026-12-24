@@ -6,13 +6,18 @@
  * upload then waits in the browser until it is aborted. So every `GET` or
  * `HEAD` to `/api/` goes through this gate, and nothing else does:
  *
- * - at most four reads are open at a time. The browser's lock manager shares
- *   that limit between tabs. It is per tab without one (an insecure origin), and
- *   for a read that waited five seconds for the other tabs;
+ * - a tab opens at most four reads at a time, and a read it has made before (a
+ *   poll) gets at most three of them, after the reads that are new;
+ * - all tabs together open at most four, through the browser's lock manager. A
+ *   read that waited five seconds may take a fifth place. One connection is
+ *   always left for a send. One tab never holds all five, so a paused tab does
+ *   not stop the others. Without a lock manager (an insecure origin) only the
+ *   limit per tab holds;
  * - the same read is never open twice. A caller that asks while it is open
  *   waits for one new read, which it shares with everyone else who waits. It is
  *   not given the open one, which may have started before the caller's change;
- * - a read that gives no answer in 60 seconds is aborted, so it frees its place.
+ * - a read that gives no answer in 60 seconds, or gets no place in that time, is
+ *   aborted.
  *
  * A place is held until the response headers arrive, so a long body can keep a
  * connection without one. `POST` and the other writes, `XMLHttpRequest` uploads,
@@ -24,8 +29,8 @@
 
 export const MAX_OPEN_READS = 4;
 export const READ_LIMIT_MS = 60_000;
-/** How long a read waits for the other tabs. A hidden or paused tab may hold its places with its timers stopped. */
-export const SHARED_WAIT_MS = 5_000;
+/** How long a read waits for one of the four shared places before it may also take the fifth. */
+export const EXTRA_PLACE_AFTER_MS = 5_000;
 
 /** The probes that decide whether the server is reachable. Held up behind hung reads, they would call it down. */
 const UNGATED_PATHS: ReadonlySet<string> = new Set(['/api/health', '/api/version']);
@@ -44,14 +49,20 @@ interface Caller {
 
 interface Read {
   readonly key: string;
+  /** This page made the same read before, so it is most likely a poll. */
+  readonly repeated: boolean;
   readonly args: Parameters<typeof fetch>;
   readonly callers: Set<Caller>;
   readonly controller: AbortController;
 }
 
+const timeout = (what: string): DOMException => new DOMException(`${what} in ${READ_LIMIT_MS / 1000} s`, 'TimeoutError');
+
 /**
- * Holds one of the four names that all tabs share. Resolves with its release, or after `SHARED_WAIT_MS`
- * with nothing to release. Rejects only when `signal` aborts.
+ * Holds one of the places that all tabs share, and resolves with its release.
+ * Rejects when `signal` aborts, or when no place is free within the read limit:
+ * a read never goes out over the shared limit, because then a send has no
+ * connection left.
  */
 function takeSharedPlace(locks: LockManagerLike | undefined, signal: AbortSignal): Promise<() => void> {
   if (!locks) return Promise.resolve(() => {});
@@ -59,27 +70,29 @@ function takeSharedPlace(locks: LockManagerLike | undefined, signal: AbortSignal
     const rest = new AbortController();
     let settled = false;
     const settle = (done: () => void): void => {
+      if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clearTimeout(extra);
+      clearTimeout(limit);
       signal.removeEventListener('abort', cancel);
       done();
-      rest.abort(); // withdraws the requests for the other names
+      rest.abort(); // withdraws the requests for the other places
     };
-    function cancel(): void {
-      if (!settled) settle(() => reject(signal.reason));
-    }
-    const timer = setTimeout(() => { if (!settled) settle(() => resolve(() => {})); }, SHARED_WAIT_MS);
-    if (signal.aborted) return cancel();
-    signal.addEventListener('abort', cancel, { once: true });
-    for (let place = 0; place < MAX_OPEN_READS; place += 1) {
+    const cancel = (): void => settle(() => reject(signal.reason));
+    const ask = (place: number): void => {
       locks.request(`overdeck-read-${place}`, { signal: rest.signal }, () => {
-        if (settled) return undefined; // another name was free first: give this one back
+        if (settled) return undefined; // another place was free first: give this one back
         return new Promise<void>((release) => settle(() => resolve(release)));
       }).catch(() => {
-        // Withdrawn above, or the browser refuses locks here: then the limit is per tab.
-        if (!settled) settle(() => resolve(() => {}));
+        // Withdrawn above, or the browser refuses locks here: then only the limit per tab holds.
+        settle(() => resolve(() => {}));
       });
-    }
+    };
+    const extra = setTimeout(() => ask(MAX_OPEN_READS), EXTRA_PLACE_AFTER_MS);
+    const limit = setTimeout(() => settle(() => reject(timeout('No free connection'))), READ_LIMIT_MS);
+    if (signal.aborted) return cancel();
+    signal.addEventListener('abort', cancel, { once: true });
+    for (let place = 0; place < MAX_OPEN_READS; place += 1) ask(place);
   });
 }
 
@@ -109,6 +122,7 @@ export function installReadGate(
   const send: typeof fetch = (...args) => innerFetch.apply(target, args);
   const waiting: Read[] = [];
   const open = new Map<string, Read>();
+  const made = new Set<string>();
 
   async function run(read: Read): Promise<void> {
     const { controller, args: [input, init] } = read;
@@ -116,7 +130,7 @@ export function installReadGate(
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       release = await takeSharedPlace(locks, controller.signal);
-      timer = setTimeout(() => controller.abort(new DOMException(`No answer in ${READ_LIMIT_MS / 1000} s`, 'TimeoutError')), READ_LIMIT_MS);
+      timer = setTimeout(() => controller.abort(timeout('No answer')), READ_LIMIT_MS);
       const response = await send(input, { ...init, signal: controller.signal });
       // Every copy is made before anyone reads a body.
       const answers = [...read.callers].map((caller, index) => [caller, index === 0 ? response : response.clone()] as const);
@@ -131,12 +145,19 @@ export function installReadGate(
     }
   }
 
+  /** New reads first: someone just opened something. Polls leave one place for them. */
+  function nextRead(): Read | undefined {
+    if (open.size >= MAX_OPEN_READS) return undefined;
+    const ready = waiting.filter((read) => !open.has(read.key));
+    const polls = [...open.values()].filter((read) => read.repeated).length;
+    return ready.find((read) => !read.repeated) ?? (polls < MAX_OPEN_READS - 1 ? ready[0] : undefined);
+  }
+
   function startNext(): void {
-    for (let index = 0; index < waiting.length && open.size < MAX_OPEN_READS;) {
-      const read = waiting[index]!;
-      if (open.has(read.key)) { index += 1; continue; }
-      waiting.splice(index, 1);
+    for (let read = nextRead(); read; read = nextRead()) {
+      waiting.splice(waiting.indexOf(read), 1);
       open.set(read.key, read);
+      made.add(read.key);
       void run(read);
     }
   }
@@ -150,7 +171,7 @@ export function installReadGate(
 
     let read = waiting.find((candidate) => candidate.key === key);
     if (!read) {
-      read = { key, args, callers: new Set(), controller: new AbortController() };
+      read = { key, repeated: made.has(key), args, callers: new Set(), controller: new AbortController() };
       waiting.push(read);
     }
     const joined = read;

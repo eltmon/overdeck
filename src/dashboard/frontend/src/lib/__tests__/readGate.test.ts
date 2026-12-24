@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installReadGate, MAX_OPEN_READS, READ_LIMIT_MS, SHARED_WAIT_MS, type ReadGateTarget } from '../readGate';
+import { EXTRA_PLACE_AFTER_MS, installReadGate, MAX_OPEN_READS, READ_LIMIT_MS, type ReadGateTarget } from '../readGate';
 
 interface Sent { url: string; method: string; signal: AbortSignal | null; answer: (body?: string) => void; fail: (error: unknown) => void }
 
@@ -142,20 +142,66 @@ describe('readGate', () => {
     expect(a.sent.length + b.sent.length).toBe(MAX_OPEN_READS + 1);
   });
 
-  it('does not wait for ever for a paused tab that holds every shared place', async () => {
+  it.each([[2, 4], [3, 2], [4, 6]])('leaves a connection for a send while %i tabs have %i hung reads each, however long they hang', async (tabs, readsPerTab) => {
     const locks = lockManager();
-    for (let place = 0; place < MAX_OPEN_READS; place += 1) {
+    const all = Array.from({ length: tabs }, () => tab('http:', locks));
+    all.forEach(({ target }, n) => {
+      for (let poll = 0; poll < readsPerTab; poll += 1) quiet(target.fetch(`/api/${n}/${poll}`));
+    });
+    /** Requests a browser would still hold a connection for. */
+    const openNow = () => all.flatMap(({ sent }) => sent).filter(({ signal }) => !signal?.aborted).length;
+    let most = 0;
+    for (let second = 0; second < 150; second += 1) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      most = Math.max(most, openNow());
+      if (second === 2) expect(openNow()).toBe(MAX_OPEN_READS);
+    }
+    expect(most).toBe(MAX_OPEN_READS + 1); // of the browser's six
+  });
+
+  it('goes on beside a paused tab that never gives its four places back', async () => {
+    const locks = lockManager();
+    const hold = (place: number) => quiet(locks.request(`overdeck-read-${place}`, {}, () => new Promise(() => {})) as Promise<unknown>);
+    for (let place = 0; place < MAX_OPEN_READS; place += 1) hold(place);
+    await settle();
+    const { target, sent, urls } = tab('http:', locks);
+    const reads = Array.from({ length: 3 }, (_, poll) => quiet(target.fetch(`/api/poll/${poll}`)));
+    await vi.advanceTimersByTimeAsync(EXTRA_PLACE_AFTER_MS);
+    for (let done = 0; done < 3; done += 1) {
+      expect(urls()).toHaveLength(done + 1);
+      sent[done]!.answer(`answer ${done}`);
+      await vi.advanceTimersByTimeAsync(1);
+    }
+    await expect(Promise.all(reads)).resolves.toHaveLength(3);
+  });
+
+  it('gives up a read that gets no place, and sends nothing for it', async () => {
+    const locks = lockManager();
+    for (let place = 0; place <= MAX_OPEN_READS; place += 1) {
       quiet(locks.request(`overdeck-read-${place}`, {}, () => new Promise(() => {})) as Promise<unknown>);
     }
     await settle();
-    const { target, sent, urls } = tab('http:', locks);
-    const reads = Array.from({ length: 6 }, (_, poll) => quiet(target.fetch(`/api/poll/${poll}`)));
-    await vi.advanceTimersByTimeAsync(SHARED_WAIT_MS - 1);
+    const { target, urls } = tab('http:', locks);
+    const read = quiet(target.fetch('/api/list'));
+    await vi.advanceTimersByTimeAsync(READ_LIMIT_MS);
+    await expect(read).rejects.toMatchObject({ name: 'TimeoutError' });
     expect(urls()).toEqual([]);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(urls()).toHaveLength(MAX_OPEN_READS);
-    sent[0]!.answer('late but here');
-    await expect(reads[0]!.then((response) => (response as Response).text())).resolves.toBe('late but here');
+  });
+
+  it('keeps one place for a new read while polls hang', async () => {
+    const { target, sent, urls } = tab();
+    const polls = ['/api/a', '/api/b', '/api/c', '/api/d'];
+    for (const url of polls) quiet(target.fetch(url));
+    await settle();
+    for (const request of [...sent]) request.answer();
+    await settle();
+
+    for (const url of polls) quiet(target.fetch(url)); // the next round, which hangs
+    await settle();
+    expect(urls()).toHaveLength(4 + MAX_OPEN_READS - 1);
+    quiet(target.fetch('/api/conversations/new-one/messages'));
+    await settle();
+    expect(urls().at(-1)).toBe('/api/conversations/new-one/messages');
   });
 
   it('sends the server probes at once while every read hangs', async () => {
