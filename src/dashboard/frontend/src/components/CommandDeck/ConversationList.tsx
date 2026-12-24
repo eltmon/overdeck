@@ -4,10 +4,11 @@ import { ForkModal } from './ForkModal';
 import { ConversationThreadRowImpl, threadRowPropsEqual } from './ConversationThreadRow';
 import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConversationRows';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
-import { buildConversationTree, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
+import { buildConversationTree, groupHasUnread, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
 import { layoutThread, type ThreadRow } from './conversation-thread';
 import { useArchivedChildren } from './useArchivedChildren';
 import { ConversationDetailsCard } from './ConversationDetailsCard';
+import { UnreadMark } from './UnreadMark';
 import { useThreadOpenState } from './useThreadOpenState';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
@@ -15,6 +16,7 @@ import { ConversationOriginNotice } from './ConversationOriginNotice';
 import type { ConversationOriginFilter } from '../palette-conversation-hits';
 import { useConversationMutations } from './useConversationMutations';
 import { useDashboardStore } from '../../lib/store';
+import { useViewedConversations, withViewedRead } from '../../lib/conversationReadReports';
 import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices } from '../../lib/useDecisions';
 import { useNow } from '../../hooks/useNow';
 import { conversationListPollMs } from '../chat/sessionStartSignal';
@@ -266,10 +268,12 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   // PAN-5681: pane choice menus (the usage-limit menu included) from the shared
   // pending-input feed, folded in the same way.
   const pendingInputRows = useConversationPendingInputRows();
+  // PAN-7135: a conversation in view shows no unread mark; its report is on the way.
+  const viewed = useViewedConversations((s) => s.viewed);
 
   // ── Sorted, grouped, sectioned list ──────────────────────────────────────────
   const { sections, hiddenSections } = useMemo(() => {
-    let filtered = withPendingPaneChoices(withPendingAgentRequests(conversations, agentRequests), pendingInputRows);
+    let filtered = withPendingPaneChoices(withPendingAgentRequests(withViewedRead(conversations, viewed), agentRequests), pendingInputRows);
 
     if (excludeIds && excludeIds.size > 0) {
       filtered = filtered.filter((c) => !excludeIds.has(c.id));
@@ -299,7 +303,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
       sections: partitionConversationSections(split.shown, now.getTime()),
       hiddenSections: partitionConversationSections(split.hidden, now.getTime()),
     };
-  }, [conversations, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now, originFilter, selectedConversation, groupByProject]);
+  }, [conversations, viewed, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now, originFilter, selectedConversation, groupByProject]);
 
   // PAN-4223 D18, PAN-7110 WI-5: per-viewer open and closed groups. Closed
   // names persist; names the viewer opened against the default are session-only.
@@ -578,6 +582,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
           data-section={id}
           onClick={() => toggleSection(id)}
         >
+          {!expanded && nodes.some(groupHasUnread) && <UnreadMark inside />}
           {`${expanded ? '▾' : '▸'} ${SECTION_LABELS[id]}`}
           <span className={styles.convSectionCount}> · {nodes.length}</span>
         </button>

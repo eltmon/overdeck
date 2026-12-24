@@ -25,8 +25,9 @@ matters.
 The left column lists your conversations. A row has one status mark at the
 left, then its text:
 
-- **Line 1** is the conversation's title. A favorite keeps its star here, and
-  in **All projects** the project mark comes first.
+- **Line 1** is the conversation's title. A small square dot before it means
+  the conversation has something new. A favorite keeps its star here, and in
+  **All projects** the project mark comes first.
 - **Line 2**, the meta line, reads in this order: **Latest**, **Continued** or
   **Side branch** when they apply, the **activity** (what the agent is doing,
   such as *Working*, *Needs you*, *Stalled* or *Spawn failed*, or how long ago
@@ -40,6 +41,23 @@ left, then its text:
   wait (*Waiting for approval, 22 h*), a failed handoff (*Handoff failed.
   Started from a summary instead.*, with the technical reason in its tooltip),
   a lost transcript, or an offline machine.
+
+**The unread mark.** A square dot before the title, with a stronger title in the
+Broadsheet look, says that something happened since you last looked: the agent
+finished a turn, or it asked you something and still waits (a question, a plan to
+approve, or a tool call that needs permission). A turn that is still running
+does not set it, and neither does a turn you stopped yourself. Opening the
+conversation in a visible, focused window clears it, in every browser and on
+the phone. While you have a conversation open, its new turns count as read. The
+mark appears with the next refresh of the list, at most about 20 seconds after
+the turn.
+
+To set or clear it by hand, use **Mark as unread** or **Mark as read** in the
+row's **⋯** menu. A conversation you marked unread keeps its mark until you open
+it again or come back to its window. When a group, or the Snoozed or Settled
+section, is folded, the dot on its row or header means an unread conversation
+is inside. Lanes, archived conversations, and conversations of linked machines
+or saved copies have no mark.
 
 Hover a row to show its actions over the end of the title: **Settle** (top-level
 rows), **Stop** (while the agent runs), **Favorite**, **Open beside** and the

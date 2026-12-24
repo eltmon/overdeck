@@ -30,6 +30,8 @@ export interface TreeConversation {
   criticOfConversationId?: number | null;
   laneKey?: string | null;
   laneReport?: unknown;
+  /** PAN-7135: something new since the operator last looked. */
+  unread?: boolean;
 }
 
 export interface ConversationTreeNode<C extends TreeConversation = TreeConversation> {
@@ -53,6 +55,16 @@ export interface ConversationGroupSummary {
   working: number;
   needsYou: number;
   reported: number;
+}
+
+/** PAN-7135: unread, and a row that draws the mark. Lanes and critics never do. */
+export function showsUnread(conv: TreeConversation): boolean {
+  return conv.unread === true && !conv.laneKey && !conv.criticOfConversationId;
+}
+
+/** PAN-7135: the root or any row under it shows as unread. */
+export function groupHasUnread(node: ConversationTreeNode): boolean {
+  return showsUnread(node.conv) || node.descendants.some(({ conv }) => showsUnread(conv));
 }
 
 /** The flat list's live predicate (ConversationList `isActive`). */
