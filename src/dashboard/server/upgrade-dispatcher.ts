@@ -22,9 +22,14 @@ export interface UpgradeRoute {
 type UpgradeListener = (request: IncomingMessage, socket: Socket, head: Buffer) => void;
 
 const STARTING = 'HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 5\r\nContent-Length: 0\r\n\r\n';
-const routesByServer = new WeakMap<Server, UpgradeRoute[]>();
 
-function install(server: Server): UpgradeRoute[] {
+interface Dispatcher {
+  readonly routes: UpgradeRoute[];
+  readonly fallbacks: UpgradeListener[];
+}
+const dispatchers = new WeakMap<Server, Dispatcher>();
+
+function install(server: Server): Dispatcher {
   const routes: UpgradeRoute[] = [];
   const fallbacks: UpgradeListener[] = [];
   const originalOn = server.on.bind(server);
@@ -39,18 +44,24 @@ function install(server: Server): UpgradeRoute[] {
     fallbacks.push(listener as unknown as UpgradeListener);
     return server;
   } as typeof server.on;
-  routesByServer.set(server, routes);
-  return routes;
+  const dispatcher = { routes, fallbacks };
+  dispatchers.set(server, dispatcher);
+  return dispatcher;
 }
 
 /** Register a route; earlier routes win. */
 export function onUpgrade(server: Server, route: UpgradeRoute): void {
-  (routesByServer.get(server) ?? install(server)).push(route);
+  (dispatchers.get(server) ?? install(server)).routes.push(route);
 }
 
 /** The registered route names, in order. */
 export function upgradeRouteNames(server: Server): string[] {
-  return (routesByServer.get(server) ?? []).map((route) => route.name);
+  return (dispatchers.get(server)?.routes ?? []).map((route) => route.name);
+}
+
+/** How many listeners were added with `server.on('upgrade')`: none before Effect attaches its own (the route auth guard checks it). */
+export function upgradeFallbackCount(server: Server): number {
+  return dispatchers.get(server)?.fallbacks.length ?? 0;
 }
 
 /** The path of a request, or '' when its target is not a valid URL. Never reads the Host header. */
