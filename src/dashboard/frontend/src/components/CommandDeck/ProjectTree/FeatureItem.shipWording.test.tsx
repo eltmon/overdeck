@@ -183,8 +183,10 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
       expect(screen.getByTestId('feature-badges')).toBeInTheDocument(); // Expanded: here the Merge button would be.
       return container;
     };
-    const menuOf = (_shown: HTMLElement) => {
-      fireEvent.contextMenu(screen.getByText('Test Feature'));
+    const menuOf = (container: HTMLElement) => {
+      // The menu belongs to the button with the issue's title, not to the fold arrow before it.
+      const row = [...container.querySelectorAll('[data-section="Feature (issue) row"] button')].find((button) => button.textContent?.includes('PAN-1'));
+      fireEvent.contextMenu(row!);
       const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
       cleanup();
       return items;
