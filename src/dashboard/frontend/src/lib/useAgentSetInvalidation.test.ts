@@ -36,6 +36,7 @@ describe('useAgentSetInvalidation', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     invalidateQueries.mockClear();
+    useDashboardStore.setState({ bootstrapComplete: true });
     setAgents({});
   });
   afterEach(() => { vi.useRealTimers(); });
@@ -45,6 +46,18 @@ describe('useAgentSetInvalidation', () => {
     renderHook(() => useAgentSetInvalidation(queryClient));
     await act(() => vi.advanceTimersByTimeAsync(AGENT_SET_INVALIDATION_DEBOUNCE_MS * 2));
     expect(invalidateQueries).not.toHaveBeenCalled();
+  });
+
+  it('takes the first load of the store as the baseline, and a later change as a change (PAN-7369)', async () => {
+    useDashboardStore.setState({ bootstrapComplete: false });
+    renderHook(() => useAgentSetInvalidation(queryClient));
+    act(() => { useDashboardStore.setState({ bootstrapComplete: true, agentsById: { a: agent('a') } } as never); });
+    await act(() => vi.advanceTimersByTimeAsync(AGENT_SET_INVALIDATION_DEBOUNCE_MS * 2));
+    expect(invalidateQueries).not.toHaveBeenCalled();
+
+    setAgents({ a: agent('a'), b: agent('b') });
+    await act(() => vi.advanceTimersByTimeAsync(AGENT_SET_INVALIDATION_DEBOUNCE_MS));
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['command-deck-projects'] });
   });
 
   it('invalidates projects and active membership after a debounced agent-set change', async () => {
