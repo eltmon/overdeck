@@ -5288,6 +5288,10 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   in one turn of the event loop; the rest wait, first come, first served. Every
   child has a timeout (30 s by default). One that ignores the SIGTERM is killed
   5 s later and its slot is given back.
+  - First in line: the reads of a project's first scan after a start
+    (`runBackgroundFirst`, PAN-7251), because pages show "loading" until it
+    ends. They start sooner, not in addition: the limit is the same. The log
+    line `first scan of <project>` says how long its children waited and ran.
   - Behind the limit: the feature-branch map, the resource discovery branches,
     the project-wide membership gather, `git worktree list` for the issue
     states, the `origin` and remote checks of the PR listings, workspace git
