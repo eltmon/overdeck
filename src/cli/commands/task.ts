@@ -50,6 +50,7 @@ import { taskStateLockPath, withTaskStateLock } from '../../lib/xbrief/task-stat
 import { commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
 import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
 import { issuePushPolicy } from '../../lib/projects/push-policy.js';
+import { isInlineProvisional } from '../../lib/planning/inline-plan.js';
 import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { formatBlockerRef, parseBlockerRefs } from '../../lib/cloister/blocker-refs.js';
 import { appendPipelineEntry } from '../../lib/cloister/pipeline-journal.js';
@@ -168,6 +169,12 @@ export async function runTaskRead(
   print(getDispatchableItems(doc, new Set(), releases.evidence), options.json);
 }
 
+/** PAN-7326: on the small path no item is worked before the agent has finalized its own plan. */
+function refuseProvisionalPlan(doc: XBriefDocument): void {
+  if (!isInlineProvisional(doc)) return;
+  throw new Error("This issue's plan is still a provisional spec. Write .overdeck/spec.vbrief.json and run pan plan finalize first.");
+}
+
 export interface TaskClaimOptions extends TaskOptions {
   steal?: boolean;
 }
@@ -191,6 +198,7 @@ export async function runTaskClaim(
   deps: TaskClaimDeps = {},
 ): Promise<{ itemId: string; state: ContinueItemState; checkout: string }> {
   const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
+  refuseProvisionalPlan(doc);
   await prepareTaskState({ issueId, workspacePath });
   const members = memberRoots(issueId, workspacePath);
   const checkout = members ? assignedRoot(issueId, doc, members, itemId) : workspacePath;
@@ -380,6 +388,7 @@ async function commitlessEvidence(
 
 export async function runTaskDone(issue: string, itemIds: readonly string[], options: TaskDoneOptions): Promise<void> {
   const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
+  refuseProvisionalPlan(doc);
   await prepareTaskState({ issueId, workspacePath });
   const ids = [...new Set(itemIds)];
   const releaseItems = ids.flatMap((id) => releaseItemForTaskId(doc.plan, id)?.id ?? []);

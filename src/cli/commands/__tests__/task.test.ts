@@ -92,6 +92,24 @@ describe('pan task CLI', () => {
     expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/tmp/test/workspaces/feature-pan-1' }));
   });
 
+  it.each(['claim', 'done'])('%s refuses the provisional spec of the small path and records nothing (PAN-7326)', async (verb) => {
+    mocks.readPlan.mockReturnValue({ plan: { id: 'PAN-1', tags: ['auto-start', 'inline-plan'], items: [item], edges: [] } });
+    await program().parseAsync(['node', 'pan', 'task', verb, 'PAN-1', 'PAN-1-a']);
+    expect(process.exitCode).toBe(1);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('run pan plan finalize first'));
+    expect(mocks.claimItem).not.toHaveBeenCalled();
+    expect(mocks.markItemsDone).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it('claim still works on a --plan skip spec, which has only the auto-start tag (PAN-7326)', async () => {
+    mocks.readPlan.mockReturnValue({ plan: { id: 'PAN-1', tags: ['auto-start'], items: [item], edges: [] } });
+    await program().parseAsync(['node', 'pan', 'task', 'claim', 'PAN-1', 'PAN-1-a']);
+    expect(process.exitCode).toBeUndefined();
+    expect(mocks.claimItem).toHaveBeenCalledTimes(1);
+    expect(mocks.commit).toHaveBeenCalledTimes(1);
+  });
+
   it('done requires the Item trailer and a pushed branch', async () => {
     await program().parseAsync(['node', 'pan', 'task', 'done', 'PAN-1', 'PAN-1-a']);
     expect(mocks.markItemsDone).toHaveBeenCalledWith(

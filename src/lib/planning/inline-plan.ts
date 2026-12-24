@@ -7,9 +7,8 @@
  * with it. This module owns when the small path starts, how large a plan may be
  * without a PRD, and whether a workspace still waits for its real plan.
  *
- * `gatherInlineFacts` loads the tracker, backlog and member modules lazily: the
- * prompt builder, the task verbs and the synthesizer import this file for the
- * tag alone.
+ * The tracker, backlog, member and spec modules load lazily: the prompt builder,
+ * the task verbs and the synthesizer import this file for the tag alone.
  */
 import { execFile } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
@@ -19,7 +18,6 @@ import { promisify } from 'node:util';
 import { Effect } from 'effect';
 
 import type { NodePlanning, NodeSize } from '../backlog/types.js';
-import { findSpecByIssue } from '../pan-dir/specs.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { issueIdFromWorkspacePath } from '../xbrief/io.js';
 import type { XBriefDocument } from '../xbrief/types.js';
@@ -162,6 +160,7 @@ export async function inlinePlanPending(workspacePath: string): Promise<boolean>
   try {
     const issueId = issueIdFromWorkspacePath(workspacePath);
     if (!issueId) return false;
+    const { findSpecByIssue } = await import('../pan-dir/specs.js');
     const entry = await Effect.runPromise(findSpecByIssue(workspacePath, issueId));
     return isInlineProvisional(entry?.document ?? null);
   } catch {
