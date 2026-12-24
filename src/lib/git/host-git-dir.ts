@@ -21,16 +21,13 @@
  *
  * Imports no Effect: the vault modules use this through `folder-git.ts` (NFR-7).
  */
-import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readlink, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 
 import { applyGitRepoExecGuard, GIT_REPO_EXEC_GUARD_MARKER, withGitConfigEntries } from '../git-repo-exec-guard.js';
 import { getOverdeckHome } from '../paths.js';
-
-const execFileAsync = promisify(execFile);
+import { execFileRead } from '../spawn-helper/client.js';
 
 /** Where Overdeck keeps the git dirs it makes: outside every entry of `<OVERDECK_HOME>` an isolated agent may write. */
 export function hostGitRoot(): string {
@@ -65,7 +62,7 @@ type ConfigEntry = readonly [key: string, value: string];
 async function readConfigFile(file: string, keys: string): Promise<ConfigEntry[]> {
   const env = { ...process.env };
   for (const name of ['GIT_DIR', 'GIT_WORK_TREE', ...LOCATION_VARS]) delete env[name];
-  const { stdout } = await execFileAsync('git', ['config', '--file', file, '--no-includes', '-z', '--get-regexp', keys], { cwd: '/', env, encoding: 'utf8', timeout: 10_000 })
+  const { stdout } = await execFileRead('git', ['config', '--file', file, '--no-includes', '-z', '--get-regexp', keys], { cwd: '/', env, encoding: 'utf8', timeout: 10_000 })
     .catch((error: { code?: unknown }) => {
       if (error.code === 1) return { stdout: '' }; // no such key
       throw error;
@@ -204,7 +201,7 @@ const OMITTED_KEYS = /^(?:core\.(?:repositoryformatversion|bare|worktree)|extens
  * format. They are never written to disk: they can hold a token.
  */
 export async function withResolvedConfig(dir: string, env: NodeJS.ProcessEnv, commonDir: string): Promise<NodeJS.ProcessEnv> {
-  const { stdout } = await execFileAsync('git', ['config', '--list', '--includes', '-z'], { cwd: dir, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 10_000 });
+  const { stdout } = await execFileRead('git', ['config', '--list', '--includes', '-z'], { cwd: dir, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 10_000 });
   const entries = stdout.split('\0').filter(Boolean).map((entry): ConfigEntry => {
     const split = entry.indexOf('\n');
     return split === -1 ? [entry, 'true'] : [entry.slice(0, split), entry.slice(split + 1)];
