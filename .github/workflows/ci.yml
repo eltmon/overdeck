@@ -799,6 +799,10 @@ jobs:
           echo "::warning::apt dependencies unavailable; installing Chromium without --with-deps"
           npx playwright install chromium
 
+      # conversation-supervisor-uat attaches to a real tmux session.
+      - name: Install tmux
+        run: command -v tmux || (sudo apt-get update && sudo apt-get install -y tmux)
+
       - name: Browser specs
         run: npm run test:e2e:browser
 

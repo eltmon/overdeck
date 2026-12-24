@@ -49,7 +49,7 @@ export function createNeedsYouState(
   const state = createWatchedReads('needs-you', { ...watched, backendRestart: { read: sources.backendRestart, changeKey: restartChangeKey } }, emit, gaps);
   return {
     ...state,
-    read: async (wanted?: number): Promise<NeedsYouFeeds> => ({ ...await state.read(wanted), ...gaps() }),
+    read: async (wanted?: number, restMs?: (name: NeedsYouFeedName) => number): Promise<NeedsYouFeeds> => ({ ...await state.read(wanted, restMs), ...gaps() }),
     wake: (name: NeedsYouFeedName = 'pendingInput'): void => state.wake(name),
   };
 }
@@ -86,5 +86,6 @@ const state = createNeedsYouState(defaultSources, (revision) => {
 export const readNeedsYouFeeds = state.read;
 export const retainNeedsYouWatch = state.retain;
 export const wakeNeedsYouWatch = state.wake;
+export const needsYouRevision = state.revision;
 /** PAN-7283: the combined list changed through something that is not one of the feeds. */
 export const bumpNeedsYouRevision = state.bump;

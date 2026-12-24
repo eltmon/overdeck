@@ -10,6 +10,7 @@
  * activity. Rows come from the same derivations as Simple (D-5); counts use
  * the top bar's selectors (PAN-5292), so they agree.
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { needsYouCount, useNeedsYouGaps } from '../lib/needsYouPush';
 import { fetchProjects } from '../components/CommandDeck/projectsData';
@@ -97,7 +98,7 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
   const freeGb = setup.report?.memory?.availableGb;
 
   const statusItems: StatusLineItem[] = [
-    { id: 'needs-you', count: needsYouCount(needsItems.length, needsYouGaps), label: 'need you', target: 'home-needs', tone: 'needs-you' },
+    { id: 'needs-you', count: needsYouCount(countNeedsYou(needsItems), needsYouGaps), label: 'need you', target: 'home-needs', tone: 'needs-you' },
     { id: 'working', count: agentsWorking.count, label: 'agents working', target: 'home-working', tone: 'live' },
     { id: 'paused', count: pauses.length, label: 'paused', target: 'home-working' },
     { id: 'ready', count: buckets.ready.length, label: 'ready to merge', target: 'home-ready' },

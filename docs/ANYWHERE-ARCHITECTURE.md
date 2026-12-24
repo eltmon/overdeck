@@ -614,7 +614,8 @@ agents are running. iOS draws the card from an APNs push with no app code in
 between, so the push cannot be sealed the way needs-you notifications are.
 
 The flow: the primary dashboard's `live-activity-service.ts` reads this
-machine's counts every 5 s (the Needs-You feed, and agents in the dashboard
+machine's counts every 5 s (the one Needs you list as a phone may read it, without
+linked machines' items (PAN-7283), and agents in the dashboard
 pill's running set) and `src/lib/push/live-activity-sender.ts` sends
 `push-activity { to, needsYou, running }` to the directory for each paired
 phone, on a change at most every 15 s and otherwise every 5 minutes. The

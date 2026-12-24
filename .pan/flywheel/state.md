@@ -1363,3 +1363,9 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Idle tab: 93 requests a minute visible (was 235), 4 hidden (was 63). #7279 removes about 60 more.
 - Use `pan ask --title … --option "label :: consequence"` for real questions to the operator: it stands in the Needs-you list with buttons and covers nothing. `pan ask <issue>` opens a dialog over the page.
 - A review verdict does not reach a conversation that belongs to another issue (#7278 fixes it). Until it is live: after every review request, look for the verdict and pass it on.
+
+## 2026-12-24, 08:25 local (operator awake)
+- Operator: new product issues go through `pan start` with a plan and an agent, not through handoff conversations; make the pipeline faster instead of going around it (PAN-7326 measures where the time goes).
+- Operator: **0.101.0 waits for the issue page fix (PAN-7324).** The tag v0.101.0 (9cf74392b) was pushed and its release run cancelled before anything was published. TODO: when #PAN-7324's pull request 1 is live and checked, ask the operator again; then move the tag to the new commit (docs/RELEASING.md, retag) and complete the 0.101.0 changelog block. The @overdeck/xbrief trusted publisher is set; npm wants one publish through it by 2026-12-26.
+- The primary checkout's `main` has drifted since 2026-12-20 (167 ahead, 264 behind): PRDs of finished issues were not found. PAN-7324 point 5 repairs it.
+- `pan reload` starts the new build with the old pan's launch code; a new start setting is missing until one plain `pan restart` from the primary checkout.

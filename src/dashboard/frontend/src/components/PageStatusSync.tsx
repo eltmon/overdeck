@@ -13,7 +13,7 @@
  * only when it was read later than what the page holds: right after a click on
  * Mute, an older shared answer must not turn the sound back on.
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { WS_METHODS } from '@overdeck/contracts';
 import type { Stream } from 'effect';
@@ -22,6 +22,7 @@ import { DISK_ALERT_QUERY_KEY } from '../lib/diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../lib/harnessAutoUpdate';
 import { applyWatchedNotificationPause } from '../lib/notificationPause';
 import { usePageStatusPush } from '../lib/pageStatusPush';
+import { useTabVisible } from '../lib/tabVisible';
 import { useWatchedAnswers, type WatchedBody } from '../lib/useWatchedAnswers';
 import { getTransport, type PanRpcProtocolClient } from '../lib/wsTransport';
 import { DEACON_PAUSE_QUERY_KEY } from './DeaconPauseToggle';
@@ -64,15 +65,9 @@ function applyStatus(client: QueryClient, { feeds, ages = {} }: WatchedBody, ask
   }
 }
 
-function onVisibilityChange(changed: () => void): () => void {
-  document.addEventListener('visibilitychange', changed);
-  return () => document.removeEventListener('visibilitychange', changed);
-}
-const isVisible = (): boolean => document.visibilityState !== 'hidden';
-
 export function PageStatusSync() {
   const client = useQueryClient();
-  const visible = useSyncExternalStore(onVisibilityChange, isVisible);
+  const visible = useTabVisible();
   const streamLive = useConnectionState((state) => state.streamLive);
   const [revision, setRevision] = useState<number | null>(null);
   const answer = useWatchedAnswers({

@@ -1,29 +1,28 @@
 /**
- * The pinned Needs you section (PAN-6732 FR-7): every decision `useDecisions` knows, whatever else the
- * top bar counts (PAN-6848), and the feed rows that stay until a person acts. Decisions render through
- * the `DecisionCard` switch, so a kind with its own card (MCP sign-in, secret request, budget hold…)
- * keeps its controls.
- * Never filtered by project or by a dismissed dialog: this is where a decision is found again.
+ * The pinned Needs you section (PAN-6732 FR-7): exactly the list that the top bar counts (PAN-7283),
+ * one entry per item, what halts an agent first. Decisions render through the `DecisionCard` switch,
+ * so a kind with its own card (MCP sign-in, secret request, budget hold…) keeps its controls.
+ *
+ * A question that this tab closed without an answer is not counted anywhere, but it still waits. It
+ * is listed below on its own, because this is where it is found again.
  */
-import { FEED_CONDITION_TITLES, rowNeedsAgentFor, type FeedEntryRow, type FeedIssueRow } from '@overdeck/contracts';
+import { countNeedsYou, blockingFirst, FEED_CONDITION_TITLES, otherReason, severalWaiting, subjectDecision, type FeedEntryRow, type FeedIssueRow, type PendingInputSubject } from '@overdeck/contracts';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { targetHostLabel } from '../../lib/needsYouTarget';
 import { describePendingInput } from '../../lib/pendingInput';
-import type { NeedsYouItem as CountedItem } from '../../lib/selectors/needsYou';
+import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import { useDashboardStore } from '../../lib/store';
 import type { Decision } from '../../lib/useDecisions';
 import { DecisionCard, DeftExternalNotes } from '../DecisionCard';
 import { describeDecision } from '../describeDecision';
 import { openPath } from '../home/advanced/homeLinks';
 import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
+import { IssueRowActions } from '../needsYou/NeedsYouRowActions';
 import { FeedBadge, FeedButton, FeedRow, StageBadge } from './FeedRow';
 import { FeedSectionList } from './FeedSection';
 import { clockTime, familyLink, linkLabel, splitMessage } from './feedText';
 import { IssueTimeline } from './IssueTimeline';
-import type { NeedsYouItem } from './needsYou';
-import { RetryStartButton } from './RetryStartButton';
-import { StartAgentButton } from './StartAgentButton';
 import { EntryDetail } from './SystemFeedRow';
 import { useIssueTitle } from './useIssueTitle';
 
@@ -39,7 +38,7 @@ function asker(decision: Decision): string {
   return decision.id.startsWith('planning-') ? 'The planning agent' : 'An agent';
 }
 
-function DecisionFeedRow({ decision, issueRow, now }: { decision: Decision; issueRow: FeedIssueRow | null; now: Date }) {
+function DecisionFeedRow({ decision, issueRow, asked, now }: { decision: Decision; issueRow: FeedIssueRow | null; /** Everyone who waits at the entry. */ asked?: PendingInputSubject[]; now: Date }) {
   const requestReopen = useAskUserQuestionUiStore((state) => state.requestReopen);
   const issueTitle = useIssueTitle(decision.issueId, decision.issueTitle ?? issueRow?.title);
   const { prompt, heldOnly, permissionOnly, chips } = describeDecision(decision);
@@ -56,7 +55,7 @@ function DecisionFeedRow({ decision, issueRow, now }: { decision: Decision; issu
     ...chips,
   ];
   // The decision is what can be answered; a failure of the same issue still has to be told.
-  const failure = issueRow && issueRow.stage !== 'needs-you' ? issueRow.summary : null;
+  const failure = issueRow && otherReason({ row: issueRow, subjects: asked });
 
   return (
     <FeedRow
@@ -80,7 +79,7 @@ function DecisionFeedRow({ decision, issueRow, now }: { decision: Decision; issu
             // PAN-6014: a permission prompt is answered in its conversation view, not a dialog.
             <FeedButton primary onClick={() => (permissionOnly ? navigateToDecisionSubject(decision) : requestReopen(decision.id))}>Answer</FeedButton>
           )}
-          {issueRow?.retry === 'agent-start' && <RetryStartButton issueId={issueRow.issueId} />}
+          {issueRow && failure && <IssueRowActions row={issueRow} />}
           {conversation && <FeedButton onClick={() => navigateToDecisionSubject(decision)}>Open conversation</FeedButton>}
           {decision.issueId && !decision.remote && <OpenIssueButton issueId={decision.issueId} />}
         </>
@@ -100,8 +99,6 @@ function DecisionFeedRow({ decision, issueRow, now }: { decision: Decision; issu
 
 function NeedsYouIssueRow({ row, now }: { row: FeedIssueRow; now: Date }) {
   const title = useIssueTitle(row.issueId, row.title);
-  const needsAgent = rowNeedsAgentFor(row) !== null;
-  const link = needsAgent ? row.link : null;
   return (
     <FeedRow
       testId={`needs-you-row-${row.issueId}`}
@@ -113,9 +110,7 @@ function NeedsYouIssueRow({ row, now }: { row: FeedIssueRow; now: Date }) {
       summary={title ? row.summary : undefined}
       actions={
         <>
-          {row.retry === 'agent-start' && <RetryStartButton issueId={row.issueId} />}
-          {link && <FeedButton primary onClick={() => openPath(link)}>{linkLabel(link)}</FeedButton>}
-          {needsAgent && <StartAgentButton row={row} />}
+          <IssueRowActions row={row} />
           <OpenIssueButton issueId={row.issueId} />
         </>
       }
@@ -125,8 +120,8 @@ function NeedsYouIssueRow({ row, now }: { row: FeedIssueRow; now: Date }) {
   );
 }
 
-/** An item only the top bar's list knows. It opens what the top bar opens. */
-function CountedFeedRow({ item, now }: { item: CountedItem; now: Date }) {
+/** A Flywheel request, or an issue without an Activity row. */
+function PlainFeedRow({ item, now }: { item: NeedsYouItem; now: Date }) {
   const issueTitle = useIssueTitle(item.issueId);
   const flywheel = item.kind === 'flywheel';
   // A title is cut to fit its line, so a request is never the title: it has to be read in full.
@@ -182,23 +177,41 @@ function NeedsYouEntryRow({ row, now }: { row: FeedEntryRow; now: Date }) {
   );
 }
 
-export function NeedsYouSection({ items, now }: { items: readonly NeedsYouItem[]; now: Date }) {
+/** A decision card brings its own frame from decisions.module.css; here the list is the frame. */
+const FRAMELESS = '[&>*]:!rounded-none [&>*]:!border-0 [&>*]:!bg-transparent';
+
+function NeedsYouEntry({ item, now }: { item: NeedsYouItem; now: Date }) {
+  if (item.subjects) {
+    const several = severalWaiting(item.subjects);
+    return (
+      <div data-testid={several ? 'needs-you-several' : undefined}>
+        {several && <p className="px-2.5 pt-2 text-[12px] font-medium text-muted-foreground @[560px]:px-3">{several}</p>}
+        {item.subjects.map((subject, index) => (
+          <DecisionFeedRow key={`${subject.source}:${subject.agentId}`} decision={subjectDecision(subject)} issueRow={index === 0 ? item.row ?? null : null} asked={item.subjects} now={now} />
+        ))}
+      </div>
+    );
+  }
+  if (item.decision) {
+    return (
+      <div className={FRAMELESS}>
+        <DecisionCard decision={item.decision} renderRow={(decision) => <DecisionFeedRow decision={decision} issueRow={item.row ?? null} now={now} />} />
+      </div>
+    );
+  }
+  if (item.row) return <NeedsYouIssueRow row={item.row} now={now} />;
+  return item.entry ? <NeedsYouEntryRow row={item.entry} now={now} /> : <PlainFeedRow item={item} now={now} />;
+}
+
+export function NeedsYouSection({ items, dismissed, now }: { items: readonly NeedsYouItem[]; dismissed: readonly NeedsYouItem[]; now: Date }) {
   return (
     <>
-      <AcceptRecommendations className="mb-2" questions={items.flatMap((item) => (item.kind === 'decision' && item.decision.agentQuestion ? [item.decision.agentQuestion] : []))} />
-      <FeedSectionList title="Needs you" count={items.length} testId="needs-you">
-        {items.map((item) => (
-          // A decision card brings its own frame from decisions.module.css; here the list is the frame.
-          <li key={item.key} className={item.kind === 'decision' ? '[&>*]:!rounded-none [&>*]:!border-0 [&>*]:!bg-transparent' : undefined}>
-            {item.kind === 'decision'
-              ? <DecisionCard decision={item.decision} renderRow={(decision) => <DecisionFeedRow decision={decision} issueRow={item.issueRow} now={now} />} />
-              : item.kind === 'counted'
-                ? <CountedFeedRow item={item.item} now={now} />
-                : item.kind === 'issue'
-                  ? <NeedsYouIssueRow row={item.row} now={now} />
-                  : <NeedsYouEntryRow row={item.row} now={now} />}
-          </li>
-        ))}
+      <AcceptRecommendations className="mb-2" questions={items.flatMap((item) => (item.decision?.agentQuestion ? [item.decision.agentQuestion] : []))} />
+      <FeedSectionList title="Needs you" count={countNeedsYou(items)} testId="needs-you">
+        {blockingFirst(items).map((item) => <li key={item.key}><NeedsYouEntry item={item} now={now} /></li>)}
+      </FeedSectionList>
+      <FeedSectionList title="Closed without an answer" count={countNeedsYou(dismissed)} testId="needs-you-dismissed">
+        {dismissed.map((item) => <li key={item.key}><NeedsYouEntry item={item} now={now} /></li>)}
       </FeedSectionList>
       <DeftExternalNotes />
     </>

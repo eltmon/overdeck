@@ -25,8 +25,10 @@ export interface WatchedBody {
 /** The last revision this page asked for, per set. A read for any other reason asks for new answers. */
 const askedRevisions = new Map<string, number | null>();
 
-export function useWatchedAnswers({ path, queryKey, revision, apply, paused = false }: {
+export function useWatchedAnswers({ path, params, queryKey, revision, apply, paused = false }: {
   path: string;
+  /** More of the query string, read when the request starts. */
+  params?: () => Record<string, string>;
   queryKey: readonly string[];
   /** The last one that the server named; null before the first. */
   revision: number | null;
@@ -40,9 +42,10 @@ export function useWatchedAnswers({ path, queryKey, revision, apply, paused = fa
   const { status, data } = useQuery({
     queryKey,
     queryFn: async ({ signal }): Promise<WatchedBody> => {
-      const query = revision === (askedRevisions.get(path) ?? null) ? '' : `?revision=${revision}`;
+      const query = new URLSearchParams(params?.());
+      if (revision !== (askedRevisions.get(path) ?? null)) query.set('revision', String(revision));
       const askedAt = Date.now();
-      const res = await fetchWithTimeout(`${path}${query}`, { signal });
+      const res = await fetchWithTimeout(query.size > 0 ? `${path}?${query}` : path, { signal });
       if (!res.ok) throw new Error(`GET ${path} failed: ${res.status}`);
       const body = await res.json() as WatchedBody | null;
       if (typeof body?.revision !== 'number' || typeof body.feeds !== 'object' || body.feeds === null) {
