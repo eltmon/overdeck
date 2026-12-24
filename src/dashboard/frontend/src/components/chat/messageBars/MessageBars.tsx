@@ -9,6 +9,7 @@ import type { ChatMessage, CompactBoundary } from '../chat-types';
 import { useConversationBookmarks } from '../bookmarks/ConversationBookmarks';
 import { BarPreview } from './BarPreview';
 import { barsInRange, buildMarks, groupMarks, neighbourMark, type BarGroup } from './marks';
+import { MessageBarShortcuts } from './MessageBarShortcuts';
 import type { BarJump } from './useBarJump';
 import { BAR_HEIGHT_PX, useBarsFit } from './useBarsFit';
 import { useConversationOutline } from './useConversationOutline';
@@ -50,21 +51,29 @@ export function MessageBars({ conversationName, agentId, scrollRef, visibleRange
   const bookmarks = useConversationBookmarks()?.bookmarks ?? [];
   const marksOf = (rows: typeof outline.rows) => buildMarks({ outline: rows, messages, compactBoundaries: compactBoundaries ?? [], bookmarks });
   const marks = fit.visible ? marksOf(outline.rows) : [];
-  const step = (direction: 'previous' | 'next') => {
-    const mark = neighbourMark(marksOf(outline.rows), { range: visibleRange.get(), currentId: jump.request?.messageId ?? null }, direction);
+  const neighbourIn = (rows: typeof outline.rows, direction: 'previous' | 'next') =>
+    neighbourMark(marksOf(rows), { range: visibleRange.get(), currentId: jump.request?.messageId ?? null }, direction);
+  const step = async (direction: 'previous' | 'next') => {
+    let mark = neighbourIn(outline.rows, direction);
+    // Without a column nothing has read the outline yet, so an older message can be missing here.
+    if (!mark && direction === 'previous' && hasOlder && !outline.wasRead) mark = neighbourIn(await outline.load(), direction);
     if (mark) jump.jumpTo(mark);
   };
-  if (marks.length < MIN_MARKS) return null;
+  const shortcuts = <MessageBarShortcuts insideRef={scrollRef} onStep={(direction) => void step(direction)} />;
+  if (marks.length < MIN_MARKS) return shortcuts;
   return (
+    <>
+    {shortcuts}
     <BarsColumn
       groups={groupMarks(marks, fit.capacity)}
       visibleRange={visibleRange}
       incomplete={hasOlder && !outline.complete}
       jump={jump}
-      onStep={step}
+      onStep={(direction) => void step(direction)}
       messages={messages}
       pagePath={history?.pagePath}
     />
+    </>
   );
 }
 
