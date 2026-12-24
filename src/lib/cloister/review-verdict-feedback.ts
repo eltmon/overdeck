@@ -24,6 +24,7 @@ import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { writeFeedbackFile } from './feedback-writer.js';
 import { resolveIssueFeedbackTarget, surfaceIssueFeedbackNeedsYou } from './feedback-target.js';
 import {
+  REVIEW_NOT_CONVERGING_PREFIX,
   feedbackAlreadyDelivered,
   passingVerdictCount,
   recordFeedbackDelivered,
@@ -34,6 +35,7 @@ import {
 import { findVerdictReport } from './review-verdict-report.js';
 import { getPrFacts } from './pr-facts.js';
 import { assessReviewConvergence } from './review-rounds.js';
+import { reportUndeliveredFeedback } from './undelivered-feedback.js';
 
 // PAN-1837: bounded same-key retries for ambiguous keyed deliveries. The
 // common ambiguity source is a delivery racing an agent resume, which
@@ -224,22 +226,26 @@ export async function deliverReviewVerdictFeedback(
   // Flywheel board shows "review feedback not delivered" instead of a verdict
   // with no visible delivery outcome.
   let undeliveredReason: string | undefined;
-  const recordUndelivered = (reason: string): void => {
+  const undelivered = (reason: string): Parameters<typeof recordFeedbackUndelivered>[1] => {
     undeliveredReason = reason;
+    return {
+      issueId, kind: 'review', ...(dedupKey ? { dedupKey } : {}), reason, source: 'review-verdict-feedback',
+      ...(fileResult.filePath ? { details: { feedbackPath: fileResult.filePath } } : {}),
+    };
+  };
+  // PAN-7274: the entry alone. deacon-lite tells the Flywheel, then the operator, and clears the row.
+  const reportUndelivered = async (reason: string): Promise<void> => {
     try {
-      recordFeedbackUndelivered(workspacePath, {
-        issueId, kind: 'review', ...(dedupKey ? { dedupKey } : {}), reason, source: 'review-verdict-feedback',
-        ...(fileResult.filePath ? { details: { feedbackPath: fileResult.filePath } } : {}),
-      });
+      await reportUndeliveredFeedback(workspacePath, undelivered(reason), { specialist: 'review-agent', slotItemId: opts.slotItemId });
     } catch (err) {
-      console.warn(`[review-verdict-feedback] Could not journal the undelivered feedback for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
+      console.warn(`[review-verdict-feedback] Could not report the undelivered feedback for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
   if (fileResult.success && fileResult.filePath) {
     if (isReviewNotConverging) {
       // PAN-3151: review loop not converging — suppress agent re-drive, surface needs-you instead
       const countSeries = convergence.series || 'unknown';
-      const needsYouMessage = `Review loop not converging (cycle counts: ${countSeries}). ` +
+      const needsYouMessage = `${REVIEW_NOT_CONVERGING_PREFIX} (cycle counts: ${countSeries}). ` +
         `Consider decomposing the remaining work into sibling issues, or unstick to continue rework.`;
       try {
         await surfaceIssueFeedbackNeedsYou(issueId, needsYouMessage, {
@@ -251,7 +257,7 @@ export async function deliverReviewVerdictFeedback(
         console.warn(`[review-verdict-feedback] Could not surface convergence gate for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
       }
       agentMessageSent = false;
-      recordUndelivered(needsYouMessage);
+      recordFeedbackUndelivered(workspacePath, undelivered(needsYouMessage));
     } else if (dedupKey && feedbackAlreadyDelivered(workspacePath, dedupKey)) {
       // #4035: the journal records that this verdict's feedback already
       // reached the agent. Checked before a target is resolved (or revived)
@@ -325,14 +331,7 @@ export async function deliverReviewVerdictFeedback(
             if (!deliveryOutcome.delivered) {
               const reason = deliveryOutcome.reason ?? 'delivery was not accepted';
               console.warn(`[review-verdict-feedback] Could not message ${target.agentId}; feedback file remains available: ${reason}`);
-              recordUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
-              try {
-                await surfaceIssueFeedbackNeedsYou(issueId, `Feedback delivery to ${target.agentId} failed: ${reason}`, {
-                  specialist: 'review-agent',
-                  feedbackPath: fileResult.filePath,
-                  slotItemId: opts.slotItemId,
-                });
-              } catch { /* best-effort — the warn above still records the failure */ }
+              await reportUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
             } else {
             agentMessageSent = true;
             if (dedupKey && !deliveryOutcome.deduplicated) {
@@ -355,36 +354,20 @@ export async function deliverReviewVerdictFeedback(
             // the issue silently parking with an unread feedback file.
             const reason = err instanceof Error ? err.message : String(err);
             console.warn(`[review-verdict-feedback] Could not message ${target.agentId}; feedback file remains available: ${reason}`);
-            recordUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
-            try {
-              await surfaceIssueFeedbackNeedsYou(issueId, `Feedback delivery to ${target.agentId} failed: ${reason}`, {
-                specialist: 'review-agent',
-                feedbackPath: fileResult.filePath,
-                slotItemId: opts.slotItemId,
-              });
-            } catch { /* best-effort — the warn above still records the failure */ }
+            await reportUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
           }
         } else {
-          recordUndelivered(target.reason);
-          try {
-            await surfaceIssueFeedbackNeedsYou(issueId, target.reason, {
-              specialist: 'review-agent',
-              feedbackPath: fileResult.filePath,
-              slotItemId: opts.slotItemId,
-            });
-          } catch (err) {
-            console.warn(`[review-verdict-feedback] Could not mark ${issueId} as needing human attention; feedback file remains available: ${err instanceof Error ? err.message : String(err)}`);
-          }
+          await reportUndelivered(target.reason);
         }
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
         console.warn(`[review-verdict-feedback] Could not resolve a feedback target for ${issueId}; feedback file remains available: ${reason}`);
-        recordUndelivered(`Could not resolve a feedback target: ${reason}`);
+        await reportUndelivered(`Could not resolve a feedback target: ${reason}`);
       }
     }
   } else if (!fileResult.success) {
     console.error(`[review-verdict-feedback] Failed to write feedback file for ${issueId}: ${fileResult.error}`);
-    recordUndelivered(`Could not write the review feedback file: ${fileResult.error ?? 'unknown error'}`);
+    await reportUndelivered(`Could not write the review feedback file: ${fileResult.error ?? 'unknown error'}`);
   }
 
   return {

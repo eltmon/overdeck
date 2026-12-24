@@ -506,6 +506,16 @@ export function listIssueConversations(issueId: string): LegacyConversation[] {
   return rows.map(rowToLegacyConversation);
 }
 
+/** PAN-7222: the conversations that run in `folder` or below it, newest first. */
+export function listConversationsInFolder(folder: string): LegacyConversation[] {
+  const rows = overdeckDb()
+    .prepare(`${LEGACY_CONVERSATION_SELECT}
+      WHERE (c.cwd = ? OR substr(c.cwd, 1, length(?) + 1) = ? || '/') AND c.archived_at IS NULL AND c.origin <> 'vault'
+      ORDER BY c.created_at DESC`)
+    .all(folder, folder, folder) as LegacyConversationRow[];
+  return rows.map(rowToLegacyConversation);
+}
+
 /** PAN-4436: Session Vault browse copies, never returned by listConversations(). */
 export function listVaultBrowseConversations(): LegacyConversation[] {
   const rows = overdeckDb()
@@ -567,6 +577,17 @@ export function getConversationByTmuxSession(tmuxSession: string): LegacyConvers
  */
 export function getConversationByAgentId(agentId: string): LegacyConversation | null {
   return getConversationByName(agentId) ?? getConversationByTmuxSession(agentId);
+}
+
+/** PAN-7222: the conversation that started this one: its recorded starter, else its parent. */
+export function getConversationStarter(name: string): LegacyConversation | null {
+  const row = overdeckDb()
+    .prepare(`${LEGACY_CONVERSATION_SELECT}
+      WHERE c.id = (SELECT started_by_conversation_id FROM conversations WHERE name = ?)`)
+    .get(name) as LegacyConversationRow | undefined;
+  if (row) return rowToLegacyConversation(row);
+  const parent = getConversationByName(name)?.parentConversationName;
+  return parent ? getConversationByName(parent) : null;
 }
 
 /** A tmux session's own row: a post-/clear sibling over its cleared parent (PAN-3962). */

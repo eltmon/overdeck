@@ -510,7 +510,9 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
     return {
       kind: 'feedback-undelivered',
       severity: 'stuck',
-      text: /coderabbit/i.test(source) ? 'CodeRabbit feedback not delivered' : 'review feedback not delivered',
+      text: /coderabbit/i.test(source) ? 'CodeRabbit feedback not delivered'
+        : latest.data?.kind === 'uat' ? 'browser test feedback not delivered'
+          : latest.data?.kind === 'ci' ? 'CI failure not delivered' : 'review feedback not delivered',
     };
   }
   if (latest?.type === 'merge.failed') {

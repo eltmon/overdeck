@@ -8,10 +8,16 @@ import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
 import { useDashboardStore } from '../../../lib/store';
 import * as useDecisionsModule from '../../../lib/useDecisions';
 import type { Decision } from '../../../lib/useDecisions';
+import { useNewConversationDialogStore } from '../../newConversation/newConversationDialogStore';
 import type { ConversationFeedRow } from '../../sessionFeed/types';
 import { ActivityFeed } from '../ActivityFeed';
 
 const scope = vi.hoisted(() => vi.fn());
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('sonner', async (importOriginal) => {
+  const sonner = await importOriginal<typeof import('sonner')>();
+  return { ...sonner, toast: Object.assign(vi.fn(), sonner.toast, { error: toastError }) };
+});
 vi.mock('../../frame/deck/useProjectScope', () => ({ useProjectScope: scope }));
 vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/wsTransport')>()),
@@ -368,6 +374,56 @@ describe('Needs you', () => {
     expect(within(row).getByTestId('feed-badge')).toHaveClass('badge-bg-destructive');
     fireEvent.click(within(row).getByRole('button', { name: 'Retry start' }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([input, init]) => String(input) === '/api/agents' && init?.method === 'POST')).toBe(true));
+  });
+
+  describe('a row that waits for an agent (PAN-7274)', () => {
+    const undelivered = (overrides: Partial<FeedIssueRow> = {}) => issueRow('PAN-7255', 4, {
+      needsYou: true, stage: 'needs-you', alertId: 'feedback-undelivered:PAN-7255:2026-12-24T09:04:53.365Z', link: '/conv/20261224-e393',
+      summary: 'The review of #7266 has reached nobody. Open the conversation that wrote the change, or start an agent.', ...overrides,
+    });
+
+    it('opens the conversation that wrote the change', () => {
+      setRows(undelivered());
+      renderFeed();
+      const row = within(section('Needs you')).getByTestId('needs-you-row-PAN-7255');
+      expect(row).toHaveTextContent('The review of #7266 has reached nobody.');
+      fireEvent.click(within(row).getByRole('button', { name: 'Open conversation' }));
+      expect(window.location.pathname).toBe('/conv/20261224-e393');
+    });
+
+    it('starts an agent on the feedback in the issue\'s workspace, also for an issue without a plan', async () => {
+      const answer = fetchMock.getMockImplementation()!;
+      let workspace: unknown = { exists: false };
+      fetchMock.mockImplementation(async (input, init) => (String(input) === '/api/workspaces/PAN-7255' ? Response.json(workspace) : answer(input, init)));
+      setRows(undelivered({ link: null }));
+      renderFeed();
+      const row = within(section('Needs you')).getByTestId('needs-you-row-PAN-7255');
+      expect(within(row).queryByRole('button', { name: 'Open conversation' })).not.toBeInTheDocument();
+      // Never the project's own checkout: without a workspace nothing opens.
+      fireEvent.click(within(row).getByRole('button', { name: 'Start agent' }));
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringContaining('workspace of PAN-7255 was not found')));
+      expect(useNewConversationDialogStore.getState().open).toBe(false);
+
+      workspace = { exists: true, path: '/repo/workspaces/feature-pan-7255' };
+      fireEvent.click(within(row).getByRole('button', { name: 'Start agent' }));
+      await waitFor(() => expect(useNewConversationDialogStore.getState().open).toBe(true));
+      expect(useNewConversationDialogStore.getState()).toMatchObject({
+        preset: { projectKey: 'overdeck', cwd: '/repo/workspaces/feature-pan-7255', issueId: 'PAN-7255', message: expect.stringContaining('pan review request PAN-7255') },
+      });
+      act(() => useNewConversationDialogStore.getState().close());
+    });
+
+    it('offers planning, not a start that would be refused, for an unstarted issue without a plan', () => {
+      useDashboardStore.setState({
+        issuesRaw: [{ id: 'PAN-7134', identifier: 'PAN-7134', title: 'Themes', hasPlan: false, status: 'Todo', state: 'todo', project: { id: 'p1' } }],
+      } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+      setRows(issueRow('PAN-7134', 4, { needsYou: true, stage: 'needs-you', alertId: 'flywheel-startable:PAN-7134', link: '/flywheel', summary: 'Has been ready to start for 39 min.' }));
+      renderFeed();
+      const row = within(section('Needs you')).getByTestId('needs-you-row-PAN-7134');
+      expect(within(row).getByRole('button', { name: 'Open Flywheel' })).toBeInTheDocument();
+      expect(within(row).getByRole('button', { name: 'Plan…' })).toBeInTheDocument();
+      expect(within(row).queryByRole('button', { name: 'Start agent' })).not.toBeInTheDocument();
+    });
   });
 
   it('gives a pinned system row a destination when its producer sent no link', () => {

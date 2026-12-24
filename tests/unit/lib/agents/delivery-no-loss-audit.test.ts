@@ -89,8 +89,14 @@ const KNOWN_CALL_SITES = new Set([
   // logged to deacon.log and not retried; the next tick's miss raises a
   // needs-you row instead.
   'lib/cloister/flywheel-startable-watch.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, message, CALLER);',
+  // PAN-7274: the Flywheel hears about feedback that reached nobody before the
+  // operator does. A failed delivery is logged and not retried: the operator's
+  // needs-you row follows 10 minutes later either way.
+  'lib/cloister/undelivered-feedback-patrol.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, message, CALLER);',
   'lib/cloister/deacon-swarm-completion.ts|await messageAgent(',
   'lib/cloister/deacon-swarm.ts|sendStallEvent: (agentId, message) => messageAgent(agentId, message, \'deacon:swarm-stall\'),',
+  // PAN-7222: tells the live conversation in a worktree why its pull request gets no review; undelivered, it is a PR comment and a Needs you.
+  "lib/cloister/follow-up-pr.ts|if ((await messageAgent(session, text, 'pr-adoption')).delivered) return conversation.name;",
   'lib/cloister/feedback-target.ts|const result = await resumeAgent(agentId);',
   'lib/cloister/preemption.ts|const result = await resumeAgent(agent.id);',
   'lib/cloister/preemption.ts|const result = await resumeAgent(agentId);',

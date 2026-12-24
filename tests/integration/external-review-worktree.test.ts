@@ -133,7 +133,7 @@ vi.mock('../../src/lib/sageox/merge-guard.js', () => ({ sageoxMergeGuardForIssue
 vi.mock('../../src/lib/cloister/factory-proof-load.js', () => ({ readAcceptanceMergeDecision: async () => ({ mode: 'disabled', ok: true }) }));
 
 const { Effect } = await import('effect');
-const { checkExternalReviewWorktree, recheckExternalReviewWorktree, recordExternalReviewWorktree } = await import('../../src/lib/workspace-manager/external-review-worktree.js');
+const { checkExternalReviewWorktree, forgetExternalReviewWorktree, recheckExternalReviewWorktree, recordExternalReviewWorktree } = await import('../../src/lib/workspace-manager/external-review-worktree.js');
 const members = await import('../../src/lib/workspace-manager/issue-members.js');
 const { preflightMemberConfigs } = await import('../../src/lib/workspace-manager/member-attach.js');
 const { resolveWorkspaceRepoRoots } = await import('../../src/lib/project-repos.js');
@@ -265,6 +265,25 @@ describe('recording the worktree', () => {
     expect(members.externalReviewCheckout(ISSUE)).toBeNull();
     expect(members.reviewBranchFor(ISSUE)).toBe('feature/svc-42');
     expect(members.adoptedBranchWorkRefusal(ISSUE)).toBeNull();
+  });
+});
+
+describe('forgetting the worktree (PAN-7222)', () => {
+  it('lets go of it when its pull request ended, and leaves the folder and branch', async () => {
+    ensureMergeSetForIssue(ISSUE);
+    await record();
+    await forgetExternalReviewWorktree(ISSUE, BRANCH);
+
+    expect(members.externalReviewCheckout(ISSUE)).toBeNull();
+    expect(members.reviewBranchFor(ISSUE)).toBe('feature/svc-42');
+    expect(getMergeSet(ISSUE)?.repos[0]?.sourceBranch).toBe('feature/svc-42');
+    expect(await git(external(), 'branch', '--show-current')).toContain(BRANCH);
+  });
+
+  it('keeps it when another pull request of the issue ended', async () => {
+    await record();
+    await forgetExternalReviewWorktree(ISSUE, 'feature/svc-42');
+    expect(members.externalReviewCheckout(ISSUE)?.branch).toBe(BRANCH);
   });
 });
 

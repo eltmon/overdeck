@@ -1592,8 +1592,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 
 The React Compiler now memoizes every component it can compile; see [React Compiler (PAN-4561)](#react-compiler-pan-4561) for the rules that make it skip one and for the no-manual-memo policy.
 
-**Render-count tests.** `src/dashboard/frontend/src/test-utils/renderCounter.tsx` provides `createRenderCounter()` (a `Probe` that counts React `Profiler` commits of a subtree, mounts excluded), `applyStoreEvents(events)` (applies domain events inside `act`), `resetDashboardStore()` and `seedDashboardStore(partial)`. The tests assert render counts, never that a `memo` exists, so they stay valid when the React Compiler ([PAN-4561](https://github.com/eltmon/overdeck/issues/4561)) replaces hand-written memoization. Each fixed path has one, and all run in CI through `npm run test:frontend-subset`,
-which runs the files listed in `scripts/frontend-test-subset.txt`:
+**Render-count tests.** `src/dashboard/frontend/src/test-utils/renderCounter.tsx` provides `createRenderCounter()` (a `Probe` that counts React `Profiler` commits of a subtree, mounts excluded), `applyStoreEvents(events)` (applies domain events inside `act`), `resetDashboardStore()` and `seedDashboardStore(partial)`. The tests assert render counts, never that a `memo` exists, so they stay valid when the React Compiler ([PAN-4561](https://github.com/eltmon/overdeck/issues/4561)) replaces hand-written memoization. Each fixed path has one, and all run in CI through `npm run test:frontend`:
 
 - `src/lib/__tests__/selectBackendPanes.render-count.test.tsx`
 - `src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx`
@@ -5352,6 +5351,10 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   in one turn of the event loop; the rest wait, first come, first served. Every
   child has a timeout (30 s by default). One that ignores the SIGTERM is killed
   5 s later and its slot is given back.
+  - First in line: the reads of a project's first scan after a start
+    (`runBackgroundFirst`, PAN-7251), because pages show "loading" until it
+    ends. They start sooner, not in addition: the limit is the same. The log
+    line `first scan of <project>` says how long its children waited and ran.
   - Behind the limit: the feature-branch map, the resource discovery branches,
     the project-wide membership gather, `git worktree list` for the issue
     states, the `origin` and remote checks of the PR listings, workspace git
@@ -5673,7 +5676,7 @@ Board, List, Loop and Analytics are the four tabs of one **Work** page. They kee
 
 **Keys and focus.** The tab list uses a roving tab index; its `onKeyDown` handles `←`, `→`, `Home`, `End`, `Enter` and Space and calls `preventDefault()`, which the shortcut registry and the Board and List handlers skip. The header stops `keydown` propagation from the project `<select>`, because Board and List read `j`, `k` and `Enter` on any non-input target. When the issue drawer closes, `WorkView` focuses `[data-issue-id]` or `[data-issue]` for the closed issue inside `#work-panel`.
 
-Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both in the CI frontend subset) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
+Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both run in CI) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
 
 ## Work at narrow widths (PAN-7061)
 
@@ -5701,7 +5704,7 @@ swaps the drag-over highlight from a `scale-[1.02]` transform to an outline, so 
 last column on a wide board never grows `board-columns`'s `scrollWidth` past its `clientWidth`.
 
 Tests: `KanbanBoard.test.tsx`, `BoardColumnNav.test.tsx`, `IssueRow.test.tsx`, `MetricTile.test.tsx`,
-`PipelineView.test.tsx`, `VirtualizedIssueList.test.tsx` (all in the CI frontend subset) and the
+`PipelineView.test.tsx`, `VirtualizedIssueList.test.tsx` (all run in CI) and the
 browser check `src/dashboard/frontend/tests/pan-7061-work-width.spec.ts`, which sweeps Board, List
 and the Board list views across their narrow-to-wide breakpoints in a real browser — Vitest applies
 no layout, so only a browser can prove a card or row stays inside its own edges.
@@ -6159,7 +6162,7 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 
-**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` goes to Stalled and no other lane. Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `plan` or `work`, and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Rows sort by last activity, and the age cell is time since last activity because derived state has no state-entered time.
+**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` goes to Stalled and no other lane. Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `work`, and phase `plan` only with a live agent (PAN-7280: a planned issue nobody works on stays in the backlog list), and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, planned without a live agent, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Rows sort by last activity, and the age cell is time since last activity because derived state has no state-entered time.
 
 An epic's child count (`src/dashboard/server/services/epic-progress.ts`, `epicProgressByIssue`) reads two sources per issue — list items in the tracker body that start with `#N`, and GitHub's native `sub_issues_summary` — and keeps whichever names more children, the body on a tie; a listed child absent from the unfiltered open-issue list is closed. The count is rebuilt with the project's resource refresh. A child whose state or labels change starts one at once, and a close-out writes `completedAt` into the cached row so the child counts as closed immediately. An edit that changes only the epic's body starts none: the count follows at the next convergence tick after the poll that read the edit (every 5 minutes, spread over 4 minutes). The who cell for a parent row shows `<done> of <total> done` when the count is known, else `no agent`; an epic whose known children are all closed is tagged `ready to close`, every other parent row `parent ticket`. The who cell never names a synthetic session (the verification `lint` row, the leftover `legacy` row, or an ended placeholder-model row) for any issue, parent or not.
 

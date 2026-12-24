@@ -38,7 +38,7 @@ import { RAW_NODE_HANDLERS, UNGATED_ROUTE_POLICIES } from '../route-auth-policy.
 import { make as makeFindMyWay } from 'effect/unstable/http/FindMyWay';
 import { scopeSatisfies, type AccessTokenScope } from '../../../lib/access-tokens.js';
 import { gatePathname, requiredScopeFor, ROUTE_SCOPES } from '../route-scopes.js';
-import { upgradeRouteNames } from '../upgrade-dispatcher.js';
+import { upgradeFallbackCount, upgradeRouteNames } from '../upgrade-dispatcher.js';
 import { concrete, variants } from './gate-target-variants.js';
 
 const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'API_PORT', 'PORT', 'DASHBOARD_URL', 'OVERDECK_TRUSTED_ORIGINS', 'OVERDECK_ALLOWED_HOSTS', 'OVERDECK_EVENTS_TOKEN', 'OVERDECK_PUBLIC_LINK_ONLY', 'OVERDECK_DISABLE_DEACON', 'OVERDECK_ANYWHERE_SUPERVISOR'] as const;
@@ -274,6 +274,7 @@ describe('route auth policy (PAN-5687)', () => {
     }
     expect(added, 'declare the new listener in RAW_NODE_HANDLERS (route-auth-policy.ts)').toEqual(declared);
     expect(upgradeRouteNames(server)).toEqual(RAW_NODE_HANDLERS.filter((handler) => handler.upgradeRoute).map((handler) => handler.name));
+    expect(upgradeFallbackCount(server), "use onUpgrade, not server.on('upgrade')").toBe(0);
     expect(onReplacements).toBe(RAW_NODE_HANDLERS.filter((handler) => handler.wrapsOn).length);
     for (const handler of RAW_NODE_HANDLERS) expect(handler.guard.trim().length, handler.name).toBeGreaterThan(10);
     server.close();

@@ -256,6 +256,29 @@ function retargetMergeSet(issueId: string): void {
   upsertMergeSet({ ...stored, updatedAt: new Date().toISOString(), repos: [{ ...rest, sourceBranch }] });
 }
 
+/** Removes the recorded worktree, when there is one and it is on `branch` (any branch when not given). */
+async function dropReviewWorktree(issueId: string, branch?: string): Promise<void> {
+  await updateIssueMembers(issueId, (current) => {
+    const home = current?.members[0];
+    if (!current || !home?.reviewWorktree || (branch !== undefined && home.branch !== branch)) return null;
+    const { reviewWorktree: _worktree, branch: _branch, ...rest } = home;
+    return { ...current, members: [rest] };
+  });
+}
+
+/**
+ * PAN-7222: the pull request on `branch` was merged or closed, so reviews of the
+ * issue no longer read its worktree. The folder and the branch stay as they are.
+ * True when that worktree was the recorded one.
+ */
+export async function forgetExternalReviewWorktree(issueId: string, branch: string): Promise<boolean> {
+  const id = issueId.toUpperCase();
+  if (externalReviewCheckout(id)?.branch !== branch) return false;
+  await dropReviewWorktree(id, branch);
+  retargetMergeSet(id);
+  return true;
+}
+
 /**
  * Check the requested worktree and record it, so this review and every later
  * one of the issue reads it. The issue's own pipeline workspace drops the
@@ -269,13 +292,9 @@ export async function recordExternalReviewWorktree(
   const id = issueId.toUpperCase();
   const check = await checkExternalReviewWorktree(id, request, deps);
   if (!check.ok) return check;
-  await updateIssueMembers(id, (current) => {
-    const home = current?.members[0];
-    if (check.entry) return { version: 1, issue: current?.issue ?? id, home: check.entry.key, members: [check.entry] };
-    if (!current || !home?.reviewWorktree) return null;
-    const { reviewWorktree: _worktree, branch: _branch, ...rest } = home;
-    return { ...current, members: [rest] };
-  });
+  const { entry } = check;
+  if (entry) await updateIssueMembers(id, (current) => ({ version: 1, issue: current?.issue ?? id, home: entry.key, members: [entry] }));
+  else await dropReviewWorktree(id);
   retargetMergeSet(id);
   if (check.kind === 'external') {
     const excluded = await ensureOwnedExcludeBlock(check.checkout.path, 'review', REVIEW_FILE_PATTERNS);

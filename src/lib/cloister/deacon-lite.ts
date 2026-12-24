@@ -51,6 +51,7 @@ import { checkStuckWorkAgents, __resetStuckWorkAgentCooldownForTests } from './s
 import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE } from './review-dispatch-failure.js';
 import { deferralRetryRefusals, deferredVerificationRetryReason, openVerificationDeferral } from './deferred-verification.js';
 import { classifyInFlightDeferredRun, escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
+import { watchUndeliveredFeedback } from './undelivered-feedback-patrol.js';
 import { surfaceVerificationFailures } from './verification-failure-patrol.js';
 import { retryDeferredHandoffs } from './deferred-handoff.js';
 import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
@@ -769,6 +770,8 @@ export async function runDeaconLite(): Promise<void> {
   await runRoutine('surfaceVerificationDeferrals', () => surfaceVerificationDeferrals(Date.now(), tick));
   // PAN-5766: the verification worker journals failures it cannot announce.
   await runRoutine('surfaceVerificationFailures', () => surfaceVerificationFailures(Date.now(), tick));
+  // PAN-7274: feedback that reached nobody: the Flywheel first, then the operator, until it is settled.
+  await runRoutine('watchUndeliveredFeedback', () => watchUndeliveredFeedback(Date.now(), tick));
   await runRoutine('recoverUndispatchedReviews', () => recoverUndispatchedReviews(Date.now(), tick));
   tick.refreshAgents();
   // PAN-4433: re-dispatch a reviewer that was dispatched but never produced output.

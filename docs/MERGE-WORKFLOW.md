@@ -1024,7 +1024,9 @@ review and verification run again.
 
 Three files are union-merged in `.gitattributes`:
 `.overdeck/context/codebase/concerns.md`, `.beads/issues.jsonl`, and
-`scripts/frontend-test-subset.txt` (the CI frontend test list, PAN-4697). When
+`scripts/frontend-test-subset.txt` (the old CI frontend test list, PAN-4697:
+retired by PAN-7175, read by nothing, and union-merged until PAN-3532 deletes it,
+so that open pull requests that still add a line merge). When
 two PRs append to them, git keeps both sides' lines, so the merge door's
 server rebase and a local `git merge` or `git merge-tree` report no conflict.
 Git does not dedupe, so a concerns.md merge can leave two
@@ -1032,9 +1034,7 @@ Git does not dedupe, so a concerns.md merge can leave two
 `pan sync-main` merge into a branch created before the attribute landed
 (PAN-4614) can still conflict once. GitHub's own mergeable check may ignore
 the attribute and still report the PR conflicting; that path is tracked in
-PAN-4616. For the frontend test list this residual case needs two PRs that
-add tests sorting into the same gap; inserts into different gaps merge
-cleanly even without union. JSON state files under `.pan/` never get union.
+PAN-4616. JSON state files under `.pan/` never get union.
 
 Union is safe only for files with one independent entry per line. It is not safe for markdown
 with sections: git emits lines that both sides added (blank lines, `| --- |` table rows, repeated
@@ -1446,7 +1446,7 @@ given and never materializes the rest of the config into the file. Four keys:
 
 The PUT endpoint takes `{ key, value }`: a boolean for the first three keys
 and a whole number for `auto_delay_minutes`; any other value is HTTP 400.
-See routine 16 in [Deacon-lite](PIPELINE-GATES.md#deacon-lite-seventeen-routines)
+See routine 16 in [Deacon-lite](PIPELINE-GATES.md#deacon-lite-eighteen-routines)
 for how the routine picks issues and what it posts.
 
 DoD row 9 ("Close-out teardown verified") always reports `pass` — a workspace

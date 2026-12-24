@@ -31,8 +31,14 @@ import {
   type PipelineJournalEntry,
 } from './pipeline-journal.js';
 
-/** PAN-4773: `coderabbit` findings are keyed per review and have no passing verdict. */
-export type VerdictFeedbackKind = 'review' | 'uat' | 'coderabbit';
+/**
+ * PAN-4773: `coderabbit` findings are keyed per review and have no passing verdict. PAN-7274: `ci`
+ * is only ever recorded as undelivered; its deliveries are not journaled.
+ */
+export type VerdictFeedbackKind = 'review' | 'uat' | 'coderabbit' | 'ci';
+
+/** How the reason starts when a review was held back for a person because its loop goes nowhere (PAN-3151). */
+export const REVIEW_NOT_CONVERGING_PREFIX = 'Review loop not converging';
 
 function isPassingVerdict(entry: PipelineJournalEntry, kind: VerdictFeedbackKind): boolean {
   if (kind === 'review') return entry.type === 'review.verdict' && entry.data?.verdict === 'APPROVED';
@@ -81,8 +87,9 @@ export function recordFeedbackDelivered(
 }
 
 /**
- * PAN-5218: record that feedback reached no agent and Needs-you was raised
- * instead, so a post-merge follow-up can still be filed for it. PAN-6190: the
+ * PAN-5218: record that feedback reached no agent, so a post-merge follow-up
+ * can still be filed for it. PAN-7274: the entry is also what raises Needs-you
+ * (undelivered-feedback-patrol.ts). PAN-6190: the
  * review relay records it too, so a verdict the work agent never heard about
  * shows on the Flywheel board; a relay with no delivery key omits `dedupKey`.
  */

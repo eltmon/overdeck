@@ -400,7 +400,7 @@ export interface LaneOptions { agentsPending?: boolean }
 
 /**
  * PAN-5294 G-D5 — the lane an entry belongs to, or null when Home does not
- * list it (todo, queued for pickup, merged, closed). Stalled claims first, so
+ * list it (todo, planned with no live agent, queued for pickup, merged, closed). Stalled claims first, so
  * a stalled entry appears in no other lane. While agents are pending, the
  * Stalled lane claims nothing.
  */
@@ -410,6 +410,8 @@ export function homeLaneFor(entry: BucketedFeature, options: LaneOptions = {}): 
   const parent = isQuietParent(entry.feature);
   if (stalled && !parent) return 'stalled';
   if (entry.derived?.state === 'ready') return 'ready';
+  // PAN-7280: a written plan is not work. The backlog lists the issue until an agent is on it.
+  if (entry.phase === 'plan' && !parent && !hasLiveAgent(entry.feature)) return null;
   if (entry.phase === 'plan' || entry.phase === 'work') return parent ? 'parents' : 'building';
   if (entry.phase === 'review') return 'review';
   return parent && stalled && entry.phase !== 'ship' ? 'parents' : null;

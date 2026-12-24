@@ -46,6 +46,8 @@ export function noteProjectScanFailed(projectPath: string): void {
 }
 export function noteProjectScanEnded(projectPath: string): void { scans.set(projectPath, 'ready'); }
 export function resetProjectScansForTests(): void { scans.clear(); }
+/** True until the project's first scan since the start has ended, well or not. */
+export function isFirstScan(projectPath: string): boolean { return !scans.has(projectPath); }
 
 /** `scannedAtMs`: when the project's list was last published, or null when it never was. */
 export function buildResourceScan(projects: readonly ProjectLike[], scannedAtMs: (projectPath: string) => number | null): ResourceScan {

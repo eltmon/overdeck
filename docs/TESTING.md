@@ -10,6 +10,7 @@ How to run tests and write new ones for Overdeck.
 | `npm run test:unit` | Unit tests only | Vitest (`tests/unit/`) |
 | `npm run test:integration` | Integration tests | Vitest (`tests/integration/`) |
 | `npm run test:e2e` | End-to-end tests, except browser specs | Vitest (`tests/e2e/`) |
+| `npm run test:frontend` | Frontend unit tests, except the exclusions list | Vitest (`scripts/run-frontend-tests.mjs`) |
 | `npm run test:e2e:browser` | Browser specs (Vite dev server and Chromium), one file at a time; CI only | Vitest (`tests/e2e/browser/`, `VITEST_INCLUDE_SLOW=1`) |
 | `npm run test:coverage` | All tests with coverage report | Vitest |
 | `cd src/dashboard/frontend && npm run test:playwright` | Frontend Playwright CI specs | Playwright (`scripts/run-playwright-ci.mjs`) |
@@ -649,6 +650,32 @@ Run `npm run build:timelapse` first for the timelapse specs.
 A harness that runs Tailwind passes `harnessTailwindConfig`. The frontend config's
 cwd-relative globs made the title-bar spec's first load take 110-195 s on main until
 PAN-6513, which is why PAN-4732 quarantined it.
+
+### Frontend unit tests in CI (PAN-7175)
+
+CI runs every Vitest file under `src/dashboard/frontend/src`, in the three
+`test-frontend (N/3)` jobs. A new test file runs by default and needs no entry in
+any list. `npm run test:frontend` starts the same runner,
+`scripts/run-frontend-tests.mjs`.
+
+The only files CI does not run are those in `scripts/frontend-test-exclusions.txt`,
+one per line, with the path relative to `src/dashboard/frontend`, the issue that
+will repair the file, and the reason:
+
+```text
+src/pages/__tests__/NewProjectPage.test.tsx  # PAN-3532: drives BackendConnectionBoundary through props that PAN-4279 removed
+```
+
+The runner exits 1 before it starts Vitest when an entry is malformed, repeated,
+not a frontend test path, or names a file that does not exist.
+
+An excluded file still runs when you name it, which is how you repair it:
+
+```bash
+cd src/dashboard/frontend && npx vitest run <file>
+```
+
+Remove its line in the same change that repairs or deletes the file.
 
 ### Frontend Playwright specs in CI (PAN-6567)
 
