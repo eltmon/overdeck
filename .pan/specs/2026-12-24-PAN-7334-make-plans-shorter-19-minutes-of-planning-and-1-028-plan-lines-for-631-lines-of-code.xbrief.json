@@ -4,17 +4,17 @@
     "created": "2026-12-24T15:50:00Z",
     "author": "overdeck/0.101.0",
     "description": "Plan for PAN-7334: Make plans shorter: 19 minutes of planning and 1,028 plan lines for 631 lines of code",
-    "updated": "2026-12-24T15:50:13.211Z"
+    "updated": "2026-12-24T15:50:41.923Z"
   },
   "plan": {
     "id": "pan-7334",
     "title": "Make plans shorter: 19 minutes of planning and 1,028 plan lines for 631 lines of code",
-    "status": "proposed",
+    "status": "running",
     "uid": "830bcbc8-3896-4515-ba7e-f7248cdb61c9",
     "author": "agent:claude-opus-5-6",
-    "sequence": 3,
+    "sequence": 6,
     "created": "2026-12-24T15:50:00Z",
-    "updated": "2026-12-24T15:50:13.211Z",
+    "updated": "2026-12-24T15:50:41.923Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7334",
@@ -198,5 +198,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
