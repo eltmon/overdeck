@@ -2350,8 +2350,18 @@
       "planAtPickup": true,
       "addedAt": "2026-12-24T06:22:12.683Z",
       "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7175",
+      "lane": "A",
+      "order": 244,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-24T06:22:17.706Z",
+      "addedBy": "conv-flywheel"
     }
   ],
   "createdAt": "2026-12-19T00:17:20.937Z",
-  "updatedAt": "2026-12-24T06:22:12.683Z"
+  "updatedAt": "2026-12-24T06:22:17.707Z"
 }
