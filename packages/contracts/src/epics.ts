@@ -114,3 +114,34 @@ export interface EpicItem {
   confirmedAt: string | null
   createdAt: string
 }
+
+/** A pull request as it was last read, without its checks and review. */
+export interface EpicPullRequestPreview {
+  url: string
+  repository: string
+  number: number
+  title: string | null
+  author: string | null
+  state: "open" | "merged" | "closed" | "unknown"
+  isDraft: boolean
+  headRef: string | null
+  /** The last read failed; this is the state before it. */
+  stale: boolean
+}
+
+export type EpicWaitStatus = "unknown" | "open" | "closed" | "merged" | "not-deployed" | "deploy-not-visible" | "deployed"
+
+export interface EpicWait {
+  id: number
+  /** The address of the PR that waits. */
+  waitingUrl: string
+  /** The PR it waits for. */
+  pullRequest: EpicPullRequestPreview
+  /** The ticket of that PR: a child it counts for, else a key of a registered project in its title or branch. */
+  ticket: string | null
+  until: EpicWaitUntil
+  done: boolean
+  status: EpicWaitStatus
+  statusText: string
+  confirmedAt: string | null
+}
