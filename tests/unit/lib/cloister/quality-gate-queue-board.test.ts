@@ -5,7 +5,7 @@ import { setImmediate as nextTick } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /** Paths read with readFile under the admission root, and readdir calls, since the last reset. */
-const io = vi.hoisted(() => ({ reads: [] as string[], listings: 0 }))
+const io = vi.hoisted(() => ({ reads: [] as string[], listings: 0, beforeRename: undefined as undefined | ((to: string) => void) }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
@@ -18,6 +18,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     readdir: (...args: Parameters<typeof actual.readdir>) => {
       io.listings++
       return actual.readdir(...args)
+    },
+    rename: (...args: Parameters<typeof actual.rename>) => {
+      io.beforeRename?.(String(args[1]))
+      return actual.rename(...args)
     },
   }
 })
@@ -41,6 +45,7 @@ const homes: string[] = []
 vi.setConfig({ testTimeout: 30_000 })
 
 afterEach(() => {
+  io.beforeRename = undefined
   for (const path of homes.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 
@@ -264,6 +269,36 @@ describe('queue board (PAN-7218)', () => {
     await q.round(3)
     expect(last.handle).toBeDefined()
   })
+
+  // PAN-7364: the judge settles into its slot between its last listing and the moment it leaves.
+  for (const [when, leave] of [
+    ['while the judge settled into its slot', (gone: () => void) => gone()],
+    ['at the moment the judge named it', (gone: () => void) => {
+      io.beforeRename = (to) => { if (to.endsWith(QUEUE_BOARD_FILE)) gone() }
+    }],
+  ] as const) {
+    it(`never leaves the role to a waiter that left the queue ${when}`, async () => {
+      const q = queue()
+      q.hold()
+      const judge = await q.add('a')
+      const leaver = await q.add('b')
+      const last = await q.add('c')
+      await q.round(2)
+      q.free()
+      await q.round()
+      expect(judge.handle).toBeUndefined()
+      const ticket = readdirSync(q.root).find((entry) => entry.includes(`-${String(leaver.pid).padStart(10, '0')}-`))!
+      // Out of the queue, but its process lives on, as a gate's does while it runs.
+      q.crash(leaver, false)
+      leave(() => rmSync(join(q.root, ticket), { force: true }))
+      await q.round()
+      expect(judge.handle).toBeDefined()
+      expect(q.board().judge).toContain(String(last.pid).padStart(10, '0'))
+      await judge.handle!.release()
+      await q.round(3)
+      expect(last.handle).toBeDefined()
+    })
+  }
 
   it('polls for itself when the judge cannot check processes in its PID namespace', async () => {
     const q = queue()

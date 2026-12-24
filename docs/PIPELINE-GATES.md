@@ -3496,10 +3496,11 @@ Auto-resume is intentionally suppressible:
   `act` (`quality-gate-queue-board.ts`). The others read only that file, once a
   second. The board never admits anyone: a waiter told to act runs the complete
   poll with its own readings and all the rules above. A judge that leaves names
-  the next waiter; when its process is dead, or its board is older than 5 s,
-  another waiter takes over. A waiter in another PID namespace polls for itself
-  while records from its namespace exist that the judge cannot check. Older
-  checkouts ignore the board and are judged from their tickets as before.
+  the next waiter whose ticket is still in the queue (PAN-7364); when its process
+  is dead, or its board is older than 5 s, another waiter takes over. A waiter in
+  another PID namespace polls for itself while records from its namespace exist
+  that the judge cannot check. Older checkouts ignore the board and are judged
+  from their tickets as before.
 - **Runaway processes (PAN-4311):** the runaway patrol
   (`cloister/runaway-process-patrol.ts`, classifier `runaway-classify.ts`)
   runs every 30 s in the dashboard main process and is observe-only: it
