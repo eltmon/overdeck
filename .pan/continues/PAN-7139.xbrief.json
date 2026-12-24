@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7139",
+  "created": "2026-12-24T15:57:08.607Z",
+  "updated": "2026-12-24T15:57:08.607Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "epic-pr-facts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T15:57:08.607Z"
+    }
+  }
+}
