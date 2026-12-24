@@ -60,7 +60,7 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
   const step = run?.step ?? car.step;
   const notes = run?.notes ?? car.notes;
   const shown = { ...car, step };
-  const waitsFor = car.state === 'merging' && run?.waiting ? run.notes : null;
+  const waitsFor = car.state === 'merging' && run?.waiting ? run.notes : car.state === 'cooldown' ? car.notes : null;
 
   const cancel = useMutation({
     mutationFn: () => deleteJson(`/api/merge-train/auto-merge/${encodeURIComponent(car.issueId)}`),

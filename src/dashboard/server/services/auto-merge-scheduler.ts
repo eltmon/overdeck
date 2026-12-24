@@ -16,8 +16,10 @@
  *     The merge-train flag no longer skips a project (PAN-4753 D4): with the
  *     train off every ready PR merges on its own, and with it on the door's
  *     policy check below refuses only the normal-priority PRs that batch;
- *   - it has an open PR on its `feature/<id>` or `strike/<id>` branch with
- *     green checks. PAN-4753 WI-6: a strike PR is a candidate once its
+ *   - it has an open PR on its `feature/<id>` or `strike/<id>` branch whose
+ *     checks are green or, for a single PR, still run (PAN-7368: the window to
+ *     cancel starts at the approval; the executor merges only once every check
+ *     is green). PAN-4753 WI-6: a strike PR is a candidate once its
  *     expedited review approved its head (`strike-review.ts`); strikes are
  *     walked before features in each project, scheduled as `kind: 'strike'`,
  *     and the executor merges due strike rows first (R5). A strike keeps the
@@ -27,7 +29,8 @@
  *     or dropped from a batch; `merge-route.ts`). A strike branch is high
  *     priority, so only a UAT hold keeps it from scheduling (R4): it then
  *     waits for the operator's strike Merge button;
- *   - the one merge gate, `evaluateIssueMergeGate`, says the PR is ready: its
+ *   - the one merge gate, `evaluateIssueMergeGate`, says the PR is ready, or
+ *     `waiting` only for what the forge has not finished: its
  *     approval is a GitHub review of the exact head commit or a trusted
  *     verdict marker whose `sha=` names it;
  *   - the PR's latest auto-merge row allows a new one
@@ -65,6 +68,7 @@
  */
 import { resolve } from 'node:path';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
+import { CHECKS_WAIT_OVER, approvedAfterScheduling } from '../../../lib/cloister/auto-merge-config.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import type { PendingAutoMerge } from '../../../lib/overdeck/merge-sync.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
@@ -75,7 +79,7 @@ import { recordAbandonedPass, recordSchedulerOutcomes } from './auto-merge-skip-
 import type { StaleApprovalFacts } from './stale-approval-rereview.js';
 
 type DoorResult = { status: number; body: unknown };
-type GateAnswer = MergeReadiness & { facts: Pick<PrFacts, 'url' | 'headSha'> & StaleApprovalFacts };
+type GateAnswer = MergeReadiness & { facts: Pick<PrFacts, 'url' | 'headSha'> & Partial<Pick<PrFacts, 'checks' | 'approvedAt' | 'changesRequested'>> & StaleApprovalFacts };
 /** The re-arm rule, asked again with the latest row inside the insert transaction. */
 type CanSchedule = (latest: PendingAutoMerge) => boolean;
 
@@ -86,6 +90,8 @@ export interface GateCandidate {
   branch: string;
   /** PAN-7352: the PR, to match a cancel before any forge read; absent for a merge set (see `mergeSetPr`). */
   url?: string;
+  /** PAN-7368: its checks still run. `state` names the PR, its head and its last change, as listed. */
+  running?: { reason: string; state: string; head?: string };
 }
 
 /** An open gate-linked PR the listing ruled out, and why (PAN-5036). */
@@ -131,7 +137,7 @@ export interface AutoMergeSchedulerDeps {
   /** PAN-7352: a merge set's PR, from the database only, to match a cancel; `mergeSetPrOf` by default. */
   mergeSetPr?: (issueId: string) => Promise<Pick<PrFacts, 'url'> | null>;
   /** A strike is gated on its own branch (`preferBranch: strike/<id>`). */
-  mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<GateAnswer>;
+  mergeGate?: (issueId: string, options?: { preferBranch?: string; whileChecksRun?: boolean }) => Promise<GateAnswer>;
   /** The schedule door; `postAutoMergeSchedulePayload` with a guarded insert by default. */
   schedule?: (issueId: string, canSchedule: CanSchedule, kind?: GateCandidate['kind']) => Promise<DoorResult>;
   /**
@@ -212,7 +218,7 @@ export async function listScheduleCandidates(
   const candidates = new Map<string, GateCandidate>();
   const dropped = new Map<string, DroppedScheduleCandidate>();
   for (const row of rows) {
-    if ((row.state ?? '').toUpperCase() !== 'OPEN' || row.mergedAt || row.isDraft) continue;
+    if ((row.state ?? '').toUpperCase() !== 'OPEN' || row.mergedAt) continue;
     const linked = gateCandidateFromBranch(row.headRefName);
     if (!linked) continue;
     const candidate: GateCandidate = { ...linked, ...(row.url ? { url: row.url } : {}) };
@@ -220,9 +226,15 @@ export async function listScheduleCandidates(
     const head = row.headRefOid ?? undefined;
     const at = head ? ` at ${head.slice(0, 8)}` : '';
     const checks = toChecksState(row.statusCheckRollup);
-    const reason = checks !== 'green' ? `checks ${checks} in the PR listing${at}`
+    const reason = row.isDraft ? 'PR is a draft'
       : row.mergeable === 'CONFLICTING' ? `PR conflicts with its base in the PR listing${at}`
+      : checks !== 'green' ? `checks ${checks} in the PR listing${at}`
       : null;
+    // PAN-7368: running checks do not rule an approved PR out. An empty rollup reads as pending too, and may stay empty.
+    if (reason && !row.isDraft && row.mergeable !== 'CONFLICTING' && checks === 'pending' && (row.statusCheckRollup ?? []).length > 0) {
+      candidates.set(key, { ...candidate, running: { reason, state: `${row.url ?? ''} ${head ?? ''} ${row.updatedAt ?? ''}`, ...(head ? { head } : {}) } });
+      continue;
+    }
     if (reason) {
       dropped.set(key, { ...candidate, ...(head ? { head } : {}), reason });
       continue;
@@ -388,7 +400,7 @@ import { autoMergeCancelledReason, latestAutoMergeAllowsSchedule } from '../../.
 export { latestAutoMergeAllowsSchedule };
 
 /** PAN-6070: a polyrepo issue is judged by its merge-set gate; every other issue by the one-PR gate, unchanged. */
-async function defaultMergeGate(issueId: string, options?: { preferBranch?: string }): Promise<GateAnswer> {
+async function defaultMergeGate(issueId: string, options?: { preferBranch?: string; whileChecksRun?: boolean }): Promise<GateAnswer> {
   const { automaticMergeGate } = await import('./merge-set-gate.js');
   return automaticMergeGate(issueId, options);
 }
@@ -431,6 +443,16 @@ function cancelledSkip(row: PendingAutoMerge): string {
   return `${autoMergeCancelledReason(row)}; re-schedule it to resume`;
 }
 
+/**
+ * PAN-7368: PRs with running checks whose reviews approve nothing, with what
+ * the listing said and since when it says so. A review or a push changes the
+ * PR's `updatedAt`; a check does not, so such a PR need not be read again. An
+ * answer counts only once it is older than the reads it may come from: the PR
+ * facts live 60 s, and would hide an approval that the listing already shows.
+ */
+const notApproved = new Map<string, { state: string; since: number; settled: boolean; reason: string }>();
+const FACTS_SETTLED_MS = 90_000;
+
 /** GitLab and not-opted-in polyrepo projects already reported this process, so the skip logs once. */
 const gitlabSkipsLogged = new Set<string>();
 
@@ -455,6 +477,7 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
   const schedule = deps.schedule ?? defaultSchedule;
   const rereview = deps.rereview ?? defaultRereview;
   const isCurrent = deps.isCurrent ?? (() => true);
+  const now = deps.now ?? Date.now;
   const spanningDeps = await defaultSpanningDeps(deps);
 
   const outcomes: AutoMergeScheduleOutcome[] = [];
@@ -544,10 +567,31 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
           continue;
         }
 
+        // PAN-7368: while checks run, the forge is asked again only once something happened on the PR (a review, a push).
+        const running = candidate.running;
+        const seen = running && notApproved.get(candidateKey(candidate));
+        if (running && seen?.settled && seen.state === running.state) {
+          head = running.head;
+          skip(seen.reason);
+          continue;
+        }
         // A feature read keeps the 60 s PR-facts cache; a strike is read on its own branch.
-        const gate = strike ? await mergeGate(issueId, { preferBranch: candidate.branch }) : await mergeGate(issueId);
+        const gateOptions = { ...(strike ? { preferBranch: candidate.branch } : {}), ...(mergeSet ? {} : { whileChecksRun: true }) };
+        const gate = await mergeGate(issueId, gateOptions);
         head = gate.facts.headSha ?? undefined;
-        if (!gate.ready) {
+        const waiting = gate.waiting === true && gate.facts.checks !== 'none';
+        if (running && !waiting && !gate.ready) {
+          const pending = gate.reason ?? running.reason;
+          const reason = gate.facts.approvedAtHead === false ? `no approval stands at the PR head; ${pending}` : pending;
+          if (gate.facts.approvedAtHead === false || gate.facts.changesRequested) {
+            const since = seen?.state === running.state ? seen.since : now();
+            notApproved.set(candidateKey(candidate), { state: running.state, since, settled: now() - since >= FACTS_SETTLED_MS, reason });
+          }
+          skip(reason);
+          continue;
+        }
+        notApproved.delete(candidateKey(candidate));
+        if (!gate.ready && !waiting) {
           const reason = gate.reason ?? 'merge gate says not ready';
           let stale: string | null = null;
           // D8: the stale-approval re-review reads one GitHub PR; a merge set has several.
@@ -564,6 +608,13 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
         const latestOfPr = latestAutoMerge(issueId, gate.facts.url);
         if (latestOfPr && !latestAutoMergeAllowsSchedule(latestOfPr, gate.facts)) {
           skip(latestOfPr.status === 'cancelled' ? cancelledSkip(latestOfPr) : `auto-merge ${latestOfPr.status} for this PR head`);
+          continue;
+        }
+        // PAN-7368: a merge that waited its 60 minutes at this head waits for green, or it would start over again and again.
+        if (waiting && latestOfPr?.status === 'blocked' && latestOfPr.headSha === gate.facts.headSha
+          && latestOfPr.failureReason?.includes(CHECKS_WAIT_OVER)
+          && !approvedAfterScheduling(gate.facts.approvedAt, latestOfPr)) {
+          skip(gate.reason ?? 'checks still run');
           continue;
         }
         if (!isCurrent()) return outcomes;

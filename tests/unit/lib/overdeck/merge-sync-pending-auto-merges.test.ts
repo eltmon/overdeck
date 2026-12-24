@@ -21,6 +21,7 @@ import {
   markBlocked,
   markMerged,
   markMergeRetriesExhausted,
+  requeueAtHead,
   requeueToPending,
   scheduleAutoMergeWithResult,
   getLatestAutoMerge,
@@ -246,6 +247,20 @@ describe('requeueToPending', () => {
     seedIssue(db, 'PAN-1');
     const id = seedPendingAutoMerge(db, { issueId: 'PAN-1', status: 'pending' });
     expect(requeueToPending(id, '2026-06-11T08:00:00.000Z')).toBe(false);
+  });
+});
+
+describe('requeueAtHead (PAN-7238)', () => {
+  it('binds the row to the pushed head and counts it as scheduled now, after the approval carried to it (PAN-7368)', () => {
+    const db = odb.raw();
+    seedIssue(db, 'PAN-1');
+    const id = seedPendingAutoMerge(db, { issueId: 'PAN-1', status: 'merging' });
+    db.prepare('UPDATE pending_auto_merges SET scheduled_at = 1 WHERE id = ?').run(id);
+    const before = Date.now();
+    expect(requeueAtHead(id, '2026-06-11T08:00:00.000Z', 'b'.repeat(40))).toBe(true);
+    const row = getLatestAutoMerge('PAN-1')!;
+    expect(row).toMatchObject({ status: 'pending', headSha: 'b'.repeat(40), scheduledMergeAt: '2026-06-11T08:00:00.000Z' });
+    expect(Date.parse(row.scheduledAt)).toBeGreaterThanOrEqual(before);
   });
 });
 

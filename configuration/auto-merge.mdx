@@ -8,10 +8,11 @@ description: Opt-in scheduled auto-merge for solo Overdeck workflows
 
 Auto-merge lets Overdeck merge eligible PRs without a human clicking MERGE.
 Turn off **Require UAT** and the dashboard's reconciler tick schedules each
-eligible PR for merge after a short cooldown window; no Flywheel run is needed.
+approved PR for merge after a short cooldown window; no Flywheel run is needed.
 During the cooldown an audible announcement fires and the PR shows as a car in
 the **Merge train** section of the Flywheel page, with a **Cancel** button.
-When the cooldown expires, the merge runs through the exact same code path as
+The cooldown starts at the approval, while CI is still running. When it has expired
+and every check is green, the merge runs through the exact same code path as
 the MERGE button.
 
 <Warning>
@@ -66,7 +67,7 @@ required before merge).
 When the toggle is `false`, the dashboard schedules auto-merge for any issue
 that satisfies the eligibility predicate. No flywheel run is needed: every
 60 seconds, on the UAT batch-train reconciler tick, the primary dashboard walks
-each project and takes its open PRs with green checks
+each project and takes its open PRs whose checks are green or still running
 on a `feature/<id>` branch. Strike PRs (`strike/<id>`) are scheduled once
 their expedited review approves the head, ahead of feature PRs, with the same
 cooldown. A UAT hold leaves a strike for its Merge button. For each PR it
@@ -77,7 +78,8 @@ checks, in order:
    default, then this toggle (no forge read); and, while the merge train is
    on, it is high priority or was dropped from a batch (a normal-priority PR
    waits for the batch instead);
-2. the merge gate (`evaluateIssueMergeGate`) says the PR is ready. Approval is
+2. the merge gate (`evaluateIssueMergeGate`) says the PR is ready, or that it is
+   approved and waits only for its checks. Approval is
    a trusted `overdeck-verdict` marker comment whose `sha=` is the PR head, or
    a trusted reviewer's standing GitHub review approving that exact commit, so
    a repo without branch protection still qualifies. "Trusted" is the marker
@@ -110,7 +112,8 @@ holds for that PR head only: a new push re-arms the issue. A blocked entry (the
 executor refused it before merging, for example because checks went red or the
 head moved during the cooldown, or the merge call refused it before any merge
 command ran because the merge gate, failing required checks or a conflict said
-no) re-arms as soon as the merge gate passes again.
+no) re-arms as soon as the merge gate passes again. An entry that waited
+60 minutes for its checks re-arms only when they are green, or for a newer approval.
 An entry written before heads were recorded never re-arms by itself. The insert
 re-checks the latest entry, so a cancel that lands while the scheduler is
 reading the forge sticks.
@@ -269,8 +272,15 @@ merged.
 
 ## Cooldown
 
-Cooldown is fixed at **5 minutes** of wall-clock time from when the
-scheduler schedules the merge to when the executor fires. The countdown is
+Cooldown is fixed at **5 minutes** of wall-clock time. It starts when the
+scheduler schedules the merge, within about a minute of the approval, even while
+CI is still running. If CI takes longer, the car says what the merge waits for, and
+**Cancel** keeps working until it merges. The merge starts as soon as every
+check is green. A new push starts the 5 minutes again, and so does an approval
+that was withdrawn and given again. A change that spans several repositories is
+scheduled once every one of its PRs is green.
+
+The countdown is
 persisted in SQLite, so it survives dashboard restarts. If the dashboard
 sleeps through the deadline, the executor still picks the entry up on the
 next tick and re-validates eligibility before firing.
@@ -280,7 +290,7 @@ that gives the operator a predictable cancel window.
 
 ## Cancelling
 
-Three ways to cancel an in-flight auto-merge during its cooldown:
+Three ways to cancel an in-flight auto-merge during its cooldown, or while it waits for its checks:
 
 1. The **Merge train** section on the Flywheel page lists each car; a car in
    its cooldown has **Cancel**, a failed car has **Retry**.

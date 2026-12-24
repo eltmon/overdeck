@@ -3,9 +3,10 @@
  * because strikes go to the front of the train (D1).
  *
  * Merge (the operator-started strike door, `POST /api/merge-train/strikes/:id/merge`)
- * shows on `waiting-uat`, `ready` and `reviewing`; Retry on `failed`. There
+ * shows on `waiting-uat`, `ready` and `reviewing`; Retry on `failed`; Cancel on
+ * `queued`, a scheduled merge, with the countdown of a car (PAN-7368). There
  * is no action on `checks-pending` (the door refuses red or pending checks),
- * `flagged` (D1: a flagged strike stops), `queued`, `merging` or `blocked`.
+ * `flagged` (D1: a flagged strike stops), `merging` or `blocked`.
  * Merging while the bot review runs asks first.
  */
 import { useState } from 'react';
@@ -17,10 +18,10 @@ import { postJson } from '../mergeTrainApi';
 import type { StrikeState, TrainStrike } from './boardTypes';
 import { AutoMergeCancelledLine } from './AutoMergeCancelledLine';
 import { BlockerList } from './BlockerList';
-import { Pill, ROW_BORDER, type Tone } from './CarStatusPill';
+import { CarStatusPill, Pill, ROW_BORDER, type Tone } from './CarStatusPill';
 import { MergeStepTracker } from './MergeStepTracker';
 import { STRIKE_PILL, STRIKE_REVIEW_CONFIRM, mergingPill, strikeLaneHeading, strikeMergeConfirm } from './trainCopy';
-import { useInvalidateBoard, type LiveMergeRun } from './useMergeTrainBoard';
+import { deleteJson, useInvalidateBoard, type LiveMergeRun } from './useMergeTrainBoard';
 
 export const STRIKE_TONE: Record<StrikeState, Tone> = {
   'checks-pending': 'info',
@@ -54,11 +55,19 @@ function StrikeRow({ strike, run, onNavigateIssue }: {
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Strike merge failed'),
   });
 
+  const cancel = useMutation({
+    mutationFn: () => deleteJson(`/api/merge-train/auto-merge/${encodeURIComponent(strike.issueId)}`),
+    onSuccess: () => { toast.success(`Cancelled the merge of ${strike.issueId}`); invalidate(); },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Cancel failed'),
+  });
+
   const onMerge = async () => {
     const copy = strike.state === 'reviewing' ? STRIKE_REVIEW_CONFIRM : strikeMergeConfirm(strike.issueId, strike.prNumber);
     if (await confirm(copy)) merge.mutate();
   };
 
+  const scheduled = strike.state === 'queued' && !!strike.mergeAt;
+  const tone = scheduled ? 'warning' : STRIKE_TONE[strike.state];
   const canMerge = MERGE_STATES.has(strike.state);
   const canRetry = strike.state === 'failed';
   const hasDetail = strike.state === 'flagged' || strike.blockers.length > 0 || strike.state === 'merging' || strike.state === 'failed' || !!notes;
@@ -68,7 +77,7 @@ function StrikeRow({ strike, run, onNavigateIssue }: {
     <div
       data-testid={`strike-${strike.issueId}`}
       data-state={strike.state}
-      className={`rounded-md border border-border border-l-2 bg-card ${ROW_BORDER[STRIKE_TONE[strike.state] === 'success' ? 'muted' : STRIKE_TONE[strike.state]]}`}
+      className={`rounded-md border border-border border-l-2 bg-card ${ROW_BORDER[tone === 'success' ? 'muted' : tone]}`}
     >
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 px-2 py-1.5">
         <button
@@ -88,7 +97,14 @@ function StrikeRow({ strike, run, onNavigateIssue }: {
         <a href={strike.prUrl} target="_blank" rel="noreferrer" className="shrink-0 font-mono text-[11px] text-primary-ink hover:underline">
           #{strike.prNumber} ↗
         </a>
-        <Pill tone={STRIKE_TONE[strike.state]} spin={strike.state === 'merging'} testId={`strike-pill-${strike.issueId}`}>{pillText}</Pill>
+        {scheduled
+          ? <CarStatusPill car={{ issueId: strike.issueId, state: 'cooldown', mergeAt: strike.mergeAt, step: null, blockers: [] }} waitsFor={strike.notes} />
+          : <Pill tone={tone} spin={strike.state === 'merging'} testId={`strike-pill-${strike.issueId}`}>{pillText}</Pill>}
+        {scheduled && (
+          <button type="button" className={ACTION_CLASS} disabled={cancel.isPending} onClick={() => cancel.mutate()} data-testid={`strike-cancel-${strike.issueId}`}>
+            {cancel.isPending ? 'Cancelling…' : 'Cancel'}
+          </button>
+        )}
         {canMerge && (
           <button type="button" className={ACTION_CLASS} disabled={merge.isPending} onClick={() => void onMerge()} data-testid={`strike-merge-${strike.issueId}`}>
             {merge.isPending ? 'Merging…' : 'Merge'}

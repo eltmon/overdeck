@@ -62,6 +62,14 @@ describe('StrikeLane', () => {
     expect(JSON.parse(String(init?.body))).toEqual({ issueId: 'PAN-9', kind: 'strike' });
   });
 
+  it('a scheduled strike shows what it waits for and offers Cancel (PAN-7368)', async () => {
+    const fetchImpl = mockFetch({ 'DELETE /api/merge-train/auto-merge/PAN-9': { cancelled: true } });
+    renderLane([strike({ state: 'queued', mergeAt: '2026-11-14T12:00:00.000Z', notes: 'waits for 3 checks of #4698' })]);
+    expect(screen.getByTestId('car-pill-PAN-9').textContent).toBe('Waits for 3 checks of #4698');
+    fireEvent.click(screen.getByTestId('strike-cancel-PAN-9'));
+    await waitFor(() => expect(callsTo(fetchImpl, 'DELETE', '/api/merge-train/auto-merge/PAN-9')).toHaveLength(1));
+  });
+
   it('a merging strike shows its step', () => {
     mockFetch({});
     renderLane([strike({ state: 'merging', step: 'squash-merging' })]);

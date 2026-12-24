@@ -134,6 +134,11 @@ export async function defaultUatRequired(issueId: string, deps: UatRequiredDeps 
  */
 export interface MergeGateOptions extends PrFactsOptions {
   requireApprovalAtHead?: boolean;
+  /**
+   * PAN-7368: reads the reviews also while checks run, so that the answer can say `waiting`.
+   * `ready` is not affected: nothing merges before every check is green.
+   */
+  whileChecksRun?: boolean;
 }
 
 /**
@@ -155,7 +160,7 @@ export async function evaluateIssueMergeGate(
   options: MergeGateOptions = {},
 ): Promise<MergeGateResult> {
   const deft = await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId);
-  const { requireApprovalAtHead = !deft, ...readOptions } = options;
+  const { requireApprovalAtHead = !deft, whileChecksRun = false, ...readOptions } = options;
   const getFacts = (readOptions: PrFactsOptions) => deps.getFacts
     ? deps.getFacts(issueId, readOptions)
     : getPrFacts(issueId, {}, readOptions);
@@ -164,7 +169,7 @@ export async function evaluateIssueMergeGate(
     await new Promise<void>((resolve) => setTimeout(resolve, MERGEABILITY_REREAD_MS));
     read = await getFacts({ ...readOptions, fresh: true });
   }
-  const facts = await withForgeApprovalAtHead(read, deps.readReviews, deps.overdeckLogins);
+  const facts = await withForgeApprovalAtHead(read, deps.readReviews, deps.overdeckLogins, { whileChecksRun });
   // #4066 review: the board's derived `ready` reads this answer (no forge read).
   recordApprovalAtHead(facts);
   const ciTestsRequired = facts.forge === 'github' && (deps.ciTestsRequired ?? issueRunsTestsOnCi)(issueId);
