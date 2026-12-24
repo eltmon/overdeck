@@ -63,6 +63,61 @@ export const VENDOR_CODE_SPLITTING_GROUPS = [
   { name: 'vendor-motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/, priority: 10 },
 ];
 
+interface ModuleGraph { getModuleInfo(id: string): { importedIds: readonly string[] } | null }
+
+/** What each page needs besides the boot files: its own module and all that it imports statically. */
+const PAGE_MODULES = {
+  deck: 'src/components/CommandDeck/index.tsx',
+  settings: 'src/components/Settings/SettingsPage.tsx',
+  phone: 'src/components/mobile/MobileApp.tsx',
+};
+
+/**
+ * PAN-7369: the Command Deck in at most four scripts instead of 80. Its modules
+ * are split by which of the two other large pages import them as well, so that
+ * Settings and the phone page load nothing they do not need. (Rolldown's own
+ * `entriesAware` splits by every lazy entry: 22 scripts, and with merged ones
+ * those two pages doubled.)
+ *
+ * The groups go from the most shared to the least. What a shared module imports is
+ * shared too, so a group never pulls in a module that belongs to a later one.
+ */
+export function makeCommandDeckGroups(pages: Record<keyof typeof PAGE_MODULES, string> = PAGE_MODULES) {
+  const closures = new Map<string, Set<string>>();
+  const imports = (page: keyof typeof PAGE_MODULES, id: string, graph: ModuleGraph): boolean => {
+    let closure = closures.get(page);
+    if (!closure) {
+      closure = new Set([path.resolve(import.meta.dirname, pages[page])]);
+      // A Set also visits the entries that are added while it is walked.
+      for (const member of closure) for (const imported of graph.getModuleInfo(member)?.importedIds ?? []) closure.add(imported);
+      closures.set(page, closure);
+    }
+    return closure.has(id);
+  };
+  const group = (name: string, priority: number, alsoOn: ReadonlyArray<keyof typeof PAGE_MODULES>) => ({
+    debugName: name,
+    name: (id: string, graph: ModuleGraph) => (['deck' as const, ...alsoOn].every((page) => imports(page, id, graph)) ? name : null),
+    priority,
+  });
+  return [
+    group('command-deck-settings-phone', 3, ['settings', 'phone']),
+    group('command-deck-settings', 2, ['settings']),
+    group('command-deck-phone', 1, ['phone']),
+    group('command-deck', 0, []),
+  ];
+}
+
+/**
+ * PAN-7369: everything `index.html` needs in two files, one with the libraries
+ * (which a deploy rarely changes) and one with the app. `$initial` is Rolldown's
+ * tag for a module that the entry imports statically, so a library that only a
+ * lazy page uses cannot get in.
+ */
+export const BOOT_CODE_SPLITTING_GROUPS = [
+  { name: 'boot-vendor', test: /node_modules[\\/]/, tags: ['$initial' as const], priority: 5 },
+  { name: 'boot-app', tags: ['$initial' as const], priority: 4 },
+];
+
 const execFileAsync = promisify(execFile);
 
 /**
@@ -178,7 +233,13 @@ export default defineConfig(async ({ command, mode }) => ({
           asset.originalFileNames.some((p) => /[/\\]pdfjs-dist[/\\]wasm[/\\]/.test(p))
             ? `assets/pdfjs-${pdfjsPkg.version}/[name][extname]`
             : 'assets/[name]-[hash][extname]',
-        codeSplitting: { groups: [...VENDOR_CODE_SPLITTING_GROUPS] },
+        codeSplitting: {
+          groups: [
+            ...VENDOR_CODE_SPLITTING_GROUPS,
+            ...BOOT_CODE_SPLITTING_GROUPS,
+            ...makeCommandDeckGroups(),
+          ],
+        },
       },
     },
   },

@@ -1764,6 +1764,18 @@ ReactFlow, `react-markdown`, `react-rnd`, `@tanstack/react-virtual`, Effect)
 must never be added to a group, or it would ship eager again regardless of
 where it's imported from.
 
+**Few files (PAN-7369).** After a start the main thread is busy, and a browser asks
+for 6 files at a time, so many small files wait one after the other. The groups in
+`vite.config.ts` (`output.codeSplitting`) put what `index.html` needs into a few files:
+`vendor-react`, `vendor-query` and `vendor-motion`, then `boot-vendor` (every other
+library that the entry imports statically) and `boot-app` (the app's own code, which
+Rolldown writes into the entry file `index-*.js`). Rolldown's tag `$initial` marks those
+modules, so a library that only a lazy page uses cannot get in. `makeCommandDeckGroups()`
+puts everything else that `CommandDeck/index.tsx` imports into at most four files, split
+by whether Settings and the phone page (`MobileApp`) import it as well, so those two load
+nothing extra. Another lazy page that needs one module of the deck loads the whole file
+that holds it; the browser keeps that file.
+
 **The report.** `node src/dashboard/frontend/scripts/initialLoadReport.mjs`
 reads a built `dist/dashboard/public/index.html`, lists every asset reached
 through `<script src>`, `<link rel="modulepreload">` or
@@ -1775,7 +1787,10 @@ run (and prints `OVER BUDGET`) once the total exceeds it; `--forbid
 asset's text contains the selector. Use `.monaco-scrollable-element`, not
 `.monaco-editor`, as the Monaco CSS marker — `src/index.css` has an
 app-owned `.monaco-editor .code-changed-line` rule that stays eager by
-design, and would false-positive on the broader selector.
+design, and would false-positive on the broader selector. `--max-files <n>`
+fails when `index.html` names more files, and `--page <name>` (for example
+`CommandDeck`) prints the scripts and stylesheets that a lazy page adds, with
+their gzip bytes.
 
 **Recovery across a deploy.** A tab left open across a deploy keeps running
 its already-loaded bundle; the first time it lazily navigates to a route or
