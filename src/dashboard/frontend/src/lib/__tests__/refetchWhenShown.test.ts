@@ -75,6 +75,20 @@ describe('refetchWhenShown', () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 
+  it.each([['its own key', { queryKey: ['list'] }], ['every query', {}]])('reads on return although an event wrote to the list meanwhile: %s', async (_what, filters) => {
+    const list = observe(['list']);
+    await vi.advanceTimersByTimeAsync(200);
+    show('hidden');
+    refetchWhenShown(client, filters);
+    // As a session's status change does. React Query then takes the data for new.
+    client.setQueryData(['list'], 'patched');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(list).toHaveBeenCalledTimes(1);
+    show('visible');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
   it('without a key, reads every query on screen once when the tab is shown', async () => {
     const list = observe(['list']);
     const other = observe(['other']);

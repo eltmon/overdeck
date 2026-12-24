@@ -28,8 +28,9 @@ export function refetchWhenShown(client: QueryClient, filters: QueryFilters = {}
       if (document.visibilityState === 'hidden') return;
       document.removeEventListener('visibilitychange', onShown);
       waiting.delete(client);
-      // React Query reads old data by itself when the tab is shown, unless a query turned that off. Join that read.
-      for (const each of all.values()) void client.refetchQueries({ ...each, type: 'active', stale: true }, { cancelRefetch: false });
+      // Not only what still counts as old: an event that wrote to the data while the tab was hidden took that mark away.
+      // React Query may read some of it by itself now; join that read.
+      for (const each of all.values()) void client.refetchQueries({ ...each, type: 'active' }, { cancelRefetch: false });
     };
     document.addEventListener('visibilitychange', onShown);
   }

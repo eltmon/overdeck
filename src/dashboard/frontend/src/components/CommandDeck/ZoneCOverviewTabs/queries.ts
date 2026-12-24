@@ -237,7 +237,7 @@ export function useActivityQuery(issueId: string): UseQueryResult<ActivityRespon
   });
 }
 
-/** PAN-7177: how often a list row reads what cannot change by itself: an ended session's cost, a workspace without containers. */
+/** PAN-7177: how often a list row reads a workspace without containers, which does not change by itself. */
 export const RESTING_ROW_REFETCH_MS = 300_000;
 
 /** `read: false` shows what another reader on the page has loaded, and asks the server for nothing. */
