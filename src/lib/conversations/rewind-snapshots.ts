@@ -22,7 +22,6 @@ import { findFolderToplevel, gitEnvForFolder } from '../git/folder-git.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { findPrimaryCheckout, type PrimaryCheckoutDeps } from '../projects/primary-checkout.js';
 
-
 export const REWIND_CAPTURE_BUDGET_MS = 5_000;
 export const REWIND_SNAPSHOT_KEEP = 200;
 const REF_PREFIX = 'refs/pan/turn';

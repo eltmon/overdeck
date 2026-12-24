@@ -5254,7 +5254,10 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   - Without a helper (a `pan` command, a test, after it died) `execFileRead`
     is `execFile`. It is started again after 1 s, then up to 60 s later.
   - `spawn-helper.mjs` is copied beside the bundle, not bundled, and imports
-    only Node, so that it stays small.
+    only Node, so that it stays small. The desktop staging script copies it too
+    and asks it for one program under the packaged Electron.
+  - A read that ignores the signal of its `timeout` gets SIGKILL 2 s later. A
+    helper that is silent 5 s after that is killed and replaced.
   - `/api/metrics/summary` `.eventLoop.childSpawns` counts all starts, and
     `.eventLoop.helperStarts` how many of them the helper made.
 - **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):

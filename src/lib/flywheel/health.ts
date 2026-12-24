@@ -13,7 +13,6 @@
  * only. Git runs through promisified `execFile`, never a sync child (NFR-3).
  */
 
-
 import { deriveProjectCi, type FlywheelHealth, type FlywheelShippedEvent, type FlywheelShippedMerge, type ProjectCiSnapshot } from '@overdeck/contracts';
 
 import { hostGitEnv } from '../git/folder-git.js';

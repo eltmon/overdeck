@@ -22,7 +22,6 @@ import { gitEnvForFolder } from '../git/folder-git.js';
 import { readHeadFs } from '../git/git-dir-fs.js';
 import { execFileRead } from '../spawn-helper/client.js';
 
-
 export interface RepoState {
   /** Full HEAD sha, '' when the repository has no commits. */
   head: string;
