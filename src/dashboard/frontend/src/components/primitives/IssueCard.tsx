@@ -85,7 +85,7 @@ const IssueCard = forwardRef<HTMLDivElement, IssueCardProps>(function IssueCard(
         focused
           ? 'ring-2 ring-primary shadow-lg'
           : selected
-            ? 'ring-2 ring-warning/70 shadow-lg'
+            ? 'ring-2 [--tw-ring-color:var(--selection-rail,rgb(59_130_246_/_0.5))] shadow-lg'
             : unhealthyCard || stuckCard
               ? 'border-destructive/60 bg-destructive/10 shadow-md'
               : pausedCard
