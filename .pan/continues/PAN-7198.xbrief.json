@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7198",
+  "created": "2026-12-24T04:12:19.655Z",
+  "updated": "2026-12-24T04:12:19.655Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "origin-plans": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7198",
+      "claimedAt": "2026-12-24T04:12:19.655Z"
+    }
+  }
+}
