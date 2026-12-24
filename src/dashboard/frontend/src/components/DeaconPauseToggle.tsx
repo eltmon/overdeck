@@ -71,7 +71,7 @@ export function DeaconPauseToggle({ compact = false }: { compact?: boolean }) {
       <button
         onClick={onClick}
         disabled={busy}
-        className={`relative inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
+        className={`chrome-control relative inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
           paused
             ? 'rounded-md border border-warning/32 bg-warning/8 px-2.5 py-1 text-xs font-medium text-warning-foreground hover:bg-warning/16'
             : 'rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground'

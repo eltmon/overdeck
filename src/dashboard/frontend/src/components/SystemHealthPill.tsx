@@ -369,7 +369,7 @@ export function SystemHealthPill({ compact = false, children }: { compact?: bool
           setHighlightLeakedOnly(false);
           setOpen((value) => !value);
         }}
-        className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-accent"
+        className="chrome-control inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-accent"
         data-testid="system-health-pill"
         aria-label={copy}
         title={errorMessage ? `${copy} · ${errorMessage}` : copy}

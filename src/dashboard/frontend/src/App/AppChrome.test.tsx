@@ -207,6 +207,21 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect(within(search).getByText(paletteKeycap())).toHaveClass('max-lg:hidden');
   });
 
+  it('reads the header tokens on the bar and its controls, and never on an element that holds a menu (PAN-7134 D-3)', () => {
+    renderChrome();
+    const bar = screen.getByTestId('topbar');
+    expect(bar).toHaveClass('bg-chrome', 'border-chrome-border');
+    for (const testId of ['topbar-open-navigation', 'topbar-brand', 'topbar-search', 'topbar-theme', 'topbar-activity-feed']) {
+      expect(screen.getByTestId(testId)).toHaveClass('chrome-control');
+    }
+    expect(screen.getByTestId('topbar-search')).toHaveClass('bg-chrome-field');
+    // Each marker stands for a component that renders its menu beside its trigger, so header
+    // colors on anything around it would put white text on a white menu.
+    const components = bar.querySelectorAll('[data-testid^="mock-"]');
+    expect(components.length).toBeGreaterThan(10);
+    for (const component of components) expect(component.closest('.chrome-control'), component.getAttribute('data-testid')!).toBeNull();
+  });
+
   it('hosts the quota, auto-resume, stopped-agents, old-account and system-controls sections in the health dot', () => {
     renderChrome();
     const dot = screen.getByTestId('mock-health-dot');
