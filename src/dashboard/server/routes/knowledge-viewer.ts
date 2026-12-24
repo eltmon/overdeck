@@ -22,6 +22,7 @@ import { guardSocket } from '../../../lib/connection-guard.js';
 import { isCrossSiteBrowserRequest } from '../../../lib/browser-request-guard.js';
 import { jsonResponse } from '../http-helpers.js';
 import { publicIngressOfIncoming } from '../public-ingress.js';
+import { onUpgrade } from '../upgrade-dispatcher.js';
 import { httpHandler } from './http-handler.js';
 import {
   rejectUnauthorizedDashboardRequest,
@@ -328,38 +329,34 @@ export function setupKnowledgeViewerProxy(
       };
       return originalOn(event, wrapped as never);
     }
-    if (event === 'upgrade') {
-      const wrapped = (request: http.IncomingMessage, socket: Socket, head: Buffer) => {
-        if (viewerProjectForRequest(request)) return;
-        (listener as (req: http.IncomingMessage, socket: Socket, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
     return originalOn(event, listener as never);
   } as typeof server.on;
 
-  originalOn('upgrade', (request: http.IncomingMessage, socket: Socket, head: Buffer) => {
-    const projectKey = viewerProjectForRequest(request);
-    if (!projectKey) return;
-    const access = authorizeViewerRequest(request, projectKey);
-    if (!access.ok) {
-      rejectUpgrade(socket, 401, 'Unauthorized');
-      return;
-    }
-    if (!viewerOriginIsAllowed(request)) {
-      rejectUpgrade(socket, 403, 'Invalid origin');
-      return;
-    }
-
-    void routeHandlers.resolveTarget(projectKey).then((target) => {
-      if (!target) {
-        rejectUpgrade(socket, 503, 'Knowledge viewer is not running');
+  onUpgrade(server, {
+    name: 'setupKnowledgeViewerProxy',
+    takes: (request) => viewerProjectForRequest(request) !== null,
+    handle: (request, socket, head) => {
+      const projectKey = viewerProjectForRequest(request)!;
+      const access = authorizeViewerRequest(request, projectKey);
+      if (!access.ok) {
+        rejectUpgrade(socket, 401, 'Unauthorized');
         return;
       }
-      wss.handleUpgrade(request, socket, head, (client) => {
-        bridgeWebSocket(client, request, knowledgeViewerUpstreamUrl(request.url || '/', target, true));
-      });
-    }).catch((error) => rejectUpgrade(socket, 502, errorMessage(error)));
+      if (!viewerOriginIsAllowed(request)) {
+        rejectUpgrade(socket, 403, 'Invalid origin');
+        return;
+      }
+
+      void routeHandlers.resolveTarget(projectKey).then((target) => {
+        if (!target) {
+          rejectUpgrade(socket, 503, 'Knowledge viewer is not running');
+          return;
+        }
+        wss.handleUpgrade(request, socket, head, (client) => {
+          bridgeWebSocket(client, request, knowledgeViewerUpstreamUrl(request.url || '/', target, true));
+        });
+      }).catch((error) => rejectUpgrade(socket, 502, errorMessage(error)));
+    },
   });
 }
 

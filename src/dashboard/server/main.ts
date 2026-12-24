@@ -9,6 +9,7 @@
 import './path-env.js';
 import './spawn-helper-boot.js';
 import { Effect } from 'effect';
+import { announceLastCrash } from './crash-record.js';
 import { initDashboardLogFile } from './server-log-file.js';
 import { ServerConfigLayer } from './config.js';
 import { runServer } from './server.js';
@@ -629,6 +630,7 @@ if (!isPeerDashboard) {
 
 void (async () => {
   const store = startEventStoreCompaction(await initEventStore());
+  void announceLastCrash().catch((err) => console.warn('[overdeck] could not announce the last crash:', err)); // PAN-7249
   // PAN-5609: the startup sweep can begin (and emit) before this resolves;
   // republish whatever the tracker currently holds so a client that connects
   // in that window still sees it instead of a stuck idle indicator.
