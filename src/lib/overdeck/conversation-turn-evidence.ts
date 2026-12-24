@@ -24,6 +24,7 @@ import { listTurnSnapshots, turnSnapshotGeneration, type TurnSnapshot } from '..
 import { editEntryPath } from './conversation-change-edit-entry.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 import { messagesInTimeOrder } from './conversation-turn-index.js';
+import { conversationWork } from '../conversation-work.js';
 
 const execFileAsync = promisify(execFile);
 const OBJECT_ID_LINE_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -74,6 +75,39 @@ function sortTime(value: string): number {
   return parsedTime(value) ?? 0;
 }
 
+interface TimedWork {
+  /** Times of the entries with a valid date, ascending. */
+  times: number[];
+  entries: WorkLogEntry[];
+}
+const timedWork = new WeakMap<ConversationDiffParseResult['workLog'], TimedWork>();
+
+/** The work entries by time, sorted once per work log, so a window reads only its own entries (PAN-7161). */
+function workByTime(workLog: ConversationDiffParseResult['workLog']): TimedWork {
+  let work = timedWork.get(workLog);
+  if (!work) {
+    const timed = workLog.flatMap((entry) => {
+      const time = parsedTime(entry.createdAt);
+      return time === null ? [] : [{ entry, time }];
+    }).sort((a, b) => a.time - b.time);
+    work = { times: timed.map(({ time }) => time), entries: timed.map(({ entry }) => entry) };
+    timedWork.set(workLog, work);
+  }
+  return work;
+}
+
+/** The index of the first time at or after `at`. */
+function firstAtOrAfter(times: readonly number[], at: number): number {
+  let low = 0;
+  let high = times.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (times[middle]! < at) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 /** User-turn-compatible assistant groups with the activity bounds used for snapshot pairing. */
 export function turnWindows(parsed: ConversationDiffParseResult): TurnWindow[] {
   const sorted = messagesInTimeOrder(parsed.messages);
@@ -101,9 +135,7 @@ export function turnWindows(parsed: ConversationDiffParseResult): TurnWindow[] {
   }
   close(Number.POSITIVE_INFINITY);
 
-  const workTimes = parsed.workLog
-    .map((entry) => ({ entry, time: parsedTime(entry.createdAt) }))
-    .filter((item): item is { entry: WorkLogEntry; time: number } => item.time !== null);
+  const { times } = workByTime(parsed.workLog);
   const windows: TurnWindow[] = [];
 
   for (const group of groups) {
@@ -119,11 +151,12 @@ export function turnWindows(parsed: ConversationDiffParseResult): TurnWindow[] {
       }
       if (completed !== null) lastActivity.push(completed);
     }
-    for (const { time } of workTimes) {
-      if (time >= group.startMs && time < group.endMs) {
-        firstActivity.push(time);
-        lastActivity.push(time);
-      }
+    // The work of this turn is times[from, to): only its first and last time matter.
+    const from = firstAtOrAfter(times, group.startMs);
+    const to = firstAtOrAfter(times, group.endMs);
+    if (from < to) {
+      firstActivity.push(times[from]!);
+      lastActivity.push(times[to - 1]!);
     }
     if (firstActivity.length === 0) continue;
     const assistantIds = group.assistants.map((message) => message.id);
@@ -315,9 +348,13 @@ function repoPath(absPath: string, repoRoot: string): string | null {
   return rel === '' || rel === '..' || rel.startsWith('../') || isAbsolute(rel) ? null : rel;
 }
 
-function entryTimeInWindow(entry: WorkLogEntry, beginMs: number, endMs: number): boolean {
-  const time = parsedTime(entry.createdAt);
-  return time !== null && time >= beginMs && time <= endMs;
+/** The entries from `beginMs` to `endMs`, both included. */
+function workInWindow(parsed: ConversationDiffParseResult, beginMs: number, endMs: number): WorkLogEntry[] {
+  const { times, entries } = workByTime(parsed.workLog);
+  const from = firstAtOrAfter(times, beginMs);
+  let to = from;
+  while (to < times.length && times[to]! <= endMs) to += 1;
+  return entries.slice(from, to);
 }
 
 function entryEditPath(entry: WorkLogEntry, cwd: string, repoRoot: string): string | null {
@@ -333,8 +370,7 @@ function ownEditInWindow(
   beginMs: number,
   endMs: number,
 ): boolean {
-  return parsed.workLog.some((entry) =>
-    entryTimeInWindow(entry, beginMs, endMs) && entryEditPath(entry, cwd, repoRoot) === path);
+  return workInWindow(parsed, beginMs, endMs).some((entry) => entryEditPath(entry, cwd, repoRoot) === path);
 }
 
 function siblingClaimsWindow(
@@ -346,8 +382,7 @@ function siblingClaimsWindow(
   endMs: number,
 ): boolean {
   const filename = basename(path);
-  return others.some(({ parsed }) => parsed.workLog.some((entry) => {
-    if (!entryTimeInWindow(entry, beginMs, endMs)) return false;
+  return others.some(({ parsed }) => workInWindow(parsed, beginMs, endMs).some((entry) => {
     if (entryEditPath(entry, cwd, repoRoot) === path) return true;
     const tool = (entry.toolTitle ?? entry.label).toLowerCase();
     return SHELL_TOOL_NAMES.has(tool) && JSON.stringify(entry.toolInput ?? {}).includes(filename);
@@ -372,11 +407,11 @@ export async function conversationTurnEvidence(input: {
   others: ReadonlyArray<{ name: string; parsed: ConversationDiffParseResult }>;
 }): Promise<Map<string, TurnEvidenceFile>> {
   try {
-    const windows = turnWindows(input.parsed);
+    const windows = conversationWork('turnWindows', input.parsed, () => turnWindows(input.parsed));
     // No turn windows pair with nothing, so the refs need not be listed.
     if (windows.length === 0) return new Map();
     const snapshots = await listTurnSnapshotsMemo(input.cwd, input.tmuxSession, windows);
-    const pairs = pairTurnSnapshots(windows, snapshots);
+    const pairs = conversationWork('pairTurnSnapshots', input.parsed, () => pairTurnSnapshots(windows, snapshots));
     if (pairs.length === 0) return new Map();
     const pathspec = relative(input.repoRoot, input.cwd);
     const filesByKey = new Map<string, DiffFiles>();
