@@ -4,17 +4,17 @@
     "created": "2026-12-24T14:45:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7338: Work, Analytics shows where the time goes per issue and per week",
-    "updated": "2026-12-24T14:42:16.003Z"
+    "updated": "2026-12-24T14:42:44.158Z"
   },
   "plan": {
     "id": "pan-7338",
     "title": "Work, Analytics shows where the time goes per issue and per week",
-    "status": "proposed",
+    "status": "running",
     "uid": "5985b68c-a4c5-40f6-972a-1592f3e48e17",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T14:45:00.000Z",
-    "updated": "2026-12-24T14:42:16.003Z",
+    "updated": "2026-12-24T14:42:44.158Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7338",
@@ -1229,5 +1229,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
