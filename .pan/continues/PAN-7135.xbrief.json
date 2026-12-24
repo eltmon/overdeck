@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7135",
   "created": "2026-12-24T03:58:11.683Z",
-  "updated": "2026-12-24T04:22:20.259Z",
+  "updated": "2026-12-24T04:22:21.801Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -170,6 +170,11 @@
     "folded-dot.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T04:22:20.258Z"
+    },
+    "view-reports": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7135",
+      "claimedAt": "2026-12-24T04:22:21.800Z"
     }
   }
 }
