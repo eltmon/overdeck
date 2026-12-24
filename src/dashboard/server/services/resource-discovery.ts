@@ -13,6 +13,9 @@ import {
 
 import { getBackendPanes } from './backend-inventory.js';
 import {
+  buildFirstList, buildResourceScan, noteProjectScanEnded, noteProjectScanFailed, resetProjectScansForTests, type ResourceScan,
+} from './resource-first-list.js';
+import {
   PAN_CONTINUE_FILENAME,
   PAN_DIRNAME,
 } from '../../../lib/pan-dir/index.js';
@@ -192,6 +195,8 @@ interface ProjectResourceSnapshot {
 }
 
 const projectResourceSnapshots = new Map<string, ProjectResourceSnapshot>();
+/** PAN-7251: rows of projects without a scan yet, by project path. Never part of the detailed list. */
+let firstList: ReadonlyMap<string, ResourceAllocatedIssue[]> = new Map();
 let cachedResourceIssues: ResourceDiscoveryCacheEntry | null = null;
 let cachedDetailedResourceIssues: InternalDiscoveredIssue[] | null = null;
 let resourceIssuesRefreshPromise: Promise<ResourceAllocatedIssue[]> | null = null;
@@ -847,7 +852,12 @@ export async function refreshResourceAllocatedProjects(
       }
       const issues = await computeResourceAllocatedIssues([project], sharedSignals);
       publishProjectResourceSnapshot(project, issues);
+      // PAN-7251: without its pipeline data the scan lists live agents only, so an absent issue proves nothing.
+      const [membership] = readPipelineMembershipSnapshotsForProjects([project]);
+      if (membership?.error && membership.unavailableReason !== 'tracker_unconfigured') noteProjectScanFailed(project.path);
+      else noteProjectScanEnded(project.path);
     } catch (error) {
+      noteProjectScanFailed(project.path);
       const failure = error instanceof Error ? error : new Error(String(error));
       failures.push(failure);
       console.warn(
@@ -862,8 +872,34 @@ export async function refreshResourceAllocatedProjects(
   return cachedResourceIssues?.value ?? [];
 }
 
+/** The scanned projects' issues, plus the first list's rows of projects that have no scan yet (PAN-7251). */
 export async function getCachedResourceAllocatedIssues(): Promise<ResourceAllocatedIssue[]> {
-  return cachedResourceIssues?.value ?? [];
+  const scanned = cachedResourceIssues?.value ?? [];
+  const listed = new Set(scanned.map((issue) => issue.issueId));
+  const early = [...firstList].flatMap(([path, rows]) => projectResourceSnapshots.has(path) ? [] : rows.filter((row) => !listed.has(row.issueId)));
+  return early.length === 0 ? scanned : [...scanned, ...early].sort((a, b) => compareIssueIds(a.issueId, b.issueId));
+}
+
+/** PAN-7251: which projects were scanned since the start. An empty list means "none" only for a `ready` project. */
+export function getResourceScan(): ResourceScan {
+  return buildResourceScan(listProjectsSync(), (path) => projectResourceSnapshots.get(path)?.computedAt ?? null);
+}
+
+/** PAN-7251: fill the list from the live agents, before any project is scanned. Returns the paths that have one. */
+export async function loadFirstResourceList(): Promise<ReadonlySet<string>> {
+  const projects = listProjectsSync() as ProjectRef[];
+  const [signals, panes] = await Promise.all([captureSharedResourceSignals(), getBackendPanes()]);
+  firstList = buildFirstList({
+    signals,
+    panes,
+    isAgentSession: isDiscoverableAgentSession,
+    projectOf: (issueId) => {
+      const resolved = resolveProjectFromIssueSync(issueId);
+      const project = resolved && projects.find(({ key, config }) => key === resolved.projectKey || config.path === resolved.projectPath);
+      return project ? { path: project.config.path, name: project.config.name ?? project.key } : null;
+    },
+  });
+  return new Set(firstList.keys());
 }
 
 export async function discoverResourceAllocatedIssues(): Promise<ResourceAllocatedIssue[]> {
@@ -955,6 +991,8 @@ export function groupResourceAllocatedIssuesByProject(issues: ResourceAllocatedI
 
 export function resetResourceAllocatedIssuesCacheForTests(): void {
   projectResourceSnapshots.clear();
+  firstList = new Map();
+  resetProjectScansForTests();
   cachedResourceIssues = null;
   cachedDetailedResourceIssues = null;
   resourceIssuesRefreshPromise = null;

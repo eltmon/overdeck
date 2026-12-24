@@ -8,6 +8,7 @@ import { Effect } from 'effect';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import {
   getCachedResourceAllocatedIssues,
+  getResourceScan,
   getResourceDetailIdentifiers,
   sanitizeResourceAllocatedIssues,
 } from '../../dashboard/server/services/resource-discovery.js';
@@ -195,13 +196,19 @@ export function getIssuePrd(id: string) {
   });
 }
 
-export function getResourceAllocatedIssues() {
+/**
+ * PAN-7251: `withScan` answers `{ issues, scan }`, so a reader can tell "nothing is running" from
+ * "not scanned yet". Without it the body stays the plain list, for tabs opened before an update.
+ */
+export function getResourceAllocatedIssues(withScan = false) {
   return Effect.gen(function* () {
+    // Read before the list: a project that is ready here has its scanned rows in the list.
+    const scan = withScan ? getResourceScan() : null;
     const issues = yield* Effect.tryPromise({
       try: async () => sanitizeResourceAllocatedIssues(await getCachedResourceAllocatedIssues()),
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
-    return jsonResponse(issues);
+    return jsonResponse(scan ? { issues, scan } : issues);
   });
 }
 
