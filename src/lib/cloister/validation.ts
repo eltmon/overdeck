@@ -230,6 +230,13 @@ export interface QualityGateRunOptions {
    * admission. True ends the run with the results so far; the caller knows why.
    */
   shouldStop?: () => Promise<boolean>;
+  /**
+   * PAN-6115: true when the caller just installed this workspace's dependencies.
+   * The `install` gate then does not queue for a slot. With most package managers
+   * it has nothing left to do; a command that always installs again (`npm ci`)
+   * costs the same as the install before it, which never queued either.
+   */
+  dependenciesInstalled?: boolean;
   /** Durable worker phase update; queued time does not consume execution timeout. */
   onAdmissionPhase?: (state: {
     phase: 'queued' | 'running';
@@ -456,7 +463,8 @@ export async function runQualityGates(
       let admission: QualityGateAdmissionHandle | null = null;
       let sampler: PeakRssSampler | null = null;
       try {
-        if (!isRemote) {
+        const skipQueue = opts.dependenciesInstalled === true && name === 'install' && !gate.container;
+        if (!isRemote && !skipQueue) {
           const identity = `${opts.issueId ?? 'unscoped'} gate="${name}" attempt=${attempt}/${maxAttempts} workspace=${cwd}`;
           console.log(`[quality-gate] Queued for CPU admission: ${identity}`);
           opts.onLog?.(`Queued ${name} for CPU admission…`);

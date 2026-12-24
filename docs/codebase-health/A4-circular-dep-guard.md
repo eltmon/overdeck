@@ -6,6 +6,9 @@
 
 ---
 
+
+> **Update (PAN-7178):** the guard no longer runs the `madge` command. `scripts/list-circular-deps.mjs` builds the same import graph with one TypeScript parse of each file (about 6 s instead of 33 s) and passes it to madge's own cycle search, so madge stays a dependency. `tests/unit/scripts/list-circular-deps.test.ts` compares the two. The baseline format, `--update` and `--regen` did not change.
+
 ## Glossary
 
 - **Circular dependency** — an import cycle where module A imports B, B imports C, … and C imports A. Node.js strict ESM rejects these, which is why the dashboard server cannot run from `tsx` source-mode and must be pre-built.
