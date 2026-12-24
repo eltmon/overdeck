@@ -153,6 +153,7 @@ vi.mock('./components/upgrade-announcement/UpgradeAnnouncement', () => ({ Upgrad
 vi.mock('sonner', () => ({
   Toaster: () => null,
   toast: {
+    dismiss: vi.fn(),
     error: mockToastError,
     info: mockToastInfo,
     success: mockToastSuccess,

@@ -33,13 +33,13 @@ vi.mock('../components/GitHubQuotaPill', () => ({ GitHubQuotaSection: marker('mo
 vi.mock('../components/CloisterStatusBar', () => ({ CloisterStatusBar: marker('mock-cloister') }));
 vi.mock('../components/tts/TtsControl', () => ({ TtsControl: marker('mock-tts-control') }));
 vi.mock('../components/SystemHealthPill', () => ({
-  SystemHealthPill: ({ children }: { children?: ReactNode }) => <div data-testid="mock-health-dot">{children}</div>,
   HealthSection: ({ title, children }: { title: string; children: ReactNode }) => (
     <section aria-label={title}>{children}</section>
   ),
 }));
+
 vi.mock('../components/project/new/AddProjectDialog', () => ({ AddProjectDialogHost: () => null }));
-// PAN-5342: the banner and the System-controls entry are markers; HiddenWhenShutDown stays real.
+// PAN-5342: the banner and the System-controls entry are markers.
 vi.mock('../components/ShutdownBanner', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/ShutdownBanner')>()),
   ShutdownBanner: marker('mock-shutdown-banner'),
@@ -47,13 +47,12 @@ vi.mock('../components/ShutdownBanner', async (importOriginal) => ({
 vi.mock('../components/ShutdownDialog', () => ({ ShutdownSystemControl: marker('mock-shutdown-control') }));
 // PAN-6445: the health/status leaves own their polls; AppHealthHosts.render-count.test.tsx covers them.
 vi.mock('./AppHealthHosts', () => ({
-  DegradedModeHost: marker('mock-degraded'),
+  TopBarHealth: ({ children }: { children?: ReactNode }) => <div data-testid="mock-health-dot">{children}</div>,
   MissingTrackerKeysBanner: marker('mock-tracker-banner'),
   CliproxyDownBanner: marker('mock-cliproxy-banner'),
 }));
 // The system-notices row and banners above the bar are unchanged by this child.
 for (const [path, name] of [
-  ['../components/NewBuildBanner', 'NewBuildBanner'],
   ['../components/CodexAuthBanner', 'CodexAuthBanner'],
   ['../components/ConversationSearchBanner', 'ConversationSearchBanner'],
   ['../components/HttpsAddressBanner', 'HttpsAddressBanner'],
@@ -190,9 +189,9 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect(banner.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('mounts the degraded-mode host, the new-build banner and the tracker and CLIProxy banners above the bar (PAN-6445)', () => {
+  it('mounts the tracker and CLIProxy banners above the bar (PAN-6445)', () => {
     renderChrome();
-    const order = domOrder('mock-degraded', 'mock-tracker-banner', 'mock-cliproxy-banner', 'topbar');
+    const order = domOrder('mock-tracker-banner', 'mock-cliproxy-banner', 'topbar');
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
