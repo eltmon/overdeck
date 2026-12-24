@@ -48,16 +48,19 @@ export interface ClosingPullRequestDeps {
   spansProjects?: (issueId: string) => boolean;
 }
 
+/** Every pull request GitHub links to the issue by a closing reference, merged or not. Throws when the read fails. */
+export async function listClosingPullRequests({ owner, repo, number }: NonNullable<LifecycleContext['github']>): Promise<ClosingPullRequestRef[]> {
+  const { stdout } = await runGh(
+    ['api', 'graphql', '-f', `query=${CLOSING_PRS_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`],
+    { timeout: 15000 },
+  );
+  const nodes = JSON.parse(stdout)?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
+  if (!Array.isArray(nodes)) throw new Error('closing pull request lookup returned no issue');
+  return nodes as ClosingPullRequestRef[];
+}
+
 const defaultDeps: ClosingPullRequestDeps = {
-  listClosingPullRequests: async ({ owner, repo, number }) => {
-    const { stdout } = await runGh(
-      ['api', 'graphql', '-f', `query=${CLOSING_PRS_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`],
-      { timeout: 15000 },
-    );
-    const nodes = JSON.parse(stdout)?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
-    if (!Array.isArray(nodes)) throw new Error('closing pull request lookup returned no issue');
-    return nodes as ClosingPullRequestRef[];
-  },
+  listClosingPullRequests,
   fetchPullRequest: fetchPullRequestByNumber,
   resolveRepos: resolveProjectReposForIssue,
 };

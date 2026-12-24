@@ -1980,8 +1980,9 @@ it off:
    own `issueId` (`isolated-agent-fence.ts`); this is why the route is
    operator only and fenced for every caller.
 7. `handoff-successors.ts`'s `listHandoffSuccessorNames` archives a handoff
-   successor whose `issue_id` names the issue at close-out, once the
-   issue's last turn has ended. Only handoff successors qualify.
+   successor whose `issue_id` names the issue at close-out, once it is
+   finished: its last turn ended and nothing of it is open (PAN-7259, see
+   [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)). Only handoff successors qualify.
 8. `resource-discovery.ts` counts a non-archived linked conversation as a
    resource of the issue on the Command Deck.
 9. `conversation-forks.ts` copies `issueId` into a summary fork or handoff

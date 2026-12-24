@@ -26,7 +26,7 @@ import { stepOk, stepSkipped, type StepResult } from './types.js';
 
 const execFileAsync = promisify(execFile);
 const STEP = 'close-out:remove-handoff-worktree';
-const ISSUE_WORKSPACE = /\/workspaces\/feature-[^/]+$/;
+export const ISSUE_WORKSPACE = /\/workspaces\/feature-[^/]+$/;
 /** Ignored paths that a build or install recreates; anything else ignored keeps the worktree. */
 // Directories only: git reports an ignored directory with a trailing slash, so a
 // regular file named e.g. `notes/target` never matches and stays protected.
@@ -60,20 +60,21 @@ async function pidsInUseUnder(dir: string): Promise<string[]> {
   return pidsWithCwdUnder(dir);
 }
 
-async function defaultGit(args: string[], cwd: string, given?: NodeJS.ProcessEnv): Promise<string> {
+/** Git in an agent's folder, never through the folder's own `.git`. */
+export async function worktreeGit(args: string[], cwd: string, given?: NodeJS.ProcessEnv): Promise<string> {
   const env = given ?? await gitEnvForFolder(cwd); // PAN-6850: never through the folder's own .git
   const { stdout } = await execFileAsync('git', args, { cwd, timeout: 60_000, ...(env ? { env } : {}) });
   return stdout;
 }
 
 const defaultDeps: Required<HandoffWorktreeDeps> = {
-  git: defaultGit,
+  git: worktreeGit,
   pidsUnder: pidsInUseUnder,
   unarchivedCwds: listUnarchivedConversationCwds,
   processCwd: () => process.cwd(),
 };
 
-async function realOrSelf(path: string): Promise<string> {
+export async function realOrSelf(path: string): Promise<string> {
   return realpath(path).catch(() => path);
 }
 
@@ -81,7 +82,7 @@ async function exists(path: string): Promise<boolean> {
   return stat(path).then(() => true, () => false);
 }
 
-function atOrInside(candidate: string, dir: string): boolean {
+export function atOrInside(candidate: string, dir: string): boolean {
   return candidate === dir || candidate.startsWith(`${dir}${sep}`);
 }
 
@@ -102,6 +103,20 @@ async function ignoredFiles(entries: string[], path: string, deps: Required<Hand
   }
 }
 
+/** The worktree's uncommitted and untracked paths, counted, or null when it is clean. */
+export async function uncommittedReason(path: string, git: Required<HandoffWorktreeDeps>['git']): Promise<string | null> {
+  // --untracked-files=all: the checks must not depend on status.showUntrackedFiles.
+  const dirty = (await git(['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=dirty'], path)).split('\n').filter((line) => line.trim()).length;
+  return dirty > 0 ? `${dirty} uncommitted or untracked paths` : null;
+}
+
+/** The worktree's commits that no remote branch holds, counted, or null when every one is pushed. */
+export async function unpushedReason(path: string, git: Required<HandoffWorktreeDeps>['git']): Promise<string | null> {
+  const unpushed = Number.parseInt((await git(['rev-list', '--count', 'HEAD', '--not', '--remotes'], path)).trim(), 10);
+  if (!Number.isFinite(unpushed)) return 'could not count commits missing from the remotes';
+  return unpushed > 0 ? `${unpushed} commits on no remote branch` : null;
+}
+
 /** Why the worktree at `path` must be kept, or null when it may be removed. */
 async function keepReason(path: string, deps: Required<HandoffWorktreeDeps>): Promise<string | null> {
   const [gitDir, commonDir] = (await deps.git(['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'], path))
@@ -120,9 +135,8 @@ async function keepReason(path: string, deps: Required<HandoffWorktreeDeps>): Pr
   }
   const ownCwd = await realOrSelf(deps.processCwd());
   if (pids.length > 0 || atOrInside(ownCwd, path)) return `in use by process ${pids.length > 0 ? pids.join(', ') : String(process.pid)}`;
-  // --untracked-files=all: the checks must not depend on status.showUntrackedFiles.
-  const dirty = (await deps.git(['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=dirty'], path)).split('\n').filter((line) => line.trim()).length;
-  if (dirty > 0) return `${dirty} uncommitted or untracked paths`;
+  const uncommitted = await uncommittedReason(path, deps.git);
+  if (uncommitted !== null) return uncommitted;
   const ignored = (await deps.git(['status', '--porcelain=v1', '-z', '--ignored=matching', '--untracked-files=all', '--ignore-submodules=dirty'], path))
     .split('\0')
     .filter((entry) => entry.startsWith('!! '))
@@ -133,10 +147,7 @@ async function keepReason(path: string, deps: Required<HandoffWorktreeDeps>): Pr
     const more = files.length > LISTED_IGNORED_PATHS ? ` (+${files.length - LISTED_IGNORED_PATHS} more)` : '';
     return `ignored files would be deleted: ${files.slice(0, LISTED_IGNORED_PATHS).join(', ')}${more}`;
   }
-  const unpushed = Number.parseInt((await deps.git(['rev-list', '--count', 'HEAD', '--not', '--remotes'], path)).trim(), 10);
-  if (!Number.isFinite(unpushed)) return 'could not count commits missing from the remotes';
-  if (unpushed > 0) return `${unpushed} commits on no remote branch`;
-  return null;
+  return unpushedReason(path, deps.git);
 }
 
 /** Remove each archived successor's clean, pushed handoff worktree; keep and name every other one. */
