@@ -50,7 +50,7 @@ export interface TranscriptActivity {
 const MAX_MODEL_GAP_MS = 10 * 60_000;
 const MAX_FOLDERS = 20;
 
-/** The four kinds the PAN-7326 measurement counted: Vitest, Playwright, tsc, ESLint. */
+/** Vitest, Playwright, tsc and ESLint. A build is a tool here; the PAN-7326 measurement counted it as a gate. */
 const GATE_COMMAND = /(?:^|[;&|(\n]\s*|\bnpx\s+(?:--\S+\s+)*|\bbunx\s+|\/\.bin\/)(?:vitest|playwright\s+test|tsc|eslint)\b|\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|lint|typecheck)\b|\bscripts\/(?:gate|tsc)-admitted\.mjs\b/;
 const WAIT_COMMAND = /(?:^|[;&|(\n]\s*|\bdo\s+)sleep\s+\S|\bpan\s+(?:pr|ci|worker|lane)\s+wait\b|\bgh\s+event\s+listen\b/;
 /** The gates that enter the admission queue; ESLint does not. */

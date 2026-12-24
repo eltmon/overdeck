@@ -5954,6 +5954,10 @@ Known limits:
 - A local Playwright run gives its slot back after 10 minutes at most, so the log shows at most that;
   the transcript covers the rest as gate running.
 - Single-repository projects with `github_repo` only.
+- The published PAN-7326 numbers count `npm run build` as a local gate; here a build is a tool. Local
+  gates are lower than those numbers by the build time: PAN-7060 shows 133 min here and 162 min there.
+- A session that signed a commit of the pull request and lost one of its transcripts makes the author
+  unknown, also when it is a standing one such as the sequencer.
 
 **Routes** (`src/dashboard/server/routes/delivery-metrics.ts`). Both run the per-route dashboard
 guard before any read.
