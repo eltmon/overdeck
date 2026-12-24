@@ -11,9 +11,9 @@
     "status": "running",
     "uid": "8a45ec66-fb4f-4db1-ad67-8331c4914b6b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 1,
+    "sequence": 2,
     "created": "2026-12-24T16:31:33Z",
-    "updated": "2026-12-24T16:31:33Z",
+    "updated": "2026-12-24T16:35:00Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7336",
@@ -403,18 +403,20 @@
           "files_scope": [
             "src/dashboard/server/services/auto-merge-scheduler.ts",
             "src/dashboard/server/services/auto-merge-executor.ts",
-            "src/dashboard/server/services/auto-merge-waits-for-forge.ts",
             "src/dashboard/server/routes/merge-train.ts",
             "src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts",
-            "src/dashboard/server/services/__tests__/auto-merge-executor.test.ts"
+            "src/dashboard/server/services/__tests__/auto-merge-executor.test.ts",
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/auto-merge-eligibility.ts",
+            "src/lib/cloister/__tests__/auto-merge-eligibility.test.ts"
           ],
           "files_scope_confidence": "high",
           "verify_commands": [
-            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts src/dashboard/server/services/__tests__/auto-merge-executor.test.ts",
+            "npx vitest run src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts src/dashboard/server/services/__tests__/auto-merge-executor.test.ts src/lib/cloister/__tests__/auto-merge-eligibility.test.ts",
             "npm run lint:changed"
           ],
           "expected_outputs": [
-            "both test files pass with the new cases",
+            "all three test files pass with the new cases",
             "lint:changed exits 0"
           ],
           "readiness": "sequential",
@@ -429,7 +431,7 @@
           "readinessReason": "Both change auto-merge-executor.ts and decide when a merge starts, so one follows the other."
         },
         "narrative": {
-          "Action": "Today auto-merge-scheduler.ts schedules only pull requests whose checks are green, and the door postAutoMergeSchedulePayload in routes/merge-train.ts asks the gate for `ready`. Let both accept a pull request that is approved at its head and lacks only what the forge has not finished: checks pending or not started, or mergeability not computed. That is the rule `waitsForForge` of auto-merge-executor.ts; move it to a shared module and use it in all three places. Red checks, a draft, changes requested and a conflict refuse as today. The executor already keeps a due row waiting for its checks (PAN-7238); it stays the only place that merges, and only through the full gate."
+          "Action": "Today auto-merge-scheduler.ts schedules only pull requests whose checks are green, and the door postAutoMergeSchedulePayload in routes/merge-train.ts asks the gate for `ready`. Let both accept a pull request that is approved at its head and lacks only what the forge has not finished: checks pending or not started, or mergeability not computed. That is the rule `waitsForForge` of auto-merge-executor.ts; move it to a shared module and use it in all three places. Red checks, a draft, changes requested and a conflict refuse as today. The executor already keeps a due row waiting for its checks (PAN-7238); it stays the only place that merges, and only through the full gate. Found while planning: processDueEntries asks isEligible before the gate, and isAutoMergeEligible refuses a pull request whose checks still run, so the executor blocks the row before it reaches the waiting of PAN-7238 (row 1203, PAN-7293, 2026-12-24 11:34 UTC). Decision: evaluateMergeReadiness marks a refusal as `waiting` when the approval is proven at the head, no hold applies and only running checks or an uncomputed mergeability is missing. The scheduler, the door and both questions of the executor accept `waiting`; only the full gate merges. Single pull requests only: a merge set keeps its window from green on, as today. The GitHub reviews are read today only for a green pull request (withForgeApprovalAtHead), and Overdeck's approvals are reviews, so the read is allowed for pending checks too, at most once per head and minute. A pull request that reports no check at all is not scheduled, as today."
         },
         "items": [
           {
@@ -463,6 +465,14 @@
             "metadata": {
               "kind": "acceptance_criterion"
             }
+          },
+          {
+            "id": "window-at-approval.ac5",
+            "title": "Given a due row whose checks still run, when the executor asks the real eligibility and the real gate, then the row stays pending and is not blocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
           }
         ]
       },
@@ -478,10 +488,11 @@
           "issueLabel": "pan-7336",
           "files_scope": [
             "src/dashboard/server/services/auto-merge-executor.ts",
-            "src/lib/cloister/approval-at-head.ts",
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/forge-approval-at-head.ts",
             "src/dashboard/server/services/__tests__/auto-merge-executor.test.ts"
           ],
-          "files_scope_confidence": "high",
+          "files_scope_confidence": "medium",
           "verify_commands": [
             "npx vitest run src/dashboard/server/services/__tests__/auto-merge-executor.test.ts",
             "npm run lint:changed"
@@ -497,7 +508,7 @@
           "readinessReason": "Both change auto-merge-executor.ts and decide when a merge starts, so one follows the other."
         },
         "narrative": {
-          "Action": "A new push is covered: the executor blocks a row whose head moved, and the scheduler re-arms it. A withdrawn approval is not: processDueEntries reads only due rows, so an approval that is withdrawn and given again within the 5 minutes keeps the old time. On every tick the executor also looks at the pending rows that are not due, through the cached approval at the head (cachedApprovalAtHead, no forge read), and blocks a row whose approval is gone, so that the scheduler arms a new one. Implementation checkpoint: a withdrawal and a new approval between two looks are visible only through the time of the approval. If the gate facts can carry the time of the newest approval at the head, block a due row whose approval is newer than its scheduledAt. Fallback if they cannot: subscribe to onApprovalAtHeadChanged and block the row at the change to \"not approved\"."
+          "Action": "A new push is covered: the executor blocks a row whose head moved, and the scheduler re-arms it. A withdrawn approval is not: processDueEntries reads only due rows, so an approval that is withdrawn and given again within the 5 minutes keeps the old time. Two rules close that. (1) The read of the reviews at the head carries the time of the newest standing approval (submittedAt); the facts keep it as approvedAt, and a due row whose approval is newer than its scheduledAt is blocked, so that the scheduler arms a new one. (2) On every tick the executor looks at the pending rows that are not due through cachedApprovalAtHead, without a forge read, and blocks a row whose cached answer is \"not approved\". Fallback for an approval without a time (a marker comment or GitLab): rule 2 alone."
         },
         "items": [
           {
