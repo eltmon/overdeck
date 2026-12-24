@@ -203,6 +203,37 @@ pan parked --json
 
 ## pan ask
 
+An agent asks you something in one of two ways. With `--title` it asks and carries on; with an
+issue ID it asks and waits.
+
+### Ask and carry on
+
+The question shows as a card with its choices wherever Needs you is listed. The command prints an
+ID at once, and your choice arrives later as a normal message in the conversation that asked. The
+MCP tools `ask_operator` and `resolve_question` do the same.
+
+```bash
+pan ask --title "Merge PAN-1148 before the release?" --context "It is approved. The release is cut tonight." \
+  --option "Merge now :: It ships tonight." --option "Wait :: It ships next week." --recommend 1
+pan ask list
+pan ask resolve q-1a2b3c4d
+```
+
+| Option | What it does |
+| --- | --- |
+| `--title <title>` | The question, at most 120 characters. An issue ID in it also shows the question on that issue's page |
+| `--context <text>` | One or two sentences of background (required) |
+| `--option "<label> :: <what happens>"` | A choice and its effect (repeat 2 to 4 times) |
+| `--recommend <n>` | The number of the choice the agent recommends; it shows first |
+| `--careful` | For questions about deleting, publishing or money: the choice needs a second click and is never part of **Accept all recommendations** |
+| `--link <url>` | A page that helps to decide |
+| `--no-free-answer` | Only the given choices can be picked |
+
+`pan ask list` shows the agent's own open questions. `pan ask resolve <id>` closes one that was
+answered in the chat. Only you can answer: an agent's request to answer a question is refused.
+
+### Ask and wait
+
 Run by a work agent to ask the operator a blocking decision. It records the question in the
 issue's pipeline journal, the dashboard shows it under Needs you, and the operator's answer
 arrives as a message in the agent's own session.

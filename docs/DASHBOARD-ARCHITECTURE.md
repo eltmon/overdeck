@@ -3378,6 +3378,31 @@ key (PAN-5541 D4) and its `open()` calls `openAgentRequestDialog`
 (`lib/agentRequestDialogStore.ts`, rendered by
 `components/AgentRequestDialogHost.tsx`) instead of navigating.
 
+**Agent questions (PAN-7201).** `pan ask --title` and the `ask_operator` tool
+store a question in `overdeck.db` (`agent_questions`,
+`src/lib/overdeck/agent-question-records.ts`) and nowhere else; no pipeline,
+review or merge code reads it. The rules are in
+`src/dashboard/server/services/agent-questions.ts`:
+
+- An answer first claims the row (`open` → `sending`), so of two tabs only the
+  first counts. It is then delivered as a normal message. A failed delivery
+  opens the question again with the reason.
+- A delivered answer is `sent` until the asker's transcript shows it, and then
+  the card goes. A harness without a transcript receipt closes at delivery.
+- "Conversation ended" is read from the conversation when questions are
+  listed, never stored.
+
+On the page a question is a non-blocking `Decision` with its own field
+`agentQuestion`; its id is the question's, so it never folds into another item
+of the same conversation. `AgentQuestionCard` (`components/needsYou/`) is the
+only card for it on every surface; lists without room for a card open
+`AgentQuestionDialogHost`. It is filed under the asker's issue, else the first
+issue its title names (`questionIssueIds`), else the asker's project. A
+Flywheel needs-you item that names a known question id is left out, because the
+question's card stands for it (`namedQuestionIds`). `AcceptRecommendations`
+sends exactly the answers it listed and never includes a `careful` question.
+Questions of linked machines are not listed here.
+
 `useAgentsWorking({ projectKey? })` (`lib/selectors/agentsWorking.ts`) counts
 agents with a running status and conversations with `isWorking`. An agent id
 `conv-<name>` is the same session as the conversation whose `tmuxSession` is

@@ -370,6 +370,10 @@ flywheel-tick: tick=3 pick=PAN-3964 phase=watch in-flight=PAN-3964,PAN-3920 need
   link to it. Only `http` and `https` URLs work, and the URL must contain no
   spaces and no `;`. Adding or changing the URL does not make the item look
   newly raised.
+- A question for the operator is not free text: ask it with `pan ask --title`
+  (see "Ask the operator") and name its id in the item, for example
+  `needs-you=close epic PAN-5848? (q-1a2b3c4d)`. The page shows the question's
+  card with its choices in place of the item.
 
 The Flywheel page and `pan flywheel status` parse this line from the
 transcript; it is the only status this loop reports. Never `curl` or POST a
@@ -406,13 +410,43 @@ git push
 It is memory, not status: never write a pipeline state, a run id, or a
 counter into it.
 
+## Ask the operator
+
+Ask every question for the operator with `pan ask`. It returns an id at once
+and never stops the loop. The operator picks a choice on the card, and it
+arrives here as a message that starts `Operator answered your question (q-…)`.
+
+```bash
+pan ask --title "Close epic PAN-5848?" \
+  --context "All 10 of its items shipped. Nothing else is linked to it." \
+  --option "Close it :: I close the epic and take it off the order book." \
+  --option "Keep it open :: It stays in the list and I ask again when something changes." \
+  --recommend 1
+```
+
+- One decision per question. Write the title and the context for someone who
+  has not read this conversation, and name the issue in the title: the
+  question then also shows on that issue's page.
+- Say what happens for each choice.
+- Every question needs a recommendation (`--recommend <n>`). Leave it out only
+  when you truly have no view, and say why in the context.
+- Add `--careful` when the question is about deleting, publishing or money.
+  Such a question is never part of "Accept all recommendations".
+- `--link <url>` adds the page that helps to decide.
+- When the operator answers in the chat, or the question no longer matters, run
+  `pan ask resolve <id>` in the same tick.
+- `pan ask list` shows your open questions. Run it on the first tick of a
+  conversation and after a compaction, and do not ask one of them again.
+- Go on with everything that does not depend on the answer.
+
 ## Phase 5 — Park what you cannot decide
 
 Some calls are the operator's: ambiguous scope, a design tradeoff with no
 clear default, anything destructive, anything outside the issue's stated
 acceptance criteria. For those, write the issue to `.pan/parked.md` with a
 one-line reason and move to the next pickable item. Do not block the loop on
-an operator decision — park it and keep going.
+an operator decision — park it, ask about it with `pan ask` when a choice
+would release it, and keep going.
 
 ## Stop conditions
 
