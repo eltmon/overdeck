@@ -810,6 +810,7 @@ jobs:
               - 'src/lib/configurable-providers.ts'
               - 'src/lib/orders/**'
               - 'packages/**'
+              - 'tests/fixtures/phone-push/**' # test resources of the Android build
               - '**/package.json'
               - 'bun.lock'
               - 'bunfig.toml'

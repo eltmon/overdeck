@@ -126,6 +126,13 @@ describe('jobs that a pull request can skip', () => {
     expect([...files].filter((file) => !covered('mobile', file))).toEqual([]);
   });
 
+  it('`mobile` covers every folder that the Android build reads outside the app', () => {
+    const folders = tracked.filter((file) => /^apps\/mobile\/android\/.*\.gradle$/.test(file))
+      .flatMap((file) => [...readFileSync(join(root, file), 'utf8').matchAll(/\$rootDir\/([^"']+)/g)].map(([, path]) => normalize(join('apps/mobile/android', path!))));
+    expect(folders).toContain('tests/fixtures/phone-push');
+    expect(folders.filter((folder) => !covered('mobile', `${folder}/any.json`))).toEqual([]);
+  });
+
   it('`install` covers every manifest, the lockfile, the build configurations and every script', () => {
     const inputs = tracked.filter((file) => /(^|\/)(package\.json|tsconfig[^/]*\.json|(tsdown|vite|postcss|tailwind)\.config\.[jt]s)$/.test(file) || file === 'bun.lock' || file.startsWith('scripts/'));
     expect(inputs.length).toBeGreaterThan(50);
