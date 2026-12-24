@@ -18,7 +18,7 @@
  * agent-state.ts re-exports everything here, so its many existing consumers
  * are unaffected — this is a structural split, not an API change.
  */
-import { existsSync, readFileSync, readdirSync } from 'fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { readdir, readFile, stat } from 'fs/promises';
 import { join } from 'path';
 import { isEffortLevel, type EffortLevel, type EffortSource } from '@overdeck/contracts';
@@ -375,6 +375,8 @@ export function getAgentState(agentId: string): AgentState | null {
  * Every agent's state, scanned directly from each `~/.overdeck/agents/<id>/state.json`
  * (PAN-3917: the SQLite mirror is gone — the per-agent JSON file is the only
  * copy). Roleless/unparsable entries are skipped, matching getAgentStateSync.
+ * It shares the parsed files with {@link listAgentStatesAsync} (PAN-7176): a start lists all agents
+ * both ways, and parsed every file twice.
  */
 export function listAgentStatesSync(): AgentState[] {
   let entries: string[];
@@ -390,8 +392,17 @@ export function listAgentStatesSync(): AgentState[] {
   }
   const states: AgentState[] = [];
   for (const name of entries) {
-    const state = getAgentState(name);
-    if (state) states.push(state);
+    const normalizedId = normalizeAgentId(name);
+    const stateFile = getAgentStateFilePath(normalizedId);
+    const info = statSync(stateFile, { throwIfNoEntry: false });
+    if (!info) continue;
+    let cached = stateFileCache.get(stateFile);
+    if (!cached || cached.mtimeMs !== info.mtimeMs || cached.size !== info.size) {
+      cached = { mtimeMs: info.mtimeMs, size: info.size, state: parseAgentState(readFileSync(stateFile, 'utf8'), normalizedId) };
+      stateFileCache.set(stateFile, cached);
+    }
+    // A copy: the cache keeps its own object.
+    if (cached.state) states.push({ ...cached.state });
   }
   return states;
 }
