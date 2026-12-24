@@ -9,6 +9,7 @@
 import { useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  countNeedsYou,
   buildNeedsYouList,
   dismissedNeedsYouItems,
   type FeedRow,
@@ -159,7 +160,7 @@ function openPlanUsageDetails(provider: string): void {
 }
 
 export interface NeedsYou {
-  /** What needs the operator now. Its length is the number on every surface. */
+  /** What needs the operator now. `countNeedsYou` of it is the number on every surface. */
   items: NeedsYouItem[]
   /** What this tab closed without an answer and still waits. Never counted; Activity shows it, so that it can be found again. */
   dismissed: NeedsYouItem[]
@@ -214,11 +215,11 @@ export interface ProjectNeedsYou {
   outside: number
 }
 
-/** PAN-6898: the shared list split by project, so `here.length + outside` is always the top bar's number. */
+/** PAN-6898: the shared list split by project, so what `here` counts plus `outside` is always the top bar's number. */
 export function splitNeedsYouByProject(items: readonly NeedsYouItem[], projectKey: string | undefined): ProjectNeedsYou {
   if (!projectKey) return { here: [], outside: 0 }
   const here = items.filter((item) => item.projectKey === projectKey)
-  return { here, outside: items.length - here.length }
+  return { here, outside: countNeedsYou(items) - countNeedsYou(here) }
 }
 
 export function useNeedsYouByProject(projectKey: string | undefined): ProjectNeedsYou {

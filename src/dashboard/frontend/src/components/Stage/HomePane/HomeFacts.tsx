@@ -1,3 +1,4 @@
+import { countNeedsYou } from '@overdeck/contracts'
 import { SCAN_WORDS } from '../../CommandDeck/projectScan'
 import type { ReactNode } from 'react'
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
@@ -96,6 +97,7 @@ function Fact({ label, value, valueText = String(value), word, caption, captionN
 const zeroMuted = (count: number): ValueColor => (count > 0 ? 'text-foreground' : 'text-muted-foreground')
 
 function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['needsYouGap']): Omit<FactProps, 'label' | 'onClick'> {
+  const count = countNeedsYou(here)
   const elsewhere = `${outside} outside this project`
   // PAN-7255: what is known shows at once; "+" says that there may be more.
   const missing = gap && (gap === 'waiting' ? 'not complete, still being read' : 'not complete, could not be read')
@@ -104,8 +106,8 @@ function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['n
   }
   const { ask } = here[0]!
   return {
-    value: missing ? `${here.length}+` : here.length,
-    word: here.length === 1 && !missing ? 'needs you' : 'need you',
+    value: missing ? `${count}+` : count,
+    word: count === 1 && !missing ? 'needs you' : 'need you',
     caption: outside > 0 ? `and ${elsewhere}` : ask,
     detail: outside > 0 ? `${ask}, and ${elsewhere}` : ask,
     dotClass: 'bg-state-needs-you',

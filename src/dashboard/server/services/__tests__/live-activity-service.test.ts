@@ -30,14 +30,14 @@ describe('live activity service (PAN-4839 WI-6)', () => {
   it('counts the one needs-you list without other machines, and the agents in the dashboard pill’s running set', async () => {
     const counts = await readLiveActivityCounts({
       needsYou: async () => [
-        { key: 'conversation:c-1', kind: 'pending-input', title: 'c-1', ask: '' },
+        { key: 'issue:PAN-2', kind: 'pending-input', title: 'PAN-2', ask: '2 questions.', subjects: ['c-1', 'c-2'].map((agentId) => ({ agentId, source: 'conversation' as const, kinds: ['askUserQuestion'], permissionRequestIds: [], since: '' })) },
         { key: 'flywheel:x', kind: 'flywheel', title: 'Flywheel', ask: 'x' },
         { key: 'issue:PAN-1', kind: 'issue', title: 'PAN-1', ask: 'It could not start.' },
         { key: 'decision:@env/c', kind: 'decision', title: 'c', ask: '', decision: { id: '@env/c', source: 'conversation', label: 'c', kinds: [], since: '', blocking: false, remote: true } },
       ],
       agents: async () => ['running', 'starting', 'stopped', 'error', 'thinking'].map((status, i) => ({ id: `a-${i}`, status })),
     });
-    expect(counts).toEqual({ needsYou: 3, running: 3 });
+    expect(counts).toEqual({ needsYou: 4, running: 3 });
     expect([...RUNNING_AGENT_STATUSES].sort()).toEqual(['active', 'running', 'starting', 'thinking', 'working']);
   });
 

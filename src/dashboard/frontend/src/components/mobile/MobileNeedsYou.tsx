@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { harnessUpdateRetryText } from '../../lib/harnessAutoUpdate';
-import { blockingFirst, isOnOtherMachine, severalWaiting, subjectDecision } from '@overdeck/contracts';
+import { countNeedsYou, blockingFirst, isOnOtherMachine, severalWaiting, subjectDecision } from '@overdeck/contracts';
 import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { useDecisionsFreshness, type Decision } from '../../lib/useDecisions';
@@ -270,12 +270,12 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
       ) : (
         <>
           <p data-testid="mobile-needs-you-count" className="px-4 pb-1 pt-3 text-xs text-muted-foreground">
-            {needsYouCount(here.length, gaps)} on this machine{gapLine ? `. ${gapLine}` : ''}
+            {needsYouCount(countNeedsYou(here), gaps)} on this machine{gapLine ? `. ${gapLine}` : ''}
           </p>
           {here.length > 0 && list(here)}
           {elsewhere.length > 0 && (
             <>
-              <h2 className="border-t border-border px-4 pb-1 pt-3 text-xs font-medium text-muted-foreground">On other machines · {elsewhere.length}</h2>
+              <h2 className="border-t border-border px-4 pb-1 pt-3 text-xs font-medium text-muted-foreground">On other machines · {countNeedsYou(elsewhere)}</h2>
               {list(elsewhere)}
             </>
           )}

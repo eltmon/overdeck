@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { composeFeed, type FeedIssueRow } from '@overdeck/contracts';
 import { needsYouReader } from '../needs-you-access.js';
 import { createNeedsYouList, type NeedsYouInputName, type NeedsYouInputs, type NeedsYouReader } from '../needs-you-list.js';
-import { NEEDS_YOU_FEEDS, type NeedsYouFeeds } from '../needs-you-state.js';
+import { createNeedsYouState, NEEDS_YOU_FEEDS, type NeedsYouFeeds } from '../needs-you-state.js';
 import { CHECK_INTERVAL_MS, EMIT_DELAY_MS } from '../watched-reads.js';
 
 const startFailed = {
@@ -88,6 +88,23 @@ describe('the server\'s Needs you list (PAN-7283)', () => {
     const later = await list.read(everything);
     expect(later.missing).toEqual([]);
     expect(later.items.map((item) => item.key)).toEqual(expect.arrayContaining(['issue:PAN-1', 'conversation:chat']));
+  });
+
+  it('reads little for the Live Activity, which asks every 5 s all day while no page is open', async () => {
+    const { reads, feeds } = setup();
+    const feedReads = Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, vi.fn(() => feeds.feeds[name] ?? {})])) as Record<(typeof NEEDS_YOU_FEEDS)[number], ReturnType<typeof vi.fn>>;
+    const state = createNeedsYouState(feedReads, () => {});
+    const list = createNeedsYouList({
+      sources: Object.fromEntries(Object.entries(reads).map(([name, read]) => [name, { read }])) as never,
+      readFeeds: state.read, changed: state.bump, titleOf: () => undefined, projects: () => ({ issue: () => undefined, conversation: () => undefined }),
+    });
+    for (let tick = 0; tick < 12; tick += 1) {
+      expect((await list.read(everything, state.revision(), 'background')).items.length).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(5_000);
+    }
+    expect(feedReads.pendingInput.mock.calls.length).toBe(4);
+    expect(reads.activity.mock.calls.length).toBe(4);
+    expect(reads.flywheel.mock.calls.length).toBe(1);
   });
 
   it('checks its sources and announces a change only while a visible page holds it', async () => {

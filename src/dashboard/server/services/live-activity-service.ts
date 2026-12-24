@@ -12,7 +12,7 @@
  * independent of the `push` config (D-9). Primary dashboard only: a peer would
  * report the same counts twice.
  */
-import { isOnOtherMachine, type LiveActivityCounts, type NeedsYouListItem } from '@overdeck/contracts';
+import { countNeedsYou, isOnOtherMachine, type LiveActivityCounts, type NeedsYouListItem } from '@overdeck/contracts';
 
 import { listActiveRecordsOfKind, PHONE_TOKEN_SCOPES } from '../../../lib/access-tokens.js';
 import { createLiveActivitySender, type LiveActivitySender } from '../../../lib/push/live-activity-sender.js';
@@ -32,14 +32,14 @@ export interface LiveActivityCountsDeps {
 
 const defaultCountsDeps: LiveActivityCountsDeps = {
   // With the current revision: while a page watches, its check has just read the feeds.
-  needsYou: async () => (await readNeedsYouList(needsYouReader({ kind: 'phone', viaChannel: true, scopes: PHONE_TOKEN_SCOPES }), needsYouRevision())).items,
+  needsYou: async () => (await readNeedsYouList(needsYouReader({ kind: 'phone', viaChannel: true, scopes: PHONE_TOKEN_SCOPES }), needsYouRevision(), 'background')).items,
   agents: readAgentSnapshots,
 };
 
 export async function readLiveActivityCounts(deps: LiveActivityCountsDeps = defaultCountsDeps): Promise<LiveActivityCounts> {
   const [items, agents] = await Promise.all([deps.needsYou(), deps.agents()]);
   return {
-    needsYou: items.filter((item) => !isOnOtherMachine(item)).length,
+    needsYou: countNeedsYou(items.filter((item) => !isOnOtherMachine(item))),
     running: agents.filter((agent) => agent.status !== undefined && RUNNING_AGENT_STATUSES.has(agent.status)).length,
   };
 }

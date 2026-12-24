@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { FeedEntryRow, FeedIssueRow } from '../activity-feed';
 import { type AgentQuestion, feedDecisions, type NeedsYouDecision, subjectDecision, subjectsBesideHold } from '../needs-you-decisions';
 import type { PendingInputSubject } from '../needs-you-input';
-import { buildNeedsYouList, flywheelNeedsYouRows, type NeedsYouListSources, type NeedsYouResolution, openNeedsYouItems } from '../needs-you-list';
+import { buildNeedsYouList, countNeedsYou, flywheelNeedsYouRows, type NeedsYouListSources, type NeedsYouResolution, openNeedsYouItems } from '../needs-you-list';
 
 const PROJECTS: Record<string, string> = { PAN: 'overdeck' };
 const list = (overrides: Partial<NeedsYouListSources> = {}) => buildNeedsYouList({
@@ -95,6 +95,8 @@ describe('buildNeedsYouList: who waits', () => {
     expect(rest).toEqual([]);
     expect(item).toMatchObject({ key: 'issue:PAN-1', ask: '2 questions. First: a?', since: '2026-12-24T01:00:00Z' });
     expect(item!.subjects!.map((subject) => subject.agentId)).toEqual(['a', 'b']);
+    expect(countNeedsYou([item!])).toBe(2);
+    expect(countNeedsYou(list({ subjects: [asks('a', 'PAN-1')], feedRows: [entry('note:1')] }))).toBe(2);
   });
 
   it('lets the usage-limit hold stand for the sessions it holds, except for a question of their own', () => {
@@ -141,6 +143,9 @@ describe('openNeedsYouItems: what this tab answered or dismissed', () => {
     expect(withRow(issueRow('PAN-1'))).toEqual([expect.objectContaining({ key: 'issue:PAN-1', kind: 'issue', ask: 'The work agent could not start.' })]);
     expect(withRow(issueRow('PAN-1', { stage: 'needs-you', summary: 'a?' }))).toEqual([]);
     expect(withRow(issueRow('PAN-1', { stage: 'needs-you', summary: 'Permission requested: Bash.', alertId: 'permission-request:p1' }))).toEqual([]);
+    // The feed ends a question that has no mark of its own with a full stop.
+    const plain = asks('b', 'PAN-1', { pendingAskUserQuestion: { toolUseId: 'tu-a', questions: [{ question: 'Pick  a schema' }] } as never });
+    expect(openNeedsYouItems(list({ subjects: [plain], feedRows: [issueRow('PAN-1', { stage: 'needs-you', summary: 'Pick a schema.' })] }), answered)).toEqual([]);
     // Two other reasons that also read as "Needs you": a stack that will not start, and a review that reached no agent.
     expect(withRow(issueRow('PAN-1', { stage: 'needs-you', summary: 'The stack would not start.' }))).toHaveLength(1);
     expect(withRow(issueRow('PAN-1', { stage: 'needs-you', summary: 'The review reached no agent.', alertId: 'feedback-undelivered:PAN-1' }))).toHaveLength(1);

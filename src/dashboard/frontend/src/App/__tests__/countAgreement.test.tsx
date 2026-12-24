@@ -10,7 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot, FeedRow, FlywheelLastTick } from '@overdeck/contracts';
-import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
+import { countNeedsYou, INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 
 import { selectPendingInputSubjects, useDashboardStore } from '../../lib/store';
 import { seedDashboardStore } from '../../test-utils/renderCounter';
@@ -183,7 +183,7 @@ describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
     expect(expectedWorking.count).toBeGreaterThanOrEqual(2);
     expect(expectedWorking.rows.filter((row) => row.id === 'fixture' || row.id === 'conv-fixture')).toHaveLength(1);
 
-    const N = expectedNeedsYou.length;
+    const N = countNeedsYou(expectedNeedsYou);
     const M = expectedWorking.count;
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -345,7 +345,7 @@ describe('top bar and Simple Home counts agree (PAN-5371)', () => {
     expect(expectedKeys.has('issue:PAN-14')).toBe(false);
     expect(expectedKeys.has('issue:PAN-15')).toBe(false);
 
-    const N = expectedNeedsYou.length;
+    const N = countNeedsYou(expectedNeedsYou);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { container } = render(
       <QueryClientProvider client={queryClient}>
@@ -455,7 +455,7 @@ describe('top bar and Kanban Needs-you strip counts agree (PAN-5413)', () => {
     expect(expectedKeys.has('issue:PAN-14')).toBe(false);
     expect(expectedKeys.has('issue:PAN-15')).toBe(false);
 
-    const N = expectedNeedsYou.length;
+    const N = countNeedsYou(expectedNeedsYou);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
@@ -470,8 +470,8 @@ describe('top bar and Kanban Needs-you strip counts agree (PAN-5413)', () => {
     await waitFor(() => expect(screen.getByTestId('needs-you-strip-count')).toHaveTextContent(`${N}`));
 
     const rows = screen.getAllByTestId('needs-you-strip-row');
-    expect(rows).toHaveLength(Math.min(N, 6));
-    expect(rows.every((r) => expectedKeys.has(r.getAttribute('data-needs-you-key')!))).toBe(true);
+    expect(rows).toHaveLength(6);
+    expect(rows.map((r) => r.getAttribute('data-needs-you-key'))).toEqual(expectedNeedsYou.slice(0, 6).map((item) => item.key));
     expect(screen.getByTestId('needs-you-strip-more')).toHaveTextContent(`+${N - 6} more in Loop`);
 
     const readyToStart = screen.getByTestId('needs-you-strip-ready-to-start');

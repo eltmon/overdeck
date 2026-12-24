@@ -10,6 +10,7 @@ import { NeedsYouIndicator } from '../../components/flywheel/NeedsYouIndicator';
 import { NeedsYouStrip } from '../../components/KanbanBoard/NeedsYouStrip';
 import { MobileNeedsYou } from '../../components/mobile/MobileNeedsYou';
 import { NeedsYouSync, STREAM_DOWN_MS } from '../../components/NeedsYouSync';
+import { SimpleHomePage } from '../../components/simple/SimpleHomePage';
 import { AGENT_QUESTIONS_QUERY_KEY, type AgentQuestion } from '../../lib/agentQuestions';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { useConnectionState } from '../../lib/connectionState';
@@ -89,9 +90,11 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
 
   it('is what the top bar counts, the board strip counts and Activity lists, also what only the server knows', async () => {
     show(<><NeedsYouIndicator /><NeedsYouStrip onOpenIssue={() => {}} /><ActivityFeed selectedProjectKey={null} /></>);
-    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 4'));
-    expect(screen.getByTestId('needs-you-strip-count')).toHaveTextContent(/^4$/);
+    // Four entries, one of them with two questions: five answers are wanted.
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 5'));
+    expect(screen.getByTestId('needs-you-strip-count')).toHaveTextContent(/^5$/);
     const section = screen.getByRole('region', { name: 'Needs you' });
+    expect(section).toHaveTextContent('Needs you 5');
     expect(section.querySelectorAll('ul > li')).toHaveLength(4);
     expect(within(section).getByTestId('needs-you-several')).toHaveTextContent('2 questions');
     expect(within(section).getAllByRole('button', { name: 'Answer' }).length).toBeGreaterThanOrEqual(2);
@@ -99,7 +102,7 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
 
   it('offers the buttons of an Activity row, and both questions, in the menu and on the board strip', async () => {
     show(<><NeedsYouIndicator /><NeedsYouStrip onOpenIssue={() => {}} /></>);
-    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 4'));
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 5'));
     const strip = screen.getAllByTestId('needs-you-strip-row');
     const stripRow = (key: string) => strip.find((row) => row.getAttribute('data-needs-you-key') === key)!;
     expect(within(stripRow('issue:PAN-2')).getByRole('button', { name: 'Open conversation' })).toBeInTheDocument();
@@ -115,9 +118,26 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
     expect(window.location.pathname).toBe('/conv/b');
   });
 
+  it('offers Retry start for a start that failed, on every surface with rows', async () => {
+    seedDashboardStore({
+      ...INITIAL_READ_MODEL_STATE,
+      issuesRaw: [{ id: 'PAN-3', identifier: 'PAN-3', title: 'Draft the map', hasPlan: true, hasTasks: true, status: 'Todo', state: 'todo', project: { id: 'p1' } }],
+      derivedIssueStateByIssueId: { 'PAN-3': { issueId: 'PAN-3', state: 'planned' } },
+    } as unknown as Parameters<typeof seedDashboardStore>[0]);
+    const row = { ...LIST[2]!.row!, key: 'issue:PAN-3', issueId: 'PAN-3', stage: 'could-not-start', retry: 'agent-start', alertId: 'final-failure:agent-start:PAN-3', summary: 'The work agent could not start.' };
+    served = [{ key: 'issue:PAN-3', kind: 'issue', title: 'PAN-3', ask: row.summary, issueId: 'PAN-3', since: row.at, row } as NeedsYouListItem];
+    show(<><NeedsYouIndicator /><NeedsYouStrip onOpenIssue={() => {}} /><SimpleHomePage /><ActivityFeed selectedProjectKey={null} /></>);
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 1'));
+    expect(within(screen.getByTestId('needs-you-strip-row')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('simple-needs-you-card')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('feed-section-needs-you')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
+    fireEvent.click(topBar());
+    expect(within(screen.getByTestId('needs-you-menu')).getByRole('menuitem', { name: 'Retry start' })).toBeInTheDocument();
+  });
+
   it('takes an answered question away at once, and shows the second one', async () => {
     show(<><NeedsYouIndicator /><ActivityFeed selectedProjectKey={null} /></>);
-    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 4'));
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 5'));
     act(() => useAskUserQuestionUiStore.getState().markAnswered('tu-a'));
     expect(topBar()).toHaveTextContent('Needs you · 4');
     expect(screen.getByTestId('feed-section-needs-you')).not.toHaveTextContent('a asks what?');
@@ -128,7 +148,7 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
 
   it('takes a dismissed question out of the number and the list, and keeps it where it is found again', async () => {
     show(<><NeedsYouIndicator /><ActivityFeed selectedProjectKey={null} /></>);
-    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 4'));
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 5'));
     act(() => { for (const id of ['a', 'b']) useAskUserQuestionUiStore.getState().markDismissed(id); });
     expect(topBar()).toHaveTextContent('Needs you · 3');
     expect(screen.getByTestId('feed-section-needs-you').querySelectorAll('ul > li')).toHaveLength(3);
@@ -137,28 +157,28 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
 
   it("takes a question asked in passing away when its own feed no longer has it, before the server's next list", async () => {
     show(<NeedsYouIndicator />);
-    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 4'));
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 5'));
     questions = [];
     await new Promise((resolve) => { setTimeout(resolve, 5); });
     await act(() => client.invalidateQueries({ queryKey: AGENT_QUESTIONS_QUERY_KEY }));
-    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 3'));
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 4'));
   });
 
   it('leaves out a plan warning that this browser dismissed, which the server cannot know', async () => {
     const alert = { id: 'plan-usage-near:claude:weekly:none', source: 'agent', label: 'Claude weekly at 84%', kinds: ['planUsageAlert'], since: '', blocking: false, planUsageAlert: { provider: 'claude', providerName: 'Claude', window: {} } };
     served = [...LIST, { key: `decision:${alert.id}`, kind: 'decision', title: alert.label, ask: '', decision: alert } as unknown as NeedsYouListItem];
     show(<NeedsYouIndicator />);
-    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 5'));
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 6'));
     act(() => dismissPlanUsageAlert(alert.id));
-    expect(topBar()).toHaveTextContent('Needs you · 4');
+    expect(topBar()).toHaveTextContent('Needs you · 5');
     localStorage.clear();
   });
 
   it('does not ask for the list in a hidden tab, and builds it itself against an older server', async () => {
     setTabHidden(true);
     show(<NeedsYouIndicator />);
-    // Its own feeds: the two questions of PAN-1 and the question asked in passing.
-    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 2'));
+    // Its own feeds: the two questions of PAN-1, and the question asked in passing.
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 3'));
     expect(requested.filter((url) => url.startsWith('/api/needs-you/feeds')).every((url) => !url.includes('list=1'))).toBe(true);
     cleanup();
 
@@ -166,7 +186,7 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
     served = undefined;
     show(<NeedsYouIndicator />);
     await waitFor(() => expect(requested.some((url) => url.includes('list=1'))).toBe(true));
-    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 2'));
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 3'));
   });
 
   it('counts the Activity rows on every page, also while the event stream is down', async () => {
@@ -186,7 +206,7 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
 
   it("lists other machines apart on the phone, so that its number is this machine's", async () => {
     show(<MobileNeedsYou subjectId={null} />);
-    expect(await screen.findByTestId('mobile-needs-you-count')).toHaveTextContent('3 on this machine');
+    expect(await screen.findByTestId('mobile-needs-you-count')).toHaveTextContent('4 on this machine');
     expect(screen.getByRole('heading', { name: 'On other machines · 1' })).toBeInTheDocument();
     expect(document.querySelectorAll('[data-needs-you-key]')).toHaveLength(4);
     expect(document.querySelector('[data-needs-you-key="issue:PAN-2"]')).toHaveTextContent('The review reached no agent.');

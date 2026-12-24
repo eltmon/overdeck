@@ -6,7 +6,7 @@
  * A question that this tab closed without an answer is not counted anywhere, but it still waits. It
  * is listed below on its own, because this is where it is found again.
  */
-import { blockingFirst, FEED_CONDITION_TITLES, severalWaiting, subjectDecision, type FeedEntryRow, type FeedIssueRow } from '@overdeck/contracts';
+import { countNeedsYou, blockingFirst, FEED_CONDITION_TITLES, severalWaiting, subjectDecision, type FeedEntryRow, type FeedIssueRow } from '@overdeck/contracts';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { targetHostLabel } from '../../lib/needsYouTarget';
@@ -208,10 +208,10 @@ export function NeedsYouSection({ items, dismissed, now }: { items: readonly Nee
   return (
     <>
       <AcceptRecommendations className="mb-2" questions={items.flatMap((item) => (item.decision?.agentQuestion ? [item.decision.agentQuestion] : []))} />
-      <FeedSectionList title="Needs you" count={items.length} testId="needs-you">
+      <FeedSectionList title="Needs you" count={countNeedsYou(items)} testId="needs-you">
         {blockingFirst(items).map((item) => <li key={item.key}><NeedsYouEntry item={item} now={now} /></li>)}
       </FeedSectionList>
-      <FeedSectionList title="Closed without an answer" count={dismissed.length} testId="needs-you-dismissed">
+      <FeedSectionList title="Closed without an answer" count={countNeedsYou(dismissed)} testId="needs-you-dismissed">
         {dismissed.map((item) => <li key={item.key}><NeedsYouEntry item={item} now={now} /></li>)}
       </FeedSectionList>
       <DeftExternalNotes />

@@ -12,7 +12,8 @@
  *
  * PAN-6511: the per-kind answer body moved to `needsYou/DecisionAnswer.tsx`
  * so the Board can reuse it; `queueItemKind` and its type re-export from
- * there so this module's own consumers need no import change.
+ * there so this module's own consumers need no import { countNeedsYou } from '@overdeck/contracts';
+import change.
  */
 import { useState } from 'react';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -153,7 +154,7 @@ export function LoopQueueColumn({ items, gaps = NO_ISSUE_STATE_GAPS, decisions, 
     <LoopColumn
       index={1}
       title="Queue"
-      count={needsYouCount(items.length, gaps)}
+      count={needsYouCount(countNeedsYou(items), gaps)}
       focused={focused}
       sub="Every question, plan and permission waiting on you. Answer here; the agent carries on."
     >

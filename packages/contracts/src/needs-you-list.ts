@@ -10,7 +10,7 @@
  * request, an agent's question asked in passing and a linked machine's row stand for nothing but
  * themselves.
  */
-import type { FeedEntryRow, FeedFamily, FeedIssueRow, FeedRow } from './activity-feed';
+import { type FeedEntryRow, type FeedFamily, type FeedIssueRow, feedQuestionText, type FeedRow } from './activity-feed';
 import type { DerivedIssueState } from './derived-issue-state';
 import { type FlywheelLastTick, needsYouItemKey, parseNeedsYouTarget, splitNeedsYouItems } from './flywheel-derived';
 import { isBlockingDecision, type IssueTitles, type NeedsYouDecision, questionIssueIds } from './needs-you-decisions';
@@ -343,7 +343,7 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
 function isAskItself(row: FeedIssueRow, subjects: readonly PendingInputSubject[]): boolean {
   if (row.alertId) return row.alertId.startsWith('permission-request:');
   return row.stage === 'needs-you'
-    && subjects.some((subject) => subject.pendingAskUserQuestion?.questions?.some(({ question }) => question.trim() === row.summary.trim()));
+    && subjects.some((subject) => subject.pendingAskUserQuestion?.questions?.some(({ question }) => feedQuestionText(question) === row.summary));
 }
 
 /** The list without what this tab answered or dismissed. It never adds an item. */
@@ -370,6 +370,14 @@ export function dismissedNeedsYouItems(items: readonly NeedsYouListItem[], resol
     const subjects = item.subjects?.filter((subject) => !isSubjectUnresolved(subject, resolution) && isSubjectUnresolved(subject, answeredOnly)) ?? [];
     return subjects.length > 0 ? [{ ...item, ...subjectsAsk(subjects, answeredOnly), subjects }] : [];
   });
+}
+
+/**
+ * The number that every surface shows: what has to be answered. Two agents that ask about one issue
+ * are one entry with two rows, and count as two.
+ */
+export function countNeedsYou(items: readonly Pick<NeedsYouListItem, 'subjects'>[]): number {
+  return items.reduce((count, item) => count + (item.subjects?.length ?? 1), 0);
 }
 
 /** True for what waits on a linked machine. The phone groups these, and each machine counts only its own (PAN-4839 D-8). */

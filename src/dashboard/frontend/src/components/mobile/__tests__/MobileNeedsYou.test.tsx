@@ -11,15 +11,16 @@ let decisions: Decision[] = [];
 let freshness: DecisionsFreshness;
 const fresh = (): DecisionsFreshness => ({ loaded: true, live: true, conversationsAt: Number.MAX_SAFE_INTEGER, refresh: vi.fn() });
 vi.mock('../../../lib/useDecisions', () => ({ useDecisionsFreshness: () => freshness }));
-// The list as the selector gives it: each decision an item, without what this tab answered.
+// The list as the selector gives it: each decision or waiting agent an item, without what this tab answered.
 vi.mock('../../../lib/selectors/needsYou', async () => {
   const { useAskUserQuestionUiStore: store } = await import('../../../lib/askUserQuestionUiStore');
+  const { decisionItem } = await import('../../../test-utils/needsYouItem');
   return {
     useNeedsYouItems: () => {
       const answered = store((state) => state.answeredToolUseIds);
       return decisions
         .filter((decision) => !answered.has(decision.pendingAskUserQuestion?.toolUseId ?? ''))
-        .map((decision) => ({ key: `decision:${decision.id}`, kind: 'decision', title: decision.label, ask: '', decision, open: () => {} }));
+        .map(decisionItem);
     },
   };
 });
@@ -106,7 +107,7 @@ describe('MobileNeedsYou', () => {
   it('PAN-5208: marks only blocking rows with the Blocking dot', () => {
     decisions = [
       auq('blocker', 'agent', 'tu-b', ['Yes']),
-      auq('waiter', 'agent', 'tu-w', ['Yes'], { blocking: false }),
+      { id: 'waiter', source: 'conversation', label: 'waiter', kinds: ['heldKickoff'], since: '2026-11-01T00:00:00.000Z', blocking: false },
     ];
     const { container } = render(<MobileNeedsYou subjectId={null} />);
     const blocker = container.querySelector('[data-subject-id="blocker"] > button');
@@ -116,7 +117,7 @@ describe('MobileNeedsYou', () => {
   });
 
   it('PAN-5208: names the machine in the secondary line', () => {
-    decisions = [auq('remote', 'conversation', 'tu-r', ['Yes'], { machineLabel: 'desk' })];
+    decisions = [auq('remote', 'conversation', 'tu-r', ['Yes'], { machineLabel: 'desk', remote: true })];
     const { container } = render(<MobileNeedsYou subjectId={null} />);
     const row = container.querySelector('[data-subject-id="remote"] > button');
     expect(row?.textContent).toContain('on desk');

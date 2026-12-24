@@ -1,7 +1,7 @@
 /**
  * The top bar's "Needs you · N" button and menu (PAN-5292 WI-E2, FR-E3, E-D18).
  *
- * N is `useNeedsYouItems().length` — the one needs-you list every surface
+ * N is `countNeedsYou(useNeedsYouItems())` — the one needs-you list every surface
  * shares (PAN-5287 D-8), so the top bar and the Home page agree. The button is
  * always present: "Needs you · 0" renders neutral, and amber appears only when
  * something is waiting. The menu groups the items by project and each row opens
@@ -10,6 +10,7 @@
  * This is aggregate chrome (docs/DASHBOARD-ARCHITECTURE.md "Render discipline
  * (PAN-4560)"): it must stay a leaf and never move into AppChrome or App.
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
@@ -85,7 +86,7 @@ export function NeedsYouIndicator() {
     };
   }, [open]);
 
-  const count = items.length;
+  const count = countNeedsYou(items);
   const gaps = useNeedsYouGaps();
   const gapLine = needsYouGapLine(gaps);
   const tone = count > 0

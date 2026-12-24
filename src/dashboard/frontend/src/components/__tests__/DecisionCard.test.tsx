@@ -65,6 +65,7 @@ describe('decisions without a card of their own', () => {
 
   /** Conversations arrive through another door than agents, and were once missing from Needs you. */
   it('lists conversations alongside agents, with the question itself', () => {
+    useDashboardStore.setState({ issuesRaw: [{ id: 'PAN-2760', identifier: 'PAN-2760', title: 'Add issue titles' }, { id: conversationDecision.issueId, identifier: conversationDecision.issueId, title: 'Add question context' }] as never });
     renderDecisions(agentDecision, conversationDecision);
     expect(row('planning-pan-2760')).toHaveTextContent('Add issue titles');
     expect(row('planning-pan-2760')).toHaveTextContent('Which approach for crew create?');

@@ -49,7 +49,7 @@ export function createNeedsYouState(
   const state = createWatchedReads('needs-you', { ...watched, backendRestart: { read: sources.backendRestart, changeKey: restartChangeKey } }, emit, gaps);
   return {
     ...state,
-    read: async (wanted?: number): Promise<NeedsYouFeeds> => ({ ...await state.read(wanted), ...gaps() }),
+    read: async (wanted?: number, restMs?: (name: NeedsYouFeedName) => number): Promise<NeedsYouFeeds> => ({ ...await state.read(wanted, restMs), ...gaps() }),
     wake: (name: NeedsYouFeedName = 'pendingInput'): void => state.wake(name),
   };
 }

@@ -19,6 +19,7 @@
  * strip only reads them (`project`, `query`), the same shared filter
  * KanbanBoard already applies to its columns.
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { useDashboardStore } from '../../lib/store';
 import type { BackendPane, Issue } from '../../types';
@@ -272,7 +273,9 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
   const filteredTrouble = secondary.trouble.filter((t) =>
     (!project || resolver.issue(t.derivation.issue.identifier) === project) && matchesWorkQuery([t.derivation.issue.identifier, t.derivation.issue.title], query),
   );
-  const needsCount = filteredNeedsItems.length;
+  const needsCount = countNeedsYou(filteredNeedsItems);
+  // Six cards fit; a card can hold more than one question.
+  const moreCount = countNeedsYou(filteredNeedsItems.slice(6));
 
   const decisions = useDecisions();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -312,7 +315,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
           </div>
         );
       })}
-      {needsCount > 6 && (
+      {moreCount > 0 && (
         <button
           type="button"
           data-testid="needs-you-strip-more"
@@ -322,7 +325,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
           }}
           className="flex flex-none items-center px-2 text-xs text-muted-foreground hover:text-foreground hover:underline"
         >
-          {`+${needsCount - 6} more in Loop`}
+          {`+${moreCount} more in Loop`}
         </button>
       )}
       {filteredReadyToStart.length > 0 && (
