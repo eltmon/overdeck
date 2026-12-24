@@ -2649,7 +2649,8 @@ archived, linked and vault rows are never unread.
 
 `POST /api/conversations/:name/read-state` (scope `approve`; `applyReadAction`,
 `conversation-read-actions.ts`) takes one of three actions: `read` (the panel came into view, or **Mark as
-read**), `seen` (it left view, or got news while in view) and `unread` (**Mark as unread**). Only `read`
+read**), `seen` (it left view, or got news while in view) and `unread` (**Mark as unread**). Only a
+person reads, so `link-fence.ts` refuses the route for an agent of a linked machine. Only `read`
 clears `marked_unread`. The one-write rule: `read_at` moves only when news lies between the read time and
 the arrival of the report, and the `UPDATE` repeats that condition, so any number of viewers cause one
 write per finished turn. `useConversationReadReports` (`lib/conversationReadReports.ts`) sends the
