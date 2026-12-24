@@ -9,7 +9,7 @@ export type ModelId = string;
 export type Harness = 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'muse' | 'opencode' | 'prime-agent' | 'grok' | 'antigravity';
 export type HarnessOverride = Harness | '';
 export type XBriefDifficulty = 'trivial' | 'simple' | 'medium' | 'complex' | 'expert';
-export type XBriefItemKind = 'docs' | 'api' | 'backend' | 'frontend' | 'infra' | 'test' | 'refactor' | 'design' | 'spike';
+export type XBriefItemKind = 'docs' | 'api' | 'backend' | 'frontend' | 'infra' | 'test' | 'refactor' | 'design' | 'spike' | 'research' | 'decision';
 
 /** One `usage.model_prices` row (PAN-6056): a read-time price override or model mapping, USD per 1M tokens. */
 export interface ModelPriceRow {

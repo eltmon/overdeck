@@ -36,7 +36,10 @@ export type XBriefPriority = 'critical' | 'high' | 'medium' | 'low';
 
 export type XBriefDifficulty = 'trivial' | 'simple' | 'medium' | 'complex' | 'expert';
 
-export type XBriefItemKind = 'docs' | 'api' | 'backend' | 'frontend' | 'infra' | 'test' | 'refactor' | 'design' | 'spike';
+export type XBriefItemKind = 'docs' | 'api' | 'backend' | 'frontend' | 'infra' | 'test' | 'refactor' | 'design' | 'spike' | 'research' | 'decision';
+
+/** PAN-7128: kinds whose items close with evidence instead of a commit. `spike` still needs a commit. */
+export const COMMITLESS_ITEM_KINDS = ['research', 'decision'] as const;
 
 export const DEFAULT_XBRIEF_ITEM_KIND: XBriefItemKind = 'backend';
 
@@ -207,6 +210,24 @@ export function repoForTaskId(plan: Pick<XBriefPlan, 'items'>, taskId: string): 
   const childId = taskId.slice(dot + 1);
   const known = subItemsOf(parent).some((sub) => sub.id === taskId || sub.id === childId);
   return known ? parent.repo : null;
+}
+
+/**
+ * PAN-7128: true when the task id (`item`) or a child id (`item.ac1`, or a bare `ac1` under its parent)
+ * belongs to an item whose kind is commitless. Children inherit the parent's kind, as for `repoForTaskId`.
+ */
+export function isCommitlessTask(plan: Pick<XBriefPlan, 'items'>, taskId: string): boolean {
+  let item = plan.items.find((candidate) => candidate.id === taskId);
+  if (!item) {
+    const dot = taskId.indexOf('.');
+    if (dot === -1) return false;
+    const parent = plan.items.find((candidate) => candidate.id === taskId.slice(0, dot));
+    const childId = taskId.slice(dot + 1);
+    if (!parent || !subItemsOf(parent).some((sub) => sub.id === taskId || sub.id === childId)) return false;
+    item = parent;
+  }
+  const kind = item.metadata?.kind;
+  return (COMMITLESS_ITEM_KINDS as readonly string[]).includes(kind ?? '');
 }
 
 export function resolveXBriefItemKind(metadata?: Pick<XBriefItemMetadata, 'kind'>): XBriefItemKind {

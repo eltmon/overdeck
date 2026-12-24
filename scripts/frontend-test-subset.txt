@@ -7,6 +7,7 @@
 src/App.test.tsx
 src/App/AppChrome.test.tsx
 src/App/AppHealthHosts.render-count.test.tsx
+src/App/AppHealthHosts.requests.test.tsx
 src/App/AppLiveStoreHost.render-count.test.tsx
 src/App/BackendConnectionBoundary.test.tsx
 src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx
@@ -121,6 +122,7 @@ src/components/PrdViewer.test.tsx
 src/components/Settings/browser/__tests__/AgentsPanel.test.tsx
 src/components/Settings/browser/__tests__/NetworkPanel.test.tsx
 src/components/Stage/HomePane/TimelapseHomeCard.test.tsx
+src/components/Stage/cockpit/TasksRail.evidence.test.tsx
 src/components/Stage/panes/AgentPane.test.tsx
 src/components/Stage/panes/browser/BrowserEgressChip.test.tsx
 src/components/Settings/browser/__tests__/CapturesSection.test.tsx
@@ -154,6 +156,7 @@ src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordFillDropdo
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/SystemPasswordDialog.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
+src/components/__tests__/OperatorPushCard.test.tsx
 src/components/activityFeed/__tests__/ActivityFeed.test.tsx
 src/components/activityFeed/__tests__/ActivityFeed.unknownShape.test.tsx
 src/components/activityFeed/__tests__/feedText.test.ts
@@ -1027,6 +1030,7 @@ src/lib/__tests__/needsYouTarget.test.ts
 src/lib/__tests__/notificationPause.test.ts
 src/lib/__tests__/noteDelivery.test.ts
 src/lib/__tests__/noteSendTargets.test.ts
+src/lib/__tests__/operatorPush.test.ts
 src/lib/__tests__/paneLayout.preset.test.ts
 src/lib/__tests__/panesStore.archMap.test.ts
 src/lib/__tests__/panesStore.code.test.ts
@@ -1057,6 +1061,7 @@ src/lib/__tests__/useDecisions.fleet.test.tsx
 src/lib/__tests__/useDecisions.test.ts
 src/lib/__tests__/useSharedTick.test.tsx
 src/lib/__tests__/useVirtualList.test.tsx
+src/lib/__tests__/visiblePoll.test.ts
 src/lib/__tests__/wsOutageLog.test.ts
 src/lib/__tests__/wsTransport-dispose.test.ts
 src/lib/__tests__/wsTransport-flapping-link.test.ts

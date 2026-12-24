@@ -46,6 +46,18 @@ pan done PAN-1501 --test-waived "Regression coverage exists in src/lib/work/__te
 `--test-waived` skips only the test-requirement gate; `--force` skips all
 pre-flight checks.
 
+### When the operator does the pushing
+
+In a project with `push_policy: operator` (PAN-7128), `pan done` runs the same
+pre-flight checks and then stops. It does not rebase, push, open a pull request,
+change the tracker or start review. It records "ready, waiting for your push"
+with each repository's branch and commits and prints what to push. The operator
+pushes (often one squashed commit) and opens the pull request; Overdeck then
+aligns the workspace with the pushed commit and starts verification and review.
+After review feedback, commit locally and run `pan done` again. If every item is
+a `research` or `decision` item and nothing changed, it records that there is
+nothing to push.
+
 ## When to Use
 
 - An agent has finished implementing a feature and all work is committed
