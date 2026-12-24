@@ -4,7 +4,7 @@
     "created": "2026-12-23T20:01:53Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7130: Workspaces list shows about 90 finished tickets as active with \"Agent working\", and the section cuts off New conversation",
-    "updated": "2026-12-23T20:09:43.854Z"
+    "updated": "2026-12-24T01:49:54.777Z"
   },
   "plan": {
     "id": "pan-7130",
@@ -12,9 +12,9 @@
     "status": "running",
     "uid": "cbfa90a2-bd98-48b1-b7f1-6ab8a70ff6e6",
     "author": "agent:claude-opus-5-6",
-    "sequence": 5,
+    "sequence": 6,
     "created": "2026-12-23T20:01:53Z",
-    "updated": "2026-12-23T20:09:43.854Z",
+    "updated": "2026-12-24T01:49:54.777Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7130",
