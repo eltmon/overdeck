@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T04:44:51.986Z",
+  "updated": "2026-12-24T04:45:49.765Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -75,9 +75,10 @@
       "status": "blocked"
     },
     "marks-logic": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7204",
-      "claimedAt": "2026-12-24T04:35:15.825Z"
+      "claimedAt": "2026-12-24T04:35:15.825Z",
+      "doneAt": "2026-12-24T04:45:49.765Z"
     },
     "kind-on-wire": {
       "status": "completed",
@@ -100,6 +101,26 @@
     "kind-on-wire.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T04:44:51.986Z"
+    },
+    "marks-logic.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:45:49.765Z"
+    },
+    "marks-logic.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:45:49.765Z"
+    },
+    "marks-logic.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:45:49.765Z"
+    },
+    "marks-logic.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:45:49.765Z"
+    },
+    "marks-logic.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:45:49.765Z"
     }
   }
 }
