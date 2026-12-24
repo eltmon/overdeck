@@ -291,9 +291,9 @@ ${repos.map((r: any) => `| \`${r.name}/\` | Git worktree for ${r.path} |`).join(
 **The user has requested ${effort!.toUpperCase()} effort planning.** Be exceptionally thorough:
 - Explore more of the codebase before concluding — check adjacent files, not just the obvious ones
 - Identify edge cases, potential failure modes, and risks
-- Consider multiple implementation approaches and explain tradeoffs
+- Consider multiple implementation approaches and explain tradeoffs; in the PRD, keep only the chosen one and the reason
 - Ask more clarifying questions when scope is ambiguous
-- Size the items by the change, as "Task Granularity" says: more effort means a better plan, not more items
+- Size the items by the change, as "Task Granularity" says: more effort means a better plan, not more items and not a longer PRD
 
 ` : '';
 

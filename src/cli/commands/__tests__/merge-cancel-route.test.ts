@@ -51,9 +51,13 @@ describe('pan merge cancel against the merge-train route layer', () => {
     process.exitCode = undefined;
   });
 
-  it('cancels the pending row through DELETE /api/merge-train/auto-merge/:id', async () => {
+  it.each([
+    ['an operator shell', '', 'operator'],
+    ['the Flywheel (PAN-7352)', 'conv-flywheel', 'conv-flywheel'],
+  ])('cancels the pending row through DELETE /api/merge-train/auto-merge/:id, for %s', async (_label, agentId, cancelledBy) => {
     vi.stubEnv('OVERDECK_INTERNAL_TOKEN', 'cli-route-token');
     vi.stubEnv('OVERDECK_DASHBOARD_URL', 'http://dashboard.test');
+    vi.stubEnv('OVERDECK_AGENT_ID', agentId);
     _resetInternalTokenCacheForTests();
     vi.mocked(mergeSync.getActionableAutoMerge).mockReturnValueOnce({ id: 11, issueId: 'PAN-123', status: 'pending' } as never);
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -64,7 +68,7 @@ describe('pan merge cancel against the merge-train route layer', () => {
 
     expect(error).not.toHaveBeenCalled();
     expect(process.exitCode).toBeUndefined();
-    expect(mergeSync.cancelPending).toHaveBeenCalledWith(11, 'operator');
+    expect(mergeSync.cancelPending).toHaveBeenCalledWith(11, cancelledBy);
     expect(log).toHaveBeenCalledWith('Cancelled auto-merge for PAN-123');
   });
 });

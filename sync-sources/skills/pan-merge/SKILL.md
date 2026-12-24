@@ -46,6 +46,8 @@ pan merge cancel PAN-123
 
 Cancels one actionable Flywheel auto-merge row for the issue id. The command calls the dashboard `DELETE /api/merge-train/auto-merge/:id` endpoint, removes that row from the active or problems list, and announces `auto-merge cancelled for <issueId>`.
 
+The cancel holds the pull request it was given for, at every later head, until someone schedules it again (**Schedule again** on the merge train). It does not hold a later pull request of the same issue. The merge train shows who cancelled it, so a cancel you run carries your conversation or agent id.
+
 An issue can hold duplicate rows from separate scheduling attempts. When more actionable rows remain, the success message reports the count and tells you to re-run `pan merge cancel <id>` to clear the next row; repeat until the normal success message contains no remaining-row notice.
 
 If the cooldown has already expired and the selected row transitioned to `merging`, the command exits non-zero and reports that the merge is already in progress. If the issue has no auto-merge row but its merge waits in the queue, the command ends that wait and prints `Cancelled the waiting merge of <id>`. If there is neither, it exits non-zero with `No pending auto-merge or waiting merge for <id>`.

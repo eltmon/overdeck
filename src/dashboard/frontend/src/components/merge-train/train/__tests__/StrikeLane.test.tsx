@@ -52,6 +52,16 @@ describe('StrikeLane', () => {
     expect(screen.queryByTestId('strike-merge-PAN-9') !== null).toBe(hasMerge);
   });
 
+  it('names who cancelled a strike, and schedules it again as a strike (PAN-7352)', async () => {
+    const fetchImpl = mockFetch({ 'POST /api/merge-train/auto-merge/schedule': { status: 'pending' } });
+    renderLane([strike({ state: 'ready', autoMergeCancelled: { by: 'conv-flywheel', at: null } })]);
+    expect(screen.getByTestId('auto-merge-cancelled-PAN-9').textContent).toContain('Auto-merge cancelled by conv-flywheel');
+    fireEvent.click(screen.getByTestId('auto-merge-reschedule-PAN-9'));
+    await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/api/merge-train/auto-merge/schedule')).toHaveLength(1));
+    const [, init] = callsTo(fetchImpl, 'POST', '/api/merge-train/auto-merge/schedule')[0]!;
+    expect(JSON.parse(String(init?.body))).toEqual({ issueId: 'PAN-9', kind: 'strike' });
+  });
+
   it('a merging strike shows its step', () => {
     mockFetch({});
     renderLane([strike({ state: 'merging', step: 'squash-merging' })]);

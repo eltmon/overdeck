@@ -59,6 +59,34 @@ describe('TrainCarRow', () => {
     await waitFor(() => expect(callsTo(fetchImpl, 'DELETE', '/api/merge-train/auto-merge/PAN-1')).toHaveLength(1));
   });
 
+  // PAN-7352: a cancelled PR waits for a person, so the closed row says who stopped it.
+  it('names who cancelled the auto-merge, and schedules it again', async () => {
+    const fetchImpl = mockFetch({ 'POST /api/merge-train/auto-merge/schedule': { status: 'pending' } });
+    renderRow({ state: 'ready', autoMergeCancelled: { by: 'conv-flywheel', at: null } });
+    expect(screen.getByTestId('auto-merge-cancelled-PAN-1').textContent).toContain('Auto-merge cancelled by conv-flywheel');
+    expect(screen.getByTestId('car-merge-PAN-1')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('auto-merge-reschedule-PAN-1'));
+    await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/api/merge-train/auto-merge/schedule')).toHaveLength(1));
+    const [, init] = callsTo(fetchImpl, 'POST', '/api/merge-train/auto-merge/schedule')[0]!;
+    expect(JSON.parse(String(init?.body))).toEqual({ issueId: 'PAN-1', kind: 'feature' });
+  });
+
+  it('says "the operator" for a cancel from the dashboard', () => {
+    mockFetch({});
+    renderRow({ autoMergeCancelled: { by: 'operator', at: null } });
+    expect(screen.getByTestId('auto-merge-cancelled-PAN-1').textContent).toContain('Auto-merge cancelled by the operator');
+  });
+
+  it.each([
+    ['a batch-routed car', { state: 'held', route: 'batch' }],
+    ['a blocked car', { state: 'blocked' }],
+  ] as const)('offers no schedule button the server would refuse: %s', (_label, over) => {
+    mockFetch({});
+    renderRow({ ...over, autoMergeCancelled: { by: 'operator', at: null } });
+    expect(screen.getByTestId('auto-merge-cancelled-PAN-1')).toBeTruthy();
+    expect(screen.queryByTestId('auto-merge-reschedule-PAN-1')).toBeNull();
+  });
+
   it('Retry after a failure posts the issue merge after a confirm', async () => {
     const fetchImpl = mockFetch({ 'POST /api/issues/PAN-1/merge': { success: true } });
     renderRow({ state: 'failed' });

@@ -139,6 +139,22 @@ describe('mergePathOwner', () => {
     ).resolves.toBe('per-pr');
   });
 
+  it('batches a cancelled PR at any head, and gives a later PR of the issue to the scheduler (PAN-7352)', async () => {
+    const owner = (d: MergePathOwnerDeps) => mergePathOwner(ISSUE_ID, PROJECT_PATH, GITHUB_MONOREPO, deps(d));
+    await expect(owner({ latestAutoMerge: () => row('cancelled', { headSha: 'old999' }) })).resolves.toBe('batch');
+    await expect(owner({ latestAutoMerge: () => row('cancelled', { prUrl: `${PR_URL}0` }) })).resolves.toBe('per-pr');
+    // The PR cannot be named: it may be the cancelled one.
+    await expect(owner({ latestAutoMerge: () => row('cancelled', { prUrl: `${PR_URL}0` }), prOf: async () => null })).resolves.toBe('batch');
+    // A newer row of another PR does not hide the cancel.
+    await expect(owner({
+      latestAutoMerge: (_id, prUrl) => (prUrl === PR_URL ? row('cancelled') : row('merged', { prUrl: `${PR_URL}0` })),
+    })).resolves.toBe('batch');
+    // The scheduler wrote its row while the PR was read: it owns the feature, so no batch may take it.
+    await expect(owner({
+      latestAutoMerge: (_id, prUrl) => (prUrl ? row('pending') : row('cancelled', { prUrl: `${PR_URL}0` })),
+    })).resolves.toBe('per-pr');
+  });
+
   // owner-rule.ac4
   it('re-arms a failed/blocked row only at a new PR head', async () => {
     // failed at the same head as the current PR => batch.
