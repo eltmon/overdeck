@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T06:56:52.753Z",
+  "updated": "2026-12-24T07:21:45.356Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
       "reason": "feedback",
       "note": "[2026-12-24T06:56Z] ci-monitor → FAILED — seq 2",
       "timestamp": "2026-12-24T06:56:52.752Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T07:21Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-24T07:21:45.355Z"
     }
   ],
   "items": {
@@ -421,6 +426,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-24T06:56:52Z",
       "markdownBody": "# CI Failure Feedback for PAN-7204\n\nPull request: https://github.com/eltmon/overdeck/pull/7241 (head `f5bbe226`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159249093623/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51527875785/job/159249093623  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T07:21:45Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7204\n\nPull request: https://github.com/eltmon/overdeck/pull/7241 (head `e940fa28`)\n\nSource: check_run:test-shard (2/4)\n\n## Failing checks (1)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159269186214/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51531841686/job/159269186214  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ]
 }
