@@ -5376,6 +5376,13 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
     `.eventLoop.helperStarts` how many of them the helper made. In
     `.eventLoop.childSpawnCallers`, `viaHelper` says the same for each caller;
     a frequent caller without it is a candidate to move, if it only reads.
+- **The server's malloc setting** (PAN-7253, `src/lib/server-malloc-env.ts`):
+  what the server still starts itself costs time for each page of memory
+  outside the JavaScript heap. `pan restart` and `pan reload` start the server
+  with `MALLOC_MMAP_THRESHOLD_=131072`, so that glibc gives the buffers of large
+  file reads back once they are freed; by default it keeps them. A value the
+  operator set wins. `path-env.ts` removes it from the environment, so nothing
+  the server starts inherits it.
 - **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
   `backgroundExecFile` runs at most 8 children together and starts at most 2
   in one turn of the event loop; the rest wait, first come, first served. Every
