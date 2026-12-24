@@ -1,0 +1,1189 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T01:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7160: Message box: an upload can show 'Uploading…' forever; give it a time limit, a retry and a cancel",
+    "updated": "2026-12-24T01:41:17.864Z"
+  },
+  "plan": {
+    "id": "pan-7160",
+    "title": "Message box: an upload can show 'Uploading…' forever; give it a time limit, a retry and a cancel",
+    "status": "proposed",
+    "uid": "3dee3636-7cba-430d-aa92-24a256b52334",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T01:45:00Z",
+    "updated": "2026-12-24T01:41:17.864Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7160",
+        "label": "PAN-7160",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "composer",
+      "attachments",
+      "phone"
+    ],
+    "metadata": {
+      "sizeJustification": "One behaviour across three surfaces (conversation composer, phone app, Home) that share one upload queue. A split would ship a time limit without phone progress, which would fail slow phone uploads that work today, or a wait on one composer and a refusal on the other. About half of the files are tests and test support.",
+      "canonicalFilename": "2026-12-24-PAN-7160-message-box-an-upload-can-show-uploading-forever-give-it-a-time-limit-a-retry-and-a-cancel.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A picture or file added to the message box can show \"Uploading…\" forever, because the upload request has no time limit and cannot be cancelled. Send refuses while it hangs, and the page never says that the file did not arrive.",
+      "Proposal": "Move the upload queue into its own module. End an attempt after 15 seconds without progress, retry it once automatically (after the server answers again, if the connection was lost), then show \"Upload failed\" with Retry. Show the percentage sent. Removing the card aborts the request. Send waits for running uploads, says so and can be cancelled; after a failure the text stays and can be sent without the attachment. The rules hold in the conversation composer, the phone app and Home.",
+      "NonGoals": "- Do not keep attachments across a page reload (#1592).\n- Do not add attachments to Project Home's HomeMessageBox.\n- Do not change the server upload routes, size limit, rate limit or answers.\n- Do not resume an upload from the middle or match a retry with a file the server already stored.\n- Do not change other uploads: browser notes, transcript upload, cookie import, file explorer.\n- Do not fix why the dashboard was blocked (#7159).\n- Do not add a setting or flag for the time limit or the retry.\n- Do not change src/lib/anywhere/channel/rtc-duplex.ts.\n- Do not raise any file-size allowlist entry."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Browser uploads use XMLHttpRequest; the phone app keeps fetch",
+        "rationale": "fetch cannot report upload progress over HTTP/1.1, and an XMLHttpRequest in the phone app would bypass the channel shims and never reach the machine."
+      },
+      {
+        "summary": "Phone upload progress is part of this issue",
+        "rationale": "Without it, \"no progress for 15 seconds\" becomes a 15-second total limit and fails slow phone uploads that work today."
+      },
+      {
+        "summary": "A lost connection waits up to 60 s for /api/health before the one automatic retry",
+        "rationale": "Retrying at once during a restart would use up the retry while the server is still down."
+      },
+      {
+        "summary": "502, 503 and 504 count as a lost connection; other HTTP errors fail at once",
+        "rationale": "A proxy answers those three while the dashboard restarts. Repeating other errors gives the same answer and uses up the 10-per-minute limit."
+      },
+      {
+        "summary": "The text stays in a locked message box while Send waits",
+        "rationale": "It is the smallest change that cannot lose text: the text is also the saved draft the whole time."
+      },
+      {
+        "summary": "The wait survives a conversation switch but not leaving Home",
+        "rationale": "A conversation send has a fixed target. A Home send navigates to the new conversation, which would pull the user off another page."
+      },
+      {
+        "summary": "A failed upload blocks Send until the user chooses Retry or Send without it",
+        "rationale": "Dropping a picture silently would send a message that refers to something the agent cannot see."
+      },
+      {
+        "summary": "/pan commands and the terminal route do not wait for uploads",
+        "rationale": "Neither carries attachments, so waiting or refusing has no purpose."
+      },
+      {
+        "summary": "\"Project Home\" means the Home composer",
+        "rationale": "Project Home's own message box is a plain text field and takes no attachments."
+      },
+      {
+        "summary": "Oversized files are refused in the browser",
+        "rationale": "A planning probe showed the server answers them with an empty 500, which would show a Retry that can never work."
+      }
+    ],
+    "items": [
+      {
+        "id": "extract-uploads",
+        "title": "Move the upload queue out of composerStore into its own module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-7160",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/composerUploads.ts",
+            "src/dashboard/frontend/src/lib/composerStore.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/composerStore.test.ts src/components/chat/__tests__/ComposerFooter.test.tsx src/components/home/__tests__/HomeComposer.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "composerStore.test.ts passes",
+            "ComposerFooter.test.tsx passes",
+            "HomeComposer.test.tsx passes",
+            "lint:changed exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "upload-attempt",
+            "cancel-upload",
+            "auto-retry",
+            "upload-wait"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 in .pan/drafts/PAN-7160.md. Pure move with no behaviour change: create lib/composerUploads.ts with enqueueUploads, cancelUpload, deleteUpload, isUploadPending and resetUploads, and pass store updates in as a callback."
+        },
+        "items": [
+          {
+            "id": "extract-uploads.ac1",
+            "title": "Given the unchanged composerStore, ComposerFooter and HomeComposer test files (baseline: 126 tests passing), when they run after the move, then all 126 tests pass without an edit to those files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-uploads.ac2",
+            "title": "Given lib/composerUploads.ts, when npm run lint:circular runs, then it exits 0 because the module reports changes through a callback and does not import composerStore",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-uploads.ac3",
+            "title": "Given the finished move, when lines are counted, then composerStore.ts contains fewer than its 993 lines and still exports PendingAttachment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upload-attempt",
+        "title": "Give one upload attempt a 15-second no-progress limit and a progress percentage",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/attachmentUpload.ts",
+            "src/dashboard/frontend/src/lib/composerUploads.ts",
+            "src/dashboard/frontend/src/lib/composerStore.ts",
+            "src/dashboard/frontend/src/test-utils/fetchBackedXhr.ts",
+            "src/dashboard/frontend/src/test-utils/fakeUploadXhr.ts",
+            "src/dashboard/frontend/src/test-setup.ts",
+            "src/dashboard/frontend/src/lib/__tests__/attachmentUpload.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/attachmentUpload.test.ts src/lib/__tests__/composerStore.test.ts src/components/chat/__tests__/ComposerFooter.test.tsx src/components/home/__tests__/HomeComposer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "attachmentUpload.test.ts passes",
+            "composerStore.test.ts passes",
+            "ComposerFooter.test.tsx passes",
+            "HomeComposer.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-9",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 in .pan/drafts/PAN-7160.md. Create lib/attachmentUpload.ts with XMLHttpRequest for the browser and fetch for the phone app, wire it into the queue, and install the fetch-backed XMLHttpRequest in test-setup.ts."
+        },
+        "items": [
+          {
+            "id": "upload-attempt.ac1",
+            "title": "Given a browser upload with no progress and no answer, when fake time reaches 15,000 ms, then the attempt rejects with kind \"stalled\" and its request is aborted, and at 14,999 ms it is still pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-attempt.ac2",
+            "title": "Given new bytes are reported at 14 s and 28 s, when time passes, then the attempt stays open and rejects as \"stalled\" only 15 s after the last new byte",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-attempt.ac3",
+            "title": "Given the phone shell flag is set, when an attachment uploads, then fetch receives an onUploadProgress callback, no XMLHttpRequest is created, and a fetch that ignores its signal still rejects at 15 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-attempt.ac4",
+            "title": "Given progress of 42 percent, when the queue updates the store, then the attachment contains upload { phase: \"uploading\", percent: 42 }, and repeated events at the same whole percent write nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-attempt.ac5",
+            "title": "Given a 400 answer with a JSON error, when the attempt ends, then it rejects with the server's error text and status 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cancel-upload",
+        "title": "Abort the running request when a card is removed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/composerUploads.ts",
+            "src/dashboard/frontend/src/lib/__tests__/composerUploads.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/composerUploads.test.ts src/components/chat/__tests__/ComposerFooter.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "composerUploads.test.ts passes",
+            "ComposerFooter.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 in .pan/drafts/PAN-7160.md. Give every queue entry its own AbortController and delete removedAttachmentIds."
+        },
+        "items": [
+          {
+            "id": "cancel-upload.ac1",
+            "title": "Given a running upload, when its card is removed, then its request is aborted and the store records no error for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cancel-upload.ac2",
+            "title": "Given three running uploads and one queued, when a running card is removed, then the queued upload sends its request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cancel-upload.ac3",
+            "title": "Given a queued upload, when its card is removed, then no request is ever sent for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cancel-upload.ac4",
+            "title": "Given an upload that succeeds in the same tick as its removal, when both settle, then a delete-image request is sent for the stored path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "auto-retry",
+        "title": "Retry a stalled or disconnected upload once, and retry on demand",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/composerUploads.ts",
+            "src/dashboard/frontend/src/lib/composerStore.ts",
+            "src/dashboard/frontend/src/lib/__tests__/composerUploads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/composerUploads.test.ts src/lib/__tests__/composerStore.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "composerUploads.test.ts passes",
+            "composerStore.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 in .pan/drafts/PAN-7160.md. Implement the D-3 table with autoRetryRule and waitForServer using probeServerHealth, and add retryAttachment to the store. All delay tests use fake timers."
+        },
+        "items": [
+          {
+            "id": "auto-retry.ac1",
+            "title": "Given a server that never answers and a dashboard not in degraded mode, when an upload stalls twice, then exactly 2 requests are sent and the attachment records an error at 30 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auto-retry.ac2",
+            "title": "Given a lost connection, when /api/health fails twice and then answers, then the second request is sent only after that answer and the attachment ends uploaded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auto-retry.ac3",
+            "title": "Given a lost connection and a server that stays away, when 60 s of checks pass, then the upload fails with 1 upload request sent, and removing the card during the wait sends no further request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auto-retry.ac4",
+            "title": "Given answers of 500, 429 and 503, when each is the first answer, then 500 and 429 fail after 1 request and 503 sends a second one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auto-retry.ac5",
+            "title": "Given a failed attachment, when retryAttachment runs, then a new request is sent; for an attachment refused with 400 it sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "oversize-refusal",
+        "title": "Refuse files over the 5 MB limit before sending them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/attachmentTypes.ts",
+            "src/dashboard/frontend/src/lib/composerUploads.ts",
+            "src/dashboard/frontend/src/lib/__tests__/composerUploads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/composerUploads.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "composerUploads.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 in .pan/drafts/PAN-7160.md. The server answers an oversized file with an empty 500, so check the size in the browser and explain it."
+        },
+        "items": [
+          {
+            "id": "oversize-refusal.ac1",
+            "title": "Given a file one byte over MAX_ATTACHMENT_BYTES, when it is added, then no request is sent and the attachment contains the error \"Larger than the 5 MB limit\" with retryable false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oversize-refusal.ac2",
+            "title": "Given a file of exactly MAX_ATTACHMENT_BYTES, when it is added, then one upload request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card-states",
+        "title": "Show progress, retry and failure on the attachment card",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerAttachmentStrip.tsx",
+            "src/dashboard/frontend/src/components/chat/useComposerAttachments.ts",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerAttachmentStrip.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ComposerAttachmentStrip.test.tsx src/components/chat/__tests__/ComposerFooter.test.tsx src/components/home/__tests__/HomeComposer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ComposerAttachmentStrip.test.tsx passes",
+            "ComposerFooter.test.tsx passes",
+            "HomeComposer.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 in .pan/drafts/PAN-7160.md. Follow /pan-style-guide and check the card in light and dark with a browser screenshot from an isolated profile."
+        },
+        "items": [
+          {
+            "id": "card-states.ac1",
+            "title": "Given an attachment in each state of the PRD WI-6 table, when the strip renders, then it shows exactly that state's text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-states.ac2",
+            "title": "Given 42 percent sent, when the card renders, then it shows \"Uploading 42%\" and a progressbar element with aria-valuenow 42",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-states.ac3",
+            "title": "Given a failed attachment that can be retried, when Retry is clicked, then onRetry receives its id and, in both composers, the upload is sent again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-states.ac4",
+            "title": "Given an attachment refused for its content, when the card renders, then it shows \"Upload failed:\" with the reason, wrapped inside the card, and no Retry button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upload-telemetry",
+        "title": "Report failed browser uploads to telemetry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/requestFailures.ts",
+            "src/dashboard/frontend/src/lib/attachmentUpload.ts",
+            "src/dashboard/frontend/src/lib/__tests__/requestFailures.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/attachmentUpload.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/requestFailures.test.ts src/lib/__tests__/attachmentUpload.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "requestFailures.test.ts passes",
+            "attachmentUpload.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7 in .pan/drafts/PAN-7160.md. XMLHttpRequest bypasses the fetch wrapper, so export reportRequestFailure and call it on the browser path only."
+        },
+        "items": [
+          {
+            "id": "upload-telemetry.ac1",
+            "title": "Given the request-failure observer is installed, when a browser upload stalls, then one client_request_failed event with status \"timeout\" is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-telemetry.ac2",
+            "title": "Given a user removes a card during its upload, when the request is aborted, then no client_request_failed event is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-telemetry.ac3",
+            "title": "Given the phone shell flag is set, when an upload fails, then attachmentUpload does not call reportRequestFailure, so the fetch wrapper records it once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-progress",
+        "title": "Report upload progress through the phone channel",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/anywhere-channel/src/http-client.ts",
+            "packages/anywhere-channel/src/shims.ts",
+            "packages/anywhere-channel/README.md",
+            "packages/anywhere-channel/src/__tests__/http-client.test.ts",
+            "packages/anywhere-channel/src/__tests__/shims.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/anywhere-channel/src/__tests__/http-client.test.ts packages/anywhere-channel/src/__tests__/shims.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "http-client.test.ts passes",
+            "shims.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8 in .pan/drafts/PAN-7160.md. Write the request in 64 KiB pieces with drain backpressure only when the option is set. The option name onUploadProgress(sent, total) is the contract with lib/attachmentUpload.ts."
+        },
+        "items": [
+          {
+            "id": "phone-progress.ac1",
+            "title": "Given a 1 MiB POST with onUploadProgress, when it is sent over a channel, then the server receives the exact body and the callback receives increasing values that end at the total",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-progress.ac2",
+            "title": "Given a request without onUploadProgress, when it is sent, then the stream receives one write, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-progress.ac3",
+            "title": "Given a server that answers 429 before the body is fully written, when the answer arrives, then the request resolves with 429 and the pool closes that channel instead of reusing it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-progress.ac4",
+            "title": "Given an abort in the middle of the body, when it fires, then the stream closes and the callback receives no further values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-progress.ac5",
+            "title": "Given the installed page shims, when fetch is called with onUploadProgress in its init, then the callback receives progress",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-send-buffer",
+        "title": "Shrink the phone channel's send buffer so slow uploads still show progress",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/anywhere-channel/src/rtc-duplex-web.ts",
+            "packages/anywhere-channel/src/__tests__/rtc-duplex-web.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/anywhere-channel/src/__tests__/rtc-duplex-web.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rtc-duplex-web.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9 in .pan/drafts/PAN-7160.md. Set the high mark to 256 KiB and the low mark to 64 KiB in the phone copy only; leave src/lib/anywhere/channel/rtc-duplex.ts unchanged."
+        },
+        "items": [
+          {
+            "id": "phone-send-buffer.ac1",
+            "title": "Given 300 KiB already buffered on the data channel, when a write is made, then its callback waits until bufferedamountlow fires",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-send-buffer.ac2",
+            "title": "Given a new RtcDuplexWeb, when it is created, then the channel's bufferedAmountLowThreshold defaults to 64 KiB",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upload-wait",
+        "title": "Build the shared wait-then-send pieces: wait, notice and editor lock",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7160",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/composerStore.ts",
+            "src/dashboard/frontend/src/components/chat/uploadsBeforeSend.ts",
+            "src/dashboard/frontend/src/components/chat/ComposerUploadNotice.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/uploadsBeforeSend.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerPromptEditor.locked.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/uploadsBeforeSend.test.tsx src/components/chat/__tests__/ComposerPromptEditor.locked.test.tsx src/components/chat/__tests__/ComposerPromptEditor.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "uploadsBeforeSend.test.tsx passes",
+            "ComposerPromptEditor.locked.test.tsx passes",
+            "ComposerPromptEditor.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "conversation-send-waits",
+            "home-send-waits"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-10 in .pan/drafts/PAN-7160.md. The disabled prop only dims the editor and still accepts typing, so the lock must use editor.setEditable."
+        },
+        "items": [
+          {
+            "id": "upload-wait.ac1",
+            "title": "Given a running upload, when waitForUploads is called, then it resolves \"ready\" on success, \"failed\" as soon as one upload fails and \"cancelled\" on cancelUploadWait, and the waiting flag returns to false each time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-wait.ac2",
+            "title": "Given one wait in progress, when a second Send calls waitForUploads for the same key, then the second resolves \"cancelled\" and the first still resolves on its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-wait.ac3",
+            "title": "Given a waiting send, when the notice renders, then it shows \"Waiting for 1 upload, then sending\" with Cancel; given a failed card and other content, it shows \"Send without it\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-wait.ac4",
+            "title": "Given locked is true, when the real editor renders, then its element contains contenteditable=\"false\" and typing changes nothing; unlocking restores typing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upload-wait.ac5",
+            "title": "Given voice text and a mounted composer that holds other text, when keepUnsentText runs, then the editor contains both texts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-send-waits",
+        "title": "Send in the conversation composer waits for running uploads",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.uploads.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.test.tsx",
+            "scripts/frontend-test-subset.txt",
+            "src/dashboard/frontend/src/components/chat/useStableComposerProps.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/useStableComposerProps.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ComposerFooter.uploads.test.tsx src/components/chat/__tests__/ComposerFooter.test.tsx src/components/chat/__tests__/ComposerFooter.send-queue.test.tsx src/components/chat/__tests__/ComposerFooter.send-now.test.tsx src/components/chat/__tests__/ComposerFooter.schedule.test.tsx src/components/chat/__tests__/useStableComposerProps.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useStableComposerProps.test.tsx passes",
+            "ComposerFooter.uploads.test.tsx passes",
+            "ComposerFooter.test.tsx passes",
+            "ComposerFooter.send-queue.test.tsx passes",
+            "ComposerFooter.send-now.test.tsx passes",
+            "ComposerFooter.schedule.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-11 in .pan/drafts/PAN-7160.md. Await only when an attachment has no server path, so a plain send stays synchronous. Delete the \"Abort if conversation switched\" block and clear the sent text through clearSentText. Keep the latest messages per conversation in useStableComposerProps, because the pane is reused after a switch."
+        },
+        "items": [
+          {
+            "id": "conversation-send-waits.ac1",
+            "title": "Given a running upload, when Send is pressed twice, then nothing is posted, the waiting row shows and the text stays; when the upload succeeds, one message is sent with the path and the text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-send-waits.ac2",
+            "title": "Given a waiting send, when the upload fails, then no message is posted, the text stays, a toast shows, and \"Send without it\" sends the text alone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-send-waits.ac3",
+            "title": "Given a waiting send, when the user switches to another conversation or the composer unmounts, then the message is sent to the first conversation, its draft and any remounted editor are emptied, and the second conversation's text survives; the first conversation's bubble records its own message ids as the echo baseline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-send-waits.ac4",
+            "title": "Given a waiting send, when Cancel is pressed, then nothing is posted and both the text and the upload survive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-send-waits.ac5",
+            "title": "Given a running or failed upload, when /pan status is sent, then it is posted at once and the attachment stays pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-send-waits",
+        "title": "Send in the Home composer waits for running uploads",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/homeSendPlan.ts",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/homeSendPlan.test.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.uploads.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/homeSendPlan.test.ts src/components/home/__tests__/HomeComposer.uploads.test.tsx src/components/home/__tests__/HomeComposer.test.tsx src/components/home/__tests__/HomeComposer.sendMode.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "homeSendPlan.test.ts passes",
+            "HomeComposer.uploads.test.tsx passes",
+            "HomeComposer.test.tsx passes",
+            "HomeComposer.sendMode.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-12 in .pan/drafts/PAN-7160.md. Replace the two refusal toasts with the \"uploads\" plan kind and run uploadsBeforeSend in HomeComposer."
+        },
+        "items": [
+          {
+            "id": "home-send-waits.ac1",
+            "title": "Given a running or failed upload, when planHomeSend runs, then it returns kind \"uploads\" for the conversation, talk and codex routes, and the terminal route returns kind \"terminal\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-send-waits.ac2",
+            "title": "Given a waiting send on Home, when the upload succeeds, then one conversation is created with the draft id and the uploaded path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-send-waits.ac3",
+            "title": "Given a waiting send on Home, when the upload fails, then no conversation is created and the text stays; \"Send without it\" creates one without attachments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-send-waits.ac4",
+            "title": "Given a waiting send on Home, when the page unmounts or Cancel is pressed, then no conversation is created and nothing navigates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-spec",
+        "title": "Prove the upload path in a real browser",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7160-attachment-upload.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7160-attachment-upload.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-7160-attachment-upload.spec.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-14 in .pan/drafts/PAN-7160.md. Model the spec on tests/pan-7143-first-message.spec.ts with startIsolatedDashboard, drive time with page.clock, and inspect the saved screenshots in light and dark."
+        },
+        "items": [
+          {
+            "id": "browser-spec.ac1",
+            "title": "Given an isolated dashboard and browser context where upload-image never answers, when the page clock runs 30 s, then exactly two upload requests are sent, the card shows \"Upload failed\" with Retry, and Retry against an answering route shows \"Uploaded\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac2",
+            "title": "Given a held upload and typed text, when Enter is pressed, then the waiting row shows and no message is posted; when the upload is released, then exactly one message POST contains the path and the text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac3",
+            "title": "Given a held upload during a waiting send, when its card is removed, then the browser records the request as aborted and the text is sent alone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac4",
+            "title": "Given a reset connection and a failing /api/health, when health answers again and the page clock runs, then the card shows \"Connection lost, retrying…\" and then \"Uploaded\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac5",
+            "title": "Given a failed upload on Home, when \"Send without it\" is pressed, then the create request contains the text and no attachments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document attachment uploads for users and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T01:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7160.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-13 in .pan/drafts/PAN-7160.md. Write the user section, extend the two architecture paragraphs and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/conversations.mdx, when it is read, then it contains an \"Attaching files\" section that covers the 5 MB limit, the 15-second retry, Retry, cancelling by removal, waiting sends and \"Send without it\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when it is read, then it contains the two upload transports with the reason for each, the retry rules and Home's \"uploads\" plan kind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-7160.md with a Fixed heading, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "extract-uploads",
+        "to": "upload-attempt",
+        "type": "blocks"
+      },
+      {
+        "from": "upload-attempt",
+        "to": "cancel-upload",
+        "type": "blocks"
+      },
+      {
+        "from": "cancel-upload",
+        "to": "auto-retry",
+        "type": "blocks"
+      },
+      {
+        "from": "auto-retry",
+        "to": "oversize-refusal",
+        "type": "blocks"
+      },
+      {
+        "from": "auto-retry",
+        "to": "card-states",
+        "type": "blocks"
+      },
+      {
+        "from": "auto-retry",
+        "to": "upload-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "upload-attempt",
+        "to": "upload-telemetry",
+        "type": "blocks"
+      },
+      {
+        "from": "card-states",
+        "to": "conversation-send-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "upload-wait",
+        "to": "conversation-send-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "card-states",
+        "to": "home-send-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "upload-wait",
+        "to": "home-send-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-send-waits",
+        "to": "browser-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "home-send-waits",
+        "to": "browser-spec",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
