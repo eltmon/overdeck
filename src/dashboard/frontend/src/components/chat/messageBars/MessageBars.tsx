@@ -7,9 +7,10 @@ import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObj
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import type { ChatMessage, CompactBoundary } from '../chat-types';
 import { useConversationBookmarks } from '../bookmarks/ConversationBookmarks';
+import { BarPreview } from './BarPreview';
 import { barsInRange, buildMarks, groupMarks, neighbourMark, type BarGroup } from './marks';
 import type { BarJump } from './useBarJump';
-import { useBarsFit } from './useBarsFit';
+import { BAR_HEIGHT_PX, useBarsFit } from './useBarsFit';
 import { useConversationOutline } from './useConversationOutline';
 import type { VisibleRangeStore } from './visibleRange';
 import styles from './messageBars.module.css';
@@ -36,7 +37,7 @@ export interface MessageBarsProps {
   messages: readonly ChatMessage[];
   compactBoundaries: readonly CompactBoundary[] | undefined;
   /** What is loaded: `hasOlder` when the browser does not have the oldest rows. */
-  history?: { hasOlder: boolean; transcript?: string | undefined } | undefined;
+  history?: { hasOlder: boolean; transcript?: string | undefined; pagePath?: string | null } | undefined;
   jump: BarJump;
 }
 
@@ -61,20 +62,26 @@ export function MessageBars({ conversationName, agentId, scrollRef, visibleRange
       incomplete={hasOlder && !outline.complete}
       jump={jump}
       onStep={step}
+      messages={messages}
+      pagePath={history?.pagePath}
     />
   );
 }
 
-function BarsColumn({ groups, visibleRange, incomplete, jump, onStep }: {
+function BarsColumn({ groups, visibleRange, incomplete, jump, onStep, messages, pagePath }: {
   groups: readonly BarGroup[];
   visibleRange: VisibleRangeStore;
   incomplete: boolean;
   jump: BarJump;
   onStep: (direction: 'previous' | 'next') => void;
+  messages: readonly ChatMessage[];
+  pagePath: string | null | undefined;
 }) {
   const barsRef = useRef<HTMLDivElement>(null);
   /** The bar that was focused last: the column is one tab stop. */
   const [stopId, setStopId] = useState<string | null>(null);
+  /** The bar that is pointed at, or focused with the keyboard. */
+  const [previewId, setPreviewId] = useState<string | null>(null);
   // A string, so that a scroll within the same bars renders nothing.
   const onScreen = useSyncExternalStore(visibleRange.subscribe, () => {
     const { from, to } = barsInRange(groups, visibleRange.get());
@@ -84,6 +91,7 @@ function BarsColumn({ groups, visibleRange, incomplete, jump, onStep }: {
   const jumped = groups.findIndex((group) => group.marks.some((mark) => mark.messageId === jump.request?.messageId));
   const current = jumped >= from && jumped <= to ? jumped : to >= from ? from : -1;
   const focused = groups.findIndex((group) => group.target.messageId === stopId);
+  const previewed = groups.findIndex((group) => group.target.messageId === previewId);
   const tabStop = focused >= 0 ? focused : current >= 0 ? current : groups.length - 1;
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -109,7 +117,7 @@ function BarsColumn({ groups, visibleRange, incomplete, jump, onStep }: {
         <ChevronUp size={14} />
       </button>
       {incomplete && <div className={styles.incomplete} role="img" aria-label={INCOMPLETE} title={INCOMPLETE} />}
-      <div ref={barsRef} onKeyDown={onKeyDown}>
+      <div ref={barsRef} className={styles.bars} onKeyDown={onKeyDown} onPointerLeave={() => setPreviewId(null)} onBlur={() => setPreviewId(null)}>
         {groups.map((group, i) => {
           const { target } = group;
           return (
@@ -124,7 +132,11 @@ function BarsColumn({ groups, visibleRange, incomplete, jump, onStep }: {
               aria-label={nameOf(group)}
               aria-current={i === current ? 'true' : undefined}
               tabIndex={i === tabStop ? 0 : -1}
-              onFocus={() => setStopId(target.messageId)}
+              onPointerEnter={() => setPreviewId(target.messageId)}
+              onFocus={(event) => {
+                setStopId(target.messageId);
+                if (event.currentTarget.matches(':focus-visible')) setPreviewId(target.messageId);
+              }}
               onClick={() => jump.jumpTo(target)}
             >
               <span className={styles.line} />
@@ -132,6 +144,16 @@ function BarsColumn({ groups, visibleRange, incomplete, jump, onStep }: {
             </button>
           );
         })}
+        {previewed >= 0 && (
+          <BarPreview
+            group={groups[previewed]!}
+            jumpState={jump.request?.messageId === previewId ? jump.state : null}
+            messages={messages}
+            pagePath={pagePath}
+            // It opens towards the middle of the column, so it stays inside the timeline.
+            style={previewed < groups.length / 2 ? { top: previewed * BAR_HEIGHT_PX } : { bottom: (groups.length - 1 - previewed) * BAR_HEIGHT_PX }}
+          />
+        )}
       </div>
       <button type="button" className={styles.step} aria-label="Next message" title="Next message" onClick={() => onStep('next')}>
         <ChevronDown size={14} />

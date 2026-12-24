@@ -102,6 +102,57 @@
   border-top: 2px dashed var(--faint-foreground);
 }
 
+.bars {
+  position: relative;
+}
+
+.preview {
+  position: absolute;
+  left: 32px;
+  z-index: 6;
+  width: 280px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--foreground);
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-floating);
+  pointer-events: none;
+}
+
+.previewBookmark {
+  color: var(--primary-ink);
+}
+
+.previewText,
+.previewReply {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.previewText {
+  -webkit-line-clamp: 3;
+}
+
+.previewReply {
+  -webkit-line-clamp: 2;
+  color: var(--muted-foreground);
+}
+
+.previewMeta {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .step,
   .line {

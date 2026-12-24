@@ -5,7 +5,7 @@ import { isNativeShell } from '../../../lib/nativeShell';
 /** 760 px of text and 44 px on each side. */
 const MIN_WIDTH_PX = 848;
 const MIN_HEIGHT_PX = 240;
-const BAR_HEIGHT_PX = 8;
+export const BAR_HEIGHT_PX = 8;
 
 export interface BarsFit {
   visible: boolean;
