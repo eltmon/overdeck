@@ -1374,3 +1374,8 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - 2026-12-24 09:15: PAN-7326 measured where the time goes (115 issues the normal way, 66 in conversations). The largest difference is local gates while building: 28 against 8 minutes (median), because the work role lints and tests after every plan item. Not GitHub's queue, as this loop had assumed: its longest wait is 5 to 7 minutes per run. Follow-ups: PAN-7333 to PAN-7338.
 - Learning: cancelling a CI run before a job has started leaves a pull request without a failed check, so GitHub calls it mergeable. Set it to draft until the run was started again.
 - 0.101.0 is not published. The operator has been asked again (q-66726ef1) and has not answered yet; only an explicit yes starts it.
+
+- 2026-12-24 12:20: the operator said yes to publishing 0.101.0. Release commit 8142bd534 (tested code fd006335d, plus changelog), tag v0.101.0 replaced at 12:30 while no package had the version yet, release run 51634784335.
+- 2026-12-24 12:16: the operator keeps the restart notices in the top bar (PAN-7212): #7270 goes in, #7262 is closed.
+- Learning: a browser check on the live dashboard must open issues by link, never by typing into the search. At 12:15 two typed ids became real conversations (PAN-7374).
+- Rule since 11:30: every issue gets its xBRIEF plan before code, also in a conversation; one issue, one plan, one pull request.

@@ -18,6 +18,8 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { Conversation } from '../CommandDeck/ConversationList';
+import { resolveConversationStatus } from '../CommandDeck/conversationStatus';
+import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
 import { agentDisplayName } from '../../lib/agentConversation';
 import { fetchConversations } from '../../lib/conversationListFetch';
 import { usePageStatusPolling } from '../../lib/pageStatusPush';
@@ -181,4 +183,54 @@ export function useTicketConversations(issueId: string, homeWorkspacePath?: stri
   // An ordinary ticket has no membership record: its own workspace is the one checkout to match.
   const memberPaths = listed.length > 0 ? listed : homeWorkspacePath ? [homeWorkspacePath] : [];
   return ticketConversations(rows, issueId, memberPaths, worked.data);
+}
+
+/** A conversation as the epic page lists it (PAN-7139). */
+export interface EpicConversation extends Conversation {
+  /** True for a linked machine's row. */
+  readOnly: boolean;
+  /** The ticket it comes with; null: it belongs to the epic itself. */
+  ticket: string | null;
+  /** What it waits for the operator with; null when it waits for nothing. */
+  asks: string | null;
+}
+
+function askOf(conversation: Conversation): string | null {
+  if (conversation.origin === 'linked') return null;
+  const status = resolveConversationStatus({ ...conversation, isAwaitingPermission: false, isCompacting: false, usageLimited: false, offlineLinked: false });
+  if (status.kind !== 'needs-you') return null;
+  return conversation.pendingAskUserQuestion ? 'Has a question' : status.label;
+}
+
+/**
+ * The conversations of an epic, one row each, first matching rule wins: linked
+ * to the epic; linked to one of its tickets; on this machine and in a workspace
+ * of the epic or of a ticket. It asks the server for nothing per ticket, so a
+ * ticket's own page can list more, such as one that only wrote its commits.
+ * The caller folds the pending-input feeds into `conversations`. Lanes are left
+ * out. Order: with a question first, then live, then newest.
+ */
+export function epicConversations(
+  conversations: readonly Conversation[],
+  epicKey: string,
+  ticketKeys: readonly string[],
+  registry: readonly Pick<WorkspaceRegistryRow, 'id' | 'issueId'>[],
+): EpicConversation[] {
+  const keys = new Map([...ticketKeys, epicKey].map((key) => [key.toUpperCase(), key]));
+  const workspaces = new Map(registry.map((row) => [row.id, row.issueId?.toUpperCase()]));
+  const keyOf = (conversation: Conversation) => {
+    const linked = keys.get(conversation.issueId?.toUpperCase() ?? '');
+    if (linked || conversation.origin === 'linked' || !conversation.workspaceId) return linked;
+    return keys.get(workspaces.get(conversation.workspaceId) ?? '');
+  };
+  const rows = new Map<string, EpicConversation>();
+  for (const conversation of conversations) {
+    const key = conversation.laneRole ? undefined : keyOf(conversation);
+    const id = `${conversation.origin ?? 'local'}:${conversation.tmuxSession}:${conversation.id}`;
+    if (!key || rows.has(id)) continue;
+    rows.set(id, { ...conversation, readOnly: conversation.origin === 'linked', ticket: key === epicKey ? null : key, asks: askOf(conversation) });
+  }
+  return [...rows.values()].sort((left, right) => Number(right.asks !== null) - Number(left.asks !== null)
+    || Number(right.sessionAlive) - Number(left.sessionAlive)
+    || right.createdAt.localeCompare(left.createdAt));
 }

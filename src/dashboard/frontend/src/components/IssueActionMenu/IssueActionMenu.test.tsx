@@ -270,6 +270,22 @@ describe('IssueActionMenu', () => {
     expect(fetchMock).not.toHaveBeenCalledWith('/api/review/PAN-1/trigger', expect.anything());
   });
 
+  it('opens the epic page of an epic, and offers it for no other issue (PAN-7139)', () => {
+    mockStore({ currentIssue: issue({ labels: ['epic'] }) });
+    renderMenu(<IssueActionMenu issueId="PAN-1" mode="overflow-only" />);
+    fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+    fireEvent.click(within(screen.getByTestId('issue-action-overflow-menu')).getByText('Open epic page'));
+    expect(window.location.pathname).toBe('/epics/PAN-1');
+    window.history.replaceState(null, '', '/');
+    cleanup();
+
+    useMenuOpen.setState({ openMenuKey: null });
+    mockStore();
+    renderMenu(<IssueActionMenu issueId="PAN-1" mode="overflow-only" />);
+    fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+    expect(screen.queryByText('Open epic page')).toBeNull();
+  });
+
   describe('Add to order book on an epic (PAN-6398)', () => {
     const books = [{ id: '2026-12-01-book', name: 'Winter book', status: 'draft', items: [] }];
     function orderFetch() {

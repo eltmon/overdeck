@@ -243,6 +243,25 @@ describe('createEpicReader: what the operator stored', () => {
     }
   });
 
+  it('says that a pull request is ready to merge also while it waits', async () => {
+    const { read, deps } = setup();
+    deps.readCounting.mockImplementation(async (key) => ({ pullRequests: key === 'ABC-2' ? [countingPr(8, { review: 'approved' })] : [], incomplete: false, sources: [] }));
+    deps.listEpicItems.mockReturnValue([waitFor(8, 9, 'open')]);
+    expect(ticketsOf(await read('ABC-1'))[0]).toMatchObject({ state: 'blocked', pullRequests: [{ number: 8, ready: true }] });
+  });
+
+  it('says that a pull request is ready to merge when only the merge gate approved it, never with failing checks', async () => {
+    const { read, deps } = setup();
+    deps.loadStates.mockResolvedValue(new Map([derived('ABC-2', { state: 'ready' })]));
+    deps.readCounting.mockImplementation(async (key) => ({
+      pullRequests: key === 'ABC-2' ? [countingPr(8), countingPr(7, { checks: 'failing' })] : [countingPr(9)], incomplete: false, sources: [],
+    }));
+    const [gated, other] = ticketsOf(await read('ABC-1'));
+    expect(gated!.pullRequests.map((pr) => [pr.number, pr.ready])).toEqual([[8, true], [7, undefined]]);
+    expect(gated!.pullRequests[1]).not.toHaveProperty('ready');
+    expect(other!.pullRequests[0]).not.toHaveProperty('ready');
+  });
+
   it('asks the deploy proof for a wait until deployed, and names a ticket of another epic', async () => {
     const { read, deps } = setup();
     deps.readCounting.mockResolvedValue({ pullRequests: [countingPr(8)], incomplete: false, sources: [] });
@@ -281,7 +300,7 @@ describe('createEpicReader: what the operator stored', () => {
       ['Checks failing', [[20, named.id, 'failing']]], ['Checks failing', [[20, named.id, 'failing']]],
     ]);
     expect(epic.attached).toEqual([
-      expect.objectContaining({ id: loose.id, author: 'ada', state: 'needs-you', stateText: 'Ready to merge', pullRequest: expect.objectContaining({ number: 21, itemId: loose.id, waits: [expect.objectContaining({ done: true })] }) }),
+      expect.objectContaining({ id: loose.id, author: 'ada', state: 'needs-you', stateText: 'Ready to merge', pullRequest: expect.objectContaining({ number: 21, itemId: loose.id, ready: true, waits: [expect.objectContaining({ done: true })] }) }),
       expect.objectContaining({ id: unread.id, author: null, state: 'unknown', stateText: 'Could not be read' }),
     ]);
     expect(epic.signal).toEqual({ name: 'needs-you', count: 3 });
@@ -576,7 +595,7 @@ describe('createEpicReader: the key search', () => {
   const source = (name: string) => ({ projectKey: name, repoKey: name, forge: 'github', repository: `acme/${name}`, repoPath: `/code/${name}` }) as TicketWorkSource;
   const match = (number: number, over: Partial<TicketPrMatch> = {}): TicketPrMatch => ({
     number, url: `https://github.com/acme/web/pull/${number}`, title: `PR ${number}`, state: 'open', headRef: `branch-${number}`, headSha: 's',
-    baseRef: 'main', isCrossRepository: false, matchedBy: ['title'], ...over,
+    baseRef: 'main', isCrossRepository: false, author: null, matchedBy: ['title'], ...over,
   });
   const work = (name: string, prs: Record<string, TicketPrMatch[]>, over: Partial<TicketKeysSourceWork> = {}): TicketKeysSourceWork => ({
     projectKey: name, repoKey: name, forge: 'github', repository: `acme/${name}`, repoPath: `/code/${name}`,
@@ -622,7 +641,7 @@ describe('createEpicReader: the key search', () => {
     const calls = heldSearch(reader, 'web');
     const before = epicOf(await reader.read('ABC-1'));
     calls[0]!.finish(work('web', {
-      'ABC-2': [match(5), match(6, { state: 'merged' })],
+      'ABC-2': [match(5, { author: 'ada' }), match(6, { state: 'merged' })],
       'ABC-3': [match(7, { state: 'closed', matchedBy: ['branch', 'body'] })],
     }));
 
@@ -633,9 +652,10 @@ describe('createEpicReader: the key search', () => {
     expect((after.children as EpicTicket[]).map(({ state, stateText }) => [state, stateText])).toEqual(
       (before.children as EpicTicket[]).map(({ state, stateText }) => [state, stateText]));
     expect((after.children as EpicTicket[])[1]!.found).toEqual([{
-      url: 'https://github.com/acme/web/pull/7', repository: 'acme/web', number: 7, title: 'PR 7', state: 'closed', headRef: 'branch-7',
+      url: 'https://github.com/acme/web/pull/7', repository: 'acme/web', number: 7, title: 'PR 7', state: 'closed', headRef: 'branch-7', author: null,
       matchedBy: ['branch', 'body'], confirmed: false,
     }]);
+    expect((after.children as EpicTicket[])[0]!.found.map((pr) => [pr.number, pr.author])).toEqual([[5, 'ada'], [6, null]]);
   });
 
   it('puts each pull request of a ticket into exactly one list', async () => {
@@ -810,6 +830,15 @@ describe('createEpicReader: the key search', () => {
         await reader.read('ABC-1', refresh);
       }
       expect(reader.deps.readConfirmed).not.toHaveBeenCalled();
+    });
+
+    it('keeps the author of the find on a refused pull request', async () => {
+      const reader = setup();
+      const calls = heldSearch(reader, 'web');
+      reader.deps.listAnswers.mockReturnValue([answer('not-this-ticket', 5)]);
+      await reader.read('ABC-1');
+      calls[0]!.finish(work('web', { 'ABC-2': [match(5, { author: 'grace' })] }));
+      expect(ticketsOf(await reader.read('ABC-1'))[0]!.leftOut).toEqual([expect.objectContaining({ itemId: 75, author: 'grace' })]);
     });
 
     it('lists Overdeck\'s own pull request once and without an answer', async () => {

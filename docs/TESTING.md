@@ -273,9 +273,8 @@ Give each case an explicit per-test timeout (`it(name, { timeout: 20_000 },
 fn)`).
 
 CI runs a slow file only when a workflow step names it: today
-`tests/integration/anywhere/two-machine-ac1.slow.test.ts` in the `test-e2e-anywhere`
-job, and every file in `tests/e2e/browser/` in the `test-browser` job. No
-other slow file runs in CI.
+`tests/integration/anywhere/two-machine-ac1.slow.test.ts` and every file in
+`tests/e2e/browser/`, both in the `test-browser` job. No other slow file runs in CI.
 
 Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).
 
@@ -736,8 +735,8 @@ group of whole spec files. The runner balances the groups by the seconds in
 `scripts/playwright-ci-durations.json`, longest spec first. A spec without a
 measurement weighs the mean, so a new spec needs no entry. When the shards
 drift apart, refresh the file from the job logs of a few green runs with
-`node scripts/ci/playwright-durations.mjs <log>...`. The check `test-e2e` is
-green only when every shard and `test-e2e-anywhere` succeeded.
+`node scripts/ci/playwright-durations.mjs <log>...`. The check `test` is green only
+when every shard succeeded.
 
 **Local runs join the gate queue (PAN-7024).** Run Playwright from
 `src/dashboard/frontend` — a run from the repo root does not load this

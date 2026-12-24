@@ -21,7 +21,7 @@ export async function adoptSurvivingVerificationWorkers(): Promise<string[]> {
   const starter = getRequestReviewStarter();
   if (!starter) return [];
   const adopted: string[] = [];
-  for (const worker of listAdoptableVerificationWorkers('request-review')) {
+  for (const worker of await listAdoptableVerificationWorkers('request-review')) {
     try {
       const outcome = await starter(worker.issueId, {
         source: 'verification-adoption',

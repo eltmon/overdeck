@@ -25,13 +25,16 @@ export interface EpicTicketStateInput {
   replacedBy?: string;
 }
 
+/** The pull request can merge now. A wait is a note and does not change it. */
+export function isReadyToMerge(pr: EpicStatePullRequest, overdeckReady: boolean): boolean {
+  return pr.state === 'open' && !pr.isDraft && pr.mergeable === true && pr.checks === 'passing' && (pr.review === 'approved' || overdeckReady);
+}
+
 /** What open pull requests ask of the operator. */
 function pullRequestsNeed(open: readonly EpicStatePullRequest[], overdeckReady: boolean): State | null {
   if (open.some((pr) => pr.checks === 'failing')) return { state: 'needs-you', text: 'Checks failing' };
   if (open.some((pr) => pr.review === 'changes-requested')) return { state: 'needs-you', text: 'Changes requested' };
-  if (open.some((pr) => !pr.isDraft && pr.mergeable === true && pr.checks === 'passing' && (pr.review === 'approved' || overdeckReady))) {
-    return { state: 'needs-you', text: 'Ready to merge' };
-  }
+  if (open.some((pr) => isReadyToMerge(pr, overdeckReady))) return { state: 'needs-you', text: 'Ready to merge' };
   return null;
 }
 

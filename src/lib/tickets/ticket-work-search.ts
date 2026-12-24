@@ -14,6 +14,7 @@ export interface TicketCandidatePr {
   headSha: string;
   baseRef: string;
   isCrossRepository: boolean;
+  author: string | null;
   commitMessages: string[];
   /** The forge reported more than 100 commits; only the first 100 are in `commitMessages`. */
   commitsTruncated: boolean;
@@ -61,6 +62,7 @@ export interface TicketPrMatch {
   headSha: string;
   baseRef: string;
   isCrossRepository: boolean;
+  author: string | null;
   matchedBy: TicketMatchField[];
 }
 
@@ -172,6 +174,7 @@ function toPrMatch(pr: TicketCandidatePr, matchedBy: TicketMatchField[]): Ticket
     headSha: pr.headSha,
     baseRef: pr.baseRef,
     isCrossRepository: pr.isCrossRepository,
+    author: pr.author,
     matchedBy,
   };
 }

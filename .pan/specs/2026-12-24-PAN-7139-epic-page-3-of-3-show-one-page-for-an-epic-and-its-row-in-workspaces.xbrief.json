@@ -1,0 +1,852 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T15:56:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7139: Epic page 3 of 3, Show: one page for an epic, and its row in Workspaces",
+    "updated": "2026-12-24T15:56:59.444Z"
+  },
+  "plan": {
+    "id": "pan-7139",
+    "title": "Epic page 3 of 3, Show: one page for an epic, and its row in Workspaces",
+    "status": "running",
+    "uid": "4d2a0010-3145-4a45-8272-3be2eeb71a85",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-24T15:56:25Z",
+    "updated": "2026-12-24T15:56:59.444Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7139",
+        "label": "PAN-7139",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "epic",
+      "workspaces",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "One page, its row and its ways in, in one frontend. The operator fixed the split into Read, Store and Show on 2026-12-23, and this is Show. Most files are small new components and their tests; the changes to existing files are a route, a prop or one list. The parts share one model and one set of request functions, and a page without a way in, or a row without a page, is of no use alone.",
+      "canonicalFilename": "2026-12-24-PAN-7139-epic-page-3-of-3-show-one-page-for-an-epic-and-its-row-in-workspaces.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Read and Store can answer what is in an epic and keep what the operator says about it, but nobody can see or use that: there is no page, no row in Workspaces and no way to confirm a found pull request except by calling a route.",
+      "Proposal": "A page at /epics/:key built as approach A of the approved mockup, on the routes of #7137 and #7138, with a pure model that decides groups and Open next; a row per kept epic in the Workspaces section with its active ticket workspaces nested; and three ways in. The server adds two facts: the author of a found pull request, and whether a pull request is ready to merge.",
+      "NonGoals": "- No named groups (the mockup's B).\n- No merge from the page, and no warning before a merge.\n- No tracker status change.\n- A wait never hides, disables or delays Merge.\n- A found pull request changes no group, count or signal before it is confirmed.\n- No feature flag, no dialog, no new nav item and no new section.\n- No second rule for active, finished or Agent working; #7130's rule is not changed.\n- No request per ticket.\n- No work on several pull requests per project in the membership record (#7118).\n- No sharing of stored rows between machines.\n- No screen in the phone app's /m views; a phone browser gets the page and the drawer.\n- No new HTTP route."
+    },
+    "autoDecisions": [
+      {
+        "summary": "One plan with 8 items and a size justification, not sibling issues",
+        "rationale": "The operator fixed the order of three issues on 2026-12-23 and this is the third; the page, the row and the ways in are of use only together."
+      },
+      {
+        "summary": "The server gains the author of a found pull request",
+        "rationale": "The issue lists the author in the found list and the search does not read it; a probe showed that the GitHub query still costs 1 point."
+      },
+      {
+        "summary": "The server gains `ready` per pull request",
+        "rationale": "Readiness also depends on Overdeck's merge gate, which the answer does not hold; one rule stays in epic-state.ts."
+      },
+      {
+        "summary": "Tickets of unknown state get their own group, shown only when there are any",
+        "rationale": "#7137 says that unknown never reads as active or finished, and none of the six groups fits."
+      },
+      {
+        "summary": "Open next has a fixed order of nine steps, including failing checks after a conversation's question and a named next mover",
+        "rationale": "The issue gives the first three and asks for one sentence otherwise; the mockup gives the texts."
+      },
+      {
+        "summary": "The epic's row counts asking conversations as well as the server's signal",
+        "rationale": "Otherwise the page says 2 wait for you and the row says 1."
+      },
+      {
+        "summary": "Conversations are matched by link and by workspace, not by commits",
+        "rationale": "A request per ticket would be up to 80 polls for 40 tickets; the docs name the difference."
+      },
+      {
+        "summary": "Opened last is kept in the browser",
+        "rationale": "It only decides order, and the server does not know what a browser shows."
+      },
+      {
+        "summary": "Finished tickets do not nest, and a finished epic releases its active tickets",
+        "rationale": "The issue says that active ticket workspaces nest; otherwise a finished epic would hide active work."
+      },
+      {
+        "summary": "All workspaces lists the kept epics",
+        "rationale": "The section shows four rows, so a fifth kept epic would have no way in."
+      },
+      {
+        "summary": "The row menu can take back a confirmed pull request",
+        "rationale": "The mockup has only Undo, and a wrong Confirm must be reversible later."
+      },
+      {
+        "summary": "Waits are read-only on the ticket workspace page",
+        "rationale": "The issue asks for the wait line there; it is changed in one place, the epic page."
+      },
+      {
+        "summary": "Overdeck says not deployed: a muted link instead of the button",
+        "rationale": "The issue limits the button to where Overdeck cannot see deploys, but a deploy check that keeps failing would leave the operator no way out."
+      },
+      {
+        "summary": "Phone means a narrow browser window, not the phone app's /m screens",
+        "rationale": "The issue names the drawer and 390 px, which are the desktop page's."
+      }
+    ],
+    "items": [
+      {
+        "id": "epic-pr-facts",
+        "title": "The epic read says who wrote a found pull request and whether one is ready to merge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T15:56:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7139",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/epics.ts",
+            "src/lib/tickets/ticket-work-search.ts",
+            "src/lib/tickets/ticket-github-source.ts",
+            "src/lib/tickets/ticket-gitlab-source.ts",
+            "src/lib/epics/epic-state.ts",
+            "src/dashboard/server/services/epic-read.ts",
+            "src/dashboard/server/services/epic-overlay.ts",
+            "src/dashboard/server/services/epic-item-commands.ts",
+            "tests/unit/lib/epics/epic-state.test.ts",
+            "tests/unit/lib/tickets/ticket-work-search.test.ts",
+            "tests/unit/lib/tickets/ticket-github-source.test.ts",
+            "tests/unit/lib/tickets/ticket-gitlab-source.test.ts",
+            "src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "src/dashboard/server/services/__tests__/epic-item-commands.test.ts",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run tests/unit/lib/epics/epic-state.test.ts tests/unit/lib/tickets/ticket-work-search.test.ts tests/unit/lib/tickets/ticket-github-source.test.ts tests/unit/lib/tickets/ticket-gitlab-source.test.ts src/dashboard/server/routes/__tests__/tickets.test.ts src/dashboard/server/services/__tests__/epic-read.test.ts src/dashboard/server/services/__tests__/epic-item-commands.test.ts src/dashboard/server/routes/__tests__/epics.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add `author: string | null` to EpicMention and thread it from the GitHub fragment (`author { login }`) and the GitLab row through TicketCandidatePr and TicketPrMatch. Take the \"Ready to merge\" rule out of pullRequestsNeed into an exported isReadyToMerge and put `ready?: true` on EpicListedPullRequest, for tickets (with the merge gate's approval) and for loose pull requests. A wait never changes `ready`. State this in docs/WORKSPACES-AND-PROJECTS.md, \"Four lists\" and the state table."
+        },
+        "items": [
+          {
+            "id": "epic-pr-facts.ac1",
+            "title": "Given a search result with an author, when the epic is read, then the found pull request returns that author, and null when the forge gave none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-pr-facts.ac2",
+            "title": "Given an approved, mergeable, passing, non-draft pull request with an open wait, when the epic is read, then it returns ready: true and its ticket returns state blocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-pr-facts.ac3",
+            "title": "Given a pull request that only Overdeck's merge gate approved, when the epic is read, then it returns ready: true; one with failing checks returns no ready field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-pr-facts.ac4",
+            "title": "Given an answer \"not this ticket\", when the epic is read, then leftOut returns the author that the find had",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-page-core",
+        "title": "The epic page opens at /epics/:key with header, Open next, progress and the work list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T15:56:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7139",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "epic-found",
+            "epic-waits",
+            "epic-attach",
+            "epic-section",
+            "epic-ways-in"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/appChromeLabels.ts",
+            "src/dashboard/frontend/src/App/topbar/Breadcrumb.tsx",
+            "src/dashboard/frontend/src/components/Header.tsx",
+            "src/dashboard/frontend/src/App/routes.epics.test.ts",
+            "src/dashboard/frontend/src/components/epics/openEpic.ts",
+            "src/dashboard/frontend/src/components/epics/epicApi.ts",
+            "src/dashboard/frontend/src/components/epics/useEpicList.ts",
+            "src/dashboard/frontend/src/components/epics/useEpic.ts",
+            "src/dashboard/frontend/src/components/epics/epicOpened.ts",
+            "src/dashboard/frontend/src/components/epics/epicModel.ts",
+            "src/dashboard/frontend/src/components/epics/epicText.ts",
+            "src/dashboard/frontend/src/components/epics/EpicPage.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicNext.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicWorkList.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicRowMenu.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicConversations.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicFound.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicWaits.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicAttach.tsx",
+            "src/dashboard/frontend/src/components/epics/__tests__/epicFixtures.ts",
+            "src/dashboard/frontend/src/components/epics/__tests__/epicModel.test.ts",
+            "src/dashboard/frontend/src/components/epics/__tests__/EpicPage.test.tsx",
+            "src/dashboard/frontend/src/components/epics/__tests__/useEpicList.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/useIssueConversations.ts",
+            "src/dashboard/frontend/src/components/issue-detail/epicConversations.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/dashboard/no-loss-audit.test.ts",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/epics/__tests__/epicModel.test.ts src/components/epics/__tests__/EpicPage.test.tsx src/components/epics/__tests__/useEpicList.test.tsx src/components/issue-detail/epicConversations.test.ts src/components/issue-detail/useIssueConversations.test.ts src/App/routes.epics.test.ts src/App/topbar/Breadcrumb.test.tsx src/components/knowledge/KnowledgePage.test.tsx",
+            "npx vitest run tests/unit/dashboard/no-loss-audit.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the named frontend and root test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-11",
+            "FR-12",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "acJustification": "The foundation item: the route, the choice of Open next, the list, polling, the error states and conversations with a question fail independently, so each has its own criterion."
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add the `epic` tab, its route, crumb and telemetry value; the plain request functions; the hooks; the pure model (groups, the nine steps of Open next in D-5, progress, finds, loops); epicConversations (D-7) over the rows of useAskingConversations, which folds in the pending-input feeds (D-6); and the page with keep and remove, the search line and the error states. Create EpicFound, EpicFoundList, EpicRelated, EpicWaits, EpicAttach and EpicRowMenu with the exact props of the PRD and an empty body, and mount them, so that the later items edit only their own files."
+        },
+        "items": [
+          {
+            "id": "epic-page-core.ac1",
+            "title": "Given /epics/abc-12, when it is opened, reloaded or reached with Back, then the epic page renders for ABC-12, and /epics without a key renders the All workspaces page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-page-core.ac2",
+            "title": "Given a fixture for each step of D-5, when the page renders, then Open next shows that step's item, exactly one element has the primary button style, and neither a found pull request nor one on a blocked ticket is chosen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-page-core.ac3",
+            "title": "Given tickets in every state, when the list renders, then groups appear in the order of the PRD, empty groups are left out, Finished is closed and shows its keys, and Merge is a link also on a blocked ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-page-core.ac4",
+            "title": "Given a running search, when time advances with fake timers, then the page reads every 3 s and shows \"Looking for pull requests, 3 of 12 repositories\"; after it ends the page reads every 30 s and names each failed repository with Try again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-page-core.ac5",
+            "title": "Given a 502 with lastGood, no children, \"unsupported\" and a 404, when the page renders, then it shows the last answer with its time, the sentence of D-4, and the server's message with a way back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-page-core.ac6",
+            "title": "Given a conversation of the epic whose question only the pending-input feed reports, when the page renders, then it shows under Waiting for you; Keep in Workspaces stores the epic, and Remove from Workspaces takes it out with Undo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-found",
+        "title": "Confirm, refuse and bring back the pull requests that Overdeck found",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T15:56:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7139",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/epics/EpicFound.tsx",
+            "src/dashboard/frontend/src/components/epics/__tests__/EpicFound.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/epics/__tests__/EpicFound.test.tsx"
+          ],
+          "expected_outputs": [
+            "EpicFound.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Fill in EpicFound (dashed line per find), EpicFoundList (the list behind the count: a stored set of ids, at most 500, late finds enter on a click) and EpicRelated (mentions with a two-step Attach, left-out ones with Bring back). Undo removes each written answer by its id."
+        },
+        "items": [
+          {
+            "id": "epic-found.ac1",
+            "title": "Given a find that would be ready to merge, when the page renders, then it changes no group, count or Open next until it is confirmed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-found.ac2",
+            "title": "Given eight finds with two unticked, when the button \"Confirm 6, leave out 2\" is pressed, then one request sends exactly those eight pairs; with all ticked the button reads \"Confirm all 8\", with none \"Leave out 8\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-found.ac3",
+            "title": "Given the open list, when a poll brings one more find, then the list shows \"1 more found\" and the request does not name it until the operator adds it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-found.ac4",
+            "title": "Given an answer, when the epic is read again, then the pull request is not asked about; Undo and Bring back return it to \"Found, not confirmed\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-found.ac5",
+            "title": "Given a refusal by the server, when it arrives, then the panel shows its text and preserves the ticks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-waits",
+        "title": "Say that one pull request waits for another, and when it is deployed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T15:56:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7139",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/epics/EpicWaits.tsx",
+            "src/dashboard/frontend/src/components/epics/__tests__/EpicWaits.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/epics/__tests__/EpicWaits.test.tsx"
+          ],
+          "expected_outputs": [
+            "EpicWaits.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Fill in EpicWaits: the lines of open and done waits, \"It's deployed\" by status (D-23), remove with Undo by addresses, and the panel with the epic's other open pull requests, a look-up by dry run for a pasted link, and Merged or Deployed."
+        },
+        "items": [
+          {
+            "id": "epic-waits.ac1",
+            "title": "Given a pasted link, when Look up is pressed, then one dry run is sent and its title, author and state render; Add wait then sends one write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-waits.ac2",
+            "title": "Given a wait that would close a loop, when the panel renders, then a listed choice is disabled with \"already waits for this one\", and a pasted one shows the server's loop message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-waits.ac3",
+            "title": "Given a wait with status deploy-not-visible, when it renders, then the button \"It's deployed\" shows; with status not-deployed only the muted link \"It's deployed anyway\" shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-waits.ac4",
+            "title": "Given a confirmed deploy wait that is removed, when Undo is pressed, then the wait is created again with its addresses and confirmed again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-waits.ac5",
+            "title": "Given a blocked ticket with an approved, passing pull request, when its waits render, then its Merge link stays enabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-attach",
+        "title": "Attach and detach loose work in two steps, and mark tickets from the row menu",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T15:56:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7139",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/epics/EpicAttach.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicConversations.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicRowMenu.tsx",
+            "src/dashboard/frontend/src/components/epics/__tests__/EpicAttach.test.tsx",
+            "src/dashboard/frontend/src/components/epics/__tests__/EpicRowMenu.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/LinkConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/workspace/LinkConversationPanel.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketConversationsPanel.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/epics/__tests__/EpicAttach.test.tsx src/components/epics/__tests__/EpicRowMenu.test.tsx src/components/workspace/LinkConversationPanel.test.tsx src/components/workspace/TicketWorkspacePage.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Fill in EpicAttach (look up by dry run, then confirm). Give LinkConversationPanel an optional `epic` mode: only conversations without a ticket, a confirm step, its own words. Complete EpicConversations with Attach, Detach with Undo, the three origins of D-8, and the read-only drawer for a linked machine, by exporting PeekDrawer and metaLine from TicketConversationsPanel. Fill in EpicRowMenu: optional, replaced by, taking a confirmed pull request back, and Detach of a loose pull request."
+        },
+        "items": [
+          {
+            "id": "epic-attach.ac1",
+            "title": "Given the attach panels for a pull request and for a conversation, when the operator has not pressed Attach in the second step, then no write request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-attach.ac2",
+            "title": "Given a conversation that is linked to a ticket, when the conversation panel lists choices for an epic, then it is not offered; without the epic mode the panel behaves as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-attach.ac3",
+            "title": "Given an attached conversation, when Detach is pressed, then its link is removed, the text says that the conversation is unchanged, and Undo links it again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-attach.ac4",
+            "title": "Given a conversation on a linked machine, when its row renders, then it says \"read only here\", opens the drawer and shows no Detach",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-attach.ac5",
+            "title": "Given the row menu, when a ticket is marked optional or replaced, a confirmed pull request is refused or a loose one is detached, then one request is sent for it, the row renders the new state, and the menu or Undo takes it back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-section",
+        "title": "A kept epic is one row in Workspaces with its tickets under it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T15:56:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7139",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/ticketWorkspaces.ts",
+            "src/dashboard/frontend/src/components/frame/ticketWorkspaces.test.ts",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.tsx",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.test.tsx",
+            "src/dashboard/frontend/src/components/frame/epicRows.module.css",
+            "src/dashboard/frontend/src/components/frame/WorkspacesSection.tsx",
+            "src/dashboard/frontend/src/components/frame/WorkspacesBlock.tsx",
+            "src/dashboard/frontend/src/components/frame/useWorkspacesSectionRows.ts",
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/WorkspacesSection.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx",
+            "src/dashboard/frontend/src/App.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/ticketWorkspaces.test.ts src/components/frame/TicketWorkspacesList.test.tsx src/components/frame/__tests__/WorkspacesSection.test.tsx src/components/frame/__tests__/LeftColumn.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add the pure nestEpics and shownEpicTickets beside #7130's rule without changing it, read the kept epics in the section's hook, and render epic rows with the chevron, the connector of the mockup, at most four tickets and \"N more\". Pass selectedEpicKey from App through LeftColumn, and close the phone drawer when the epic or workspace on screen changes."
+        },
+        "items": [
+          {
+            "id": "epic-section.ac1",
+            "title": "Given two kept epics that share a ticket, when the section renders, then the ticket nests under the one opened last and leaves the flat list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-section.ac2",
+            "title": "Given an epic with six active ticket workspaces, when it is on screen, then four tickets and \"2 more\" render, a ticket on screen keeps a place, and an epic that is not on screen renders closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-section.ac3",
+            "title": "Given four epics and three tickets, when the section renders, then four top-level rows show and an epic counts as one; a finished epic is under Finished and its active tickets are in the flat list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-section.ac4",
+            "title": "Given one-project mode, when no ticket of an epic includes the project by its member projects or its prefix, then the epic is left out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-section.ac5",
+            "title": "Given the seven present cases of ticketWorkspaces.test.ts, when they run unchanged, then each returns the same result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-ways-in",
+        "title": "Reach the epic page from the issue menu, a ticket page and All workspaces",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T15:56:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7139",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueActions.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issueActions.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issueActions.parity.test.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketRepositoryTable.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/issueActions.test.ts src/lib/__tests__/issueActions.parity.test.tsx src/lib/__tests__/issueActions.menu-by-state.test.ts src/components/IssueActionMenu/IssueActionMenu.test.tsx src/components/workspace/TicketWorkspacePage.test.tsx src/components/workspace/TicketWorkspacesPage.test.tsx"
+          ],
+          "expected_outputs": [
+            "the six named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Add the registry action openEpicPage, enabled by a new optional isEpic in IssueActionState with the present isEpicIssue test. On the ticket workspace page show \"Part of <KEY>\" and the waits of its open pull requests from GET /api/epics, matched by prKey because stored addresses are lower case. On All workspaces add the key field and the list of kept epics per tab."
+        },
+        "items": [
+          {
+            "id": "epic-ways-in.ac1",
+            "title": "Given an issue that isEpicIssue accepts, when its action menu opens, then \"Open epic page\" renders and opens /epics/<KEY>; another issue's menu does not show it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-ways-in.ac2",
+            "title": "Given a kept epic that holds the ticket, when the ticket workspace page renders, then it shows \"Part of <KEY>\", which opens the epic page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-ways-in.ac3",
+            "title": "Given a wait on one of the ticket's pull requests stored with a lower-case address, when the page renders, then the wait line shows under that repository and the Merge link stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-ways-in.ac4",
+            "title": "Given five kept epics, when All workspaces renders, then each is listed in the Active or Finished tab, and the key field opens any typed key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-proof-docs",
+        "title": "Browser proof at four widths, a live check and the docs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T15:56:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7139",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/epic-page.spec.ts",
+            "features/workspaces.mdx",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "changelog.d/pan-7139.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/epic-page.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "epic-page.spec.ts passes at 390, 780, 1100 and 1440 px in light and dark",
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Write the Playwright spec on the pattern of ticket-workspace.spec.ts with an isolated dashboard and a fresh browser context per test, look at each screenshot beside the mockup, run the live check with its fallback, write \"Follow an epic\" in features/workspaces.mdx, \"The epic page\" in docs/WORKSPACES-AND-PROJECTS.md, and the changelog entry. Fix what the screenshots show in the component that causes it. The live check reads only."
+        },
+        "items": [
+          {
+            "id": "epic-proof-docs.ac1",
+            "title": "Given 40 tickets with titles of 120 characters, when the page renders at 390, 780, 1100 and 1440 px in light and dark, then neither the document, the page nor the list scrolls sideways and no two text boxes of a work row overlap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-proof-docs.ac2",
+            "title": "Given an open epic in the section and a window 700 px high, when the left column renders, then the New conversation button is wholly inside the column and nothing covers it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-proof-docs.ac3",
+            "title": "Given a real epic, when its page renders from the branch's build, then each state in it equals the tracker's and forge's, and the PR text describes this without private ticket or repository names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-proof-docs.ac4",
+            "title": "Given an unmocked POST to an epic route of the isolated dashboard with the headers of epicApi.ts, when it is sent, then the route returns 404 with code unknown-epic, not 401 or 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-proof-docs.ac5",
+            "title": "features/workspaces.mdx contains the steps for Confirm, \"Waits for\", \"It's deployed\", optional and replaced tickets and the one-machine limit; docs/WORKSPACES-AND-PROJECTS.md contains the order of Open next, the section's rules and why this page can show more pull requests than a ticket workspace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "epic-pr-facts",
+        "to": "epic-page-core",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-page-core",
+        "to": "epic-found",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-page-core",
+        "to": "epic-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-page-core",
+        "to": "epic-attach",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-page-core",
+        "to": "epic-section",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-page-core",
+        "to": "epic-ways-in",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-found",
+        "to": "epic-proof-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-waits",
+        "to": "epic-proof-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-attach",
+        "to": "epic-proof-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-section",
+        "to": "epic-proof-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-ways-in",
+        "to": "epic-proof-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

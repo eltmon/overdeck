@@ -4,7 +4,7 @@
  *
  * It lists work the operator set up on purpose (PAN-7144): tickets that span
  * projects or whose PRs were gathered, as `TicketWorkspacesList` rows, in
- * every mode; and with a project selected, the project's other rail rows
+ * every mode, under the epics the operator keeps (PAN-7139); and with a project selected, the project's other rail rows
  * (operator scratch rows, favorited rows) in their kind-icon style with their
  * memory phase, then the Archived (N) expander. An ordinary issue is in
  * Issues, never here. With nothing to list it renders nothing. `+` opens a
@@ -92,13 +92,15 @@ export interface WorkspacesSectionProps {
   onOpenAllWorkspaces?: () => void;
   /** PAN-6979: the workspace page on screen; its ticket row reads as current. */
   selectedWorkspaceId?: string | null;
+  /** PAN-7139: the epic whose page is on screen. */
+  selectedEpicKey?: string | null;
 }
 
-export function WorkspacesSection({ selectedProject, selectedWorkspaceId = null, onSelectWorkspace, onNewWorkspace, onOpenAllWorkspaces = () => {} }: WorkspacesSectionProps) {
+export function WorkspacesSection({ selectedProject, selectedWorkspaceId = null, selectedEpicKey = null, onSelectWorkspace, onNewWorkspace, onOpenAllWorkspaces = () => {} }: WorkspacesSectionProps) {
   const [archivedExpanded, setArchivedExpanded] = useState(false);
-  const { projectKey, projectName, tickets, active, archived, empty } = useWorkspacesSectionRows(selectedProject);
+  const { projectKey, projectName, sections, active, archived, empty } = useWorkspacesSectionRows(selectedProject);
   if (empty) return null;
-  const hasTickets = tickets.active.length + tickets.finished.length > 0;
+  const hasTickets = sections.active.length + sections.finished.length > 0;
 
   return (
     <section aria-label="Workspaces" data-testid="sidebar-workspaces">
@@ -120,8 +122,9 @@ export function WorkspacesSection({ selectedProject, selectedWorkspaceId = null,
       ) : null}
       {hasTickets ? (
         <TicketWorkspacesList
-          groups={tickets}
+          sections={sections}
           selectedWorkspaceId={selectedWorkspaceId}
+          selectedEpicKey={selectedEpicKey}
           onSelectWorkspace={onSelectWorkspace}
           onOpenAllWorkspaces={onOpenAllWorkspaces}
         />

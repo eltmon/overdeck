@@ -40,6 +40,11 @@ describe('Breadcrumb (PAN-5292 WI-E8)', () => {
     expect(crumb).not.toHaveTextContent('od-registry');
   });
 
+  it('reads "Workspaces / <key>" on the page of an epic (PAN-7139)', () => {
+    renderCrumb(<Breadcrumb activeTab="epic" selectedProjectKey={null} epicKey="ABC-12" />);
+    expect(screen.getByTestId('topbar-crumb')).toHaveTextContent(/^Workspaces\/ABC-12$/);
+  });
+
   it('falls back to Home when the deck has no active pane yet', () => {
     renderCrumb(<Breadcrumb activeTab="command-deck" selectedProjectKey="od-registry" />);
     expect(screen.getByTestId('topbar-crumb')).toHaveTextContent('overdeck/Home');

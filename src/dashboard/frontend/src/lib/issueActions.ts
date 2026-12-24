@@ -42,6 +42,7 @@ export type IssueActionKey =
   | 'cancel'
   | 'open'
   | 'viewPr'
+  | 'openEpicPage'
   | 'addToOrderBook'
   | 'tasks'
   | 'createWorkspace';
@@ -101,6 +102,8 @@ export interface IssueActionState {
   isInActiveOrderBook?: boolean;
   /** PAN-4849 — the issue runs on Deft Directive's pipeline (from GET /api/deft/issues). */
   isDeftPipeline?: boolean;
+  /** PAN-7139 — the issue is an epic, so it has an epic page. */
+  isEpic?: boolean;
 }
 
 interface ActionEntryBase<Key extends string> {
@@ -660,6 +663,7 @@ const ISSUE_ACTION_DEFINITIONS: Omit<IssueActionEntry, 'scope'>[] = [
   { key: 'cancel', label: 'Cancel issue', description: 'Cancel this issue and clean up its unfinished run.', panVerb: null, endpoint: '/api/issues/:id/cancel', enabledWhen: canCancelIssue, phasePrimary: phasePrimary('cancel'), kind: 'destructive', group: 'danger', placement: 'menu' },
   { key: 'open', label: 'Open in editor', description: 'Open this issue’s workspace in your editor.', panVerb: 'open', endpoint: null, enabledWhen: hasWorkspace, phasePrimary: phasePrimary('open'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'viewPr', label: 'Open pull request', description: 'Open the pull request in your browser.', panVerb: null, endpoint: null, enabledWhen: hasPrTarget, phasePrimary: phasePrimary('viewPr'), kind: 'safe', group: 'inspect', placement: 'menu' },
+  { key: 'openEpicPage', label: 'Open epic page', description: 'Open one page with this epic’s tickets, pull requests and conversations.', panVerb: null, endpoint: null, enabledWhen: (state) => state.isEpic === true, phasePrimary: phasePrimary('openEpicPage'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'addToOrderBook', label: 'Add to order book', description: 'Queue this issue in an order book so the Flywheel can pick it up.', panVerb: null, endpoint: null, enabledWhen: canAddToOrderBook, phasePrimary: phasePrimary('addToOrderBook'), kind: 'dialog', group: 'lifecycle', placement: 'menu' },
   { key: 'tasks', label: 'Show plan and tasks', description: 'Open the plan’s task checklist.', panVerb: null, endpoint: '/api/issues/:id/tasks', enabledWhen: (state) => state.hasTasks || state.hasPlan, phasePrimary: phasePrimary('tasks'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'createWorkspace', label: 'Create workspace', description: 'Create the isolated working copy (branch, folder, containers) for this issue.', panVerb: null, endpoint: '/api/workspaces', enabledWhen: (state) => !hasWorkspace(state), phasePrimary: phasePrimary('createWorkspace'), kind: 'dialog', group: 'lifecycle', placement: 'contextual' },

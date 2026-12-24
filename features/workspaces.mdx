@@ -222,7 +222,7 @@ After an issue's pull request merges, close it out with `pan close <id>` or the 
 - **A project's Home, More menu, Main checkout**: opens the project's main workspace and creates it the first time.
 - **Cmd-K or Ctrl-K, Workspaces group**: the same workspaces for every project, plus every main checkout, shown under its project's name. Type to filter by name or project. Selecting one opens its view.
 
-Rows in the Workspaces section show a short status. A main or scratch row shows the phase that Overdeck's memory gave it, such as `exploring`, `building` or `shipping`. A ticket row shows its repo count, how many of its PRs merged and one status, such as **Checks failing**, **Agent working** or **Ready to merge**.
+Rows in the Workspaces section show a short status. A main or scratch row shows the phase that Overdeck's memory gave it, such as `exploring`, `building` or `shipping`. A ticket row shows its repo count, how many of its PRs merged and one status, such as **Checks failing**, **Agent working** or **Ready to merge**. An epic that you keep is one row with its active tickets under it (see [Follow an epic](#follow-an-epic)).
 
 The workspace view (`/workspace/<id>`) shows one workspace: its conversations and its memory (status headline, phase and recent observations). A ticket workspace opens the ticket page instead; its **Terminal and plan** button shows the agent terminal while an agent runs, the xBRIEF plan and the verification gates.
 
@@ -237,6 +237,23 @@ One ticket can need changes in several repositories, and the PRs may already exi
 - **Projects on the merge train.** A ticket cannot span a project that merges through the merge train. Overdeck refuses the gather and names the fix: set `merge_train: disabled` under that project in `~/.overdeck/projects.yaml`.
 - **See the conversations.** The Conversations panel lists every conversation that worked on the ticket: those linked to it, those that ran in one of its checkouts, and those a linked machine reports for the key. A conversation on another machine is read-only here. **Link a conversation** adds an earlier conversation from this machine.
 
+
+## Follow an epic
+
+One effort often needs several tickets, in several repositories. The page of an epic shows them together: every ticket under it, their pull requests and conversations, and the one thing to open next.
+
+**Open one.** Choose **Open epic page** in the menu of an issue that is an epic. Or open **All workspaces** in the left column, and type a key under **Open a ticket as an epic**: any ticket key works. The page of a ticket shows **Part of ABC-1** for each epic that you keep.
+
+**Open next.** The page has one main button. It offers, in this order: a pull request that is ready to merge, the one that most work waits for first; a conversation that asks you something; failing checks or requested changes; another ticket that needs you. When nothing needs you, it says what moves next.
+
+- **Confirm the pull requests that Overdeck found.** Overdeck searches your registered projects for pull requests whose branch or title names a ticket of the epic. Each shows as **Found, not confirmed** and changes nothing until you answer. Press **Confirm** or **Not this ticket** on one. To answer all of them, open **N found, not confirmed** beside **Work**, untick the wrong ones and press the button; it says what it does. **Maybe related** holds the ones that only mention a ticket and the ones that you left out, with **Bring back**.
+- **Say what waits for what.** Press **Waits for…** beside an open pull request. Choose another one of the epic, or paste a link to any pull request you can read and press **Look up**. Then choose **Merged** or **Deployed** and press **Add wait**. The ticket shows as **Blocked** until then. This is your note: it never locks a merge, and **Merge** stays.
+- **Confirm a deploy.** Overdeck sees a deploy only where release checks are set up for the repository. Everywhere else, press **It's deployed** once it is.
+- **Mark a ticket optional or replaced.** Open the menu at the end of its row. The ticket stays in the list, but no longer counts as needed work. The same menu takes the mark back, and takes back a pull request that you confirmed by mistake.
+- **Attach work without a ticket.** **Attach pull request…** takes a link. **Attach…** beside **Conversations** offers the conversations on this machine that have no ticket. Both ask once more before they attach, and both can be detached. A conversation of one of the tickets shows by itself, and one on a linked machine is read-only here.
+- **Keep it in Workspaces.** **Keep in Workspaces** adds the epic to the left column; your first answer or note does so too. Its active tickets then stand under it. **Remove from Workspaces** takes only the row away.
+
+The epic is finished when someone closes it in the tracker. Overdeck never changes a ticket's status from this page, and you merge on GitHub or GitLab. What you confirm, attach, mark and note stays on this machine: your other machines do not see it. Overdeck cannot list the tickets of a GitLab issue; you can still attach pull requests and conversations to it.
 
 ## Creating a workspace from the dashboard
 

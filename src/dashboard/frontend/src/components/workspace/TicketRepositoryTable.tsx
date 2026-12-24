@@ -12,12 +12,18 @@
  * "Merged" — and every color sits beside text that says the same thing.
  * When the table is 640px wide or more the rows form a table; narrower, each
  * row is a labelled card (a container query, so an open side panel counts).
+ *
+ * Under an open pull request stands what it waits for in an epic (PAN-7139). It
+ * is a note: the Merge link stays, and it is changed on the epic's page.
  */
 import { useState, type ReactNode } from 'react';
 import { branchReviewPath } from '@overdeck/contracts';
-import { Check, ChevronDown, ChevronRight, ExternalLink, GitPullRequest } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ExternalLink, GitPullRequest, Hourglass } from 'lucide-react';
 
 import { cn } from '../../lib/utils';
+import { prKey, shortPr, type EpicKeyedWait } from '../epics/epicModel';
+import { waitStatusText } from '../epics/epicText';
+import { navigateToEpic } from '../epics/openEpic';
 import { MemberDiff, type MemberChangesRow } from '../issue-detail/MemberChanges';
 import { SIGNAL_DOT_CLASSES } from '../frame/ticketWorkspaces';
 import { CHECKS_TEXT, CHECKS_TONE, forgeName, memberMergeState, mergeabilityText, reviewText } from './ticketWorkspaceText';
@@ -59,11 +65,27 @@ function MergeCell({ member }: { member: MemberChangesRow }) {
   );
 }
 
-function RepositoryRow({ member }: { member: MemberChangesRow }) {
+function WaitLine({ wait }: { wait: EpicKeyedWait }) {
+  const Icon = wait.done ? Check : Hourglass;
+  return (
+    <p data-testid={`ticket-repo-wait-${wait.id}`} className="mt-1.5 flex items-start gap-[6px] text-[12px] text-muted-foreground">
+      <Icon aria-hidden className="mt-[3px] h-3.5 w-3.5 shrink-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {wait.done ? 'Waited' : 'Waits'} for{' '}
+        <a href={wait.pullRequest.url} target="_blank" rel="noopener noreferrer" title={wait.pullRequest.repository} className="font-mono-ui text-foreground hover:underline">{shortPr(wait.pullRequest)}</a>
+        {' '}to be {wait.until}. {waitStatusText(wait)} Change it on{' '}
+        <button type="button" onClick={() => navigateToEpic(wait.epicKey)} className="font-mono-ui text-foreground hover:underline">{wait.epicKey}</button>.
+      </span>
+    </p>
+  );
+}
+
+function RepositoryRow({ member, waits }: { member: MemberChangesRow; waits: readonly EpicKeyedWait[] }) {
   const [open, setOpen] = useState(false);
   const pr = member.pr ?? null;
   const prUrl = pr?.url ?? member.prUrl ?? null;
   const state = memberMergeState(member);
+  const ownWaits = prUrl && state.kind !== 'merged' && state.kind !== 'closed' ? waits.filter((wait) => prKey(wait.waitingUrl) === prKey(prUrl)) : [];
   const comparison = member.comparison;
   const reviewLink = member.repo
     ? branchReviewPath({ project: member.key, repo: member.repo, base: `origin/${member.targetBranch}`, head: member.branch, mode: 'three-dot' })
@@ -128,12 +150,13 @@ function RepositoryRow({ member }: { member: MemberChangesRow }) {
         ) : null}
         {member.adopted ? <span className="@[640px]:ml-auto">Gathered from an existing PR · branch kept as is</span> : null}
       </div>
+      {ownWaits.map((wait) => <WaitLine key={wait.id} wait={wait} />)}
       {open && member.repo ? <div className="mt-2 min-w-0"><MemberDiff member={member} repo={member.repo} /></div> : null}
     </li>
   );
 }
 
-export function TicketRepositoryTable({ members }: { members: readonly MemberChangesRow[] }) {
+export function TicketRepositoryTable({ members, waits = [] }: { members: readonly MemberChangesRow[]; waits?: readonly EpicKeyedWait[] }) {
   return (
     <div data-testid="ticket-repo-table" className="@container overflow-hidden rounded-md border border-border bg-card">
       <div className={cn('hidden border-b border-border px-4 py-2 text-[12px] text-muted-foreground', GRID)}>
@@ -145,7 +168,7 @@ export function TicketRepositoryTable({ members }: { members: readonly MemberCha
         <span aria-hidden />
       </div>
       <ul>
-        {members.map((member) => <RepositoryRow key={member.key} member={member} />)}
+        {members.map((member) => <RepositoryRow key={member.key} member={member} waits={waits} />)}
       </ul>
     </div>
   );
