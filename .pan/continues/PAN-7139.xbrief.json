@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7139",
   "created": "2026-12-24T15:57:08.607Z",
-  "updated": "2026-12-24T15:58:18.968Z",
+  "updated": "2026-12-24T15:58:19.577Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "epic-pr-facts.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T15:58:18.968Z"
+    },
+    "epic-page-core": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T15:58:19.577Z"
     }
   }
 }
