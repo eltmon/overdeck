@@ -4,12 +4,13 @@ import { DagRenderer, layoutDag } from '../DagRenderer.tsx';
 import { Data, Fold } from './Details.jsx';
 
 /** The map page: the work items and the `blocks` links between them, then every relationship as a list. */
-export function DependencyMap({ items, edges, current, zoom, onOpen, stateOf, pen, target }) {
+export function DependencyMap({ items, edges, current, zoom, direction, onOpen, stateOf, pen, target }) {
   const root = useRef(null);
   const dag = items.map((v, i) => ({
     id: v.id ?? '@' + i,
     title: v.title,
-    assignee: v.id && v.id.length < 20 ? v.id : undefined,
+    // A longer id would run into the next box, which is 26 px away in a rank from top to bottom.
+    assignee: v.id && v.id.length <= 13 ? v.id : undefined,
     status: { completed: 'done', running: 'in-progress', blocked: 'blocked' }[stateOf(v)] || 'waiting',
   }));
   const blocks = edges.filter(
@@ -62,7 +63,7 @@ export function DependencyMap({ items, edges, current, zoom, onOpen, stateOf, pe
         rect.y - box.y + rect.height / 2 - box.height / 2,
       );
     }
-  }, [items, edges, current, zoom]);
+  }, [items, edges, current, zoom, direction]);
   return (
     <div className="mapwrap" ref={root}>
       <h1>Dependency map</h1>
@@ -70,8 +71,15 @@ export function DependencyMap({ items, edges, current, zoom, onOpen, stateOf, pe
         {items.length} work items · {blocks.length} blocking relationships. Select a node to open its work item.
       </p>
       <div className="graph">
-        <div className="diagram" style={{ width: Math.max(450, layoutDag(dag, blocks).width * zoom) }}>
-          <DagRenderer nodes={dag} edges={blocks} showLegend={false} onNodeClick={onOpen} />
+        <div className="diagram" style={{ width: Math.max(450, layoutDag(dag, blocks, direction).width * zoom) }}>
+          <DagRenderer
+            nodes={dag}
+            edges={blocks}
+            showLegend={false}
+            direction={direction}
+            subtitleSize={11}
+            onNodeClick={onOpen}
+          />
         </div>
       </div>
       <Fold

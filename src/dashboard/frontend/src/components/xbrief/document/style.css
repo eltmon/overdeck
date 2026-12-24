@@ -388,6 +388,13 @@ kbd {
   max-width: 42%;
   overflow: hidden;
 }
+.direction {
+  display: flex;
+  gap: 2px;
+}
+.direction [aria-pressed='true'] {
+  background: var(--accent);
+}
 .body {
   min-height: 0;
   flex: 1;

@@ -30,6 +30,7 @@ import {
   FileCode2,
   ListChecks,
   ArrowLeft,
+  ArrowRight,
   Braces,
   CircleDot,
   Settings2,
@@ -38,6 +39,7 @@ import {
 import { canSave, infoKey, parse, rollup, validate } from '../../../../../../../packages/xbrief/model.mjs';
 import { fields, words, countAC, kids, childKey, human, list, txt, put, at, diff } from './fields.js';
 import { Fold, Mark, Data } from './Details.jsx';
+import { readDirection, saveDirection } from './mapView.js';
 // The status shown for an item. A container marked `auto` takes its children's.
 const stateOf = (t) => (t.status === 'auto' ? rollup(t) || 'auto' : t.status);
 // One array for every plan without links, so the map does not center again on each render.
@@ -65,6 +67,7 @@ export function DocumentViewer({
     [config, edit] = useState(null),
     [drawer, menu] = useState(false),
     [zoom, scale] = useState(1),
+    [direction, turn] = useState(readDirection),
     [undo, setUndo] = useState([]);
   const [opened, setOpened] = useState(copy ? copy.name : null);
   const [notice, report] = useState(firstNotice);
@@ -788,6 +791,27 @@ export function DocumentViewer({
               </>
             )}
             {page === 'map' && (
+              <div className="direction" role="group" aria-label="Map direction">
+                {[
+                  ['down', 'Top to bottom', ArrowDown],
+                  ['right', 'Left to right', ArrowRight],
+                ].map(([value, label, Icon]) => (
+                  <button
+                    key={value}
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={direction === value}
+                    onClick={() => {
+                      turn(value);
+                      saveDirection(value);
+                    }}
+                  >
+                    <Icon />
+                  </button>
+                ))}
+              </div>
+            )}
+            {page === 'map' && (
               <select aria-label="Zoom" value={zoom} onChange={(e) => scale(+e.target.value)}>
                 {[0.22, 0.4, 0.72, 1, 1.35].map((z) => (
                   <option key={z} value={z}>
@@ -804,6 +828,7 @@ export function DocumentViewer({
                 edges={edges}
                 current={items[idx]?.id}
                 zoom={zoom}
+                direction={direction}
                 onOpen={(id) => (id.startsWith('@') ? jump(+id.slice(1)) : target(id))}
                 stateOf={stateOf}
                 pen={pen}

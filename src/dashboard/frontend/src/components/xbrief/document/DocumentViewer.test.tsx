@@ -183,3 +183,69 @@ describe('DocumentViewer', () => {
     expect(screen.queryByRole('button', { name: 'Review & save' })).toBeNull();
   });
 });
+
+describe('the dependency map', () => {
+  const linked = plan({ items: [item('a'), item('b'), item('c')], edges: [{ from: 'a', to: 'b', type: 'blocks' }] });
+  const box = (id: string) => document.querySelector<SVGElement>(`[data-node-id="${id}"]`)!;
+  const corner = (id: string) => ['x', 'y'].map((name) => Number(box(id).querySelector('rect')!.getAttribute(name)));
+  const showMap = () => {
+    show(linked);
+    click(/^Dependency map/);
+  };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('marks the links and neighbors of the box under the pointer, and Enter opens its item', () => {
+    showMap();
+    expect(box('a')).toHaveClass('focus');
+    fireEvent.mouseLeave(box('a'));
+    fireEvent.mouseEnter(box('c'));
+    expect(document.querySelectorAll('path.lit')).toHaveLength(0);
+    fireEvent.mouseEnter(box('b'));
+    expect(document.querySelectorAll('path.lit')).toHaveLength(1);
+    expect(box('b')).toHaveClass('focus');
+    expect(box('a')).toHaveClass('near');
+    expect(box('c')).not.toHaveClass('near');
+    fireEvent.keyDown(box('b'), { key: 'Enter' });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Title b');
+  });
+
+  it('runs from top to bottom by default', () => {
+    showMap();
+    expect(screen.getByRole('button', { name: 'Top to bottom' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Left to right' })).toHaveAttribute('aria-pressed', 'false');
+    expect(corner('b')[1]).toBeGreaterThan(corner('a')[1]! + 54);
+  });
+
+  it('remembers left to right for the next viewer', () => {
+    showMap();
+    click('Left to right');
+    expect(corner('b')[0]).toBeGreaterThan(corner('a')[0]! + 176);
+    expect(localStorage.getItem('overdeck.xbrief.mapDirection')).toBe('right');
+    cleanup();
+    showMap();
+    expect(screen.getByRole('button', { name: 'Left to right' })).toHaveAttribute('aria-pressed', 'true');
+    expect(corner('b')[0]).toBeGreaterThan(corner('a')[0]! + 176);
+  });
+
+  it('still turns the map when the browser refuses storage', () => {
+    const refuse = () => {
+      throw new Error('denied');
+    };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(refuse);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refuse);
+    showMap();
+    expect(screen.getByRole('button', { name: 'Top to bottom' })).toHaveAttribute('aria-pressed', 'true');
+    click('Left to right');
+    expect(corner('b')[0]).toBeGreaterThan(corner('a')[0]! + 176);
+  });
+
+  it('shows only an id that fits its box', () => {
+    show(plan({ items: [item('thirteen-char'), item('fourteen-chars')] }));
+    click(/^Dependency map/);
+    expect(box('thirteen-char').textContent).toContain('thirteen-char ·');
+    expect(box('fourteen-chars').textContent).not.toContain('fourteen-chars ·');
+  });
+});
