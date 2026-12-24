@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7239",
   "created": "2026-12-24T06:44:25.258Z",
-  "updated": "2026-12-24T06:46:51.574Z",
+  "updated": "2026-12-24T06:47:40.838Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,26 @@
       "doneAt": "2026-12-24T06:46:47.369Z"
     },
     "gate-hints-name-script": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7239",
-      "claimedAt": "2026-12-24T06:46:51.574Z"
+      "claimedAt": "2026-12-24T06:46:51.574Z",
+      "doneAt": "2026-12-24T06:47:40.837Z"
+    },
+    "gate-hints-name-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:47:40.837Z"
+    },
+    "gate-hints-name-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:47:40.837Z"
+    },
+    "gate-hints-name-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:47:40.837Z"
+    },
+    "gate-hints-name-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:47:40.837Z"
     }
   }
 }
