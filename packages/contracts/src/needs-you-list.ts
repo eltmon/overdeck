@@ -238,6 +238,8 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
   const subjectIds = new Set(sources.subjects.map((subject) => `${subject.source}:${subject.agentId}`));
   const decisions = sources.decisions.filter((decision) => decision.remote || !subjectIds.has(`${decision.source}:${decision.id}`));
   const decided = new Set(decisions.flatMap((decision) => decidedIssueId(decision) ?? []));
+  // A held agent's blocked pane marks its issue too. The hold stands for that mark, but not for a failure that has its own row.
+  const held = new Set(decisions.flatMap((decision) => decision.usageLimitHold?.entries ?? []).flatMap((entry) => entry.issueId?.toUpperCase() ?? []));
   const issueRows = new Map<string, FeedIssueRow>();
   const entries: FeedEntryRow[] = [];
   for (const row of sources.feedRows ?? []) {
@@ -252,7 +254,7 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
     const standing = items.get(key);
     if (standing) {
       if (row) items.set(key, { ...standing, row });
-    } else if (!decided.has(id)) {
+    } else if (!decided.has(id) && (row || !held.has(id))) {
       items.set(key, {
         key,
         kind: 'issue',
