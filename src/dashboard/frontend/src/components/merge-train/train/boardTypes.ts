@@ -12,6 +12,9 @@ export type BlockerType = 'failing_checks' | 'merge_conflict' | 'unresolved_conv
 
 export interface CarBlocker { type: BlockerType; summary: string; details?: string }
 
+/** PAN-7352: a cancel that still holds this PR. `by` is `operator`, or a conversation or agent id. */
+export interface AutoMergeCancelled { by: string; at: string | null }
+
 export interface CarPr { label: string; url: string | null }
 
 export type MergeStepKey = 'queued' | 'validating-pr' | 'preparing-work-agent' | 'rebasing'
@@ -32,6 +35,8 @@ export interface TrainCar {
   readyAt: string | null;
   mergeAt: string | null;
   autoMergeRowId: number | null;
+  /** Who cancelled the auto-merge of this PR, while that holds. */
+  autoMergeCancelled?: AutoMergeCancelled | null;
   step: MergeStepKey | null;
   notes: string | null;
   blockers: CarBlocker[];
@@ -51,6 +56,7 @@ export interface TrainStrike {
   state: StrikeState;
   route: 'auto-merge' | 'batch';
   reviewSummary: string | null;
+  autoMergeCancelled?: AutoMergeCancelled | null;
   notes: string | null;
   step: MergeStepKey | null;
   blockers: CarBlocker[];

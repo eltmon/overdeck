@@ -191,6 +191,12 @@ export const FAILED_PILL = 'Last merge failed';
 export const HELD_PILL = 'Waiting for batch';
 export const READY_PILL = 'Ready';
 
+/** PAN-7352: `by` is `operator`, or the id of the conversation or agent that cancelled. */
+export function autoMergeCancelledLine(by: string): string {
+  return `Auto-merge cancelled by ${by === 'operator' ? 'the operator' : by}`;
+}
+export const SCHEDULE_AGAIN_LABEL = 'Schedule again';
+
 // ─── Step tracker ─────────────────────────────────────────────────────────
 
 /** The nine merge steps (the pre-Cut AwaitingMergePage tracker). */
