@@ -22,25 +22,27 @@ if (process.argv.length !== 3 || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(versi
   process.exit(2);
 }
 
+// Before the folder and the install exist: a signal that comes first would end the check and leave both behind.
+let child;
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    try {
+      if (child?.pid) process.kill(-child.pid, 'SIGKILL');
+    } catch { /* it has already ended */ }
+    process.exit(128 + constants.signals[signal]);
+  });
+}
+
 const folder = mkdtempSync(join(tmpdir(), 'overdeck-clean-install-'));
 process.on('exit', () => rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
 
 // Its own process group, so that stopping the check also stops what npx started.
-const child = spawn('npx', ['--yes', '--cache', join(folder, 'cache'), `@overdeck/core@${version}`, '--version'], {
+child = spawn('npx', ['--yes', '--cache', join(folder, 'cache'), `@overdeck/core@${version}`, '--version'], {
   cwd: folder,
   env: { ...process.env, npm_config_prefix: join(folder, 'prefix') },
   stdio: ['ignore', 'pipe', 'inherit'],
   detached: true,
 });
-
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-  process.on(signal, () => {
-    try {
-      process.kill(-child.pid, 'SIGKILL');
-    } catch { /* it has already ended */ }
-    process.exit(128 + constants.signals[signal]);
-  });
-}
 
 let output = '';
 child.stdout.on('data', (chunk) => { output += chunk; });
