@@ -1266,6 +1266,13 @@ A successful handoff prints the new conversation id, terminal session, model, ef
 harness, project (when set), issue, handoff document path and dashboard link. Fallbacks print the same
 details plus a yellow fallback notice.
 
+`pan handoff` prints the new conversation's id and link as soon as the dashboard
+creates it, before it waits for the session, so you have them even if the command
+is stopped. While that handoff is still in progress, a repeat from the same
+conversation into the same directory with the same focus is refused: no new
+conversation is created, and the message names the running one. A handoff with a
+different focus or a different directory is accepted.
+
 A handoff whose session cannot start is removed if it has no session and no
 messages. `pan handoff` prints the reason and `No conversation was kept.`, and the
 dashboard shows the same reason in a notice. A handoff document already written
