@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7135",
   "created": "2026-12-24T03:58:11.683Z",
-  "updated": "2026-12-24T04:20:04.421Z",
+  "updated": "2026-12-24T04:20:20.715Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "read-state-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T04:20:04.420Z"
+    },
+    "row-mark": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7135",
+      "claimedAt": "2026-12-24T04:20:20.715Z"
     }
   }
 }
