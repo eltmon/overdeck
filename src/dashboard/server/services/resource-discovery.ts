@@ -37,6 +37,7 @@ import {
   readPipelineMembershipSnapshotsForProjects,
   refreshMembershipSnapshotsForProjects,
 } from './pipeline-membership.js';
+import { spawnTurn } from '../../../lib/spawn-pacer.js';
 
 const execFileAsync = promisify(execFile);
 const RECENT_ACTIVITY_WINDOW_MS = 5_000;
@@ -374,16 +375,19 @@ async function loadProjectBranchSnapshot(projectPath: string): Promise<{
   remote: string[];
   ahead: Set<string>;
 }> {
-  const run = (extraArgs: string[] = []) => execFileAsync('git', [
-    'for-each-ref',
-    '--format=%(refname:short)',
-    ...extraArgs,
-    ...PROJECT_BRANCH_PATTERNS,
-  ], {
-    cwd: projectPath,
-    encoding: 'utf-8',
-    timeout: 10000,
-  }).catch(() => ({ stdout: '' }));
+  const run = async (extraArgs: string[] = []): Promise<{ stdout: string }> => {
+    await spawnTurn();
+    return execFileAsync('git', [
+      'for-each-ref',
+      '--format=%(refname:short)',
+      ...extraArgs,
+      ...PROJECT_BRANCH_PATTERNS,
+    ], {
+      cwd: projectPath,
+      encoding: 'utf-8',
+      timeout: 10000,
+    }).catch(() => ({ stdout: '' }));
+  };
 
   const [allRefs, unmergedRefs] = await Promise.all([
     run(),

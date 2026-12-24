@@ -31,6 +31,7 @@ import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
 import { priceGhListCall } from './gh-cost.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { assertGitHubCallAllowed, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
+import { spawnTurn } from '../spawn-pacer.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -81,8 +82,9 @@ export interface RunGhOptions {
  * that this call is already metered, so a `pan` command run from an agent
  * shell is not counted twice.
  */
-function defaultExec(args: string[], options: GhExecOptions): Promise<{ stdout: string }> {
+async function defaultExec(args: string[], options: GhExecOptions): Promise<{ stdout: string }> {
   const { env, ...rest } = options;
+  await spawnTurn();
   return execFileAsync('gh', args, {
     encoding: 'utf-8',
     ...rest,

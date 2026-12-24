@@ -126,6 +126,7 @@ export {
   readRepoMergeRequestsStaleOk,
   toChecksStateFromPipeline,
 } from './gitlab-mr-listing.js';
+import { spawnTurn } from '../spawn-pacer.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -388,6 +389,7 @@ function qualifiesForOutsidePrCheck(issueId: string, pr: LoadedPr | null | undef
 }
 
 async function gitWorktreeList(projectPath: string): Promise<string> {
+  await spawnTurn();
   const { stdout } = await execFileAsync('git', ['worktree', 'list', '--porcelain'], { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
   return stdout;
 }
@@ -519,6 +521,7 @@ function forgeReader(projectPath: string) {
 async function readBranchWithGit(projectPath: string, branch: string): Promise<DerivedBranchState | null> {
   const run = async (args: string[]): Promise<string | null> => {
     try {
+      await spawnTurn();
       const { stdout } = await execFileAsync('git', args, { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
       return stdout.trim();
     } catch {

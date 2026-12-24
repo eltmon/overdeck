@@ -37,6 +37,7 @@ import { parseIssueIdFromText } from './resource-utils.js';
 import { createTracker } from './tracker/factory.js';
 import type { Issue, TrackerType } from './tracker/interface.js';
 import { issueIdFromTrackerIssue } from './tracker/issue-id.js';
+import { spawnTurn } from './spawn-pacer.js';
 
 const execFileAsync = promisify(execFile);
 const GRAPHQL_ALIAS_CHUNK_SIZE = 50;
@@ -442,6 +443,7 @@ const defaultDeps: PipelineMembershipGatherDeps = {
   listSpecIssueIds: async (projectPath) =>
     (await Effect.runPromise(listSpecs(projectPath))).map((entry) => entry.issueId),
   run: async (command, args, cwd) => {
+    await spawnTurn();
     const { stdout } = await execFileAsync(command, args, {
       cwd,
       encoding: 'utf-8',

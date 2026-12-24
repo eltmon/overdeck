@@ -84,6 +84,18 @@ describe('attributeSpawnCaller (PAN-6174, ac1)', () => {
     expect(attributeSpawnCaller(stack)).toBe('loadGitStatus<readWorkspaceGitStatus');
   });
 
+  it('names the caller of a spawn that waited for its turn inside Promise.all (PAN-7159)', () => {
+    const stack = [
+      'Error',
+      '    at childSpawnListener (/d/server.js:1:1)',
+      '    at execFile (node:child_process:349:17)',
+      '    at run (/d/server.js:19:58)',
+      '    at async Promise.all (index 1)',
+      '    at async loadProjectBranchSnapshot (/d/server.js:20:72)',
+    ].join('\n');
+    expect(attributeSpawnCaller(stack)).toBe('run<loadProjectBranchSnapshot');
+  });
+
   it('returns unknown when every app frame is plumbing, or there are no app frames', () => {
     const onlyPlumbing = [
       'Error',

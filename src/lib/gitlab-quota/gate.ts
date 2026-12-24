@@ -33,6 +33,7 @@ import { NON_ESSENTIAL_GITHUB_CALLERS, type GitHubQuotaCaller } from '@overdeck/
 import { currentGitHubCaller } from '../github-quota/caller-context.js';
 import { getOverdeckHome } from '../paths.js';
 import { countGitLabCall } from './call-counter.js';
+import { spawnTurn } from '../spawn-pacer.js';
 
 /** The host charged when a `glab` call does not say which one it reaches. */
 export const DEFAULT_GITLAB_HOST = 'gitlab.com';
@@ -245,6 +246,7 @@ export function gitLabCall<T>(options: GitLabCallOptions, run: () => Promise<T>)
     if (lowUntil > now) throw new GitLabRateLimitedError(host, lowUntil, { backgroundOnly: true });
     countGitLabCall(caller, options.op);
     try {
+      await spawnTurn();
       return await run();
     } catch (error) {
       if (error instanceof GitLabRateLimitedError || !isRefusal(error)) throw error;

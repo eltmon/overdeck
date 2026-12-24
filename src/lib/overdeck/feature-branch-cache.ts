@@ -14,6 +14,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import type { DerivedBranchState } from '@overdeck/contracts';
+import { spawnTurn } from '../spawn-pacer.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -37,6 +38,7 @@ const DETERMINISTIC_GIT_FAILURE = /not a git repository|not a valid object name|
 
 async function runGit(projectPath: string | undefined, args: string[]): Promise<GitRun> {
   try {
+    await spawnTurn();
     const { stdout } = await execFileAsync('git', args, { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
     return { ok: true, stdout };
   } catch (error) {

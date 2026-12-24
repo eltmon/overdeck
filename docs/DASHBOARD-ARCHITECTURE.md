@@ -4884,6 +4884,17 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   memo (`resetFirstRunCheckMemo`) and prerequisite catalog
   (`invalidatePrerequisiteCatalog`). Home then fetches `GET /api/prerequisites`
   again so the rows reflect the tools the server can use.
+- **Spawn pacing (PAN-7159).** Node starts a child process on the calling thread, and
+  a large dashboard process makes each start slower, so a batch of `git`, `gh` or
+  `glab` starts in one turn stopped the server for up to 245 ms. `spawnTurn()`
+  (`src/lib/spawn-pacer.ts`) allows two starts per event-loop turn, in order. The
+  `gh` runner, the GitLab gate, and the git reads behind the issue states, the
+  pipeline membership, the project branch lists and the linked git folders wait
+  for it. Use it before a spawn that runs once per repository or issue. It paces
+  starts only; it does not limit how many processes run at once.
+- **Project lookup (PAN-7159).** `findContainingProject` indexes the canonical roots
+  once per loaded projects.yaml (and again after 30 s) and walks up from the path,
+  so a lookup does not compare the path with every project.
 - **Spawn counts.** `services/child-spawn-counter.ts` counts every async
   spawn by source (`git`, `gh`, `glab`, `other`) on the `child_process`
   diagnostics channel. Each 60 s event-loop sample carries the window's counts

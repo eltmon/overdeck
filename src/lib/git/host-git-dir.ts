@@ -29,6 +29,7 @@ import { promisify } from 'node:util';
 
 import { applyGitRepoExecGuard, GIT_REPO_EXEC_GUARD_MARKER, withGitConfigEntries } from '../git-repo-exec-guard.js';
 import { getOverdeckHome } from '../paths.js';
+import { spawnTurn } from '../spawn-pacer.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -65,6 +66,7 @@ type ConfigEntry = readonly [key: string, value: string];
 async function readConfigFile(file: string, keys: string): Promise<ConfigEntry[]> {
   const env = { ...process.env };
   for (const name of ['GIT_DIR', 'GIT_WORK_TREE', ...LOCATION_VARS]) delete env[name];
+  await spawnTurn();
   const { stdout } = await execFileAsync('git', ['config', '--file', file, '--no-includes', '-z', '--get-regexp', keys], { cwd: '/', env, encoding: 'utf8', timeout: 10_000 })
     .catch((error: { code?: unknown }) => {
       if (error.code === 1) return { stdout: '' }; // no such key

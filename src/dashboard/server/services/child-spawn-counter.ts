@@ -61,10 +61,11 @@ export function classifyChildSpawn(
  * Wrappers every caller goes through; the frame above them names the caller.
  * `get` is the settled-TTL cache (src/lib/concurrency.ts); `try`/`catch` are
  * Effect.tryPromise's callbacks (verified with real spawn stacks, PAN-6174).
+ * `Promise.all` names no caller; it shows once a spawn waits for its turn (PAN-7159).
  */
 const PLUMBING_FRAMES = new Set([
   'childSpawnListener', 'execFileAsync', 'execAsync', 'runGit', 'git', 'runDu',
-  'tmuxExecAsync', 'get', 'try', 'catch',
+  'tmuxExecAsync', 'get', 'try', 'catch', 'Promise.all',
 ]);
 export const CHILD_SPAWN_CALLERS_PER_WINDOW = 8;
 const MAX_TRACKED_CALLERS = 200;

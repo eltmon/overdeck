@@ -12,6 +12,7 @@ import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { findProjectByPath } from '../projects.js';
 import { tryResolveProjectTrackerType } from '../project-tracker-type.js';
 import { PR_LISTING_ACTIVE_TTL_MS, PR_LISTING_IDLE_TTL_MS, prListingIdleTtlMs } from './pr-freshness.js';
+import { spawnTurn } from '../spawn-pacer.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -30,6 +31,7 @@ const cachedHasRemote = createSettledTtlPromiseCache<string, boolean>(PR_CACHE_R
  */
 function hasGitRemote(projectPath: string): Promise<boolean> {
   return cachedHasRemote(projectPath, async () => {
+    await spawnTurn();
     const { stdout } = await execFileAsync('git', ['remote'], { cwd: projectPath, timeout: 5_000 });
     return stdout.trim().length > 0;
   });
