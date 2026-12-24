@@ -12,7 +12,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { findFolderToplevel, gitEnvForFolder } from '../../git/folder-git.js';
 import { worktreeSettings } from '../../git/host-git-dir.js';
-import { captureCheckpoint, diffCheckpointFiles } from '../checkpoint-manager.js';
+import { sageoxMergeGuardForIssue } from '../../sageox/merge-guard.js';
+import { captureCheckpoint, captureTurnCheckpoint, diffCheckpointFiles } from '../checkpoint-manager.js';
 import { readWorkspaceGitStatus } from '../../../dashboard/server/services/workspace-status-reader.js';
 import { workingTreeStamp } from '../working-tree-stamp.js';
 
@@ -64,6 +65,14 @@ it.each([
   expect(await diff()).toHaveLength(1);
   expect(await diff()).toHaveLength(1);
   expect(await workingTreeStamp(workspace)).not.toBeNull();
+  const checkout = join(root, 'checkout');
+  git(checkout, 'update-ref', 'refs/remotes/origin/main', 'main');
+  const guard = () => sageoxMergeGuardForIssue('PAN-1', git(checkout, 'rev-parse', 'feature/pan-1'), 'feature/pan-1', {
+    resolveProject: () => ({ projectKey: 'p', projectPath: checkout, config: null }),
+    workspacePath: () => workspace, isGitWorkTree: async () => true, readCommitted: async () => false, memberRoots: async () => null,
+  });
+  expect(await guard()).toEqual({ ok: true });
+  await Effect.runPromise(captureTurnCheckpoint(workspace, 'conv-1', 'tb-1'));
   expect(await worktreeSettings(record)).toEqual([['core.excludesfile', '/one']]);
 
   rmSync(join(record, file), { recursive: true });
@@ -72,6 +81,8 @@ it.each([
   expect(await findFolderToplevel(workspace)).toBeNull();
   expect(await workingTreeStamp(workspace)).toBeNull();
   await expect(diff()).rejects.toThrow();
+  expect(await guard()).toMatchObject({ ok: false, reason: expect.stringContaining('Refused to run git') });
+  await expect(Effect.runPromise(captureTurnCheckpoint(workspace, 'conv-1', 'te-1'))).rejects.toThrow();
   if (file === '') expect(await worktreeSettings(record)).toEqual([]);
 });
 
