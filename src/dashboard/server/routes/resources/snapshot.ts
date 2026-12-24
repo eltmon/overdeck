@@ -69,6 +69,10 @@ let resourcesTickInFlight: Promise<void> | null = null;
 /** When the last full build finished (ms epoch); null before the first. */
 let lastSnapshotBuiltAtMs: number | null = null;
 
+function readContainers() {
+  return enrichContainersWithLimits(getCurrentDockerStats());
+}
+
 /** PAN-5840 D13: issue id (uppercased) → title from the server's issue cache. */
 function readIssueTitles(): Map<string, string> {
   const titles = new Map<string, string>();
@@ -119,7 +123,7 @@ function readHostDiskOnce(): ReturnType<typeof readHostDiskUsage> {
 /** PAN-6438 / PAN-6484: the inputs both the full build and the idle light tick need. */
 function buildHostVitalsInputsEffect(options: { includeAgentStats: boolean }) {
   return Effect.gen(function* () {
-    const containers = enrichContainersWithLimits(getCurrentDockerStats());
+    const containers = readContainers();
     const healthEvidence = yield* getResourcesHealthEvidenceEffect();
 
     // PAN-3917 FR-12: the agent inventory is the terminal backend's, read
@@ -376,7 +380,7 @@ export function getResourcesSnapshotEffect(): Effect.Effect<ReturnType<typeof js
  */
 export function getResourcesResponseEffect(view: string | null): ReturnType<typeof getResourcesSnapshotEffect> {
   if (view === 'containers') {
-    return Effect.sync(() => jsonResponse({ containers: enrichContainersWithLimits(getCurrentDockerStats()) }));
+    return Effect.sync(() => jsonResponse({ containers: readContainers() }));
   }
   return getResourcesSnapshotEffect();
 }
