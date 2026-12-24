@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7338",
   "created": "2026-12-24T14:43:06.778Z",
-  "updated": "2026-12-24T14:51:12.530Z",
+  "updated": "2026-12-24T14:53:11.940Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,14 +88,35 @@
       "doneAt": "2026-12-24T14:51:10.722Z"
     },
     "transcript-reader": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7338",
-      "claimedAt": "2026-12-24T14:51:11.597Z"
+      "claimedAt": "2026-12-24T14:51:11.597Z",
+      "doneAt": "2026-12-24T14:53:11.940Z"
     },
     "timeline-github": {
       "status": "in_progress",
       "claimedBy": "agent-pan-7338",
       "claimedAt": "2026-12-24T14:51:12.530Z"
+    },
+    "transcript-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:11.940Z"
+    },
+    "transcript-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:11.940Z"
+    },
+    "transcript-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:11.940Z"
+    },
+    "transcript-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:11.940Z"
+    },
+    "transcript-reader.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:11.940Z"
     }
   }
 }
