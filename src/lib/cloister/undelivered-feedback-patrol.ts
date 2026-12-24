@@ -19,6 +19,9 @@
  * 3. **Then the operator.** `UNDELIVERED_RAISE_AFTER_MS` after that, a case that is still open gets
  *    its one Needs-you row. A pull request that cannot be read raises nothing in that patrol.
  *
+ * It also sends the Flywheel's line about a review that found the same blocker again
+ * (PAN-7298, repeated-blocker-notice.ts).
+ *
  * "Told", "raised" and "cleared" are at-most-once keys in the event store, so none of them repeats
  * after a restart. The routine never throws.
  */
@@ -36,6 +39,7 @@ import type { DeaconTickContext } from './deacon-tick-context.js';
 import { REVIEW_NOT_CONVERGING_PREFIX } from './feedback-delivery-record.js';
 import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 import type { PrFacts } from './pr-facts.js';
+import { tellFlywheelOfRepeatedBlockers } from './repeated-blocker-notice.js';
 import { FAILURE_ANNOUNCE_MAX_AGE_MS, isAnnouncedRunnerFailure } from './verification-failure-patrol.js';
 
 /** How long the Flywheel has a case for itself before the operator sees it. */
@@ -398,7 +402,9 @@ export async function watchUndeliveredFeedback(
       const issueId = workspace.issueId?.toUpperCase();
       if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
       try {
-        const cases = undeliveredCases(issueId, readPipelineJournal(workspace.path), now);
+        const entries = readPipelineJournal(workspace.path);
+        actions.push(...await tellFlywheelOfRepeatedBlockers(issueId, entries, now - FAILURE_ANNOUNCE_MAX_AGE_MS, deps));
+        const cases = undeliveredCases(issueId, entries, now);
         for (const found of cases.settled) actions.push(...await settle(issueId, found, 'the pipeline moved on', now, deps));
         for (const found of cases.open) {
           const judged = await judge(issueId, workspace.path, found, now, deps, actions);

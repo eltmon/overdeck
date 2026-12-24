@@ -11,7 +11,8 @@ import { Effect } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type * as TmuxModule from '../../src/lib/tmux.js';
+import type * as TmuxModule from '../../../src/lib/tmux.js';
+import { eventually } from '../../helpers/eventually.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -34,6 +35,9 @@ let routeDispose: (() => Promise<void>) | undefined;
 let originalOverdeckHome: string | undefined;
 let originalHome: string | undefined;
 let originalTrustedOrigins: string | undefined;
+let originalPath: string | undefined;
+let sessionCookie: { name: string; value: string };
+let appServers: Map<string, HttpServer>;
 let actualTmux: typeof TmuxModule | undefined;
 
 function pageHtml(): string {
@@ -218,6 +222,23 @@ async function createPlainTmuxSession(agentId: string): Promise<void> {
   tmuxSessions.add(agentId);
 }
 
+/** The part of the Codex app-server host a resume needs: it reports ready and accepts the resume notice. */
+async function startFakeAppServer(agentId: string): Promise<void> {
+  const agentDir = join(tmpHome, 'agents', agentId);
+  mkdirSync(agentDir, { recursive: true });
+  writeFileSync(join(agentDir, 'appserver-token'), 'uat-token', { mode: 0o600 });
+  const socketDir = join(tmpHome, 'sockets');
+  mkdirSync(socketDir, { recursive: true, mode: 0o700 });
+  const server = createHttpServer(async (req, res) => {
+    await requestBody(req);
+    const ok = req.headers['x-overdeck-bridge-token'] === 'uat-token';
+    res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(ok ? { ok: true, state: 'ready' } : { error: 'forbidden' }));
+  });
+  await new Promise<void>((resolve) => server.listen(join(socketDir, `appserver-${agentId}.sock`), () => resolve()));
+  appServers.set(agentId, server);
+}
+
 async function killFakeTmuxSession(session: string): Promise<void> {
   if (actualTmux) {
     try {
@@ -229,6 +250,9 @@ async function killFakeTmuxSession(session: string): Promise<void> {
   const existing = sessions.get(session);
   if (existing) await closeBridge(existing.bridge);
   sessions.delete(session);
+  const appServer = appServers.get(session);
+  if (appServer) await new Promise<void>((resolve) => appServer.close(() => resolve()));
+  appServers.delete(session);
   tmuxSessions.delete(session);
 }
 
@@ -295,8 +319,14 @@ function launcherFor(session: string): string {
   return readFileSync(join(tmpHome, 'conversations', session, 'launcher.sh'), 'utf8');
 }
 
+/** Names of the MCP servers in the config files a launcher passes to its program. */
+function mcpServersOf(launcher: string): string[] {
+  return [...launcher.matchAll(/--mcp-config[= ]+['"]?([^'"\s]+)/g)]
+    .flatMap(([, path]) => Object.keys((JSON.parse(readFileSync(path!, 'utf8')) as { mcpServers: Record<string, unknown> }).mcpServers));
+}
+
 async function writeConversationSessionFile(conv: { cwd: string; claudeSessionId: string }): Promise<void> {
-  const { sessionFilePath } = await import('../../src/lib/runtimes/storage/claude-code.js');
+  const { sessionFilePath } = await import('../../../src/lib/runtimes/storage/claude-code.js');
   const sessionFile = sessionFilePath(conv.cwd, conv.claudeSessionId);
   mkdirSync(dirname(sessionFile), { recursive: true });
   writeFileSync(sessionFile, `${JSON.stringify({ type: 'user', message: { role: 'user', content: 'parent context' } })}\n`);
@@ -315,13 +345,13 @@ async function cleanupConversationThroughApi(conversation: { name: string }): Pr
 }
 
 async function expectSupervisorBackedSession(session: string): Promise<void> {
-  await expect.poll(() => sessions.has(session), { timeout: 30_000 }).toBe(true);
-  await expect.poll(() => tmuxSessionExists(session), { timeout: 30_000 }).toBe(true);
+  await eventually(() => expect(sessions.has(session)).toBe(true));
+  await eventually(async () => expect(await tmuxSessionExists(session)).toBe(true));
 }
 
 async function startRealConversationRoutes(): Promise<void> {
-  const { conversationsRouteLayer } = await import('../../src/dashboard/server/routes/conversations.js');
-  const { setupTerminalWebSocket } = await import('../../src/dashboard/server/ws-terminal.js');
+  const { conversationsRouteLayer } = await import('../../../src/dashboard/server/routes/conversations.js');
+  const { setupTerminalWebSocket } = await import('../../../src/dashboard/server/ws-terminal.js');
   const routed = HttpRouter.toWebHandler(conversationsRouteLayer, { disableLogger: true });
   routeDispose = routed.dispose;
   httpServer = createHttpServer(async (req: IncomingMessage, res: ServerResponse) => {
@@ -359,8 +389,14 @@ async function startRealConversationRoutes(): Promise<void> {
   const address = httpServer.address() as AddressInfo;
   baseUrl = `http://127.0.0.1:${address.port}`;
   process.env.OVERDECK_TRUSTED_ORIGINS = baseUrl;
-  const { _resetTrustedOriginsForTests } = await import('../../src/dashboard/server/routes/origin-validation.js');
+  const { _resetTrustedOriginsForTests } = await import('../../../src/dashboard/server/routes/origin-validation.js');
   _resetTrustedOriginsForTests();
+  // As at dashboard start-up: without the internal token the terminal socket answers 503.
+  const { ensureInternalToken } = await import('../../../src/lib/internal-token.js');
+  ensureInternalToken();
+  const { dashboardSessionCookieHeader } = await import('../../../src/dashboard/server/routes/dashboard-auth.js');
+  const [name, value] = dashboardSessionCookieHeader().split(';')[0]!.split('=');
+  sessionCookie = { name: name!, value: value! };
 }
 
 beforeEach(async () => {
@@ -371,6 +407,7 @@ beforeEach(async () => {
   workspace = mkdtempSync(join(tmpdir(), 'pan-playwright-workspace-'));
   sessions = new Map();
   tmuxSessions = new Set();
+  appServers = new Map();
   actualTmux = undefined;
   originalOverdeckHome = process.env.OVERDECK_HOME;
   originalHome = process.env.HOME;
@@ -378,13 +415,19 @@ beforeEach(async () => {
   process.env.OVERDECK_HOME = tmpHome;
   process.env.HOME = fakeHome;
   process.env.OVERDECK_FRONTEND_DIR = workspace;
+  // A conversation starts only when its program is installed. A CI runner has neither.
+  originalPath = process.env.PATH;
+  const binDir = join(fakeHome, 'bin');
+  mkdirSync(binDir);
+  for (const name of ['claude', 'codex']) writeFileSync(join(binDir, name), '#!/bin/sh\necho 99.0.0\n', { mode: 0o755 });
+  process.env.PATH = `${binDir}:${originalPath}`;
 
-  vi.doMock('../../src/dashboard/server/event-store.js', () => ({
+  vi.doMock('../../../src/dashboard/server/event-store.js', () => ({
     getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
   }));
 
-  vi.doMock('../../src/lib/agents.js', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/lib/agents.js')>();
+  vi.doMock('../../../src/lib/agents.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../src/lib/agents.js')>();
     return {
       ...actual,
       getProviderExportsForModel: vi.fn(async () => ''),
@@ -392,15 +435,15 @@ beforeEach(async () => {
     };
   });
 
-  vi.doMock('../../src/lib/harness-resolve.js', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/lib/harness-resolve.js')>();
+  vi.doMock('../../../src/lib/harness-resolve.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../src/lib/harness-resolve.js')>();
     return {
       ...actual,
       resolveHarness: vi.fn(async ({ explicit }: { explicit?: string }) => explicit ?? 'claude-code'),
     };
   });
 
-  vi.doMock('../../src/lib/tmux.js', async (importOriginal) => {
+  vi.doMock('../../../src/lib/tmux.js', async (importOriginal) => {
     const actual = await importOriginal<typeof TmuxModule>();
     actualTmux = actual;
     return {
@@ -411,6 +454,7 @@ beforeEach(async () => {
           await createSupervisorBackedTmuxSession(session);
         } else {
           await createPlainTmuxSession(session);
+          await startFakeAppServer(session);
         }
       })),
       killSessionSync: vi.fn(),
@@ -421,7 +465,7 @@ beforeEach(async () => {
     };
   });
 
-  vi.doMock('../../src/lib/runtimes/tmux-cli.js', () => ({
+  vi.doMock('../../../src/lib/runtimes/tmux-cli.js', () => ({
     tmuxCreateSession: vi.fn(async (session: string) => {
       await createPlainTmuxSession(session);
     }),
@@ -436,6 +480,8 @@ beforeEach(async () => {
   await startRealConversationRoutes();
   browser = await chromium.launch();
   context = await browser.newContext();
+  // The terminal socket accepts only a signed-in dashboard page.
+  await context.addCookies([{ ...sessionCookie, url: baseUrl }]);
   page = await context.newPage();
 }, 30_000);
 
@@ -447,6 +493,8 @@ afterEach(async () => {
   await routeDispose?.().catch(() => undefined);
   await Promise.all(Array.from(sessions.values()).map((session) => closeBridge(session.bridge).catch(() => undefined)));
   sessions.clear();
+  await Promise.all(Array.from(appServers.values()).map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
+  appServers.clear();
   if (actualTmux) {
     await Promise.all(Array.from(tmuxSessions).map((session) => Effect.runPromise(
       actualTmux!.killSession(session).pipe(Effect.catch(() => Effect.succeed(undefined))),
@@ -460,14 +508,15 @@ afterEach(async () => {
   if (originalTrustedOrigins === undefined) delete process.env.OVERDECK_TRUSTED_ORIGINS;
   else process.env.OVERDECK_TRUSTED_ORIGINS = originalTrustedOrigins;
   delete process.env.OVERDECK_FRONTEND_DIR;
+  process.env.PATH = originalPath;
   removeTempDir(tmpHome);
   removeTempDir(fakeHome);
   removeTempDir(workspace);
-  vi.doUnmock('../../src/dashboard/server/event-store.js');
-  vi.doUnmock('../../src/lib/agents.js');
-  vi.doUnmock('../../src/lib/harness-resolve.js');
-  vi.doUnmock('../../src/lib/tmux.js');
-  vi.doUnmock('../../src/lib/runtimes/tmux-cli.js');
+  vi.doUnmock('../../../src/dashboard/server/event-store.js');
+  vi.doUnmock('../../../src/lib/agents.js');
+  vi.doUnmock('../../../src/lib/harness-resolve.js');
+  vi.doUnmock('../../../src/lib/tmux.js');
+  vi.doUnmock('../../../src/lib/runtimes/tmux-cli.js');
 });
 
 describe('conversation supervisor Playwright UAT', () => {
@@ -481,7 +530,7 @@ describe('conversation supervisor Playwright UAT', () => {
         body: JSON.stringify({ model: 'gpt-5.5', harness: 'codex' }),
       }) as { name: string; tmuxSession: string };
     });
-    await expect.poll(() => tmuxSessionExists(conversation.tmuxSession), { timeout: 30_000 }).toBe(true);
+    await eventually(async () => expect(await tmuxSessionExists(conversation.tmuxSession)).toBe(true));
 
     const threadId = '019eaaec-4dfa-7ab1-90ba-9104d16534d1';
     writeCodexRollout(conversation.tmuxSession, threadId);
@@ -489,13 +538,13 @@ describe('conversation supervisor Playwright UAT', () => {
     await page.evaluate(async (conv) => {
       await (window as any).api('/api/conversations/' + conv.name + '/stop', { method: 'POST' });
     }, conversation);
-    await expect.poll(() => sessions.has(conversation.tmuxSession)).toBe(false);
-    await expect.poll(() => tmuxSessionExists(conversation.tmuxSession)).toBe(false);
+    await eventually(() => expect(sessions.has(conversation.tmuxSession)).toBe(false));
+    await eventually(async () => expect(await tmuxSessionExists(conversation.tmuxSession)).toBe(false));
 
     await page.evaluate(async (conv) => {
       await (window as any).api('/api/conversations/' + conv.name + '/resume', { method: 'POST' });
     }, conversation);
-    await expect.poll(() => tmuxSessionExists(conversation.tmuxSession), { timeout: 30_000 }).toBe(true);
+    await eventually(async () => expect(await tmuxSessionExists(conversation.tmuxSession)).toBe(true));
 
     const launcher = launcherFor(conversation.tmuxSession);
     expect(launcher).toContain(`/dist/codex-app-server-host.js' --effort 'high' --model 'gpt-5.5' --resume '${threadId}'`);
@@ -510,45 +559,46 @@ describe('conversation supervisor Playwright UAT', () => {
     if (!response?.ok()) throw new Error('page.goto returned ' + response?.status() + ' for ' + baseUrl);
     await page.locator('#create').waitFor({ state: 'visible', timeout: 15_000 });
     await page.locator('#create').click();
-    await expect.poll(async () => {
+    await eventually(async () => {
       const state = await page.evaluate(() => ({ current: (window as any).current, error: (window as any).lastError }));
       if (state.error) throw new Error(state.error);
-      return state.current;
-    }).not.toBeNull();
+      expect(state.current).not.toBeNull();
+    });
     const parent = await page.evaluate(() => (window as any).current as { name: string; tmuxSession: string; cwd: string; claudeSessionId: string });
     await expectSupervisorBackedSession(parent.tmuxSession);
 
     await page.locator('#openTerminal').click();
-    await expect.poll(() => page.evaluate(() => (window as any).terminalReady)).toBe(true);
-    await expect.poll(() => page.locator('#terminalPanel').textContent()).toContain('scrollback-line-160');
+    await eventually(async () => expect(await page.evaluate(() => (window as any).terminalReady)).toBe(true));
+    await eventually(async () => expect(await page.locator('#terminalPanel').textContent()).toContain('scrollback-line-160'));
 
     await enterTmuxCopyMode(parent.tmuxSession);
-    await expect.poll(() => paneInCopyMode(parent.tmuxSession)).toBe(true);
+    await eventually(async () => expect(await paneInCopyMode(parent.tmuxSession)).toBe(true));
 
     await page.locator('#send').click();
-    await expect.poll(() => captureTmuxTranscript(parent.tmuxSession)).toContain('scroll-mode delivery ping');
-    await expect.poll(() => readDeliveryLog(parent.tmuxSession).at(-1)?.path).toBe('supervisor');
+    await eventually(async () => expect(await captureTmuxTranscript(parent.tmuxSession)).toContain('scroll-mode delivery ping'));
+    await eventually(() => expect(readDeliveryLog(parent.tmuxSession).at(-1)?.path).toBe('supervisor'));
 
     await writeConversationSessionFile(parent);
     await page.locator('#fork').click();
-    await expect.poll(() => page.evaluate(() => (window as any).fork)).not.toBeNull();
+    await eventually(async () => expect(await page.evaluate(() => (window as any).fork)).not.toBeNull());
     const forkConversation = await page.evaluate(() => (window as any).fork as { name: string; tmuxSession: string });
     await expectSupervisorBackedSession(forkConversation.tmuxSession);
 
     const launcher = launcherFor(forkConversation.tmuxSession);
     expect(launcher).toContain('pty-supervisor.js');
-    expect(launcher).not.toContain('--mcp-config');
+    // Every conversation gets the Overdeck server (PAN-4927). A Channels launch would add `overdeck-bridge`.
+    expect(mcpServersOf(launcher)).toEqual(['overdeck']);
     expect(launcher).not.toContain('--dangerously-load-development-channels');
 
     await page.locator('#sendFork').click();
-    await expect.poll(() => captureTmuxTranscript(forkConversation.tmuxSession)).toContain('plain fork delivery ping');
-    await expect.poll(() => readDeliveryLog(forkConversation.tmuxSession).at(-1)?.path).toBe('supervisor');
+    await eventually(async () => expect(await captureTmuxTranscript(forkConversation.tmuxSession)).toContain('plain fork delivery ping'));
+    await eventually(() => expect(readDeliveryLog(forkConversation.tmuxSession).at(-1)?.path).toBe('supervisor'));
 
     await cleanupConversationThroughApi(forkConversation);
     await cleanupConversationThroughApi(parent);
 
-    await expect.poll(() => sessions.size).toBe(0);
-    await expect.poll(() => tmuxSessionExists(parent.tmuxSession)).toBe(false);
-    await expect.poll(() => tmuxSessionExists(forkConversation.tmuxSession)).toBe(false);
+    await eventually(() => expect(sessions.size).toBe(0));
+    await eventually(async () => expect(await tmuxSessionExists(parent.tmuxSession)).toBe(false));
+    await eventually(async () => expect(await tmuxSessionExists(forkConversation.tmuxSession)).toBe(false));
   }, 45_000);
 });

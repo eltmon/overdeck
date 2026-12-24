@@ -1,6 +1,6 @@
 /** PAN-7198: what the Plan tab says when an issue has no plan. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../lib/store';
 import type { DerivedIssueState, Issue } from '../../types';
@@ -12,8 +12,8 @@ vi.mock('../issue-view/useIssueRecord', () => ({ useIssueRecord: vi.fn() }));
 
 const LONG = 'The full description. '.repeat(60).trim();
 
-function show(plan: DerivedIssueState['plan'], answer: () => Response, record: Partial<Issue> | null = { description: LONG }) {
-  const fetchBrief = vi.fn(async (_url: string) => answer());
+function show(plan: DerivedIssueState['plan'], answer: () => Response, record: Partial<Issue> | null = { description: LONG }, worked: object[] = []) {
+  const fetchBrief = vi.fn(async (url: string) => (url.endsWith('/conversations') ? Response.json({ conversations: worked }) : answer()));
   vi.stubGlobal('fetch', fetchBrief);
   vi.mocked(useIssueRecord).mockReturnValue(record ? { issue: record as Issue, status: 'ready' } : { issue: null, status: 'unavailable' });
   useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', ...(plan ? { plan } : {}) } } });
@@ -62,6 +62,17 @@ describe('IssueNoPlan', () => {
     expect(screen.getByText(sentence)).toBeInTheDocument();
     expect(await heading()).toHaveTextContent(title);
     expect(screen.getByTestId('markdown')).toHaveTextContent(LONG);
+  });
+
+  it('says that a conversation built the issue without a plan, and opens it (PAN-7324)', async () => {
+    const row = (name: string, reasons: string[]) => ({ name, title: name === 'author' ? 'The merge queue' : null, issueWork: { reasons, pullRequests: [], alsoWorkedOn: [] } });
+    show('missing', none, undefined, [row('agent-pan-1-review', ['review']), row('author', ['commits'])]);
+    const line = await screen.findByTestId('issue-built-in-conversation');
+    expect(line).toHaveTextContent('This issue was built in a conversation without a plan: The merge queue');
+    // The issue's text is not what the conversation worked from.
+    expect(await heading()).toHaveTextContent(/^The issue’s description$/);
+    fireEvent.click(screen.getByRole('button', { name: 'The merge queue' }));
+    expect(window.location.pathname).toBe('/conv/author');
   });
 
   it('shows the description when the brief cannot be read', async () => {

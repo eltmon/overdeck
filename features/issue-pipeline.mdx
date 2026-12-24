@@ -219,7 +219,7 @@ The verdict is a pull request review: approve, or request changes. Approval coun
 
 Re-request review after fixing feedback with `pan review request`, re-dispatch reviewer lanes that never reported with `pan review restart`, or stop running reviewers with `pan review abort`. See [Review commands](/cli/review-commands) for the full set. Automatic re-requests are capped at 25 per issue.
 
-There is no hard limit on review rounds, but after at least 3 rounds where the blocker count rose or stalled, automatic re-review stops and Needs you shows `Review loop not converging`. The count resets once a round is approved.
+There is no hard limit on review rounds. When the same blocker comes back after the author was told about it, the author still gets the verdict, with a note to say so on the pull request if they disagree. Overdeck then starts no further round by itself; `pan review request` does. Different blockers count as progress, and an approval starts the count again.
 
 ## Tests and UAT
 

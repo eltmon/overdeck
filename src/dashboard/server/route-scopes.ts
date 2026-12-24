@@ -38,6 +38,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-5219: the phone issue sheet's cost and checks sections.
   { method: 'GET', path: '/api/issues/:id/check-runs', scope: 'read:state' },
   { method: 'GET', path: '/api/issues/:id/costs', scope: 'read:costs' },
+  // PAN-7324: the same rows as `/api/conversations`, for the conversations that worked on one issue.
+  { method: 'GET', path: '/api/issues/:id/conversations', scope: 'read:conversations' },
   // PAN-6709 D5: the issue's workspace registry row, for the phone's timelapse link.
   { method: 'GET', path: '/api/issues/:id/workspace', scope: 'read:state' },
   // PAN-6944: the issue's registered member projects (public data), and the attach door; the route refuses agent tokens on POST.

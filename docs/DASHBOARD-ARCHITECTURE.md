@@ -6983,6 +6983,8 @@ recognition live in `packages/xbrief/model.mjs` for every host.
 - **An issue without a plan:** `IssueNoPlan` reads `GET /api/issues/:id/brief`,
   the brief or handoff document of the issue's newest conversation. A brief reads
   like a conversation, so the route is not in `route-scopes.ts` and needs `admin`.
+  `GET /api/issues/:id/conversations` names the conversation that built the issue
+  (PAN-7324, [ISSUE-VIEW.md](ISSUE-VIEW.md#a-phase-that-did-not-happen)).
 - **In a code pane:** `usePlanVerdict` recognizes a plan by name or content
   and `CodePane` shows `PlanPane` as the `preview` view (labelled **Plan**) and
   Monaco as `edit` (**JSON**). `PlanPane` saves through `explorerWriteFile` with

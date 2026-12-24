@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Conversation } from '../CommandDeck/ConversationList';
-import { linkedIssueConversations, ticketConversations } from './useIssueConversations';
+import { issueWorkText, linkedIssueConversations, ticketConversations, type IssueConversation, type IssueWork } from './useIssueConversations';
+
+const worked = (name: string, work: Partial<IssueWork> = {}, overrides: Partial<Conversation> = {}): IssueConversation => ({
+  ...row({ name, issueId: null, ...overrides }), issueWork: { reasons: ['cost'], pullRequests: [], alsoWorkedOn: [], ...work },
+});
 
 function row(overrides: Partial<Conversation> & { name: string }): Conversation {
   return {
@@ -44,14 +48,37 @@ describe('linkedIssueConversations (PAN-6824)', () => {
       row({ name: 'linked', createdAt: '2026-12-19T09:00:00.000Z' }),
       row({ name: 'unrelated', issueId: null }),
     ];
-    expect(linkedIssueConversations(rows, 'PAN-1', ['conv-chat', 'conv-gone']).map((entry) => entry.name)).toEqual(['linked', 'chat']);
+    expect(linkedIssueConversations(rows, 'PAN-1', [worked('chat')]).map((entry) => entry.name)).toEqual(['linked', 'chat']);
+  });
+
+  it('adds the author from another issue and the rows the list does not have, and keeps the list\'s live state (PAN-7324)', () => {
+    const rows = [row({ name: 'author', issueId: 'PAN-2', isWorking: true })];
+    const found = linkedIssueConversations(rows, 'PAN-1', [
+      worked('agent-pan-1-review', { reasons: ['review'] }, { sessionAlive: false }),
+      worked('archived', { reasons: ['commits'] }, { sessionAlive: false, createdAt: '2026-12-01T10:00:00.000Z' }),
+      worked('author', { reasons: ['commits'] }, { sessionAlive: false }),
+    ]);
+    expect(found.map((entry) => [entry.name, entry.sessionAlive])).toEqual([['author', true], ['archived', false], ['agent-pan-1-review', false]]);
+    expect(found[0]).toMatchObject({ isWorking: true, issueWork: { reasons: ['commits'] } });
+  });
+});
+
+describe('issueWorkText (PAN-7324)', () => {
+  const text = (work: Partial<IssueWork>) => issueWorkText({ reasons: [], pullRequests: [], alsoWorkedOn: [], ...work });
+  it('says what the conversation did, and which other issues it worked on', () => {
+    expect(text({ reasons: ['commits', 'pull-request'], pullRequests: [7319], alsoWorkedOn: ['PAN-7304', 'PAN-7293'] })).toBe('Wrote #7319 · also worked on PAN-7304, PAN-7293');
+    expect(text({ reasons: ['commits'], alsoWorkedOn: ['A-1', 'A-2', 'A-3', 'A-4', 'A-5'] })).toBe('Wrote commits · also worked on A-1, A-2, A-3 and 2 more');
+    expect(text({ reasons: ['review'], pullRequests: [7319, 7320] })).toBe('Reviewed #7319, #7320');
+    expect(text({ reasons: ['pull-request'], pullRequests: [7319] })).toBe('Linked to #7319');
+    expect(text({ reasons: ['cost'] })).toBe('Has cost on this issue');
+    expect(text({ reasons: ['issue', 'cost'] })).toBe('');
   });
 });
 
 describe('ticketConversations (PAN-6979)', () => {
   const member = '/w/.members/api/feature-abc-123';
-  const match = (rows: Conversation[], costSessions: string[] = []) =>
-    ticketConversations(rows, 'ABC-123', [member], costSessions).map((entry) => [entry.name, entry.matchedBy, entry.readOnly]);
+  const match = (rows: Conversation[], work: IssueConversation[] = []) =>
+    ticketConversations(rows, 'ABC-123', [member], work).map((entry) => [entry.name, entry.matchedBy, entry.readOnly]);
 
   it('gathers a local unlinked conversation whose cwd is inside a member worktree', () => {
     expect(match([
@@ -76,7 +103,7 @@ describe('ticketConversations (PAN-6979)', () => {
       row({ name: 'lane', issueId: 'ABC-123', laneRole: 'builder' }),
       row({ name: 'both', issueId: 'ABC-123', cwd: member }),
       row({ name: 'spent', issueId: null, cwd: '/other' }),
-    ], ['conv-spent', 'conv-both'])).toEqual([['both', 'issue', false], ['spent', 'cost', false]]);
+    ], [worked('spent'), worked('both')])).toEqual([['both', 'issue', false], ['spent', 'work', false]]);
   });
 
   it('orders live first, then issue-linked, then newest', () => {
