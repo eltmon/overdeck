@@ -4,17 +4,17 @@
     "created": "2026-12-24T06:40:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7239: Generated files make finished pull requests conflict with each other",
-    "updated": "2026-12-24T06:43:41.423Z"
+    "updated": "2026-12-24T06:44:05.405Z"
   },
   "plan": {
     "id": "pan-7239",
     "title": "Generated files make finished pull requests conflict with each other: TELEMETRY.md keeps all routes on one line",
-    "status": "proposed",
+    "status": "running",
     "uid": "d81d3ce6-8362-4954-8280-ece31c80012f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T06:40:00Z",
-    "updated": "2026-12-24T06:43:41.423Z",
+    "updated": "2026-12-24T06:44:05.405Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7239",
@@ -347,5 +347,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
