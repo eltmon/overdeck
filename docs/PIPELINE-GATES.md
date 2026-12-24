@@ -621,12 +621,17 @@ type check (PAN-6111).
 `test-e2e` is an aggregate: it passes only when the four `test-e2e-shard (N/4)`
 jobs (the frontend Playwright specs) and `test-e2e-anywhere` (the Anywhere AC-1
 two-machine test) concluded `success`. `test` needs those jobs directly, not
-`test-e2e`, so it waits for a runner only once. `test-frontend` runs the frontend
-subset, the desktop suite and the resource-discovery benchmark. How the Playwright shards are balanced is in
+`test-e2e`, so it waits for a runner only once. `test-frontend (N/2)` runs the
+frontend subset in two shards; the first also runs the desktop suite and the
+resource-discovery benchmark. How the Playwright shards are balanced is in
 [TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
 
 More jobs are not always faster: jobs over the limit wait for a free runner.
-Before you split a job, look for work it repeats or cores it leaves idle.
+Before you split a job, look for work it repeats.
+
+The longest path is `dist`, then `bare-host-linux` (about 11 minutes). That
+smoke waits through about 5.5 minutes of measuring and settling windows, which
+are calibrated and must not be shortened (PAN-5836).
 
 The `CI time budget` workflow runs daily (`scripts/ci/job-budget.mjs`). It
 compares each job's median time over the last 8 successful main runs with its
