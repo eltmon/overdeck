@@ -5,6 +5,9 @@
  * pipeline journal. The dashboard derives Needs-you, derived attention, God
  * View and the parked row from that entry; the answer arrives as a message in
  * the agent's session. `--withdraw` closes the agent's open request.
+ *
+ * With `--title`, and as `pan ask list` or `pan ask resolve <id>`, the command
+ * asks without stopping the agent instead (PAN-7201, `ask-question.ts`).
  */
 import { existsSync } from 'node:fs'
 
@@ -16,13 +19,12 @@ import {
 } from '../../lib/cloister/operator-decision.js'
 import { resolveBareNumericId } from '../../lib/issue-id.js'
 import { getIssueWorkspacePath } from '../../lib/overdeck/issue-projects.js'
+import { type QuestionOptions, runQuestionCommand } from './ask-question.js'
 
 const MIN_OPTIONS = 2
 const MAX_OPTIONS = 4
 
-export interface AskCommandOptions {
-  option?: string[]
-  context?: string
+export interface AskCommandOptions extends QuestionOptions {
   withdraw?: boolean
 }
 
@@ -35,10 +37,21 @@ export interface AskCommandDeps {
 
 /** The commander action. Commander appends its `Command` as a trailing argument, so deps are never read from here. */
 export async function askCommand(
-  id: string,
+  id: string | undefined,
   question: string | undefined,
   options: AskCommandOptions = {},
 ): Promise<void> {
+  if (options.title !== undefined || id === 'list' || id === 'resolve') {
+    const verb = options.title !== undefined ? 'ask' : id === 'list' ? 'list' : 'resolve'
+    const code = await runQuestionCommand(verb, question, options)
+    if (code !== 0) await exitCli(code)
+    return
+  }
+  if (id === undefined) {
+    console.error('Use pan ask --title "<question>" … to ask and carry on, or pan ask <issue> "<question>" … to ask and wait.')
+    await exitCli(1)
+    return
+  }
   await runAskCommand(id, question, options)
 }
 

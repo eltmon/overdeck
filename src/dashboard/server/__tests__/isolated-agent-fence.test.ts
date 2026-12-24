@@ -121,7 +121,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     // The routes an isolated agent may read, written here by hand (not derived from the fence), so a
     // drift in either direction fails the test. Self routes and the agent's own browser are allowed
     // by prefix and are not target-sensitive; the exact paths return non-conversation metadata.
-    const EXPECT_EXACT = ['/api/conversations', '/api/plan-usage', '/api/plan-usage/tightest', '/api/fleet/machines', '/api/browser/dev-servers', '/api/browser/status', '/api/skills/packs/available'];
+    const EXPECT_EXACT = ['/api/conversations', '/api/plan-usage', '/api/plan-usage/tightest', '/api/fleet/machines', '/api/browser/dev-servers', '/api/browser/status', '/api/questions', '/api/skills/packs/available'];
     const EXPECT_ALLOWED = (path: string): boolean =>
       EXPECT_EXACT.includes(path) || path.startsWith('/api/self/') || path.startsWith('/api/browser/agent/')
       // The four order-book reads, spelled out — not a blanket /api/orders/ prefix (PAN-6231).
@@ -305,6 +305,8 @@ describe('isolatedLaunchRefusal (PAN-5754)', () => {
  *   hooks, PR links), or for another credential kind (phones).
  */
 const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
+  'POST /api/questions': 'handler',
+  'POST /api/questions/:id/resolve': 'handler',
   'POST /api/agents/:id/message': 'target',
   'POST /api/agents/:id/tell': 'target',
   'POST /api/agents/:id/send-now': 'target',

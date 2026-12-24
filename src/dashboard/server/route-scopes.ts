@@ -279,6 +279,13 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/self/memory/facts', scope: 'tell' },
   { method: 'POST', path: '/api/self/memory/search', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-requests', scope: 'read:conversations' },
+  // PAN-7201: questions an agent asks without stopping. Answering and dismissing are the operator's:
+  // a conversation's agent token holds `approve`, so the handler refuses it as well.
+  { method: 'GET', path: '/api/questions', scope: 'read:conversations' },
+  { method: 'POST', path: '/api/questions', scope: 'tell' },
+  { method: 'POST', path: '/api/questions/:id/resolve', scope: 'tell' },
+  { method: 'POST', path: '/api/questions/:id/answer', scope: 'approve' },
+  { method: 'POST', path: '/api/questions/:id/dismiss', scope: 'approve' },
   // PAN-6363: bot tasks; the handler admits only an agent token or a root credential as the sender.
   { method: 'POST', path: '/api/bot-tasks', scope: 'tell' },
   { method: 'GET', path: '/api/bot-tasks', scope: 'read:state' },

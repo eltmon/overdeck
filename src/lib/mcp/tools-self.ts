@@ -12,7 +12,8 @@
  * through a dashboard card and wait for the linked machine's label: no
  * pairing code or link ever reaches the agent. `memory_add` and
  * `memory_search` (PAN-4940 W-MEM1) run `pan memory add` and `pan memory
- * search --facts` as jobs.
+ * search --facts` as jobs. `ask_operator` and `resolve_question` (PAN-7201)
+ * ask the operator a question without stopping, and close it.
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
@@ -340,7 +341,63 @@ const memorySearch: OverdeckTool = {
   },
 };
 
+const QUESTION_ID = { type: 'string', description: 'The id ask_operator returned, for example q-1a2b3c4d.' } as const;
+
+const askOperator: OverdeckTool = {
+  name: 'ask_operator',
+  title: 'Ask the operator',
+  description:
+    'Ask the operator a question without stopping: it shows as a card with your choices under Needs you, this call returns its id at once, and you carry on. The choice arrives later as a normal message. Set recommended when you have a view, and careful when the question is about deleting, publishing or money. If it is answered another way, call resolve_question.',
+  scope: 'tell',
+  audience: 'agent',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', maxLength: 120, description: 'The question, short and complete on its own.' },
+      context: { type: 'string', maxLength: 600, description: 'One or two sentences of background for someone who has not read this conversation.' },
+      choices: {
+        type: 'array',
+        minItems: 2,
+        maxItems: 4,
+        items: {
+          type: 'object',
+          properties: {
+            label: { type: 'string', maxLength: 80 },
+            effect: { type: 'string', maxLength: 240, description: 'What happens when it is picked.' },
+          },
+          required: ['label', 'effect'],
+        },
+      },
+      recommended: { type: 'integer', minimum: 0, maximum: 3, description: 'Index of the choice you recommend, from 0.' },
+      careful: { type: 'boolean', description: 'About deleting, publishing or money: always answered on its own.' },
+      link: { type: 'string', description: 'An http or https page that helps to decide.' },
+      allowFreeAnswer: { type: 'boolean', description: 'Whether the operator may type another answer; default true.' },
+    },
+    required: ['title', 'context', 'choices'],
+  },
+  async run(args, ctx) {
+    const { title, context, choices, recommended, careful, link, allowFreeAnswer } = args;
+    return postSelf(ctx, '/api/questions', { title, context, choices, recommended, careful, link, allowFreeAnswer });
+  },
+};
+
+const resolveQuestion: OverdeckTool = {
+  name: 'resolve_question',
+  title: 'Close a question',
+  description: 'Close a question you asked with ask_operator, because it was answered in the chat or no longer matters. Its card disappears.',
+  scope: 'tell',
+  audience: 'agent',
+  inputSchema: { type: 'object', properties: { questionId: QUESTION_ID }, required: ['questionId'] },
+  async run(args, ctx) {
+    const questionId = requiredString(args, 'questionId');
+    if (!questionId.ok) return questionId.error;
+    return postSelf(ctx, `/api/questions/${encodeURIComponent(questionId.value)}/resolve`, {});
+  },
+};
+
 export const SELF_TOOLS: readonly OverdeckTool[] = [
+  askOperator,
+  resolveQuestion,
   waitJob,
   taskClaim,
   taskDone,

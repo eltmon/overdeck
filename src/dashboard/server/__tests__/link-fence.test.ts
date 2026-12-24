@@ -340,6 +340,10 @@ const OWN_CONVERSATION_MESSAGE: LinkRouteClass = { allowed: 'provenance', becaus
 const UPDATE_DOOR: LinkRouteClass = { allowed: 'handler', because: 'the handler answers a non-operator actor fleet-update-forbidden, which Update all reads' };
 
 const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
+  'POST /api/questions': 'refused',
+  'POST /api/questions/:id/resolve': 'refused',
+  'POST /api/questions/:id/answer': 'refused',
+  'POST /api/questions/:id/dismiss': 'refused',
   'POST /api/agents/:id/message': OWN_CONVERSATION_MESSAGE,
   'POST /api/agents/:id/tell': OWN_CONVERSATION_MESSAGE,
   'POST /api/agents/:id/send-now': OWN_CONVERSATION_MESSAGE,

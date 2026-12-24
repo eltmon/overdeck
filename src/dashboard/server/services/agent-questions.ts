@@ -1,0 +1,351 @@
+/**
+ * PAN-7201: questions an agent asks the operator without stopping.
+ *
+ * Asking: an agent token asks for its own agent or conversation; the internal
+ * token (the `pan` CLI on this machine) asks for the one named in `from`. The
+ * answer to an ask is the new id, at once.
+ *
+ * Answering: an answer is a message in the operator's name, so only a person's
+ * own credential may give one (`isOperatorCredential`): the dashboard's root
+ * session, or a paired device or phone. An agent token is refused even though
+ * a conversation's token holds the `approve` scope, and so is the internal
+ * token, which every unisolated agent on this machine can read.
+ *
+ * Delivery: an answer first claims the question in the database, so of two tabs
+ * only the first counts. It is then delivered as a normal message. A failed
+ * delivery opens the question again with the reason. A delivered answer is
+ * `sent` until the asker's transcript shows it, where the harness has such a
+ * transcript; elsewhere the delivery itself is the receipt. There is no timer:
+ * the receipt is checked when questions are listed.
+ *
+ * A listed row holds nothing that changes by itself (no ages), so a reader can
+ * compare two answers to see whether anything changed.
+ */
+import { randomBytes } from 'node:crypto';
+
+import { getHarnessBehavior } from '@overdeck/contracts';
+
+import { deliverAgentMessage } from '../../../lib/agents.js';
+import { getAgentState } from '../../../lib/agents/agent-state-read.js';
+import { normalizeAgentId } from '../../../lib/agents/identity.js';
+import { isAlive, isConfirmedDead } from '../../../lib/agents/liveness.js';
+import {
+  type AgentQuestionChoice,
+  type AgentQuestionReceipt,
+  type AgentQuestionRecord,
+  claimAgentQuestion,
+  endAgentQuestion,
+  getAgentQuestion,
+  insertAgentQuestion,
+  listEndedAgentQuestionIds,
+  listLiveAgentQuestions,
+  markAgentQuestionReceived,
+  markAgentQuestionSent,
+  reopenAgentQuestion,
+  reopenInterruptedAgentQuestions,
+} from '../../../lib/overdeck/agent-question-records.js';
+import { getConversationByName } from '../../../lib/overdeck/conversations.js';
+import { senderFromEnv } from '../../../lib/terminal-backends/prompt-guard.js';
+import { captureTranscriptUserRecordSnapshot, probeTranscriptSince } from '../../../lib/transcript-landing.js';
+import type { DashboardCredential } from '../routes/dashboard-auth.js';
+import { selfCallerFromCredential } from '../self-caller.js';
+
+export const QUESTION_LIMITS = { title: 120, context: 600, label: 80, effect: 240, link: 500, answer: 2000, openPerAsker: 20 } as const;
+/** How long an ended question's id is still reported, so an older mention of it is not shown as open. */
+const ENDED_IDS_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface QuestionResult {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+export interface QuestionAsker {
+  kind: 'agent' | 'conversation';
+  id: string;
+}
+
+export interface AskerFacts {
+  issueId: string | null;
+  /** What the operator knows the asker as: a conversation title, or the agent id. */
+  label: string;
+  ended: boolean;
+}
+
+export type QuestionDelivery = { ok: true; receipt: AgentQuestionReceipt | null } | { ok: false; error: string };
+
+export interface AgentQuestionDeps {
+  now(): number;
+  newId(): string;
+  /** Null when the agent or conversation does not exist. */
+  asker(asker: QuestionAsker): Promise<AskerFacts | null>;
+  deliver(asker: QuestionAsker, message: string): Promise<QuestionDelivery>;
+  /** True when the asker's transcript shows `message` after the receipt's offset. */
+  landed(receipt: AgentQuestionReceipt, message: string): Promise<boolean>;
+}
+
+const refuse = (status: number, code: string, error: string): QuestionResult => ({ status, body: { error, code } });
+const UNKNOWN = refuse(404, 'unknown-question', 'There is no such question.');
+const NOT_OPERATOR = refuse(403, 'operator-only', 'Only the operator can answer a question. Ask it with pan ask and carry on; the answer arrives as a message.');
+
+/** A person's own credential; see the module header for the refused ones. */
+export function isOperatorCredential(credential: DashboardCredential | null): boolean {
+  return credential?.kind === 'root-session' || credential?.kind === 'device' || credential?.kind === 'phone';
+}
+
+/** The message the asker gets. It reads on its own in the transcript, and carries the id for `pan ask list`. */
+export function answerMessage(question: Pick<AgentQuestionRecord, 'id' | 'title' | 'choices'>, answer: string): string {
+  const effect = question.choices.find((choice) => choice.label === answer)?.effect;
+  return `Operator answered your question (${question.id}):\n\nQ: ${question.title}\nA: ${answer}${effect ? `\n(${effect})` : ''}`;
+}
+
+function text(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length >= 1 && trimmed.length <= max ? trimmed : null;
+}
+
+function webLink(value: string): boolean {
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+interface ParsedAsk {
+  title: string;
+  context: string;
+  choices: AgentQuestionChoice[];
+  recommended: number | null;
+  careful: boolean;
+  link: string | null;
+  allowFreeAnswer: boolean;
+}
+
+function parseAsk(body: Record<string, unknown>): ParsedAsk | string {
+  const title = text(body['title'], QUESTION_LIMITS.title);
+  if (title === null) return `title must be 1 to ${QUESTION_LIMITS.title} characters`;
+  const context = text(body['context'], QUESTION_LIMITS.context);
+  if (context === null) return `context must be one or two sentences, at most ${QUESTION_LIMITS.context} characters`;
+
+  const raw = body['choices'];
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > 4) return 'choices must hold 2 to 4 choices';
+  const choices: AgentQuestionChoice[] = [];
+  for (const entry of raw as unknown[]) {
+    const choice = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {};
+    const label = text(choice['label'], QUESTION_LIMITS.label);
+    const effect = text(choice['effect'], QUESTION_LIMITS.effect);
+    if (label === null) return `every choice needs a label of 1 to ${QUESTION_LIMITS.label} characters`;
+    if (effect === null) return `choice "${label}" must say what happens when it is picked, in at most ${QUESTION_LIMITS.effect} characters`;
+    if (choices.some((other) => other.label === label)) return `two choices have the label "${label}"`;
+    choices.push({ label, effect });
+  }
+
+  const recommended = body['recommended'] ?? null;
+  if (recommended !== null && (typeof recommended !== 'number' || !Number.isInteger(recommended) || recommended < 0 || recommended >= choices.length)) {
+    return 'recommended must be the index of one of the choices';
+  }
+  const link = body['link'] === undefined || body['link'] === null ? null : text(body['link'], QUESTION_LIMITS.link);
+  if (body['link'] !== undefined && body['link'] !== null && (link === null || !webLink(link))) return 'link must be an http or https address';
+  for (const flag of ['careful', 'allowFreeAnswer'] as const) {
+    if (body[flag] !== undefined && typeof body[flag] !== 'boolean') return `${flag} must be true or false`;
+  }
+  return { title, context, choices, recommended, careful: body['careful'] === true, link, allowFreeAnswer: body['allowFreeAnswer'] !== false };
+}
+
+export function makeAgentQuestionService(deps: AgentQuestionDeps) {
+  let recovered = false;
+  /** Once per process: a delivery cut off by a dashboard stop left its question in `sending`. */
+  function recoverOnce(): void {
+    if (recovered) return;
+    reopenInterruptedAgentQuestions('Overdeck restarted while it sent your answer. Check the conversation, then answer again if it is not there.');
+    recovered = true;
+  }
+
+  /** Who the credential asks for: its own agent, or for the internal token the agent in `from`. */
+  function askerOf(credential: DashboardCredential | null, from: unknown): QuestionAsker | QuestionResult {
+    if (credential?.kind === 'internal-token') {
+      const id = text(from, 200);
+      if (id === null) return refuse(400, 'asker-required', 'Run pan ask inside an agent or a conversation: the answer is sent there.');
+      const name = id.startsWith('conv-') && getConversationByName(id) === null ? id.slice('conv-'.length) : id;
+      if (getConversationByName(name) !== null) return { kind: 'conversation', id: name };
+      return { kind: 'agent', id: normalizeAgentId(id) };
+    }
+    const self = selfCallerFromCredential(credential);
+    return self.ok ? { kind: self.caller.agentKind, id: self.caller.agentId } : { status: self.status, body: self.body };
+  }
+
+  const isResult = (value: QuestionAsker | QuestionResult): value is QuestionResult => 'status' in value;
+
+  async function ask(credential: DashboardCredential | null, body: Record<string, unknown>): Promise<QuestionResult> {
+    recoverOnce();
+    const asker = askerOf(credential, body['from']);
+    if (isResult(asker)) return asker;
+    const parsed = parseAsk(body);
+    if (typeof parsed === 'string') return refuse(400, 'bad-question', parsed);
+    const facts = await deps.asker(asker);
+    if (facts === null) return refuse(404, 'agent-gone', `Overdeck does not know ${asker.id}.`);
+    const own = listLiveAgentQuestions().filter((q) => q.askerKind === asker.kind && q.askerId === asker.id);
+    const same = own.find((q) => q.status === 'open' && q.title === parsed.title);
+    if (same) return refuse(409, 'already-asked', `You already asked this (${same.id}). Close it with: pan ask resolve ${same.id}`);
+    if (own.length >= QUESTION_LIMITS.openPerAsker) return refuse(429, 'too-many-questions', `You have ${own.length} open questions. Close some with pan ask resolve <id>.`);
+    const id = deps.newId();
+    insertAgentQuestion({ ...parsed, id, askerKind: asker.kind, askerId: asker.id, issueId: facts.issueId, createdAtMs: deps.now() });
+    return { status: 201, body: { id } };
+  }
+
+  /** `sent` → `received` once the transcript shows the answer. */
+  async function settleSent(question: AgentQuestionRecord): Promise<boolean> {
+    if (question.status !== 'sent' || question.receipt === null || question.answer === null) return false;
+    const landed = await deps.landed(question.receipt, answerMessage(question, question.answer)).catch(() => false);
+    return landed && markAgentQuestionReceived(question.id, deps.now());
+  }
+
+  async function list(credential: DashboardCredential | null): Promise<QuestionResult> {
+    recoverOnce();
+    // An agent sees only what it asked itself; its token must not read other agents' questions.
+    const self = credential?.kind === 'token' && credential.agentId !== undefined ? askerOf(credential, null) : null;
+    if (self !== null && isResult(self)) return self;
+    const mine = (q: AgentQuestionRecord) => self === null || (q.askerKind === self.kind && q.askerId === self.id);
+
+    const questions = await Promise.all(listLiveAgentQuestions().filter(mine).map(async (q) => {
+      if (await settleSent(q)) return null;
+      const facts = await deps.asker({ kind: q.askerKind, id: q.askerId });
+      return {
+        id: q.id,
+        askerKind: q.askerKind,
+        askerId: q.askerId,
+        askerLabel: facts?.label ?? q.askerId,
+        askerEnded: facts?.ended ?? true,
+        issueId: q.issueId,
+        title: q.title,
+        context: q.context,
+        choices: q.choices,
+        recommended: q.recommended,
+        careful: q.careful,
+        link: q.link,
+        allowFreeAnswer: q.allowFreeAnswer,
+        askedAt: new Date(q.createdAtMs).toISOString(),
+        status: q.status,
+        answer: q.answer,
+        lastError: q.lastError,
+      };
+    }));
+    return {
+      status: 200,
+      body: { questions: questions.filter((q) => q !== null), endedIds: listEndedAgentQuestionIds(deps.now() - ENDED_IDS_WINDOW_MS) },
+    };
+  }
+
+  async function answer(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): Promise<QuestionResult> {
+    if (!isOperatorCredential(credential)) return NOT_OPERATOR;
+    recoverOnce();
+    const question = getAgentQuestion(id);
+    if (question === null) return UNKNOWN;
+    const picked = text(body['answer'], QUESTION_LIMITS.answer);
+    if (picked === null) return refuse(400, 'bad-answer', `answer must be 1 to ${QUESTION_LIMITS.answer} characters`);
+    if (!question.allowFreeAnswer && !question.choices.some((choice) => choice.label === picked)) {
+      return refuse(400, 'bad-answer', 'This question takes only one of its choices.');
+    }
+    const asker = { kind: question.askerKind, id: question.askerId };
+    const facts = await deps.asker(asker);
+    if (facts === null || facts.ended) return refuse(409, 'asker-ended', 'The conversation that asked has ended, so nothing was sent. Resume it, or dismiss the question.');
+    if (!claimAgentQuestion(id, picked, deps.now())) {
+      return refuse(409, 'already-answered', 'This question was already answered or closed. Your answer was not sent.');
+    }
+    let delivery: QuestionDelivery;
+    try {
+      delivery = await deps.deliver(asker, answerMessage(question, picked));
+    } catch (error) {
+      delivery = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+    if (!delivery.ok) {
+      reopenAgentQuestion(id, delivery.error);
+      return refuse(502, 'delivery-failed', delivery.error);
+    }
+    if (delivery.receipt === null) markAgentQuestionReceived(id, deps.now());
+    else markAgentQuestionSent(id, delivery.receipt);
+    return { status: 200, body: { id, status: delivery.receipt === null ? 'received' : 'sent' } };
+  }
+
+  /** The agent closes its own question, for example because the answer came in the chat. */
+  function resolve(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): QuestionResult {
+    recoverOnce();
+    const asker = askerOf(credential, body['from']);
+    if (isResult(asker)) return asker;
+    const question = getAgentQuestion(id);
+    if (question === null || question.askerKind !== asker.kind || question.askerId !== asker.id) return UNKNOWN;
+    return end(question, 'resolved');
+  }
+
+  function dismiss(credential: DashboardCredential | null, id: string): QuestionResult {
+    if (!isOperatorCredential(credential)) return NOT_OPERATOR;
+    recoverOnce();
+    const question = getAgentQuestion(id);
+    return question === null ? UNKNOWN : end(question, 'dismissed');
+  }
+
+  function end(question: AgentQuestionRecord, status: 'resolved' | 'dismissed'): QuestionResult {
+    if (endAgentQuestion(question.id, status, deps.now())) return { status: 200, body: { id: question.id, status } };
+    const now = getAgentQuestion(question.id)?.status ?? question.status;
+    if (now === 'sending') return refuse(409, 'answer-on-its-way', 'An answer to this question is being sent right now.');
+    return { status: 200, body: { id: question.id, status: now } };
+  }
+
+  return { ask, list, answer, resolve, dismiss };
+}
+
+export type AgentQuestionService = ReturnType<typeof makeAgentQuestionService>;
+
+// ─── The live wiring ─────────────────────────────────────────────────────────
+
+async function liveAsker(asker: QuestionAsker): Promise<AskerFacts | null> {
+  if (asker.kind === 'conversation') {
+    const conversation = getConversationByName(asker.id);
+    if (conversation === null) return null;
+    return { issueId: conversation.issueId, label: conversation.title || conversation.name, ended: conversation.status === 'ended' };
+  }
+  const state = getAgentState(asker.id);
+  if (state === null) return null;
+  return { issueId: state.issueId || null, label: asker.id, ended: isConfirmedDead(await isAlive(asker.id)) };
+}
+
+async function liveDeliver(asker: QuestionAsker, message: string): Promise<QuestionDelivery> {
+  if (asker.kind === 'agent') {
+    const result = await deliverAgentMessage(asker.id, message, 'agent-question-answer', undefined, { sender: senderFromEnv({}) });
+    return result.ok ? { ok: true, receipt: null } : { ok: false, error: result.failure ?? 'The agent did not take the message.' };
+  }
+  const conversation = getConversationByName(asker.id);
+  if (conversation === null) return { ok: false, error: 'The conversation no longer exists.' };
+  let receipt: AgentQuestionReceipt | null = null;
+  if (getHarnessBehavior(conversation.harness).capabilities.transcriptDeliveryReceipt && conversation.claudeSessionId) {
+    const snapshot = await captureTranscriptUserRecordSnapshot(conversation.cwd, conversation.claudeSessionId);
+    receipt = { workspace: conversation.cwd, sessionId: conversation.claudeSessionId, fromByteOffset: snapshot.readOffset ?? snapshot.fileSize ?? 0 };
+  }
+  // Loaded late: the conversation routes import a large part of the server.
+  const [{ handleConversationMessage }, { conversationMessageDependencies }] = await Promise.all([
+    import('../../../lib/overdeck/conversation-message.js'),
+    import('../routes/conversations.js'),
+  ]);
+  const response = await handleConversationMessage(conversation.name, { message }, { ...conversationMessageDependencies, sender: senderFromEnv({}) });
+  if (response.status < 300) return { ok: true, receipt };
+  return { ok: false, error: responseError(response) };
+}
+
+/** The `error` of a JSON answer built by `jsonResponse`. */
+function responseError(response: { status: number; body: unknown }): string {
+  const bytes = (response.body as { body?: unknown } | null)?.body;
+  try {
+    const parsed = JSON.parse(bytes instanceof Uint8Array ? new TextDecoder().decode(bytes) : String(bytes)) as { error?: unknown };
+    if (typeof parsed.error === 'string') return parsed.error;
+  } catch { /* fall through to the status */ }
+  return `The conversation did not take the message (HTTP ${response.status}).`;
+}
+
+export const agentQuestions: AgentQuestionService = makeAgentQuestionService({
+  now: Date.now,
+  newId: () => `q-${randomBytes(4).toString('hex')}`,
+  asker: liveAsker,
+  deliver: liveDeliver,
+  landed: async (receipt, message) => (await probeTranscriptSince(receipt.workspace, receipt.sessionId, receipt.fromByteOffset, message)).matchedUserRecord,
+});

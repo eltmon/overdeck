@@ -200,7 +200,7 @@ export const conversationReadDependencies = {
   },
   shouldReportUnresolvedLiveSession,
 };
-const conversationMessageDependencies = {
+export const conversationMessageDependencies = {
   resolveSessionFile,
   generateAiTitle: (name: string, message: string) => generateAiTitle(name, message, conversationReadDependencies),
 };
