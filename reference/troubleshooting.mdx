@@ -89,7 +89,8 @@ The desktop app shows "Quit and reopen the Overdeck app to fix it." instead.
 Since PAN-7119 this should not happen to a dashboard started by `serve`, `up`, `restart`,
 `connect` or `join` from an npx folder, a global npm install or the `pan connect` runtime.
 Those commands first copy the package to `~/.overdeck/dashboard-copies/<version>-<fingerprint>/`
-(hard links, so the copy costs no extra disk space when it is on the same disk) and run the
+(hard links, so the copy costs no extra disk space when it is on the same disk and you own the
+install; a root-owned global install or another disk gets a full copy) and run the
 dashboard from there, where no later npx or npm run can replace it. A dashboard started before
 that change, or from pnpm, yarn, bun or a project-local install, still runs in place and shows
 this error. The running dashboard removes a copy once nothing uses it: no running process and
