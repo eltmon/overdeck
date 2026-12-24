@@ -1268,4 +1268,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `moveSupervisorToCopy` after the approval gate and the lock and before the old dashboard stops. Restarting
   the dashboard first lets an old supervisor treat the new one as foreign and stop it.
 
+- **GitHub search with more than six `OR`ed keys silently finds nothing** (probed 2026-12-24, planning PAN-7137) —
+  `repo:o/r is:pr "K1" OR … OR "K6"` through GraphQL `search(type: ISSUE)` works at 1 point and stays inside
+  the repository, but a seventh key (a sixth `OR`) answers `issueCount: 0` with no error. Cap a joined query at
+  six keys and throw above that; never read an empty answer to a longer query as "no matches".
+
 <!-- last-verified: 2026-11-04 -->
