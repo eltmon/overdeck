@@ -654,21 +654,20 @@ const PanRpcLayer = PanRpcGroup.toLayer(
 
     return PanRpcGroup.of({
       // ── subscribeDomainEvents ────────────────────────────────────────────────
-      [WS_METHODS.subscribeDomainEvents]: (_input) => {
+      [WS_METHODS.subscribeDomainEvents]: (input) => {
         console.log('[ws-rpc] subscribeDomainEvents invoked');
         const heartbeats = Stream.tick('15 seconds').pipe(
           Stream.map(createSystemHeartbeatEvent),
         );
-        // PAN-7177: the nine needs-you feeds are checked while a page listens.
-        return Stream.suspend(() => {
-          const release = retainNeedsYouWatch();
-          return eventStore.streamEvents.pipe(
-            Stream.map((stored) => validateBroadcastDomainEvent(stored)),
-            Stream.filter((event): event is DomainEvent => event !== null),
-            Stream.merge(heartbeats),
-            Stream.ensuring(Effect.sync(release)),
-          );
-        });
+        const needsYou = input.needsYou === true;
+        const events = eventStore.streamEvents.pipe(
+          Stream.map((stored) => validateBroadcastDomainEvent(stored)),
+          Stream.filter((event): event is DomainEvent => event !== null && (needsYou || event.type !== 'needs_you.changed')),
+          Stream.merge(heartbeats),
+        );
+        if (!needsYou) return events;
+        // PAN-7177: the nine needs-you feeds are checked while such a page listens.
+        return Stream.suspend(() => events.pipe(Stream.ensuring(Effect.sync(retainNeedsYouWatch()))));
       },
 
       // ── subscribeUiCommands (PAN-5349) ───────────────────────────────────────

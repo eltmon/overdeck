@@ -389,7 +389,10 @@ export type SessionTreeDelta = typeof SessionTreeDelta.Type
 
 /** 1. Subscribe to the live domain event stream (stream) */
 export const SubscribeDomainEventsRpc = Rpc.make(WS_METHODS.subscribeDomainEvents, {
-  payload: Schema.Struct({}),
+  payload: Schema.Struct({
+    /** PAN-7177: send `needs_you.changed`. An older page does not ask: it cannot decode the event, and its stream would fail. */
+    needsYou: Schema.optional(Schema.Boolean),
+  }),
   success: DomainEvent,
   stream: true,
 })

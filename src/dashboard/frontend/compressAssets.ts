@@ -38,7 +38,9 @@ export function compressAssets(): Plugin {
       assetsDir = path.resolve(config.root, config.build.outDir, config.build.assetsDir);
     },
     async closeBundle() {
-      console.log(`[compress-assets] ${await writeGzipCopies(assetsDir)} gzip copies written`);
+      const written = await writeGzipCopies(assetsDir);
+      if (written === 0) throw new Error(`compress-assets: no script or stylesheet to compress in ${assetsDir}`);
+      console.log(`[compress-assets] ${written} gzip copies written`);
     },
   };
 }
