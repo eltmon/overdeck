@@ -499,7 +499,7 @@ describe('HomeComposer', () => {
       expect(body).toMatchObject({ message: 'what is this?', draftId, attachments: ['/h/.overdeck/conversation-attachments/draft-x/a1.png'] });
     });
 
-    it('waits for an upload in flight: a toast and no create', async () => {
+    it('waits for an upload in flight: no toast and no create (PAN-7160)', async () => {
       withUploads(() => new Promise<Response>(() => {}));
       renderWithProviders(<HomeComposer mode="advanced" />);
       attach();
@@ -507,8 +507,21 @@ describe('HomeComposer', () => {
       typeText('hello');
       pressEnter();
 
-      expect(toastMock.error).toHaveBeenCalledWith('Please wait for uploads to finish');
+      expect(screen.getByText('Waiting for 1 upload, then sending')).toBeInTheDocument();
+      expect(toastMock.error).not.toHaveBeenCalled();
       expect(conversationPosts()).toHaveLength(0);
+    });
+
+    it('sends a failed upload again when Retry is pressed (PAN-7160)', async () => {
+      let answers = 0;
+      withUploads(async () => (++answers === 1
+        ? new Response('', { status: 500 })
+        : Response.json({ path: '/h/.overdeck/conversation-attachments/draft-x/a1.png' })));
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      attach();
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry upload of shot.png' }));
+      expect(await screen.findByText('Uploaded')).toBeInTheDocument();
+      expect(draftUploads()).toHaveLength(2);
     });
 
     it('the terminal route leaves attachments out and says so', async () => {

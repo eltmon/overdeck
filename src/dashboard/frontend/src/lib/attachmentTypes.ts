@@ -40,6 +40,9 @@ export const ALLOWED_ATTACHMENT_EXTENSIONS = [
 
 export type AttachmentKind = 'image' | 'file';
 
+/** The server's upload limit (MAX_UPLOAD_BYTES, 5 MiB) covers the whole request, so leave 4 KiB for the form fields. */
+export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024 - 4 * 1024;
+
 function extname(filename: string): string {
   const lastDot = filename.lastIndexOf('.');
   return lastDot <= 0 ? '' : filename.slice(lastDot).toLowerCase();

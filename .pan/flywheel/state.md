@@ -1308,3 +1308,12 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Free memory (17 GB) hid it. Look at CPU queue, disk pressure and swap, not only MemAvailable.
 - PAN-7156: agent work needs its own systemd slice with low CPU and I/O weight and a memory ceiling. Until it lands: at most 3 working agents on this machine, no builds or benchmarks outside the gate queue, CI proves tests, and check /proc/pressure before every start.
 - Paused by me until the machine is calm: PAN-7128, PAN-7130, PAN-7135. Resume them one at a time.
+
+## 2026-12-24 02:50 UTC — UI lock-out, freezes, performance sweep
+
+- **Lock-out (PAN-7164).** Node 22.22.0 can lose a gzip response body when an abort fires within about 1 ms of its end: `res.json()` never settles. One shared in-flight GitLab read had no time limit, so every later request for that project waited forever. At `http://localhost:3011` a browser has six connections for all tabs, so the hung polls also blocked every message and upload. A dashboard restart clears it. PR #7170 is merged; "sending goes first" follows as PR 2.
+- **Freezes (PAN-7159).** Finding the turn of an edit sorted all messages for every edit. GET changes on a 1.2 GB conversation: 19.7 s before, 0.017 s after.
+- **Deploy trap (PAN-7173).** `pan reload --green` gives up after one unanswered version check and tells nobody. If a deploy script waits without processor use, read the reload output.
+- **`/proc/pressure/io` is false on this machine:** about 40 % while `total` stays at 24. Use cpu and memory.
+- **Unstable test on main (PAN-7174):** `pan-7110-conversation-thread.spec.ts:91`, a race between hover and row movement. Rerun the failed job when it is the only failure.
+- **Performance sweep (operator, 2026-12-23):** PAN-5972 with PAN-6176 (started programs), PAN-7176 (server processor, reads, database), PAN-7177 (browser tab), PAN-7178 (lint guards, hooks, temporary folders). One owner for each area.
