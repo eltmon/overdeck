@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { resolveBootGates, type BootGateState } from '../../lib/boot-gates.js';
 import { getDashboardIdentity, type DashboardIdentity } from './identity.js';
 import { getOverdeckVersion } from './routes/misc/shared.js';
+import { localHttpsOrigin } from './routes/origin-validation.js';
 
 export interface DashboardHealthBody extends DashboardIdentity {
   readonly status: 'ok' | 'incoherent';
@@ -16,6 +17,8 @@ export interface DashboardHealthBody extends DashboardIdentity {
   readonly serverMtimeMs: number | null;
   /** The Deacon/resume gates this process booted with; `pan reload` carries them over (PAN-3899). */
   readonly bootGates: BootGateState;
+  /** The HTTPS address in front of this server, for a page opened over plain HTTP; null when there is none (PAN-7164). */
+  readonly secureUrl: string | null;
   readonly reason?: string;
 }
 
@@ -46,6 +49,8 @@ export async function buildDashboardHealthResponse(
   const statEntrypoint = dependencies.statEntrypoint ?? stat;
   const bootGates = dependencies.bootGates ?? resolveBootGates();
   const version = await (dependencies.readVersion ?? getOverdeckVersion)();
+  // Traefik fronts only the primary dashboard, so another one must not send its pages there.
+  const secureUrl = getDashboardIdentity().mode === 'primary' ? localHttpsOrigin() : null;
   let serverMtimeMs: number | null = null;
 
   try {
@@ -63,6 +68,7 @@ export async function buildDashboardHealthResponse(
         processStartedAtMs,
         serverMtimeMs,
         bootGates,
+        secureUrl,
         reason,
       },
     };
@@ -80,6 +86,7 @@ export async function buildDashboardHealthResponse(
         processStartedAtMs,
         serverMtimeMs,
         bootGates,
+        secureUrl,
         reason: 'Dashboard entrypoint changed after this process started; delayed imports may no longer resolve.',
       },
     };
@@ -96,6 +103,7 @@ export async function buildDashboardHealthResponse(
       processStartedAtMs,
       serverMtimeMs,
       bootGates,
+      secureUrl,
     },
   };
 }

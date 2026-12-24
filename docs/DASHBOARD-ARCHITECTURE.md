@@ -1459,6 +1459,8 @@ PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answer
 - *One shared read:* `createSettledTtlPromiseCache` gives up a pending load after `limitMs` (5 minutes unless the cache sets its own; 60 s for the PR and MR listings), logs `[shared-read] <step> for <key> did not answer within …`, answers every caller that joined it, and lets the next caller load again. The MR facts, the branch map, the merged-PR read and the pane inventory have their own limits.
 - *One project in a polled route:* `services/last-good-read.ts` runs one load per project. A caller waits at most 4 s after that load started. Then it gets the project's last good data and a mark: `stale: { since }` on a session tree, `pipelineStale: true` on a workspace row. A late answer still becomes the last good data, and a load that takes 90 s is given up and logged. The other projects never wait for it. A new polled route that reads per project uses this module.
 
+**The HTTPS address (PAN-7164):** at `http://localhost:3011` (HTTP/1.1) a browser opens at most six connections, for all tabs together. `https://overdeck.localhost` uses HTTP/2 and has no such limit. `/api/health` reports `secureUrl`, the HTTPS address that Traefik puts in front of the primary dashboard. `HttpsAddressBanner` offers it on a local plain HTTP page after the browser has reached it, so it never points at an address with a stopped Traefik or an untrusted certificate.
+
 **Session lifecycle rules:**
 - On WebSocket close, do NOT kill the PTY — the tmux session survives independently.
 - Do NOT pre-resize tmux windows. Let the PTY spawn handle sizing via client dimensions.
@@ -4789,7 +4791,7 @@ a minute. PAN-5812 removed several sources of that work. PRD:
   list totals" under Conversation changes (`readRepoState`, the commit caches,
   the `repoRootForDir` memo).
 - **tmux session snapshot.** `tmuxSessionNameSnapshot()`
-  (`src/lib/tmux-session-snapshot.ts`) runs one `tmux list-sessions` per 2 s
+  (`src/lib/tmux-session-snapshot.ts`, over the read in `src/lib/tmux-sessions.ts`) runs one `tmux list-sessions` per 5 s
   window for every caller. On a Herdr host, `conversation-liveness.ts` answers
   the legacy tmux fallback (an `absent` Herdr probe) and the tmux part of
   `listLiveConversationSessions` from it, so it spawns no `has-session`.
@@ -5110,11 +5112,42 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   `src/lib/git/host-git-dir.ts`). Reading them starts a `git config`, so the
   answer is kept until the file changes (inode, size, mtime, ctime). A failed
   read, or a file that changed in the last 2 s, is not kept.
+- **Branch questions** (PAN-5972): the feature-branch map, the resource
+  discovery branch listing and the pipeline membership refs ask git again only
+  after a branch moved. `createRefStoreMemo` (`src/lib/git/ref-store-memo.ts`)
+  compares the state of the ref folders, `packed-refs` and `HEAD`, and starts
+  no process to do it. Use it for a new question that depends only on issue
+  branches and the default branch. The feature-branch map also lists nested
+  names (`feature/a/b`), whose folders are not watched, so it asks again after
+  60 s; the other two ask again after an hour.
+- **Checkpoints on activity** (PAN-5972): `startCheckpointCaptureOnActivity`
+  compares `workingTreeStamp` (`src/lib/checkpoint/working-tree-stamp.ts`, one
+  `git status` and the times of the files it lists) with the agent's last
+  checkpoint and takes none when they match. A checkpoint, its listing and its
+  diff start about 15 processes.
+- **Timers** (PAN-5972): a poller that needs only tmux session names uses
+  `readTmuxSessions`, not the runtime census, which starts `ps` and
+  `list-panes`. The Docker collector polls every 10 s
+  (`DOCKER_POLL_INTERVAL_MS`).
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.
-- A child-process concurrency cap is #6176 and the health-collection timeouts
-  are #6177.
+- **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
+  `backgroundExecFile` runs at most 8 children together and starts at most 2
+  in one turn of the event loop; the rest wait, first come, first served. Every
+  child has a timeout (30 s by default). One that ignores the SIGTERM is killed
+  5 s later and its slot is given back.
+  - Behind the limit: the feature-branch map, the resource discovery branches,
+    the project-wide membership gather, `git worktree list` for the issue
+    states, the `origin` and remote checks of the PR listings, workspace git
+    status, the Conversation Changes reads, and every `gh` call whose caller is
+    in `NON_ESSENTIAL_GITHUB_CALLERS`.
+  - Never behind it: merges, verdicts, pushes, the git questions close-out
+    asks about one issue, tmux, and `docker ps` for a pending stack operation. They call
+    `execFile` directly.
+  - A slot covers one child. Do not call `backgroundExecFile` from code that
+    already holds a slot, and prepare the environment before the call.
+- The health-collection timeouts are #6177.
 
 ### Live check
 
