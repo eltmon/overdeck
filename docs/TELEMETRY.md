@@ -566,6 +566,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/memory/session/start`
 - `/api/memory/turn`
 - `/api/needs-you`
+- `/api/needs-you/feeds`
 - `/api/notifications/pause`
 - `/api/orders`
 - `/api/orders/:id`

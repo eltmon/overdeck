@@ -19,6 +19,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
 import { getEventStore } from '../event-store.js';
+import { wakeNeedsYouWatch } from '../services/needs-you-state.js';
 import { getAgentRuntimeState, getAgentState, listRunningAgents, type AgentState } from '../../../lib/agents.js';
 import { sessionFilePath } from '../../../lib/runtimes/storage/claude-code.js';
 import { assertMemorySafeSegment } from '../../../lib/memory/paths.js';
@@ -661,6 +662,7 @@ export async function handlePermissionEventBody(
     timestamp: new Date().toISOString(),
     payload: { conversationName: conv.name, waiting, toolName },
   });
+  wakeNeedsYouWatch();
 
   return { ok: true, conversationName: conv.name, waiting, ...(note ? { note } : {}) };
 }

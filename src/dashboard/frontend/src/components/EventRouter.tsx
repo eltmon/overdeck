@@ -477,7 +477,7 @@ export function EventRouter() {
       unsubscribe?.()
       unsubscribe = getTransport().subscribe(
         (client) =>
-          (client as PanRpcProtocolClient)[WS_METHODS.subscribeDomainEvents]({}) as unknown as Stream.Stream<DomainEvent, Error>,
+          (client as PanRpcProtocolClient)[WS_METHODS.subscribeDomainEvents]({ needsYou: true }) as unknown as Stream.Stream<DomainEvent, Error>,
         (event) => handleEvent(event as DomainEvent),
         {
           // PAN-5767: never re-issued by the transport after a silent reconnect —
