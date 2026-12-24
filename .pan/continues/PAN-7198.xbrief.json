@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7198",
   "created": "2026-12-24T04:12:19.655Z",
-  "updated": "2026-12-24T04:44:15.347Z",
+  "updated": "2026-12-24T04:44:46.378Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -304,6 +304,26 @@
     "issue-plan-host.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T04:44:15.346Z"
+    },
+    "plan-tab": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:46.377Z"
+    },
+    "plan-tab.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:46.377Z"
+    },
+    "plan-tab.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:46.377Z"
+    },
+    "plan-tab.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:46.377Z"
+    },
+    "plan-tab.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:46.377Z"
     }
   }
 }
