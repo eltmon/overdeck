@@ -151,7 +151,8 @@ drift test fails when this table and the typed contract disagree.
 The Properties column uses `property=domain`. The domain table below is part of
 the public contract and lists every allowed value. A set with more than 20
 entries has its own list below the table, one entry per line and sorted, so that
-two pull requests that each add an entry merge without a conflict.
+two pull requests that each add an entry usually merge without a conflict.
+Entries that sort next to each other can still conflict.
 
 After a change to the contract, run `npx tsx scripts/generate-telemetry-docs.ts`.
 It rewrites the domain table and the lists. Edit the event table by hand.

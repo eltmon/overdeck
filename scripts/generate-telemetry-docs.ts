@@ -1,7 +1,7 @@
 /**
  * Writes the generated part of docs/TELEMETRY.md (PAN-7239): the table of
  * allowed values, and one list per long value set or property set, one entry
- * per line and sorted, so two pull requests that each add a value merge.
+ * per line and sorted, so two pull requests that each add a value usually merge.
  *
  * Usage: npx tsx scripts/generate-telemetry-docs.ts
  * tests/unit/telemetry-docs.test.ts fails when the file does not match the contract.

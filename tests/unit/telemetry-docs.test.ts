@@ -55,6 +55,16 @@ function documentedCatalog(markdown: string): Catalog {
   return catalog;
 }
 
+/**
+ * The rows of the hand-written event table as [event, Properties cell], whatever
+ * the cell holds: a long event's cell is only a link, so no other check reads its
+ * row. `$pageview` does not match.
+ */
+function documentedEventRows(markdown: string): Array<[string, string]> {
+  const table = /^\| Event \| Properties \| Meaning \|\n(?:\|.*\n)+/m.exec(markdown)?.[0] ?? '';
+  return [...table.matchAll(/^\| `([a-z_]+)` \| ([^|]*) \|/gm)].map((match) => [match[1]!, match[2]!]);
+}
+
 function documentedDomains(markdown: string): Domains {
   const domains: Domains = documentedLists(markdown, 'values');
   for (const match of markdown.matchAll(/^\| `([a-z_]+)` \| ((?:`[^`]+`(?:, )?)+) \|$/gm)) {
@@ -130,6 +140,29 @@ describe('telemetry documentation', () => {
 
     expect(documentedCatalog(changedDomain)).toEqual(runtimeCatalog());
     expect(documentedDomains(changedDomain)).not.toEqual(runtimeDomains());
+  });
+
+  const rowEvents = (doc: string) => documentedEventRows(doc).map(([event]) => event).sort();
+
+  it('has exactly one row in the event table for each event', () => {
+    expect(rowEvents(markdown)).toEqual([...TELEMETRY_EVENT_NAMES].sort());
+  });
+
+  it('links the row of an event with more than 20 properties to its list', () => {
+    const long = documentedEventRows(markdown).filter(([event]) => (runtimeCatalog()[event]?.length ?? 0) > LONG);
+    expect(long).not.toHaveLength(0);
+    for (const [event, cell] of long) expect(cell).toContain(`](#${event}-properties)`);
+  });
+
+  it('detects a long event row that is deleted or repeated', () => {
+    const row = /^\| `github_quota_sample` \|.*\n/m;
+    const deleted = markdown.replace(row, '');
+    const repeated = markdown.replace(row, '$&$&');
+    expect(deleted).not.toEqual(markdown);
+    expect(repeated).not.toEqual(markdown);
+
+    expect(rowEvents(deleted)).not.toEqual([...TELEMETRY_EVENT_NAMES].sort());
+    expect(rowEvents(repeated)).not.toEqual([...TELEMETRY_EVENT_NAMES].sort());
   });
 
   it('gives every set with more than 20 entries its own list, and no other set', () => {

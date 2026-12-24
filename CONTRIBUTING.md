@@ -299,7 +299,12 @@ Git merges by line. When a list stands on one line, any two pull requests that e
 - If a script can build the file and nobody needs to read it in the repository, do not commit it. Build it in CI, as the hook bundles in `dist/hooks/` are.
 - Sorting makes conflicts rare, but two entries that sort next to each other still conflict. Give a generated list a script that writes it, so the conflict is solved by running the script.
 
-`docs/TELEMETRY.md` is an example. After a change to `packages/contracts/src/telemetry.ts`, or a conflict in the generated part of the file, run `npx tsx scripts/generate-telemetry-docs.ts` and commit the result. Resolve a conflict in `telemetry.ts` first, and check that no conflict markers are left outside the generated part.
+`docs/TELEMETRY.md` is an example. After a change to `packages/contracts/src/telemetry.ts`, or a conflict in the generated part of the file:
+
+1. Resolve a conflict in `telemetry.ts` first, if there is one.
+2. Run `npx tsx scripts/generate-telemetry-docs.ts`.
+3. Check that no conflict markers are left outside the generated part.
+4. Commit the result.
 
 ---
 
