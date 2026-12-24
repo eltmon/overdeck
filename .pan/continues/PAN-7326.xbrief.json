@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7326",
   "created": "2026-12-24T13:48:36.900Z",
-  "updated": "2026-12-24T14:04:23.589Z",
+  "updated": "2026-12-24T14:04:24.328Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -222,6 +222,11 @@
     "finalize-server.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T14:04:23.588Z"
+    },
+    "finalize-cli": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T14:04:24.328Z"
     }
   }
 }
