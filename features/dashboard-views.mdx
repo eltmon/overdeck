@@ -324,6 +324,12 @@ the Work project select and search: with a project selected it shows that projec
 projects** it asks each registered project separately, and the search keeps attempts whose issue ID
 matches.
 
+The numbers appear at once, because Overdeck keeps the last ones it worked out, also over a restart. When
+they are more than 30 seconds old, it works out new ones while you read. The panel then says "Updating.
+These numbers are from" with their time, and changes to the new numbers by itself. "Could not be updated"
+means that the last try failed; Overdeck tries again when you come back to the page. The first time, there
+are no numbers yet, and the panel says "Working out the delivery metrics for the first time."
+
 An **attempt** is one issue with delivery activity in the window: a cost event, a review dispatch or
 verdict, a merge commit on the base branch, or a recorded fact (a reopen, an operator intervention,
 an answered decision, a review minute). Choose the window (last 7, 30 or 90 days) and **Group by**
@@ -369,6 +375,10 @@ read what it needs, for example the transcript of an agent that runs in a harnes
 or Codex; every step below it is then Unknown too. Gate running and Gate waiting are also Unknown for
 work that began before Overdeck started to log the waits, but their sum is known. "20.0 (5 of 7)" is the
 median of the 5 pull requests, of 7, whose value is known.
+
+"3 merged pull requests are still being measured" means that Overdeck has not worked out their steps yet, so
+they are in neither table. It measures a new merge at once and older ones one after another in the
+background.
 
 A verified merge is **observing** until seven days have passed; its seven-day counts are not final,
 so they are left out. **Unknown is never zero**: a measure that could not be taken shows "Unknown",
@@ -430,8 +440,8 @@ Limits:
 - A merge is found by a first-parent commit on the base branch whose subject starts with the issue
   ID. A closed issue whose merge subject lacks the ID is counted as "closed with no merge found".
 - Under **All projects**, a project that could not be read is left out and named on the coverage
-  line; **Export aggregates** stays off until every project has answered, and the file records how
-  many projects it covers.
+  line, and so is a project whose first numbers are still being worked out. **Export aggregates**
+  stays off until every project has answered, and the file records how many projects it covers.
 
 ### Customer feedback
 

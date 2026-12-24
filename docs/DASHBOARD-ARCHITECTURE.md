@@ -5894,15 +5894,32 @@ and the cost of every attempt with cash, plan and unknown spend apart. Most meas
 durable stores; three come from facts recorded at the moment they happen, because no other store
 keeps them (the `events` table keeps 7 days and the pipeline journal dies with the workspace).
 
+**Kept answer** (PAN-7371, `services/delivery-metrics-store.ts`). Working out one answer takes seconds, so
+the GET never waits for it. The store keeps the last whole answer of each project and window in memory and
+in `<overdeck home>/delivery-metrics/<encodeURIComponent(project)>-<days>.json` (mode 0600, written to a
+`.tmp` file and renamed), and the GET answers from that:
+
+- An answer older than 30 s is still the answer; the GET starts a refresh behind it and says `refreshing`.
+  The panel asks again every 1.5 s until the numbers are new.
+- Refreshes run one at a time over all projects and windows.
+- Without a kept answer the GET says `building`.
+- After a failed refresh the store waits 30 s before the next one. Meanwhile it gives the kept answer with
+  `refreshFailed`, or the route answers 500 when there is none. The log has the project key, not the cause.
+- The file holds `{ version, builtAt, response }`. Raise `version` when the answer changes its shape. A file
+  with another version, project or window, or with broken JSON, counts as no kept answer. It only saves the
+  wait after a restart, so losing it loses nothing.
+
+A refresh reads the sources below, and of the cost, git and the specs only what changed.
+
 | Measure | Source |
 | --- | --- |
 | Project | `resolveProjectFromIssueSync` post-filters every issue id from every source. |
-| Workflow | The issue's canonical spec under `.pan/specs/` → `readWorkflowPin`: pin id, `unpinned`, else `unknown`. One directory listing per request, then only matched specs are parsed. |
+| Workflow | The issue's canonical spec under `.pan/specs/` → `readWorkflowPin`: pin id, `unpinned`, else `unknown`. One directory listing per refresh, then only matched specs, and of those only the ones whose stamp (modification time and size, `specStamp` in `services/delivery-source-reuse.ts`) changed. |
 | Environment, regressions, rollbacks | PAN-6518 release records (`listReleaseRecords`), only with `verification.release.enabled`; otherwise null. |
 | Request time, cohort | Tracker `createdAt` from the shared issue cache; cohort is its ISO week (UTC). |
-| Merge time | `mergeCommitsSince` (`factory-release-git.ts`): first-parent commits on `origin/<base>` and on `refs/heads/<base>` whose subject starts with the issue id, unioned by sha, from 90 days before the window. Never fetches. |
+| Merge time | `mergeCommitsSince` (`factory-release-git.ts`): first-parent commits on `origin/<base>` and on `refs/heads/<base>` whose subject starts with the issue id, unioned by sha, from 90 days before the window. Never fetches. A refresh asks git for the tip of each branch first and runs `git log` only for a new tip (`createMergeCommitReader` in `services/delivery-source-reuse.ts`). |
 | Verdicts, first pass | `review-approved` and `review-changes-requested` delivery facts, which the dashboard records for every layout, plus `review_run_records` verdict rows (`listReviewRunRecordsForIssues`, one query per 200 ids), which exist only for polyrepo and legacy-import approvals. Single-repository reviews write no verdict row, so for every supported project the facts are the record. Legacy-import approvals count for `verified` but not for first pass. |
-| Cost | `cost_events` grouped by issue and `account_key`, bounded by `ts` and the project's prefixes, run on the database worker's `read` lane (`listDeliveryCostRows`, `services/delivery-cost-rows-job.ts`): a 90-day scan takes hundreds of milliseconds warm and seconds cold. `api` → cash, `isPlanAccountKey` → plan, anything else → unknown. |
+| Cost | `cost_events` grouped by issue and `account_key`, bounded by `ts` and the project's prefixes, run on the database worker's `read` lane (`listDeliveryCostRows`, `services/delivery-cost-rows-job.ts`). The UTC day the window starts in comes from `cost_events`, every later day from the day rollup `cost_issue_day_rollup` (`src/lib/overdeck/cost-issue-day-rollup.ts`), which triggers keep. The first refresh of a process fills the rollup on the `long` lane when it is missing; when that fails, all days come from `cost_events` and the next refresh tries again. `api` → cash, `isPlanAccountKey` → plan, anything else → unknown. |
 | Reopens, interventions, review minutes | `delivery_facts` (below). |
 
 **`delivery_facts`** (`overdeck.db`, `src/lib/cloister/delivery-facts.ts`) is append-only
@@ -5999,7 +6016,7 @@ guard before any read.
 
 | Route | Scope | Answers |
 | --- | --- | --- |
-| `GET /api/projects/:projectKey/delivery-metrics?days=7\|30\|90` | `read:costs` | `DeliveryMetricsResponse` (`@overdeck/contracts` `delivery-metrics.ts`): `ready` with up to 500 attempts (newest activity first, `truncated` beyond) and `unavailableSources` (`merges`, `tracker`, `release`: sources that could not be read, named on the panel's coverage line), or `unavailable` / `unsupported-layout` for a polyrepo project. `400 invalid-days`, `404 unknown-project`, `500 delivery-metrics-unavailable` (logs only the project key). |
+| `GET /api/projects/:projectKey/delivery-metrics?days=7\|30\|90` | `read:costs` | `DeliveryMetricsResponse` (`@overdeck/contracts` `delivery-metrics.ts`): `ready` with up to 500 attempts (newest activity first, `truncated` beyond) and `unavailableSources` (`merges`, `tracker`, `release`: sources that could not be read, named on the panel's coverage line), `building` while the first answer is worked out, or `unavailable` / `unsupported-layout` for a polyrepo project. A `ready` answer also has `refreshing`, `refreshFailed` and `timelinesPending` (merges of the project whose timeline the recorder has still to build); they are optional, for a page or server of another version. `400 invalid-days`, `404 unknown-project`, `500 delivery-metrics-unavailable` (logs only the project key). |
 | `POST /api/projects/:projectKey/delivery-metrics/review-activity` | `approve` | Body `{ issueId }`; records one `review-minute` fact with actor `operator`; `{ recorded }` (`false`: this minute is already recorded). `400 invalid-issue`, `404 not-in-project`, `403 phone-not-captured` (a phone credential holds `approve` but phones never record review minutes). Agent tokens never hold `approve`. |
 
 **Builder** (`src/dashboard/server/services/delivery-attempts.ts`, `buildDeliveryAttempts`, an
