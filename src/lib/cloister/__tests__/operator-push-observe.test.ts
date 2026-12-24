@@ -146,4 +146,18 @@ describe('settleOperatorPush (PAN-7128)', () => {
     git(dir, 'push', '-q', 'origin', BRANCH);
     expect(await settleOperatorPush(ISSUE, dir, { roots })).toEqual({ kind: 'settled' });
   });
+
+  it('reviews a polyrepo issue whose second repository was never touched, on every settle (review finding 1)', async () => {
+    const fe = repo('fe');
+    const api = repo('api');
+    commitFile(fe.dir, 'a.txt', 'item a');
+    const workspace = join(root, 'workspace');
+    requestPush(workspace, [{ repoKey: 'fe', dir: fe.dir }]);
+    operatorPushesSquash(fe.origin, 'fe');
+    const roots = async () => [rootOf('fe', fe.dir), rootOf('api', api.dir)];
+
+    expect(await settleOperatorPush(ISSUE, workspace, { roots })).toEqual({ kind: 'settled' });
+    // The wait is now pull-request; the review door settles again and must not wait on api.
+    expect(await settleOperatorPush(ISSUE, workspace, { roots })).toEqual({ kind: 'settled' });
+  });
 });

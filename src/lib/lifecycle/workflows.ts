@@ -571,8 +571,11 @@ function destructiveResetWorkflow(
     if (deleteBranches) {
       try {
         removeLocalPlan(ctx.issueId);
-      } catch {
-        // An id that is not an issue id has no store.
+      } catch (error) {
+        // An id that is not an issue id has no store; anything else is worth a line, since old statuses could survive.
+        if (!(error instanceof Error && error.message.includes('is not an issue id'))) {
+          console.warn(`[workflows] could not remove the local plan store of ${ctx.issueId}: ${error instanceof Error ? error.message : String(error)}`);
+        }
       }
     }
 

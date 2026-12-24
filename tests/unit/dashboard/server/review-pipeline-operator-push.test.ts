@@ -92,7 +92,7 @@ describe('syncRootsToTargetBranch for an operator-push issue (PAN-7128)', () => 
     const { syncResults } = await sync();
     expect(syncResults).toEqual([expect.objectContaining({
       success: false,
-      errorOutput: 'origin/main does not merge cleanly into the pushed branch, and push_policy is operator: rebase it and push again.',
+      errorOutput: 'origin/main could not be shown to merge cleanly into the pushed branch (a conflict, or a git error checking it), and push_policy is operator: rebase it and push again.',
     })]);
     expect(git(workspace, 'rev-parse', 'HEAD')).toBe(head);
   });

@@ -13,14 +13,14 @@ import { startOperatorPushPatrol, stopOperatorPushPatrol } from './operator-push
 
 const PATROLS = [
   { name: 'Blocker-wake', start: startBlockerWakePatrol, disableEnv: 'OVERDECK_DISABLE_BLOCKER_WAKE' },
-  { name: 'Operator-push', start: startOperatorPushPatrol, disableEnv: 'OVERDECK_DISABLE_OPERATOR_PUSH' },
+  { name: 'Operator-push', start: startOperatorPushPatrol, disableEnv: null },
 ] as const;
 
 export function startPipelinePatrols(isPeerDashboard: boolean): void {
   for (const patrol of PATROLS) {
     if (patrol.start()) console.log(`[overdeck] ${patrol.name} patrol started`);
     else if (isPeerDashboard) console.log(`[overdeck] ${patrol.name} patrol SKIPPED — peer dashboard spawns nothing`);
-    else console.log(`[overdeck] ${patrol.name} patrol SKIPPED (${patrol.disableEnv}=1)`);
+    else console.log(`[overdeck] ${patrol.name} patrol SKIPPED${patrol.disableEnv ? ` (${patrol.disableEnv}=1)` : ''}`);
   }
 }
 

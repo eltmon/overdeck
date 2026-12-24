@@ -102,7 +102,7 @@ describe('operatorPushFix (PAN-7128)', () => {
   it('tells the operator what to push and which plan files to leave out', () => {
     const text = operatorPushFix(ISSUE, { status: 'push', at: 'x', repos: [repo('fe', { planFiles: ['.pan/specs/a.json', '.pan/continues/PAN-7.xbrief.json'] })] });
     expect(text).toBe(
-      'Ready, waiting for your push: 2 commit(s) on feature/pan-7 in /ws/fe. Squash them if you want, then run git -C /ws/fe push origin HEAD:feature/pan-7 '
+      'Ready, waiting for your push: 2 commit(s) on feature/pan-7 in /ws/fe. Squash them if you want, then run git -C /ws/fe push --force origin HEAD:feature/pan-7 '
         + 'and open the pull request. Overdeck links it and starts the review.\n'
         + 'Leave these Overdeck files out of your commit: .pan/specs/a.json, .pan/continues/PAN-7.xbrief.json.',
     );

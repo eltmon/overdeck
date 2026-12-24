@@ -110,7 +110,8 @@ async function tickWorkspace(issueId: string, workspacePath: string, deps: Opera
     if (!moved && !remoteDue) return;
     lastRemoteRead.set(issueId, now);
     const result = await (deps.settle ?? settleOperatorPush)(issueId, workspacePath);
-    if (result.kind === 'settled') actions.push(`${issueId}: the operator's push arrived`);
+    // A waiting answer is logged too, so "merge origin/<branch>" or "still waiting" has a surface.
+    actions.push(result.kind === 'settled' ? `${issueId}: the operator's push arrived` : `${issueId}: ${result.message}`);
     return;
   }
 
@@ -119,8 +120,10 @@ async function tickWorkspace(issueId: string, workspacePath: string, deps: Opera
   const pr = await (deps.findPullRequest ?? defaultFindPullRequest)(issueId, workspacePath);
   if (!pr || pr.draft) return;
   (deps.linkPullRequest ?? linkCreatedPullRequestToIssueConversations)(issueId, pr.url, workspacePath);
-  await (deps.startReview ?? defaultStartReview)(issueId);
-  actions.push(`${issueId}: pull request ${pr.url} found; review started`);
+  const outcome = await (deps.startReview ?? defaultStartReview)(issueId) as { started?: boolean; reason?: string; error?: string } | undefined;
+  actions.push(outcome?.started === false
+    ? `${issueId}: pull request ${pr.url} found; review not started (${outcome.error ?? outcome.reason ?? 'refused'})`
+    : `${issueId}: pull request ${pr.url} found; review started`);
 }
 
 /** One patrol pass; returns a line per action taken. Never throws for one workspace. */

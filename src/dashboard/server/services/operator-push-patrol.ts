@@ -3,8 +3,9 @@
  * where the review starter is registered. Every `OPERATOR_PUSH_INTERVAL_MS` it
  * runs `tickOperatorPush`; the tick decides what to read and whom to start.
  * This module owns only the timer and the process-wide skips (the shape of
- * `blocker-wake-patrol.ts`): `OVERDECK_DISABLE_OPERATOR_PUSH=1`, a peer
- * dashboard, a frozen Deacon, and an overlapping tick.
+ * `blocker-wake-patrol.ts`): a peer dashboard, a frozen Deacon, and an
+ * overlapping tick. `push_policy` is the only switch: there is no environment
+ * flag (PAN-7128).
  */
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import {
@@ -44,7 +45,6 @@ function runTick(deps: OperatorPushPatrolDeps): void {
 }
 
 export function startOperatorPushPatrol(deps: OperatorPushPatrolDeps = {}): boolean {
-  if (process.env.OVERDECK_DISABLE_OPERATOR_PUSH === '1') return false;
   // A peer dashboard shares the primary's workspaces; only the primary reads remotes and starts reviews.
   if ((deps.isPeer ?? isPeerDashboardProcess)()) return false;
   if (timer) return false;

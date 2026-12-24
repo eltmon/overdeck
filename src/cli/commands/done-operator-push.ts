@@ -87,6 +87,12 @@ async function inspectRoot(issueId: string, root: TrustedWorkspaceRepoRoot): Pro
   const changed = await differs(root, ['diff', '--quiet', `${base}...HEAD`, '--', '.', ...exclude]);
   const head = (await git(root, ['rev-parse', 'HEAD'])).trim();
   const remoteTip = await remoteTipOf(root, root.sourceBranch);
+  // Bring the tracking ref in line with origin, so a stale one is never read later as the operator's push.
+  if (remoteTip) {
+    await git(root, ['fetch', '--quiet', 'origin', `+refs/heads/${root.sourceBranch}:refs/remotes/origin/${root.sourceBranch}`]).catch(() => undefined);
+  } else {
+    await git(root, ['update-ref', '-d', `refs/remotes/origin/${root.sourceBranch}`]).catch(() => undefined);
+  }
   const log = await git(root, ['log', `-n${COMMIT_LIST_LIMIT}`, '--format=%H%x1f%s', `${base}..HEAD`]);
   const commits = log.split('\n').filter(Boolean).map((line) => {
     const [sha = '', subject = ''] = line.split('\x1f');

@@ -77,7 +77,7 @@ export async function syncRootsToTargetBranch(
     if (!skipped && operatorPush) {
       syncResults.push({
         repoDir: root.dir, repoName: displayName, targetBranch: root.targetBranch, success: false,
-        errorOutput: `origin/${root.targetBranch} does not merge cleanly into the pushed branch, and push_policy is operator: rebase it and push again.`,
+        errorOutput: `origin/${root.targetBranch} could not be shown to merge cleanly into the pushed branch (a conflict, or a git error checking it), and push_policy is operator: rebase it and push again.`,
       });
       continue;
     }

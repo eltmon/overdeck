@@ -35,6 +35,6 @@ describe('operatorPushDecisions (PAN-7128)', () => {
   });
 
   it('builds the push command pan done printed', () => {
-    expect(operatorPushCommand(wait.repos[0]!)).toBe('git -C /ws push origin HEAD:feature/pan-7');
+    expect(operatorPushCommand(wait.repos[0]!)).toBe('git -C /ws push --force origin HEAD:feature/pan-7');
   });
 });

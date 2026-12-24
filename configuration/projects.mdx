@@ -610,18 +610,26 @@ The work agent commits each item locally with its `Item: <id>` trailer and close
 Squash and push from the workspace, or from any clone, to the issue's own branch:
 
 ```bash
-git -C <workspace> reset --soft origin/main
+# Squash onto the commit the branch started from, never onto a newer main:
+# a soft reset to origin/main would also undo everything merged since.
+git -C <workspace> reset --soft "$(git -C <workspace> merge-base HEAD origin/main)"
 git -C <workspace> commit -m "feat: <the change>"
 git -C <workspace> push --force origin HEAD:feature/<issue>
-# or, from another checkout:
-git push --force origin HEAD:feature/<issue>
+# or, from another checkout of the branch, the same three steps there.
 ```
 
 Then open the pull request. Overdeck notices the push within a few minutes, keeps the per-item commits under `refs/overdeck/local/<issue>/`, resets the workspace to your commit, links the pull request and starts verification and review. After review feedback the agent commits locally and runs `pan done` again, and you push again.
 
 While the setting is on, Overdeck refuses `pan task push`, the agent's `git push` and `gh pr create`, `pan start --remote`, `pan swarm` and `pan strike` for the project. A merge you press still works, but Overdeck never rebases or force-pushes the branch: a branch behind its target is refused with the rebase-and-push instruction.
 
-**An issue that is already planned.** Turn the setting on at any time. At the issue's next `pan task` or `pan done`, Overdeck copies its approved plan and item status into the local plan store. Its `.pan/` commits stay on the branch until your squash; `pan done` lists those files so you can leave them out.
+**An issue that is already planned.** Turn the setting on at any time. At the issue's next `pan task` or `pan done`, Overdeck copies its approved plan and item status into the local plan store. Its `.pan/` commits stay on the branch until your squash; `pan done` lists those files so you can leave them out. After the soft reset they are staged, so unstage them before you commit:
+
+```bash
+git -C <workspace> reset --soft "$(git -C <workspace> merge-base HEAD origin/main)"
+git -C <workspace> restore --staged -- .pan
+git -C <workspace> commit -m "feat: <the change>"
+git -C <workspace> push --force origin HEAD:feature/<issue>
+```
 
 ## Customer feedback
 

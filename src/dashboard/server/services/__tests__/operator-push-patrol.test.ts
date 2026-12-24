@@ -9,18 +9,13 @@ vi.mock('../../../../lib/overdeck/control-settings.js', () => ({ isDeaconGloball
 import { startOperatorPushPatrol, stopOperatorPushPatrol } from '../operator-push-patrol.js';
 import { OPERATOR_PUSH_INTERVAL_MS } from '../../../../lib/cloister/operator-push-tick.js';
 
-const originalDisable = process.env.OVERDECK_DISABLE_OPERATOR_PUSH;
-
 beforeEach(() => {
   vi.useFakeTimers();
-  delete process.env.OVERDECK_DISABLE_OPERATOR_PUSH;
 });
 
 afterEach(() => {
   stopOperatorPushPatrol();
   vi.useRealTimers();
-  if (originalDisable === undefined) delete process.env.OVERDECK_DISABLE_OPERATOR_PUSH;
-  else process.env.OVERDECK_DISABLE_OPERATOR_PUSH = originalDisable;
 });
 
 describe('startOperatorPushPatrol (PAN-7128)', () => {
@@ -38,10 +33,8 @@ describe('startOperatorPushPatrol (PAN-7128)', () => {
     expect(tick).not.toHaveBeenCalled();
   });
 
-  it('does not start on a peer dashboard or with the env disable (ac4)', () => {
+  it('does not start on a peer dashboard (ac4)', () => {
     expect(startOperatorPushPatrol({ tick: vi.fn(async () => []), isPeer: () => true })).toBe(false);
-    process.env.OVERDECK_DISABLE_OPERATOR_PUSH = '1';
-    expect(startOperatorPushPatrol({ tick: vi.fn(async () => []), isPeer: () => false })).toBe(false);
   });
 
   it('skips a tick while the previous one still runs', async () => {

@@ -68,6 +68,7 @@ vi.mock('../../../lib/overdeck/plan-artifact-commit.js', async (importOriginal) 
 
 import { doneCommand } from '../done.js';
 import { finishForOperatorPush } from '../done-operator-push.js';
+import { settleOperatorPush } from '../../../lib/cloister/operator-push-observe.js';
 import { readPipelineJournal } from '../../../lib/cloister/pipeline-journal.js';
 import { writeLocalPlanSpec } from '../../../lib/xbrief/local-plan-store.js';
 import type { TrustedWorkspaceRepoRoot } from '../../../lib/git/trusted-git-env.js';
@@ -183,6 +184,28 @@ describe('finishForOperatorPush (PAN-7128)', () => {
   it('exits 1 when nothing differs from the target and items need commits', async () => {
     await expect(finish()).resolves.toBe(1);
     expect(logs.join('\n')).toContain("No repo under PAN-1's workspace has commits the target branch does not.");
+  });
+
+  it('records a fresh remote tip, so a stale tracking ref is never read as the push (review finding 4)', async () => {
+    commitWork('a');
+    git(env.workspace, 'push', '-q', 'origin', BRANCH);
+    const stale = git(env.workspace, 'rev-parse', `refs/remotes/origin/${BRANCH}`);
+    // The operator pushes from another clone; nothing fetches in the workspace.
+    const clone = join(root, 'operator-clone');
+    git(root, 'clone', '-q', '-b', BRANCH, join(root, 'origin.git'), clone);
+    write(clone, 'op.txt', 'operator\n');
+    git(clone, 'add', '-A');
+    git(clone, '-c', 'user.email=o@o', '-c', 'user.name=o', 'commit', '-q', '-m', 'operator work');
+    git(clone, 'push', '-q', 'origin', BRANCH);
+    const fresh = git(clone, 'rev-parse', 'HEAD');
+    commitWork('b');
+
+    await expect(finish()).resolves.toBe(0);
+    expect(journal().at(-1)?.data?.repos).toEqual([expect.objectContaining({ remoteTip: fresh })]);
+    expect(git(env.workspace, 'rev-parse', `refs/remotes/origin/${BRANCH}`)).toBe(fresh);
+    expect(fresh).not.toBe(stale);
+    const settled = await settleOperatorPush(ISSUE, env.workspace, { roots: async () => roots() });
+    expect(settled.kind).toBe('waiting');
   });
 
   it('refuses a HEAD that is not on the issue branch', async () => {

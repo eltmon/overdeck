@@ -16,6 +16,13 @@ const mocks = vi.hoisted(() => ({
   resolveProjectReposForIssue: vi.fn(),
   readWorkspacePlan: vi.fn(),
   actualHasRegisteredMembers: undefined as undefined | ((issueId: string) => boolean),
+  pushPolicy: 'agent' as 'agent' | 'operator',
+}));
+
+// PAN-7128: ordinary unless a test sets push_policy: operator.
+vi.mock('../../../../src/lib/projects/push-policy.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/lib/projects/push-policy.js')>(),
+  issuePushPolicy: () => mocks.pushPolicy,
 }));
 
 vi.mock('../../../../src/lib/workspace-manager/issue-members.js', async (importOriginal) => {
@@ -124,6 +131,19 @@ describe('work prompt for an issue that spans registered projects', () => {
     expect(text).toContain('## Task Checkouts');
     expect(text).toContain(`- \`deploy-change\` (Item deploy-change) → \`${deployDir}\` (deploy)`);
     expect(text).toContain(`- \`home-change\` (Item home-change) → \`${homeWs}\` (home, home)`);
+  });
+
+  it('says not to push any member branch for an operator-push spanning issue (PAN-7128 review finding 5)', async () => {
+    mocks.pushPolicy = 'operator';
+    try {
+      const text = await prompt('SVC-42');
+      expect(text).toContain('Do NOT push any member branch');
+      expect(text).not.toContain('Push each member branch');
+      expect(text).not.toContain('Immediately run `pan task push');
+      expect(text).not.toMatch(/run `git push`/);
+    } finally {
+      mocks.pushPolicy = 'agent';
+    }
   });
 
   it('flags an item whose repo is not a member of the issue', async () => {

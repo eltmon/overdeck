@@ -26,6 +26,8 @@ import { appendPipelineEntry } from './pipeline-journal.js';
 
 const execFileAsync = promisify(execFile);
 const REMOTE_TIMEOUT_MS = 60_000;
+/** The same paths `pan done`'s preflight ignores: Overdeck's own files never make a workspace dirty or changed. */
+const OVERDECK_PATHS = [':(exclude).pan', ':(exclude).overdeck', ':(exclude).devcontainer'];
 
 export type SettleOperatorPushResult = { kind: 'settled' } | { kind: 'waiting'; message: string };
 
@@ -96,7 +98,7 @@ async function align(issueId: string, root: TrustedWorkspaceRepoRoot, repo: Oper
       message: `Your push replaced commits the workspace has built on. Merge origin/${repo.branch} into the workspace, then run pan done ${issueId} again.`,
     };
   }
-  if (await git(root, ['status', '--porcelain', '--untracked-files=no'])) {
+  if (await git(root, ['status', '--porcelain', '--untracked-files=no', '--', '.', ...OVERDECK_PATHS])) {
     return { aligned: false, message: `${root.dir} has uncommitted changes to tracked files; commit or discard them, then run pan done ${issueId} again.` };
   }
   if (await succeeds(root, ['merge-base', '--is-ancestor', tip, 'HEAD'])) return { aligned: false };
@@ -126,8 +128,10 @@ async function settleOpenWait(
   }
   const messages: string[] = [];
   const results: Array<{ repoKey: string; remoteTip: string; aligned: boolean }> = [];
-  for (const { root, repo, tip } of observed) {
+  for (const { root, repo, tip: seenTip } of observed) {
     await fetchBranch(root, repo.branch);
+    // Align with what the fetch brought, not with an older tracking ref.
+    const tip = (await trackingTip(root, repo.branch)) ?? seenTip;
     const alignment = await align(issueId, root, repo, tip);
     results.push({ repoKey: repo.repoKey, remoteTip: tip, aligned: alignment.aligned });
     if (alignment.message) messages.push(alignment.message);
@@ -139,9 +143,22 @@ async function settleOpenWait(
   return messages.length > 0 ? { kind: 'waiting', message: messages.join('\n') } : { kind: 'settled' };
 }
 
+/** True when the root's branch differs from origin/<target> outside Overdeck's files; a root with no work needs no push. */
+async function rootHasWork(root: TrustedWorkspaceRepoRoot): Promise<boolean> {
+  try {
+    await git(root, ['diff', '--quiet', `origin/${root.targetBranch}...HEAD`, '--', '.', ...OVERDECK_PATHS]);
+    return false;
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 1) return true;
+    throw error;
+  }
+}
+
 async function settleWithoutWait(issueId: string, roots: readonly TrustedWorkspaceRepoRoot[]): Promise<SettleOperatorPushResult> {
   const unpushed = `The branch has commits the operator has not pushed; run \`pan done ${issueId}\`.`;
   for (const root of roots) {
+    // A repository the issue never changed was never asked to be pushed (pan done records only changed ones).
+    if (!(await rootHasWork(root))) continue;
     const tip = await lsRemoteTip(root, root.sourceBranch);
     if (!tip) return { kind: 'waiting', message: unpushed };
     await fetchBranch(root, root.sourceBranch);

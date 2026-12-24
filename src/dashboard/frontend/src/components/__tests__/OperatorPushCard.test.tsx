@@ -45,7 +45,7 @@ describe('OperatorPushCard (PAN-7128)', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     render(<OperatorPushCard decision={decision(pushWait)} />);
     await userEvent.click(screen.getByRole('button', { name: 'Copy push command' }));
-    expect(writeText).toHaveBeenCalledWith('git -C /ws push origin HEAD:feature/pan-7');
+    expect(writeText).toHaveBeenCalledWith('git -C /ws push --force origin HEAD:feature/pan-7');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy());
   });
 

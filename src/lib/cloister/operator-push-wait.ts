@@ -127,7 +127,7 @@ export function operatorPushFix(issueId: string, wait: OperatorPushWait): string
     return 'Every item is closed with evidence and there is nothing to push. Read the results in pan task show, then close the issue.';
   }
   const lines = wait.repos.map((repo) => `Ready, waiting for your push: ${repo.commitCount} commit(s) on ${repo.branch} in ${repo.dir}. `
-    + `Squash them if you want, then run git -C ${repo.dir} push origin HEAD:${repo.branch} and open the pull request. Overdeck links it and starts the review.`);
+    + `Squash them if you want, then run git -C ${repo.dir} push --force origin HEAD:${repo.branch} and open the pull request. Overdeck links it and starts the review.`);
   const planFiles = [...new Set(wait.repos.flatMap((repo) => repo.planFiles))];
   if (planFiles.length > 0) lines.push(`Leave these Overdeck files out of your commit: ${planFiles.join(', ')}.`);
   return lines.join('\n');

@@ -140,8 +140,17 @@ describe('operator-push squash end to end (PAN-7128)', () => {
 
   it('keeps .pan and .overdeck out of a squash made in the workspace (ac2)', async () => {
     await prepareCommitCloseFinish();
+    // main moves on after the branch started (review finding 2): the squash must not revert it.
+    const hotfixClone = join(root, 'hotfix-clone');
+    git(root, 'clone', '-q', '-b', 'main', origin, hotfixClone);
+    write(hotfixClone, 'hotfix.txt', 'hotfix\n');
+    git(hotfixClone, 'add', '-A');
+    git(hotfixClone, 'commit', '-q', '-m', 'fix: hotfix on main');
+    git(hotfixClone, 'push', '-q', 'origin', 'main');
+    git(workspace, 'fetch', '-q', 'origin', 'main');
     write(workspace, '.overdeck/pipeline-note.txt', 'local\n');
-    git(workspace, 'reset', '-q', '--soft', 'origin/main');
+    // The documented squash (configuration/projects.mdx): reset onto the merge base, never onto origin/main.
+    git(workspace, 'reset', '-q', '--soft', git(workspace, 'merge-base', 'HEAD', 'origin/main'));
     git(workspace, 'add', '-A');
     git(workspace, 'commit', '-q', '-m', 'feat: the whole change');
     git(workspace, 'push', '-q', 'origin', `HEAD:${BRANCH}`);
@@ -149,6 +158,7 @@ describe('operator-push squash end to end (PAN-7128)', () => {
 
     const paths = git(workspace, 'show', '--name-only', '--format=', pushed).split('\n');
     expect(paths.filter((path) => path.startsWith('.pan/') || path.startsWith('.overdeck/'))).toEqual([]);
+    expect(paths.sort()).toEqual(['src/a.txt', 'src/b.txt']);
     await afterThePush(pushed);
   });
 
