@@ -63,13 +63,13 @@ export function guardedReviewResponse(issueId: string, guarded: GuardedReviewReq
         success: true,
         queued: true,
         alreadyRunning: true,
-        message: `Verification already running for ${issueId.toUpperCase()}; review will start automatically when it passes`,
+        message: `Verification already running for ${issueId.toUpperCase()}; review starts beside it, and its verdict counts when verification passes`,
       }, { status: 202 });
     case 'started':
       return jsonResponse({
         success: true,
         queued: true,
-        message: `Verification started for ${issueId.toUpperCase()}; review will start automatically when it passes`,
+        message: `Verification started for ${issueId.toUpperCase()}; review starts beside it, and its verdict counts when verification passes`,
         autoRequeueCount: guarded.autoRequeueCount,
         remainingRequeues: MAX_AUTO_REQUEUE - guarded.autoRequeueCount,
       }, { status: 202 });

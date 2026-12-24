@@ -80,6 +80,8 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/deacon-api-recovery.ts|await deliverAgentMessage(pane.agentId, CONTINUE_MSG, \'deacon-lite:checkApiErrorAgents\');',
   // PAN-6963: checkStuckWorkAgents moved out of deacon-lite.ts; its nudge is advisory and hourly.
   'lib/cloister/stuck-work-nudge.ts|await deliverAgentMessage(agent.id, message, \'deacon-lite:checkStuckWorkAgents\');',
+  // PAN-7335: one advisory reminder to a reviewer that stopped without a verdict; it is journaled first, and a failed send is logged.
+  'lib/cloister/reviewer-reminder.ts|send: (agentId, message) => deliverAgentMessage(agentId, message, \'deacon-lite:remindReviewersWithoutVerdict\'),',
   // PAN-5667: the Flywheel watchdog nudges a stalled loop with /pan-flywheel. A
   // failed delivery is logged to the activity feed and deacon.log, and the same
   // stall is nudged again 20 minutes later.

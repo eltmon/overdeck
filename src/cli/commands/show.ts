@@ -215,6 +215,12 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
     }
     case 'review.verdict':
       return `${data.verdict ?? 'unknown'}${data.subRole ? ` (${data.subRole})` : ''}`;
+    case 'review.started':
+      return `beside verification${data.runId ? ` (run ${shortSha(String(data.runId).split('-').at(-1))})` : ''}`;
+    case 'review.verdict-held':
+      return `${data.status ?? 'unknown'} waits for verification of its commit`;
+    case 'review.reminded':
+      return `${data.reviewer ?? 'reviewer'} had no verdict after ${data.idleMinutes ?? '?'} min`;
     case 'review.verdict-refused':
       return `${data.status ?? 'unknown'} refused${typeof data.caller === 'string' ? ` (${data.caller})` : ''}`;
     case 'review.verdict-deferred':

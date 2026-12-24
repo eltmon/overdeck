@@ -5,8 +5,8 @@
  * least `stallMs` old, it wrote no report for the run since the stamp, and its
  * transcript has not been written since the stamp. The clock is anchored to the
  * dispatch, not to idleness: a convoy parent that read its prompt and then sits
- * in STANDBY is active, not silent. A reviewer that started and later hung is
- * out of scope.
+ * in STANDBY is active, not silent. A reviewer that started and later stopped
+ * without a verdict is `reviewer-reminder.ts`'s.
  *
  * Pure: no I/O. The caller (silent-reviewer-recovery.ts) gathers the facts.
  * See docs/PIPELINE-GATES.md.

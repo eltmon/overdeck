@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   replayDeferredReviewVerdict: vi.fn(),
   readVerificationWorkerState: vi.fn(),
   isVerificationWorkerActive: vi.fn(),
+  earlyHead: vi.fn(),
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
@@ -44,6 +45,10 @@ vi.mock('../../agents/liveness.js', async (importOriginal) => ({
 vi.mock('../review-synthesis-recovery.js', () => ({ redispatchReviewSynthesis: mocks.redispatchReviewSynthesis }));
 vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivityEntry }));
 vi.mock('../deferred-verdict-replay.js', () => ({ replayDeferredReviewVerdict: mocks.replayDeferredReviewVerdict }));
+vi.mock('../../git-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../git-utils.js')>()),
+  snapshotWorkspaceHeads: mocks.earlyHead,
+}));
 vi.mock('../verification-worker-supervisor.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../verification-worker-supervisor.js')>()),
   readVerificationWorkerState: mocks.readVerificationWorkerState,
@@ -52,6 +57,8 @@ vi.mock('../verification-worker-supervisor.js', async (importOriginal) => ({
 
 const { appendPipelineEntry, readPipelineJournal } = await import('../pipeline-journal.js');
 const { DEFERRAL_RETRY_REFUSAL_CAP, recoverStalledReviews, __resetStalledReviewCooldownForTests } = await import('../deacon-lite.js');
+const { writeEarlyReview } = await import('../early-review-admission.js');
+const { recoverUndispatchedReviews, __resetUndispatchedReviewStateForTests } = await import('../undispatched-review-recovery.js');
 const { getRequestReviewStarter } = await import('../request-review-pipeline.js');
 
 const NOW = Date.parse('2026-09-19T12:00:00.000Z');
@@ -98,6 +105,83 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   rmSync(workspace, { recursive: true, force: true });
+});
+
+// PAN-7335: the review starts beside verification, so its steps come before the pass that is the journal's tail.
+describe('an early review whose steps the pass hides', () => {
+  const RUN = 'agent-pan-3705-review-aaaaaaaa';
+  let previousHome: string | undefined;
+  const steps = (...entries: Array<[type: string, minutesAgo: number, data?: Record<string, unknown>]>) => {
+    for (const [type, minutesAgo, data] of entries) {
+      vi.setSystemTime(NOW - minutesAgo * MINUTE);
+      appendPipelineEntry(workspace, { type: type as never, issueId: 'PAN-3705', source: 'request-review', data: { runId: RUN, ...data } });
+    }
+    vi.setSystemTime(NOW);
+  };
+  beforeEach(async () => {
+    previousHome = process.env.OVERDECK_HOME;
+    process.env.OVERDECK_HOME = join(workspace, 'home');
+    mocks.earlyHead.mockResolvedValue('head-a');
+    __resetUndispatchedReviewStateForTests();
+    mocks.isVerificationWorkerActive.mockReturnValue(false);
+    writeEarlyReview({ issueId: 'PAN-3705', workspacePath: workspace, head: 'head-a' as never, runId: RUN, startedAt: new Date(NOW - 40 * MINUTE).toISOString() });
+  });
+  afterEach(() => {
+    if (previousHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = previousHome;
+  });
+  /** Both patrols, in the order deacon-lite runs them. */
+  const patrol = async () => [...await recoverStalledReviews(NOW), ...await recoverUndispatchedReviews(NOW)];
+
+  it("leaves a review alone that the operator aborted before the pass", async () => {
+    steps(['verification.started', 41], ['review.started', 40], ['review.aborted', 35], ['verification.passed', 30, { head: 'aaaaaaaa' }]);
+    expect(await patrol()).toEqual([]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+  });
+
+  it('relaunches dead convoy lanes, as when the dispatch came after the pass', async () => {
+    mocks.liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-3705-review' }] });
+    steps(['verification.started', 41], ['review.started', 40], ['review.dispatched', 39], ['verification.passed', 30, { head: 'aaaaaaaa' }]);
+    expect(await patrol()).toEqual([expect.stringContaining('launched 4/4')]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  });
+
+  it('dispatches the synthesis again when every lane reported and the parent died', async () => {
+    mocks.recoverMissingConvoyReviewers.mockResolvedValue({ success: true, message: 'nothing to relaunch', launched: 0, allReported: true, runId: RUN });
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'no-session' });
+    steps(['verification.started', 41], ['review.started', 40], ['review.dispatched', 39], ['verification.passed', 30, { head: 'aaaaaaaa' }]);
+    expect(await patrol()).toEqual([expect.stringContaining('Synthesis recovery')]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  });
+
+  it('replays a verdict the forge did not take', async () => {
+    mocks.replayDeferredReviewVerdict.mockResolvedValue('recorded');
+    steps(['verification.started', 41], ['review.started', 40], ['review.verdict-deferred', 35, { status: 'passed' }], ['verification.passed', 30, { head: 'aaaaaaaa' }]);
+    expect(await patrol()).toEqual(['recorded']);
+  });
+
+  it('requests a review again that a pause halted, once the pause is lifted', async () => {
+    steps(['verification.started', 41], ['review.started', 40], ['review.halted', 35], ['verification.passed', 30, { head: 'aaaaaaaa' }]);
+    mocks.getIssuePause.mockReturnValue({ status: 'paused', agentId: 'agent-pan-3705', stoppedAgents: [] });
+    expect(await patrol()).toEqual([]);
+    mocks.getIssuePause.mockReturnValue({ status: 'unpaused' });
+    expect(await patrol()).toEqual([expect.stringContaining('re-requested the halted')]);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not take a verdict of an earlier round for a step of this one', async () => {
+    steps(['review.started', 40], ['verification.passed', 39, { head: 'aaaaaaaa' }], ['review.verdict', 35], ['verification.started', 20], ['verification.passed', 15, { head: 'aaaaaaaa' }]);
+    const { reviewStepBehindPass } = await import('../early-review.js');
+    expect(await reviewStepBehindPass('PAN-3705', workspace, readPipelineJournal(workspace).at(-1)!)).toBeNull();
+  });
+
+  it('reads the pass itself when the steps belong to an earlier commit', async () => {
+    mocks.earlyHead.mockResolvedValue('head-b');
+    steps(['review.started', 40], ['review.dispatched', 39], ['verification.passed', 30, { head: 'bbbbbbbb' }]);
+    expect(await recoverStalledReviews(NOW)).toEqual([]);
+    expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+  });
 });
 
 describe('recoverStalledReviews', () => {
