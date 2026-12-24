@@ -18,14 +18,17 @@
  * askUserQuestion), is answered there.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import type { ChannelPermissionRequestSnapshot } from '@overdeck/contracts';
 
+import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { ReadModelService } from '../read-model.js';
 import { buildNeedsYou, type NeedsYouAgent, type NeedsYouFeed } from '../services/needs-you-feed.js';
+import { type NeedsYouFeedName, type NeedsYouFeeds, readNeedsYouFeeds } from '../services/needs-you-state.js';
 import { redactPermissionInputPreview } from './agent-permissions.js';
+import { rejectUnauthorizedDashboardRequest, resolveRequestCredential } from './dashboard-auth.js';
 
 export interface LocalNeedsYouSnapshot {
   agents: ReadonlyArray<{ id: string; issueId?: string | null; pendingAskUserQuestion?: unknown }>;
@@ -138,4 +141,31 @@ const needsYouRoute = HttpRouter.add(
   }),
 );
 
-export const needsYouRouteLayer = Layer.mergeAll(needsYouRoute);
+/** Their own routes answer only the operator's session or the internal token. */
+const ROOT_FEEDS: ReadonlySet<NeedsYouFeedName> = new Set(['mcpSignIns', 'connectorRequests', 'connectorNotices', 'budgetHolds']);
+
+/** PAN-7177: only the feeds this caller may read on their own routes. */
+export function needsYouFeedsFor(answer: NeedsYouFeeds, caller: { kind: string | undefined; viaChannel: boolean }): NeedsYouFeeds {
+  const root = caller.kind === 'root-session' || caller.kind === 'internal-token';
+  const mayReadFleet = !caller.viaChannel || caller.kind === 'phone';
+  const feeds = Object.fromEntries(Object.entries(answer.feeds)
+    .filter(([name]) => (name === 'fleet' ? mayReadFleet : root || !ROOT_FEEDS.has(name as NeedsYouFeedName))));
+  return { revision: answer.revision, feeds };
+}
+
+/** PAN-7177: the nine feeds behind "Needs you" in one read. `revision` is the one a `needs_you.changed` event named. */
+const needsYouFeedsRoute = HttpRouter.add(
+  'GET',
+  '/api/needs-you/feeds',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnauthorizedDashboardRequest(request);
+    if (authError) return authError;
+    const wanted = Number.parseInt(new URL(request.url, 'http://localhost').searchParams.get('revision') ?? '', 10);
+    const answer = yield* Effect.promise(() => readNeedsYouFeeds(Number.isNaN(wanted) ? undefined : wanted));
+    const caller = { kind: resolveRequestCredential(request)?.kind, viaChannel: channelOfRequest(request) !== null };
+    return HttpServerResponse.setHeader(jsonResponse(needsYouFeedsFor(answer, caller)), 'Cache-Control', 'no-store');
+  }),
+);
+
+export const needsYouRouteLayer = Layer.mergeAll(needsYouRoute, needsYouFeedsRoute);

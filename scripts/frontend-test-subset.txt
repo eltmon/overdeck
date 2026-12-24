@@ -21,6 +21,7 @@ src/App/hooks/__tests__/useAppShortcuts.test.tsx
 src/App/hooks/__tests__/useAppShortcuts.usage.test.ts
 src/App/hooks/pendingInputNotification.test.ts
 src/App/hooks/useDesktopActivityNotifications.test.tsx
+src/App/hooks/useHeldMessageRelease.test.tsx
 src/App/hooks/useLivePendingAgentInputs.test.tsx
 src/App/hooks/useMcpSignInNotifications.test.tsx
 src/App/hooks/usePendingInputAnnouncements.test.tsx
@@ -258,6 +259,7 @@ src/components/orders/__tests__/startable-parity.test.ts
 src/components/palette/__tests__/fileProvider.test.tsx
 src/components/StaleBuildChip.test.tsx
 src/components/SystemHealthPill.test.tsx
+src/components/__tests__/NeedsYouSync.test.tsx
 src/components/__tests__/RestartRecoveryDialog.test.tsx
 src/components/__tests__/StoppedAgentsBanner.test.tsx
 src/components/dock/__tests__/activeDock.test.ts

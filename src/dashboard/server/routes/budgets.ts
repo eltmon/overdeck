@@ -71,6 +71,14 @@ function wireHold(hold: HoldRow) {
   };
 }
 
+/** The rows `GET /api/budgets/holds` answers. */
+export function listedBudgetHolds() {
+  const now = Date.now();
+  return listOpenHolds()
+    .filter((hold) => isListedHold(hold, now, hold.kind === 'project' ? getProjectSync(hold.projectKey)?.budget : undefined))
+    .map(wireHold);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -135,11 +143,7 @@ const listHoldsRoute = HttpRouter.add('GET', '/api/budgets/holds', httpHandler(E
   const request = yield* HttpServerRequest.HttpServerRequest;
   const rejected = rejectRequest(request, false);
   if (rejected) return rejected;
-  const holds = yield* Effect.sync(() => {
-    const now = Date.now();
-    return listOpenHolds().filter((hold) => isListedHold(hold, now, hold.kind === 'project' ? getProjectSync(hold.projectKey)?.budget : undefined));
-  });
-  return json({ holds: holds.map(wireHold) });
+  return json({ holds: yield* Effect.sync(listedBudgetHolds) });
 })));
 
 const resumeHoldRoute = HttpRouter.add('POST', '/api/budgets/holds/:id/resume', httpHandler(Effect.gen(function* () {

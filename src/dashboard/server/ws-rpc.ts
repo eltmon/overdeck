@@ -60,6 +60,7 @@ import { normalizeSessionsFeedFilter, toDiscoveredSessionSnapshot, toSessionsFee
 import { listCodexSubagents, resolveCodexSubagentTranscript } from './services/conversation/codex-subagents.js';
 import { subagentTranscriptPath } from './services/conversation/subagents.js';
 
+import { retainNeedsYouWatch } from './services/needs-you-state.js';
 import { sharedTranscriptParser } from './services/shared-transcript-parser.js';
 import { streamClaudeTranscript } from './services/claude-transcript-stream.js';
 import { followConversationSession, resolveConversationTranscriptFile } from './services/conversation-session-follow.js';
@@ -658,11 +659,16 @@ const PanRpcLayer = PanRpcGroup.toLayer(
         const heartbeats = Stream.tick('15 seconds').pipe(
           Stream.map(createSystemHeartbeatEvent),
         );
-        return eventStore.streamEvents.pipe(
-          Stream.map((stored) => validateBroadcastDomainEvent(stored)),
-          Stream.filter((event): event is DomainEvent => event !== null),
-          Stream.merge(heartbeats),
-        );
+        // PAN-7177: the nine needs-you feeds are checked while a page listens.
+        return Stream.suspend(() => {
+          const release = retainNeedsYouWatch();
+          return eventStore.streamEvents.pipe(
+            Stream.map((stored) => validateBroadcastDomainEvent(stored)),
+            Stream.filter((event): event is DomainEvent => event !== null),
+            Stream.merge(heartbeats),
+            Stream.ensuring(Effect.sync(release)),
+          );
+        });
       },
 
       // ── subscribeUiCommands (PAN-5349) ───────────────────────────────────────

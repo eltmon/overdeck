@@ -59,6 +59,11 @@ export function readConversationsPendingInputShared(): Promise<ConversationReadR
   return conversationReadCache('conversations', readConversationFeedUncached);
 }
 
+/** PAN-7177: a read from now on is new, or joins the one in flight. */
+export function dropSettledConversationsPendingInput(): void {
+  conversationReadCache.invalidate('conversations');
+}
+
 /** Wake path: drop the entry, in flight or settled, so the next read reflects the new state. */
 export function invalidateConversationsPendingInputShared(): void {
   conversationReadCache.invalidate('conversations', { includeInFlight: true });

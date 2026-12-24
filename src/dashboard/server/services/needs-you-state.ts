@@ -1,0 +1,177 @@
+/**
+ * needs-you-state (PAN-7177) — one answer for the nine feeds behind "Needs
+ * you", and one event when any of them changes.
+ *
+ * Each open tab used to poll nine routes every 5 s. Now, while at least one
+ * domain-event subscriber is connected (`retainNeedsYouWatch`), the server
+ * checks the nine sources every 5 s, once for all tabs, and at once after a
+ * hook that parks a conversation (`wakeNeedsYouWatch`). When a source's answer
+ * differs, the revision goes up and `needs_you.changed` goes out (`emitOnly`:
+ * derived runtime state, never stored). The page then reads
+ * `GET /api/needs-you/feeds?revision=N`, which serves the answer that the check
+ * already computed. A read without a revision always reads the sources again.
+ *
+ * Sources are independent. One that fails or hangs keeps its last good answer
+ * and never delays another source's event; a read waits `READ_WAIT_MS` for it
+ * at most. A source that has no good answer yet is absent from the read.
+ */
+import { settleWithin } from '../../../lib/time-limit.js';
+import { getEventStore } from '../event-store.js';
+
+export const NEEDS_YOU_FEEDS = [
+  'pendingInput', 'agentRequests', 'mcpSignIns', 'connectorRequests', 'connectorNotices',
+  'budgetHolds', 'usageLimitHold', 'backendRestart', 'fleet',
+] as const;
+export type NeedsYouFeedName = (typeof NEEDS_YOU_FEEDS)[number];
+
+/** Each source answers with the body of its own route. */
+export type NeedsYouSources = Record<NeedsYouFeedName, () => unknown>;
+
+export interface NeedsYouFeeds {
+  revision: number;
+  feeds: Partial<Record<NeedsYouFeedName, unknown>>;
+}
+
+export const CHECK_INTERVAL_MS = 5_000;
+export const WAKE_DELAY_MS = 500;
+export const READ_WAIT_MS = 3_000;
+export const SOURCE_LIMIT_MS = 60_000;
+/** Changes that land together go out as one event. */
+export const EMIT_DELAY_MS = 50;
+
+interface Slot {
+  answer?: { data: unknown; key: string };
+  running?: Promise<void>;
+  /** The read that starts when `running` ends: its callers asked after `running` began. */
+  next?: Promise<void>;
+}
+
+/** What counts as a change. Free memory moves on every read, so only its band counts. */
+function changeKey(name: NeedsYouFeedName, data: unknown): string {
+  if (name !== 'backendRestart' || typeof data !== 'object' || data === null) return JSON.stringify(data) ?? '';
+  const { pressure, ...rest } = data as { pressure?: { band?: unknown } | null };
+  return JSON.stringify({ ...rest, band: pressure?.band ?? null });
+}
+
+export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: number) => void) {
+  const slots = Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, {}])) as Record<NeedsYouFeedName, Slot>;
+  let revision = 0;
+  let emitTimer: ReturnType<typeof setTimeout> | null = null;
+  let wakeTimer: ReturnType<typeof setTimeout> | null = null;
+  let checkTimer: ReturnType<typeof setInterval> | null = null;
+  let watchers = 0;
+
+  const changed = (): void => {
+    revision += 1;
+    emitTimer ??= setTimeout(() => {
+      emitTimer = null;
+      emit(revision);
+    }, EMIT_DELAY_MS);
+  };
+
+  const load = async (name: NeedsYouFeedName): Promise<void> => {
+    try {
+      const data = await settleWithin(
+        (async () => sources[name]())(),
+        SOURCE_LIMIT_MS,
+        () => new Error(`no answer within ${SOURCE_LIMIT_MS / 1000} s`),
+      );
+      const key = changeKey(name, data);
+      const before = slots[name].answer?.key;
+      slots[name].answer = { data, key };
+      if (key !== before) changed();
+    } catch (error) {
+      console.warn(`[needs-you] ${name} could not be read; its last answer stays:`, error instanceof Error ? error.message : error);
+    }
+  };
+
+  /** Read one source. The answer is never older than this call. */
+  const refresh = (name: NeedsYouFeedName): Promise<void> => {
+    const slot = slots[name];
+    if (slot.running) {
+      slot.next ??= slot.running.then(() => { slot.next = undefined; return refresh(name); });
+      return slot.next;
+    }
+    const running = load(name).then(() => { if (slot.running === running) slot.running = undefined; });
+    slot.running = running;
+    return running;
+  };
+
+  /** The periodic check: a source still being read is left alone. */
+  const check = (): void => {
+    for (const name of NEEDS_YOU_FEEDS) if (!slots[name].running) void refresh(name);
+  };
+
+  const snapshot = (): NeedsYouFeeds => ({
+    revision,
+    feeds: Object.fromEntries(NEEDS_YOU_FEEDS.flatMap((name) => {
+      const answer = slots[name].answer;
+      return answer ? [[name, answer.data]] : [];
+    })),
+  });
+
+  return {
+    /** The nine answers: the checked ones when they are at least as new as `wanted`, else read again now. */
+    async read(wanted?: number): Promise<NeedsYouFeeds> {
+      if (wanted !== undefined && revision >= wanted) return snapshot();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, READ_WAIT_MS); });
+      await Promise.race([Promise.all(NEEDS_YOU_FEEDS.map(refresh)), limit]);
+      clearTimeout(timer);
+      return snapshot();
+    },
+    /** Check every 5 s until the returned release is called. */
+    retain(): () => void {
+      watchers += 1;
+      checkTimer ??= setInterval(check, CHECK_INTERVAL_MS);
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        watchers -= 1;
+        if (watchers > 0 || !checkTimer) return;
+        clearInterval(checkTimer);
+        checkTimer = null;
+      };
+    },
+    /** A hook reported a question or a permission prompt: check that feed soon, when a page is watching. */
+    wake(): void {
+      if (watchers === 0) return;
+      wakeTimer ??= setTimeout(() => {
+        wakeTimer = null;
+        void refresh('pendingInput');
+      }, WAKE_DELAY_MS);
+    },
+  };
+}
+
+/** The routes are imported on first use: they import services that import this module's callers. */
+const defaultSources: NeedsYouSources = {
+  async pendingInput() {
+    const feed = await import('./needs-you-feed.js');
+    feed.dropSettledConversationsPendingInput();
+    const read = await feed.readConversationsPendingInputShared();
+    if (read.status !== undefined) throw new Error(`the conversation feed answered ${read.status}`);
+    return read.body;
+  },
+  agentRequests: async () => (await import('../routes/agent-requests.js')).handleAgentRequestList().body,
+  mcpSignIns: async () => ({ approvals: (await import('../../../lib/mcp/oauth-service.js')).mcpOAuthService.listApprovals() }),
+  connectorRequests: async () => ({ requests: (await import('../connector-access-requests.js')).listPendingConnectorAccessRequests() }),
+  connectorNotices: async () => ({ notices: (await import('../routes/connectors.js')).activeConnectorNotices() }),
+  budgetHolds: async () => ({ holds: (await import('../routes/budgets.js')).listedBudgetHolds() }),
+  usageLimitHold: async () => (await import('./usage-limit-hold.js')).getUsageLimitHoldSnapshot(),
+  backendRestart: async () => (await import('./backend-restart-recovery.js')).getBackendRestartRecoverySnapshot(),
+  fleet: async () => (await import('../routes/fleet-awareness.js')).buildFleetNeedsYou(),
+};
+
+const state = createNeedsYouState(defaultSources, (revision) => {
+  try {
+    getEventStore().emitOnly({ type: 'needs_you.changed', timestamp: new Date().toISOString(), payload: { revision } });
+  } catch (error) {
+    console.warn('[needs-you] change event not sent:', error instanceof Error ? error.message : error);
+  }
+});
+
+export const readNeedsYouFeeds = state.read;
+export const retainNeedsYouWatch = state.retain;
+export const wakeNeedsYouWatch = state.wake;

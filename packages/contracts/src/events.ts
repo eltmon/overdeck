@@ -153,6 +153,18 @@ export const GitHubQuotaChangedEvent = Schema.Struct({
 export type GitHubQuotaChangedEvent = typeof GitHubQuotaChangedEvent.Type
 
 /**
+ * One of the nine feeds behind "Needs you" changed (PAN-7177). The page reads
+ * `GET /api/needs-you/feeds?revision=N` for the answers. Emitted in memory only.
+ */
+export const NeedsYouChangedEvent = Schema.Struct({
+  type: Schema.Literal("needs_you.changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({ revision: Schema.Number }),
+})
+export type NeedsYouChangedEvent = typeof NeedsYouChangedEvent.Type
+
+/**
  * One pull request or one branch's CI changed in the GitHub state store
  * (PAN-6698). The payload is the complete view of that key. Emitted in memory
  * only: the store is rebuilt from GitHub after a restart, so the events are
@@ -1701,6 +1713,7 @@ export const DomainEvent = Schema.Union([
   ProjectCiHeadObservedEvent,
   RestartGateChangedEvent,
   GitHubQuotaChangedEvent,
+  NeedsYouChangedEvent,
   GitHubPrStateChangedEvent,
   GitHubCiStateChangedEvent,
   PlanUsageChangedEvent,
