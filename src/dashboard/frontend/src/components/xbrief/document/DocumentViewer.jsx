@@ -870,15 +870,13 @@ export function DocumentViewer({
                 >
                   <span className="num">{String(position + 1).padStart(2, '0')}</span>
                   <span>
-                    <strong>
-                      <span>{i.id || txt(i.type) || 'Work item'}</span>
-                      {checks.length > 0 && (
-                        <small title="Criteria completed">
-                          {checks.filter((c) => stateOf(c) === 'completed').length}/{checks.length}
-                        </small>
-                      )}
-                      <Mark s={state} />
-                    </strong>
+                    <strong>{i.id || txt(i.type) || 'Work item'}</strong>
+                    {checks.length > 0 && (
+                      <small title="Criteria completed">
+                        {checks.filter((c) => stateOf(c) === 'completed').length}/{checks.length}
+                      </small>
+                    )}
+                    <Mark s={state} />
                     <span>{i.title}</span>
                   </span>
                 </button>

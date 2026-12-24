@@ -339,6 +339,11 @@ kbd {
   margin-bottom: 1px;
 }
 .item > span:last-child {
+  /* The ID, the criteria count and the sign on one line, and the title below. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 7px;
   flex: 1;
   min-width: 0;
 }
@@ -354,28 +359,22 @@ kbd {
   color: var(--x-soft, #607487);
 }
 .item strong {
-  display: flex;
-  align-items: center;
-  gap: 7px;
   font-size: 14px;
   letter-spacing: -0.012em;
   font-weight: 560;
 }
-.item strong > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.item strong small {
+.item small {
+  grid-column: 2;
   font: 12px var(--x-mono);
 }
 .item .mark {
+  grid-column: 3;
   width: 15px;
   height: 15px;
   color: var(--x-soft, #6b8192);
 }
 .item > span > span {
+  grid-column: 1 / -1;
   font-size: 13px;
   color: var(--x-muted);
   font-weight: 410;

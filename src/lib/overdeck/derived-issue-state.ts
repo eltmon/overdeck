@@ -56,8 +56,8 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { access, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -758,7 +758,7 @@ export async function loadIssueStateFacts(
   // PAN-7198: without a registered project there is no place to look for a plan.
   const planEvidence = project ? await planEvidenceFor(issueId, projectPath, {
     specExists,
-    hasWorkspaceDir: existsSync(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)),
+    hasWorkspaceDir: await access(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)).then(() => true, () => false),
     pastPlanning: isPastPlanning({ pr, panes, branch, issue }),
   }, () => readRecordedPlans(projectPath)) : undefined;
 

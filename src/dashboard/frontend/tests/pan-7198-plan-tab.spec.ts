@@ -140,7 +140,7 @@ for (const language of ['broadsheet', 'ledger'] as const) {
       const read: Record<string, number> = {
         'box title': await contrast(plan.locator('[data-node-id="read"] text')),
         'box detail': await contrast(plan.locator('[data-node-id="read"] .fill-muted-foreground')),
-        'list ID': await contrast(plan.locator('nav .item strong > span')),
+        'list ID': await contrast(plan.locator('nav .item strong')),
         'list title': await contrast(plan.locator('nav .item > span > span')),
         header: await contrast(plan.locator('header .doc')),
         'header note': await contrast(plan.locator('header .snapshot')),
