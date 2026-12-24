@@ -4,17 +4,17 @@
     "created": "2026-12-24T15:56:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7139: Epic page 3 of 3, Show: one page for an epic, and its row in Workspaces",
-    "updated": "2026-12-24T15:56:29.807Z"
+    "updated": "2026-12-24T15:56:59.444Z"
   },
   "plan": {
     "id": "pan-7139",
     "title": "Epic page 3 of 3, Show: one page for an epic, and its row in Workspaces",
-    "status": "proposed",
+    "status": "running",
     "uid": "4d2a0010-3145-4a45-8272-3be2eeb71a85",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T15:56:25Z",
-    "updated": "2026-12-24T15:56:29.807Z",
+    "updated": "2026-12-24T15:56:59.444Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7139",
@@ -848,5 +848,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
