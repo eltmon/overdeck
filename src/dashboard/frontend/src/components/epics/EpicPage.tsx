@@ -55,7 +55,7 @@ function KeepButton({ epic }: { epic: EpicReadResponse }) {
       : run(keep, { text: `${key} is in Workspaces now` });
     void done.then((error) => { if (error) toast.error(error); });
   };
-  return <button type="button" onClick={change} className={BUTTON}>{kept ? 'Remove from Workspaces' : 'Keep in Workspaces'}</button>;
+  return <button type="button" onClick={change} className={BUTTON}>{kept ? 'Remove from' : 'Keep in'} Workspaces</button>;
 }
 
 function Header({ epic, conversationCount }: { epic: EpicReadResponse; conversationCount: number }) {
