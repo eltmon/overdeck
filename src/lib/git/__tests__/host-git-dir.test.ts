@@ -3,7 +3,8 @@
  * a setting. Real git. Every attack leaves `marker`, and is planted after the environment is resolved.
  */
 import { execFileSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GIT_REPO_EXEC_GUARD_MARKER } from '../../git-repo-exec-guard.js';
 import { editGitConfig } from '../config-in-place.js';
 import { gitEnvForFolder } from '../folder-git.js';
+import { worktreeSettings } from '../host-git-dir.js';
 import { trustedGitEnv } from '../trusted-git-env.js';
 
 let root: string;
@@ -208,5 +210,58 @@ describe('the shared git dir Overdeck makes (PAN-6860)', () => {
     git(odd, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/pan-2', workspace);
     const env = await trustedGitEnv(workspace, odd);
     expect(host(env, 'config', '--get', 'remote.origin.url')).toBe(checkout);
+  });
+});
+
+describe('worktreeSettings (PAN-5972)', () => {
+  let starts = 0;
+  const count = (): void => { starts += 1; };
+  /** The file's age decides whether an answer is kept, so tests move the clock, never the file. */
+  const clock = (aheadMs: number) => vi.spyOn(Date, 'now').mockReturnValue(statSync(join(record, 'config.worktree')).ctimeMs + aheadMs);
+
+  beforeEach(() => {
+    git(workspace, 'config', '--worktree', 'core.excludesFile', '/one');
+    starts = 0;
+    subscribe('child_process', count);
+  });
+  afterEach(() => {
+    unsubscribe('child_process', count);
+    vi.restoreAllMocks();
+  });
+
+  it('starts git once for many callers of an unchanged file', async () => {
+    clock(60_000);
+    const answers = await Promise.all(Array.from({ length: 10 }, () => worktreeSettings(record)));
+    answers.push(await worktreeSettings(record));
+    expect(answers).toEqual(Array.from({ length: 11 }, () => [['core.excludesfile', '/one']]));
+    expect(starts).toBe(1);
+  });
+
+  it('reads the file again when it changed, also in place and with the same size', async () => {
+    clock(60_000);
+    await worktreeSettings(record);
+    const file = join(record, 'config.worktree');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('/one', '/two'));
+    expect(await worktreeSettings(record)).toEqual([['core.excludesfile', '/two']]);
+    expect(starts).toBe(2);
+    rmSync(file);
+    expect(await worktreeSettings(record)).toEqual([]);
+    expect(starts).toBe(2);
+  });
+
+  it('keeps no answer from a file that changed just now', async () => {
+    clock(500);
+    await worktreeSettings(record);
+    await worktreeSettings(record);
+    expect(starts).toBe(2);
+  });
+
+  it('keeps no failed read', async () => {
+    clock(60_000);
+    const path = process.env.PATH;
+    vi.stubEnv('PATH', join(root, 'no-git-here'));
+    expect(await worktreeSettings(record)).toEqual([]);
+    vi.stubEnv('PATH', path);
+    expect(await worktreeSettings(record)).toEqual([['core.excludesfile', '/one']]);
   });
 });
