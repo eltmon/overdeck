@@ -6,7 +6,9 @@ import { linkedConversationName } from '@overdeck/contracts';
 import { listConversations, type LegacyConversation as Conversation } from '../../../lib/overdeck/conversations.js';
 import { noteHostToolSpawnFailed, resolveHostTool } from '../../../lib/host-tools.js';
 import { listLinkedConversations } from '../../../lib/overdeck/linked-conversations.js';
+import { getCachedDockerContainerLifecycleObservedAt, getCachedDockerContainerLifecycleSnapshot } from '../../../lib/docker-stats.js';
 import { getRuntimeCensus } from '../../../lib/runtime-census.js';
+import { DOCKER_PS_SNAPSHOT_MAX_AGE_MS } from './workspace-status-reader.js';
 
 import { type EpicProgress, type EpicSourceRow, epicProgressByIssue } from './epic-progress.js';
 
@@ -75,6 +77,11 @@ async function loadTrackerSignals(): Promise<Pick<SharedResourceSignals, 'tracke
 export async function loadDockerContainers(): Promise<string[]> {
   const docker = resolveHostTool('docker');
   if (docker === null) return [];
+  // PAN-5972: the Docker collector already lists every container; `docker ps` names those that are up.
+  const observedAt = getCachedDockerContainerLifecycleObservedAt();
+  if (observedAt !== null && Date.now() - Date.parse(observedAt) <= DOCKER_PS_SNAPSHOT_MAX_AGE_MS) {
+    return getCachedDockerContainerLifecycleSnapshot().filter(({ status }) => /^(?:up|restarting)\b/i.test(status)).map(({ name }) => name);
+  }
   try {
     const { stdout } = await execFileAsync(docker, ['ps', '--format', '{{.Names}}'], {
       encoding: 'utf-8',

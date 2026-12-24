@@ -18,8 +18,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../tests/helpers/eventually.js';
 
+import { DOCKER_PS_SNAPSHOT_MAX_AGE_MS } from '../../dashboard/server/services/workspace-status-reader.js';
 import { resetHostToolsForTests, setHostToolFinderForTests } from '../host-tools.js';
 import {
+  DOCKER_POLL_INTERVAL_MS,
   DockerStatsCollector,
   getCachedDockerContainerLifecycleObservedAt,
   getCachedDockerContainerLifecycleSnapshot,
@@ -546,5 +548,12 @@ describe('container snapshot freshness (PAN-7059)', () => {
     recordDockerContainerLifecycleSnapshot([row('before-clock-change')], new Date(T0 + 3_600_000).toISOString());
     recordDockerContainerLifecycleSnapshot([row('after-clock-change')], new Date(T0).toISOString());
     expect(names()).toEqual(['after-clock-change']);
+  });
+});
+
+describe('DOCKER_POLL_INTERVAL_MS (PAN-5972)', () => {
+  it('keeps a listing young enough that no reader starts its own `docker ps`', () => {
+    const recordedAfterMs = 2_000; // the collector records it once `docker stats` answered
+    expect(DOCKER_POLL_INTERVAL_MS + recordedAfterMs).toBeLessThan(DOCKER_PS_SNAPSHOT_MAX_AGE_MS);
   });
 });
