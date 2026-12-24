@@ -81,7 +81,7 @@ export function DeaconPauseToggle({ compact = false }: { compact?: boolean }) {
         <Snowflake className="h-3.5 w-3.5" />
         {paused && <span>Auto-resume frozen</span>}
         {paused && (
-          <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 animate-pulse items-center justify-center rounded-full bg-warning text-[9px] font-medium leading-none text-warning-foreground ring-2 ring-background">!</span>
+          <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 animate-pulse items-center justify-center rounded-full bg-warning text-[9px] font-medium leading-none text-[color:var(--chrome-warning-ink,var(--warning-foreground))] ring-2 ring-background">!</span>
         )}
       </button>
     );

@@ -201,6 +201,7 @@ describe('blueprint.css — text contrast on every surface (PAN-7134 NFR-3)', ()
       }
       expect(contrast(value('--chrome-ring'), value(surface)), `--chrome-ring on ${surface}`).toBeGreaterThanOrEqual(3);
     }
+    expect(contrast(value('--chrome-warning-ink'), value('--chrome-warning')), 'ink on a solid warning mark').toBeGreaterThanOrEqual(4.5);
   });
 
   it.each(['[data-theme="blueprint"]', '.dark[data-theme="blueprint"]'])('a working machine is blue and done is green in %s', (scope) => {

@@ -908,6 +908,7 @@
   --chrome-success: var(--success);
   --chrome-warning: var(--warning);
   --chrome-warning-foreground: var(--warning-foreground);
+  --chrome-warning-ink: initial;
   --chrome-destructive: var(--destructive);
   --chrome-lockup: initial;
   --chrome-lockup-mark: initial;
@@ -941,6 +942,7 @@
   --chrome-success: var(--success);
   --chrome-warning: var(--warning);
   --chrome-warning-foreground: var(--warning-foreground);
+  --chrome-warning-ink: initial;
   --chrome-destructive: var(--destructive);
   --chrome-lockup: initial;
   --chrome-lockup-mark: initial;

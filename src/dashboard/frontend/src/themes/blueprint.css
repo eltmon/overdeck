@@ -75,6 +75,7 @@
   --chrome-destructive: #f87171;
   --chrome-warning: #fbbf24;
   --chrome-warning-foreground: #fbbf24;
+  --chrome-warning-ink: #102535;
 
   /* Signals and states: done is leaf green, because emerald is too close to the mint selection */
   --destructive: #c81e1e;

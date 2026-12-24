@@ -115,7 +115,7 @@ const IDENTITY: Record<string, string | null> = {
   '--chrome-control': '--card', '--chrome-hover': '--accent', '--chrome-muted': '--muted', '--chrome-ring': '--ring',
   '--chrome-mark': '--primary', '--chrome-live': '--state-live', '--chrome-needs-you': '--state-needs-you',
   '--chrome-success': '--success', '--chrome-warning': '--warning', '--chrome-warning-foreground': '--warning-foreground',
-  '--chrome-destructive': '--destructive', '--chrome-lockup': null, '--chrome-lockup-mark': null, '--selection': null,
+  '--chrome-destructive': '--destructive', '--chrome-warning-ink': null, '--chrome-lockup': null, '--chrome-lockup-mark': null, '--selection': null,
   '--selection-foreground': null, '--selection-rail': null, '--selection-rail-width': null, '--bubble-user': null, '--success-ink': null,
 };
 
