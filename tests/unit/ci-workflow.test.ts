@@ -84,6 +84,16 @@ describe('jobs that a pull request can skip', () => {
       expect(jobs.integrations!.outputs![output]).toBe(`\${{ steps.f.outputs.${output} }}`);
     }
     expect(jobs['flake-lane']!.if).toBe("github.event_name != 'pull_request'");
+    expect(jobs['bare-host-macos']!.if).toBe("${{ !cancelled() && needs.dist.result == 'success' && (github.event_name != 'pull_request' || needs.integrations.outputs.macos != 'false') }}");
+  });
+
+  it('no job that waits for the path check is hidden by a red plugin test in the same job', () => {
+    const waiting = Object.entries(jobs).filter(([name, job]) => name !== 'test' && needs(job).includes('integrations'));
+    expect(waiting.length).toBeGreaterThanOrEqual(5);
+    for (const [name, job] of waiting) {
+      expect(job.if, name).toContain('!cancelled()');
+      if (needs(job).includes('dist')) expect(job.if, name).toContain("needs.dist.result == 'success'");
+    }
   });
 
   it('no other job that `test` or `lint` needs has a condition', () => {
@@ -116,8 +126,8 @@ describe('jobs that a pull request can skip', () => {
     expect([...files].filter((file) => !covered('mobile', file))).toEqual([]);
   });
 
-  it('`install` covers every manifest, the lockfile and every script', () => {
-    const inputs = tracked.filter((file) => /(^|\/)package\.json$/.test(file) || file === 'bun.lock' || file.startsWith('scripts/'));
+  it('`install` covers every manifest, the lockfile, the build configurations and every script', () => {
+    const inputs = tracked.filter((file) => /(^|\/)(package\.json|tsconfig[^/]*\.json|(tsdown|vite|postcss|tailwind)\.config\.[jt]s)$/.test(file) || file === 'bun.lock' || file.startsWith('scripts/'));
     expect(inputs.length).toBeGreaterThan(50);
     expect(inputs.filter((file) => !covered('install', file))).toEqual([]);
   });
@@ -152,6 +162,6 @@ describe('`lint` runs every step of `npm run lint`', () => {
     expect(steps['lint:prompt-trailer']).toBe('bash scripts/check-prompt-change-trailer.sh');
     // The whole history, so that main is there. Without it the check fails; it never passes unasked.
     expect(jobs['lint-group']!.steps.find((step) => step.with?.['fetch-depth'])!.with!['fetch-depth']).toBe("${{ matrix.group == 'core' && '0' || '1' }}");
-    expect(spawnSync('bash', ['scripts/check-prompt-change-trailer.sh'], { cwd: root, env: { ...process.env, PROMPT_CHANGE_BASE_REF: 'origin/no-such-branch' } }).status).not.toBe(0);
+    expect(spawnSync('bash', ['scripts/check-prompt-change-trailer.sh'], { cwd: root, env: { ...process.env, PROMPT_CHANGE_BASE_REF: 'origin/no-such-branch' } }).status).toBe(1);
   });
 });

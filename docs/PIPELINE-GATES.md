@@ -370,7 +370,7 @@ the PR head is the test gate**:
   not just every present check to be green (#4021, see
   [The merge gate](#the-merge-gate-4016-4021-4036)): at least one check the
   test matcher recognizes (the `test` aggregate, `test-shard (N/4)`,
-  `test-e2e`, …) must have concluded `SUCCESS`. No test check, or a test job
+  `test-browser`, …) must have concluded `SUCCESS`. No test check, or a test job
   that only `SKIPPED` (a path filter, a job-level `if:`, a renamed or deleted
   job), blocks the merge. `PrFacts.testChecks` is the verdict over just the
   test job; `PrFacts.testJobSucceeded` is the positive evidence. The matcher
