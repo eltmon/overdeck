@@ -28,7 +28,7 @@ import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { loadConfigSync } from './config.js';
 import { listSpecs } from './pan-dir/specs.js';
 import type { IssueLensSignals } from './pipeline-membership.js';
-import { trackerOwnsStatus } from './tracker/status-owner.js';
+import { keepsIssueRow } from './tracker/foreign-github-issues.js';
 import { overdeckClosedOut } from './lifecycle/ticket-close-out.js';
 import { getIssuePrefix, type ProjectConfig } from './projects.js';
 import { tryResolveProjectTrackerType } from './project-tracker-type.js';
@@ -915,7 +915,8 @@ async function gatherProjectLensSignalsMetered(
     // ticket as still open. Work that genuinely resumes creates a workspace,
     // which already makes overdeckClosedOut false on its own; a push with no
     // workspace and no new PR is the one gap this leaves, and it is narrow.
-    ...(trackerOwnsStatus(id)
+    // PAN-7293: the same for a ticket whose GitHub number is something else, closed out in Overdeck only.
+    ...(keepsIssueRow(id)
       && (mergedPrIssues.has(id) || (mergedBranchWorkIssues.has(id) && !unmergedBranchIssues.has(id)))
       && overdeckClosedOut(project.path, id)
       ? { ticketClosedOut: true }

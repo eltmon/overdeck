@@ -45,9 +45,10 @@ export function TicketStatusOwnerSetting({ projectKey }: { projectKey: string })
     },
     optimistic: (previous, next) => ({ value: next, tracker: previous?.tracker ?? null }),
     onConfirmed: async (result) => {
+      await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData(queryKey, result);
       // The project page names an unclear tracker setting (PAN-7293), and this may have settled it.
-      await queryClient.invalidateQueries({ queryKey: ['registered-projects'] });
+      void queryClient.invalidateQueries({ queryKey: ['registered-projects'] });
     },
     errorLabel: 'Failed to save the ticket status setting',
   });
