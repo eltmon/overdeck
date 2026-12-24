@@ -882,7 +882,8 @@ defineUpCommand(program)
           OVERDECK_TRUSTED_ORIGINS: [process.env.OVERDECK_TRUSTED_ORIGINS, `https://${traefikDomain}`].filter(Boolean).join(','),
         }
       : {};
-    const dashboardBootEnv = applyBootGateEnv({ ...process.env }, options);
+    const { SERVER_MALLOC_ENV } = await import('../lib/server-malloc-env.js');
+    const dashboardBootEnv = applyBootGateEnv({ ...SERVER_MALLOC_ENV, ...process.env }, options);
     if (options.seedFromLegacy) {
       dashboardBootEnv.OVERDECK_SEED_FROM_LEGACY = '1';
       console.log(chalk.yellow('  [--seed-from-legacy] local database will be seeded from the legacy database (conversations + in-flight state)'));

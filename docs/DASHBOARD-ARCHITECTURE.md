@@ -5380,11 +5380,23 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
     a frequent caller without it is a candidate to move, if it only reads.
 - **The server's malloc setting** (PAN-7253, `src/lib/server-malloc-env.ts`):
   what the server still starts itself costs time for each page of memory
-  outside the JavaScript heap. `pan restart` and `pan reload` start the server
-  with `MALLOC_MMAP_THRESHOLD_=131072`, so that glibc gives the buffers of large
+  outside the JavaScript heap. Every command that starts the server (`pan up`,
+  `pan restart`, `pan reload`, `pan serve`, `pan dev`, the local dashboard of
+  `pan join`, and the supervisor through `pan restart`) sets
+  `MALLOC_MMAP_THRESHOLD_=131072`, so that glibc gives the buffers of large
   file reads back once they are freed; by default it keeps them. A value the
   operator set wins. `path-env.ts` removes it from the environment, so nothing
-  the server starts inherits it.
+  the server starts inherits it. The desktop app does not set it: Electron has
+  its own allocator, and the setting changed nothing there.
+- **A new build starts its own server** (PAN-7253, `src/cli/dashboard-launcher.ts`):
+  `pan reload` runs in the old version. It keeps the lock, the approval, the
+  stop, the health check and the way back, and lets
+  `dist/dashboard-launcher.js` of the new build start the server, so that a new
+  start setting holds on the first reload. It asks the launcher with `--check`
+  before the old server stops, and starts the server itself when the build has
+  no launcher that runs. After the start there is no second try, because a
+  launcher that failed may have started a server. Older versions call this
+  file: keep accepting `--check` and the fields of `LaunchRequest`.
 - **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
   `backgroundExecFile` runs at most 8 children together and starts at most 2
   in one turn of the event loop; the rest wait, first come, first served. Every
