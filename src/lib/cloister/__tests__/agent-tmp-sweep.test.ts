@@ -146,6 +146,26 @@ describe('sweepAgentTmpDirs', () => {
     expect(existsSync(marker)).toBe(true);
   });
 
+  it('leaves every folder of the s/<digits> layout and counts it, while it still sweeps the uuid layout (PAN-7178)', async () => {
+    const uuidIdle = join(root, 'claude-1000', '-proj', 'uuid-idle');
+    const uuidLive = join(root, 'claude-1000', '-proj', 'uuid-live');
+    const shortIdle = join(root, 'claude-1000', 's', '014793392107');
+    const shortOther = join(root, 'claude-1000', 's', '244546380962');
+    for (const session of [uuidIdle, uuidLive, shortIdle, shortOther]) writeAgedSessionFile(session, 'file.txt', 60);
+
+    const deps = sessionDeps({ 'agent-pan-1': ['uuid-live'] });
+    const actions = await sweepAgentTmpDirs({ root, deps });
+
+    expect(existsSync(uuidIdle)).toBe(false);
+    expect(existsSync(uuidLive)).toBe(true);
+    expect(existsSync(join(shortIdle, 'scratchpad', 'file.txt'))).toBe(true);
+    expect(existsSync(join(shortOther, 'scratchpad', 'file.txt'))).toBe(true);
+    expect(actions).toEqual([
+      'Agent tmp sweep: removed 1 session directory idle over 14 days; kept 1 live; left 2 under s/ whose agent cannot be identified (PAN-7190)',
+    ]);
+    expect(deps.log).toHaveBeenCalledWith(actions[0]);
+  });
+
   it('removes a project dir left empty after its only session is removed', async () => {
     const session = join(root, 'claude-1000', '-proj', 'uuid-idle');
     writeAgedSessionFile(session, 'file.txt', 15);

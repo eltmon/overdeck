@@ -3,7 +3,12 @@
 // carries "// playwright-ci: exclude <reason>" as its first line, so adding a spec never edits a
 // shared line (PAN-6567).
 //
-//   node scripts/run-playwright-ci.mjs [--tests-dir <path>] [--dry-run] [...extra playwright args]
+// PAN-7199: `--shard <i>/<n>` runs one of n groups of whole spec files, balanced by the measured
+// seconds in playwright-ci-durations.json (Playwright's own --shard balances by test count). A spec
+// without a measurement weighs the mean, so adding a spec never edits that file; refresh it with
+// scripts/ci/playwright-durations.mjs.
+//
+//   node scripts/run-playwright-ci.mjs [--tests-dir <path>] [--shard <i>/<n>] [--dry-run] [...extra playwright args]
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -16,6 +21,7 @@ const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
 let testsDir = join(frontendRoot, 'tests');
 let dryRun = false;
+let shard = null;
 const extra = [];
 
 for (let i = 0; i < argv.length; i++) {
@@ -24,6 +30,14 @@ for (let i = 0; i < argv.length; i++) {
     testsDir = resolve(process.cwd(), argv[++i]);
   } else if (arg === '--dry-run') {
     dryRun = true;
+  } else if (arg === '--shard' || arg.startsWith('--shard=')) {
+    const value = arg === '--shard' ? argv[++i] : arg.slice('--shard='.length);
+    const match = /^(\d+)\/(\d+)$/.exec(value ?? '');
+    shard = match && { index: Number(match[1]), total: Number(match[2]) };
+    if (!shard || shard.index < 1 || shard.index > shard.total) {
+      console.error(`run-playwright-ci: --shard needs <i>/<n> with 1 <= i <= n, got "${value ?? ''}"`);
+      process.exit(1);
+    }
   } else {
     extra.push(arg);
   }
@@ -103,10 +117,32 @@ if (specs.length === 0) {
   process.exit(1);
 }
 
-const args = ['test', ...specs, ...extra];
+/** Longest spec first, each into the lightest group so far. Every shard computes the same groups. */
+function shardSpecs(all, { index, total }) {
+  const durations = JSON.parse(readFileSync(new URL('./playwright-ci-durations.json', import.meta.url), 'utf-8'));
+  const known = Object.values(durations);
+  const mean = known.reduce((sum, seconds) => sum + seconds, 0) / known.length;
+  const weight = (spec) => durations[spec] ?? mean;
+  const groups = Array.from({ length: total }, () => ({ seconds: 0, specs: [] }));
+  for (const spec of [...all].sort((a, b) => weight(b) - weight(a))) {
+    const lightest = groups.reduce((best, group) => (group.seconds < best.seconds ? group : best));
+    lightest.specs.push(spec);
+    lightest.seconds += weight(spec);
+  }
+  return groups[index - 1].specs.sort();
+}
+
+const selected = shard ? shardSpecs(specs, shard) : specs;
+// Playwright without a spec argument runs every spec, so an empty shard must stop here.
+if (selected.length === 0) {
+  console.error(`run-playwright-ci: shard ${shard.index}/${shard.total} has no specs; use fewer shards`);
+  process.exit(1);
+}
+
+const args = ['test', ...selected, ...extra];
 
 if (dryRun) {
-  console.log(JSON.stringify({ specs, excluded, args }));
+  console.log(JSON.stringify({ specs: selected, excluded, args }));
   process.exit(0);
 }
 

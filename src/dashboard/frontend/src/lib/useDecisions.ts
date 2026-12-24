@@ -32,11 +32,13 @@ import { BACKEND_RESTART_RECOVERY_QUERY_KEY, fetchBackendRestartRecovery } from 
 import { fetchUsageLimitHold, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY, usageLimitHoldLabel } from './usageLimitHold';
 import { publishUsageLimitHold } from './useUsageLimitHoldEntry';
 import { BUDGET_HOLDS_QUERY_KEY, type BudgetHoldRow, fetchBudgetHolds } from './budgetHolds';
+import { operatorPushDecisions } from './operatorPush';
 import { planUsageAlertDecisions, useDismissedPlanUsageAlerts, type PlanUsageAlert } from './planUsageAlerts';
 import type { SettingsConfig } from '../components/Settings/types';
 import {
   gitHubAppMissingCount,
   type BackendRestartRecoverySnapshot,
+  type DerivedOperatorPush,
   type DiskAlertSnapshot,
   type GitHubAppView,
   type HarnessAutoUpdateFailure,
@@ -196,6 +198,8 @@ export interface Decision {
   connectorRequest?: ConnectorAccessRequestRow;
   /** PAN-6517 — a work launch refused by a hard budget; BudgetHoldCard renders it. */
   budgetHold?: BudgetHoldRow;
+  /** PAN-7128 — an operator-push wait from the derived issue state; OperatorPushCard renders it. */
+  operatorPush?: DerivedOperatorPush;
 }
 
 /**
@@ -236,6 +240,8 @@ const BLOCKING_KINDS = new Set([
   'diskCritical',
   // PAN-6517 — no work agent of the issue starts again until an operator resumes the budget.
   'budgetHold',
+  // PAN-7128 — nothing is reviewed until the operator pushes the branch.
+  'awaitingPush',
 ]);
 
 export function isBlockingDecision(kinds: ReadonlyArray<string>): boolean {
@@ -821,6 +827,8 @@ export function useDecisions(): Decision[] {
     enabled: canSeeMcpSignIns,
   });
 
+  const derivedIssueStates = useDashboardStore((s) => s.derivedIssueStateByIssueId);
+
   return useMemo(() => {
     const out: Decision[] = [...fleetDecisions(fleet.machines), ...unreachableMachineDecisions(fleet.unreachable)];
     // PAN-5856 D9: a held session keeps only the kinds with their own payload;
@@ -884,6 +892,7 @@ export function useDecisions(): Decision[] {
     out.push(...backendRestartDecisions(backendRestart ?? null));
     out.push(...usageLimitHoldDecisions(usageLimitHold ?? null));
     out.push(...planUsageAlertDecisions(planUsage, warnPercent, dismissedAlerts));
+    out.push(...operatorPushDecisions(derivedIssueStates, titleByIssueId));
     // PAN-4946 review — a disabled query still returns its last cached rows
     // (`enabled: false` only stops refetching), so a viewer that just dropped
     // from root to device could otherwise still see a stale approval's detail.
@@ -902,7 +911,7 @@ export function useDecisions(): Decision[] {
       return a.since.localeCompare(b.since);
     });
     return out;
-  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, budgetHolds, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, githubApp, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts]);
+  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, budgetHolds, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, githubApp, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts, derivedIssueStates]);
 }
 
 /** PAN-6220 FR-2: whether the decision feeds have answered, so a phone screen can tell loading from empty. */

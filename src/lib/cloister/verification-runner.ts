@@ -25,7 +25,7 @@ import {
 import { evaluateTestSkipGate } from './test-skip-run.js';
 import { evaluatePlanIntegrityGate } from './plan-integrity-run.js';
 import { runSastGate } from './sast-run.js';
-import { buildAcFailureInstructions, buildFinalFailureInstructions } from './verification-feedback.js';
+import { buildAcFailureInstructions, buildFinalFailureInstructions, incompleteItemsNextStep } from './verification-feedback.js';
 import {
   deliverVerificationFeedback,
   escalateVerificationStuck,
@@ -423,10 +423,11 @@ export async function runVerificationForIssueInProcess(
 
       // Install dependencies for monorepo workspaces.
       // Polyrepo workspaces manage deps per-repo via quality gate commands or containers.
+      let dependenciesInstalled = false;
       if (decidedBeforeGates) {
         console.log(`[${logPrefix}] Outcome for ${issueId} already decided (${decided.stop!.kind}) — running no local gate`);
       } else if (!isPolyrepo) {
-        await installWorkspaceDependencies(workspacePath, projectConfig, logPrefix, { keepLockfile: isExternalReviewWorktree(workspacePath) });
+        dependenciesInstalled = await installWorkspaceDependencies(workspacePath, projectConfig, logPrefix, { keepLockfile: isExternalReviewWorktree(workspacePath) });
       } else {
         console.log(`[${logPrefix}] Polyrepo workspace — per-repo dependencies managed by quality gates`);
       }
@@ -467,6 +468,7 @@ export async function runVerificationForIssueInProcess(
         ? await runQualityGates(gates, workspacePath, 'pre_push', {
         issueId,
         shouldStop: () => decided.isDecided(),
+        dependenciesInstalled,
         isRemote: workspaceInfo.isRemote,
         vmName: workspaceInfo.vmName,
         placeholders,
@@ -792,7 +794,7 @@ export async function runVerificationForIssueInProcess(
 
       const feedbackBody = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
         ? `VERIFICATION STUCK for ${issueId} (attempt ${newCycleCount}/${VERIFICATION_MAX_CYCLES}):\n\nFailed check: ${failedCheck}\n\n${summary}\n\n${buildFinalFailureInstructions(issueId)}`
-        : `VERIFICATION FAILED for ${issueId} (attempt ${newCycleCount}/${VERIFICATION_MAX_CYCLES}):\n\nFailed check: ${failedCheck}\n\n${summary}\n\nGive every listed id its own \`Item: <id>\` body line on a pushed commit, then close them all in one call: \`pan task done ${issueId} ${itemIds.join(' ')}\`. Then resubmit the review request.`;
+        : `VERIFICATION FAILED for ${issueId} (attempt ${newCycleCount}/${VERIFICATION_MAX_CYCLES}):\n\nFailed check: ${failedCheck}\n\n${summary}\n\n${incompleteItemsNextStep(issueId, itemIds)}`;
 
       try {
         const fileResult = await writeFeedbackFile({

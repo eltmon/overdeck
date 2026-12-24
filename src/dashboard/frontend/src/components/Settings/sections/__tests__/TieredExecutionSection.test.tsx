@@ -791,7 +791,8 @@ describe('no-loss inventory', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Standing reviewer/ }));
     expect(screen.getByLabelText('Subscribe')).toBeTruthy();
-    expect(screen.getByLabelText('Kind to override').querySelectorAll('option')).toHaveLength(9);
+    // The nine code kinds plus the commitless research and decision kinds (PAN-7128).
+    expect(screen.getByLabelText('Kind to override').querySelectorAll('option')).toHaveLength(11);
     expect(screen.getByLabelText('Crew for kind override')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add override' })).toBeTruthy();
 
