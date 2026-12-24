@@ -713,6 +713,21 @@ is the wrong tool for bounding that: it interrupts the effect and would kill the
 child the operator just asked for. If a template ever names a foreground
 process, the fix is a spawn-and-detach primitive in `src/lib/browser.ts`.
 
+## Which branch a pull request needs (PAN-7222)
+
+Overdeck finds the issue of a pull request through its branch:
+
+| Branch | What Overdeck does |
+| --- | --- |
+| `feature/<issue>` | The issue's own pull request: verified, reviewed and merged. |
+| `feature/<issue>-<anything>` | A follow-up of the open issue, also after its first pull request was merged. Reviewed in the worktree that holds the branch, and merged on the forge. |
+| Any other branch, from a worktree of this machine | Not reviewed. Overdeck says so at once, with the commands that fix it. |
+| Any other branch, from elsewhere | A person's pull request, left alone. |
+
+`-slot-<n>` and `-worker-<n>` after the issue are Overdeck's own names, not
+follow-ups. `pan handoff` tells every new conversation this rule. How it works:
+[A follow-up pull request](PIPELINE-GATES.md#a-follow-up-pull-request-pan-7222).
+
 ## An unfinished issue-worktree setup (PAN-4171)
 
 `createWorkspace` (`src/lib/workspace-manager/create.ts`) writes

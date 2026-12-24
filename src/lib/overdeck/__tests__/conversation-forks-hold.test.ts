@@ -82,7 +82,7 @@ describe('fork pipeline hold (PAN-4499 WI-4)', () => {
     await runForkPipeline('fork-conv-1', getConversationByName('parent-conv')!, 'fork-conv-1-session', undefined, 'handoff', false, false, undefined, 'focus', 'external', undefined, undefined, undefined, true);
 
     expect(injectSpy).not.toHaveBeenCalled();
-    expect(readHeldKickoff('fork-conv-1')).toBe('## Handoff\n\nContinue the work.');
+    expect(readHeldKickoff('fork-conv-1')).toBe(forksModule.withHandoffBranchRule('## Handoff\n\nContinue the work.'));
     const conv = getConversationByName('fork-conv-1');
     expect(conv?.forkStatus).toBeNull();
     expect(conv?.status).toBe('active');
@@ -114,7 +114,7 @@ describe('fork pipeline hold (PAN-4499 WI-4)', () => {
     await expect(recoverStuckForks()).resolves.toBe(1);
 
     expect(injectSpy).not.toHaveBeenCalled();
-    expect(readHeldKickoff('fork-conv-2')).toBe('## Handoff\n\nContinue the work.');
+    expect(readHeldKickoff('fork-conv-2')).toBe(forksModule.withHandoffBranchRule('## Handoff\n\nContinue the work.'));
   });
 
   it('plain fork with hold returns 400', async () => {

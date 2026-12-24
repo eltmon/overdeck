@@ -87,7 +87,7 @@ function expectNoAuthoring(): void {
 }
 
 describe('fresh pipeline (PAN-4565)', () => {
-  it('delivers the focus verbatim and never authors', async () => {
+  it('delivers the focus with the branch rule (PAN-7222) and never authors', async () => {
     const injectSpy = vi.spyOn(forksModule, 'injectForkSummary').mockResolvedValue('submitted');
     seed('fork-conv-1');
     await runForkPipeline(
@@ -109,7 +109,7 @@ describe('fresh pipeline (PAN-4565)', () => {
     );
 
     expect(injectSpy).toHaveBeenCalledTimes(1);
-    expect(injectSpy.mock.calls[0]?.[1]).toBe('build a fort');
+    expect(injectSpy.mock.calls[0]?.[1]).toBe(forksModule.withHandoffBranchRule('build a fort'));
     expectNoAuthoring();
   });
 
@@ -145,6 +145,11 @@ describe('fresh pipeline (PAN-4565)', () => {
     expectNoAuthoring();
   });
 
+  it('names the branch rule after the focus, and leaves a slash command alone (PAN-7222)', () => {
+    expect(forksModule.withHandoffBranchRule('build a fort')).toMatch(/^build a fort\n\n.*`feature\/<issue>-<anything>`/);
+    expect(forksModule.withHandoffBranchRule('/pan-flywheel start')).toBe('/pan-flywheel start');
+  });
+
   it('holds the focus with hold', async () => {
     const injectSpy = vi.spyOn(forksModule, 'injectForkSummary');
     seed('fork-conv-3');
@@ -167,7 +172,7 @@ describe('fresh pipeline (PAN-4565)', () => {
     );
 
     expect(injectSpy).not.toHaveBeenCalled();
-    expect(readHeldKickoff('fork-conv-3')).toBe('build a fort');
+    expect(readHeldKickoff('fork-conv-3')).toBe(forksModule.withHandoffBranchRule('build a fort'));
     const conv = getConversationByName('fork-conv-3');
     expect(conv?.forkStatus).toBeNull();
     expect(conv?.status).toBe('active');
