@@ -7,7 +7,7 @@
  * `[startMs, endMs]`. Each source is a dependency, so tests inject fixtures:
  *
  * - cost: `cost_events` grouped by issue and account key, read on the database
- *   worker (`delivery-cost-rows-job.ts`), split into cash (`api`), plan
+ *   worker (`delivery-cost-rows-job.ts`) from the day rollup, split into cash (`api`), plan
  *   (`isPlanAccountKey`) and unknown (anything else, NULL included) (D-6);
  * - review rows: `review_run_records` (`review-run-records.ts`), and the
  *   verdict facts (`review-approved`, `review-changes-requested`) the
@@ -131,12 +131,25 @@ function trackerRowsFromCache(): DeliveryTrackerRow[] {
   });
 }
 
+/**
+ * The cost read on the database worker. PAN-7371: the first read of the process
+ * waits until the day rollup is filled (`cost-issue-day-rollup.ts`). When the
+ * fill fails, the read goes on without it and the next read tries it again.
+ */
+export function createDeliveryCostReader(runJob: typeof runDashboardDbJob = runDashboardDbJob): DeliveryAttemptsDeps['listCostRows'] {
+  let filled = false;
+  return async (query) => {
+    if (!filled) filled = await runJob<boolean>('ensureCostIssueDayRollup').catch(() => false);
+    return runJob<DeliveryCostRow[]>('listDeliveryCostRows', query);
+  };
+}
+
 export const defaultDeliveryAttemptsDeps: DeliveryAttemptsDeps = {
   now: () => Date.now(),
   getProject: (projectKey) => getProjectSync(projectKey),
   projectOfIssue: (issueId) => resolveProjectFromIssueSync(issueId)?.projectKey ?? null,
   listMergeCommits: (repoRoot, ref, sinceMs) => mergeCommitsSince(repoRoot, ref, sinceMs),
-  listCostRows: (query) => runDashboardDbJob<DeliveryCostRow[]>('listDeliveryCostRows', query),
+  listCostRows: createDeliveryCostReader(),
   listReviewActivity: async (startMs, endMs) => reviewActivityBetween(startMs, endMs),
   listReviewRecords: async (issueIds) => listReviewRunRecordsForIssues(issueIds),
   listFacts: async (query) => listDeliveryFacts(query),

@@ -70,6 +70,7 @@ export type DashboardDbOperation =
   | 'pruneConversationSearchSessions'
   | 'removeConversationSearchFile'
   | 'listDeliveryCostRows'
+  | 'ensureCostIssueDayRollup'
   | 'readTranscriptActivity'
   | 'readTokenRateRows'
   | 'rebuildUsageLedger'
@@ -150,6 +151,8 @@ const COALESCED_OPERATIONS = new Set<DashboardDbOperation>([
   'searchSessionsSemantic',
   'parseTranscriptSnapshot',
   'reclassifyUnknownCostEvents',
+  // PAN-7371: the first fill groups the whole cost history; coalesced, so it runs on `long`.
+  'ensureCostIssueDayRollup',
 ]);
 
 const workers: Record<WorkerLane, Worker | null> = {
@@ -586,6 +589,11 @@ async function executeInline(
     case 'listDeliveryCostRows': {
       const { listDeliveryCostRowsJob } = await import('./delivery-cost-rows-job.js');
       return listDeliveryCostRowsJob(payload as Parameters<typeof listDeliveryCostRowsJob>[0]);
+    }
+    case 'ensureCostIssueDayRollup': {
+      const { ensureCostIssueDayRollup } = await import('../../../lib/overdeck/cost-issue-day-rollup.js');
+      const { getOverdeckDatabase } = await import('../../../lib/overdeck/infra.js');
+      return ensureCostIssueDayRollup(getOverdeckDatabase());
     }
     case 'readTranscriptActivity': {
       const { readTranscriptActivity } = await import('../../../lib/cloister/transcript-activity.js');

@@ -16,6 +16,7 @@ import type { XBriefDocument } from '../../../../lib/xbrief/types.js';
 import {
   DAY_MS,
   buildDeliveryAttempts,
+  createDeliveryCostReader,
   type DeliveryAttemptsDeps,
   type DeliveryTrackerRow,
 } from '../delivery-attempts.js';
@@ -457,4 +458,43 @@ describe('buildDeliveryAttempts: timelines (PAN-7338)', () => {
     expect(listTimelines).toHaveBeenCalledExactlyOnceWith({ projectKey: 'overdeck', startMs: NOW - 7 * DAY_MS, endMs: NOW });
     expect(response).toMatchObject({ status: 'ready', attempts: [{ timelines: [] }, { timelines: [] }] });
   });
+});
+
+describe('createDeliveryCostReader (PAN-7371)', () => {
+  const QUERY = { prefixes: ['PAN'], startMs: 0, endMs: NOW };
+
+  /** A job runner whose first fills answer `fills`, and true after them. */
+  function reader(fills: Array<boolean | Error>) {
+    const jobs: string[] = [];
+    const read = createDeliveryCostReader(async <T>(operation: string): Promise<T> => {
+      jobs.push(operation);
+      if (operation === 'listDeliveryCostRows') return [costRow('PAN-1', 'api', 1)] as T;
+      const fill = fills.length > 0 ? fills.shift()! : true;
+      if (fill instanceof Error) throw fill;
+      return fill as T;
+    });
+    return { jobs, read };
+  }
+
+  it('fills the day rollup before the first read, and once', async () => {
+    const { jobs, read } = reader([]);
+    await read(QUERY);
+    await read(QUERY);
+    expect(jobs).toEqual(['ensureCostIssueDayRollup', 'listDeliveryCostRows', 'listDeliveryCostRows']);
+  });
+
+  it.each([['answers false', false], ['is rejected', new Error('queue is full')]])(
+    'reads the cost when the fill %s, and fills again at the next call',
+    async (_name, failure) => {
+      const { jobs, read } = reader([failure]);
+      await expect(read(QUERY)).resolves.toHaveLength(1);
+      await expect(read(QUERY)).resolves.toHaveLength(1);
+      await read(QUERY);
+      expect(jobs).toEqual([
+        'ensureCostIssueDayRollup', 'listDeliveryCostRows',
+        'ensureCostIssueDayRollup', 'listDeliveryCostRows',
+        'listDeliveryCostRows',
+      ]);
+    },
+  );
 });
