@@ -18,6 +18,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 
 import { jsonResponse } from '../http-helpers.js';
 import { agentQuestions, type AgentQuestionService, type QuestionResult } from '../services/agent-questions.js';
+import { wakeNeedsYouWatch } from '../services/needs-you-state.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -42,7 +43,11 @@ const write = (run: Write) => httpHandler(Effect.gen(function* () {
   const id = (yield* HttpRouter.params)['id'] ?? '';
   const body = jsonObject(yield* request.text);
   const credential = resolveRequestCredential(request);
-  return answered(yield* Effect.promise(async () => run(credential, id, body)));
+  const result = yield* Effect.promise(async () => run(credential, id, body));
+  // Also after a refusal: a failed delivery changed the question as well. Here and not in the service,
+  // which `needs-you-state.ts` reads.
+  wakeNeedsYouWatch('questions');
+  return answered(result);
 }));
 
 export function makeAgentQuestionsRouteLayer(service: AgentQuestionService) {

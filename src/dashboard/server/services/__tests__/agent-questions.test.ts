@@ -39,7 +39,6 @@ let sent: string[];
 let landed: boolean;
 let now: number;
 let lookups: number;
-let changes: number;
 
 beforeEach(() => {
   oldHome = process.env.OVERDECK_HOME;
@@ -52,7 +51,6 @@ beforeEach(() => {
   landed = false;
   now = T0;
   lookups = 0;
-  changes = 0;
 });
 
 afterEach(() => {
@@ -67,7 +65,6 @@ async function service() {
   return makeAgentQuestionService({
     now: () => now,
     newId: () => `q-0000000${++n}`,
-    changed: () => { changes += 1; },
     isAgent: (id) => id === 'agent-pan-1',
     asker: async () => { lookups += 1; return facts; },
     deliver: async (_asker, message) => { sent.push(message); return delivery(); },
@@ -206,17 +203,6 @@ describe('answering', () => {
 });
 
 describe('closing without an answer', () => {
-  it('tells open pages about every change, and about nothing else', async () => {
-    const s = await service();
-    await s.ask(FLYWHEEL, QUESTION);
-    await s.answer(ROOT, 'q-00000001', { answer: 'Wait' });
-    s.dismiss(ROOT, 'q-00000001');
-    expect(changes).toBe(3);
-    await s.list(ROOT);
-    s.dismiss(ROOT, 'q-00000001');
-    expect(changes).toBe(3);
-  });
-
   it('lets the asker resolve its own question, and only its own', async () => {
     const s = await service();
     await s.ask(FLYWHEEL, QUESTION);
