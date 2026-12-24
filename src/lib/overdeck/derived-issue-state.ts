@@ -56,7 +56,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -78,13 +78,14 @@ import type {
 import { isPaneStateLive } from '@overdeck/contracts';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
-import { loadOperatorPushFacts, localPlanSpecExists, visibleOperatorPush } from './derived-operator-push.js';
+import { loadOperatorPushFacts, visibleOperatorPush } from './derived-operator-push.js';
+import { listPromotedSpecIssues, specExistsFor, specExistsInWorkspace } from './derived-spec-exists.js';
+
+export { specExistsFor };
 import { checksState, type CheckRow, type HeadRuns } from '../ci/checks-rule.js';
 import { isUnsupported } from '../terminal-backends/types.js';
 import type { BackendAgentSnapshot, TerminalBackend } from '../terminal-backends/types.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
-import { findSpecByIssue } from '../xbrief/io.js';
-import { parseXBriefFilename } from '../xbrief/lifecycle.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { inferProjectForge } from '../project-repos.js';
 import { cachedApprovalAtHead } from '../cloister/approval-at-head.js';
@@ -542,24 +543,6 @@ async function readBranchWithGit(projectPath: string, branch: string): Promise<D
   };
 }
 
-/**
- * `<planHome>/.pan/specs/` holds the issue's spec once it is planned. The
- * filename is whatever planning wrote — `PAN-1.xbrief.json`, or the dated
- * `2026-07-28-PAN-1-title.xbrief.json` — so the shared resolver reads the
- * directory rather than guessing two names. Both plan homes are checked: the
- * issue workspace's, where the planning agent writes, and the main checkout's,
- * where the promoted spec lands, so an absent workspace is not "no spec".
- */
-export function specExistsFor(issueId: string, projectPath: string): boolean {
-  const workspace = join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
-  return localPlanSpecExists(issueId) || [projectPath, workspace].some((root) => {
-    if (findSpecByIssue(root, issueId) !== null) return true;
-    const { specsDir } = getProjectPanPaths(root);
-    return existsSync(join(specsDir, `${issueId.toLowerCase()}.xbrief.json`))
-      || existsSync(join(specsDir, `${issueId.toUpperCase()}.xbrief.json`));
-  });
-}
-
 /** `<planHome>/.pan/parked.md` is the operator's parked list. */
 export function parkedListedIn(issueId: string, projectPath: string): boolean {
   const { panDir } = getProjectPanPaths(projectPath);
@@ -817,27 +800,6 @@ export function issueIdFromBranch(branch: string | undefined): string | null {
 function issueMatchesParkedText(issueId: string, parkedText: string): boolean {
   if (!parkedText) return false;
   return new RegExp(`\\b${issueId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(parkedText);
-}
-
-/** PAN-6480: upper-case ids with a promoted spec in `<planHome>/.pan/specs/`, from one async listing. */
-async function listPromotedSpecIssues(projectPath: string): Promise<Set<string>> {
-  const { specsDir } = getProjectPanPaths(projectPath);
-  const filenames = await readdir(specsDir).catch(() => [] as string[]);
-  const ids = new Set<string>();
-  for (const filename of filenames) {
-    const parts = parseXBriefFilename(filename);
-    if (parts) { ids.add(parts.issueId.toUpperCase()); continue; }
-    if (filename.toLowerCase().endsWith('.xbrief.json')) ids.add(filename.slice(0, -'.xbrief.json'.length).toUpperCase());
-  }
-  return ids;
-}
-
-/** `specExistsFor`'s workspace half, for a workspace the batch saw on disk. */
-function specExistsInWorkspace(workspacePath: string, issueId: string): boolean {
-  if (localPlanSpecExists(issueId) || findSpecByIssue(workspacePath, issueId) !== null) return true;
-  const { specsDir } = getProjectPanPaths(workspacePath);
-  return existsSync(join(specsDir, `${issueId.toLowerCase()}.xbrief.json`))
-    || existsSync(join(specsDir, `${issueId.toUpperCase()}.xbrief.json`));
 }
 
 /**
