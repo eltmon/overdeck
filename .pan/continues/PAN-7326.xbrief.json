@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7326",
   "created": "2026-12-24T13:48:36.900Z",
-  "updated": "2026-12-24T13:59:07.604Z",
+  "updated": "2026-12-24T14:00:28.144Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -143,6 +143,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7326",
       "claimedAt": "2026-12-24T13:59:07.604Z"
+    },
+    "inline-prompt": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T14:00:28.144Z"
     }
   }
 }
