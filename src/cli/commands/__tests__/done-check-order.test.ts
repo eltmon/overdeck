@@ -203,6 +203,20 @@ describe('pan done check order (PAN-7390)', () => {
     expect(published()).toBe(head());
   });
 
+  it('runs no check again on the same tree, and every check after a new commit or a moved target', async () => {
+    mkdirSync(join(env.workspace, '.overdeck'));
+    const run = async () => { env.events = []; await doneCommand(ISSUE); return env.events; };
+
+    expect(await run()).toEqual(['preflight', 'gate:one', 'gate:two', 'pr']);
+    expect(await run()).toEqual(['preflight', 'pr']);
+    expect(output()).toContain('Already passed for this tree, not run again: one (');
+    commit(env.workspace, 'src/more.ts', 'more\n');
+    expect(await run()).toEqual(['preflight', 'gate:one', 'gate:two', 'pr']);
+    moveMain('src/other.ts', 'main\n');
+    expect(await run()).toEqual(['preflight', 'gate:one', 'gate:two', 'pr']);
+    expect(env.exitCodes).toEqual([]);
+  });
+
   it('refuses to push a commit made while the checks ran', async () => {
     env.duringGates = () => { commit(env.workspace, 'src/late.ts', 'late\n'); };
     const before = published();

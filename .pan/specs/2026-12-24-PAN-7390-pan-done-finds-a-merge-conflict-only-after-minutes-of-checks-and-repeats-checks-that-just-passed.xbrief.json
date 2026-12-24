@@ -4,17 +4,17 @@
     "created": "2026-12-24T18:55:05.313Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7390: pan done finds a merge conflict only after minutes of checks, and repeats checks that just passed",
-    "updated": "2026-12-24T18:56:54.394Z"
+    "updated": "2026-12-24T18:57:24.094Z"
   },
   "plan": {
     "id": "pan-7390",
     "title": "pan done finds a merge conflict only after minutes of checks, and repeats checks that just passed",
-    "status": "proposed",
+    "status": "running",
     "uid": "6d0a773a-8e00-43ee-8006-97bc078874ab",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T18:55:05.313Z",
-    "updated": "2026-12-24T18:56:54.394Z",
+    "updated": "2026-12-24T18:57:24.094Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7390",
@@ -337,5 +337,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
