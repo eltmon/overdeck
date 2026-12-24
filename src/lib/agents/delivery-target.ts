@@ -4,6 +4,7 @@
  * Split from `delivery.ts` (PAN-7204), which is the only production caller.
  */
 import type { AgentState } from '../agents.js';
+import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { hostTransportFor } from '../runtimes/host-transport.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { selectTerminalBackend } from '../terminal-backends/select.js';
@@ -43,7 +44,7 @@ export async function targetHarness(agentId: string, state: AgentState | null): 
  */
 export async function isHostBackedTarget(harness: RuntimeName | undefined): Promise<boolean> {
   if (hostTransportFor(harness) !== null) return true;
-  if (harness !== 'codex') return false;
+  if (getHarnessBehavior(harness).deliveryKind !== 'codex-exec-resume') return false;
   try {
     const { loadConfigSync } = await import('../config-yaml.js');
     const loaded = loadConfigSync() as { config?: { codex?: { transport?: string } } };
