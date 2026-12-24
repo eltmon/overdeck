@@ -297,7 +297,10 @@ route × send mode table (PAN-6034).
 `useComposerAttachments` hook under the slice key `home-draft:<draftId>`, which
 `attachmentEndpoint` sends to `POST /api/conversation-drafts/:draftId/upload-image`
 and `/delete-image` (`routes/conversation-drafts.ts`; files land in
-`conversation-attachments/draft-<draftId>/`). `POST /api/conversations` takes
+`conversation-attachments/draft-<draftId>/`). While an attachment is unfinished or
+failed, `planHomeSend` returns the `uploads` plan kind: Home runs `uploadsBeforeSend`
+and then plans again; the terminal route never waits. Leaving Home cancels the wait,
+because a send navigates (PAN-7160). `POST /api/conversations` takes
 `draftId`, `attachments` and `deliverFirstMessage` (default true):
 `prepareFirstMessage` (`lib/overdeck/conversation-first-message.ts`) validates
 them before any row exists, renames the draft folder into the conversation's
@@ -1275,6 +1278,30 @@ door that does not exist; a real record read door would be a separate change.
   composer thumbnail and the sent-message thumbnails open one shared lightbox
   (`components/chat/ImageLightbox.tsx`, host mounted in `main.tsx`); sent-message
   thumbnails come from `extractAttachmentImageRefs()` in `messagesTimeline/helpers.ts`.
+  Uploads (PAN-7160) run in three frontend modules:
+  - `lib/attachmentUpload.ts` makes one attempt. It ends after 15 s without new bytes
+    or an answer (`UPLOAD_STALL_MS`), so a slow upload that moves is never stopped.
+    There are two transports. The browser uses `XMLHttpRequest`, because `fetch` reports
+    no upload progress over HTTP/1.1. The phone app uses `fetch` with
+    `onUploadProgress`, because its channel shims replace only `fetch` and `WebSocket`
+    (`packages/anywhere-channel/README.md`). The `fetch` observer cannot see an
+    `XMLHttpRequest`, so failed browser uploads call `reportRequestFailure`
+    (`lib/requestFailures.ts`). Frontend tests send `XMLHttpRequest` through `fetch`
+    (`test-utils/fetchBackedXhr.ts`).
+  - `lib/composerUploads.ts` is the queue: three uploads at a time, one
+    `AbortController` per card, and at most one automatic retry. A stalled attempt is
+    repeated at once. A lost connection, a 502, 503 or 504, and a stall in degraded mode
+    wait until `/api/health` answers (checked every 2 s for up to 60 s). Every other
+    HTTP error fails at once. The card's **Retry** starts over; it is not offered when the
+    file itself was refused (400, 413, 415, or over `MAX_ATTACHMENT_BYTES` in
+    `lib/attachmentTypes.ts`, which the browser checks because the server answers an
+    oversized file with an empty 500). The queue reports to `composerStore` through a
+    callback and never imports it.
+  - `components/chat/uploadsBeforeSend.ts` lets Send wait. The wait belongs to the
+    `composerStore` slice (`waitingForUploads`), so it survives a conversation switch.
+    The text stays in the editor, locked by `ComposerPromptEditor`'s `locked` prop
+    (`disabled` only dims it), and so in the saved draft. A failed upload blocks the send
+    and `ComposerUploadNotice` offers **Send without it**.
 - Composer citations (PAN-4642): `lib/citationFormat.ts` is the exact serializer
   (`formatCitationBlock`/`composePromptWithCitations`) — client-side only, identical
   for every harness, no server route changed. `lib/composerCitations.ts` persists
@@ -4906,6 +4933,10 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   (`src/lib/conversation-work.ts`). It covers the Claude, pi, ohmypi, kimi, muse and
   prime-agent parsers, the window selection, the turn index, the edits and the turn
   windows. The incremental Codex reader is not covered.
+- **Project lookup (PAN-7159).** `findContainingProject` indexes the canonical roots
+  once per loaded projects.yaml (and again after 30 s) and walks up from the path,
+  so a lookup does not compare the path with every project. The pull request sweep
+  looks up each folder once, not each conversation.
 - **Spawn counts.** `services/child-spawn-counter.ts` counts every async
   spawn by source (`git`, `gh`, `glab`, `other`) on the `child_process`
   diagnostics channel. Each 60 s event-loop sample carries the window's counts
@@ -5052,9 +5083,14 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
 - **Spawn callers**: the counter attributes each spawn to
   `<command> <subcommand> <caller>` from its argv and its stack
   (Effect-wrapped helpers show only `try` above the wrapper, so their
-  subcommand names them); each 60 s sample carries the top 8 as
+  subcommand names them); each 60 s sample carries the top 60 as
   `childSpawnCallers` (`/api/metrics/summary` `.eventLoop.childSpawnCallers`),
-  and the p99 warning appends `; top spawn callers: …`.
+  and the p99 warning appends the top 8 as `; top spawn callers: …`.
+- **Worktree settings** (PAN-5972): host git in a worktree is told the harmless
+  settings of its `config.worktree` (`worktreeSettings`,
+  `src/lib/git/host-git-dir.ts`). Reading them starts a `git config`, so the
+  answer is kept until the file changes (inode, size, mtime, ctime). A failed
+  read, or a file that changed in the last 2 s, is not kept.
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.

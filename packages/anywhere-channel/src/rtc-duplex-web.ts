@@ -4,16 +4,18 @@
  * route exactly as it runs over TCP.
  *
  * Writes are split into messages of at most 16 KiB. While the channel's `bufferedAmount` is above
- * 1 MiB the write callback waits for `bufferedamountlow` (threshold 256 KiB), so a large upload
- * applies backpressure instead of filling memory. There is no half-close on a data channel: ending
+ * 256 KiB the write callback waits for `bufferedamountlow` (threshold 64 KiB), so a large upload
+ * applies backpressure instead of filling memory. Bytes count as sent once they enter this buffer,
+ * so its size decides how slow a link still shows upload progress within the 15-second limit of an
+ * attachment upload: about 17 KB/s (PAN-7160). The server's copy keeps larger limits. There is no half-close on a data channel: ending
  * or destroying the stream closes the channel, and a closed channel ends the stream (`end`, then `close`).
  */
 import b4a from 'b4a';
 import { Duplex } from 'streamx';
 
 export const RTC_MAX_MESSAGE_BYTES = 16 * 1024;
-export const RTC_HIGH_WATER_BYTES = 1024 * 1024;
-export const RTC_LOW_WATER_BYTES = 256 * 1024;
+export const RTC_HIGH_WATER_BYTES = 256 * 1024;
+export const RTC_LOW_WATER_BYTES = 64 * 1024;
 
 type Callback = (error: Error | null) => void;
 

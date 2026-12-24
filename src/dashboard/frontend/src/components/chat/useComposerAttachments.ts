@@ -39,6 +39,7 @@ export interface UseComposerAttachmentsInput {
 export function useComposerAttachments({ storeKey, model, pasteBlocked, dropBlocked, editorRef }: UseComposerAttachmentsInput) {
   const pendingAttachments = useConversationAttachments(storeKey);
   const enqueueAttachmentsForConversation = useComposerStore((s) => s.enqueueAttachments);
+  const retryAttachmentForConversation = useComposerStore((s) => s.retryAttachment);
   const removeAttachmentForConversation = useComposerStore((s) => s.removeAttachment);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -99,6 +100,10 @@ export function useComposerAttachments({ storeKey, model, pasteBlocked, dropBloc
 
   const removePendingAttachment = (id: string) => {
     removeAttachmentForConversation(storeKey, id);
+  };
+
+  const retryPendingAttachment = (id: string) => {
+    retryAttachmentForConversation(storeKey, id);
   };
 
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
@@ -220,6 +225,7 @@ export function useComposerAttachments({ storeKey, model, pasteBlocked, dropBloc
     handleAttachClick,
     handleFileInputChange,
     removePendingAttachment,
+    retryPendingAttachment,
     handlePaste,
     handleDrop,
     handleDragOver,
