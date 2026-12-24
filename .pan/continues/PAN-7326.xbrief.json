@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7326",
   "created": "2026-12-24T13:48:36.900Z",
-  "updated": "2026-12-24T13:48:36.900Z",
+  "updated": "2026-12-24T13:48:45.755Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "publish-measurement": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7326",
-      "claimedAt": "2026-12-24T13:48:36.900Z"
+      "claimedAt": "2026-12-24T13:48:36.900Z",
+      "doneAt": "2026-12-24T13:48:45.755Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7326/.pan/drafts/PAN-7326-measurement.md"
+      }
+    },
+    "publish-measurement.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:48:45.755Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7326/.pan/drafts/PAN-7326-measurement.md"
+      }
+    },
+    "publish-measurement.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:48:45.755Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7326/.pan/drafts/PAN-7326-measurement.md"
+      }
     }
   }
 }
