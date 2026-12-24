@@ -2,6 +2,7 @@
 /** PAN-6600. Run npm run build first. The isolated dashboard serves dist. */
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { waitForDelayedBanner } from './fixtures/delayed-banner.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
 const screenshots = fileURLToPath(new URL('../../../../docs/screenshots/pan-6600/', import.meta.url));
@@ -42,6 +43,7 @@ async function openDeck(page: Page) {
   await expect(page.getByTestId('conversation-scope-all')).toHaveText('All 200', { timeout: 30_000 });
   await expect(page.getByTestId('issues-section-count')).toHaveText('40');
   await expect(page.locator('[data-conversation-name="conversation-1"]')).toBeInViewport();
+  await waitForDelayedBanner(page);
   await page.evaluate(() => document.fonts.ready);
 }
 
