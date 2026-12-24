@@ -19,7 +19,7 @@ import type { IssuePullRequestData } from '../../../../lib/overdeck/pull-request
 import type { GhPrRow } from '../../../../lib/overdeck/derived-issue-state.js';
 import type { ScheduleCandidates } from '../auto-merge-scheduler.js';
 
-vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityTts: vi.fn() }));
+vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn(), emitActivityTts: vi.fn() }));
 vi.mock('../../../../lib/cloister/merge-eligibility.js', () => ({
   gatherMergeEligibility: vi.fn(async () => []),
   isMergeEligible: vi.fn(() => false),
@@ -670,6 +670,45 @@ describe('listScheduleCandidates (#3983)', () => {
 });
 
 describe('runAutoMergeSchedulerTick (#3983)', () => {
+  it('reports a streak of abandoned passes once, and its end once (PAN-7164)', async () => {
+    vi.useFakeTimers();
+    resetSchedulerOutcomes();
+    try {
+      const notify = vi.fn();
+      let hang = false;
+      const deps = {
+        listProjects: () => [OVERDECK, { ...OVERDECK, key: 'later' }],
+        forgeOf: (): 'github' | 'gitlab' => 'github',
+        policyRefusal: () => null,
+        latestAutoMerge: () => null,
+        listCandidates: () => (hang ? new Promise<never>(() => {}) : Promise.resolve(only())),
+        log: vi.fn(),
+        notify,
+        env: {},
+      };
+      // Ends any streak an earlier test left open.
+      await runAutoMergeSchedulerTick(deps, 1_000);
+      notify.mockClear();
+      hang = true;
+      for (let pass = 0; pass < 2; pass += 1) {
+        const hung = runAutoMergeSchedulerTick(deps, 1_000);
+        await vi.advanceTimersByTimeAsync(1_000);
+        await hung;
+      }
+      expect(notify.mock.calls).toEqual([[{ level: 'warn', message: expect.stringContaining('while it read overdeck') }]]);
+      expect(listNotScheduledAutoMerges().map((skip) => skip.projectKey).sort()).toEqual(['later', 'overdeck']);
+
+      hang = false;
+      await runAutoMergeSchedulerTick(deps, 1_000);
+      expect(notify).toHaveBeenCalledTimes(2);
+      expect(notify).toHaveBeenLastCalledWith(expect.objectContaining({ level: 'success' }));
+      expect(listNotScheduledAutoMerges()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      resetSchedulerOutcomes();
+    }
+  });
+
   it('lets an abandoned pass that wakes up later start no forge read and write nothing', async () => {
     vi.useFakeTimers();
     try {
@@ -878,7 +917,11 @@ describe('stale approval re-review and visible skip reasons (PAN-4772)', () => {
       const hung = runAutoMergeSchedulerTick(deps, 1_000);
       await vi.advanceTimersByTimeAsync(1_000);
       await expect(hung).resolves.toEqual([]);
-      expect(listNotScheduledAutoMerges()).toHaveLength(1);
+      // PAN-7164: they stay, and the project that hung says so where the board shows it.
+      expect(listNotScheduledAutoMerges()).toEqual([
+        expect.not.objectContaining({ scope: 'project' }),
+        expect.objectContaining({ scope: 'project', projectKey: 'overdeck', reason: expect.stringContaining('while it read overdeck') }),
+      ]);
     } finally {
       vi.useRealTimers();
       resetSchedulerOutcomes();

@@ -798,6 +798,8 @@ export type FeatureNode = typeof FeatureNode.Type
 export const ProjectSessionTree = Schema.Struct({
   projectKey: Schema.String,
   features: Schema.Array(FeatureNode),
+  /** PAN-7164: the project did not answer in time; this is its last good tree, read at `since` (null: none yet). */
+  stale: Schema.optional(Schema.Struct({ since: Schema.NullOr(Schema.String) })),
 })
 export type ProjectSessionTree = typeof ProjectSessionTree.Type
 

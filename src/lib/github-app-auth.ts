@@ -16,6 +16,7 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { createSign } from 'crypto';
 import { appAuthFetch } from './github-quota/rest-meter.js';
+import { withRequestLimit } from './time-limit.js';
 
 export const APP_DIR = join(homedir(), '.overdeck', 'github-app');
 
@@ -45,35 +46,14 @@ export class GitHubRequestTimeoutError extends Error {
  * Run one GitHub request under an AbortController that fires after
  * `timeoutMs`. `run` receives the signal to pass to fetch and should read the
  * response body inside the callback so a stalled body is bounded too. The
- * race makes the bound hold even if the request ignores the signal.
+ * race (`withRequestLimit`) makes the bound hold even if the request ignores the signal.
  */
 export async function withGitHubTimeout<T>(
   operation: string,
   run: (signal: AbortSignal) => Promise<T>,
   timeoutMs: number = GITHUB_API_TIMEOUT_MS,
 ): Promise<T> {
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      const error = new GitHubRequestTimeoutError(operation, timeoutMs);
-      controller.abort(error);
-      reject(error);
-    }, timeoutMs);
-  });
-  const request = run(controller.signal);
-  try {
-    return await Promise.race([request, timedOut]);
-  } catch (error) {
-    if (controller.signal.aborted) {
-      throw new GitHubRequestTimeoutError(operation, timeoutMs);
-    }
-    throw error;
-  } finally {
-    clearTimeout(timer);
-    // The losing side of the race must not surface as an unhandled rejection.
-    request.catch(() => {});
-  }
+  return withRequestLimit(operation, timeoutMs, run, () => new GitHubRequestTimeoutError(operation, timeoutMs));
 }
 
 export interface GitHubAppConfig {

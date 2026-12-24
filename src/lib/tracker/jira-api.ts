@@ -18,6 +18,7 @@
 
 import { Effect } from 'effect';
 import { TrackerError } from '../errors.js';
+import { withRequestLimit } from '../time-limit.js';
 import { IssueNotFoundError, TrackerAuthError } from './interface.js';
 import { isCloudJiraSite, JIRA_RECONNECT_FIX, jiraCredentialFix, type JiraCredentials } from './jira-config.js';
 import { currentJiraOAuthTransport, JiraOAuthError, type JiraOAuthRequest } from './jira-request.js';
@@ -73,25 +74,13 @@ function retryAfterMs(header: string | null): number {
   return Math.min(safe, MAX_RETRY_AFTER_SECONDS) * 1000;
 }
 
-/** Fetch with the 30 s AbortController timeout. Rejects with `'timeout'` when it fires. */
-async function fetchWithTimeout(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<Response> {
-  const ac = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    ac.abort();
-  }, JIRA_REQUEST_TIMEOUT_MS);
-  try {
-    return await new Promise<Response>((resolve, reject) => {
-      ac.signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true });
-      fetchImpl(url, { ...init, signal: ac.signal }).then(resolve, reject);
-    });
-  } catch (error) {
-    if (timedOut) throw new Error('timeout');
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
+/** One request whose body `read` consumes, all within 30 s. Rejects with `'timeout'` when that passes. */
+function requestWithinLimit<T>(
+  fetchImpl: typeof fetch, url: string, init: RequestInit, read: (response: Response) => Promise<T>,
+): Promise<T> {
+  return withRequestLimit('Jira request', JIRA_REQUEST_TIMEOUT_MS,
+    async (signal) => read(await fetchImpl(url, { ...init, signal })),
+    () => new Error('timeout'));
 }
 
 const deploymentCache = new Map<string, JiraDeployment>();
@@ -109,12 +98,11 @@ export async function detectJiraDeployment(site: string, fetchImpl: typeof fetch
   const cached = deploymentCache.get(normalized);
   if (cached) return cached;
   try {
-    const response = await fetchWithTimeout(fetchImpl, `${normalized}/rest/api/2/serverInfo`, {
+    const info = await requestWithinLimit(fetchImpl, `${normalized}/rest/api/2/serverInfo`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) return 'datacenter';
-    const info = (await response.json()) as { deploymentType?: string };
+    }, async (response) => (response.ok ? await response.json() as { deploymentType?: string } : null));
+    if (!info) return 'datacenter';
     const deployment: JiraDeployment = info.deploymentType === 'Cloud' ? 'cloud' : 'datacenter';
     deploymentCache.set(normalized, deployment);
     return deployment;
@@ -232,8 +220,13 @@ export class JiraRestApi {
         };
         return Effect.tryPromise({
           try: async (): Promise<JiraAnswer> => {
-            const response = await fetchWithTimeout(this.fetchImpl, `${this.site}${path}`, init);
-            return { status: response.status, retryAfter: response.headers.get('Retry-After'), text: () => response.text() };
+            // Only a success body is used. It is read inside the limit; one that cannot be read is reported by `text`.
+            return requestWithinLimit(this.fetchImpl, `${this.site}${path}`, init, async (response) => {
+              const used = response.status >= 200 && response.status <= 299 && response.status !== 204;
+              const text = used ? response.text() : Promise.resolve('');
+              await text.catch(() => undefined);
+              return { status: response.status, retryAfter: response.headers.get('Retry-After'), text: () => text };
+            });
           },
           catch: cause =>
             cause instanceof Error && cause.message === 'timeout'
