@@ -1,0 +1,1512 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T12:10:43.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7138: Epic page 2 of 3, Store: attach loose pull requests, \"waits for\" notes and ticket marks to an epic",
+    "updated": "2026-12-24T12:10:49.135Z"
+  },
+  "plan": {
+    "id": "pan-7138",
+    "title": "Epic page 2 of 3, Store: attach loose pull requests, \"waits for\" notes and ticket marks to an epic",
+    "status": "proposed",
+    "uid": "f649c594-a915-4725-bb18-958a528f76c9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T12:10:43.000Z",
+    "updated": "2026-12-24T12:10:49.135Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7138",
+        "label": "PAN-7138",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-7138.md",
+        "label": "PRD draft (.pan/drafts/pan-7138.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "epics",
+      "workspaces",
+      "pull-requests",
+      "dashboard-server"
+    ],
+    "metadata": {
+      "sizeJustification": "One table, its door, five routes and one sweep pass. About a third of the files are tests, and six are registrations that contract tests force to change with a route. The operator already split #7109 into Read, Store and Show, and the rows have no use without the read and the routes that show them. Each item is its own commit and leaves the tree working.",
+      "canonicalFilename": "2026-12-24-PAN-7138-epic-page-2-of-3-store-attach-loose-pull-requests-waits-for-notes-and-ticket-marks-to-an-epic.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The epic read of PAN-7137 shows what trackers and forges know. It cannot know that a loose pull request belongs to the epic, that one pull request waits for another, that a ticket is optional or replaced, or whether a found pull request is real work. The operator knows, and Overdeck has no place to keep it.",
+      "Proposal": "One table, epic_items in overdeck.db, behind src/lib/overdeck/epic-items.ts. The epic read lays the rows over what it read: confirmed and attached pull requests count, waits give the state blocked, marks change the needed count. The existing pull request sweep refreshes the followed pull requests. Five routes add, confirm, answer, remove and list. .pan/drafts/pan-7138.md holds the decisions D-1 to D-23.",
+      "NonGoals": "- Any screen, sidebar row or phone view (#7139)\n- A wait must not refuse, delay or warn about a merge, a review or a pipeline step\n- Feature flag, setting or environment variable for any of this\n- Sharing rows between machines\n- Reading \"blocked by\" or \"duplicate of\" from a tracker, or writing any tracker status\n- Waking an agent when a wait ends\n- Several pull requests per project in the membership record (#7118)\n- New storage or a new route for conversations; attaching one is PATCH /api/conversations/:name/issue\n- Reading a GitLab merge request outside a registered project listing\n- Checking that a mark names a child, or that the waiting pull request belongs to the epic\n- The author of a found pull request: the key search does not read it"
+    },
+    "autoDecisions": [
+      {
+        "summary": "A GitLab merge request is stored as host/group/project!12, GitHub as host/owner/repo#12",
+        "rationale": "The issue names only #. With one mark the forge, and so the address of a self-hosted merge request, could not be rebuilt from the row."
+      },
+      {
+        "summary": "An attached PR that names a child counts under that child from its stored title and branch",
+        "rationale": "The issue says attaching was the confirmation. The stored text answers without a search, also after a restart."
+      },
+      {
+        "summary": "Replaced decides before every other state, with the text \"Replaced by <key>\"",
+        "rationale": "The approved mockup does it, and the issue counts a replaced ticket as finished work."
+      },
+      {
+        "summary": "\"It's deployed\" confirms every deploy wait for that PR in the epic",
+        "rationale": "The mockup keeps the fact on the pull request. Asking twice for one fact would be wrong."
+      },
+      {
+        "summary": "kept is written with the first row of an epic only, so a removed one does not return while other rows exist",
+        "rationale": "The issue says \"with the first attachment\". The operator's removal must hold."
+      },
+      {
+        "summary": "An answer can be deleted through any epic that shows it",
+        "rationale": "The issue says an answer belongs to the ticket and the PR, and a ticket under two epics is asked once."
+      },
+      {
+        "summary": "Answers for an epic that was not read since boot get 409 search-not-finished",
+        "rationale": "Finds are in memory only. Writing an unchecked pair would break the rule that a pair must be found or mentioned."
+      },
+      {
+        "summary": "The loop check covers waits of the same epic",
+        "rationale": "The operator can then see and remove every row the message names."
+      },
+      {
+        "summary": "Deploy checks run in the background and a read shows the last answer",
+        "rationale": "releaseStatusForCommit runs git fetch, which may take 30 seconds, and the page polls every 3 to 30 seconds."
+      },
+      {
+        "summary": "Background reads for GET /api/epics skip the PR search",
+        "rationale": "A search of every repository for every kept epic each 15 minutes would spend the GitHub and GitLab budgets for facts the list does not show."
+      },
+      {
+        "summary": "The merge commit comes with the read that shows the merge",
+        "rationale": "The closed listing carries mergeCommit already, and adding it to the gh pr view fields costs no extra call."
+      },
+      {
+        "summary": "Whether an epic is finished stays in memory for the sweep",
+        "rationale": "It can be derived from the tracker, so it is not stored. Until the epic is read after a restart its open PRs are refreshed."
+      }
+    ],
+    "items": [
+      {
+        "id": "epic-items-table",
+        "title": "Create the epic_items table in new and existing databases",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/epic-items-schema.ts",
+            "src/lib/overdeck/infra.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/lib/overdeck/__tests__/schema-topups.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/schema-topups.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "schema-topups.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-1. Add EPIC_ITEMS_DDL in its own module that imports nothing, spread it into the loop at infra.ts:156, and add the same table and index to the init SQL. infra.ts is at 998 of 1000 lines, so it gains one import line and nothing else."
+        },
+        "items": [
+          {
+            "id": "epic-items-table.ac1",
+            "title": "Given a fresh database, when it is opened, then sqlite_master contains epic_items and idx_epic_items_pair",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-items-table.ac2",
+            "title": "Given an existing database whose epic_items table was dropped, when it is opened again, then the table and its index are restored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-items-table.ac3",
+            "title": "wc -l src/lib/overdeck/infra.ts prints at most 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-keys-and-refs",
+        "title": "Share the epic key parser and add the pull request ref codec",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/epics/pull-request-ref.ts",
+            "src/lib/epics/epic-key.ts",
+            "src/dashboard/server/services/epic-read.ts",
+            "tests/unit/lib/epics/pull-request-ref.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/epics/pull-request-ref.test.ts src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pull-request-ref.test.ts passes",
+            "epic-read.test.ts passes",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-2, D-1, D-2. Move parseEpicKey and EpicKey unchanged from epic-read.ts into src/lib/epics/epic-key.ts, add epicTicketSubject there, and add pullRequestRefOf and parsePullRequestRefText."
+        },
+        "items": [
+          {
+            "id": "epic-keys-and-refs.ac1",
+            "title": "Given a GitHub and a self-hosted GitLab address, when they are turned into refs and back, then it returns host/owner/repo#12 and host/group/project!12 and the same canonical addresses",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-keys-and-refs.ac2",
+            "title": "Given text that is no pull request address, when pullRequestRefOf runs, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-keys-and-refs.ac3",
+            "title": "Given abc-12, US7 and Owner/Repo#7, when epicTicketSubject runs, then it returns ABC-12, US7 and owner/repo#7; epic-read.test.ts passes with no edit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-items-door",
+        "title": "Store and read epic items through one module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7138",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/epic-items.ts",
+            "packages/contracts/src/epics.ts",
+            "src/lib/overdeck/__tests__/epic-items.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/lib/overdeck/__tests__/epic-items.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-items.test.ts passes",
+            "build:contracts exits 0",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "epic-sweep",
+            "epic-wait-status",
+            "epic-read-answers",
+            "epic-read-overlay",
+            "epic-items-route",
+            "epic-deploy-confirm",
+            "epic-item-remove",
+            "epic-answers-route"
+          ],
+          "parallelSafeReason": "It only writes its own new module and one contracts block that later items follow through blocks edges."
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-2, D-6 to D-8, D-10 to D-12. Write src/lib/overdeck/epic-items.ts with exactly the listed functions, each write in one transaction, and add EpicItemKind, EpicWaitUntil and EpicItem to the contracts."
+        },
+        "items": [
+          {
+            "id": "epic-items-door.ac1",
+            "title": "Given the same row added twice, when the second add runs, then it returns created false with the first id; the same wait with another until updates until and clears confirmed_at",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-items-door.ac2",
+            "title": "Given an answer stored in epic A, when the opposite answer is written from epic B, then exactly one answer row for that ticket and PR persists, with epic B as its epic_key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-items-door.ac3",
+            "title": "Given waits a to b and b to c, when c to a is added, then it returns reason loop with path c, a, b, c and stores no row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-items-door.ac4",
+            "title": "Given 50 pull-request and wait rows in one epic, when another is added, then it returns reason limit; an optional mark is still stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-items-door.ac5",
+            "title": "Given an epic without rows, when the first row is added, an answer included, then a kept row is stored too; after kept is removed, a later add stores no kept row while other rows exist",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "commit-release-status",
+        "title": "Answer the release status of one merge commit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-release.ts",
+            "src/dashboard/server/services/__tests__/factory-release.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-release.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-release.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-3, D-15. Move the environment loop of releaseStatusForIssue into releaseStatusForCommit(projectKey, mergeCommit), add the contained field, and let releaseStatusForIssue keep its spanning-issue check, call the new function and drop contained."
+        },
+        "items": [
+          {
+            "id": "commit-release-status.ac1",
+            "title": "Given two environments whose current deployments contain and do not contain the commit, when releaseStatusForCommit runs, then it returns contained true and contained false in config order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-release-status.ac2",
+            "title": "Given a current deployment that contains the commit and a newer failed deployment that contains it too, when it runs, then it returns status failed with contained true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-release-status.ac3",
+            "title": "Given a project without verification.release, when it runs, then it returns one entry with environment *, reason disabled and contained null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-release-status.ac4",
+            "title": "The existing case \"reports an issue as verified, merged, failed, deployed or unknown\" passes with no edit, and no releaseStatusForIssue entry contains a contained field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-blocked-state",
+        "title": "Add blocked, replaced and loose pull request states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/epics.ts",
+            "src/lib/epics/epic-state.ts",
+            "tests/unit/lib/epics/epic-state.test.ts",
+            "src/dashboard/server/routes/__tests__/epics.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run tests/unit/lib/epics/epic-state.test.ts src/dashboard/server/routes/__tests__/epics.test.ts src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-state.test.ts passes",
+            "epics.test.ts passes",
+            "epic-read.test.ts passes",
+            "build:contracts exits 0",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-4, D-9. Extend epicTicketState with replacedBy and a waiting flag per PR, add loosePullRequestState and epicSignal, and add blocked to EpicTicketStateName and to the exact byState literals of both test files."
+        },
+        "items": [
+          {
+            "id": "epic-blocked-state.ac1",
+            "title": "Given an open PR with waiting true and failing checks on a ticket that is not done, when the state is computed, then it returns blocked with text \"Blocked\"; a merged PR with waiting true does not give blocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-blocked-state.ac2",
+            "title": "Given replacedBy ABC-7 and any tracker answer, null included, when the state is computed, then it returns finished with text \"Replaced by ABC-7\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-blocked-state.ac3",
+            "title": "Given a loose PR that is merged, closed, unread, waiting, or approved with passing checks, when loosePullRequestState runs, then it returns finished, finished, unknown, blocked and needs-you in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-blocked-state.ac4",
+            "title": "Given states with one needs-you and two blocked, when epicSignal runs, then it returns needs-you with count 1; an epic finished in the tracker returns finished",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "registered-repositories",
+        "title": "Find the registered checkout behind a pull request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/registered-repositories.ts",
+            "src/dashboard/server/services/__tests__/registered-repositories.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/registered-repositories.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "registered-repositories.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-8",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-5, D-4, D-23. Resolve a parsed PR ref to its registered repository from buildTicketWorkSources held for 60 s, read one GitLab merge request from that project listing, and turn a GitLab row into a PullRequestSnapshot."
+        },
+        "items": [
+          {
+            "id": "registered-repositories.ac1",
+            "title": "Given a registered GitHub repository written in another case, when registeredRepositoryFor runs, then it returns that checkout; another host or repository returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registered-repositories.ac2",
+            "title": "Given a merge request in, absent from, and outside a registered listing, when readRegisteredMergeRequest runs, then it returns its snapshot, reason not-listed and reason not-registered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registered-repositories.ac3",
+            "title": "Given an open GitLab row, when snapshotFromGlabRow runs, then it returns checks pending and mergeable null, never green",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registered-repositories.ac4",
+            "title": "Given ten lookups within 60 seconds (fake timers), when they run, then buildTicketWorkSources is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-sweep",
+        "title": "Refresh followed pull requests in the existing sweep",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/pull-request-sync-service.ts",
+            "src/dashboard/server/services/epic-finished.ts",
+            "src/dashboard/server/services/__tests__/pull-request-sync-epic-items.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pull-request-sync-epic-items.test.ts src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pull-request-sync-epic-items.test.ts passes",
+            "pull-request-sync-service.test.ts passes",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ],
+          "parallelSafeReason": "It is the only item that edits the sync service."
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-6, D-13, D-16, D-17. Add runEpicItemPass after the watch pass with its own try/catch, split snapshotDue out of isDue, append mergeCommit to GH_PR_VIEW_FIELDS, and add the epic-finished leaf. Never import epic-read.ts or epic-pull-requests.ts here: they import this service."
+        },
+        "items": [
+          {
+            "id": "epic-sweep.ac1",
+            "title": "Given three rows in two epics that follow one PR, when a sweep runs, then gh pr view is called once and all three rows store the new snapshot; when the watch pass or a listing already read it, it is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-sweep.ac2",
+            "title": "Given an open, a closed and a merged followed PR, when sweeps run for 15 minutes (fake timers), then the open one is read every sweep, the closed one once more after 15 minutes, and the merged one never",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-sweep.ac3",
+            "title": "Given a PR that merges, when the sweep reads it, then its row stores state merged and the merge commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-sweep.ac4",
+            "title": "Given a failed read, when the sweep ends, then the row keeps its last state with stale true; three failures in a row skip the repository for 15 minutes; the next good read stores a snapshot without stale",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-sweep.ac5",
+            "title": "Given an epic in finishedEpicKeys, when a sweep runs, then a PR that only this epic names is not read, and one that another epic names as well is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-wait-status",
+        "title": "Say what a wait still waits for",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/epics.ts",
+            "src/dashboard/server/services/epic-waits.ts",
+            "src/dashboard/server/services/__tests__/epic-waits.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/epic-waits.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-waits.test.ts passes",
+            "build:contracts exits 0",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-7, D-12, D-14. Write describeWait from the table in WI-7, pullRequestPreview, and createDeployProofs whose synchronous peek returns the last answer and starts a background releaseStatusForCommit check when it is missing or older than 60 s."
+        },
+        "items": [
+          {
+            "id": "epic-wait-status.ac1",
+            "title": "Given each followed PR state and both until values, when describeWait runs, then it returns the status, done and text of the table in WI-7; a closed PR returns done false with \"Closed without merging\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-wait-status.ac2",
+            "title": "Given a check that has not ended, when peek is called, then it returns at once and the wait shows \"Merged, checking the deploy\" with done false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-wait-status.ac3",
+            "title": "Given two environments that both contain the commit, then done is true with \"Deployed\"; when one is behind, it returns not-deployed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-wait-status.ac4",
+            "title": "Given a repository no project registers, or one without release checks, when a merged PR is described, then it returns deploy-not-visible, and done true once confirmed_at is set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-wait-status.ac5",
+            "title": "Given ten peeks within 60 seconds (fake timers), when they run, then releaseStatusForCommit is called once; after an answer that every environment contains the commit, it is never called again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-read-answers",
+        "title": "Count confirmed pull requests and leave out refused ones",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/epics.ts",
+            "src/dashboard/server/services/epic-read.ts",
+            "src/dashboard/server/services/epic-pull-requests.ts",
+            "src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "src/dashboard/server/services/__tests__/epic-pull-requests.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/epic-read.test.ts src/dashboard/server/services/__tests__/epic-pull-requests.test.ts src/dashboard/server/routes/__tests__/epics.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-read.test.ts passes",
+            "epic-pull-requests.test.ts passes",
+            "epics.test.ts passes",
+            "build:contracts exits 0",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ],
+          "parallelSafeReason": "All other items that edit epic-read.ts run before or after it through blocks edges."
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-8, D-5, D-18. Add readConfirmedPullRequest with its five steps, sort each PR of a ticket by the four rules of WI-8, add leftOut, and expose candidates(epicKey) as a view of memory without I/O."
+        },
+        "items": [
+          {
+            "id": "epic-read-answers.ac1",
+            "title": "Given a found PR with failing checks, when the epic is read, then no state or count changes; once it is answered confirmed, the ticket returns needs-you with \"Checks failing\" and foundCount drops by one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-answers.ac2",
+            "title": "Given a confirmed answer and a new reader with no search finished, when the epic is read, then the PR is in pullRequests with its itemId, also when its title no longer names the key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-answers.ac3",
+            "title": "Given a not-this-ticket answer given in another epic, when this epic is read, then the PR is in leftOut and in no other list, and a new search does not return it to found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-answers.ac4",
+            "title": "Given a confirmed open PR that no listing holds and whose single read fails, when it is read, then it returns its stored state with stale true and checks unknown; a stored merged one, or one read as merged before, is returned without a further read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-answers.ac5",
+            "title": "Given an own-branch PR that also has an answer, when the epic is read, then it is listed once, in pullRequests, without an itemId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-read-overlay",
+        "title": "Show attached pull requests, waits and marks in the epic read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/epics.ts",
+            "src/dashboard/server/services/epic-overlay.ts",
+            "src/dashboard/server/services/epic-read.ts",
+            "src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "src/dashboard/server/routes/__tests__/epics.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/epic-read.test.ts src/dashboard/server/routes/__tests__/epics.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-read.test.ts passes",
+            "epics.test.ts passes",
+            "build:contracts exits 0",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ],
+          "parallelSafeReason": "All other items that edit epic-read.ts run before or after it through blocks edges."
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-9, D-19. Add loadEpicOverlay and use it for kept, attached, needed, signal, the waits of every listed PR and the marks of every ticket; call noteEpicFinished after each good tracker read."
+        },
+        "items": [
+          {
+            "id": "epic-read-overlay.ac1",
+            "title": "Given an open counting PR with a wait whose target is open or closed without merging, when the epic is read, then its ticket returns blocked; when the target merged, it no longer does; a found PR with the same wait changes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-overlay.ac2",
+            "title": "Given one optional and one replaced ticket of four, when the epic is read, then children contains all four, needed.total is 2 and counts.total is 4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-overlay.ac3",
+            "title": "Given an attached PR whose stored title names a child, when the epic is read, then it is in that child's pullRequests with the attachment's id and not in attached; one that names no child is in attached with its state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-overlay.ac4",
+            "title": "Given an attached open GitLab merge request, when the epic is read, then its checks are unknown, never passing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-overlay.ac5",
+            "title": "Given an epic closed in the tracker, when it is read, then finishedEpicKeys contains it; when it is open again, the key is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epics-list-route",
+        "title": "List the kept epics",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/epics.ts",
+            "src/dashboard/server/services/epic-read.ts",
+            "src/dashboard/server/routes/epics.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "src/dashboard/server/routes/__tests__/epics.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/epic-read.test.ts src/dashboard/server/routes/__tests__/epics.test.ts",
+            "npm run typecheck",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-read.test.ts passes",
+            "epics.test.ts passes",
+            "build:contracts exits 0",
+            "typecheck exits 0",
+            "the four route-list and telemetry test files exit 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-10, D-20. Keep one summary per answered epic, add a synchronous list() that starts background reads without a PR search, let a page read follow such a flight, and serve GET /api/epics with its registration rows."
+        },
+        "items": [
+          {
+            "id": "epics-list-route.ac1",
+            "title": "Given a kept epic with a wait and a new reader, when list runs, then it returns null title, counts and ticketKeys with the wait filled in, and starts one read; after that read it returns the facts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epics-list-route.ac2",
+            "title": "Given a good read younger than 15 minutes, when list runs, then it starts no read; after a failed read it starts one only after 60 seconds (fake timers)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epics-list-route.ac3",
+            "title": "Given a background read in flight, when the epic page is read, then the page read starts the PR search; the background read starts none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epics-list-route.ac4",
+            "title": "Given an isolated agent token, when it calls GET /api/epics, then the route returns 403 and never calls list; requiredScopeFor returns read:state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-items-route",
+        "title": "Add an item to an epic in two steps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7138",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/epics.ts",
+            "src/dashboard/server/services/epic-item-commands.ts",
+            "src/dashboard/server/routes/epics.ts",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/services/__tests__/epic-item-commands.test.ts",
+            "src/dashboard/server/routes/__tests__/epics.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/epic-item-commands.test.ts src/dashboard/server/routes/__tests__/epics.test.ts",
+            "npm run typecheck",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-item-commands.test.ts passes",
+            "epics.test.ts passes",
+            "build:contracts exits 0",
+            "typecheck exits 0",
+            "the four route-list and telemetry test files exit 0",
+            "the three route-guard test files exit 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-11",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "epic-deploy-confirm",
+            "epic-item-remove",
+            "epic-answers-route"
+          ],
+          "parallelSafeReason": "The route files are shared, and blocks edges order every item that edits them."
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-11, D-3, D-7, D-21 to D-23. Write the add command with the checks in the order of the table, the dry run, and POST /api/epics/:key/items with origin check, 403 for isolated agents, the /api/epics fence prefix and every registration row."
+        },
+        "items": [
+          {
+            "id": "epic-items-route.ac1",
+            "title": "Given dryRun true for a readable PR, when it is posted, then it returns 200 with title, author and state and the table contains no new row; without dryRun it returns 201 and stores the row with its snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-items-route.ac2",
+            "title": "Given a PR that GitHub does not return, when it is posted, then it returns 404 unreadable and stores nothing; during a quota pause it returns 503 github-paused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-items-route.ac3",
+            "title": "Given a wait on itself, a loop, and a 51st followed row, when each is posted, then it returns 400 itself, 409 loop naming the path, and 409 limit, with dryRun too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-items-route.ac4",
+            "title": "Given a GitLab merge request outside every registered project, when it is posted, then it returns 400 gitlab-not-registered; the same row posted twice returns 200 with the first row and no forge read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-items-route.ac5",
+            "title": "Given an isolated agent token or a foreign origin, when it posts, then it returns 403 and the command never runs, also with isolation switched off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-deploy-confirm",
+        "title": "Confirm that a pull request is deployed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/epic-item-commands.ts",
+            "src/dashboard/server/routes/epics.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/services/__tests__/epic-item-commands.test.ts",
+            "src/dashboard/server/routes/__tests__/epics.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/epic-item-commands.test.ts src/dashboard/server/routes/__tests__/epics.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-item-commands.test.ts passes",
+            "epics.test.ts passes",
+            "the four route-list and telemetry test files exit 0",
+            "the three route-guard test files exit 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-12",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-12, D-12. Add confirmDeployed with undo, and POST /api/epics/:key/items/:id/deployed with the guards and registration rows of WI-11."
+        },
+        "items": [
+          {
+            "id": "epic-deploy-confirm.ac1",
+            "title": "Given a deploy wait whose PR is stored as open, when deployed is posted, then the PR is read once; still open returns 409 not-merged with \"is not merged yet\", and merged returns 200 with confirmedAt set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-deploy-confirm.ac2",
+            "title": "Given two deploy waits for one PR in the epic, when one is confirmed, then both store confirmed_at; undo clears both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-deploy-confirm.ac3",
+            "title": "Given a wait until merged, when deployed is posted, then it returns 400 not-a-deploy-wait; a confirmed one posted again returns 200 with the first time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-deploy-confirm.ac4",
+            "title": "Given an isolated agent token, when it posts, then the route returns 403 and the table is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-item-remove",
+        "title": "Remove an epic item",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/epic-item-commands.ts",
+            "src/dashboard/server/routes/epics.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/services/__tests__/epic-item-commands.test.ts",
+            "src/dashboard/server/routes/__tests__/epics.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/epic-item-commands.test.ts src/dashboard/server/routes/__tests__/epics.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-item-commands.test.ts passes",
+            "epics.test.ts passes",
+            "the four route-list and telemetry test files exit 0",
+            "the three route-guard test files exit 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-12, D-6. Add remove, and DELETE /api/epics/:key/items/:id with the guards and registration rows of WI-11."
+        },
+        "items": [
+          {
+            "id": "epic-item-remove.ac1",
+            "title": "Given an answer row given in epic A, when it is deleted through epic B, then it returns 200 with the removed item; a wait of epic A deleted through epic B returns 404 unknown-item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-item-remove.ac2",
+            "title": "Given the kept row, when it is deleted, then the other rows of the epic persist",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-item-remove.ac3",
+            "title": "Given an isolated agent token, when it deletes, then the route returns 403 and the table is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-answers-route",
+        "title": "Answer found pull requests, all or none",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/epic-item-commands.ts",
+            "src/dashboard/server/routes/epics.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/services/__tests__/epic-item-commands.test.ts",
+            "src/dashboard/server/routes/__tests__/epics.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/epic-item-commands.test.ts src/dashboard/server/routes/__tests__/epics.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-item-commands.test.ts passes",
+            "epics.test.ts passes",
+            "the four route-list and telemetry test files exit 0",
+            "the three route-guard test files exit 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-13",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-13, D-5, D-18. Add the answer command, which checks every pair against candidates(epicKey) and the stored answers before one writeAnswers call, and POST /api/epics/:key/answers with the guards and registration rows of WI-11."
+        },
+        "items": [
+          {
+            "id": "epic-answers-route.ac1",
+            "title": "Given three found pairs and one mention, when they are posted as confirm and notThisTicket, then it returns 200 with four items in request order and the table contains four answers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-answers-route.ac2",
+            "title": "Given one pair that is neither found nor mentioned among valid ones, when they are posted after the search ended, then it returns 409 not-found naming the pair and stores nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-answers-route.ac3",
+            "title": "Given an epic not read since the server started, or a running search that has not found the pair, when it is posted, then it returns 409 search-not-finished and stores nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-answers-route.ac4",
+            "title": "Given confirm \"all\", or one pair in both lists, when it is posted, then it returns 400 invalid-answers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-answers-route.ac5",
+            "title": "Given a pair that is already answered, when the opposite answer is posted, then it returns 200 and replaces the row, also without a find in memory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wait-never-blocks",
+        "title": "Prove that a wait never stops a merge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/__tests__/epic-wait-merge.test.ts",
+            "src/dashboard/frontend/src/components/workspace/ticketWorkspaceText.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/epic-wait-merge.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/workspace/ticketWorkspaceText.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-wait-merge.test.ts passes",
+            "ticketWorkspaceText.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-14. Write one server test with a temporary overdeck.db that holds an open wait and asserts the merge gate, and one frontend test for isReadyToMerge. No source file changes and no test reads source code."
+        },
+        "items": [
+          {
+            "id": "wait-never-blocks.ac1",
+            "title": "Given an open wait whose subject is the issue's PR, when evaluateIssueMergeGate runs with ready facts, then it returns ready true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-never-blocks.ac2",
+            "title": "Given an open, approved, passing, mergeable PR that carries a wait that is not done, when isReadyToMerge runs, then it returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-store-docs",
+        "title": "Document what an epic stores",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T12:10:43.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7138",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7138.md WI-15. Add the section \"What an epic stores (PAN-7138)\" right after \"Reading an epic (PAN-7137)\", and correct that section: the state table, the fourth list leftOut, and the sentence that a found PR is always confirmed: false."
+        },
+        "items": [
+          {
+            "id": "epic-store-docs.ac1",
+            "title": "grep -n \"## What an epic stores\" docs/WORKSPACES-AND-PROJECTS.md prints one line, between \"Reading an epic\" and \"One ticket, many repos\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-store-docs.ac2",
+            "title": "The new section shows the seven kinds, the five routes with their scopes and refusal codes, the wait table, the refresh cadence, the limit of 50 and the sentence that rows stay on this machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-store-docs.ac3",
+            "title": "The state table of \"Reading an epic\" shows \"Replaced by <key>\" first and blocked right after finished, and the text \"always `confirmed: false`\" no longer returns a grep match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "epic-items-table",
+        "to": "epic-items-door",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-keys-and-refs",
+        "to": "epic-items-door",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-items-door",
+        "to": "epic-blocked-state",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-items-door",
+        "to": "epic-sweep",
+        "type": "blocks"
+      },
+      {
+        "from": "registered-repositories",
+        "to": "epic-sweep",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-blocked-state",
+        "to": "epic-wait-status",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-release-status",
+        "to": "epic-wait-status",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-wait-status",
+        "to": "epic-read-answers",
+        "type": "blocks"
+      },
+      {
+        "from": "registered-repositories",
+        "to": "epic-read-answers",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-read-answers",
+        "to": "epic-read-overlay",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-sweep",
+        "to": "epic-read-overlay",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-read-overlay",
+        "to": "epics-list-route",
+        "type": "blocks"
+      },
+      {
+        "from": "epics-list-route",
+        "to": "epic-items-route",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-items-route",
+        "to": "epic-deploy-confirm",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-deploy-confirm",
+        "to": "epic-item-remove",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-item-remove",
+        "to": "epic-answers-route",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-items-door",
+        "to": "wait-never-blocks",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
