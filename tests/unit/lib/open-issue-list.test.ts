@@ -47,7 +47,7 @@ describe('listOpenIssuesKept', () => {
     expect(map).toEqual(open);
     expect(isProvenComplete(issues)).toBe(true);
     expect(listAll).not.toHaveBeenCalled();
-    // From the start of the read before, and five minutes earlier for a slow clock.
+    // From the start of the read before, and five minutes earlier, for a local clock that is ahead.
     expect(listChanged.mock.calls).toEqual([['O', 'r', '2026-12-24T05:55:00.000Z']]);
 
     now += HOUR;

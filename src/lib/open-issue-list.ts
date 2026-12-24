@@ -42,7 +42,7 @@ interface KeptOpenIssues {
 
 const CACHE_TRACKER = 'open-issues';
 const FULL_READ_MS = 24 * 60 * 60_000;
-/** The clock of this machine may be behind GitHub's; an issue that is listed twice does no harm. */
+/** The clock of this machine may be ahead of GitHub's; an issue that is listed twice does no harm. */
 const OVERLAP_MS = 5 * 60_000;
 
 let store: OpenIssueListStore | null = null;
