@@ -4,7 +4,7 @@
  * that plays the operator.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -159,5 +159,38 @@ describe('settleOperatorPush (PAN-7128)', () => {
     expect(await settleOperatorPush(ISSUE, workspace, { roots })).toEqual({ kind: 'settled' });
     // The wait is now pull-request; the review door settles again and must not wait on api.
     expect(await settleOperatorPush(ISSUE, workspace, { roots })).toEqual({ kind: 'settled' });
+  });
+
+  it('never resets over an uncommitted project-memory edit, and aligns once the tree is clean (review finding 2)', async () => {
+    const { dir, origin } = repo('app');
+    commitFile(dir, 'a.txt', 'item a');
+    mkdirSync(join(dir, '.overdeck', 'memory'), { recursive: true });
+    commitFile(dir, '.overdeck/memory/f.md', 'v1');
+    requestPush(dir, [{ repoKey: 'app', dir }]);
+    const head = git(dir, 'rev-parse', 'HEAD');
+    const pushed = operatorPushesSquash(origin, 'app');
+    writeFileSync(join(dir, '.overdeck', 'memory', 'f.md'), 'v2\n');
+    const roots = async () => [rootOf('app', dir)];
+
+    const first = await settleOperatorPush(ISSUE, dir, { roots });
+    expect(first.kind).toBe('waiting');
+    expect(first.kind === 'waiting' && first.message).toContain('has uncommitted changes to tracked files');
+    expect(git(dir, 'rev-parse', 'HEAD')).toBe(head);
+    expect(readFileSync(join(dir, '.overdeck', 'memory', 'f.md'), 'utf-8')).toBe('v2\n');
+    // Nothing was aligned, so the push is not recorded yet and the next settle tries again.
+    expect(observedEntries(dir)).toEqual([]);
+
+    git(dir, 'restore', '.overdeck/memory/f.md');
+    await expect(settleOperatorPush(ISSUE, dir, { roots })).resolves.toEqual({ kind: 'settled' });
+    expect(git(dir, 'rev-parse', 'HEAD')).toBe(pushed);
+    expect(observedEntries(dir).map((entry) => entry.data?.repos)).toEqual([[{ repoKey: 'app', remoteTip: pushed, aligned: true }]]);
+  });
+
+  it('counts a committed project-memory change as work when there is no wait', async () => {
+    const { dir } = repo('app');
+    mkdirSync(join(dir, '.overdeck', 'memory'), { recursive: true });
+    commitFile(dir, '.overdeck/memory/f.md', 'v1');
+    expect(await settleOperatorPush(ISSUE, dir, { roots: async () => [rootOf('app', dir)] }))
+      .toEqual({ kind: 'waiting', message: `The branch has commits the operator has not pushed; run \`pan done ${ISSUE}\`.` });
   });
 });

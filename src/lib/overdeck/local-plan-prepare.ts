@@ -26,7 +26,12 @@ import { readApprovedPlan } from '../xbrief/approved-plan.js';
 import { CONTINUE_FILENAME_SUFFIX } from '../xbrief/continue-state.js';
 import { hasLocalPlan, localPlanDir, localPlanSpecPath, writeLocalPlanSpec } from '../xbrief/local-plan-store.js';
 
-export const PLAN_EXCLUDE_PATTERNS = ['/.pan/', '/.overdeck/'] as const;
+/**
+ * Everything under `.pan/` and `.overdeck/` except curated project memory (`.overdeck/memory/`),
+ * which is committed work product (PAN-3957 D17). Git cannot re-include a path under an ignored
+ * directory, so `.overdeck/` is ignored entry by entry and the memory folder is then re-included.
+ */
+export const PLAN_EXCLUDE_PATTERNS = ['/.pan/', '/.overdeck/*', '!/.overdeck/memory/'] as const;
 
 export interface PrepareLocalPlanInput {
   issueId: string;

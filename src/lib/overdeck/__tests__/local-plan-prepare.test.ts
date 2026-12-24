@@ -77,7 +77,7 @@ afterEach(() => {
 });
 
 describe('prepareLocalPlan (PAN-7128)', () => {
-  it('hides .pan/ and .overdeck/ so git add -A stages none of their files (ac1)', async () => {
+  it('hides .pan/ and .overdeck/ but not curated memory, so git add -A stages only the work (ac1)', async () => {
     const specPath = join(root, 'finalized.xbrief.json');
     writeFileSync(specPath, spec());
     await expect(prepareLocalPlan({ issueId: ISSUE, workspacePath: workspace, specPath }, operatorDeps())).resolves.toEqual({ created: true });
@@ -85,9 +85,10 @@ describe('prepareLocalPlan (PAN-7128)', () => {
 
     write(workspace, '.pan/continues/PAN-1.xbrief.json', '{}\n');
     write(workspace, '.overdeck/spec.vbrief.json', '{}\n');
+    write(workspace, '.overdeck/memory/fact.md', 'a fact\n');
     write(workspace, 'src/code.ts', 'export const x = 1;\n');
     git(workspace, 'add', '-A');
-    expect(git(workspace, 'diff', '--cached', '--name-only').trim().split('\n')).toEqual(['src/code.ts']);
+    expect(git(workspace, 'diff', '--cached', '--name-only').trim().split('\n')).toEqual(['.overdeck/memory/fact.md', 'src/code.ts']);
   });
 
   it('imports the tracked continue file of an issue planned before the setting (ac2)', async () => {

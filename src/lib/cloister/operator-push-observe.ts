@@ -21,13 +21,12 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../git/trusted-git-env.js';
-import { readOperatorPushWait, type OperatorPushRepo } from './operator-push-wait.js';
+import { filterUncommittedPorcelainLines } from '../work/done-preflight.js';
+import { readOperatorPushWait, WORK_PATHSPECS, type OperatorPushRepo } from './operator-push-wait.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 
 const execFileAsync = promisify(execFile);
 const REMOTE_TIMEOUT_MS = 60_000;
-/** The same paths `pan done`'s preflight ignores: Overdeck's own files never make a workspace dirty or changed. */
-const OVERDECK_PATHS = [':(exclude).pan', ':(exclude).overdeck', ':(exclude).devcontainer'];
 
 export type SettleOperatorPushResult = { kind: 'settled' } | { kind: 'waiting'; message: string };
 
@@ -86,7 +85,15 @@ async function fetchBranch(root: TrustedWorkspaceRepoRoot, branch: string): Prom
   }
 }
 
-interface Alignment { aligned: boolean; message?: string }
+/** `retry`: nothing was done, so the push stays pending and the next settle tries again. */
+interface Alignment { aligned: boolean; message?: string; retry?: boolean }
+
+/** Uncommitted tracked changes, judged the way `pan done`'s preflight judges them (project memory counts). */
+async function hasUncommittedWork(root: TrustedWorkspaceRepoRoot): Promise<boolean> {
+  // Untrimmed: porcelain status codes start with a space.
+  const { stdout } = await execFileAsync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: root.dir, env: root.gitEnv, encoding: 'utf-8' });
+  return filterUncommittedPorcelainLines(stdout).length > 0;
+}
 
 async function align(issueId: string, root: TrustedWorkspaceRepoRoot, repo: OperatorPushRepo, tip: string): Promise<Alignment> {
   const head = await git(root, ['rev-parse', 'HEAD']);
@@ -98,8 +105,8 @@ async function align(issueId: string, root: TrustedWorkspaceRepoRoot, repo: Oper
       message: `Your push replaced commits the workspace has built on. Merge origin/${repo.branch} into the workspace, then run pan done ${issueId} again.`,
     };
   }
-  if (await git(root, ['status', '--porcelain', '--untracked-files=no', '--', '.', ...OVERDECK_PATHS])) {
-    return { aligned: false, message: `${root.dir} has uncommitted changes to tracked files; commit or discard them, then run pan done ${issueId} again.` };
+  if (await hasUncommittedWork(root)) {
+    return { aligned: false, retry: true, message: `Your push of ${repo.branch} arrived, but ${root.dir} has uncommitted changes to tracked files. Commit or discard them; Overdeck then moves the workspace to your push.` };
   }
   if (await succeeds(root, ['merge-base', '--is-ancestor', tip, 'HEAD'])) return { aligned: false };
   await git(root, ['update-ref', `refs/overdeck/local/${issueId.toLowerCase()}/${head}`, head]);
@@ -132,9 +139,15 @@ async function settleOpenWait(
     await fetchBranch(root, repo.branch);
     // Align with what the fetch brought, not with an older tracking ref.
     const tip = (await trackingTip(root, repo.branch)) ?? seenTip;
+    // The fetch shows origin still at the tip pan done saw: the moved tracking ref was stale.
+    if (tip === repo.remoteTip) {
+      pending.push(repo);
+      continue;
+    }
     const alignment = await align(issueId, root, repo, tip);
-    results.push({ repoKey: repo.repoKey, remoteTip: tip, aligned: alignment.aligned });
     if (alignment.message) messages.push(alignment.message);
+    // A dirty workspace keeps the push pending, so a later settle aligns it once the tree is clean.
+    if (!alignment.retry) results.push({ repoKey: repo.repoKey, remoteTip: tip, aligned: alignment.aligned });
   }
   if (results.length > 0) {
     appendPipelineEntry(workspacePath, { type: 'operator.push-observed', issueId, source: 'operator-push-observe', data: { repos: results } });
@@ -143,15 +156,17 @@ async function settleOpenWait(
   return messages.length > 0 ? { kind: 'waiting', message: messages.join('\n') } : { kind: 'settled' };
 }
 
-/** True when the root's branch differs from origin/<target> outside Overdeck's files; a root with no work needs no push. */
+/** True when the root's branch differs from origin/<target> in the issue's work (`WORK_PATHSPECS`, as `pan done` reads it). */
 async function rootHasWork(root: TrustedWorkspaceRepoRoot): Promise<boolean> {
-  try {
-    await git(root, ['diff', '--quiet', `origin/${root.targetBranch}...HEAD`, '--', '.', ...OVERDECK_PATHS]);
-    return false;
-  } catch (error) {
-    if ((error as { code?: unknown }).code === 1) return true;
-    throw error;
+  for (const pathspec of WORK_PATHSPECS) {
+    try {
+      await git(root, ['diff', '--quiet', `origin/${root.targetBranch}...HEAD`, '--', ...pathspec]);
+    } catch (error) {
+      if ((error as { code?: unknown }).code === 1) return true;
+      throw error;
+    }
   }
+  return false;
 }
 
 async function settleWithoutWait(issueId: string, roots: readonly TrustedWorkspaceRepoRoot[]): Promise<SettleOperatorPushResult> {
