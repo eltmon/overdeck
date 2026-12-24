@@ -205,12 +205,25 @@ function LockPlugin({ locked }: { locked: boolean }) {
   useEffect(() => {
     if (!locked) return;
     const root = editor.getRootElement();
-    const hadFocus = root !== null && root.contains(document.activeElement);
+    if (!root) return;
+    const hadFocus = root.contains(document.activeElement);
+    // A browser takes the focus from an element that stops being editable, and the
+    // next typed letters would run the app's one-key shortcuts. Keep it and drop them.
+    const dropTypedKey = (event: KeyboardEvent) => {
+      if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    root.tabIndex = 0;
+    root.addEventListener('keydown', dropTypedKey);
     editor.setEditable(false);
     return () => {
+      root.removeEventListener('keydown', dropTypedKey);
+      root.removeAttribute('tabindex');
       editor.setEditable(true);
-      // Give the focus back, unless the user has moved on to another control.
-      if (hadFocus && root.isConnected && document.activeElement === document.body) editor.focus();
+      const active = document.activeElement;
+      // Not when the user has moved on to another control.
+      if (hadFocus && root.isConnected && (active === root || active === document.body)) editor.focus();
     };
   }, [editor, locked]);
   return null;

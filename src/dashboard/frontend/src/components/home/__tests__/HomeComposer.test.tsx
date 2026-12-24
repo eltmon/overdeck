@@ -499,7 +499,7 @@ describe('HomeComposer', () => {
       expect(body).toMatchObject({ message: 'what is this?', draftId, attachments: ['/h/.overdeck/conversation-attachments/draft-x/a1.png'] });
     });
 
-    it('waits for an upload in flight: a toast and no create', async () => {
+    it('waits for an upload in flight: no toast and no create (PAN-7160)', async () => {
       withUploads(() => new Promise<Response>(() => {}));
       renderWithProviders(<HomeComposer mode="advanced" />);
       attach();
@@ -507,7 +507,8 @@ describe('HomeComposer', () => {
       typeText('hello');
       pressEnter();
 
-      expect(toastMock.error).toHaveBeenCalledWith('Please wait for uploads to finish');
+      expect(screen.getByText('Waiting for 1 upload, then sending')).toBeInTheDocument();
+      expect(toastMock.error).not.toHaveBeenCalled();
       expect(conversationPosts()).toHaveLength(0);
     });
 

@@ -53,11 +53,15 @@ export async function uploadsBeforeSend(key: string): Promise<'send' | 'blocked'
   return outcome === 'ready' ? 'send' : 'blocked';
 }
 
-/** Voice text is not in the editor: add it there first, so a failed upload cannot lose it. */
-export function keepUnsentText(conversationName: string, text: string): void {
+/**
+ * Voice text is not in the editor: add it there first, so a failed upload cannot
+ * lose it. Returns what the message box now holds.
+ */
+export function keepUnsentText(conversationName: string, text: string): string {
   const target = getComposerRestoreTarget(conversationName);
   const before = (target ? target.getText() : loadDraft(conversationName)).trim();
   const next = [before, text].filter(Boolean).join('\n');
   if (target) target.setText(next);
   else saveDraft(conversationName, next);
+  return next;
 }

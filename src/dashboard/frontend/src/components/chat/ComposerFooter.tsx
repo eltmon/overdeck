@@ -372,11 +372,11 @@ function ComposerFooterInput({
     // PAN-7160: a prompt waits for its uploads; a /pan command never carries attachments.
     // With every upload finished there is no await: a plain send stays synchronous (PAN-5184).
     if (!isPortableCommand && getConversationAttachments(submitConversationName).some((attachment) => !attachment.serverPath)) {
-      if (directMessageText !== undefined) keepUnsentText(submitConversationName, messageText);
+      if (directMessageText !== undefined) messageText = keepUnsentText(submitConversationName, messageText);
       if ((await uploadsBeforeSend(submitConversationName)) === 'blocked') return;
       if (useConversationRewindStore.getState().rewinding[submitConversationName]) return;
-      // Typing was locked, but voice text can still have joined the message.
-      if (directMessageText === undefined && submitConversationName === currentConversationNameRef.current) {
+      // Send what the box holds: typing was locked, but voice text can have joined it.
+      if (submitConversationName === currentConversationNameRef.current) {
         editorRef.current?.read(() => { messageText = $getRoot().getTextContent().trim(); });
       }
     }

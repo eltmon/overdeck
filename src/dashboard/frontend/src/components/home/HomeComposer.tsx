@@ -15,14 +15,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlertCircle, Mic, MicOff, Plus } from 'lucide-react';
-import { toast } from 'sonner';
 import { $createParagraphNode, $createTextNode, $getRoot, $getSelection, $isRangeSelection, type LexicalEditor } from 'lexical';
 
 import { ComposerPromptEditor } from '../chat/ComposerPromptEditor';
 import { ComposerAttachmentStrip } from '../chat/ComposerAttachmentStrip';
+import { ComposerUploadNotice } from '../chat/ComposerUploadNotice';
+import { cancelUploadWait, uploadsBeforeSend } from '../chat/uploadsBeforeSend';
 import { openImageLightbox } from '../chat/ImageLightbox';
 import { useComposerAttachments } from '../chat/useComposerAttachments';
-import { getAttachmentAccept, useComposerStore } from '../../lib/composerStore';
+import { getAttachmentAccept, getConversationAttachments, useComposerStore, useWaitingForUploads } from '../../lib/composerStore';
+import { isUploadPending } from '../../lib/composerUploads';
 import { HOME_DRAFT_KEY_PREFIX } from '../../lib/attachmentEndpoint';
 import { planHomeSend, type HomeCreateBody } from './homeSendPlan';
 import { loadRecentSkills, pickedInText, rememberSkill } from './homeSkills';
@@ -106,12 +108,17 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   const [draftId, setDraftId] = useState(() => crypto.randomUUID());
   const attachmentKey = `${HOME_DRAFT_KEY_PREFIX}${draftId}`;
   const consumeAttachments = useComposerStore((state) => state.consumeAttachments);
+  // PAN-7160: Send was pressed and waits for uploads. Leaving Home ends the wait: a send
+  // navigates to the new conversation and would pull the user off the page they went to.
+  const waitingForUploads = useWaitingForUploads(attachmentKey);
+  useEffect(() => () => cancelUploadWait(attachmentKey), [attachmentKey]);
   // PAN-6034 FR-9: skills picked from a menu in this draft.
   const [picked, setPicked] = useState<string[]>([]);
   const [text, setText] = useState(() => loadDraft(HOME_DRAFT_KEY));
   const [autoFocus] = useState(() => !isOtherInputFocused());
   useTypeToFocus((char) => {
     if (char === ']') return false; // Leave the activity feed shortcut to the app registry.
+    if (waitingForUploads) return true; // The message box is locked: drop the key, as the editor does.
     const editor = editorRef.current;
     if (!editor) return false;
     editor.update(() => {
@@ -132,6 +139,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   useEffect(() => {
     const editor = editorRef.current;
     if (!seed || !editor) return;
+    cancelUploadWait(attachmentKey); // The chip replaces the text that waited.
     editor.update(() => {
       const root = $getRoot();
       root.clear();
@@ -140,7 +148,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
     setText(seed.text);
     editor.focus();
     useHomeComposerSeed.getState().clear();
-  }, [seed]);
+  }, [seed, attachmentKey]);
 
   const [model, setModel] = useState(getDefaultConversationModel);
   const [harness, setHarness] = useState<Harness>();
@@ -238,6 +246,8 @@ export function HomeComposer({ mode }: HomeComposerProps) {
     },
   });
 
+  const busy = spawn.isPending || waitingForUploads;
+
   // PAN-6034 FR-3: attachments upload at once to the draft routes, before any conversation exists.
   const {
     pendingAttachments,
@@ -249,8 +259,9 @@ export function HomeComposer({ mode }: HomeComposerProps) {
     handlePaste,
     handleDrop,
     handleDragOver,
-  } = useComposerAttachments({ storeKey: attachmentKey, model, pasteBlocked: spawn.isPending, dropBlocked: spawn.isPending, editorRef });
-  const uploadedPaths = pendingAttachments.flatMap((attachment) => (attachment.serverPath ? [attachment.serverPath] : []));
+  } = useComposerAttachments({ storeKey: attachmentKey, model, pasteBlocked: busy, dropBlocked: busy, editorRef });
+  // A failed attachment is not something to send; one that still uploads is.
+  const nothingToSend = !text.trim() && !pendingAttachments.some((attachment) => !attachment.error);
 
   // FR-9, FR-10: picked skills still in the text, in the selected harness's form.
   const skillForm = getHarnessBehavior(harness ?? 'claude-code').capabilities.skillMention;
@@ -300,26 +311,35 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   };
 
   // PAN-6034: every send, the mic's direct send included, follows the send plan (WI-14).
-  const sendText = (id: HomeRouteId, raw: string) => {
+  const sendText = async (id: HomeRouteId, raw: string): Promise<void> => {
     if (spawn.isPending) return;
+    // Read the store: after an upload wait this runs again with the finished uploads.
+    const attachments = getConversationAttachments(attachmentKey);
     const plan = planHomeSend({
       route: id,
       text: raw,
       sendMode: effectiveSendMode === 'when_limit_resets' ? 'when_limit_resets' : 'normally',
-      uploaded: uploadedPaths,
-      uploading: pendingAttachments.filter((attachment) => !attachment.serverPath && !attachment.error).length,
-      failed: pendingAttachments.filter((attachment) => attachment.error).length,
+      uploaded: attachments.flatMap((attachment) => (attachment.serverPath ? [attachment.serverPath] : [])),
+      uploading: attachments.filter(isUploadPending).length,
+      failed: attachments.filter((attachment) => attachment.error).length,
       harness,
       picked,
       draftId,
     });
     if (plan.kind === 'noop') return;
     if (plan.kind === 'refuse') {
-      if (plan.toast) toast.error(plan.toast);
-      setPlanError(plan.error ?? null);
+      setPlanError(plan.error);
       return;
     }
     setPlanError(null);
+    if (plan.kind === 'uploads') {
+      if ((await uploadsBeforeSend(attachmentKey)) === 'blocked') return;
+      // Send what the box holds: typing was locked, but voice text can have joined it.
+      let current = raw;
+      editorRef.current?.read(() => { current = $getRoot().getTextContent(); });
+      void sendText(id, current);
+      return;
+    }
     if (plan.kind === 'terminal') {
       openTerminal(plan.text);
       return;
@@ -331,7 +351,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
       ...(plan.then === 'schedule' ? { scheduleText: plan.scheduleText } : {}),
     });
   };
-  const send = (id: HomeRouteId) => sendText(id, text);
+  const send = (id: HomeRouteId) => void sendText(id, text);
 
   // FR-12: the mic opens VoiceWidget in the card. "Edit" mode appends the
   // transcript to the editor, as ComposerFooter's insertVoiceText does.
@@ -364,6 +384,16 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           onRemove={removePendingAttachment}
           onRetry={retryPendingAttachment}
         />
+        <ComposerUploadNotice
+          attachments={pendingAttachments}
+          waiting={waitingForUploads}
+          canSendWithout={!nothingToSend}
+          onCancelWait={() => cancelUploadWait(attachmentKey)}
+          onSendWithout={() => {
+            for (const attachment of pendingAttachments) if (attachment.error) removePendingAttachment(attachment.id);
+            send('conversation');
+          }}
+        />
         <ComposerPromptEditor
           conversationName={HOME_DRAFT_KEY}
           harness={harness}
@@ -374,7 +404,8 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           menuChrome={homeSkillMenuChrome(selectedProjectLabel)}
           fileRootId={projectKey ? `project:${projectKey}` : null}
           placeholder={homeEditorHint(Boolean(projectKey), harness)}
-          disabled={spawn.isPending}
+          disabled={busy}
+          locked={waitingForUploads}
           onCommandKeyDown={(key) => send(key === 'Enter' ? 'conversation' : 'terminal')}
           onShiftCommandEnter={() => {
             if (codexAvailable) send('codex');
@@ -396,7 +427,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           <button
             className={styles.voiceToolbarButton}
             onClick={handleAttachClick}
-            disabled={spawn.isPending}
+            disabled={busy}
             type="button"
             title="Attach files"
             aria-label="Attach files"
@@ -408,15 +439,15 @@ export function HomeComposer({ mode }: HomeComposerProps) {
               projects={projects}
               value={projectKey}
               onChange={(key) => setProjectChoice(key ?? null)}
-              disabled={spawn.isPending}
+              disabled={busy}
             />
           </div>
           <div className="flex min-w-0 flex-1 basis-0 items-center max-sm:order-first max-sm:basis-full" data-testid="home-composer-pickers">
             <div className="min-w-0 max-sm:[&_[class*=pickerLabel]]:hidden" data-testid="home-composer-model">
-              <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} followProviderDefault disabled={spawn.isPending} />
+              <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} followProviderDefault disabled={busy} />
             </div>
             <div className={`${styles.homeCollapsibleSlot} shrink-0 max-sm:shrink`} data-testid="home-composer-effort">
-              <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={spawn.isPending} collapsible />
+              <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={busy} collapsible />
             </div>
             {scheduleAvailable && (
               <div className={`${styles.homeCollapsibleSlot} shrink-0 max-sm:shrink`} data-testid="home-composer-send-mode">
@@ -437,13 +468,13 @@ export function HomeComposer({ mode }: HomeComposerProps) {
               type="button"
               className={voiceOpen ? styles.voiceToolbarButtonActive : styles.voiceToolbarButton}
               onClick={() => setVoiceOpen((open) => !open)}
-              disabled={spawn.isPending}
+              disabled={busy}
               aria-label="Voice input"
               title={voiceState.error ? `Voice error: ${voiceState.error}` : 'Voice input'}
             >
               {voiceState.error ? <AlertCircle size={16} /> : voiceState.isListening ? <MicOff size={16} /> : <Mic size={16} />}
             </button>
-            <HomeSendButton routes={routes} disabled={(!text.trim() && uploadedPaths.length === 0) || spawn.isPending} onSend={send} />
+            <HomeSendButton routes={routes} disabled={nothingToSend || busy} onSend={send} />
           </div>
         </div>
         <input
@@ -459,7 +490,11 @@ export function HomeComposer({ mode }: HomeComposerProps) {
         {voiceOpen && (
           <VoiceWidget
             onInsert={appendVoiceText}
-            onSendDirect={(voiceText) => sendText('conversation', voiceText)}
+            onSendDirect={(voiceText) => {
+              // The send will wait or be blocked: keep the spoken text in the box.
+              if (pendingAttachments.some((attachment) => !attachment.serverPath)) appendVoiceText(voiceText);
+              void sendText('conversation', voiceText);
+            }}
             onStateChange={setVoiceState}
           />
         )}
@@ -486,7 +521,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           <button
             type="button"
             className="ml-auto text-primary hover:underline disabled:opacity-50 disabled:hover:no-underline"
-            disabled={!text.trim() || spawn.isPending}
+            disabled={!text.trim() || busy}
             onClick={() => send('talk')}
           >
             {HOME_TALK_LINK}

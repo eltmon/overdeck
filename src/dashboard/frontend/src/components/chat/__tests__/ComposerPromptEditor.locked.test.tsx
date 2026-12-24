@@ -1,7 +1,7 @@
 /** PAN-7160: the lock on the real Lexical editor. */
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { $createParagraphNode, $createTextNode, $getRoot, type LexicalEditor } from 'lexical';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComposerPromptEditor } from '../ComposerPromptEditor';
 
 const editorRef: { current: LexicalEditor | null } = { current: null };
@@ -68,6 +68,25 @@ describe('ComposerPromptEditor locked', () => {
     expect(screen.getByTestId('editor')).toHaveAttribute('contenteditable', 'true');
     rerender(composer(true, 'conv-a'));
     expect(screen.getByTestId('editor')).toHaveAttribute('contenteditable', 'false');
+  });
+
+  it('keeps typed letters from the app shortcuts while locked, and lets chords through', () => {
+    const appShortcut = vi.fn();
+    window.addEventListener('keydown', appShortcut);
+    const { rerender } = render(composer(false));
+    screen.getByTestId('editor').focus();
+    rerender(composer(true));
+    expect(document.activeElement).toBe(screen.getByTestId('editor'));
+    fireEvent.keyDown(screen.getByTestId('editor'), { key: 'g' });
+    expect(appShortcut).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByTestId('editor'), { key: 'k', ctrlKey: true });
+    expect(appShortcut).toHaveBeenCalledTimes(1);
+
+    rerender(composer(false));
+    expect(screen.getByTestId('editor')).not.toHaveAttribute('tabindex');
+    fireEvent.keyDown(screen.getByTestId('editor'), { key: 'g' });
+    expect(appShortcut).toHaveBeenCalledTimes(2);
+    window.removeEventListener('keydown', appShortcut);
   });
 
   it('gives the focus back only when the editor held it', () => {

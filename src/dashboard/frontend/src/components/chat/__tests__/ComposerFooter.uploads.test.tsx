@@ -253,6 +253,17 @@ describe('voice text', () => {
     expect(editorText()).toBe('spoken words');
   });
 
+  it('is sent with the text that was in the box', async () => {
+    render(<ComposerFooter conversation={conversationA} />);
+    await openVoice();
+    const xhr = await attach();
+    await write('conv-a', 'typed');
+    await act(async () => voice.onSendDirect!('spoken'));
+    expect(editorText()).toBe('typedspoken'); // two paragraphs
+    await upload(xhr);
+    await waitFor(() => expect(posts()).toEqual([['/api/conversations/conv-a/message', '@/tmp/notes.md\ntyped\n\nspoken']]));
+  });
+
   it('joins the message that already waits', async () => {
     render(<ComposerFooter conversation={conversationA} />);
     await openVoice();
