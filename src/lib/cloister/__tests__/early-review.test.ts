@@ -36,7 +36,8 @@ function verification(result: Record<string, unknown> | null): void {
   if (result) writeFileSync(resultPath, JSON.stringify(result));
   writeFileSync(join(dir, 'state.json'), JSON.stringify({ issueId: ISSUE, pid: 1, runId: 'r', workspacePath: workspace, startedAt: new Date().toISOString(), resultPath }));
 }
-const start = (mayStart = true) => startEarlyReview({ issueId: ISSUE, workspacePath: workspace, mayStart: async () => mayStart, push, dispatch }, deps);
+const start = (options: { retry?: boolean; mayStart?: boolean } = {}) =>
+  startEarlyReview({ issueId: ISSUE, workspacePath: workspace, retry: options.retry ?? false, mayStart: async () => options.mayStart ?? true, push, dispatch }, deps);
 const settle = () => settleEarlyReview(ISSUE, workspace, deps);
 
 beforeEach(() => {
@@ -112,13 +113,68 @@ describe('one reviewer per commit', () => {
     expect(recordHeld).not.toHaveBeenCalled();
   });
 
-  it('keeps a running reviewer when the same commit is verified again, also after a dashboard restart', async () => {
+  it('keeps the reviewer when a restarted dashboard resumes the same verification', async () => {
+    await start();
+    await start({ retry: true, mayStart: false });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    journal('verification.passed');
+    expect(await settle()).toBe(true);
+  });
+
+  it("keeps it when Overdeck retries a verification that decided nothing, and the retry's pass settles it", async () => {
     await start();
     journal('verification.deferred');
     journal('verification.started');
-    await start();
-    await start(false);
+    expect(await settle()).toBe(false); // nobody took it over yet
+    await start({ retry: true, mayStart: false });
     expect(dispatch).toHaveBeenCalledTimes(1);
+    journal('verification.passed');
+    expect(await settle()).toBe(true);
+  });
+
+  // The reviewer's pane stays open after its turn, so `alive` is true in every one of these.
+  it.each<[string, () => void]>([
+    ['its reviewer ended its turn without a verdict', () => { journal('verification.passed'); }],
+    ['its verdict could not be recorded', () => {
+      journal('verification.passed');
+      holdReviewVerdict(workspace, ISSUE, { status: 'passed', runId: RUN, callerId: null });
+      journal('review.verdict-replay-gave-up', { runId: RUN, reason: 'failed' });
+    }],
+    ['the forge took its verdict in no replay', () => {
+      journal('review.verdict-deferred', { runId: RUN });
+      journal('verification.passed');
+      journal('review.verdict-replay-gave-up', { runId: RUN, reason: 'cap' });
+    }],
+    ['its verification was deferred, and a person asks', () => { journal('verification.deferred'); }],
+  ])('starts a new review of the same commit on request when %s', async (_name, before) => {
+    await start();
+    before();
+    journal('verification.started');
+    expect(await settle()).toBe(false);
+    await start();
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    journal('verification.passed');
+    expect(await settle()).toBe(true);
+  });
+
+  it('starts a new one also in a retry once a verification of the commit was decided', async () => {
+    await start();
+    journal('verification.passed');
+    journal('verification.started');
+    await start({ retry: true });
+    expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a verdict that waits, whoever asks', async () => {
+    await start();
+    holdReviewVerdict(workspace, ISSUE, { status: 'passed', runId: RUN, callerId: null });
+    journal('verification.deferred');
+    journal('verification.started');
+    await start();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    journal('verification.passed');
+    expect(await settle()).toBe(true);
+    expect(recordHeld).toHaveBeenCalledTimes(1);
   });
 
   it('starts a new one for a commit that replaced the first', async () => {
@@ -195,6 +251,22 @@ describe('when verification ends', () => {
     head = 'moved';
     await stopEarlyReview(ISSUE, workspace, deps);
     expect(stopReviewers).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops a reviewer that waited for the retry, when the retry fails before it could take it over', async () => {
+    await start();
+    journal('verification.deferred');
+    journal('verification.started');
+    await stopEarlyReview(ISSUE, workspace, deps);
+    expect(stopReviewers).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves an open pane alone whose review was over before this verification', async () => {
+    await start();
+    journal('verification.passed');
+    journal('verification.started');
+    await stopEarlyReview(ISSUE, workspace, deps);
+    expect(stopReviewers).not.toHaveBeenCalled();
   });
 
   it('keeps the journal readable in the old order: the pass is the last step, and the verdict comes after it', async () => {

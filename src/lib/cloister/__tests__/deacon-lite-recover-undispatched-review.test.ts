@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => ({
   notifyPipeline: vi.fn(),
   emitActivityEntry: vi.fn(),
   getAgentState: vi.fn(),
-  earlyReviewAtHead: vi.fn(),
+  currentEarlyReview: vi.fn(),
   recordHeldVerdict: vi.fn(),
 }));
 
@@ -39,7 +39,7 @@ vi.mock('../../agents/agent-state-read.js', async (importOriginal) => ({
   getAgentState: mocks.getAgentState,
 }));
 vi.mock('../verification-worker-supervisor.js', () => ({ isVerificationWorkerActive: mocks.isVerificationWorkerActive }));
-vi.mock('../early-review.js', () => ({ earlyReviewAtHead: mocks.earlyReviewAtHead, reviewStepBehindPass: async () => null }));
+vi.mock('../early-review.js', () => ({ currentEarlyReview: mocks.currentEarlyReview, reviewStepBehindPass: async () => null }));
 vi.mock('../held-review-verdict.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../held-review-verdict.js')>()),
   recordHeldVerdict: mocks.recordHeldVerdict,
@@ -103,7 +103,7 @@ beforeEach(() => {
   mocks.resolveReviewMode.mockReturnValue('quick');
   mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true });
   mocks.getAgentState.mockReturnValue(null);
-  mocks.earlyReviewAtHead.mockResolvedValue(null);
+  mocks.currentEarlyReview.mockResolvedValue(null);
   mocks.recordHeldVerdict.mockResolvedValue(true);
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -118,7 +118,7 @@ afterEach(() => {
 describe('a review that started beside its verification (PAN-7335)', () => {
   const RUN = `agent-pan-4221-review-${HEAD}`;
   const early = () => ({ issueId: 'PAN-4221', workspacePath: workspace, head: HEAD, runId: RUN, startedAt: new Date(NOW - 14 * MINUTE).toISOString() });
-  beforeEach(() => { mocks.earlyReviewAtHead.mockImplementation(async () => early()); });
+  beforeEach(() => { mocks.currentEarlyReview.mockImplementation(async () => early()); });
 
   it('is not requested again: its reviewer was dispatched before the pass', async () => {
     journal([{ type: 'review.started', minutesAgo: 14, data: { runId: RUN } }]);

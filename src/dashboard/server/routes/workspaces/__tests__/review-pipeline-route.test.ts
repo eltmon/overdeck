@@ -887,7 +887,7 @@ describe('startRequestReviewPipeline — resumed by boot adoption (PAN-4622)', (
   // PAN-7335
   it('starts the reviewer while verification runs, once, and holds its verdict until the pass', async () => {
     execFileSync('git', ['checkout', '--', 'package.json'], { cwd: dirtyWorkspace, stdio: 'ignore' });
-    const { admitVerdict } = await import('../../../../../lib/cloister/early-review-admission.js');
+    const { admitVerdict, readEarlyReview, writeEarlyReview } = await import('../../../../../lib/cloister/early-review-admission.js');
     let pass!: () => void;
     routeMocks.runVerificationForIssue.mockImplementation((...args: unknown[]) => Effect.promise(async () => {
       (args[4] as { onQuickChecksPassed: () => void }).onQuickChecksPassed();
@@ -905,6 +905,18 @@ describe('startRequestReviewPipeline — resumed by boot adoption (PAN-4622)', (
     await eventually(() => expect(requestReviewPipeline.isInFlight('PAN-7335')).toBe(false));
     expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce();
     expect(routeMocks.clearVerificationDispatchOwed).toHaveBeenLastCalledWith('PAN-7335');
+
+    // The reviewer ended its turn without a verdict and its pane is still open: asking again replaces it.
+    const { appendPipelineEntry } = await import('../../../../../lib/cloister/pipeline-journal.js');
+    const verification = (type: 'verification.passed' | 'verification.started') => appendPipelineEntry(dirtyWorkspace, { type, issueId: 'PAN-7335', source: 'request-review' });
+    verification('verification.passed');
+    writeEarlyReview({ ...readEarlyReview('PAN-7335')!, startedAt: new Date(Date.now() - 60_000).toISOString() });
+    verification('verification.started');
+    expect(await startRequestReviewPipeline('PAN-7335', { source: 'pan-review-request' })).toEqual({ started: true });
+    await eventually(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledTimes(2));
+    pass();
+    await eventually(() => expect(requestReviewPipeline.isInFlight('PAN-7335')).toBe(false));
+    expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledTimes(2);
   });
 
   it('clears the owed dispatch when review spawns, and keeps it when the spawn is gated', async () => {

@@ -170,6 +170,12 @@ describe('an early review whose steps the pass hides', () => {
     expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
   });
 
+  it('does not take a verdict of an earlier round for a step of this one', async () => {
+    steps(['review.started', 40], ['verification.passed', 39, { head: 'aaaaaaaa' }], ['review.verdict', 35], ['verification.started', 20], ['verification.passed', 15, { head: 'aaaaaaaa' }]);
+    const { reviewStepBehindPass } = await import('../early-review.js');
+    expect(await reviewStepBehindPass('PAN-3705', workspace, readPipelineJournal(workspace).at(-1)!)).toBeNull();
+  });
+
   it('reads the pass itself when the steps belong to an earlier commit', async () => {
     mocks.earlyHead.mockResolvedValue('head-b');
     steps(['review.started', 40], ['review.dispatched', 39], ['verification.passed', 30, { head: 'bbbbbbbb' }]);

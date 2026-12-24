@@ -31,7 +31,7 @@ import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
-import { earlyReviewAtHead, reviewStepBehindPass } from './early-review.js';
+import { currentEarlyReview, reviewStepBehindPass } from './early-review.js';
 import { pendingHeldVerdict, recordHeldVerdict } from './held-review-verdict.js';
 import { lastPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 import { isVerificationWorkerActive } from './verification-worker-supervisor.js';
@@ -157,7 +157,7 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
     }
 
     // PAN-7335: a review that started beside this verification was dispatched before the tail.
-    const early = undispatchedPass ? await earlyReviewAtHead(issueId, workspace.path) : null;
+    const early = undispatchedPass ? await currentEarlyReview(issueId, workspace.path) : null;
     if (early && pendingHeldVerdict(readPipelineJournal(workspace.path), early)) {
       if (getIssuePause(issueId).status !== 'unpaused') continue;
       lastUndispatchedRecoveryAt.set(issueId, now);

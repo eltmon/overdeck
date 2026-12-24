@@ -14,9 +14,12 @@
  * comes from the worker's result under `<OVERDECK_HOME>/verification-workers`,
  * never from the workspace journal, which the work agent can write.
  *
- * `early-review.json` beside the worker state names the run and the head. It is
- * the durable "already started for this head": a restarted dashboard or a
- * retried verification does not start a second reviewer over a running one.
+ * `early-review.json` beside the worker state names the run and the head. An early
+ * review belongs to one verification, the one it was started in. A restarted
+ * dashboard finds it there. Only Overdeck's own retry of a verification that
+ * decided nothing takes it over ({@link keepable}). Whoever asks for a review again
+ * gets a new one: a reviewer's pane stays open after its turn (PAN-1131), so a
+ * live pane never says that a review is still going on.
  */
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
@@ -42,24 +45,24 @@ const defaultDeps: EarlyReviewDeps = {
   stopReviewers: async (issueId) => (await import('./review-agent.js')).killAllReviewerSessions(undefined, issueId),
 };
 
-/** The early review of the workspace's current head, or null. */
-export async function earlyReviewAtHead(issueId: string, workspacePath: string, overrides: Partial<EarlyReviewDeps> = {}): Promise<EarlyReview | null> {
+async function earlyReviewAtHead(issueId: string, workspacePath: string, deps: Pick<EarlyReviewDeps, 'readHead'>): Promise<EarlyReview | null> {
   const early = readEarlyReview(issueId);
   if (!early || early.startFailed || early.workspacePath !== workspacePath) return null;
-  return await ({ ...defaultDeps, ...overrides }).readHead(issueId, workspacePath) === early.head ? early : null;
+  return await deps.readHead(issueId, workspacePath) === early.head ? early : null;
 }
 
-/** `answered-before`: its verdict or the operator's abort is older than the verification that runs now, so a new review was asked for. */
-type EarlyReviewState = 'running' | 'held' | 'recorded' | 'stopped-by-operator' | 'answered-before' | 'dead';
+const isStart = (entry: PipelineJournalEntry): boolean => entry.type === 'verification.started' && entry.source === 'request-review';
 
-function journalState(entries: readonly PipelineJournalEntry[], early: EarlyReview): Exclude<EarlyReviewState, 'running' | 'dead'> | null {
-  if (pendingHeldVerdict(entries, early)) return 'held';
-  const startedAt = Date.parse(early.startedAt);
-  const answer = entries.findLastIndex((entry) => Date.parse(entry.at) >= startedAt
-    && ((entry.type === 'review.verdict' && entry.data?.['runId'] === early.runId) || entry.type === 'review.aborted' || entry.type === 'review.halted'));
-  if (answer === -1) return null;
-  if (entries.slice(answer + 1).some((entry) => entry.type === 'verification.started')) return 'answered-before';
-  return entries[answer]!.type === 'review.verdict' ? 'recorded' : 'stopped-by-operator';
+/** Whether the review was started in, or taken over by, the newest verification. */
+function belongsToNewest(entries: readonly PipelineJournalEntry[], early: EarlyReview): boolean {
+  const newest = entries.findLast(isStart);
+  return !newest || Date.parse(early.keptAt ?? early.startedAt) >= Date.parse(newest.at);
+}
+
+/** The early review of this head and of its newest verification, or null. */
+export async function currentEarlyReview(issueId: string, workspacePath: string, overrides: Partial<EarlyReviewDeps> = {}): Promise<EarlyReview | null> {
+  const early = await earlyReviewAtHead(issueId, workspacePath, { ...defaultDeps, ...overrides });
+  return early && belongsToNewest(readPipelineJournal(workspacePath), early) ? early : null;
 }
 
 /** What a review run does or suffers, as the readers of the journal's last step know it. */
@@ -77,34 +80,57 @@ const REVIEW_STEPS: ReadonlySet<string> = new Set([
  */
 export async function reviewStepBehindPass(issueId: string, workspacePath: string, tail: PipelineJournalEntry): Promise<PipelineJournalEntry | null> {
   if (tail.type !== 'verification.passed' || tail.source !== 'request-review') return null;
-  const early = await earlyReviewAtHead(issueId, workspacePath);
+  const early = await currentEarlyReview(issueId, workspacePath);
   if (!early) return null;
   const startedAt = Date.parse(early.startedAt);
   return readPipelineJournal(workspacePath).findLast((entry) => REVIEW_STEPS.has(entry.type) && Date.parse(entry.at) >= startedAt) ?? null;
 }
 
+/** `ended`: it gave no verdict that can still count, so the commit needs a new review. */
+type EarlyReviewState = 'running' | 'held' | 'recorded' | 'stopped-by-operator' | 'ended';
+
 async function stateOf(early: EarlyReview, deps: EarlyReviewDeps): Promise<EarlyReviewState> {
-  const journaled = journalState(readPipelineJournal(early.workspacePath), early);
-  if (journaled) return journaled;
+  const entries = readPipelineJournal(early.workspacePath);
+  if (pendingHeldVerdict(entries, early)) return 'held';
+  const startedAt = Date.parse(early.startedAt);
+  const answer = entries.findLast((entry) => Date.parse(entry.at) >= startedAt && (
+    (['review.verdict', 'review.verdict-replay-gave-up'].includes(entry.type) && entry.data?.['runId'] === early.runId)
+    || entry.type === 'review.aborted' || entry.type === 'review.halted'
+  ));
+  if (answer) return answer.type === 'review.verdict' ? 'recorded' : answer.type === 'review.verdict-replay-gave-up' ? 'ended' : 'stopped-by-operator';
   // Unknown is never death: a second reviewer over a live one is worse than a late one.
   const liveness = await deps.isAlive(`agent-${early.issueId.toLowerCase()}-review`).catch(() => null);
-  return liveness && !liveness.alive && isConfirmedDead(liveness) ? 'dead' : 'running';
+  return liveness && !liveness.alive && isConfirmedDead(liveness) ? 'ended' : 'running';
+}
+
+/** Whether a retried verification may take the review over: it has no answer, and no verification of its commit was decided since it started. */
+async function keepable(early: EarlyReview, deps: EarlyReviewDeps): Promise<boolean> {
+  const state = await stateOf(early, deps);
+  if (state === 'held') return true;
+  const startedAt = Date.parse(early.startedAt);
+  return state === 'running' && !readPipelineJournal(early.workspacePath).some((entry) => Date.parse(entry.at) >= startedAt
+    && (entry.type === 'verification.passed' || (entry.type === 'verification.failed' && entry.data?.['via'] !== 'ci')));
 }
 
 /**
- * Push the head and start its reviewer. Does nothing while the reviewer of this
- * head still runs or its verdict waits, so a retried verification keeps it.
- * Never throws: whatever fails here, the review starts after verification.
+ * Push the head and start its reviewer. `retry`: Overdeck verifies again what it
+ * could not decide, so a reviewer that still works on this commit is kept. A
+ * verdict that waits is kept in any case. Never throws: whatever fails here, the
+ * review starts after verification.
  */
 export async function startEarlyReview(
-  input: { issueId: string; workspacePath: string; mayStart: () => Promise<boolean>; push: () => Promise<void>; dispatch: () => Promise<boolean> },
+  input: { issueId: string; workspacePath: string; retry: boolean; mayStart: () => Promise<boolean>; push: () => Promise<void>; dispatch: () => Promise<boolean> },
   overrides: Partial<EarlyReviewDeps> = {},
 ): Promise<void> {
   const deps = { ...defaultDeps, ...overrides };
   const { issueId, workspacePath } = input;
   try {
-    const existing = await earlyReviewAtHead(issueId, workspacePath, deps);
-    if (existing && ['running', 'held', 'stopped-by-operator'].includes(await stateOf(existing, deps))) return;
+    if (await currentEarlyReview(issueId, workspacePath, deps)) return;
+    const earlier = await earlyReviewAtHead(issueId, workspacePath, deps);
+    if (earlier && await keepable(earlier, deps) && (input.retry || await stateOf(earlier, deps) === 'held')) {
+      writeEarlyReview({ ...earlier, keptAt: new Date().toISOString() });
+      return;
+    }
     if (!await input.mayStart()) return;
 
     await input.push();
@@ -130,10 +156,10 @@ export async function startEarlyReview(
  */
 export async function settleEarlyReview(issueId: string, workspacePath: string, overrides: Partial<EarlyReviewDeps> = {}): Promise<boolean> {
   const deps = { ...defaultDeps, ...overrides };
-  const early = await earlyReviewAtHead(issueId, workspacePath, deps);
+  const early = await currentEarlyReview(issueId, workspacePath, deps);
   if (!early) return false;
   const state = await stateOf(early, deps);
-  if (state === 'dead' || state === 'answered-before') return false;
+  if (state === 'ended') return false;
   clearVerificationDispatchOwed(issueId);
   // Not awaited: the door takes no new request for the issue while this runs, and the author may push a fix at once.
   if (state === 'held') void deps.recordHeld(early);
@@ -145,6 +171,7 @@ export async function stopEarlyReview(issueId: string, workspacePath: string, ov
   const deps = { ...defaultDeps, ...overrides };
   const early = await earlyReviewAtHead(issueId, workspacePath, deps);
   if (!early || await stateOf(early, deps) !== 'running') return;
+  if (!belongsToNewest(readPipelineJournal(workspacePath), early) && !await keepable(early, deps)) return;
   const { killed, failed } = await deps.stopReviewers(issueId);
   if (killed.length > 0) console.log(`[early-review] ${issueId}: verification failed, stopped ${killed.join(', ')}`);
   if (failed.length > 0) console.warn(`[early-review] ${issueId}: verification failed, but ${failed.join(', ')} could not be stopped; its verdict is not recorded`);

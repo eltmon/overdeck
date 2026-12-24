@@ -20,6 +20,8 @@ export interface EarlyReview {
   head: HeadAnchor;
   runId: string;
   startedAt: string;
+  /** When a retry of the verification took the reviewer over (`early-review.ts`). */
+  keptAt?: string;
   /** The reviewer could not be started; the review starts after verification, as without an early start. */
   startFailed?: true;
 }

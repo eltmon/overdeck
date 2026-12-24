@@ -327,6 +327,8 @@ export async function startRequestReviewPipeline(
       start: () => startEarlyReview({
         issueId: canonicalIssueId,
         workspacePath,
+        // Overdeck's own second try, not somebody asking for a review.
+        retry: options.source === 'deacon-lite' || options.source === 'verification-adoption',
         // A resumed request's tree is checked only after the pass (PAN-4622), and review mode `none` has no reviewer.
         mayStart: async () => !options.resume && (await import('../../../../lib/cloister/review-agent.js')).resolveReviewMode(issueId) !== 'none',
         push: pushBranch,

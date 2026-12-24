@@ -1387,10 +1387,13 @@ state lets only one side record it.
 A CI test that turns red after verification passed does not stop a reviewer, so
 the author gets both in one round.
 
-- **One reviewer per commit.** `early-review.json` beside the worker state names the
-  run and the head. A restarted dashboard or a retried verification keeps a running
-  reviewer and a held verdict. A review asked for after a verdict or an abort
-  starts anew.
+- **An early review belongs to one verification.** `early-review.json` beside the worker
+  state names its run and head, so a restarted dashboard finds it. When Overdeck
+  itself retries a verification that decided nothing (deferred, error), the retry
+  takes the working reviewer over. Whoever asks for a review again gets a new one,
+  also while the old reviewer's pane is open: a pane stays open after the turn, so it
+  does not say that a review is going on. Only a held verdict is always kept, because
+  the pass records it.
 - **When the early start fails** (push refused, spawn failed, reviewer died), the
   review starts after verification, as it did before.
 - **After verification, as before:** the dashboard's `POST /api/review/:id/trigger`
