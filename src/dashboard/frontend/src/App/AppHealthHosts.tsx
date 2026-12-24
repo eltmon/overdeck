@@ -13,6 +13,7 @@ import { useNewBuild } from '../components/NewBuildBanner';
 import { useIsShutDown } from '../components/ShutdownBanner';
 import { SystemHealthPill, type TopBarSignal } from '../components/SystemHealthPill';
 import { useConnectionState } from '../lib/connectionState';
+import { usePageStatusPolling } from '../lib/pageStatusPush';
 import { requestSettingsSection } from '../lib/settingsSection';
 import { selectDashboardLifecycle, useDashboardStore } from '../lib/store';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
@@ -180,14 +181,14 @@ function JiraSiteProblem({ row, onOpenSettings }: { row: JiraSiteStatus; onOpenS
   );
 }
 
-/** Missing tracker API keys and Jira sites that do not work (PAN-6924); polls tracker status every 60 s. */
+/** Missing tracker API keys and Jira sites that do not work (PAN-6924); the server pushes changes. */
 export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [trackerBannerDismissed, setTrackerBannerDismissed] = useState(false);
   // Check tracker status for missing API keys
   const { data: trackerStatus } = useQuery({
     queryKey: ['tracker-status'],
     queryFn: fetchTrackerStatus,
-    refetchInterval: 60000,
+    ...usePageStatusPolling('trackerStatus', 60_000),
     retry: false,
   });
   const configured = trackerStatus?.configured ?? [];
@@ -228,13 +229,15 @@ export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: (
   );
 }
 
-/** CLIProxy down banner — shown when the GPT subscription sidecar is not running; polls every 60 s, every 10 s while it is down, and when the tab is shown. */
+/** CLIProxy down banner — shown when the GPT subscription sidecar is not running; the server pushes the change, or it polls every 60 s; every 10 s while the sidecar is down. */
 export function CliproxyDownBanner() {
   const queryClient = useQueryClient();
+  const polling = usePageStatusPolling('cliproxy', 60_000);
   const { data: cliproxyStatus } = useQuery({
     queryKey: ['cliproxy-status'],
     queryFn: fetchCliproxyStatus,
-    refetchInterval: (query) => (query.state.data?.running === false ? 10_000 : 60_000),
+    ...polling,
+    refetchInterval: (query) => (query.state.data?.running === false ? 10_000 : polling.refetchInterval),
     retry: 1,
     retryDelay: 1000,
     staleTime: 0,

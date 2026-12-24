@@ -579,6 +579,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/orders/:id/start`
 - `/api/orders/backlog-candidates`
 - `/api/orders/from-epic`
+- `/api/page-status`
 - `/api/palette/search`
 - `/api/phones/self`
 - `/api/phones/self/notification-preferences`
@@ -704,7 +705,6 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `command-deck`
 - `commands`
 - `computer-use`
-- `confirmations`
 - `connectors`
 - `context`
 - `conversation-drafts`
@@ -757,6 +757,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `no-resume-mode`
 - `notifications`
 - `orders`
+- `page-status`
 - `pairing`
 - `palette`
 - `parked`

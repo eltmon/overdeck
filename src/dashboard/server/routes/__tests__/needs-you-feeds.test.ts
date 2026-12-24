@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { NEEDS_YOU_FEEDS } from '../../services/needs-you-state.js';
 import { needsYouFeedsFor } from '../needs-you.js';
 
-const ALL = { revision: 4, feeds: Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, []])), unanswered: [...NEEDS_YOU_FEEDS] };
+const ALL = { revision: 4, feeds: Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, []])), ages: Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, 0])), unanswered: [...NEEDS_YOU_FEEDS] };
 const SHARED = ['pendingInput', 'agentRequests', 'questions', 'usageLimitHold', 'backendRestart'];
 const feedsFor = (kind: string | undefined, viaChannel = false) => Object.keys(needsYouFeedsFor(ALL, { kind, viaChannel }).feeds);
 

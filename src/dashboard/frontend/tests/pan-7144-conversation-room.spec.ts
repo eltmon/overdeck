@@ -7,6 +7,7 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const project = { key: 'overdeck', name: 'Overdeck', path: '/workspaces/overdeck' };
 const LAST = 60;
@@ -52,6 +53,7 @@ async function mock(page: Page, registry: unknown[]) {
     sessionStorage.setItem('overdeck.logoSting.played', '1');
   });
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  await pollStatusRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [project] }));

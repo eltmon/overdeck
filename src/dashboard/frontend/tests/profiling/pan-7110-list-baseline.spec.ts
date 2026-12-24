@@ -32,6 +32,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { startIsolatedDashboard, type IsolatedDashboard } from '../fixtures/isolated-dashboard.js';
 import { seedEmptySnapshot } from '../fixtures/snapshot-cache.js';
 import { manyRows, threadRows, THREAD_PROJECT, type ConversationPayload } from '../fixtures/conversation-thread-rows.js';
+import { pollStatusRoutes } from '../fixtures/page-status.js';
 
 const DESKTOP_WIDTHS = [240, 264, 320, 420] as const;
 const PHONE_WIDTH = 390;
@@ -132,6 +133,7 @@ function padded(rows: ConversationPayload[]): ConversationPayload[] {
 async function routeReads(page: Page, rows: ConversationPayload[]) {
   await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  await pollStatusRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [THREAD_PROJECT] }));

@@ -12,7 +12,7 @@ import { useEffect } from 'react';
 
 import { openSettingsSection } from '../../../lib/settingsSection';
 import { selectPlanUsage, useDashboardStore } from '../../../lib/store';
-import { minutesSince, PlanUsageLogo, requestPlanUsageRefresh } from '../../plan-usage/planUsageShared';
+import { minutesSince, PlanUsageLogo, requestPlanUsageOnOpen } from '../../plan-usage/planUsageShared';
 import { activeAccount, formatMoney, unitWord } from '../../plan-usage/usageFormat';
 import { useNow } from '../../plan-usage/useNow';
 import { usePlanUsagePrefs } from '../../plan-usage/usePlanUsagePrefs';
@@ -37,7 +37,7 @@ function refreshOnOpen(): void {
   } catch {
     // Storage blocked.
   }
-  requestPlanUsageRefresh();
+  requestPlanUsageOnOpen();
 }
 
 function isZeroCap(credits: PlanUsageCredits | null): boolean {

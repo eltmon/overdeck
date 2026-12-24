@@ -169,6 +169,7 @@ export function needsYouFeedsFor(answer: NeedsYouFeeds, caller: { kind: string |
   return {
     revision: answer.revision,
     feeds: Object.fromEntries(Object.entries(answer.feeds).filter(([name]) => mayRead(name as NeedsYouFeedName))),
+    ages: Object.fromEntries(Object.entries(answer.ages).filter(([name]) => mayRead(name as NeedsYouFeedName))),
     unanswered: answer.unanswered.filter(mayRead),
     ...(answer.issueStateGaps ? { issueStateGaps: answer.issueStateGaps } : {}),
   };

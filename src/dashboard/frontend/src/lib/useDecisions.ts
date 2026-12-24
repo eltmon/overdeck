@@ -26,6 +26,7 @@ import {
 } from './store';
 import { fetchWithTimeout } from './apiFetch';
 import { useNeedsYouPolling } from './needsYouPush';
+import { usePageStatusPolling } from './pageStatusPush';
 import { useConnectionPhase, useConnectionState } from './connectionState';
 import { DISK_ALERT_QUERY_KEY, fetchDiskAlert } from './diskAlert';
 import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
@@ -769,7 +770,7 @@ export function useDecisions(): Decision[] {
   const { data: diskAlert } = useQuery({
     queryKey: DISK_ALERT_QUERY_KEY,
     queryFn: ({ signal }) => fetchDiskAlert(signal),
-    refetchInterval: 10_000,
+    ...usePageStatusPolling('diskAlert', 10_000),
     retry: false,
   });
 
@@ -777,7 +778,7 @@ export function useDecisions(): Decision[] {
   const { data: harnessAutoUpdate } = useQuery({
     queryKey: HARNESS_AUTO_UPDATE_QUERY_KEY,
     queryFn: ({ signal }) => fetchHarnessAutoUpdate(signal),
-    refetchInterval: 60_000,
+    ...usePageStatusPolling('harnessAutoUpdate', 60_000),
     retry: false,
   });
 

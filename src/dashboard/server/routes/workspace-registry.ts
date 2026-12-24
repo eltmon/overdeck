@@ -46,6 +46,7 @@ import { readCurrentStatus, readRecentObservations } from '../../../lib/memory/r
 import { readIssueMembersSync, type IssueMembers } from '../../../lib/workspace-manager/issue-members.js';
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { cachedIssueTitle } from '../services/cached-issue-title.js';
+import { wakePageStatus } from '../services/page-status-wake.js';
 
 /**
  * PAN-3917 FR-6: the pipeline badge is the derived issue state, not five
@@ -294,6 +295,31 @@ const readJsonBody = Effect.gen(function* () {
 
 // ─── GET /api/workspace-registry ───────────────────────────────────────────
 
+/** The body of `GET /api/workspace-registry`; `page-status.ts` watches the unfiltered one (PAN-7177). */
+export async function workspaceRegistryList(filter: Parameters<typeof listWorkspaces>[0] = {}) {
+  const workspaces = listWorkspaces(filter);
+  // Server-side so the rail needs no per-row fetch; each read is one small
+  // local JSON file, and issue rows are skipped entirely.
+  const memoryPhases = await Promise.all(workspaces.map(readMemoryPhase));
+  const [{ badges, staleIssues }, storedTitles] = await Promise.all([
+    pipelineBadges(workspaces),
+    issueRowStoredTitles(workspaces),
+  ]);
+  const projectNames = new Map(listProjects().map((project) => [project.id, project.name]));
+  return {
+    workspaces: workspaces.map((workspace, index) => ({
+      ...toListRow(
+        workspace,
+        memoryPhases[index] ?? null,
+        workspace.issueId ? badges.get(workspace.issueId) ?? null : null,
+        projectNames.get(workspace.projectId) ?? workspace.projectId,
+        issueRowTitle(workspace, workspace.issueId ? storedTitles.get(workspace.issueId) : undefined),
+      ),
+      ...(workspace.issueId && staleIssues.has(workspace.issueId) ? { pipelineStale: true } : {}),
+    })),
+  };
+}
+
 const listWorkspaceRegistryRoute = HttpRouter.add(
   'GET',
   '/api/workspace-registry',
@@ -304,27 +330,7 @@ const listWorkspaceRegistryRoute = HttpRouter.add(
     const kindParam = searchParams.get('kind');
     const kind = kindParam === 'main' || kindParam === 'issue' || kindParam === 'scratch' ? kindParam : undefined;
     const includeArchived = searchParams.get('includeArchived') === 'true';
-    const workspaces = listWorkspaces({ projectId, kind, includeArchived });
-    // Server-side so the rail needs no per-row fetch; each read is one small
-    // local JSON file, and issue rows are skipped entirely.
-    const memoryPhases = yield* Effect.promise(() => Promise.all(workspaces.map(readMemoryPhase)));
-    const [{ badges, staleIssues }, storedTitles] = yield* Effect.promise(() => Promise.all([
-      pipelineBadges(workspaces),
-      issueRowStoredTitles(workspaces),
-    ]));
-    const projectNames = new Map(listProjects().map((project) => [project.id, project.name]));
-    return jsonResponse({
-      workspaces: workspaces.map((workspace, index) => ({
-        ...toListRow(
-          workspace,
-          memoryPhases[index] ?? null,
-          workspace.issueId ? badges.get(workspace.issueId) ?? null : null,
-          projectNames.get(workspace.projectId) ?? workspace.projectId,
-          issueRowTitle(workspace, workspace.issueId ? storedTitles.get(workspace.issueId) : undefined),
-        ),
-        ...(workspace.issueId && staleIssues.has(workspace.issueId) ? { pipelineStale: true } : {}),
-      })),
-    });
+    return jsonResponse(yield* Effect.promise(() => workspaceRegistryList({ projectId, kind, includeArchived })));
   })),
 );
 
@@ -443,6 +449,7 @@ const postWorkspaceRegistryCreateRoute = HttpRouter.add(
         .then((result) => ({ ok: true as const, ...result }))
         .catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) })));
     if (!created.ok) return jsonResponse({ error: created.error }, { status: 409 });
+    wakePageStatus('workspaceRegistry');
     return jsonResponse({ id: created.id }, { status: 201 });
   })),
 );
@@ -470,6 +477,7 @@ const postWorkspaceRegistryRelocateRoute = HttpRouter.add(
         .catch((err: unknown) => (err instanceof Error ? err.message : String(err))),
     );
     if (failure) return jsonResponse({ error: failure }, { status: 409 });
+    wakePageStatus('workspaceRegistry');
     return jsonResponse({ ok: true });
   })),
 );
@@ -868,6 +876,7 @@ const postWorkspaceRegistryArchiveRoute = HttpRouter.add(
     if (body === undefined) return jsonResponse({ error: 'Malformed JSON body' }, { status: 400 });
     if (body.archived === false) unarchiveWorkspace(id);
     else yield* Effect.promise(() => archiveWorkspace(id));
+    wakePageStatus('workspaceRegistry');
     const row = getWorkspaceById(id) ?? workspace;
     return jsonResponse(toListRow(row, null, yield* Effect.promise(() => pipelineBadgeFor(row))));
   })),
@@ -886,6 +895,7 @@ const postWorkspaceRegistryFavoriteRoute = HttpRouter.add(
     const body = (yield* readJsonBody) as { favorite?: unknown } | undefined;
     if (body === undefined) return jsonResponse({ error: 'Malformed JSON body' }, { status: 400 });
     setWorkspaceFavorite(id, body.favorite !== false);
+    wakePageStatus('workspaceRegistry');
     const row = getWorkspaceById(id) ?? workspace;
     return jsonResponse(toListRow(row, null, yield* Effect.promise(() => pipelineBadgeFor(row))));
   })),

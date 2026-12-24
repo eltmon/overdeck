@@ -54,6 +54,11 @@ export function requestPlanUsageRefresh(): void {
   void fetch('/api/plan-usage/refresh', { method: 'POST' }).catch(() => undefined);
 }
 
+/** A page opened: ask only for what the server read more than 5 minutes ago, so several tabs do not each ask the providers (PAN-7177). */
+export function requestPlanUsageOnOpen(): void {
+  void fetch('/api/plan-usage/refresh?opened=1', { method: 'POST' }).catch(() => undefined);
+}
+
 /** Minutes since an ISO time, at least 0; null without one. */
 export function minutesSince(iso: string | null, nowMs: number): number | null {
   if (!iso) return null;

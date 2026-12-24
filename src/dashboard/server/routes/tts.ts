@@ -15,6 +15,7 @@ import {
 } from '../../../lib/tts-voices.js';
 import { FsError } from '../../../lib/errors.js';
 import { jsonResponse } from '../http-helpers.js';
+import { wakePageStatus } from '../services/page-status-wake.js';
 import {
   getTtsDaemonAuthHeaders,
   getTtsDaemonStatus,
@@ -453,6 +454,7 @@ export async function applyTtsControlUpdate(update: TtsControlUpdate): Promise<T
     await refreshTtsRuntimeConfig();
     warnIfDaemonPredatesControl(await setTtsDaemonPlaybackVolume(getTtsRuntimeConfig(), update.volume));
   }
+  wakePageStatus('ttsControl');
   return getTtsControlState();
 }
 

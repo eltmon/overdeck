@@ -78,6 +78,7 @@ export const WS_METHODS = {
   subscribeProjectSessionTree: "pan.subscribeProjectSessionTree",
   subscribeUiCommands: "pan.subscribeUiCommands",
   subscribeTokenRate: "pan.subscribeTokenRate",
+  subscribePageStatus: "pan.subscribePageStatus",
 
   // Snapshot / replay
   getSnapshot: "pan.getSnapshot",
@@ -416,6 +417,18 @@ export const SubscribeUiCommandsRpc = Rpc.make(WS_METHODS.subscribeUiCommands, {
 export const SubscribeTokenRateRpc = Rpc.make(WS_METHODS.subscribeTokenRate, {
   payload: Schema.Struct({}),
   success: TokenRateSnapshot,
+  stream: true,
+})
+
+/**
+ * The revision of the small status answers: the current one, then each new one (stream, PAN-7177).
+ * The server checks those answers only while a client holds this stream, so a page holds it only
+ * while it is visible, and only after `GET /api/page-status` has answered: a server that does not
+ * know the method would end every stream on the socket.
+ */
+export const SubscribePageStatusRpc = Rpc.make(WS_METHODS.subscribePageStatus, {
+  payload: Schema.Struct({}),
+  success: Schema.Struct({ revision: Schema.Number }),
   stream: true,
 })
 
@@ -1000,6 +1013,7 @@ export const PanRpcGroup = RpcGroup.make(
   SubscribeDomainEventsRpc,
   SubscribeUiCommandsRpc,
   SubscribeTokenRateRpc,
+  SubscribePageStatusRpc,
   SubscribeIssueEventsRpc,
   SubscribeTerminalRpc,
   SubscribeAgentOutputRpc,

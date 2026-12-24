@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { decisionSubjectPath, navigateToDecisionSubject, type DecisionSubjectTarget } from '../lib/navigateToDecision';
+import { usePageStatusPolling } from '../lib/pageStatusPush';
 import { openPath } from './home/advanced/homeLinks';
 import { TAB_PATHS } from '../App/routes';
 
@@ -119,7 +120,7 @@ function useStrandedSessions() {
       if (!res.ok) throw new Error('Failed to check for stranded Claude sessions');
       return res.json();
     },
-    refetchInterval: POLL_MS,
+    ...usePageStatusPolling('strandedSessions', POLL_MS),
   });
 
   const sessions = status?.sessions ?? [];
