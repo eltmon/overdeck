@@ -822,6 +822,18 @@ describe('auto-merge executor waits for the checks of a pushed head (PAN-7238)',
     expect(markBlocked).not.toHaveBeenCalled();
   });
 
+  it('gives a PR its own window when it was approved again during an earlier merge of the same tick (PAN-7389)', async () => {
+    let now = NOW;
+    const markBlocked = vi.fn(() => true);
+    const mergeIssue = vi.fn(async () => { now = new Date(NOW.getTime() + 5 * 60_000); return { success: true, outcome: 'merged' }; });
+    await tickAutoMergeExecutor({
+      now: () => now, listEntries: () => [pendingEntry(), pendingEntry({ id: 2, issueId: 'PAN-1487' })], markBlocked, mergeIssue,
+      mergeGate: async (issueId) => gate(true, issueId === 'PAN-1487' ? { approvedAt: new Date(NOW.getTime() + 4 * 60_000).toISOString() } : {}),
+    });
+    expect(mergeIssue).toHaveBeenCalledTimes(1);
+    expect(markBlocked).toHaveBeenCalledWith(2, expect.stringContaining('was approved again'));
+  });
+
   it('leaves a merge set inside its window to the due tick (PAN-7368)', async () => {
     const mergeGate = vi.fn(async () => gate());
     await tickAutoMergeExecutor({
