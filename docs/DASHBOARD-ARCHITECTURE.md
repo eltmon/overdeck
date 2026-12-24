@@ -5099,6 +5099,14 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   `src/lib/git/host-git-dir.ts`). Reading them starts a `git config`, so the
   answer is kept until the file changes (inode, size, mtime, ctime). A failed
   read, or a file that changed in the last 2 s, is not kept.
+- **Branch questions** (PAN-5972): the feature-branch map, the resource
+  discovery branch listing and the pipeline membership refs ask git again only
+  after a branch moved. `createRefStoreMemo` (`src/lib/git/ref-store-memo.ts`)
+  compares the state of the ref folders, `packed-refs` and `HEAD`, and starts
+  no process to do it. Use it for a new question that depends only on issue
+  branches and the default branch. The feature-branch map also lists nested
+  names (`feature/a/b`), whose folders are not watched, so it asks again after
+  60 s; the other two ask again after an hour.
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.

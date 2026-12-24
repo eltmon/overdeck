@@ -17,6 +17,7 @@ import type { ForgeType } from './forge.js';
 import { createAppFallbackIssueListers } from './pipeline-membership-app-fallback.js';
 import { isOwnRepository, type RepositoryRef } from './pr-head-repository.js';
 import { createSettledTtlPromiseCache, withConcurrencyLimit } from './concurrency.js';
+import { createRefStoreMemo } from './git/ref-store-memo.js';
 import { prListingActiveTtlMs } from './overdeck/pr-freshness.js';
 import { listOpenGitLabMergeRequests, listGitLabMergedMergeRequestHeads, type GitLabMergeRequestRow } from './gitlab-merge-requests.js';
 import { runGitHubGraphql } from './github-graphql-run.js';
@@ -479,6 +480,8 @@ export interface IssueBranchContainment {
 }
 
 export interface BranchRefSnapshot {
+  /** The branch the refs were compared with, as `resolveRepositoryDefaultBranch` found it. */
+  defaultBranch: string;
   refs: string;
   unmergedRefs: string;
   firstParentShas: string;
@@ -589,8 +592,17 @@ export async function snapshotBranchRefs(
     // non-PR merge evidence.
     run('git', ['rev-list', '--first-parent', resolvedDefaultBranch], repoPath),
   ]);
-  return { refs, unmergedRefs, firstParentShas };
+  return { defaultBranch: resolvedDefaultBranch, refs, unmergedRefs, firstParentShas };
 }
+
+/**
+ * PAN-5972: up to eight gits for each repository on every gather; now only after a branch moved. Merge
+ * eligibility reads this too: the ref store is checked on every call, so its answer is no older than git's.
+ * The memo watches no folder of a default branch such as `release/next`, so that answer is not kept.
+ */
+const projectBranchRefs = createRefStoreMemo<BranchRefSnapshot>({
+  keep: ({ defaultBranch }) => !defaultBranch.replace(/^origin\//, '').includes('/'),
+});
 
 function parseBranchRefLine(line: string): { tipSha: string | null; ref: string } {
   // "<objectname> <refname:short>"; tolerate refname-only lines (legacy fixtures).
@@ -697,7 +709,8 @@ async function gatherProjectLensSignalsMetered(
     'refs/heads/strike/*', 'refs/remotes/origin/strike/*',
   ];
   const branchSnapshots = repositories.map((repository) =>
-    snapshotBranchRefs(repository.path, repository.defaultBranch, branchRefPatterns, deps.run));
+    projectBranchRefs(repository.path, repository.defaultBranch, () =>
+      snapshotBranchRefs(repository.path, repository.defaultBranch, branchRefPatterns, deps.run)));
 
   const [trackerIssues, openIssues, phaseLabeledIssues, openPrs, openMrs, branches, specIssueIds] = await Promise.all([
     usesGitHubIssueTracker
