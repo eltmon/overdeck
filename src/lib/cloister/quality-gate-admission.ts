@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { getOverdeckHome } from '../paths.js'
 import { readCpuPsi } from '../system-health/cpu-psi.js'
 import { readProcessTreeRssBytes } from '../system-health/process-tree-rss.js'
+import { appendGateLog, gateLogEntry } from './gate-admission-log.js'
 import { fileAgeMs, isErrnoException, publishExclusive, readJson, replaceFile, unlinkIfExists } from './quality-gate-admission-files.js'
 import { currentPidNamespace, recordLiveness } from './quality-gate-admission-pidns.js'
 import {
@@ -961,15 +962,21 @@ export async function acquireQualityGateAdmission(
         async release() {
           if (released) return
           released = true
+          const releasedAt = now()
           if (sameOwner(await readJson<AdmissionOwner>(path), owner)) {
             await unlinkIfExists(path)
           }
+          await appendGateLog(root, gateLogEntry(request, createdAt, owner.acquiredAt, releasedAt)) // PAN-7338
         },
       }
     }
   } catch (error) {
     await unlinkIfExists(ownTicketPath)
     await handOverQueueBoard(root, ticket, waiters, now())
+    if (error instanceof QualityGateAdmissionTimeoutError) {
+      const gaveUpAt = now()
+      await appendGateLog(root, gateLogEntry(request, createdAt, gaveUpAt, gaveUpAt)) // PAN-7338
+    }
     throw error
   }
 }
