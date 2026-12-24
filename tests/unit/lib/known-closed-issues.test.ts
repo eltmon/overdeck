@@ -15,6 +15,11 @@ vi.mock('../../../src/lib/github-app.js', async (importOriginal) => ({
 vi.mock('../../../src/lib/tracker-utils.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   resolveGitHubIssue: (id: string) => ({ isGitHub: true, owner: 'o', repo: 'r', number: Number(id.split('-')[1]) }),
+  resolveTrackerType: () => 'github',
+}));
+// GitHub holds the ticket (PAN-7304).
+vi.mock('../../../src/lib/tracker/github-issue-write.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()), githubIssueWrite: async () => ({ may: true }),
 }));
 
 import { clearIssueClosedCache, isTrackerIssueClosed, readLiveTrackerIssueState } from '../../../src/lib/cloister/issue-closed.js';
@@ -97,5 +102,8 @@ describe('known closed issues', () => {
     expect(rows.get('o/r')).toEqual([5, 6]);
     expect(await isTrackerIssueClosed('PAN-5')).toBe(false);
     expect(await readLiveTrackerIssueState('PAN-5')).toBe('open');
+    // It is GitHub's answer, not a missing one that reads as "not closed".
+    expect(await isTrackerIssueClosed('PAN-6')).toBe(true);
+    expect(await readLiveTrackerIssueState('PAN-6')).toBe('closed');
   });
 });
