@@ -24,6 +24,7 @@ import { listAttributedCommits, listCommitFilesBatch } from '../git/attributed-c
 import { readGitRemoteState, resolveGitCommonDir, type GitRemoteState } from '../git/git-dir-fs.js';
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
+import { timeOf, turnIdAt } from './conversation-turn-index.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -67,44 +68,6 @@ async function git(repoRoot: string, args: string[]): Promise<string> {
     maxBuffer: 16 * 1024 * 1024,
   });
   return stdout;
-}
-
-function timeOf(iso: string): number {
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? ms : 0;
-}
-
-/**
- * The turn containing `at` (A-D6): the assistant messages between the last
- * user message at or before `at` and the next user message. Returns the last
- * of those that is in `editTurnIds` (when given and present), else the last
- * of them, else `undefined`.
- */
-export function turnIdAt(
-  messages: ConversationDiffParseResult['messages'],
-  at: string,
-  editTurnIds?: ReadonlySet<string>,
-): string | undefined {
-  const sorted = [...messages].sort((a, b) => timeOf(a.createdAt) - timeOf(b.createdAt));
-  const atMs = timeOf(at);
-  let start = -1;
-  for (let i = 0; i < sorted.length; i++) {
-    const message = sorted[i]!;
-    if (message.role === 'user' && timeOf(message.createdAt) <= atMs) start = i;
-  }
-  let end = sorted.length;
-  for (let i = start + 1; i < sorted.length; i++) {
-    if (sorted[i]!.role === 'user') {
-      end = i;
-      break;
-    }
-  }
-  const candidates = sorted.slice(start + 1, end).filter((m) => m.role === 'assistant');
-  if (editTurnIds) {
-    const edited = candidates.filter((m) => editTurnIds.has(m.id));
-    if (edited.length > 0) return edited[edited.length - 1]!.id;
-  }
-  return candidates.length > 0 ? candidates[candidates.length - 1]!.id : undefined;
 }
 
 const GIT_COMMIT_COMMAND = /\bgit\b[\s\S]*\bcommit\b/;
