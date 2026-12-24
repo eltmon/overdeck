@@ -92,7 +92,7 @@ runs these steps in order. Each step that fails returns early with the named
    `deferred`; the merge door (`merge-verify`) still gets `failed`, because the
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
-   (see [Deacon-lite](#deacon-lite-seventeen-routines)). The third consecutive
+   (see [Deacon-lite](#deacon-lite-eighteen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
    a polyrepo), never on the workspace head: a deferred run can merge
@@ -165,8 +165,9 @@ supervisor announces it once per run in the dashboard
 (`runSupervisedVerification`), however many doors share the run. A red CI
 test job is announced by `ci-failure-feedback.ts`, which runs in the dashboard:
 one entry per red head, with the stuck reason in it when it escalated, and,
-for a stuck failure, the reason its notice was not delivered (a non-stuck
-undelivered notice is still its own needs-you).
+for a stuck failure, the reason its notice was not delivered. A non-stuck
+failure that reached nobody belongs to deacon-lite's routine 18
+(`watchUndeliveredFeedback`), wherever it was found.
 
 After a pass, `createRequestReviewPipeline`
 (`src/lib/cloister/request-review-pipeline.ts`) pushes the branch
@@ -2247,7 +2248,13 @@ journaled the key is the pre-#4035 key. A delivery that did not land is
 journaled as `feedback.undelivered { kind, dedupKey?, reason }` instead
 (PAN-6190), so the Flywheel board shows "review feedback not delivered"; the
 skip check reads only `feedback.delivered`, so the next verdict run retries
-it. The review relay records `feedback.undelivered` on every branch that
+it. The entry is also the only report of an undelivered delivery: deacon-lite's
+routine 18 (`watchUndeliveredFeedback`, PAN-7274) reads it, tells the Flywheel,
+raises Needs-you after 10 minutes and clears the row when the case is settled.
+Report one through `reportUndeliveredFeedback` (`cloister/undelivered-feedback.ts`),
+never with a needs-you row of your own: nothing would clear it. Only an issue
+with no workspace, which has no journal, still gets its row at once.
+The review relay records `feedback.undelivered` on every branch that
 leaves the agent untold: no live target, a failed or unconfirmed nudge, a
 non-converging review loop, a feedback file that could not be written, a
 forge that does not show the rejection yet, and a delivery that hit the
@@ -2259,9 +2266,9 @@ announcements (`surfaceIssueFeedbackNeedsYou`) go through
 `emitActivityEntryOncePortable`, because the CLI process has no activity
 store; with no store the entry is posted to the dashboard's
 `/api/internal/events/append-once` route. The `specialists done` deadline
-branches use the keys `review-feedback-timeout:<issue>:<run id>` and
-`uat-feedback-timeout:<issue>:<UAT anchor>` when those exist, so a
-re-recorded verdict shows one entry; other calls get a fresh key per call. A
+branches journal `feedback.undelivered` (PAN-7274). A call without an `id`
+gets a fresh key, so no later row can clear it; pass one when the condition
+can end. A
 failed settled append falls back to the queued `emitActivityEntry` path with
 the same id (PAN-6687).
 
@@ -2370,7 +2377,7 @@ checks these stages in order.
    The relay also holds findings if approval is unknown or the journal
    changes during the lookup. A blocked or failed verdict tries to release
    the findings as rework after sending the rejection. Otherwise
-   [deacon-lite](#deacon-lite-seventeen-routines) releases them after the run.
+   [deacon-lite](#deacon-lite-eighteen-routines) releases them after the run.
 3. **Rework.** Once GitHub confirms the commit is unapproved and no run
    is active, the agent fixes accepted findings and replies on the threads
    it rejects. It finishes before
@@ -2383,7 +2390,7 @@ each thread's ID, path, line, severity, title and link. Rework can revive a
 stopped work agent. For an adopted PR with no work-agent state and no live
 slot, a live handoff conversation linked to the issue can receive feedback
 (PAN-5271). The relay never starts a conversation. If delivery fails, it
-records `feedback.undelivered` and raises Needs-you only for rework.
+records `feedback.undelivered`; routine 18 acts on it only for rework.
 
 The relay runs on the webhook only, so a review posted while the dashboard is
 down is not routed later. The reviewer context still lists CodeRabbit findings
@@ -3987,7 +3994,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |
 | `feedback.held` | `cloister/coderabbit-feedback.ts` holds a review during verification or review (`data.kind` = `coderabbit`, `dedupKey`, `reason`, `repo`, `prNumber`, `reviewId`, `reviewUrl`, `threads`). This is not a pipeline step. `lastPipelineStep` and `lastPipelineEntry` skip it. |
 | `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `stage`, `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`) (`data.kind`, `dedupKey`, `agentId`) |
-| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay with the same review details and `stage` as delivery (`data.kind`, `dedupKey` when the relay had one, `reason`) |
+| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay with the same review details and `stage` as delivery (`data.kind`, `dedupKey` when the relay had one, `reason`). PAN-7274: also from the browser-test relay (kind `uat`) and the CI relay (kind `ci`, with `head` and `prNumber`); those two are not a pipeline step, because a review of the same head can still run. `ownRow: true` marks an entry whose reporter raises a row that asks for something else |
 | `feedback.followup_filed` | `cloister/advisory-followup.ts` `fileAdvisoryFollowups`, from the post-merge kick or the deacon-lite patrol, once per delivery key with unsettled threads (`data.kind`, `dedupKey`, `issueNumber`, `issueUrl`, `repo`, `prNumber`, `threads`, `recovered`) |
 | `feedback.followup_failed` | the same function, when filing failed and Needs-you was raised (`data.kind`, `dedupKey`, `reason`) |
 | `conflict.repair-requested` | `cloister/conflict-repair.ts` `tickConflictRepair`, once the sync-main repair for a merge-ready but conflicting head (`data.head`) was delivered, with `data.staleApproval: true` when the approval stood at an older head (PAN-4467) |
@@ -4486,7 +4493,7 @@ Every door that pushes refuses with the same sentence (`operatorPushRefusal`):
 | `pan start --remote`, `POST /api/remote/work-agents`, `pan swarm`, `pan strike` | refused before any machine, worktree or branch |
 | Agent `git push`, `gh pr create` shims | exit 1 with the refusal in an operator repository |
 
-## Deacon-lite: seventeen routines
+## Deacon-lite: eighteen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
 observe and nudge; the recovery routines re-dispatch or resume, each behind
@@ -4711,11 +4718,11 @@ running is skipped and logged, never stacked.
     - It posts one activity entry, "Verification failed for `<issue>` at
       `<check>`", with the stuck reason ahead of the summary when the
       failure escalated.
-    - When `undelivered` is set, it posts one "`<issue>` needs you" entry.
-      A stuck failure's feedback is never delivered (the pause holds the
-      agent), so for a stuck failure the reason goes into the one entry.
+    - A stuck failure's feedback is never delivered (the pause holds the
+      agent), so its `undelivered` reason goes into the same entry. For any
+      other failure `undelivered` is a case of routine 18.
 
-    Both go through `emitActivityEntryOnce`, keyed by the journal entry's
+    It goes through `emitActivityEntryOnce`, keyed by the journal entry's
     timestamp. The event store's idempotency key is the durable delivery
     record: repeated ticks and deacon restarts never post one twice, and an
     entry the store did not take, or that a frozen deacon never sent, is sent
@@ -4898,7 +4905,8 @@ running is skipped and logged, never stacked.
     - **Unlaunched.** The run is `running`, and the item is in
       `orderBook.startable`, has no row on the status's in-flight board (no
       workspace, and not in the loop's own tick), and has no active handoff
-      conversation.
+      conversation, no live agent and, once the loop was told, no open pull
+      request.
     - **First miss.** An item unlaunched for more than 30 minutes gets one
       message to `conv-flywheel` through `deliverAgentMessage`. The message
       names every such item and asks the loop to start each one or write why
@@ -4911,8 +4919,37 @@ running is skipped and logged, never stacked.
       number, which means a new loop conversation.
     - **Clears.** An item that starts or leaves the list is forgotten, and
       its open row is replaced by a diagnostic row with the same id. A run
-      that is not `running` clears every item. State lives only in the
-      deacon process's memory, and the routine never throws.
+      that is not `running` clears every item. The feed also drops the row
+      when the issue's work agent starts. State lives only in the deacon
+      process's memory, so the first answered check after a start reads the
+      open rows back from `GET /api/activity/feed` and takes them over
+      (PAN-7274). The routine never throws.
+18. `watchUndeliveredFeedback` (`cloister/undelivered-feedback-patrol.ts`,
+    PAN-7274) runs right after `surfaceVerificationFailures`. It owns every
+    needs-you row about feedback that reached nobody. The cases come from
+    each journal: `feedback.undelivered` (review, browser test, CodeRabbit
+    rework, CI) and a non-stuck `verification.failed` with `undelivered`,
+    under six days old.
+    - **Settled.** The journal went on (a review request, a verification
+      run, a newer verdict, a delivery of the same kind, the merge); the pull
+      request is a draft, merged, closed, approved, another one, or at a newer
+      commit; the conversation that wrote the change or the issue's work agent
+      has had a turn since the verdict; or a conversation was started on the
+      issue. The author is read from the newest `Overdeck-Conversation`
+      commit trailer on the branch, then from the issue's conversations. A
+      turn is a stored `agent.message_received` event, or the supervisor's
+      turn start for a harness without prompt hooks.
+    - **Flywheel first.** A running Flywheel gets one message with every new
+      case: what reached nobody, whom to pass it to, and the feedback file.
+    - **Operator after 10 minutes.** A case that is still open then gets one
+      row, `feedback-undelivered:<issue>:<entry time>` (local checks keep
+      `verification-feedback-undelivered:…`), with **Open conversation** and
+      **Start agent**. While the pull request cannot be read, nothing is
+      raised.
+    - **Clears.** A settled case's row is replaced by a diagnostic row with
+      the same id. "Told", "raised" and "cleared" are at-most-once keys in
+      the event store, so a deacon restart repeats none of them. Rows from
+      before PAN-7274 have a random id and leave with the issue's next stage.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all

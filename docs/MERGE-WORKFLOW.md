@@ -1393,7 +1393,7 @@ given and never materializes the rest of the config into the file. Four keys:
 
 The PUT endpoint takes `{ key, value }`: a boolean for the first three keys
 and a whole number for `auto_delay_minutes`; any other value is HTTP 400.
-See routine 16 in [Deacon-lite](PIPELINE-GATES.md#deacon-lite-seventeen-routines)
+See routine 16 in [Deacon-lite](PIPELINE-GATES.md#deacon-lite-eighteen-routines)
 for how the routine picks issues and what it posts.
 
 DoD row 9 ("Close-out teardown verified") always reports `pass` — a workspace

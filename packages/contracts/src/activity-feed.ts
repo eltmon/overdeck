@@ -88,6 +88,8 @@ export interface FeedIssueRow {
   /** The final-failure operation when a same-operation retry is the operator's action. */
   readonly retry: "agent-start" | "complete-planning" | null
   readonly link: string | null
+  /** The Activity id of the pinned alert the row shows; absent when it shows something else. */
+  readonly alertId?: string
 }
 
 /**
@@ -333,8 +335,32 @@ export function agentResumeFailureId(agentId: string): string {
 
 const PERMISSION_REQUEST_PREFIX = "permission-request:"
 
+/** PAN-7274: a review, browser test, CodeRabbit or CI report that no agent received. */
+export const UNDELIVERED_FEEDBACK_ID_PREFIX = "feedback-undelivered:"
+/** The same for the local checks. Rows raised before PAN-7274 have this id too, so they can be cleared. */
+export const UNDELIVERED_VERIFICATION_ID_PREFIX = "verification-feedback-undelivered:"
+/** An order-book item that the Flywheel did not start (`flywheel-startable:<ID>`, PAN-6956). */
+export const FLYWHEEL_STARTABLE_ID_PREFIX = "flywheel-startable:"
+
+/** Alerts that starting the issue's work agent settles, and whose row offers that start (PAN-7274). */
+const NEEDS_AGENT_PREFIXES = [UNDELIVERED_FEEDBACK_ID_PREFIX, UNDELIVERED_VERIFICATION_ID_PREFIX, FLYWHEEL_STARTABLE_ID_PREFIX]
+
+/**
+ * What the row wants an agent for, so that it offers Start agent beside its link: `feedback` that
+ * nobody received, or `work` that nobody began. Null for every other row.
+ */
+export function rowNeedsAgentFor(row: Pick<FeedIssueRow, "alertId">): "feedback" | "work" | null {
+  if (!NEEDS_AGENT_PREFIXES.some((prefix) => row.alertId?.startsWith(prefix) === true)) return null
+  return row.alertId?.startsWith(FLYWHEEL_STARTABLE_ID_PREFIX) ? "work" : "feedback"
+}
+
 /** Why an issue's work agent does not run. A newer start of the same issue proves each of them is over. */
-const START_ALERT_PREFIXES = ["final-failure:agent-start:", "agent-start-dirty-workspace:", "agent-spawn-held-disk-low:"]
+const START_ALERT_PREFIXES = [
+  "final-failure:agent-start:",
+  "agent-start-dirty-workspace:",
+  "agent-spawn-held-disk-low:",
+  ...NEEDS_AGENT_PREFIXES,
+]
 
 /** Stages a newly started work agent moves on from; in any other stage it is a resume, not news. */
 const BEFORE_WORK: ReadonlySet<FeedStage | null> = new Set<FeedStage | null>([
@@ -556,6 +582,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         needsYou: true,
         retry: retryOf(pinned.id),
         link: pinned.link,
+        alertId: pinned.id,
       }
     }
     if (question) return { ...base, stage: "needs-you", summary: question.question, at: question.at, needsYou: true }

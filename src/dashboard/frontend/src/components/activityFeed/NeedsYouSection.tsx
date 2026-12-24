@@ -5,7 +5,7 @@
  * keeps its controls.
  * Never filtered by project or by a dismissed dialog: this is where a decision is found again.
  */
-import type { FeedEntryRow, FeedIssueRow } from '@overdeck/contracts';
+import { rowNeedsAgentFor, type FeedEntryRow, type FeedIssueRow } from '@overdeck/contracts';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { targetHostLabel } from '../../lib/needsYouTarget';
@@ -23,6 +23,7 @@ import { clockTime, familyLink, linkLabel, splitMessage } from './feedText';
 import { IssueTimeline } from './IssueTimeline';
 import type { NeedsYouItem } from './needsYou';
 import { RetryStartButton } from './RetryStartButton';
+import { StartAgentButton } from './StartAgentButton';
 import { EntryDetail } from './SystemFeedRow';
 import { useIssueTitle } from './useIssueTitle';
 
@@ -99,6 +100,8 @@ function DecisionFeedRow({ decision, issueRow, now }: { decision: Decision; issu
 
 function NeedsYouIssueRow({ row, now }: { row: FeedIssueRow; now: Date }) {
   const title = useIssueTitle(row.issueId, row.title);
+  const needsAgent = rowNeedsAgentFor(row) !== null;
+  const link = needsAgent ? row.link : null;
   return (
     <FeedRow
       testId={`needs-you-row-${row.issueId}`}
@@ -111,6 +114,8 @@ function NeedsYouIssueRow({ row, now }: { row: FeedIssueRow; now: Date }) {
       actions={
         <>
           {row.retry === 'agent-start' && <RetryStartButton issueId={row.issueId} />}
+          {link && <FeedButton primary onClick={() => openPath(link)}>{linkLabel(link)}</FeedButton>}
+          {needsAgent && <StartAgentButton row={row} />}
           <OpenIssueButton issueId={row.issueId} />
         </>
       }

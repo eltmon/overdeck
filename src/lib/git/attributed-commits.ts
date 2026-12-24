@@ -276,3 +276,27 @@ export async function listCommitFilesAt(repoPath: string, sha: string): Promise<
   });
   return [...parseBatchedDiffTree(stdout).values()][0] ?? [];
 }
+
+/**
+ * The value of trailer `key` on the newest commit that has it, among the last 50 commits of
+ * `HEAD` that `base` does not have, merge commits included. `skip` passes over a value.
+ * Null when no such commit exists; a path that is not a git repository, or an unknown
+ * `base`, rejects.
+ */
+export async function newestTrailerValue(opts: {
+  repoPath: string;
+  key: AttributionKey;
+  base: string;
+  skip?: (value: string) => boolean;
+}): Promise<string | null> {
+  const env = await gitEnvForFolder(opts.repoPath);
+  const { stdout } = await execFileAsync('git', [
+    '-C', opts.repoPath, '-c', 'log.showSignature=false', 'log', '-n', '50',
+    `--format=%(trailers:key=${opts.key},valueonly)`, `${opts.base}..HEAD`, '--',
+  ], { ...(env ? { env } : {}), encoding: 'utf8', maxBuffer: 1024 * 1024 });
+  for (const line of stdout.split('\n')) {
+    const value = line.trim();
+    if (value !== '' && !opts.skip?.(value)) return value;
+  }
+  return null;
+}
