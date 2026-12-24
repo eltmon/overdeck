@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7198",
   "created": "2026-12-24T04:12:19.655Z",
-  "updated": "2026-12-24T04:26:48.796Z",
+  "updated": "2026-12-24T04:30:53.848Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -59,6 +59,30 @@
     "phase-rule.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T04:26:48.796Z"
+    },
+    "issue-brief-route": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:30:53.847Z"
+    },
+    "issue-brief-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:30:53.847Z"
+    },
+    "issue-brief-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:30:53.847Z"
+    },
+    "issue-brief-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:30:53.847Z"
+    },
+    "issue-brief-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:30:53.847Z"
+    },
+    "issue-brief-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:30:53.847Z"
     }
   }
 }
