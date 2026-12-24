@@ -93,9 +93,12 @@ interface IndexCursor {
   byte_offset: number;
   prefix_hash: string | null;
   version: number;
+  epoch: number;
 }
 
 export interface IndexStep {
+  /** Names the rows: it changes when the file is indexed again from the start. Null without a file. */
+  readonly transcript: string | null;
   /** False while there is more to read: call again. */
   readonly complete: boolean;
 }
@@ -111,15 +114,18 @@ export async function updateTranscriptIndex(
   try {
     info = await stat(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { complete: true };
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { transcript: null, complete: true };
     throw error;
   }
-  const cursor = db.prepare('SELECT dev, ino, byte_offset, prefix_hash, version FROM transcript_index WHERE path = ?').get(path) as IndexCursor | undefined;
+  const cursor = db.prepare('SELECT dev, ino, byte_offset, prefix_hash, version, epoch FROM transcript_index WHERE path = ?').get(path) as IndexCursor | undefined;
   const continues = cursor !== undefined
     && cursor.version === INDEX_VERSION && cursor.dev === info.dev && cursor.ino === info.ino && cursor.byte_offset <= info.size
     && await readCursorPrefixHash(path, cursor.byte_offset) === cursor.prefix_hash;
   const start = continues ? cursor.byte_offset : 0;
-  if (continues && start === info.size) return { complete: true };
+  // Positions of an earlier index mean nothing in a new one, also when the file kept its inode.
+  const epoch = continues ? cursor.epoch : Math.max(Date.now(), (cursor?.epoch ?? 0) + 1);
+  const transcript = `${info.dev}:${info.ino}:${epoch}`;
+  if (continues && start === info.size) return { transcript, complete: true };
 
   const rows: OutlineRow[] = [];
   const read = (endExclusive: number) => streamCompleteLines(path, (line, _end, position) => {
@@ -139,11 +145,11 @@ export async function updateTranscriptIndex(
     if (!continues) db.prepare('DELETE FROM transcript_outline WHERE path = ?').run(path);
     const insert = db.prepare('INSERT OR REPLACE INTO transcript_outline (path, position, message_id, at, kind, preview) VALUES (?, ?, ?, ?, ?, ?)');
     for (const row of rows) insert.run(path, row.position, row.messageId, row.at, row.kind, row.preview);
-    db.prepare('INSERT OR REPLACE INTO transcript_index (path, dev, ino, byte_offset, prefix_hash, version) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(path, info.dev, info.ino, endOffset, prefixHash, INDEX_VERSION);
+    db.prepare('INSERT OR REPLACE INTO transcript_index (path, dev, ino, byte_offset, prefix_hash, version, epoch) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(path, info.dev, info.ino, endOffset, prefixHash, INDEX_VERSION, epoch);
   })();
   // An unfinished last line is read when it is complete.
-  return { complete: end === info.size };
+  return { transcript, complete: end === info.size };
 }
 
 /** The outline rows after `after`, oldest first, as far as the transcript was indexed. */
@@ -159,6 +165,7 @@ export interface TranscriptOutline extends IndexStep {
 
 /** One index step, then the rows after `after`. The worker job behind `GET /api/conversations/:name/outline`. */
 export async function transcriptOutlineJob(input: { path: string; after?: number }): Promise<TranscriptOutline> {
-  const { complete } = await updateTranscriptIndex(input.path);
-  return { complete, rows: listTranscriptOutline(input.path, input.after) };
+  const step = await updateTranscriptIndex(input.path);
+  // The rows of a deleted file may still be stored.
+  return { ...step, rows: step.transcript === null ? [] : listTranscriptOutline(input.path, input.after) };
 }

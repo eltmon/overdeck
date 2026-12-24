@@ -3,9 +3,9 @@
  * compactions of the whole conversation, from the stored transcript index, with who sent each (PAN-7204).
  *
  * One request reads at most one step of the transcript, in a worker. While `complete` is false there is more:
- * ask again with the last position. `transcript` names the file; when it changes, `after` no longer applies.
+ * ask again with the last position. `transcript` names the rows. When it changes, the file was replaced or
+ * rewritten and positions no longer apply: drop the rows and ask again without `after`.
  */
-import { stat } from 'node:fs/promises';
 import type { ConversationOutline } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -14,7 +14,6 @@ import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { withOutlineSenders } from '../../../lib/overdeck/message-kinds.js';
 import { jsonResponse } from '../http-helpers.js';
 import type { TranscriptOutline } from '../services/conversation/transcript-index.js';
-import { transcriptIdOf } from '../services/conversation/window.js';
 import { runDashboardDbJob } from '../services/dashboard-db-task.js';
 import { validateOrigin } from './origin-validation.js';
 
@@ -33,14 +32,13 @@ export async function readTranscriptOutline(
   after: number,
   { session, isHandoff }: { session: string; isHandoff: boolean },
 ): Promise<ConversationOutline> {
-  const info = sessionFile ? await stat(sessionFile).catch(() => null) : null;
-  if (!sessionFile || !info) return { supported: true, transcript: null, complete: true, rows: [] };
-  const { complete, rows } = await runDashboardDbJob<TranscriptOutline>('transcriptOutline', { path: sessionFile, after });
+  if (!sessionFile) return { supported: true, transcript: null, complete: true, rows: [] };
+  const { transcript, complete, rows } = await runDashboardDbJob<TranscriptOutline>('transcriptOutline', { path: sessionFile, after });
   // The conversation has the document it was handed; the transcript does not say so.
   const handoffMessageId = isHandoff && after < 0 ? rows.find((row) => row.kind !== 'compaction')?.messageId : undefined;
   return {
     supported: true,
-    transcript: transcriptIdOf(info),
+    transcript,
     complete,
     rows: withOutlineSenders(session, rows, handoffMessageId === undefined ? {} : { handoffMessageId }),
   };
