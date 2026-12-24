@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7353",
   "created": "2026-12-24T16:04:19.062Z",
-  "updated": "2026-12-24T16:07:00.927Z",
+  "updated": "2026-12-24T16:07:01.928Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "merge-rule.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "start-door": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7353",
+      "claimedAt": "2026-12-24T16:07:01.928Z"
     }
   }
 }
