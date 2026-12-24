@@ -4,17 +4,17 @@
     "created": "2026-12-24T17:19:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7371: Analytics: the delivery metrics take 9 to 15 seconds to load",
-    "updated": "2026-12-24T17:19:25.387Z"
+    "updated": "2026-12-24T17:20:30.377Z"
   },
   "plan": {
     "id": "pan-7371",
     "title": "Analytics: the delivery metrics take 9 to 15 seconds to load",
-    "status": "proposed",
+    "status": "running",
     "uid": "401ed40a-c6e2-47c8-98a3-5ccac71c58cf",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T17:19:00.000Z",
-    "updated": "2026-12-24T17:19:25.387Z",
+    "updated": "2026-12-24T17:20:30.377Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7371",
@@ -477,5 +477,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
