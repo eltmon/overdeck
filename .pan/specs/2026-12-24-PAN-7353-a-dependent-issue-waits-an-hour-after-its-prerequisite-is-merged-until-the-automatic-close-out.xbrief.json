@@ -4,17 +4,17 @@
     "created": "2026-12-24T15:51:37.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7353: A dependent issue waits an hour after its prerequisite is merged, until the automatic close-out",
-    "updated": "2026-12-24T16:01:46.300Z"
+    "updated": "2026-12-24T16:02:12.520Z"
   },
   "plan": {
     "id": "pan-7353",
     "title": "A dependent issue waits an hour after its prerequisite is merged, until the automatic close-out",
-    "status": "proposed",
+    "status": "running",
     "uid": "4fbb3837-f68d-4769-90b1-998fa9663f34",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T15:51:37.000Z",
-    "updated": "2026-12-24T16:01:46.300Z",
+    "updated": "2026-12-24T16:02:12.520Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7353",
@@ -349,5 +349,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
