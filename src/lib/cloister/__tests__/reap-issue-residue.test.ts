@@ -399,7 +399,8 @@ describe('reapIssueResidue', () => {
   });
 
   it('PAN-7130: archives the row of an unmerged issue whose folder is already gone', async () => {
-    // No mkdirSync: the folder is gone before the reap runs at all.
+    // The project's workspaces/ dir exists; only this feature's folder is gone.
+    mkdirSync(join(projectPath, 'workspaces'), { recursive: true });
     mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
     mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['unmerged']);
 
@@ -411,6 +412,7 @@ describe('reapIssueResidue', () => {
   });
 
   it('PAN-5233: archives the row when the directory was already removed', async () => {
+    mkdirSync(join(projectPath, 'workspaces'), { recursive: true });
     mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
 
     await reapIssueResidue(projectPath, 'PAN-2054');

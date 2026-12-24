@@ -45,11 +45,12 @@ export async function readStoredMergedPrs(
 ): Promise<Map<string, StoredMergedPr>> {
   const result = new Map<string, StoredMergedPr>();
   if (issueIds.length === 0) return result;
-  if (isPolyrepoProject(projectPath)) return result;
-  const project = findProjectByPath(projectPath);
-  if (project && inferProjectForge(project) === 'gitlab') return result;
 
   try {
+    if (isPolyrepoProject(projectPath)) return result;
+    const project = findProjectByPath(projectPath);
+    if (project && inferProjectForge(project) === 'gitlab') return result;
+
     const repository = await gitHubRepoForListing(projectPath);
     if (!repository) return result;
 

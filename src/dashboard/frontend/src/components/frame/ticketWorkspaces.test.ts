@@ -52,4 +52,9 @@ describe('signalFor via ticketWorkspaceSummary (PAN-7130)', () => {
     const closed = ticket({ pipeline: { state: 'closed', trackerUnknown: true } });
     expect(ticketWorkspaceSummary(closed).signal).toEqual({ tone: 'muted', text: 'Closed' });
   });
+
+  it('an open operator decision reads Needs you even with an unknown tracker and no live agent', () => {
+    const needsYou = ticket({ pipeline: { state: 'backlog', trackerUnknown: true, attention: 'needs-you' } });
+    expect(ticketWorkspaceSummary(needsYou).signal).toEqual({ tone: 'warning', text: 'Needs you' });
+  });
 });

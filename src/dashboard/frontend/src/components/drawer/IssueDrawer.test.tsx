@@ -781,7 +781,8 @@ describe('IssueDrawer', () => {
         : baseFetch(input, init)
     )));
     useDashboardStore.setState({
-      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working' } },
+      // PAN-7130: "working" needs a live agent to read as "Working".
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true } },
     } as Parameters<typeof useDashboardStore.setState>[0]);
     useDashboardStore.getState().openIssue('PAN-1');
 

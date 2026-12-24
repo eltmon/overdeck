@@ -118,6 +118,8 @@ describe('teardownWorkspace archives the registry row (PAN-7130)', () => {
   });
 
   it('archives a row whose folder was already gone before teardown ran', async () => {
+    // The project's workspaces/ dir exists; only this feature's folder is gone.
+    mkdirSync(join(projectPath, 'workspaces'), { recursive: true });
     const id = await seedRow(mocks.workspacePath.current); // never created on disk
 
     const results = await teardown();

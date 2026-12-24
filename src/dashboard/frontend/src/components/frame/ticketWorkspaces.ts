@@ -55,6 +55,9 @@ function signalFor(row: WorkspaceRegistryRow, finished: boolean, allMerged: bool
   // A ticket closed before every PR merged (cancelled, say) is finished but did not merge.
   if (finished) return allMerged ? { tone: 'success', text: 'Merged' } : { tone: 'muted', text: 'Closed' };
   const pr = badge?.pr;
+  // PAN-7130: an open `pan ask` decision outranks "unknown" — it needs the
+  // operator whether or not the tracker ever answered.
+  if (badge?.attention === 'needs-you') return { tone: 'warning', text: 'Needs you' };
   // PAN-7130: with no tracker answer, a live agent or an unmerged PR still has
   // something to say; otherwise there is nothing left to show but unknown.
   if (!badge || (badge.trackerUnknown === true && badge.agentLive !== true && !(pr && !pr.merged))) {
@@ -63,7 +66,6 @@ function signalFor(row: WorkspaceRegistryRow, finished: boolean, allMerged: bool
   if (pr?.checks === 'red') return { tone: 'destructive', text: 'Checks failing' };
   if (badge.attention === 'stuck') return { tone: 'destructive', text: 'Agent stuck' };
   if (badge.attention === 'api-error') return { tone: 'destructive', text: 'Agent error' };
-  if (badge.attention === 'needs-you') return { tone: 'warning', text: 'Needs you' };
   if (badge.attention === 'work-not-started') return { tone: 'warning', text: 'Work not started' };
   if (badge.state === 'changes-requested' || pr?.reviewState === 'changes-requested') return { tone: 'warning', text: 'Changes requested' };
   // PAN-7130: "working" with no live pane is a branch with commits ahead of

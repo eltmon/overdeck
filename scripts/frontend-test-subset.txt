@@ -211,6 +211,7 @@ src/components/frame/deck/__tests__/useDeckProjects.test.tsx
 src/components/frame/deck/__tests__/useIssueSessionActions.test.tsx
 src/components/frame/deck/__tests__/useOpenConversation.test.tsx
 src/components/frame/deck/__tests__/useProjectScope.test.ts
+src/components/frame/ticketWorkspaces.test.ts
 src/components/frame/TicketWorkspacesList.test.tsx
 src/components/home/__tests__/GetSetUpCard.test.tsx
 src/components/home/__tests__/SetupStrip.test.tsx
