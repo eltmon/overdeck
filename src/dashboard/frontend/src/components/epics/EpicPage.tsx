@@ -14,12 +14,11 @@ import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Plus } from 'luci
 import { toast } from 'sonner';
 
 import { useMoneyFormat } from '../../lib/displayCurrency';
-import { canLinkConversationToIssue } from '../chat/LinkIssueDialog';
 import { useIssueCosts } from '../frame/deck/useIssueCosts';
 import type { EpicConversation } from '../issue-detail/useIssueConversations';
 import { addEpicItem, removeEpicItem } from './epicApi';
 import { EpicAttach } from './EpicAttach';
-import { EpicConversations } from './EpicConversations';
+import { EpicConversations, isAttachedByYou } from './EpicConversations';
 import { EpicFoundList } from './EpicFound';
 import { epicEntries, epicTickets } from './epicModel';
 import { EpicNext } from './EpicNext';
@@ -110,7 +109,7 @@ function EpicFacts({ epic, conversations }: { epic: EpicReadResponse; conversati
   const { issueCosts } = useIssueCosts();
   const { formatCost } = useMoneyFormat();
   const costs = [epic.key, ...epicTickets(epic).map((ticket) => ticket.key)].flatMap((key) => issueCosts[key] ?? issueCosts[key.toLowerCase()] ?? []);
-  const attached = conversations.filter((row) => row.issueId?.toUpperCase() === epic.key && canLinkConversationToIssue(row)).length;
+  const attached = conversations.filter((row) => isAttachedByYou(row, epic.key)).length;
   const facts: Array<[string, ReactNode]> = [
     ['Tickets', epic.children === 'unsupported' ? 'Not listed' : `Read from ${EPIC_TRACKER_NAMES[epic.tracker]}`],
     ['Attached by you', `${plural(attached, 'conversation')}, ${plural(epic.attached.length, 'pull request')}`],
