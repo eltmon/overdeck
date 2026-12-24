@@ -53,12 +53,12 @@ async function readPagesUntil(
       error = messageOf(failure);
       break;
     }
-    const { messages, window } = pages.at(-1)!;
+    const { messages, window } = pages[pages.length - 1]!;
     if (messages.some((message) => message.id === messageId) || (key && reachesKey(window, key))) break;
     if (!window.hasOlder || window.cursor === null || window.cursor === before) break;
     before = window.cursor;
   }
-  const oldest = pages.at(-1);
+  const oldest = pages[pages.length - 1];
   if (!oldest) return { page: null, error };
   pages.reverse();
   return {

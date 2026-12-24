@@ -1131,6 +1131,7 @@ src/components/chat/__tests__/UsageLimitsBanner.test.tsx
 src/lib/__tests__/planUsageAlerts.test.ts
 src/components/chat/__tests__/useCompactAndSend.test.ts
 src/components/chat/messageBars/__tests__/marks.test.ts
+src/components/chat/messageBars/__tests__/visibleRange.test.ts
 src/components/chat/messagesTimeline/__tests__/useTimelineJump.test.tsx
 src/components/skills/AvailablePacksSection.test.tsx
 src/components/skills/LiveLoadNotice.test.tsx

@@ -85,10 +85,11 @@ export function buildMarks({ outline, messages, compactBoundaries, bookmarks }: 
       ...(senderName ? { senderName } : {}),
     });
   }
-  const loaded = new Map<string, ChatMessage>();
+  const bookmarkIds = new Set(bookmarks.map((bookmark) => bookmark.messageId));
+  const bookmarked = new Map<string, ChatMessage>();
   for (const message of messages) {
     if (isLocalRow(message)) continue;
-    loaded.set(message.id, message);
+    if (bookmarkIds.has(message.id)) bookmarked.set(message.id, message);
     if (message.role !== 'user' || rows.has(message.id)) continue;
     rows.set(message.id, {
       messageId: message.id,
@@ -110,7 +111,7 @@ export function buildMarks({ outline, messages, compactBoundaries, bookmarks }: 
       row.bookmark = bookmark;
       continue;
     }
-    const message = loaded.get(messageId);
+    const message = bookmarked.get(messageId);
     const key: TimelineKey | null = row?.key
       ?? (message ? timelineKeyOfMessage(message) : messageCreatedAt === null ? null : [messageCreatedAt, 0, 0, messageId]);
     if (key) extra.push({ messageId, key, kind: 'bookmark', preview: row?.preview ?? (message ? previewOf(message) : ''), bookmark });
@@ -190,7 +191,7 @@ export function neighbourMark(
   const onScreen = current && (!range
     || (!isBefore(range.last, current.key) && (!next || isBefore(range.first, next.key))));
   let from = onScreen ? current.key : range?.first;
-  if (!from) return direction === 'previous' ? steps.at(-1) ?? null : null;
+  if (!from) return direction === 'previous' ? steps[steps.length - 1] ?? null : null;
 
   if (direction === 'next') return steps[countWhile(steps, (mark) => !isBefore(from!, mark.key))] ?? null;
   if (range && isBefore(from, range.first)) from = range.first;

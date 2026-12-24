@@ -44,6 +44,7 @@ import { RoundDivider } from './dividers';
 import { TimelineRowRenderer } from './TimelineRowRenderer';
 import { forkAnchorsFor } from './forkAnchors';
 import { useTimelineJump } from './useTimelineJump';
+import { createVisibleRange, measureVisibleRange } from '../messageBars/visibleRange';
 import { CiteSelectionLayer } from '../citations/CiteSelectionToolbar';
 import { CitationTargetContext } from '../../../lib/composerCitations';
 import { useConnectionPhase } from '../../../lib/connectionState';
@@ -262,6 +263,13 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     overscan: 8,
   });
 
+  // PAN-7204: what is on screen, for the message bars. It sets no state here, so scrolling renders no row.
+  const [visibleRange] = useState(createVisibleRange);
+  useEffect(() => {
+    visibleRange.measureWith(() => measureVisibleRange(scrollContainerRef.current, rows, firstUnvirtIdx, rowVirtualizer.range));
+  }, [visibleRange, rows, firstUnvirtIdx, rowVirtualizer]);
+  useEffect(() => () => visibleRange.stop(), [visibleRange]);
+
   // Re-read mounted rows in this layout pass when the row width or the tool-call
   // toggle changes. Do not call measure() here: it drops every cached size, and
   // resizeItem() writes only a changed size, so unchanged rows would fall back to
@@ -294,11 +302,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       if (isPinnedToBottomRef.current && scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
       }
+      visibleRange.refresh();
     });
     ro.observe(inner);
     if (container) ro.observe(container);
     return () => ro.disconnect();
-  }, []);
+  }, [visibleRange]);
 
   // PAN-4558: keep the visible content still when older rows are prepended.
   // The anchor records the first row and the scroll geometry after every
@@ -376,6 +385,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const handleScroll = useCallback(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
+    visibleRange.refresh();
     if (prependAnchorRef.current) {
       prependAnchorRef.current.scrollTop = el.scrollTop;
       prependAnchorRef.current.scrollHeight = el.scrollHeight;
@@ -396,7 +406,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       isPinnedToBottomRef.current = false;
       setShowScrollToBottom(true);
     }
-  }, [history?.hasOlder, history?.loadingOlder, onLoadOlder]);
+  }, [history?.hasOlder, history?.loadingOlder, onLoadOlder, visibleRange]);
 
   const searchMatches = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
@@ -506,10 +516,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   useEffect(() => () => passageRevealCancelRef.current?.(), []);
 
-  const landOnRow = useCallback((index: number, rowId: string) => {
+  const landOnRow = (index: number, rowId: string) => {
     scrollToRow(index, rowId);
     setFlash({ rowId, durationMs: BOOKMARK_FLASH_MS });
-  }, [scrollToRow]);
+  };
   useTimelineJump({
     request: jumpRequest,
     rows,
