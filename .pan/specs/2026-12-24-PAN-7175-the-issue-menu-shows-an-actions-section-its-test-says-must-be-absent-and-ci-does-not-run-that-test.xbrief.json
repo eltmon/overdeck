@@ -4,17 +4,17 @@
     "created": "2026-12-24T06:32:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7175: CI runs every frontend test file by default",
-    "updated": "2026-12-24T06:36:29.340Z"
+    "updated": "2026-12-24T06:36:57.898Z"
   },
   "plan": {
     "id": "pan-7175",
     "title": "The issue menu shows an \"Actions\" section its test says must be absent, and CI does not run that test",
-    "status": "proposed",
+    "status": "running",
     "uid": "cfdbbfc4-b806-441c-bd1c-38a98889d97a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T06:32:00Z",
-    "updated": "2026-12-24T06:36:29.340Z",
+    "updated": "2026-12-24T06:36:57.898Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7175",
@@ -493,5 +493,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
