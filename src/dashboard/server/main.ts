@@ -270,7 +270,7 @@ if (isPeerDashboard) {
         console.log(`[overdeck] Pruned ${result.removed.length} old closed-issue agent dir${result.removed.length === 1 ? '' : 's'} (state and transcripts kept): ${result.removed.join(', ')}`);
       }
       if (result.protected.length > 0) {
-        console.warn(`[overdeck] Protected ${result.protected.length} old closed-issue agent dir${result.protected.length === 1 ? '' : 's'} because it has a live tmux session or JSONL file: ${result.protected.join(', ')}`);
+        console.warn(`[overdeck] Protected ${result.protected.length} old closed-issue agent dir${result.protected.length === 1 ? '' : 's'} because it has a live tmux session or JSONL file, or the tracker does not confirm that its issue is closed: ${result.protected.join(', ')}`);
       }
     }).catch((err) => {
       console.warn('[overdeck] cleanupClosedIssueAgentDirectories failed:', err?.message ?? err);
