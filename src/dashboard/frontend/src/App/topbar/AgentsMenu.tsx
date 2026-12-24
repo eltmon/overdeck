@@ -33,6 +33,7 @@ import { triggerShutdownDialog } from '../../components/ShutdownDialog';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../components/shared/ContextMenu';
 import { formatTokenRate, rowReporting, tokenRateView, useTokenRate, type TokenRateView } from '../../lib/tokenRate';
 import { useSharedTick } from '../../lib/useSharedTick';
+import { useUIPreferences } from '../../hooks/useUIPreferences';
 import type { Agent, Issue } from '../../types';
 import { TokenRateGraph } from './TokenRateGraph';
 
@@ -109,7 +110,8 @@ export function AgentsMenu() {
   }, [open]);
 
   const count = working.count;
-  const tokenRate = useTokenRate(true);
+  const { prefs } = useUIPreferences();
+  const tokenRate = useTokenRate(prefs.tokenRate);
   const view = tokenRateView(tokenRate, working.rows.map(rowReporting));
   const label = agentsWorkingLabel(count);
 
@@ -120,7 +122,7 @@ export function AgentsMenu() {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={view.kind === 'missing' ? label : `${label}, ${rateText(view).replace('/min', '')} tokens per minute`}
+        aria-label={!prefs.tokenRate || view.kind === 'missing' ? label : `${label}, ${rateText(view).replace('/min', '')} tokens per minute`}
         data-testid="agents-menu-trigger"
         onClick={() => setOpen((value) => !value)}
         className="inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
@@ -132,10 +134,14 @@ export function AgentsMenu() {
         />
         <span className="max-sm:hidden">{label}</span>
         <span className="sm:hidden" aria-hidden="true">{count}</span>
-        <span className="inline-flex max-xl:hidden"><TokenRateGraph view={view} width={48} height={16} /></span>
-        <span data-testid="token-rate-value" className="min-w-[6ch] text-right tabular-nums text-muted-foreground max-lg:hidden">
-          {rateText(view)}
-        </span>
+        {prefs.tokenRate && (
+          <>
+            <span className="inline-flex max-xl:hidden"><TokenRateGraph view={view} width={48} height={16} /></span>
+            <span data-testid="token-rate-value" className="min-w-[6ch] text-right tabular-nums text-muted-foreground max-lg:hidden">
+              {rateText(view)}
+            </span>
+          </>
+        )}
         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground max-sm:hidden" aria-hidden="true" />
       </button>
       {open && (

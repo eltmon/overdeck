@@ -132,6 +132,7 @@ describe('AgentsMenu', () => {
   afterEach(() => {
     useDashboardStore.setState({ agentsById: {}, issuesRaw: [] } as Parameters<typeof useDashboardStore.setState>[0]);
     useTokenRateStore.setState({ snapshot: null, stale: false });
+    localStorage.removeItem('overdeck.ui.preferences');
     mocks.triggerEmergencyStop.mockReset();
     mocks.subscribe.mockClear();
     setWorking([]);
@@ -383,6 +384,18 @@ describe('AgentsMenu', () => {
       act(() => useTokenRateStore.setState({ stale: true }));
       expectMissing();
     });
+  });
+
+  it('shows no token rate and opens no stream when the Appearance switch is off (PAN-7208)', () => {
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ tokenRate: false }));
+    setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+    renderMenu();
+    act(() => setTokenRate(47_000));
+
+    const trigger = screen.getByRole('button', { name: '1 agent working' });
+    expect(within(trigger).queryByTestId('token-rate-graph')).toBeNull();
+    expect(within(trigger).queryByTestId('token-rate-value')).toBeNull();
+    expect(mocks.subscribe).not.toHaveBeenCalled();
   });
 
   describe('passive conversations read (PAN-6485)', () => {

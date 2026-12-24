@@ -303,6 +303,7 @@ src/components/KanbanBoard/__tests__/board-review.test.tsx
 src/components/KanbanBoard/__tests__/factory-answers.test.tsx
 src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx
 src/components/RestartApprovalBanner.test.tsx
+src/components/Settings/__tests__/AppearanceSection.test.tsx
 src/components/Settings/__tests__/ColorThemeEditor.test.tsx
 src/components/Settings/__tests__/ColorThemeEditorPreview.test.tsx
 src/components/Settings/__tests__/ColorThemeImportPreview.test.tsx
