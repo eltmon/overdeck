@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7137",
   "created": "2026-12-24T08:01:21.456Z",
-  "updated": "2026-12-24T08:25:51.763Z",
+  "updated": "2026-12-24T08:25:52.583Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -274,6 +274,11 @@
     "epics-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T08:25:51.763Z"
+    },
+    "epic-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7137",
+      "claimedAt": "2026-12-24T08:25:52.582Z"
     }
   }
 }
