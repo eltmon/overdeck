@@ -468,6 +468,7 @@ export async function migrateLocalToRemote(
           const removeResult = await removeWorkspace({
             projectConfig,
             featureName: issueId.toLowerCase(),
+            wipeVolumes: 'caches', // The database does not move with the branch.
           });
           result.steps.push(...removeResult.steps);
           if (removeResult.errors.length > 0) {

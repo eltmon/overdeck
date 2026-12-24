@@ -33,11 +33,11 @@ const KNOWN_CALL_SITES = new Set([
   'cli/commands/unpause.ts|const result = await resumeAgent(agentId);',
   'dashboard/server/pending-feedback.ts|* dies after writing feedback and before messageAgent() completes, startup',
   'dashboard/server/routes/agents/lifecycle-restart.ts|console.log(`[agents/resume] ${id} dispatching resumeAgent() with opts=${JSON.stringify(resumeOpts)}`);',
-  'dashboard/server/routes/agents/lifecycle-restart.ts|const result = yield* Effect.promise(() => resumeAgent(id, message, resumeOpts));',
+  'dashboard/server/routes/agents/lifecycle-restart.ts|const result = yield* Effect.promise(() => origin.run(() => resumeAgent(id, message, resumeOpts)));',
   'dashboard/server/routes/agents/lifecycle-stop.ts|.then(({ resumeAgent }) => resumeAgent(id))',
   // PAN-4292: a dashboard steer passes { steer: true }
-  'dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, message, \'dashboard:user-message\', ...(options.steer ? [{ steer: true }] as const : []));',
-  'dashboard/server/routes/agents/messaging.ts|yield* Effect.promise(() => messageAgent(id, pokeMsg));',
+  'dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, message, label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });',
+  'dashboard/server/routes/agents/messaging.ts|const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, \'internal\', { sender: from.caller.sender }));',
   // PAN-3960: a live planner's user message goes through the backend-aware
   // delivery door (it was a raw tmux sendKeys, which cannot reach a Herdr pane).
   'dashboard/server/routes/misc/planning.ts|const delivery = await deliverAgentMessage(sessionName, message, \'planning user message\');',
@@ -52,6 +52,8 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/routes/workspaces.ts|await messageAgent(agentId, message);',
   'dashboard/server/routes/workspaces/merge-strike.ts|assertDelivered(agentId, await messageAgent(agentId, rebaseMsg));',
   'dashboard/server/services/agent-spawner.ts|await messageAgent(agentId, msg);',
+  // PAN-7201: the operator's answer to an agent's question; a failed delivery opens the question again.
+  'dashboard/server/services/agent-questions.ts|const result = await deliverAgentMessage(asker.id, message, \'agent-question-answer\', undefined, { sender: senderFromEnv({}) });',
   // PAN-6363: bot task report/expiry delivered to the sending agent; any outcome but delivered is held and retried.
   'dashboard/server/services/bot-tasks.ts|const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);',
   // PAN-5342: Resume all on the shutdown offer resumes each agent the drain
@@ -76,13 +78,30 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/crashed-work-resume.ts|resumeAgent: async (agentId) => (await import(\'../agents/resume.js\')).resumeAgent(agentId, undefined, { resumeCause: \'system\' }),',
   'lib/cloister/crashed-work-resume.ts|result = await deps.resumeAgent(agent.id);',
   'lib/cloister/deacon-api-recovery.ts|await deliverAgentMessage(pane.agentId, CONTINUE_MSG, \'deacon-lite:checkApiErrorAgents\');',
-  'lib/cloister/deacon-lite.ts|await deliverAgentMessage(',
+  // PAN-6963: checkStuckWorkAgents moved out of deacon-lite.ts; its nudge is advisory and hourly.
+  'lib/cloister/stuck-work-nudge.ts|await deliverAgentMessage(agent.id, message, \'deacon-lite:checkStuckWorkAgents\');',
+  // PAN-7335: one advisory reminder to a reviewer that stopped without a verdict; it is journaled first, and a failed send is logged.
+  'lib/cloister/reviewer-reminder.ts|send: (agentId, message) => deliverAgentMessage(agentId, message, \'deacon-lite:remindReviewersWithoutVerdict\'),',
   // PAN-5667: the Flywheel watchdog nudges a stalled loop with /pan-flywheel. A
   // failed delivery is logged to the activity feed and deacon.log, and the same
   // stall is nudged again 20 minutes later.
   'lib/cloister/flywheel-watchdog.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, FLYWHEEL_SKILL_COMMAND, CALLER);',
+  // PAN-6956: the startable-item watch tells a ticking Flywheel loop about an
+  // order-book item it left unstarted for 30 minutes. A failed delivery is
+  // logged to deacon.log and not retried; the next tick's miss raises a
+  // needs-you row instead.
+  'lib/cloister/closed-issue-stop.ts|const delivery = await deliverAgentMessage(session, message, \'closed-issue-reaper\');',
+  'lib/cloister/flywheel-startable-watch.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, message, CALLER);',
+  // PAN-7274: the Flywheel hears about feedback that reached nobody before the
+  // operator does. A failed delivery is logged and not retried: the operator's
+  // needs-you row follows 10 minutes later either way.
+  'lib/cloister/undelivered-feedback-patrol.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, message, CALLER);',
   'lib/cloister/deacon-swarm-completion.ts|await messageAgent(',
   'lib/cloister/deacon-swarm.ts|sendStallEvent: (agentId, message) => messageAgent(agentId, message, \'deacon:swarm-stall\'),',
+  // PAN-7272: tells the author of a merge that main is red; undelivered, the merge is still named in the Needs you entry.
+  "dashboard/server/services/red-main.ts|await (await messaging).messageAgent(session, message, 'red-main');",
+  // PAN-7222: tells the live conversation in a worktree why its pull request gets no review; undelivered, it is a PR comment and a Needs you.
+  "lib/cloister/follow-up-pr.ts|if ((await messageAgent(session, text, 'pr-adoption')).delivered) return conversation.name;",
   'lib/cloister/feedback-target.ts|const result = await resumeAgent(agentId);',
   'lib/cloister/preemption.ts|const result = await resumeAgent(agent.id);',
   'lib/cloister/preemption.ts|const result = await resumeAgent(agentId);',
@@ -93,7 +112,7 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/review-convoy.ts|await messageAgent(params.synthesisAgentId, `REVIEWER_FAILED ${subRole} ${result.error ?? result.message}`);',
   'lib/cloister/review-convoy.ts|const resumeResult = await resumeAgent(reviewerAgent, prompt);',
   'lib/cloister/review-verdict-feedback.ts|deliveryOutcome = await messageAgent(',
-  'lib/cloister/review-verdict-feedback.ts|deliveryOutcome = await messageAgent(target.agentId, message, \'internal\', {',
+  'lib/cloister/review-verdict-feedback.ts|deliveryOutcome = await messageAgent(target.agentId, message, \'review-verdict\', {',
   'lib/cloister/conflict-repair.ts|return await messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true, dedupKey });',
   'lib/cloister/conflict-repair.ts|return messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true });',
   // PAN-4773: CodeRabbit findings are keyed per review, with conflict repair's unkeyed fallback;
@@ -105,7 +124,7 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/blocker-wake.ts|return await messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true, dedupKey });',
   'lib/cloister/blocker-wake.ts|return messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true });',
   'lib/cloister/service-reactive.ts|await (await import(\'../agents/messaging.js\')).messageAgent(',
-  'lib/cloister/specialists-feedback.ts|await messageAgent(agentSession, msg);',
+  'lib/cloister/specialists-feedback.ts|await messageAgent(agentSession, msg, \'specialist-feedback\');',
   'lib/cloister/swarm-foreman.ts|await deps.messageAgent(agentId, options.prompt ?? `Continue managing ${issue} as its swarm foreman. Run pan swarm status ${issue} --json before acting.`, \'pan-swarm\');',
   // PAN-4030: UAT feedback is keyed per failing anchor, with review's unkeyed fallback for ACP/Channels.
   'lib/cloister/uat-failure-feedback.ts|return await messageAgent(agentId, message, \'internal\', dedupKey ? { ...baseOpts, dedupKey } : baseOpts);',

@@ -16,6 +16,9 @@
  * - merges: `mergeCommitsSince` on `origin/<base>` and the local `<base>`,
  *   unioned by sha (D-3); a git failure leaves the merge unknown, never a 500;
  * - delivery facts: `delivery_facts` (`src/lib/cloister/delivery-facts.ts`);
+ * - timelines: `delivery_timelines` (`src/lib/cloister/delivery-timelines.ts`,
+ *   PAN-7338), the merged pull requests of an issue; a failed read gives none,
+ *   and a timeline alone does not make an issue an attempt;
  * - tracker rows: the shared issue cache (request time and closed state);
  * - release records (PAN-6518, only with `verification.release.enabled`):
  *   environment, and the seven-day regressions and rollbacks (D-10);
@@ -27,6 +30,9 @@
  * issues. A polyrepo project, or one without a path, answers `unavailable`
  * (D-17). Every issue id from a source is post-filtered with
  * `resolveProjectFromIssueSync`, so one project's rows never come from another.
+ * PAN-6944: an issue that spans registered projects (`requiresMergeSet`) gets
+ * no merge time from this project's merge commits: one member's merge is not
+ * the issue's. A failed membership read counts as spanning.
  */
 import { Data, Effect, FileSystem } from 'effect';
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
@@ -36,10 +42,12 @@ import type {
   DeliveryMetricsResponse,
   DeliveryOutcome,
   DeliverySourceName,
+  DeliveryTimeline,
   DeliveryWindowDays,
 } from '@overdeck/contracts';
 
 import { deliveryCaptureStartedAt, listDeliveryFacts, type DeliveryFact } from '../../../lib/cloister/delivery-facts.js';
+import { listDeliveryTimelines, type DeliveryTimelineRow } from '../../../lib/cloister/delivery-timelines.js';
 import { resolveReleaseVerificationConfig } from '../../../lib/cloister/factory-release-checks.js';
 import { mergeCommitsSince, type MergeCommit } from '../../../lib/cloister/factory-release-git.js';
 import { listReleaseRecords, type ReleaseRecord } from '../../../lib/cloister/factory-release-store.js';
@@ -50,6 +58,7 @@ import {
 } from '../../../lib/cloister/review-run-records.js';
 import { isPlanAccountKey } from '../../../lib/costs/account-key.js';
 import { getProjectPanPaths, readSpec } from '../../../lib/pan-dir/specs.js';
+import { requiresMergeSet } from '../../../lib/merge-set.js';
 import { defaultBranchForRepo } from '../../../lib/project-repos.js';
 import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
 import { readWorkflowPin } from '../../../lib/xbrief/factory-recipes.js';
@@ -94,8 +103,12 @@ export interface DeliveryAttemptsDeps {
   /** Facts at or after `sinceMs`, only for `issueIds` when given. */
   listFacts(query: { issueIds?: readonly string[]; sinceMs: number }): Promise<DeliveryFact[]>;
   captureStartedAt(): Promise<number | null>;
+  /** Timelines of the project's pull requests merged in the range, oldest first. */
+  listTimelines(query: { projectKey: string; startMs: number; endMs: number }): Promise<DeliveryTimelineRow[]>;
   listReleaseRecords(projectKey: string, sinceIso: string): Promise<ReleaseRecord[]>;
   releaseEnabled(project: ProjectConfig): boolean;
+  /** PAN-6944: the issue merges through a merge set (it spans registered projects); throws on a bad record. */
+  mergesAsSet(issueId: string, project: ProjectConfig): boolean;
   trackerRows(): Promise<DeliveryTrackerRow[]>;
   /** The file names in a spec directory; read once per call (D-18). */
   listSpecFiles(specsDir: string): Promise<string[]>;
@@ -128,8 +141,10 @@ export const defaultDeliveryAttemptsDeps: DeliveryAttemptsDeps = {
   listReviewRecords: async (issueIds) => listReviewRunRecordsForIssues(issueIds),
   listFacts: async (query) => listDeliveryFacts(query),
   captureStartedAt: async () => deliveryCaptureStartedAt(),
+  listTimelines: async (query) => listDeliveryTimelines(query),
   listReleaseRecords: (projectKey, sinceIso) => listReleaseRecords(projectKey, { since: sinceIso }),
   releaseEnabled: (project) => resolveReleaseVerificationConfig(project).enabled,
+  mergesAsSet: (issueId, project) => requiresMergeSet(issueId, project),
   trackerRows: async () => trackerRowsFromCache(),
   listSpecFiles: (specsDir) =>
     Effect.runPromise(
@@ -397,6 +412,11 @@ function groupByIssue<T extends { issueId: string }>(rows: readonly T[]): Map<st
   return groups;
 }
 
+/** A stored timeline without the columns that are not in the contract. */
+function wireTimeline({ issueId: _issue, projectKey: _project, repository: _repository, journaledAt: _journaled, ...timeline }: DeliveryTimelineRow): DeliveryTimeline {
+  return timeline;
+}
+
 function tryPromise<T>(source: string, run: () => Promise<T>): Effect.Effect<T, DeliveryAttemptsError> {
   return Effect.tryPromise({ try: run, catch: () => new DeliveryAttemptsError({ source }) });
 }
@@ -454,7 +474,19 @@ export function buildDeliveryAttempts(
     const trackerById = new Map((tracker ?? []).map((row) => [row.issueId.toUpperCase(), row]));
     const workflows = yield* Effect.promise(() => readWorkflows(getProjectPanPaths(project.path).specsDir, ids, deps));
     const recordsById = groupByIssue(yield* tryPromise('review-records', () => deps.listReviewRecords(ids)));
-    const mergedAtById = mergedAtByIssue(sources.merges);
+    const asSet = new Map<string, boolean>();
+    const mergesAsSet = (issueId: string): boolean => {
+      const id = issueId.toUpperCase();
+      if (!asSet.has(id)) {
+        try {
+          asSet.set(id, deps.mergesAsSet(id, project));
+        } catch {
+          asSet.set(id, true);
+        }
+      }
+      return asSet.get(id)!;
+    };
+    const mergedAtById = mergedAtByIssue(sources.merges.filter((merge) => !mergesAsSet(merge.issueId)));
     const releaseVerification = deps.releaseEnabled(project);
     const releaseRecords = releaseVerification
       ? yield* optional<ReleaseRecord[] | null>(() => deps.listReleaseRecords(projectKey, new Date(lookbackMs).toISOString()), null)
@@ -462,6 +494,8 @@ export function buildDeliveryAttempts(
     if (releaseVerification && releaseRecords === null) unavailableSources.push('release');
     // D-9: an issue's whole fact history, not only the facts inside the lookback.
     const factsById = groupByIssue(ids.length > 0 ? yield* tryPromise('facts', () => deps.listFacts({ issueIds: ids, sinceMs: 0 })) : []);
+
+    const timelinesById = groupByIssue(yield* optional<DeliveryTimelineRow[]>(() => deps.listTimelines({ projectKey, startMs, endMs }), []));
 
     const attempts: DeliveryAttempt[] = kept.map((entry) => {
       const trackerRow = trackerById.get(entry.issueId);
@@ -509,6 +543,7 @@ export function buildDeliveryAttempts(
         regressions: release?.regressions ?? null,
         rollbacks: release?.rollbacks ?? null,
         cost: entry.cost,
+        timelines: (timelinesById.get(entry.issueId) ?? []).map(wireTimeline),
       };
     });
 

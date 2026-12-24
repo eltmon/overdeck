@@ -1,6 +1,8 @@
 import { getCostsByIssueSnapshot } from './dashboard-cost-snapshot.js';
 import { listDeliveryCostRowsJob } from './delivery-cost-rows-job.js';
+import { readTranscriptActivity } from '../../../lib/cloister/transcript-activity.js';
 import { getAgentCostStats } from '../../../lib/overdeck/cost-sync.js';
+import { readTokenRateRows } from '../../../lib/overdeck/token-rate-rows.js';
 import { reclassifyUnknownCostEvents } from '../../../lib/costs/attribution.js';
 import {
   closeChunkSearchHandles,
@@ -46,46 +48,14 @@ import { parseCodexConversationMessages } from './codex-conversation-parser.js';
 import { parseKimiConversationMessages } from './kimi-conversation-parser.js';
 import { parseOhmypiConversationMessages } from './ohmypi-conversation-parser.js';
 import { parsePiConversationMessages } from './pi-conversation-parser.js';
+import { readCachedClaudeTranscript } from './conversation/claude-transcript-reader.js';
+import { transcriptOutlineJob } from './conversation/transcript-index.js';
 import { parseEntireConversation } from './conversation-service.js';
 import type { ParseResult } from './conversation-service.js';
+import type { DashboardDbOperation } from './dashboard-db-task.js';
+import { createUsageLedger, usageLedgerKeptFile } from './usage-ledger.js';
 
-type DashboardDbOperation =
-  | 'getAgentCostStats'
-  | 'getCostsByIssueSnapshot'
-  | 'getConversationSearchStats'
-  | 'getConversationLedgerCosts'
-  | 'getDiscoveredStats'
-  | 'listDiscoveredSessions'
-  | 'listSessionsFeed'
-  | 'getSessionsFeedFacets'
-  | 'getDiscoveredSessionById'
-  | 'aggregateDiscoveredSessionCost'
-  | 'aggregateDiscoveredSessionCostBy'
-  | 'searchSessions'
-  | 'searchSessionsSemantic'
-  | 'scanConversations'
-  | 'discoverConversationFiles'
-  | 'enrichSessions'
-  | 'embedSessions'
-  | 'getConversationByName'
-  | 'getSetting'
-  | 'setSetting'
-  | 'getArtifactBySlug'
-  | 'listArtifactsForWorkspaceOrIssue'
-  | 'unshareArtifactBySlug'
-  | 'parseTranscriptSnapshot'
-  | 'costReconcileSweep'
-  | 'reclassifyUnknownCostEvents'
-  | 'searchConversationBm25'
-  | 'searchConversationVector'
-  | 'filterLiveConversationSessions'
-  | 'upgradeConversationSearchIndex'
-  | 'indexConversationFile'
-  | 'pruneConversationSearchSessions'
-  | 'removeConversationSearchFile'
-  | 'listDeliveryCostRows';
-
-type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial';
+type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial' | 'claude-window';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
 
 const transcriptParsers: Record<TranscriptParserName, TranscriptParser> = {
@@ -96,7 +66,9 @@ const transcriptParsers: Record<TranscriptParserName, TranscriptParser> = {
   kimi: parseKimiConversationMessages,
   muse: parseMuseConversationMessages,
   'prime-agent': parsePrimeAgentConversationMessages,
+  // The whole transcript, for a shared session's history; every other view reads 'claude-window'.
   'claude-initial': sessionFile => parseEntireConversation(sessionFile, { flushPendingToolUse: false }),
+  'claude-window': readCachedClaudeTranscript,
 };
 
 interface DashboardDbRequest {
@@ -229,6 +201,19 @@ async function runJob(
       return removeConversationSearchFileJob(payload as Parameters<typeof removeConversationSearchFileJob>[0]);
     case 'listDeliveryCostRows':
       return listDeliveryCostRowsJob(payload as Parameters<typeof listDeliveryCostRowsJob>[0]);
+    case 'readTranscriptActivity':
+      return readTranscriptActivity(payload as Parameters<typeof readTranscriptActivity>[0]);
+    case 'readTokenRateRows':
+      return readTokenRateRows(payload as Parameters<typeof readTokenRateRows>[0]);
+    case 'transcriptOutline':
+      return transcriptOutlineJob(payload as Parameters<typeof transcriptOutlineJob>[0]);
+    case 'rebuildUsageLedger':
+      return createUsageLedger({ keptFile: usageLedgerKeptFile() }).catchUp();
+    default: {
+      // The type check fails here when an operation of the task has no case; a job must never answer "ok" undone.
+      const unknown: never = operation;
+      throw new Error(`Unknown dashboard database job: ${String(unknown)}`);
+    }
   }
 }
 

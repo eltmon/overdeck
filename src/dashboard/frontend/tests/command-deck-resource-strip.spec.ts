@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { isGet, nextResponse } from './fixtures/next-response.js';
 
 const DASHBOARD_URL = process.env['DASHBOARD_URL'] ?? 'http://localhost:3010';
 
@@ -161,7 +162,7 @@ async function selectSidebarProject(page: Page, projectName: string) {
 
 test.describe('Command Deck resource strip', () => {
   test('renders concrete resource icons and hover details for resource-allocated issues', async ({ page }) => {
-    await page.route('**/api/issues/resource-allocated', async (route) => {
+    await page.route('**/api/issues/resource-allocated*', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -221,7 +222,7 @@ test.describe('Command Deck resource strip', () => {
       });
     });
     // PAN-1696: the merge-train surfaces read the aggregate namespace now.
-    await page.route('**/api/merge-train/generations', async (route) => {
+    await page.route('**/api/merge-train/generations?view=members', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -301,11 +302,14 @@ test.describe('Command Deck resource strip', () => {
     await expect(pan862Item.getByTitle('docker: 1 container')).toHaveCount(0);
     await expect(pan862Item.getByText('Containers', { exact: true })).toBeVisible();
     await expect(pan862Item.getByText('1 container', { exact: true })).toBeVisible();
+    // The popover reads its details once, on the first hover or focus, so listen before the next click (PAN-7031).
+    const popoverDetails = nextResponse(page, isGet('/api/issues/PAN-862/resource-details'));
     await pan862Item.getByRole('button', { name: 'Expand resources' }).click();
     await expect(pan862Item.getByTitle('pan-862-db')).toBeVisible();
     await expect(pan862Item.getByText('workspace', { exact: true })).toHaveCount(0);
     await expect(pan862Item.getByText('branch local 1 · remote 1', { exact: true })).toHaveCount(0);
     await workspaceIcon.hover();
+    await popoverDetails;
 
     await expect(pan862Item.getByText('workspace: /tmp/workspaces/feature-pan-862', { exact: true })).toBeVisible();
     await expect(pan862Item.getByText('branch (local): feature/pan-862', { exact: true })).toBeVisible();

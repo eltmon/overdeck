@@ -6,7 +6,7 @@ import { ProjectHome } from '../Stage/ProjectHome';
 import { IssueOverview } from '../Stage/IssueOverview';
 import { ALL_PROJECTS_KEY, NO_PROJECT_KEY, NO_PROJECT_LABEL } from './projectsData';
 import { showConversationInAllDeck } from '../Stage/openConversationInDeck';
-import { type Conversation } from './ConversationList';
+import type { Conversation } from './ConversationList';
 import { openConversationTab } from './openConversationTab';
 import { type ViewMode } from '../chat/ConversationPanel';
 import type { Issue } from '../../types';
@@ -22,7 +22,8 @@ import { usePriorityConversation } from './usePriorityConversation';
 import { LoadingBoundary } from '../primitives/LoadingBoundary';
 import { useDeckProjects } from '../frame/deck/useDeckProjects';
 import { useIssueCosts } from '../frame/deck/useIssueCosts';
-import { fetchConversations, useProjectScope } from '../frame/deck/useProjectScope';
+import { useProjectScope } from '../frame/deck/useProjectScope';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import { openIssueTabIn, useIssueSessionActions } from '../frame/deck/useIssueSessionActions';
 import { useCreateConversation } from '../frame/deck/useCreateConversation';
 import { readDeckHistoryEntry, withDeckHistoryMode, writeDeckDestination } from '../../lib/deckHistory';
@@ -129,7 +130,7 @@ export function CommandDeck({
   const { handleSelectFeature } = useIssueSessionActions(selectedProject);
   const {
     projectConvs, projectIssueIds, selectedProjectData, visibleFeatures,
-    selectedRegisteredProject, resolveConversationProjectName, membership,
+    selectedRegisteredProject, resolveConversationProjectName, membership, sessionTreesLoaded,
   } = useProjectScope(selectedProject, conversations);
   const isProjectValidationPending = membership.pending;
   const showUnknownProject = membership.unknown;
@@ -337,6 +338,9 @@ export function CommandDeck({
                   issueCostDetails={issueCostDetails}
                   onSelectFeature={(feature) => handleSelectFeature(feature.issueId)}
                   onNewConversation={(projectKey, message) => createInDeck(projectKey, undefined, message)}
+                  agentDataPending={!sessionTreesLoaded}
+                  scan={selectedProjectData?.scan}
+                  keptAt={selectedProjectData?.keptAt}
                   api={api}
                 />
               )}

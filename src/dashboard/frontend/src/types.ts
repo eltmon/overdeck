@@ -315,8 +315,9 @@ export interface HostVitalsSnapshot {
     spark: number[];
   };
   mem: {
-    usedBytes: number;
-    availableBytes: number;
+    /** PAN-7076: null when the host gave no usable reading. */
+    usedBytes: number | null;
+    availableBytes: number | null;
     swapUsedBytes: number;
     swapTotalBytes: number;
   };
@@ -392,7 +393,7 @@ export interface CapacityForecastSnapshot {
 }
 
 /** PAN-5847: the metrics `GET /api/resources/history/:range` returns a series for. */
-export type ResourceHistoryMetric = 'cpu' | 'mem' | 'swap' | 'disk' | 'agents' | 'containers' | 'cpuPsi' | 'cost';
+export type ResourceHistoryMetric = 'cpu' | 'mem' | 'swap' | 'disk' | 'agents' | 'containers' | 'cpuPsi' | 'cost' | 'memAvailable' | 'swapUsed';
 export type ResourceHistoryRange = '1h' | '24h' | '7d';
 
 export interface ResourceHistoryPoint {
@@ -402,6 +403,8 @@ export interface ResourceHistoryPoint {
   value: number;
   /** PAN-5847: largest sample in the slot; older servers omit it. */
   max?: number;
+  /** PAN-7055: smallest sample in the slot; only on `memAvailable` points. */
+  min?: number;
 }
 
 /** PAN-5847: the structured owner of an annotation, resolved on the server. */
@@ -581,6 +584,8 @@ export interface HostProcessResource {
 export interface StartAgentGuardrailWarning {
   severity?: 'warning' | 'critical';
   code?: string;
+  /** PAN-7076: the start went ahead without asking; show the message. */
+  informational?: true;
   message: string;
 }
 
@@ -613,6 +618,7 @@ export interface StateTransitionResult {
 export type {
   BackendPane,
   DerivedIssueState,
+  DerivedTicket,
   IssueAttention,
   IssueState as DerivedIssueStateName,
   AgentRole as BackendPaneRole,

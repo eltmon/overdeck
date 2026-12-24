@@ -10,29 +10,34 @@
 
 import { execFile } from 'child_process'
 import { promisify } from 'util'
-import { randomUUID } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { mkdtemp, rm } from 'fs/promises'
 import { Effect } from 'effect'
 import { CheckpointError, InvalidAgentIdError, VcsError } from '../errors.js'
 import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../git/nested-repositories.js'
-import { gitEnvForFolder } from '../git/folder-git.js'
+import { findFolderToplevel, gitEnvForFolder } from '../git/folder-git.js'
+import { execFileRead } from '../spawn-helper/client.js'
 import { PAN_RUNTIME_SUBDIRS } from '../state-plane.js'
 import { diffOptionArgs, parseNumstatWithStatus, type DiffOptions, type TurnDiffFileChange } from '../diffs/diff-output.js'
+import { workingTreeStamp } from './working-tree-stamp.js'
 
 const execFileAsync = promisify(execFile)
 
 /**
  * Every git call here. PAN-6850: an agent may write the `.git` in `cwd`, so git runs pinned to the
- * worktree the registered checkout records (`gitEnvForFolder`); `env` adds to that.
+ * worktree the registered checkout records (`gitEnvForFolder`); `env` adds to that. A command that only
+ * reads starts in the spawn helper (PAN-7253); one that writes must not run twice, so it never does.
  */
+const READS = new Set(['cat-file', 'diff', 'diff-files', 'for-each-ref', 'ls-files', 'rev-list', 'rev-parse', 'show'])
+
 async function git(
   args: string[],
   options: { cwd: string; env?: NodeJS.ProcessEnv; encoding?: 'utf-8'; maxBuffer?: number },
 ): Promise<{ stdout: string }> {
   const pinned = await gitEnvForFolder(options.cwd)
-  return execFileAsync('git', args, {
+  return (READS.has(args[0]!) ? execFileRead : execFileAsync)('git', args, {
     ...options,
     encoding: 'utf-8',
     ...(pinned || options.env ? { env: { ...(pinned ?? process.env), ...options.env } } : {}),
@@ -130,24 +135,55 @@ async function resolveCheckpointCommit(cwd: string, agentId: string, turnId: str
   }
 }
 
-async function captureCheckpointBody(cwd: string, agentId: string, turnId: string): Promise<void> {
+/** Both commits of a checkpoint diff, in one git (PAN-5972). Throws, naming the missing one, when a ref is gone. */
+async function resolveCheckpointPair(cwd: string, agentId: string, fromTurnId: string, toTurnId: string): Promise<{ fromCommit: string; toCommit: string }> {
+  const both = await git(['rev-parse', ...[fromTurnId, toTurnId].map((turnId) => `${checkpointRef(agentId, turnId)}^{commit}`)], {
+    cwd,
+    encoding: 'utf-8',
+  }).then(({ stdout }) => stdout.split('\n').filter(Boolean), () => [])
+  if (both.length === 2) return { fromCommit: both[0]!, toCommit: both[1]! }
+  const fromCommit = await resolveCheckpointCommit(cwd, agentId, fromTurnId)
+  const toCommit = await resolveCheckpointCommit(cwd, agentId, toTurnId)
+  if (!fromCommit || !toCommit) {
+    throw new Error(`Checkpoint ref unavailable for diff: from=${fromTurnId}(${fromCommit}) to=${toTurnId}(${toCommit})`)
+  }
+  return { fromCommit, toCommit }
+}
+
+/**
+ * Commits `tree` and points the hidden ref of the checkpoint at the commit. Not once `signal` is aborted: the
+ * caller stopped waiting and went on, so the tree can hold what an agent wrote after the moment the id names.
+ */
+async function commitCheckpoint(cwd: string, agentId: string, turnId: string, tree: string, signal?: AbortSignal): Promise<void> {
+  const env: NodeJS.ProcessEnv = {
+    GIT_AUTHOR_NAME: CHECKPOINT_AUTHOR_NAME,
+    GIT_AUTHOR_EMAIL: CHECKPOINT_AUTHOR_EMAIL,
+    GIT_COMMITTER_NAME: CHECKPOINT_AUTHOR_NAME,
+    GIT_COMMITTER_EMAIL: CHECKPOINT_AUTHOR_EMAIL,
+  }
+  const message = `pan checkpoint turnId=${turnId}`
+  const { stdout: commitOid } = await git(['commit-tree', tree, '-m', message], { cwd, env })
+  const commit = commitOid.trim()
+  if (!commit) {
+    throw new Error('git commit-tree returned empty commit oid')
+  }
+  signal?.throwIfAborted()
+  await git(['update-ref', checkpointRef(agentId, turnId), commit], { cwd })
+}
+
+async function captureCheckpointBody(cwd: string, agentId: string, turnId: string, signal?: AbortSignal): Promise<void> {
   assertSafeAgentId(agentId)
   const tempDir = await mkdtemp(join(tmpdir(), 'pan-checkpoint-'))
   const tempIndex = join(tempDir, `index-${randomUUID()}`)
 
   try {
-    const env: NodeJS.ProcessEnv = {
-      GIT_INDEX_FILE: tempIndex,
-      GIT_AUTHOR_NAME: CHECKPOINT_AUTHOR_NAME,
-      GIT_AUTHOR_EMAIL: CHECKPOINT_AUTHOR_EMAIL,
-      GIT_COMMITTER_NAME: CHECKPOINT_AUTHOR_NAME,
-      GIT_COMMITTER_EMAIL: CHECKPOINT_AUTHOR_EMAIL,
-    }
+    const env: NodeJS.ProcessEnv = { GIT_INDEX_FILE: tempIndex }
 
     // Seed temp index from HEAD if it exists
-    const headExists = await resolveHeadCommit(cwd)
-    if (headExists) {
+    try {
       await git(['read-tree', 'HEAD'], { cwd, env })
+    } catch (error) {
+      if (await resolveHeadCommit(cwd)) throw error
     }
 
     // Stage all working tree changes into temp index.
@@ -189,19 +225,42 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
       throw new Error('git write-tree returned empty tree oid')
     }
 
-    // Create commit from tree
-    const message = `pan checkpoint turnId=${turnId}`
-    const { stdout: commitOid } = await git(['commit-tree', tree, '-m', message], { cwd, env })
-    const commit = commitOid.trim()
-    if (!commit) {
-      throw new Error('git commit-tree returned empty commit oid')
-    }
-
-    // Point the hidden ref at the new commit
-    await git(['update-ref', checkpointRef(agentId, turnId), commit], { cwd })
+    await commitCheckpoint(cwd, agentId, turnId, tree, signal)
   } finally {
     await rm(tempDir, { recursive: true, force: true })
   }
+}
+
+/** Per folder, the last checkpoint `captureTurnCheckpointBody` took and the state of the working tree before and after it. */
+const lastTurnCheckpoints = new Map<string, { stamp: string; ref: string }>()
+
+/**
+ * PAN-5972: a turn ends and the next one begins on the same files, and most turns change none. The tree of the
+ * folder's last checkpoint is then committed again: 3 gits, where a capture starts 11. A message to the agent
+ * waits for this, so none of its gits goes through the background limit.
+ */
+async function captureTurnCheckpointBody(cwd: string, agentId: string, turnId: string, signal?: AbortSignal): Promise<void> {
+  assertSafeAgentId(agentId)
+  const toplevel = await findFolderToplevel(cwd)
+  const readStamp = async (): Promise<string | null> => {
+    const state = toplevel && await workingTreeStamp(toplevel, { atOnce: true })
+    return state ? createHash('sha256').update(state).digest('hex') : null
+  }
+  const stamp = await readStamp()
+  const last = lastTurnCheckpoints.get(cwd)
+  if (stamp && last?.stamp === stamp) {
+    try {
+      await commitCheckpoint(cwd, agentId, turnId, `${last.ref}^{tree}`, signal)
+      return
+    } catch {
+      signal?.throwIfAborted()
+      // The last checkpoint was pruned: take one.
+    }
+  }
+  await captureCheckpointBody(cwd, agentId, turnId, signal)
+  // An edit made during the capture and undone after it is in the tree, but in no later stamp.
+  if (stamp && await readStamp() === stamp) lastTurnCheckpoints.set(cwd, { stamp, ref: checkpointRef(agentId, turnId) })
+  else lastTurnCheckpoints.delete(cwd)
 }
 
 async function deleteCheckpointBody(cwd: string, agentId: string, turnId: string): Promise<void> {
@@ -225,12 +284,7 @@ async function diffCheckpointsBody(
   options: DiffOptions = {},
 ): Promise<string> {
   assertSafeAgentId(agentId)
-  const fromCommit = await resolveCheckpointCommit(cwd, agentId, fromTurnId)
-  const toCommit = await resolveCheckpointCommit(cwd, agentId, toTurnId)
-
-  if (!fromCommit || !toCommit) {
-    throw new Error(`Checkpoint ref unavailable for diff: from=${fromTurnId}(${fromCommit}) to=${toTurnId}(${toCommit})`)
-  }
+  const { fromCommit, toCommit } = await resolveCheckpointPair(cwd, agentId, fromTurnId, toTurnId)
 
   const args = ['diff', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), fromCommit, toCommit]
   if (filePath) args.push('--', filePath)
@@ -240,6 +294,27 @@ async function diffCheckpointsBody(
   return stdout
 }
 
+/** The changed files in `--raw --numstat` output. */
+function parseRawNumstat(lines: readonly string[]): TurnDiffFileChange[] {
+  const numstat: string[] = []
+  const nameStatus: string[] = []
+  for (const line of lines) {
+    if (!line.startsWith(':')) {
+      numstat.push(line)
+      continue
+    }
+    // `:<mode> <mode> <sha> <sha> <status>\t<path>[\t<path>]` -> `<status>\t<path>...`
+    const tab = line.indexOf('\t')
+    const status = line.slice(0, tab === -1 ? undefined : tab).split(' ')[4]
+    if (status && tab !== -1) nameStatus.push(`${status}${line.slice(tab)}`)
+  }
+  return parseNumstatWithStatus(numstat.join('\n'), nameStatus.join('\n'))
+}
+
+/** PAN-5972: the changed files between two commits never change, and a turn's row is asked for again and again. */
+const FILE_DIFFS_KEPT_MAX = 500
+const fileDiffs = new Map<string, readonly TurnDiffFileChange[]>()
+
 async function diffCheckpointFilesBody(
   cwd: string,
   agentId: string,
@@ -248,49 +323,20 @@ async function diffCheckpointFilesBody(
   options: DiffOptions = {},
 ): Promise<TurnDiffFileChange[]> {
   assertSafeAgentId(agentId)
-  const fromCommit = await resolveCheckpointCommit(cwd, agentId, fromTurnId)
-  const toCommit = await resolveCheckpointCommit(cwd, agentId, toTurnId)
+  const { fromCommit, toCommit } = await resolveCheckpointPair(cwd, agentId, fromTurnId, toTurnId)
 
-  if (!fromCommit || !toCommit) {
-    throw new Error(`Checkpoint ref unavailable for diff: from=${fromTurnId}(${fromCommit}) to=${toTurnId}(${toCommit})`)
-  }
+  const key = [cwd, fromCommit, toCommit, ...diffOptionArgs(options)].join('\0')
+  const known = fileDiffs.get(key)
+  if (known) return known.map((file) => ({ ...file }))
 
-  // Get additions/deletions per file
-  const { stdout: numstat } = await git([
-    'diff', '--numstat', '--no-color', ...diffOptionArgs(options), fromCommit, toCommit,
+  // Status and line counts in one git: `:<modes> <shas> <status>\t<path>…` lines, then the numstat lines.
+  const { stdout } = await git([
+    'diff', '--raw', '--numstat', '--no-color', ...diffOptionArgs(options), fromCommit, toCommit,
   ], { cwd, encoding: 'utf-8' })
-
-  // Get file status (A/M/D/R) per file
-  const { stdout: nameStatus } = await git([
-    'diff', '--name-status', '--no-color', fromCommit, toCommit,
-  ], { cwd, encoding: 'utf-8' })
-
-  // Parse name-status into a map
-  const statusMap = new Map<string, string>()
-  for (const line of nameStatus.split('\n')) {
-    if (!line.trim()) continue
-    const parts = line.split('\t')
-    if (parts.length >= 2) {
-      statusMap.set(parts[parts.length - 1], parts[0])
-    }
-  }
-
-  // Parse numstat and combine with status
-  const files: TurnDiffFileChange[] = []
-  for (const line of numstat.split('\n')) {
-    if (!line.trim()) continue
-    const [addStr, delStr, ...pathParts] = line.split('\t')
-    const path = pathParts.join('\t') // handle paths with tabs
-    if (!path) continue
-    files.push({
-      path,
-      kind: statusMap.get(path),
-      additions: parseInt(addStr, 10) || 0,
-      deletions: parseInt(delStr, 10) || 0,
-    })
-  }
-
-  return files.sort((a, b) => a.path.localeCompare(b.path))
+  const files = parseRawNumstat(stdout.split('\n'))
+  if (fileDiffs.size >= FILE_DIFFS_KEPT_MAX) fileDiffs.clear()
+  fileDiffs.set(key, files)
+  return files.map((file) => ({ ...file }))
 }
 
 async function listCheckpointsBody(cwd: string, agentId: string): Promise<string[]> {
@@ -370,10 +416,10 @@ export async function readCheckpointSummaries(
     // Blocks arrive in pair order, each opened by its commit id; a pair git
     // could not diff prints no block and keeps empty `files`.
     let cursor = 0
-    let current: { index: number; numstat: string[]; nameStatus: string[] } | null = null
+    let current: { index: number; lines: string[] } | null = null
     const close = (): void => {
       if (!current) return
-      filesByIndex.set(current.index, parseNumstatWithStatus(current.numstat.join('\n'), current.nameStatus.join('\n')))
+      filesByIndex.set(current.index, parseRawNumstat(current.lines))
       current = null
     }
     for (const line of stdout.split('\n')) {
@@ -382,21 +428,12 @@ export async function readCheckpointSummaries(
         let found = cursor
         while (found < pairs.length && pairs[found]!.to !== line) found += 1
         if (found < pairs.length) {
-          current = { index: pairs[found]!.index, numstat: [], nameStatus: [] }
+          current = { index: pairs[found]!.index, lines: [] }
           cursor = found + 1
         }
         continue
       }
-      if (!current || line.length === 0) continue
-      if (line.startsWith(':')) {
-        // `:<mode> <mode> <sha> <sha> <status>\t<path>[\t<path>]` -> `<status>\t<path>...`
-        const tab = line.indexOf('\t')
-        const meta = tab === -1 ? line : line.slice(0, tab)
-        const status = meta.split(' ')[4]
-        if (status && tab !== -1) current.nameStatus.push(`${status}${line.slice(tab)}`)
-      } else {
-        current.numstat.push(line)
-      }
+      current?.lines.push(line)
     }
     close()
   }
@@ -573,7 +610,17 @@ function assertSafeAgentIdProgram(agentId: string): Effect.Effect<void, InvalidA
 }
 
 /** Capture a checkpoint at the current working tree state. */
-export function captureCheckpoint(
+export function captureCheckpoint(cwd: string, agentId: string, turnId: string): Effect.Effect<void, CheckpointError | InvalidAgentIdError> {
+  return captureWith(captureCheckpointBody, cwd, agentId, turnId)
+}
+
+/** `captureCheckpoint` for a turn snapshot: cheaper while the folder did not change since its last one. */
+export function captureTurnCheckpoint(cwd: string, agentId: string, turnId: string): Effect.Effect<void, CheckpointError | InvalidAgentIdError> {
+  return captureWith(captureTurnCheckpointBody, cwd, agentId, turnId)
+}
+
+function captureWith(
+  capture: typeof captureCheckpointBody,
   cwd: string,
   agentId: string,
   turnId: string,
@@ -583,7 +630,7 @@ export function captureCheckpoint(
     // Never spawn git again for a workspace already known not to be a git repo.
     if (isCheckpointTargetDisabled(cwd)) return
     yield* Effect.tryPromise({
-      try: () => captureCheckpointBody(cwd, agentId, turnId),
+      try: (signal) => capture(cwd, agentId, turnId, signal),
       catch: (cause) => {
         noteCheckpointCaptureFailure(cwd, cause)
         return new CheckpointError({ agentId, operation: 'capture', message: String(cause), cause })

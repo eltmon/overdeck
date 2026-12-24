@@ -19,10 +19,8 @@ import { isolatedCallerOf, stripPendingQuestionForIsolated } from '../isolated-a
 import { authorizeControlAck } from './self-or-internal.js';
 import * as self from './conversations.js';
 import { crossSiteWriteRefusal } from '../linked-conversation-proxy.js';
-import { composerCommandAuthorizerForRequest } from '../composer-command-authorization.js';
 import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
-import { withConversationMessageReceipt } from '../services/conversation-message-receipts.js';
-import { resurfaceIdleSettleAfterMessage } from '../services/conversation-idle-resurface.js';
+import { conversationNameFromKey, conversationReadDependencies, sendConversationMessageAs } from '../services/conversation-message-door.js';
 import {
   backfillConversationModels,
   conversationRuntimeRootPids,
@@ -34,10 +32,8 @@ import {
   handleConversationSwitchModel,
   piConversationSystemPromptFiles,
   resolveAllowedHarness,
-  shouldReportUnresolvedLiveSession,
   spawnConversationSession,
   stopConversationRuntime,
-  tmuxSessionExists,
   waitForConversationRuntimeReady,
   waitForTmuxSession,
 } from '../../../lib/overdeck/conversation-runtime.js';
@@ -64,6 +60,10 @@ import {
   resolveSessionFile,
 } from '../../../lib/overdeck/conversation-reads.js';
 import { readMessagesQuery } from '../services/conversation/window.js';
+import { withApprovalWait } from '../services/conversation-approval-wait.js';
+import { permissionAnswerPathOf } from '../permission-answer-path.js';
+import { guardSessionPermissionAnswer } from '../../../lib/overdeck/session-permission-guard.js';
+import { createListDelta, LIST_MARK_HEADER } from '../services/list-delta.js';
 import { getMergedConversationList } from '../services/conversation-list-merged.js';
 import {
   invalidateConversationFavoritesCache,
@@ -75,6 +75,7 @@ import {
   getPendingConversationControlAckCount,
   handleConversationAbort,
   handleConversationCompact,
+  codexApprovalCaller,
   handleConversationCodexApproval,
   handleConversationControlAck,  handleConversationDeliveryMethod,
   handleConversationPiAskAnswer,
@@ -90,7 +91,6 @@ import { handleConversationPaneChoiceAnswer } from '../../../lib/overdeck/conver
 import {
   handleConversationImageDelete,
   handleConversationImageUploadFile,
-  handleConversationMessage,
 } from '../../../lib/overdeck/conversation-message.js';
 import { readAttachmentUploadRequest } from './attachment-upload.js';
 import {
@@ -134,7 +134,6 @@ import {
   exactPaneTarget,
   findManagedServerPid,
 } from '../../../lib/tmux.js';
-import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
 import { deliverAgentMessage, writeChannelsBridgeMcpConfig, dismissDevChannelsDialog, clearReadySignal } from '../../../lib/agents.js';
 import { markRespawnPending } from '../services/pending-respawn.js';
 import {
@@ -185,22 +184,13 @@ function getHeader(
   if (Array.isArray(value)) return value[0];
   return value;
 }
-export const conversationReadDependencies = {
-  resolveSessionFile,
-  tmuxSessionExists,
-  listSessionNames: async () => {
-    const live = await listLiveConversationSessions();
-    return live === null ? null : [...live];
-  },
-  shouldReportUnresolvedLiveSession,
-};
-const conversationMessageDependencies = {
-  resolveSessionFile,
-  generateAiTitle: (name: string, message: string) => generateAiTitle(name, message, conversationReadDependencies),
-};
+export { conversationReadDependencies };
 function conversationReadJson(response: { body: unknown; status?: number }): ReturnType<typeof jsonResponse> {
   return jsonResponse(response.body, response.status === undefined ? undefined : { status: response.status });
 }
+/** One for all pages: it holds one copy of the list. */
+const conversationListSince = createListDelta('name');
+
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const text = yield* request.text;
@@ -231,6 +221,13 @@ const getConversationsRoute = HttpRouter.add(
         const limit = limitParam ? Math.min(parseInt(limitParam, 10), 1000) : 500;
         const offset = offsetParam ? Math.max(parseInt(offsetParam, 10), 0) : 0;
         const enriched = await getMergedConversationList(limit, offset, url.searchParams);
+        // PAN-7177: a page that sends the mark of the list it holds gets only what changed since. The plain list only,
+        // and never for an isolated agent, whose rows differ.
+        const mark = getHeader(request, LIST_MARK_HEADER);
+        if (mark && url.search === '' && !stripPending) {
+          const answer = conversationListSince(enriched as readonly Record<string, unknown>[], mark);
+          return jsonResponse(answer.delta ?? enriched, answer.mark ? { headers: { [LIST_MARK_HEADER]: answer.mark } } : undefined);
+        }
         return jsonResponse(stripPendingQuestionForIsolated(enriched, stripPending));
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error);
@@ -335,6 +332,12 @@ const postConversationRoute = HttpRouter.add(
     }));
   }),
 );
+/**
+ * PAN-6948: resolves `key` (a stored name, a numeric row id, or a `conv-`
+ * session id) to the stored name the handler and the isolated-agent fence
+ * judge by, falling back to `key` unchanged so an unknown identifier still
+ * reaches the handler and gets its own 404.
+ */
 //
 // Stop the agent for a conversation: kill the tmux session and mark the
 // conversation ended. The conversation row is preserved — it stays in the list
@@ -350,7 +353,7 @@ const postConversationStopRoute = HttpRouter.add(
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
     const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
+    const name = conversationNameFromKey(params['name'] ?? '');
     return yield* Effect.promise(async () => handleConversationStop(name, {
       resolveSessionFileForCleanup: (conv) => (conv as { sessionFile?: string | null }).sessionFile ?? null,
     }));
@@ -472,7 +475,7 @@ const postConversationAbortRoute = HttpRouter.add(
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
     const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
+    const name = conversationNameFromKey(params['name'] ?? '');
     return yield* Effect.promise(async () => {
       try {
         return await handleConversationAbort(name);
@@ -500,7 +503,8 @@ const getConversationMessagesRoute = HttpRouter.add(
     if (options === 'invalid-cursor') return jsonResponse({ error: 'Invalid cursor' }, { status: 400 });
     return yield* Effect.promise(async () => {
       const agentId = searchParams.get('agentId') ?? undefined;
-      return conversationReadJson(await getConversationMessagesRead(name, conversationReadDependencies, agentId, options));
+      const read = await getConversationMessagesRead(name, conversationReadDependencies, agentId, options);
+      return conversationReadJson(agentId === undefined ? await withApprovalWait(name, read) : read);
     });
   }),
 );
@@ -595,31 +599,8 @@ const postConversationMessageRoute = HttpRouter.add(
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
     const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
     const body = yield* readJsonBody;
-    return yield* Effect.promise(async () => {
-      try {
-        return await withConversationMessageReceipt(name, body, async (deliveryGate) => {
-          // PAN-6231: composer commands run only for the sender this request's credential permits.
-          const authorizeComposerCommand = composerCommandAuthorizerForRequest(request);
-          const response = await handleConversationMessage(name, body, { ...conversationMessageDependencies, deliveryGate, authorizeComposerCommand });
-          resurfaceIdleSettleAfterMessage(name, response.status); // PAN-5611 FR-1
-          return response;
-        });
-      } catch (error: unknown) {
-        const msg = error instanceof Error ? error.message : String(error);
-        // Include the stack so failures are diagnosable after the fact (PAN-1552).
-        console.error('[conversations] send message failed:', error instanceof Error ? (error.stack ?? msg) : msg);
-        if (error instanceof Error && error.name === 'MessageDeliveryFailed') {
-          return jsonResponse({
-            error: 'Delivery could not be confirmed. Check the conversation before sending again.',
-            deliveryUnknown: true,
-            details: msg,
-          }, { status: 504 });
-        }
-        return jsonResponse({ error: 'Delivery could not be confirmed', deliveryUnknown: true }, { status: 500 });
-      }
-    });
+    return yield* Effect.promise(() => sendConversationMessageAs(resolveRequestCredential(request), params['name'] ?? '', body));
   }),
 );
 //
@@ -639,7 +620,8 @@ const postConversationCodexApprovalRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const rawId = params['id'] ?? '';
     const body = yield* readJsonBody;
-    return yield* Effect.promise(() => handleConversationCodexApproval(rawId, body));
+    const caller = codexApprovalCaller(resolveRequestCredential(request));
+    return yield* Effect.promise(() => handleConversationCodexApproval(rawId, body, caller, { via: permissionAnswerPathOf(request) }));
   }),
 );
 //
@@ -660,7 +642,10 @@ const postConversationPaneChoiceRoute = HttpRouter.add(
     const rawId = params['id'] ?? '';
     const body = yield* readJsonBody;
     return yield* Effect.promise(async () => {
-      const result = await handleConversationPaneChoiceAnswer(rawId, body);
+      const via = permissionAnswerPathOf(request);
+      const result = await handleConversationPaneChoiceAnswer(rawId, body, {
+        permissionGuard: (session, prompt, choice, confirmedSince) => guardSessionPermissionAnswer(session, prompt, choice, confirmedSince, { via }),
+      });
       return jsonResponse(result.body, { status: result.status });
     });
   }),
@@ -932,7 +917,7 @@ const postConversationPlanActionRoute = HttpRouter.add(
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
     const params = yield* HttpRouter.params;
-    const name = params['name'] ?? '';
+    const name = conversationNameFromKey(params['name'] ?? '');
     const body = yield* readJsonBody;
     return yield* Effect.promise(() => handleConversationPlanAction(name, body));
   }),

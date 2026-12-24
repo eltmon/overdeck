@@ -12,7 +12,7 @@
  *   promote read the recorded heads through it.
  */
 import { snapshotWorkspaceHeads } from '../git-utils.js';
-import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
+import { getReviewWorkspacePath } from '../overdeck/issue-projects.js';
 import { ensureLegacyReviewImport } from './review-records-legacy-import.js';
 import {
   appendReviewRunRecord,
@@ -60,7 +60,7 @@ export interface RecordReviewVerdictDeps {
 
 const defaultVerdictDeps: RecordReviewVerdictDeps = {
   snapshot: async (issueId) => {
-    const workspace = getIssueWorkspacePath(issueId);
+    const workspace = getReviewWorkspacePath(issueId);
     return workspace ? snapshotWorkspaceHeads(issueId, workspace) : null;
   },
 };

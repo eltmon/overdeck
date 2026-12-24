@@ -4,20 +4,18 @@
  * project path parsed from an MR web URL. Each read asks the direct GitLab
  * client first (PAN-6442 FR-18) and runs glab only when it is not used.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import { gitLabCall } from '../gitlab-quota/gate.js';
 import { tryGitLabSlugApi } from '../overdeck/gitlab-http-client.js';
 import type { GitLabMrApprovals, GitLabMrView } from './gitlab-mr-types.js';
+import { execFileRead } from '../spawn-helper/client.js';
 
-const execFileAsync = promisify(execFile);
 
 /** `host` is the MR web URL's host; without it the direct client is not used. */
 export async function readGitLabMrApprovals(projectPath: string, iid: number, host?: string | null): Promise<GitLabMrApprovals> {
   const direct = await tryGitLabSlugApi<GitLabMrApprovals>(projectPath, (p) => `projects/${p}/merge_requests/${iid}/approvals`, host);
   if (direct.used) return direct.data;
-  const { stdout } = await gitLabCall({ op: 'GET merge_requests/:iid/approvals', host }, () => execFileAsync(
+  const { stdout } = await gitLabCall({ op: 'GET merge_requests/:iid/approvals', host }, () => execFileRead(
     'glab',
     ['api', `projects/${encodeURIComponent(projectPath)}/merge_requests/${iid}/approvals`],
     { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
@@ -32,7 +30,7 @@ export async function readGitLabMrApprovals(projectPath: string, iid: number, ho
 export async function viewGitLabMr(projectPath: string, iid: number, host?: string | null): Promise<GitLabMrView> {
   const direct = await tryGitLabSlugApi<GitLabMrView>(projectPath, (p) => `projects/${p}/merge_requests/${iid}`, host);
   if (direct.used) return direct.data;
-  const { stdout } = await gitLabCall({ op: 'mr view', host }, () => execFileAsync(
+  const { stdout } = await gitLabCall({ op: 'mr view', host }, () => execFileRead(
     'glab',
     ['mr', 'view', String(iid), '-R', projectPath, '-F', 'json'],
     { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },

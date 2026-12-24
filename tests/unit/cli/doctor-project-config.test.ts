@@ -1,7 +1,7 @@
 /** PAN-4264 Work Item 21: pan doctor names projects with no resolvable tracker. */
 import { describe, expect, it } from 'vitest';
 
-import { checkProjectTrackerConfig, checkStaleProjectTargets } from '../../../src/cli/commands/doctor-project-config.js';
+import { checkProjectTrackerConfig, checkProjectTrackerConflict, checkStaleProjectTargets } from '../../../src/cli/commands/doctor-project-config.js';
 
 describe('checkProjectTrackerConfig (PAN-4264)', () => {
   it('warns naming each project with no tracker', () => {
@@ -56,5 +56,21 @@ describe('checkStaleProjectTargets (PAN-6697)', () => {
     expect(result.message.startsWith('Could not read project targets')).toBe(true);
     expect(result.message).toContain('db locked');
     expect(result.fix).toBeUndefined();
+  });
+});
+
+describe('checkProjectTrackerConflict (PAN-7293)', () => {
+  const project = (config: object) => () => [{ key: 'app', config: { name: 'App', path: '/p', github_repo: 'acme/app', ...config } as never }];
+
+  it('names a project that says Linear while its issues are read from GitHub, with both ways out', () => {
+    const result = checkProjectTrackerConflict(project({ tracker: 'linear' }));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('app names Linear as its tracker, but Overdeck reads its issues from GitHub (acme/app)');
+    expect(result.message).toContain('`tracker: github`');
+    expect(result.message).toContain('`status_owner: tracker`');
+  });
+
+  it.each([{ tracker: 'github' }, {}, { tracker: 'linear', status_owner: 'tracker' }, { tracker: 'jira' }, { tracker: 'linear', github_repo: undefined }])('is satisfied with %j', (config) => {
+    expect(checkProjectTrackerConflict(project(config)).status).toBe('ok');
   });
 });

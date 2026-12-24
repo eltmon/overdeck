@@ -95,7 +95,7 @@
     },
     "apps/desktop": {
       "name": "@overdeck/desktop",
-      "version": "0.97.0",
+      "version": "0.101.0",
       "bin": {
         "overdeck-desktop": "./bin/overdeck.mjs",
       },
@@ -171,7 +171,7 @@
     },
     "packages/contracts": {
       "name": "@overdeck/contracts",
-      "version": "0.97.0",
+      "version": "0.101.0",
       "dependencies": {
         "effect": "4.0.0-beta.73",
       },
@@ -211,7 +211,7 @@
     },
     "packages/okf": {
       "name": "@overdeck/okf",
-      "version": "0.97.0",
+      "version": "0.101.0",
       "bin": {
         "overdeck-okf": "./bin/overdeck-okf.mjs",
       },
@@ -241,7 +241,7 @@
     },
     "packages/timelapse": {
       "name": "@overdeck/timelapse",
-      "version": "0.97.0",
+      "version": "0.101.0",
       "bin": {
         "overdeck-timelapse": "./bin/overdeck-timelapse.mjs",
       },
@@ -249,6 +249,13 @@
         "@types/node": "^20.19.43",
         "tsdown": "^0.21.10",
         "typescript": "catalog:",
+      },
+    },
+    "packages/xbrief": {
+      "name": "@overdeck/xbrief",
+      "version": "0.101.0",
+      "bin": {
+        "xbrief": "bin/xbrief.mjs",
       },
     },
     "services/account": {
@@ -314,7 +321,6 @@
         "@betteroffice/fonts-cjk": "0.4.0",
         "@betteroffice/pptx": "0.5.1",
         "@betteroffice/xlsx": "0.5.1",
-        "@dagrejs/dagre": "^3.1.1",
         "@dnd-kit/core": "^6.3.1",
         "@dnd-kit/utilities": "^3.2.2",
         "@excalidraw/excalidraw": "^0.18.1",
@@ -618,10 +624,6 @@
     "@csstools/css-syntax-patches-for-csstree": ["@csstools/css-syntax-patches-for-csstree@1.1.14", "", { "peerDependencies": { "css-tree": "^3.2.1" }, "optionalPeers": ["css-tree"] }, "sha512-HpbVXyrofRXpHpgkNIjU/3EWR4WJvOkO3emNK/L6X/mTJU7bGUI3AkkpoTNXznQLp0KRjLHELTGeKI5dIkI9JQ=="],
 
     "@csstools/css-tokenizer": ["@csstools/css-tokenizer@4.0.1", "", {}, "sha512-bPlN9S9O1A0euCpEWE4qnvB5YDuyYVsUTrxSgmAM1Is0j4tICHoVyOVAXfWMP/kS9ZrjvyIXWV2PmomiAXXqOw=="],
-
-    "@dagrejs/dagre": ["@dagrejs/dagre@3.1.1", "", { "dependencies": { "@dagrejs/graphlib": "4.0.5" } }, "sha512-zroZB1dFOFiGgv4Xcrn1DckB1o4aOikPqD2NDQPV0WM//CXGcS6xiD0rNkqHmw6FEg4tabt4nxPLwgCWT+Vb2A=="],
-
-    "@dagrejs/graphlib": ["@dagrejs/graphlib@4.0.5", "", {}, "sha512-7xrBTqIts3o+PMUZX97wSc+7TUbW+/rULzGNCTP6yooNVDXbzw4Wutg/H/xOutTB/c/k0YqOAavgPh4/Zk9PFA=="],
 
     "@dependents/detective-less": ["@dependents/detective-less@5.0.3", "", { "dependencies": { "gonzales-pe": "^4.3.0", "node-source-walk": "^7.0.1" } }, "sha512-v6oD9Ukp+N7V4n6p5I/+mM5fIohSfkrDSGlFm5w/pYmchvbk+sMIHsLxrFJ5Lnujewj1BzWL0K84d88lwZAMQA=="],
 
@@ -1098,6 +1100,8 @@
     "@overdeck/share-service": ["@overdeck/share-service@workspace:services/share"],
 
     "@overdeck/timelapse": ["@overdeck/timelapse@workspace:packages/timelapse"],
+
+    "@overdeck/xbrief": ["@overdeck/xbrief@workspace:packages/xbrief"],
 
     "@oxc-project/types": ["@oxc-project/types@0.127.0", "", {}, "sha512-aIYXQBo4lCbO4z0R3FHeucQHpF46l2LbMdxRvqvuRuW2OxdnSkcng5B8+K12spgLDj93rtN3+J2Vac/TIO+ciQ=="],
 

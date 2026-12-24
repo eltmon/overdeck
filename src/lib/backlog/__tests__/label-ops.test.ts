@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../tracker-utils.js', () => ({
+  resolveTrackerType: () => 'github',
   resolveGitHubIssue: vi.fn(),
 }));
 

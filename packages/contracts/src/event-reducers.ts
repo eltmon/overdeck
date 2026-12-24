@@ -119,6 +119,8 @@ export interface ReadModelState {
   /** Bumped whenever a conversation is created, so the sidebar list can refresh
    * immediately instead of waiting for its poll tick. */
   conversationsListRevision: number
+  /** PAN-7177: the revision of the last `needs_you.changed`; null before one. */
+  needsYouRevision: number | null
   observationsByIssueId: Record<string, MemoryObservation[]>
   statusByIssueId: Record<string, MemoryStatus>
   rollupsByIssueId: Record<string, MemoryRollupTriggerSnapshot[]>
@@ -186,6 +188,7 @@ export const INITIAL_READ_MODEL_STATE: ReadModelState = {
   conversationsCompactingByName: {},
   conversationsAwaitingPermissionByName: {},
   conversationsListRevision: 0,
+  needsYouRevision: null,
   observationsByIssueId: {},
   statusByIssueId: {},
   rollupsByIssueId: {},
@@ -432,6 +435,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
             pendingQuestionCount: event.payload.pendingQuestionCount ?? 0,
             pendingQuestionPrompt: event.payload.pendingQuestionPrompt,
             pendingQuestionReason: event.payload.pendingQuestionReason,
+            approvalWaitingSince: event.payload.approvalWaitingSince,
             pendingInputCount: event.payload.pendingInputCount,
             pendingInputKinds: event.payload.pendingInputKinds,
             pendingAskUserQuestion: event.payload.pendingAskUserQuestion,
@@ -617,6 +621,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
           delete base['pendingQuestionCount']
           delete base['pendingQuestionPrompt']
           delete base['pendingQuestionReason']
+          delete base['approvalWaitingSince']
           delete base['pendingInputCount']
           delete base['pendingInputKinds']
           delete base['pendingAskUserQuestion']
@@ -842,6 +847,14 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         githubQuota: event.payload,
       }
 
+    // PAN-7177: a signal to read the needs-you feeds again.
+    case 'needs_you.changed':
+      return {
+        ...state,
+        sequence: Math.max(state.sequence, event.sequence),
+        needsYouRevision: event.payload.revision,
+      }
+
     // PAN-6698: one PR's complete view; a finished PR leaves the record.
     case 'github.pr_state_changed': {
       const id = pullRequestKeyId(event.payload.key)
@@ -910,20 +923,14 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
       }
 
     case 'issue.statusChanged': {
-      const { issueId, status, canonicalStatus, labels } = event.payload
-      const updatedIssues = (state.issuesRaw as Array<Record<string, unknown>>).map(issue => {
-        if (issue['identifier'] === issueId || issue['id'] === issueId) {
-          const patch: Record<string, unknown> = { ...issue, status, canonicalStatus, state: canonicalStatus }
-          if (labels) patch.labels = labels
-          return patch
-        }
-        return issue
-      })
-      return {
-        ...state,
-        sequence: Math.max(state.sequence, event.sequence),
-        issuesRaw: updatedIssues,
-      }
+      const { issueId, status, canonicalStatus, labels, ticketStatusKept } = event.payload
+      if (ticketStatusKept) return { ...state, sequence: Math.max(state.sequence, event.sequence) }
+      const updatedIssues = (state.issuesRaw as Array<Record<string, unknown>>).map(issue =>
+        issue['identifier'] === issueId || issue['id'] === issueId
+          ? { ...issue, status, canonicalStatus, state: canonicalStatus, ...(labels ? { labels } : {}) }
+          : issue
+      )
+      return { ...state, sequence: Math.max(state.sequence, event.sequence), issuesRaw: updatedIssues }
     }
 
     case 'activity.updated':
@@ -1638,6 +1645,10 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
     }
 
     case 'conversation.moved': {
+      return { ...state, conversationsListRevision: state.conversationsListRevision + 1 }
+    }
+
+    case 'conversation.issue-linked': {
       return { ...state, conversationsListRevision: state.conversationsListRevision + 1 }
     }
 

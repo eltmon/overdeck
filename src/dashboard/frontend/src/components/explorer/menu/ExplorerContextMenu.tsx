@@ -26,6 +26,8 @@ import type { Decorations, FileDecoration } from '../git/git-decoration'
 import { INLINE_NAME_INPUT_ATTR } from '../actions/InlineNameRow'
 import { parentPath } from '../tree/explorer-tree-model'
 import { isBrowserDocumentPath } from '../../../lib/browserDocuments'
+import { isXbriefName } from '../../../../../../../packages/xbrief/names.mjs'
+import { openInPreferredEditor } from '../../../lib/openInEditor'
 
 export interface ExplorerMenuTarget {
   path: string
@@ -40,6 +42,8 @@ export interface ExplorerContextMenuProps {
   targets: readonly ExplorerMenuTarget[]
   decorations: Decorations
   onOpen(path: string): void
+  /** PAN-7058: opens an xBRIEF plan as JSON; Open shows it in the plan viewer. */
+  onOpenAsJson?(path: string): void
   /** PAN-6052: opens a .html, .htm, .pdf or .svg file in a browser tab. */
   onOpenInBrowser?(path: string): void
   /** PAN-6388: the wiki a path lies in, or null. Absent = no wiki items. */
@@ -94,6 +98,7 @@ export function ExplorerContextMenu({
   targets,
   decorations,
   onOpen,
+  onOpenAsJson,
   onOpenInBrowser,
   wikiFor,
   onBrowseWiki,
@@ -169,6 +174,14 @@ export function ExplorerContextMenu({
         }}
       >
         {single && single.kind !== 'dir' && <ContextMenuItem onSelect={() => onOpen(single.path)}>Open</ContextMenuItem>}
+        {single && single.kind === 'file' && onOpenAsJson && isXbriefName(single.path) && (
+          <>
+            <ContextMenuItem onSelect={() => onOpenAsJson(single.path)}>Open as JSON</ContextMenuItem>
+            <ContextMenuItem disabled={single.absPath === null} onSelect={() => openInPreferredEditor(single.absPath!)}>
+              Open in editor
+            </ContextMenuItem>
+          </>
+        )}
         {single && single.kind === 'file' && onOpenInBrowser && isBrowserDocumentPath(single.path) && (
           <ContextMenuItem onSelect={() => onOpenInBrowser(single.path)}>Open in browser</ContextMenuItem>
         )}

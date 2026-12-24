@@ -204,12 +204,16 @@ test('sting plays once per session', async ({ browser }) => {
   const context = await browser.newContext({ ...DEVICES.iphone14, colorScheme: 'dark', reducedMotion: 'no-preference' });
   try {
     const page = await context.newPage();
+    await page.clock.install();
     await installFixtures(page, { stingPlayed: false });
 
     await page.goto(`${baseUrl}/m`, { waitUntil: 'domcontentloaded' });
     const sting = page.locator('[data-component="logo-sting"]');
     await expect(sting).toBeVisible({ timeout: 30_000 });
-    await expect(sting).toHaveCount(0, { timeout: 5_000 });
+    // PAN-7031: STING_MS, then FADE_MS (LogoSting.tsx); the page's own clock removes the sting, not real time.
+    await page.clock.runFor(2_300);
+    await page.clock.runFor(250);
+    await expect(sting).toHaveCount(0);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-component="mobile-app"]')).toBeVisible({ timeout: 30_000 });
@@ -226,22 +230,23 @@ test('reduced motion shows no sting animation', async ({ browser }) => {
   try {
     const page = await context.newPage();
     await installFixtures(page, { stingPlayed: false });
+    // PAN-7016: count Element.animate calls the sting itself makes, so the probe below sees
+    // real sting animations even if the overlay has already unmounted by the time it reads.
+    await page.addInitScript(() => {
+      const counter = window as unknown as { __stingAnimateCalls: number };
+      counter.__stingAnimateCalls = 0;
+      const original = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, ...args: Parameters<Element['animate']>) {
+        if (this.closest('[data-component="logo-sting"]')) counter.__stingAnimateCalls += 1;
+        return original.apply(this, args);
+      };
+    });
 
     await page.goto(`${baseUrl}/m`, { waitUntil: 'domcontentloaded' });
     const sting = page.locator('[data-component="logo-sting"]');
     await expect(sting).toBeVisible({ timeout: 30_000 });
-    // Other page animations (spinners) may run; none may target the sting.
-    const probe = await page.evaluate(() => {
-      const overlay = document.querySelector('[data-component="logo-sting"]');
-      const stingAnimations = document.getAnimations().filter((animation) => {
-        const target = (animation.effect as KeyframeEffect | null)?.target ?? null;
-        return overlay !== null && target !== null && overlay.contains(target);
-      });
-      return { overlayPresent: overlay !== null, stingAnimations: stingAnimations.length };
-    });
-    expect(probe.overlayPresent).toBe(true);
-    expect(probe.stingAnimations).toBe(0);
     await expect(sting).toHaveCount(0, { timeout: 2_000 });
+    expect(await page.evaluate(() => (window as unknown as { __stingAnimateCalls: number }).__stingAnimateCalls)).toBe(0);
   } finally {
     await context.close();
   }

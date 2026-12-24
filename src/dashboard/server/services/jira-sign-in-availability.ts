@@ -11,6 +11,7 @@
  *   connection to overdeck.ai (configuration/remote-access.mdx).
  */
 import { readDirectoryUrl } from '../../../lib/anywhere/directory-config.js';
+import { withRequestLimit } from '../../../lib/time-limit.js';
 
 export type JiraSignInAvailability = 'available' | 'unavailable' | 'unknown';
 
@@ -45,21 +46,17 @@ export class JiraSignInAvailabilityCheck {
   }
 
   private async read(): Promise<JiraSignInAvailability> {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), HEALTH_TIMEOUT_MS);
-    timer.unref?.();
     try {
       const directory = await this.deps.directoryUrl();
       if ('error' in directory) return 'unknown';
-      const response = await this.deps.fetch(`${directory.url}/healthz`, { redirect: 'error', signal: abort.signal });
-      if (!response.ok) return 'unknown';
-      const body = (await response.json()) as unknown;
+      const body = await withRequestLimit('Jira sign-in health', HEALTH_TIMEOUT_MS, async (signal): Promise<unknown> => {
+        const response = await this.deps.fetch(`${directory.url}/healthz`, { redirect: 'error', signal });
+        return response.ok ? await response.json() : null;
+      });
       if (typeof body !== 'object' || body === null) return 'unknown';
       return (body as Record<string, unknown>)['jira'] === true ? 'available' : 'unavailable';
     } catch {
       return 'unknown';
-    } finally {
-      clearTimeout(timer);
     }
   }
 }

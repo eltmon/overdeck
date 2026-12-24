@@ -1,10 +1,12 @@
 import { useState, useCallback, useMemo, useRef } from 'react';
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { Conversation } from './ConversationList';
-import { updateConversationTitle } from './ConversationList';
+import type { Conversation } from './conversation-types';
+import { updateConversationTitle } from './conversation-api';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { closeConversationPanes } from '../../lib/panesStore';
+import { watchHandoffOutcome } from '../../lib/handoffOutcome';
+import { sendReadAction } from '../../lib/conversationReadReports';
 
 // Shared across hook instances so every view sees a pending archive (PAN-4584).
 const ARCHIVE_MUTATION_KEY = ['conversation-archive'] as const;
@@ -227,6 +229,8 @@ export interface ConversationMutations {
   undoLastTriage: () => boolean;
   /** PAN-4653: set one conversation's auto-settle-on-merge override (no undo entry). */
   setAutoSettleOverride: (opts: { name: string; override: 'on' | 'off' | 'inherit' }) => void;
+  /** PAN-7135: Mark as unread or Mark as read (no undo entry: the opposite item is the undo). */
+  setUnread: (opts: { name: string; unread: boolean }) => void;
   openForkModal: (conv: Conversation, options?: { mode?: ForkModeOption; focus?: string }) => void;
   submitFork: (conv: Conversation, launchModel: string, summaryModel: string, forkMode: ApiForkMode, localSummaryOnly: boolean, includeThinkingInSummary: boolean, title?: string, launchHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity', summaryHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity', focus?: string, handoffAuthor?: HandoffAuthor, handoffAuthorModel?: string, handoffAuthorHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity', projectKey?: string, handoffExtras?: { skills?: string[]; packs?: string[]; hold?: boolean; fresh?: boolean }) => void;
   forkTarget: Conversation | null;
@@ -472,6 +476,13 @@ export function useConversationMutations(
             ? 'Handoff fork started — requesting agent-authored context...'
             : 'Fork started — summarizing conversation...';
       toast.success(msg, { duration: 4000 });
+      // PAN-7121: a handoff that fails later may leave no row; say why.
+      if (variables.forkMode === 'handoff' && _data) {
+        watchHandoffOutcome(_data.name, (message) => {
+          toast.error(`Handoff failed: ${message} No conversation was kept.`, { duration: 10000 });
+          void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+        });
+      }
     },
     onError: (err: Error) => {
       toast.error(err.message, { duration: 8000 });
@@ -544,6 +555,13 @@ export function useConversationMutations(
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
     },
   });
+  const unreadMutation = useMutation({
+    mutationFn: ({ name, unread }: { name: string; unread: boolean }) => sendReadAction(queryClient, name, unread ? 'unread' : 'read'),
+    onError: (err: Error) => {
+      toast.error(err.message, { duration: 6000 });
+      void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    },
+  });
   const detachMutation = useMutation({
     mutationKey: DETACH_MUTATION_KEY,
     onMutate: ({ name }: DetachInput) => {
@@ -591,6 +609,7 @@ export function useConversationMutations(
   const unlinkPullRequestMutate = unlinkPullRequestMutation.mutate;
   const triageMutate = triageMutation.mutate;
   const autoSettleOverrideMutate = autoSettleOverrideMutation.mutate;
+  const unreadMutate = unreadMutation.mutate;
   const isForkPending = summaryForkMutation.isPending;
   return useMemo<ConversationMutations>(() => ({
     archive: (name, options) => {
@@ -633,6 +652,7 @@ export function useConversationMutations(
       return true;
     },
     setAutoSettleOverride: (opts) => autoSettleOverrideMutate(opts),
+    setUnread: (opts) => unreadMutate(opts),
     openForkModal,
     submitFork,
     forkTarget,
@@ -640,5 +660,5 @@ export function useConversationMutations(
     forkTargetFocus,
     closeForkModal: () => { setForkTarget(null); setForkTargetMode(undefined); setForkTargetFocus(undefined); },
     isForkPending,
-  }), [detachMutate, pendingDetachNames, archiveMutate, pendingArchiveNames, queryClient, stopMutate, pendingStopNames, renameMutate, retitleMutate, favoriteMutate, moveMutate, linkPullRequestMutate, unlinkPullRequestMutate, triageMutate, autoSettleOverrideMutate, openForkModal, submitFork, forkTarget, forkTargetMode, forkTargetFocus, isForkPending, pendingRetitleNames]);
+  }), [detachMutate, pendingDetachNames, archiveMutate, pendingArchiveNames, queryClient, stopMutate, pendingStopNames, renameMutate, retitleMutate, favoriteMutate, moveMutate, linkPullRequestMutate, unlinkPullRequestMutate, triageMutate, autoSettleOverrideMutate, unreadMutate, openForkModal, submitFork, forkTarget, forkTargetMode, forkTargetFocus, isForkPending, pendingRetitleNames]);
 }

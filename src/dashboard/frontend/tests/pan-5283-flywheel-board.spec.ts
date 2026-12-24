@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 
 test.setTimeout(120_000);
 
@@ -56,6 +57,7 @@ async function openBoard(browser: Browser, viewport: keyof typeof VIEWPORTS, the
   const page = await context.newPage();
   await page.route('**/api/flywheel/status', (route) => route.fulfill({ json: STATUS }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
+  await seedEmptySnapshot(page);
   // A fresh context has no WS credential on the isolated server; close it so
   // the page never waits on a bootstrap that cannot succeed.
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());

@@ -6,6 +6,14 @@
  * stale data and, worse, run a SECOND Deacon racing the live one (single-deacon
  * invariant; PAN-821/PAN-698).
  *
+ * AN ORPHAN BELONGS TO THIS DASHBOARD (PAN-7008): only a server with the same
+ * Overdeck home and the same API port as the reaper's own dashboard is a
+ * candidate. Isolated test servers and peer dashboards run the same script on
+ * another home or port, and are never touched. The home and port come from the
+ * process environment (`/proc/<pid>/environ`); when it cannot be read (macOS,
+ * another user's process) the server is left alone, so on macOS this reaper
+ * reaps nothing.
+ *
  * THIS RUNS IN THE DEACON CHILD, which the live server spawns, so the live
  * server is `process.ppid` (PAN-4734: a Fly machine has no `lsof`, so the
  * port-owner guard alone could not protect it, and the reaper killed its own
@@ -18,11 +26,11 @@
  */
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { emitActivityEntry } from '../activity-logger.js';
 import { logDeaconEvent } from '../persistent-logger.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
-import { loadConfig } from '../config.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -36,8 +44,21 @@ export interface DashboardServerProc {
   ageSeconds: number;
 }
 
+/** Which dashboard a server process is: its Overdeck home and API port. */
+export interface DashboardIdentity {
+  home: string;
+  port: number;
+}
+
+export interface IdentifiedServerProc extends DashboardServerProc {
+  /** Null when the process environment could not be read — NEVER reaped. */
+  identity: DashboardIdentity | null;
+}
+
 export interface SelectOrphanOptions {
-  servers: DashboardServerProc[];
+  servers: IdentifiedServerProc[];
+  /** The reaper's own dashboard; a server of any other dashboard is NEVER reaped. Null reaps nothing. */
+  ownIdentity: DashboardIdentity | null;
   /** The reaper's own pid — NEVER reaped. */
   selfPid: number;
   /** The reaper's parent: the live server when the reaper runs in the deacon child — NEVER reaped. */
@@ -49,13 +70,30 @@ export interface SelectOrphanOptions {
 }
 
 /**
+ * The dashboard a server started with `env` belongs to, resolved as the server
+ * resolves it (`getOverdeckHome` in paths.ts, `port` in the server's config.ts).
+ * Null when the home or port cannot be told from `env` alone.
+ */
+export function resolveDashboardIdentity(env: NodeJS.ProcessEnv): DashboardIdentity | null {
+  const home = env.OVERDECK_HOME || (env.HOME ? join(env.HOME, '.overdeck') : '');
+  // A relative home depends on the working directory of that process.
+  if (!isAbsolute(home)) return null;
+  const port = Number.parseInt(env.API_PORT ?? env.PORT ?? '3011', 10);
+  return Number.isNaN(port) ? null : { home: resolve(home), port };
+}
+
+/**
  * Pure selection of which dashboard-server pids are safe to reap. Excludes the
- * deacon's own process, the live port owner, and any just-spawned server. Fully
- * deterministic and side-effect-free so the kill set can be unit-tested.
+ * servers of other dashboards, the deacon's own process, the live port owner,
+ * and any just-spawned server. Fully deterministic and side-effect-free so the
+ * kill set can be unit-tested.
  */
 export function selectOrphanServerPids(opts: SelectOrphanOptions): number[] {
   const minAge = opts.minAgeSeconds ?? DEFAULT_MIN_AGE_SECONDS;
+  const own = opts.ownIdentity;
+  if (!own) return [];
   return opts.servers
+    .filter((s) => s.identity?.home === own.home && s.identity.port === own.port)
     .filter((s) => s.pid !== opts.selfPid)
     .filter((s) => opts.parentPid == null || s.pid !== opts.parentPid)
     .filter((s) => opts.portOwnerPid == null || s.pid !== opts.portOwnerPid)
@@ -95,6 +133,21 @@ async function listDashboardServers(): Promise<DashboardServerProc[]> {
   }
 }
 
+/** The environment a process started with, or null when it cannot be read. */
+export async function readProcessEnv(pid: number): Promise<NodeJS.ProcessEnv | null> {
+  try {
+    const raw = await readFile(`/proc/${pid}/environ`, 'utf-8');
+    const env: NodeJS.ProcessEnv = {};
+    for (const entry of raw.split('\0')) {
+      const eq = entry.indexOf('=');
+      if (eq > 0) env[entry.slice(0, eq)] = entry.slice(eq + 1);
+    }
+    return env;
+  } catch {
+    return null;
+  }
+}
+
 /** Best-effort: which pid listens on the dashboard API port. Returns null when
  *  it can't be determined — `selfPid` remains the primary guard. */
 async function resolvePortOwner(port: number): Promise<number | null> {
@@ -123,7 +176,9 @@ async function isContainerProcess(pid: number): Promise<boolean> {
 export interface ReapDeps {
   selfPid?: number;
   parentPid?: number;
-  apiPort?: number;
+  /** The reaper's own environment; the deacon child inherits the live server's. */
+  env?: NodeJS.ProcessEnv;
+  readProcessEnv?: (pid: number) => Promise<NodeJS.ProcessEnv | null>;
   listServers?: () => Promise<DashboardServerProc[]>;
   resolvePortOwner?: (port: number) => Promise<number | null>;
   isContainerProcess?: (pid: number) => Promise<boolean>;
@@ -145,18 +200,22 @@ export async function reapOrphanedDashboardServers(deps: ReapDeps = {}): Promise
   const parentPid = deps.parentPid ?? process.ppid;
   const kill = deps.kill ?? ((pid, signal) => process.kill(pid, signal));
   const graceMs = deps.graceMs ?? REAP_GRACE_MS;
-  const apiPort = deps.apiPort ?? await loadConfig().then(
-    (c) => c.dashboard.api_port ?? 3011,
-    () => 3011,
-  );
+  const ownIdentity = resolveDashboardIdentity(deps.env ?? process.env);
+  if (!ownIdentity) return [];
 
   const listServers = deps.listServers ?? listDashboardServers;
   const portOwner = deps.resolvePortOwner ?? resolvePortOwner;
   const inContainer = deps.isContainerProcess ?? isContainerProcess;
+  const readEnv = deps.readProcessEnv ?? readProcessEnv;
 
-  const [servers, portOwnerPid] = await Promise.all([listServers(), portOwner(apiPort)]);
+  const [listed, portOwnerPid] = await Promise.all([listServers(), portOwner(ownIdentity.port)]);
+  const servers = await Promise.all(listed.map(async (server): Promise<IdentifiedServerProc> => {
+    const env = await readEnv(server.pid);
+    return { ...server, identity: env && resolveDashboardIdentity(env) };
+  }));
   let candidates = selectOrphanServerPids({
     servers,
+    ownIdentity,
     selfPid,
     parentPid,
     portOwnerPid,

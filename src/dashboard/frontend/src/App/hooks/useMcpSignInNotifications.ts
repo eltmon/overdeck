@@ -15,6 +15,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useNeedsYouPolling } from '../../lib/needsYouPush';
 import { mcpClientLabel } from '@overdeck/contracts';
 import {
   ANYWHERE_STATUS_QUERY_KEY,
@@ -45,10 +46,11 @@ export function useMcpSignInNotifications(): void {
     retry: false,
   });
   const canSee = anywhereStatus?.viewer?.kind === 'root-session' || anywhereStatus?.viewer?.kind === 'internal-token';
+  const polling = useNeedsYouPolling();
   const { data: approvals = NO_APPROVALS } = useQuery({
     queryKey: MCP_OAUTH_APPROVALS_QUERY_KEY,
     queryFn: ({ signal }) => fetchMcpSignInApprovals(signal),
-    refetchInterval: 5000,
+    ...polling,
     refetchIntervalInBackground: true,
     enabled: canSee,
   });

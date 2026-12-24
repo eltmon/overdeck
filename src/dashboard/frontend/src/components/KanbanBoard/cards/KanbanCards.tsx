@@ -6,7 +6,7 @@ import { Issue, Agent, STATUS_LABELS } from '../../../types';
 import { getFriendlyModelName } from '../../../lib/dashboard-utils';
 import { deriveIssueActionPhase, type PipelinePhase } from '../../../lib/issueActions';
 import { derivePipelineState } from '../../../lib/issuePipelineState';
-import { phaseRailState } from '../../../lib/simple/phases';
+import { phaseRailState, planSkippedReason } from '../../../lib/simple/phases';
 import { PhaseDots } from '../../issue-detail/PhaseDots';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
 import { useConvoDock } from '../../../lib/convoDock';
@@ -238,7 +238,7 @@ export function CompactChildCard({
         <span className="text-xs text-foreground truncate flex-1">{issue.title}</span>
         <TrackerShadowBadges issue={issue} compact />
         {hasAgent && (
-          <span className="w-2 h-2 rounded-full bg-primary animate-pulse shrink-0" title="Agent running" />
+          <span className="w-2 h-2 rounded-full bg-activity animate-pulse shrink-0" title="Agent running" />
         )}
       </div>
     </IssueCardPrimitive>
@@ -334,7 +334,7 @@ export function ListIssueRow({
       onClick={() => onSelectIssue(isSelected ? null : issue.identifier)}
       className="rounded-none border-0 border-b border-border/60 bg-transparent shadow-none hover:translate-y-0 hover:bg-popover/50"
     >
-      <div className="relative flex items-center gap-3 px-4 py-3 transition-colors">
+      <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 transition-colors @[700px]:flex-nowrap">
         {/* Bulk selection checkbox */}
         {onBulkToggle && (
           <input
@@ -359,7 +359,7 @@ export function ListIssueRow({
         </span>
 
         {/* Title - dimmed/strikethrough for canceled issues */}
-        <span className={`text-sm truncate flex-1 min-w-0 ${
+        <span className={`order-last line-clamp-2 min-w-0 basis-full text-sm @[700px]:order-none @[700px]:block @[700px]:flex-1 @[700px]:truncate ${
           canonical === 'canceled'
             ? 'text-muted-foreground line-through'
             : 'text-foreground'
@@ -394,7 +394,7 @@ export function ListIssueRow({
 
         {/* Running agent indicator */}
         {isRunning && (
-          <span className="w-2 h-2 rounded-full bg-primary animate-pulse shrink-0" title="Agent running" />
+          <span className="w-2 h-2 rounded-full bg-activity animate-pulse shrink-0" title="Agent running" />
         )}
         {hasMultipleWorkAgents && (
           <span className="rounded-full border border-border/70 bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shrink-0">
@@ -410,7 +410,7 @@ export function ListIssueRow({
         ))}
 
         {/* Action buttons */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="ml-auto flex items-center gap-1 shrink-0">
           {/* Plan/Start button for backlog/todo, plus in_progress issues with no running
               agent (e.g. PAN-977 hit the empty-spawn bug and needs re-planning). */}
           {/* PAN-4198 (D8): one Plan button. The separate Auto-plan shortcut is
@@ -612,7 +612,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
     derived,
     panes,
     issueCanonicalState: canonical,
-  }));
+  }), derived?.plan);
   const isPipelineStuck = issueActionPhase === 'STUCK';
   const pinActionRow = isRunning || issueActionPhase === 'STUCK' || issueActionPhase === 'INPUT' || issueActionPhase === 'READY_TO_MERGE';
   const showActions = pinActionRow || !canHover || actionRowMounted || actionOpenSignal > 0;
@@ -716,7 +716,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
         )}
 
         {/* Row 1: project mark + ID + verb badge */}
-        <div className="flex items-center gap-2 mb-1.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1.5" data-component="board-card-badge-row">
           {issue.project ? (
             <div className="flex items-center gap-[5px]">
               <span
@@ -728,7 +728,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
           ) : (
             <span className="font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
           )}
-          <span className="ml-auto flex items-center gap-1.5">
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             <StartAgentCta issueId={issue.identifier} density="rail" surface="chip" />
             {attentionLabel && (
               <span
@@ -810,7 +810,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
 
         {/* Foot */}
         <div className="flex items-center gap-2 pt-2 mt-2" style={{ borderTop: '1px solid var(--border)' }}>
-          <PhaseDots rail={phaseRail} className="mr-0.5" />
+          <PhaseDots rail={phaseRail} skippedReason={planSkippedReason(derived?.plan)} className="mr-0.5" />
           <div className="flex flex-col min-w-0 gap-0.5 flex-1">
             {activeAgent ? (
               <>
@@ -856,7 +856,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
           onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
         >
           {showActions ? (
-            <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full items-center gap-1" openSignal={actionOpenSignal} pinned={reviewChangesPin} />
+            <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full flex-wrap items-center gap-1" openSignal={actionOpenSignal} pinned={reviewChangesPin} />
           ) : null}
         </div>
 

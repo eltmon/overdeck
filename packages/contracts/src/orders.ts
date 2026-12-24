@@ -15,11 +15,31 @@ export type OrderBookStatus = typeof OrderBookStatus.Type
 export const OrderBookPosture = Schema.Literals(["open", "drain"])
 export type OrderBookPosture = typeof OrderBookPosture.Type
 
+/**
+ * PAN-6944: a book item or xBRIEF task waits until `project` publishes git tag `tag` (exact name)
+ * on a commit that contains the merge of `issue`. Evidence is read by `src/lib/orders/release-prereqs.ts`.
+ */
+export interface ReleasePrereq {
+  project: string
+  issue: string
+  tag: string
+}
+
+export const ReleasePrereq = Schema.Struct({
+  project: Schema.String,
+  issue: Schema.String,
+  tag: Schema.String,
+})
+
 export interface OrderBookItem {
   issue: string
   lane: OrderBookLane
   order: number
   prereqs: ReadonlyArray<string>
+  /** PAN-6944: extra registered project keys attached to the issue at pickup (home excluded). */
+  memberProjects?: ReadonlyArray<string> | undefined
+  /** PAN-6944: release tags that must exist before the book picks the issue up. */
+  releasePrereqs?: ReadonlyArray<ReleasePrereq> | undefined
   reVerify: boolean
   planAtPickup?: boolean | undefined
   addedAt: string
@@ -31,6 +51,8 @@ export const OrderBookItem = Schema.Struct({
   lane: OrderBookLane,
   order: Schema.Number,
   prereqs: Schema.Array(Schema.String),
+  memberProjects: Schema.optional(Schema.Array(Schema.String)),
+  releasePrereqs: Schema.optional(Schema.Array(ReleasePrereq)),
   reVerify: Schema.Boolean,
   planAtPickup: Schema.optional(Schema.Boolean),
   addedAt: Schema.String,

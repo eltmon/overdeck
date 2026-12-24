@@ -45,6 +45,7 @@ const CLEAR: MemoryVerdict = { band: 'ok', availableBytes: 20 * GIB, thresholds:
 describe('memory-pressure-patrol episodes', () => {
   let now: number;
   let emitted: EmitActivityOptions[];
+  let recorded: string[];
   let fold: ReturnType<typeof createActivityFeedFold>;
 
   /** One patrol, a minute after the last; its rows reach the fold the way the event store delivers them. */
@@ -70,6 +71,7 @@ describe('memory-pressure-patrol episodes', () => {
       readCpuRecovery: () => ({ psiAvg60: 25, loadPerCore: 1 }),
       now: () => now,
       logCalibration: () => {},
+      recordPressure: async (reading) => { recorded.push(reading.at); },
     };
     await patrolMemoryPressure(deps);
   }
@@ -80,6 +82,7 @@ describe('memory-pressure-patrol episodes', () => {
     __resetMemoryPressurePatrolState();
     now = START;
     emitted = [];
+    recorded = [];
     fold = createActivityFeedFold();
   });
 
@@ -96,6 +99,54 @@ describe('memory-pressure-patrol episodes', () => {
     expect(emitted).toHaveLength(8);
     expect(emitted[7]).toMatchObject({ id, audience: 'timeline', message: expect.stringContaining('Memory pressure cleared') });
     expect(feed()).toEqual([]);
+  });
+
+  it('asks for one desktop notification per episode, and again after a recovery (PAN-7055)', async () => {
+    const notified = () => emitted.filter((row) => row.desktop === true).map((row) => row.id);
+
+    for (const verdict of [HOLDING, CRITICAL, CRITICAL, HOLDING, CRITICAL]) await tick(verdict);
+    expect(notified()).toEqual(['memory-governor:2026-12-18T10:01:00.000Z']);
+
+    await tick(CLEAR);
+    await tick(CRITICAL);
+    expect(notified()).toEqual([
+      'memory-governor:2026-12-18T10:01:00.000Z',
+      'memory-governor:2026-12-18T10:07:00.000Z',
+    ]);
+  });
+
+  it('writes one record on entry, and another in the same episode only after 5 minutes (PAN-7055)', async () => {
+    for (const verdict of [CRITICAL, CRITICAL, HOLDING, CRITICAL, HOLDING, CRITICAL]) await tick(verdict);
+    expect(recorded).toEqual(['2026-12-18T10:01:00.000Z', '2026-12-18T10:06:00.000Z']);
+
+    await tick(CLEAR);
+    await tick(CRITICAL);
+    expect(recorded.at(-1)).toBe('2026-12-18T10:08:00.000Z');
+  });
+
+  it('neither raises nor clears a row on an unknown reading (PAN-7076)', async () => {
+    const unknown = (verdict: MemoryVerdict): MemoryVerdict => ({ ...verdict, availableBytes: null });
+    await tick(unknown(CLEAR));
+    expect(emitted).toEqual([]);
+
+    await tick(CRITICAL);
+    await tick(unknown(CRITICAL));
+    await tick(CRITICAL);
+    expect(emitted).toHaveLength(1);
+    expect(feed()).toHaveLength(1);
+  });
+
+  it('says the amount is unknown when macOS reports critical pressure without a reading (PAN-7076)', async () => {
+    await tick({
+      ...CRITICAL,
+      availableBytes: null,
+      macPressureLevel: 'critical',
+      trigger: { kind: 'mac-pressure-critical', readingBytes: null, thresholdBytes: 4 * GIB, at: START },
+    });
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]!.message).toContain('Memory is critical on this host: an unknown amount is available now.');
+    expect(emitted[0]!.message).not.toContain('0.0 GiB is available');
+    expect(recorded).toHaveLength(1);
   });
 
   it('pins the row to Needs you only while memory is critical', async () => {

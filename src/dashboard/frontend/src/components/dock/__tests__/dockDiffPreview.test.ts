@@ -129,6 +129,26 @@ describe('dockMarkdownPreview', () => {
     expect(result).toEqual({ kind: 'unavailable', message: NO_ROOT_PREVIEW })
   })
 
+  it('returns the workText as patch text when the file came from the conversation route (PAN-6993)', () => {
+    const file = parseDiffFromFile({ name: 'docs/a.md', contents: '# Old\n' }, { name: 'docs/a.md', contents: '# New\n' })
+    const result = dockMarkdownPreview({
+      target: target(),
+      body: { kind: 'files', files: [file], deleted: false, workText: '# New\n' },
+      rootId: null,
+    })
+    expect(result).toEqual({ kind: 'patch', text: '# New\n' })
+  })
+
+  it('returns the workText as patch text for an outside-root target read through the conversation route', () => {
+    const file = parseDiffFromFile({ name: 'docs/a.md', contents: '# Old\n' }, { name: 'docs/a.md', contents: '# New\n' })
+    const result = dockMarkdownPreview({
+      target: target({ outsideRoot: true }),
+      body: { kind: 'files', files: [file], deleted: false, workText: '# New\n' },
+      rootId: 'issue:PAN-1',
+    })
+    expect(result).toEqual({ kind: 'patch', text: '# New\n' })
+  })
+
   it('maps target source to the matching PreviewScope', () => {
     expect(dockPreviewScope(target({ sha: 'abc' }))).toEqual({ kind: 'compare' })
     expect(dockPreviewScope(target({ committedVsMain: true }))).toEqual({ kind: 'vs-main' })

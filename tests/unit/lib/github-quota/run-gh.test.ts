@@ -9,6 +9,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { withGitHubCaller } from '../../../../src/lib/github-quota/caller-context.js';
+import * as ghApiFetch from '../../../../src/lib/github-quota/gh-api-fetch.js';
 import { flushLedgerWrites, getGitHubQuotaDir, readLedgerWindow } from '../../../../src/lib/github-quota/ledger.js';
 import {
   GitHubQuotaPausedError,
@@ -16,7 +17,7 @@ import {
   readActivePause,
   recordGitHubRefusal,
 } from '../../../../src/lib/github-quota/pause-gate.js';
-import { classifyGhInvocation, runGh } from '../../../../src/lib/github-quota/run-gh.js';
+import { answerGhApiReadsInProcess, classifyGhInvocation, isGhRead, runGh } from '../../../../src/lib/github-quota/run-gh.js';
 import { readGraphqlRateLimit, runGitHubGraphql } from '../../../../src/lib/github-graphql-run.js';
 
 describe('runGh (PAN-4264)', () => {
@@ -46,6 +47,49 @@ describe('runGh (PAN-4264)', () => {
     expect(entry).toMatchObject({
       kind: 'call', caller: 'pr-cache', pool: 'user', bucket: 'graphql', cost: 1, estimated: true, outcome: 'ok',
     });
+  });
+
+  it('meters a read the process answers itself like one gh answered (PAN-5972)', async () => {
+    const stub = vi.spyOn(ghApiFetch, 'fetchGhApi').mockResolvedValue('{"id":1}');
+    answerGhApiReadsInProcess();
+    try {
+      expect(await runGh(['api', 'repos/o/r'], { caller: 'ci-repair' })).toEqual({ stdout: '{"id":1}' });
+      expect(stub).toHaveBeenCalledWith(['api', 'repos/o/r'], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024, waits: true });
+      stub.mockRejectedValueOnce(Object.assign(new Error('gh'), { code: 1, stderr: 'gh: API rate limit exceeded (HTTP 403)\n' }));
+      await expect(runGh(['api', 'repos/o/r'], { caller: 'merge' })).rejects.toBeInstanceOf(GitHubRateLimitedError);
+      stub.mockClear();
+      const exec = vi.fn().mockResolvedValue({ stdout: '{}' });
+      await runGh(['api', 'repos/o/r'], { caller: 'merge', exec });
+      expect(stub).not.toHaveBeenCalled();
+    } finally {
+      answerGhApiReadsInProcess(false);
+      stub.mockRestore();
+    }
+    await flushLedgerWrites();
+    expect(readLedgerWindow(Date.now())[0]).toMatchObject({ kind: 'call', caller: 'ci-repair', pool: 'user', bucket: 'rest', cost: 1, outcome: 'ok' });
+  });
+
+  it.each<[boolean, string[]]>([
+    [true, ['pr', 'view', '1', '--json', 'number']],
+    [true, ['issue', 'list']],
+    [true, ['api', 'repos/o/r/pulls/1/reviews', '--paginate', '--jq', '.[].id']],
+    [true, ['api', 'graphql', '-f', 'query=query { viewer { login } }']],
+    [true, ['api', 'graphql', '-f', 'query=query($ids:[ID!]!){nodes(ids:$ids){id}}', '-f', 'ids[]=a', '-F', 'number=1']],
+    [false, ['api', 'graphql', '-f', 'query=mutation { x }']],
+    [false, ['api', 'graphql', '-f', 'query=query A { x } mutation B { y }']],
+    [false, ['api', 'graphql', '-f', 'query={ x }', '-f', 'query=mutation { y }']],
+    [false, ['api', 'graphql', '-f', 'query={ x }', '--input', 'body.json']],
+    [false, ['api', 'graphql', '-f', 'query={ x }', '-Fquery=@file']],
+    [false, ['api', 'graphql', '-F', 'query=@file']],
+    [false, ['api', 'repos/o/r/issues', '-f', 'title=x']],
+    [false, ['api', '-XPATCH', 'repos/o/r/issues/1']],
+    [false, ['api', 'repos/o/r/issues/1', '--method=DELETE']],
+    [false, ['pr', 'merge', '1']],
+    [false, ['issue', 'edit', '1', '--add-label', 'x']],
+    [false, ['label', 'create', 'x']],
+    [false, []],
+  ])('isGhRead is %s for gh %j: only a read may run twice (PAN-7253)', (read, args) => {
+    expect(isGhRead(args)).toBe(read);
   });
 
   it('takes the caller from the option, else the context, else the fallback (PAN-6698)', async () => {

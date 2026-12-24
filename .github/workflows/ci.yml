@@ -48,8 +48,70 @@ env:
 # and fix them. See PAN-805 for the design of this feedback bridge.
 
 jobs:
+  # PAN-7199: the one build of the run. Every job that needs built files
+  # restores this job's output (.github/actions/restore-build) instead of
+  # building again, and it does nothing else, because most jobs wait for it.
+  # `clean-install` still builds by itself: that is what it tests.
+  dist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SKIP_FRONTEND_TYPECHECK: '1' # `build (22)` checks the frontend's types.
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: node scripts/ci/install-deps.mjs bun
+
+      - name: Build
+        run: npm run build
+
+      # Everything install and build wrote outside node_modules, plus any
+      # tracked file the build changed. One tar keeps the file modes, which
+      # upload-artifact drops.
+      - name: Pack the build output
+        run: |
+          mkdir -p "$RUNNER_TEMP/build-output"
+          { git ls-files -z --others; git diff -z --name-only --diff-filter=d; } \
+            | grep -zvE '(^|/)node_modules/' > "$RUNNER_TEMP/build-output.list"
+          tar --zstd -cf "$RUNNER_TEMP/build-output/build-output.tar.zst" --null -T "$RUNNER_TEMP/build-output.list"
+          ls -lh "$RUNNER_TEMP/build-output"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-output
+          path: ${{ runner.temp }}/build-output/build-output.tar.zst
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+
+      - name: Pack the bare-host subject (PAN-5176)
+        run: |
+          mkdir -p "$RUNNER_TEMP/subject"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/subject"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bare-host-subject
+          path: ${{ runner.temp }}/subject/*.tgz
+          if-no-files-found: error
+          overwrite: true
+
   build:
     runs-on: ubuntu-latest
+    needs: dist
+    # `build (22)` is a required check on main, so it must fail, not disappear
+    # as skipped, when `dist` fails.
+    if: ${{ !cancelled() }}
     # PAN-1651: every job MUST cap its wall-clock. Without this a hung step
     # (an orphaned dashboard server, a never-resolving health poll) runs until
     # GitHub's 6h default, the required check never reports, and PRs can't
@@ -61,6 +123,11 @@ jobs:
         node-version: [22]
 
     steps:
+      - name: The shared build passed
+        run: |
+          echo "dist: ${{ needs.dist.result }}"
+          test "${{ needs.dist.result }}" = success
+
       - uses: actions/checkout@v4
 
       - name: Use Node.js ${{ matrix.node-version }}
@@ -74,7 +141,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Verify lockfile integrity
         run: |
@@ -86,8 +153,8 @@ jobs:
       - name: Verify Effect API surface
         run: node scripts/verify-effect-api.mjs
 
-      - name: Build
-        run: npm run build
+      - name: Restore the shared build
+        uses: ./.github/actions/restore-build
 
       - name: Type check
         run: npm run typecheck
@@ -96,16 +163,6 @@ jobs:
         run: |
           node dist/cli/index.js --version
           node dist/cli/index.js --help
-
-      - name: Pack the bare-host subject (PAN-5176)
-        run: |
-          mkdir -p "$RUNNER_TEMP/subject"
-          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/subject"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bare-host-subject
-          path: ${{ runner.temp }}/subject/*.tgz
-          if-no-files-found: error
 
   # PAN-5176: install the packed @overdeck/core on a bare host (Node, git and
   # the system directories only; no docker, tmux, systemctl, journalctl or
@@ -117,7 +174,7 @@ jobs:
   # and Overdeck's merge gate refuses a PR whose check fails.
   bare-host-linux:
     runs-on: ubuntu-latest
-    needs: build
+    needs: dist
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -145,13 +202,49 @@ jobs:
             ${{ runner.temp }}/bare-host/*.log
           if-no-files-found: warn
 
+  # PAN-7119: replace the npx folder under a running dashboard. The dashboard
+  # must keep working from its own dashboard copy, `serve` of another version
+  # must leave it alone, `restart` must move it, and a dashboard started in
+  # place must answer the typed files-changed error. See
+  # scripts/npx-replace-smoke.mjs. Blocking: no continue-on-error and no if.
+  npx-replace-linux:
+    runs-on: ubuntu-latest
+    needs: dist
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download the bare-host subject
+        uses: actions/download-artifact@v4
+        with:
+          name: bare-host-subject
+          path: ${{ runner.temp }}/subject
+
+      - name: npx replace smoke
+        run: node scripts/npx-replace-smoke.mjs --tarball "$(ls "$RUNNER_TEMP"/subject/*.tgz)" --work-dir "$RUNNER_TEMP/npx-replace"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npx-replace-linux-logs
+          path: |
+            ${{ runner.temp }}/npx-replace/*.log
+            ${{ runner.temp }}/npx-replace/home/.overdeck/logs/*.log
+            ${{ runner.temp }}/npx-replace/control-home/.overdeck/logs/*.log
+          if-no-files-found: warn
+
   # PAN-5361: the positive control for the Linux idle measure. Smoke the
   # packed subject with a steady spawner in the idle dashboard (spawn `true`
   # every 500 ms, about +60 PIDs per window) and require pid-net to fail and
   # blame the dashboard tree. Runs only when the smoke changes.
   bare-host-linux-spawner-canary:
     runs-on: ubuntu-latest
-    needs: [build, bare-host-changes]
+    needs: [dist, bare-host-changes]
     if: needs.bare-host-changes.outputs.smoke == 'true'
     timeout-minutes: 30
     steps:
@@ -249,7 +342,7 @@ jobs:
   # 10-15 minute merge cadence against a ~35 minute run.
   bare-host-macos:
     runs-on: macos-latest
-    needs: [build, bare-host-changes]
+    needs: [dist, bare-host-changes]
     if: github.event_name == 'push' || needs.bare-host-changes.outputs.macos == 'true'
     timeout-minutes: 30
     steps:
@@ -350,11 +443,12 @@ jobs:
   lint-group:
     name: lint-group (${{ matrix.group }})
     runs-on: ubuntu-latest
+    needs: dist
     timeout-minutes: 20  # PAN-1651: cap wall-clock so a hung step can't wedge the required check.
     strategy:
       fail-fast: false
       matrix:
-        group: [core, effect, skills, state]
+        group: [core, effect, skills]
 
     steps:
       - uses: actions/checkout@v4
@@ -374,7 +468,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
         run: |
@@ -384,10 +478,8 @@ jobs:
           sudo install "/tmp/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl/rg" /usr/local/bin/rg
           rg --version
 
-      # lint:no-state-layer is a source grep and needs no build.
-      - name: Build
-        if: matrix.group != 'state'
-        run: npm run build
+      - name: Restore the shared build
+        uses: ./.github/actions/restore-build
 
       - name: Lint (${{ matrix.group }})
         run: node scripts/run-lint-group.mjs ${{ matrix.group }}
@@ -428,6 +520,7 @@ jobs:
   test-shard:
     name: test-shard (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    needs: dist
     # PAN-1651: every job caps its wall-clock so a hang fails fast.
     timeout-minutes: 30
     strategy:
@@ -449,7 +542,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
         run: |
@@ -460,8 +553,8 @@ jobs:
 
           rg --version
 
-      - name: Build
-        run: npm run build
+      - name: Restore the shared build
+        uses: ./.github/actions/restore-build
 
       # PAN-3847 (FR-13): CI runs vitest on every push. The overdeck/test commit
       # status only records that the verification gate passed; it is never read here.
@@ -469,14 +562,21 @@ jobs:
         run: npx vitest run --configLoader runner --shard=${{ matrix.shard }}/4
 
   # Everything `test` ran after the root suite, in parallel with the shards,
-  # split into two jobs that run side by side (PAN-6765): `test-frontend` runs
-  # the frontend subset from `npm test`, the desktop suite and the benchmark;
-  # `test-e2e` runs the Anywhere two-machine test and the Command Deck
-  # Playwright spec against a live dashboard server. As one job they took ~27
-  # minutes, the whole run's critical path; each half takes ~13-15.
+  # split into jobs that run side by side (PAN-6765, PAN-7199): `test-frontend`
+  # runs every frontend test file in three shards, the first also the desktop
+  # suite and the benchmark; `test-e2e-anywhere` and `test-e2e-shard`
+  # feed the `test-e2e` check below.
   test-frontend:
+    name: test-frontend (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
+    needs: dist
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Three jobs, not more vitest workers: two workers already fill the runner.
+        # Four took twice the CPU time and no less wall time (run 51507240205).
+        shard: [1, 2, 3]
 
     steps:
       - uses: actions/checkout@v4
@@ -492,7 +592,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
         run: |
@@ -503,23 +603,28 @@ jobs:
 
           rg --version
 
-      - name: Build
-        run: npm run build
+      - name: Restore the shared build
+        uses: ./.github/actions/restore-build
 
-      - name: Frontend test subset
-        run: npm run test:frontend-subset
+      - name: Frontend tests
+        run: npm run test:frontend -- --shard=${{ matrix.shard }}/3
 
       # PAN-5702: the root vitest include skips apps/desktop, so run its suite here.
       - name: Desktop app tests
+        if: matrix.shard == 1
         working-directory: apps/desktop
         run: npx vitest run --configLoader runner
 
       - name: Resource discovery benchmark
+        if: matrix.shard == 1
         run: VITEST_INCLUDE_BENCH=1 npx vitest run src/dashboard/server/services/resource-discovery.bench.ts
 
-  test-e2e:
+  # The Anywhere two-machine test (PAN-4774). Its own job, so that its failure
+  # does not hide the Playwright specs.
+  test-e2e-anywhere:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    needs: dist
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v4
@@ -535,7 +640,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
         run: |
@@ -546,14 +651,66 @@ jobs:
 
           rg --version
 
-      - name: Build
-        run: npm run build
+      - name: Restore the shared build
+        uses: ./.github/actions/restore-build
 
       - name: Anywhere AC-1 two-machine test
         run: |
           sudo apt-get update && sudo apt-get install -y tmux
           tmux -V
           VITEST_INCLUDE_SLOW=1 npx vitest run tests/integration/anywhere/two-machine-ac1.slow.test.ts
+
+  # PAN-7199: the frontend Playwright specs in four shards, each with its own
+  # dashboard server and data. run-playwright-ci.mjs balances the shards by the
+  # measured durations in playwright-ci-durations.json.
+  test-e2e-shard:
+    name: test-e2e-shard (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    needs: dist
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: node scripts/ci/install-deps.mjs bun
+
+      - name: Install ripgrep
+        run: |
+          RG_VERSION=15.1.0
+          curl -fsSL -o /tmp/ripgrep.tar.gz "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          tar -xzf /tmp/ripgrep.tar.gz -C /tmp
+          sudo install "/tmp/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl/rg" /usr/local/bin/rg
+
+          rg --version
+
+      - name: Restore the shared build
+        uses: ./.github/actions/restore-build
+
+      - name: Playwright version
+        id: playwright
+        working-directory: src/dashboard/frontend
+        run: echo "version=$(npx playwright --version | tr -d ' ')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
       - name: Install Playwright browsers
         working-directory: src/dashboard/frontend
@@ -588,15 +745,30 @@ jobs:
       - name: Run Command Deck Playwright spec
         env:
           DASHBOARD_URL: http://localhost:3011
-        run: cd src/dashboard/frontend && npm run test:playwright
+        run: cd src/dashboard/frontend && npm run test:playwright -- --shard ${{ matrix.shard }}/4
+
+  # The check name every reader knows, green only when every e2e job passed. A
+  # skipped or cancelled job is not `success`, so it fails this check too.
+  test-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [test-e2e-shard, test-e2e-anywhere]
+    if: always()
+    steps:
+      - name: All e2e jobs passed
+        run: |
+          echo "test-e2e-shard:    ${{ needs.test-e2e-shard.result }}"
+          echo "test-e2e-anywhere: ${{ needs.test-e2e-anywhere.result }}"
+          test "${{ needs.test-e2e-shard.result }}" = success
+          test "${{ needs.test-e2e-anywhere.result }}" = success
 
   # PAN-4733: the browser specs (tests/e2e/browser/*.slow.test.ts: Vite dev
   # server and/or Chromium) run here, one file at a time, instead of in the
-  # loaded test shards. It is its own job so test-e2e, already near its
-  # 30-minute cap, does not grow. It feeds the `test` aggregator below, so a
-  # red browser spec blocks merge.
+  # loaded test shards. It feeds the `test` aggregator below, so a red browser
+  # spec blocks merge.
   test-browser:
     runs-on: ubuntu-latest
+    needs: dist
     timeout-minutes: 20
 
     steps:
@@ -613,10 +785,10 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
-      - name: Build
-        run: npm run build
+      - name: Restore the shared build
+        uses: ./.github/actions/restore-build
 
       - name: Install Playwright browsers (root)
         run: |
@@ -626,6 +798,10 @@ jobs:
           # Chrome and its libraries, so the browser alone is enough.
           echo "::warning::apt dependencies unavailable; installing Chromium without --with-deps"
           npx playwright install chromium
+
+      # conversation-supervisor-uat attaches to a real tmux session.
+      - name: Install tmux
+        run: command -v tmux || (sudo apt-get update && sudo apt-get install -y tmux)
 
       - name: Browser specs
         run: npm run test:e2e:browser
@@ -657,7 +833,7 @@ jobs:
           cache: gradle
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: App unit tests
         run: npm --prefix apps/mobile test
@@ -738,7 +914,7 @@ jobs:
 
       - name: Install the OpenClaw plugin
         working-directory: integrations/openclaw
-        run: npm ci
+        run: node ../../scripts/ci/install-deps.mjs npm
 
       - name: Build the OpenClaw plugin
         working-directory: integrations/openclaw
@@ -750,31 +926,36 @@ jobs:
 
   # `test` is the check name the close-out gate requires on main
   # (DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/lifecycle/dod-gate.ts), so
-  # it stays one job: green only when every shard, test-frontend, test-e2e,
-  # test-browser, mobile-android and integrations passed.
+  # it stays one job: green only when every shard, test-frontend, the e2e
+  # jobs, test-browser, mobile-android and integrations passed.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [test-shard, test-frontend, test-e2e, test-browser, mobile-android, integrations]
+    # The e2e jobs themselves, not `test-e2e`: waiting for that check would add
+    # one more wait for a runner.
+    needs: [test-shard, test-frontend, test-e2e-shard, test-e2e-anywhere, test-browser, mobile-android, integrations]
     if: always()
     steps:
       - name: All test jobs passed
         run: |
-          echo "test-shard:     ${{ needs.test-shard.result }}"
-          echo "test-frontend:  ${{ needs.test-frontend.result }}"
-          echo "test-e2e:       ${{ needs.test-e2e.result }}"
-          echo "test-browser:   ${{ needs.test-browser.result }}"
-          echo "mobile-android: ${{ needs.mobile-android.result }}"
-          echo "integrations:   ${{ needs.integrations.result }}"
+          echo "test-shard:        ${{ needs.test-shard.result }}"
+          echo "test-frontend:     ${{ needs.test-frontend.result }}"
+          echo "test-e2e-shard:    ${{ needs.test-e2e-shard.result }}"
+          echo "test-e2e-anywhere: ${{ needs.test-e2e-anywhere.result }}"
+          echo "test-browser:      ${{ needs.test-browser.result }}"
+          echo "mobile-android:    ${{ needs.mobile-android.result }}"
+          echo "integrations:      ${{ needs.integrations.result }}"
           test "${{ needs.test-shard.result }}" = success
           test "${{ needs.test-frontend.result }}" = success
-          test "${{ needs.test-e2e.result }}" = success
+          test "${{ needs.test-e2e-shard.result }}" = success
+          test "${{ needs.test-e2e-anywhere.result }}" = success
           test "${{ needs.test-browser.result }}" = success
           test "${{ needs.mobile-android.result }}" = success
           test "${{ needs.integrations.result }}" = success
 
   flake-lane:
     runs-on: ubuntu-latest
+    needs: dist
     name: Non-blocking flake lane
     # PAN-2373: run quarantined flaky tests separately so they cannot block the
     # merge gate, while still observing whether they pass with retry enabled.
@@ -794,10 +975,10 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
-      - name: Build
-        run: npm run build
+      - name: Restore the shared build
+        uses: ./.github/actions/restore-build
 
       - name: Install Playwright browsers for quarantined tests
         run: |
@@ -837,7 +1018,7 @@ jobs:
           rm -rf node_modules
           rm -rf src/dashboard/server/node_modules
           rm -rf packages/contracts/node_modules
-          bun install --frozen-lockfile
+          node scripts/ci/install-deps.mjs bun
 
       - name: Verify Effect API surface
         run: node scripts/verify-effect-api.mjs

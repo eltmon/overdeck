@@ -80,6 +80,14 @@ describe('openPathInDeck', () => {
     expect(setRootOverride).not.toHaveBeenCalled()
   })
 
+  it('opens an xBRIEF plan in the plan view, and at a line in its JSON (PAN-7058)', () => {
+    const plan: UiOpenResolution = { ...dir('plans/a.xbrief.json'), kind: 'file' }
+    openPathInDeck(plan, navigation)
+    expect(openCodePane).toHaveBeenLastCalledWith('demo', { rootId: 'project:demo', path: 'plans/a.xbrief.json', view: 'preview' })
+    openPathInDeck({ ...plan, line: 3 }, navigation)
+    expect(openCodePane).toHaveBeenLastCalledWith('demo', { rootId: 'project:demo', path: 'plans/a.xbrief.json', line: 3 })
+  })
+
   it('uses deckKey, not projectKey, for every deck call when they differ', () => {
     openPathInDeck(
       {

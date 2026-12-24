@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { renderIsolationClaudeSettings, writeIsolationFiles } from '../claude-settings.js';
+import { renderBashEnvFile, renderIsolationClaudeSettings, transcriptReadRules, writeIsolationFiles } from '../claude-settings.js';
 import { buildIsolationPolicy, type IsolationPolicy } from '../policy.js';
 
 function policy(overdeckHome = '/home/op/.overdeck', allowDocker = false, found: { home?: string[]; overdeck?: string[] } = {}): IsolationPolicy {
@@ -23,6 +24,10 @@ function policy(overdeckHome = '/home/op/.overdeck', allowDocker = false, found:
     homeSecretPaths: found.home ?? [],
     overdeckSecretPaths: found.overdeck ?? [],
     homeAllowReadPaths: [],
+    homeTranscriptPaths: [],
+    claudeProjectsDir: '/home/op/.claude/projects',
+    ownClaudeProjectDirs: ['/home/op/.claude/projects/-r-ws'],
+    projectConfigPaths: [],
   });
 }
 
@@ -36,7 +41,7 @@ describe('renderIsolationClaudeSettings (PAN-5754 WI-4)', () => {
   it('turns every denyRead path into a Read(//…) rule and never emits a single-slash rule', () => {
     const p = policy();
     const settings = renderIsolationClaudeSettings(p, '/home/op/.overdeck/bin/agent-isolation-guard', '/x/policy.json') as unknown as Settings;
-    for (const path of p.denyRead) expect(settings.permissions.deny).toContain(`Read(/${path})`);
+    for (const path of p.denyRead.filter((entry) => entry !== p.claudeProjects.root)) expect(settings.permissions.deny).toContain(`Read(/${path})`);
     for (const path of p.denyWrite) expect(settings.permissions.deny).toContain(`Edit(/${path}/**)`);
     expect(settings.permissions.deny).toContain('Read(//home/op/.overdeck/internal-token)');
     for (const rule of settings.permissions.deny) expect(rule).not.toMatch(/^\w+\(\/[^/]/);
@@ -60,7 +65,7 @@ describe('renderIsolationClaudeSettings (PAN-5754 WI-4)', () => {
     expect(settings.sandbox.enabled).toBe(true);
     expect(settings.sandbox.allowUnsandboxedCommands).toBe(false);
     expect(settings.sandbox.failIfUnavailable).toBe(true);
-    expect(settings.sandbox.filesystem.allowRead).toEqual(['/home/op/.overdeck/agent-tokens/agent/agent-pan-1']);
+    expect(settings.sandbox.filesystem.allowRead).toEqual(['/home/op/.overdeck/agent-tokens/agent/agent-pan-1', '/home/op/.claude/projects/-r-ws']);
   });
 
   it('denies every Unix socket by default and allows them only with Docker access', () => {
@@ -68,6 +73,29 @@ describe('renderIsolationClaudeSettings (PAN-5754 WI-4)', () => {
     expect(settings.sandbox.network.allowAllUnixSockets).toBe(false);
     const docker = renderIsolationClaudeSettings(policy('/home/op/.overdeck', true), '/g', '/p') as unknown as Settings;
     expect(docker.sandbox.network.allowAllUnixSockets).toBe(true);
+  });
+
+  it('denies the file tools .claude and .mcp.json in every directory of every writable root (PAN-6284)', () => {
+    const p = policy();
+    const { deny } = (renderIsolationClaudeSettings(p, '/g', '/p') as unknown as Settings).permissions;
+    expect(p.allowWrite).toContain('/r/ws');
+    for (const root of p.allowWrite) {
+      expect(deny).toContain(`Edit(/${root}/**/.claude/**)`);
+      expect(deny).toContain(`Edit(/${root}/**/.mcp.json)`);
+    }
+    // The Linux sandbox ignores a pattern, so none may stand in for a literal path there.
+    for (const path of (renderIsolationClaudeSettings(p, '/g', '/p') as unknown as Settings).sandbox.filesystem.denyWrite!) expect(path).not.toContain('*');
+  });
+
+  it("adds Overdeck's own hooks and deny rules beside the write guard (PAN-6284)", () => {
+    const entry = (command: string) => ({ hooks: [{ type: 'command', command }] });
+    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p', {
+      hooks: { Stop: [entry('memory')], PreToolUse: [entry('extra')] },
+      deny: ['Bash(tmux send-keys:*)'],
+    }) as unknown as Settings & { hooks: { Stop: unknown[] } };
+    expect(settings.hooks.Stop).toEqual([entry('memory')]);
+    expect(settings.hooks.PreToolUse.map((hook) => hook.hooks[0]!.command)).toEqual(['extra', "OVERDECK_ISOLATION_POLICY='/p' '/g'"]);
+    expect(settings.permissions.deny).toContain('Bash(tmux send-keys:*)');
   });
 
   it('wires the write guard hook with the policy file', () => {
@@ -105,5 +133,69 @@ describe('writeIsolationFiles', () => {
 
   it('refuses an owner id that is not one path segment', async () => {
     await expect(writeIsolationFiles({ kind: 'conversation', id: '../x' }, policy(home))).rejects.toThrow('invalid owner id');
+  });
+});
+
+describe('transcript Read rules (PAN-7023)', () => {
+  const ROOT = '/home/op/.claude/projects';
+
+  /** Whether a rule denies the entry `name` of ROOT, matching as Claude Code does: `*` within a name, classes, no case. */
+  function denies(rules: readonly string[], name: string): boolean {
+    return rules.some((rule) => {
+      const pattern = rule.slice(`Read(/${ROOT}/`.length, -1).replace(/\*/g, '[^/]*');
+      return new RegExp(`^${pattern}$`, 'i').test(name);
+    });
+  }
+
+  it('denies every other directory of the root and leaves only the own one readable', () => {
+    const own = '-home-op-r-workspaces-feature-pan-1';
+    const rules = transcriptReadRules(ROOT, [`${ROOT}/${own}`]);
+    expect(denies(rules, own)).toBe(false);
+    // Every way another name can relate to the own one: longer, shorter, one character off, unrelated.
+    const others = [
+      `${own}0`, `${own}-slot-2`, `${own}.jsonl`, own.slice(0, -1), '-', '-home-op-r', '-home-op-r-workspaces-feature-pan-2',
+      '-home-op-r-workspaces-feature-pan-', '-home-op-R2', 'loose.jsonl', '_x', 'C--Users-op',
+      ...Array.from(own, (char, at) => `${own.slice(0, at)}${char === 'z' ? 'y' : 'z'}${own.slice(at + 1)}`),
+      ...Array.from(own, (char, at) => `${own.slice(0, at)}${char === '-' ? '0' : '-'}${own.slice(at + 1)}`),
+    ];
+    for (const other of others) expect(denies(rules, other), other).toBe(true);
+  });
+
+  it('keeps two own directories readable and denies what lies between them', () => {
+    const rules = transcriptReadRules(ROOT, [`${ROOT}/-link-ws`, `${ROOT}/-real-ws`]);
+    expect(denies(rules, '-link-ws')).toBe(false);
+    expect(denies(rules, '-real-ws')).toBe(false);
+    for (const other of ['-link-wt', '-real-w', '-leal-ws', '-link-ws-2']) expect(denies(rules, other), other).toBe(true);
+  });
+
+  it('denies the whole root when the agent has no directory in it', () => {
+    expect(transcriptReadRules(ROOT, [])).toEqual([`Read(/${ROOT})`, `Read(/${ROOT}/**)`]);
+  });
+
+  it('renders the complement in place of a rule on the root, which would block the own directory too', () => {
+    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p') as unknown as Settings;
+    const read = settings.permissions.deny.filter((rule) => rule.startsWith(`Read(/${ROOT}`));
+    expect(read).not.toContain(`Read(/${ROOT})`);
+    expect(read).not.toContain(`Read(/${ROOT}/**)`);
+    expect(denies(read, '-r-ws')).toBe(false);
+    expect(denies(read, '-r-other')).toBe(true);
+    expect(settings.sandbox.filesystem.denyRead).toContain(ROOT);
+    expect(settings.sandbox.filesystem.denyWrite).toContain(ROOT);
+  });
+
+  it('gives no other exception to the file tools: the own token and the ssh files stay denied to them', () => {
+    const settings = renderIsolationClaudeSettings(policy('/home/op/.overdeck', false, { home: ['/home/op/.ssh'] }), '/g', '/p') as unknown as Settings;
+    expect(settings.permissions.deny).toContain('Read(//home/op/.overdeck/agent-tokens/**)');
+    expect(settings.permissions.deny).toContain('Read(//home/op/.ssh/**)');
+  });
+});
+
+describe('renderBashEnvFile defaults (PAN-7023)', () => {
+  const run = (env: Record<string, string>) =>
+    execFileSync('bash', ['-c', `${renderBashEnvFile({}, { GITHUB_REPOS: "o/r:AB,o/it's:CD" })}\nprintf %s "$GITHUB_REPOS"`], { env: { PATH: process.env.PATH ?? '', ...env }, encoding: 'utf8' });
+
+  it('sets a setting that is unset and leaves one that is set', () => {
+    expect(run({})).toBe("o/r:AB,o/it's:CD");
+    expect(run({ GITHUB_REPOS: 'x/y:Z' })).toBe('x/y:Z');
   });
 });

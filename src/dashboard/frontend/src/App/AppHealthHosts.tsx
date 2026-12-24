@@ -4,13 +4,16 @@
  * Each poll lives in its own component, so a poll result re-renders only that
  * leaf and never `DesktopApp`, `AppChrome` or the routed page beneath them.
  */
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
-import { DegradedModeBanner } from '../components/DegradedModeBanner';
-import { HiddenWhenShutDown } from '../components/ShutdownBanner';
+import { ConnectionNotice, NOTICE_BUTTON, useConnectionStatus } from '../components/ConnectionStatus';
+import { useNewBuild } from '../components/NewBuildBanner';
+import { useIsShutDown } from '../components/ShutdownBanner';
+import { SystemHealthPill, type TopBarSignal } from '../components/SystemHealthPill';
 import { useConnectionState } from '../lib/connectionState';
+import { usePageStatusPolling } from '../lib/pageStatusPush';
 import { requestSettingsSection } from '../lib/settingsSection';
 import { selectDashboardLifecycle, useDashboardStore } from '../lib/store';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
@@ -18,16 +21,24 @@ import { fetchBackendHealth, fetchCliproxyStatus, fetchTrackerStatus, getCachedS
 import { countRunningAgents } from './AppLiveStoreHost';
 import { UpdateDialog } from './LazyHosts';
 
-/** Polls backend health every 5 s and feeds the connection store. Renders nothing. */
+/** The version poll while the event stream is down, or while the server does not answer. */
+export const BACKEND_HEALTH_DOWN_POLL_MS = 5_000;
+/** PAN-7177: a live event stream already proves that the server answers (it closes, or goes silent for 35 s, when it does not). */
+export const BACKEND_HEALTH_LIVE_POLL_MS = 60_000;
+
+/** Polls backend health and feeds the connection store. Renders nothing. */
 export function BackendHealthPoller() {
   // Dashboard lifecycle state from event store (restart events)
   const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
 
-  // Backend health check — poll every 5s so we catch outages quickly
+  const streamVouches = useConnectionState((s) => s.streamLive && s.serverReachable);
+
+  // Backend health check — every 5s while the stream cannot vouch for the
+  // server or a probe called it unreachable: only an answer here clears that
   const { isError: backendDown, failureCount: backendFailureCount, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: ['backend-health'],
     queryFn: fetchBackendHealth,
-    refetchInterval: 5000,
+    refetchInterval: (query) => (streamVouches && query.state.status !== 'error' ? BACKEND_HEALTH_LIVE_POLL_MS : BACKEND_HEALTH_DOWN_POLL_MS),
     refetchIntervalInBackground: true,
     retry: 1, // one retry before marking as error
     retryDelay: 1000,
@@ -46,11 +57,13 @@ export function BackendHealthPoller() {
 }
 
 /**
- * Degraded mode (PAN-4279) — the one outage indicator: restarting, unreachable,
- * delayed live updates, then a brief "Reconnected". Hidden once a safe shutdown
- * completes, so the reconnect loop never shows (PAN-5342 D-12).
+ * The health dot with the two notices that come and go by themselves (PAN-7212):
+ * the connection (PAN-4279: restarting, unreachable, delayed live updates, then a
+ * brief "Reconnected") and a newer build (PAN-5236). They live in the bar, where
+ * the room is always there, so they never move the page. The connection is no
+ * news once a safe shutdown completes (PAN-5342 D-12).
  */
-export function DegradedModeHost() {
+export function TopBarHealth({ children }: { children?: ReactNode }) {
   const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
 
   // Force Restart for the dashboard backend. Three-layer fallback chain:
@@ -104,14 +117,36 @@ export function DegradedModeHost() {
     },
   });
 
+  const shutDown = useIsShutDown();
+  const status = useConnectionStatus(dashboardLifecycle);
+  const connection = shutDown ? null : status;
+  const build = useNewBuild();
+  const signal: TopBarSignal | null = connection
+    ?? (build && { phase: 'new-build', words: 'New version', sentence: build.sentence });
+
   return (
-    <HiddenWhenShutDown>
-      <DegradedModeBanner
-        lifecycle={dashboardLifecycle}
-        onRestartBackend={() => restartBackendMutation.mutate()}
-        isRestartBackendPending={restartBackendMutation.isPending}
-      />
-    </HiddenWhenShutDown>
+    <SystemHealthPill
+      signal={signal}
+      notices={(
+        <>
+          {connection && (
+            <ConnectionNotice
+              status={connection}
+              onRestartBackend={() => restartBackendMutation.mutate()}
+              isRestartBackendPending={restartBackendMutation.isPending}
+            />
+          )}
+          {build && (
+            <div data-testid="new-build-notice" title={build.title} className="mb-3 rounded-md border badge-bg-warning badge-border-warning p-2 text-xs text-warning-foreground">
+              <p>{build.sentence}</p>
+              <button type="button" onClick={build.onReload} className={`mt-2 ${NOTICE_BUTTON}`}>Reload</button>
+            </div>
+          )}
+        </>
+      )}
+    >
+      {children}
+    </SystemHealthPill>
   );
 }
 
@@ -146,14 +181,14 @@ function JiraSiteProblem({ row, onOpenSettings }: { row: JiraSiteStatus; onOpenS
   );
 }
 
-/** Missing tracker API keys and Jira sites that do not work (PAN-6924); polls tracker status every 60 s. */
+/** Missing tracker API keys and Jira sites that do not work (PAN-6924); the server pushes changes. */
 export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [trackerBannerDismissed, setTrackerBannerDismissed] = useState(false);
   // Check tracker status for missing API keys
   const { data: trackerStatus } = useQuery({
     queryKey: ['tracker-status'],
     queryFn: fetchTrackerStatus,
-    refetchInterval: 60000,
+    ...usePageStatusPolling('trackerStatus', 60_000),
     retry: false,
   });
   const configured = trackerStatus?.configured ?? [];
@@ -194,15 +229,15 @@ export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: (
   );
 }
 
-/** CLIProxy down banner — shown when the GPT subscription sidecar is not running; polls every 10 s. */
+/** CLIProxy down banner — shown when the GPT subscription sidecar is not running; the server pushes the change, or it polls every 60 s; every 10 s while the sidecar is down. */
 export function CliproxyDownBanner() {
   const queryClient = useQueryClient();
-  // CLIProxy health check — poll every 10s
+  const polling = usePageStatusPolling('cliproxy', 60_000);
   const { data: cliproxyStatus } = useQuery({
     queryKey: ['cliproxy-status'],
     queryFn: fetchCliproxyStatus,
-    refetchInterval: 10_000,
-    refetchIntervalInBackground: true,
+    ...polling,
+    refetchInterval: (query) => (query.state.data?.running === false ? 10_000 : polling.refetchInterval),
     retry: 1,
     retryDelay: 1000,
     staleTime: 0,

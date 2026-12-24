@@ -22,7 +22,7 @@ import { getAgentEffectiveLastActivityMs, isAlive, type LivenessVerdict } from '
 import { resolveBareNumericId } from '../../lib/issue-id.js';
 import { getDerivedIssueState } from '../../lib/overdeck/derived-issue-state.js';
 import { isDeaconGloballyPaused } from '../../lib/overdeck/control-settings.js';
-import { getIssueWorkspacePath } from '../../lib/overdeck/issue-projects.js';
+import { getReviewWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { readPipelineJournal, type PipelineJournalEntry } from '../../lib/cloister/pipeline-journal.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { hostTerminalBackendName } from '../../lib/terminal-backends/select.js';
@@ -215,6 +215,12 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
     }
     case 'review.verdict':
       return `${data.verdict ?? 'unknown'}${data.subRole ? ` (${data.subRole})` : ''}`;
+    case 'review.started':
+      return `beside verification${data.runId ? ` (run ${shortSha(String(data.runId).split('-').at(-1))})` : ''}`;
+    case 'review.verdict-held':
+      return `${data.status ?? 'unknown'} waits for verification of its commit`;
+    case 'review.reminded':
+      return `${data.reviewer ?? 'reviewer'} had no verdict after ${data.idleMinutes ?? '?'} min`;
     case 'review.verdict-refused':
       return `${data.status ?? 'unknown'} refused${typeof data.caller === 'string' ? ` (${data.caller})` : ''}`;
     case 'review.verdict-deferred':
@@ -249,6 +255,12 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
       return `${data.kind ?? 'verdict'} follow-up filed: #${data.issueNumber ?? '?'}`;
     case 'feedback.followup_failed':
       return `${data.kind ?? 'verdict'} follow-up not filed — ${data.reason ?? 'unknown'}`;
+    case 'operator.push-requested': {
+      const count = Array.isArray(data.repos) ? data.repos.length : 0;
+      return count > 0 ? `waiting for your push in ${count} repo(s)` : 'nothing to push';
+    }
+    case 'operator.push-observed':
+      return `your push arrived${Array.isArray(data.repos) ? ` in ${data.repos.length} repo(s)` : ''}`;
     case 'merge.attempted':
       return typeof data.kind === 'string' ? data.kind : '';
     case 'merge.completed':
@@ -364,7 +376,7 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
   // What Overdeck DID, from the workspace's append-only journal. No forge call
   // is added: this is a local file read, and the derived `state` above still
   // wins wherever the two disagree.
-  const workspacePath = getIssueWorkspacePath(issueId);
+  const workspacePath = getReviewWorkspacePath(issueId);
   const journal = workspacePath ? readPipelineJournal(workspacePath) : [];
 
   if (json) {
@@ -374,8 +386,10 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
       state: issueState.state,
       attention: issueState.attention ?? null,
       prOutsidePipeline: issueState.prOutsidePipeline ?? null,
+      operatorPush: issueState.operatorPush ?? null,
       pr: issueState.pr,
       mergedSlice: issueState.mergedSlice ?? null,
+      ticket: issueState.ticket ?? null,
       branch: issueState.branch,
       health: healthData,
       liveness: liveness ? { backend, ...liveness } : null,
@@ -398,6 +412,20 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
   if (issueState.attention) {
     console.log(`  ${chalk.dim('needs')}    ${chalk.yellow(issueState.attention)}`);
     if (issueState.prOutsidePipeline) console.log(`  ${chalk.dim('fix')}      ${issueState.prOutsidePipeline.fix}`);
+  }
+  // PAN-7128: push_policy is operator; what waits for the operator's push.
+  if (issueState.operatorPush) {
+    console.log(`  ${chalk.dim('push')}     ${issueState.operatorPush.status}`);
+    for (const line of issueState.operatorPush.fix.split('\n')) console.log(`  ${chalk.dim('fix')}      ${line}`);
+    for (const repo of issueState.operatorPush.repos) {
+      for (const commit of repo.commits) console.log(`           ${repo.branch}  ${commit.sha.slice(0, 8)} ${commit.subject}`);
+    }
+  }
+  // PAN-7108: a merged, kept ticket's own status — Overdeck never wrote it.
+  if (issueState.ticket) {
+    const trackerLabel = { jira: 'Jira', linear: 'Linear', rally: 'Rally' }[issueState.ticket.tracker];
+    console.log(`  Ticket: ${issueState.ticket.status ?? 'status unknown'} in ${trackerLabel} (status owned by the tracker)`);
+    if (issueState.ticket.closedOut) console.log(`  Closed out in Overdeck`);
   }
 
   // What Overdeck DID — the last few journal entries, newest last. This is a

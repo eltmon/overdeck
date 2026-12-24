@@ -44,7 +44,8 @@ describe('callOpenAIResponses', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer sk-test');
   });
 
-  it('posts to CLIProxy with the local token when openaiVia is cliproxy', async () => {
+  it('posts to CLIProxy with the per-install client key when openaiVia is cliproxy', async () => {
+    const clientKey = ['eval', 'client', 'key'].join('-');
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
         output: [{ type: 'message', content: [{ type: 'output_text', text: 'hi' }] }],
@@ -52,11 +53,17 @@ describe('callOpenAIResponses', () => {
       }),
     );
 
-    await callOpenAIResponses(baseConfig({ openaiVia: 'cliproxy' }), { system: 'sys', messages: [{ role: 'user', content: 'usr' }] }, {}, fetchMock);
+    await callOpenAIResponses(
+      baseConfig({ openaiVia: 'cliproxy' }),
+      { system: 'sys', messages: [{ role: 'user', content: 'usr' }] },
+      {},
+      fetchMock,
+      async () => clientKey,
+    );
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('http://127.0.0.1:8317/v1/responses');
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer overdeck-local-cliproxy-key');
+    expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${clientKey}`);
   });
 
   it('body maps effort to reasoning.effort and sends no temperature', async () => {

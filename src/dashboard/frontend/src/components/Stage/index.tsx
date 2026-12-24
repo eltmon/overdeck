@@ -527,6 +527,7 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
       })
       if (next) setLayout(next)
       setActivePane(deckKey, id)
+      useWorkDockStore.getState().noteFileOpened(deckKey)
       return id
     },
     [deckKey, setActivePane, setLayout],

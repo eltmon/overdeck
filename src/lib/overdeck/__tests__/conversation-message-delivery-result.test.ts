@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DeliveryResult } from '../../agents/delivery.js';
+import type { PromptSender } from '../../terminal-backends/types.js';
 
 vi.mock('../../agents.js', () => ({
   deliverAgentMessage: vi.fn(async () => ({ ok: true, path: 'tmux' })),
@@ -43,7 +44,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function send(result: DeliveryResult) {
+async function send(result: DeliveryResult, sender?: PromptSender, origin?: 'typed') {
   const { createConversation } = await import('../conversations.js');
   const { handleConversationMessage } = await import('../conversation-message.js');
   createConversation({
@@ -62,6 +63,8 @@ async function send(result: DeliveryResult) {
     ensureMainInputTarget: async () => ({ ok: true, inputTarget: 'main' }),
     conversationPendingPermission: async () => null,
     deliverAgentMessage: deliver,
+    ...(sender ? { sender } : {}),
+    ...(origin ? { origin } : {}),
   })) as unknown as { status: number; body: Record<string, unknown> };
   return { response, deliver };
 }
@@ -70,7 +73,7 @@ describe('handleConversationMessage delivery result', () => {
   it('a Herdr refusal result returns 502 not-delivered', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { response, deliver } = await send({ ok: false, path: 'herdr', failure: 'refused: agent_blocked' });
-    expect(deliver).toHaveBeenCalledWith('conv-delivery', 'BTW How can I launch Orca?', 'conversation-message', expect.anything());
+    expect(deliver).toHaveBeenCalledWith('conv-delivery', 'BTW How can I launch Orca?', 'conversation-message', expect.anything(), { origin: 'system' });
     expect(response).toEqual({
       status: 502,
       body: {
@@ -106,8 +109,35 @@ describe('handleConversationMessage delivery result', () => {
   });
 });
 
+describe('handleConversationMessage origin (PAN-7204)', () => {
+  it('hands on the origin a caller names for a text without a sender', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { deliver } = await send({ ok: true, path: 'herdr' }, undefined, 'typed');
+    expect(deliver).toHaveBeenCalledWith('conv-delivery', 'BTW How can I launch Orca?', 'conversation-message', expect.anything(), { origin: 'typed' });
+  });
+});
+
+describe('handleConversationMessage sender (PAN-6286)', () => {
+  const REVIEWER = { id: 'agent-pan-1-review', issue: 'PAN-1', role: 'review' as const };
+
+  it('hands the credential\'s sender to the delivery door', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { response, deliver } = await send({ ok: true, path: 'herdr' }, REVIEWER);
+    expect(response.status).toBe(200);
+    expect(deliver).toHaveBeenCalledWith('conv-delivery', 'BTW How can I launch Orca?', 'conversation-message', expect.anything(), { sender: REVIEWER });
+  });
+
+  it('answers a refused sender 403 and says a retry will not help', async () => {
+    const { response } = await send({ ok: false, path: 'herdr', failure: 'refused: sender-refused: agent-pan-1-review may not prompt it' }, REVIEWER);
+    expect(response).toEqual({
+      status: 403,
+      body: { error: 'agent-pan-1-review may not prompt it', code: 'sender-refused', deliveryUnknown: false, retryable: false },
+    });
+  });
+});
+
 describe('handleConversationMessage steer delivery (PAN-4292)', () => {
-  async function sendAs(harness: 'claude-code' | 'codex' | 'ohmypi', body: Record<string, unknown>, result: DeliveryResult = { ok: true, path: 'tmux', steered: true }) {
+  async function sendAs(harness: 'claude-code' | 'codex' | 'ohmypi', body: Record<string, unknown>, result: DeliveryResult = { ok: true, path: 'tmux', steered: true }, sender?: PromptSender) {
     const { createConversation } = await import('../conversations.js');
     const { handleConversationMessage } = await import('../conversation-message.js');
     createConversation({
@@ -126,6 +156,7 @@ describe('handleConversationMessage steer delivery (PAN-4292)', () => {
       ensureMainInputTarget: async () => ({ ok: true, inputTarget: 'main' }),
       conversationPendingPermission: async () => null,
       deliverAgentMessage: deliver,
+      ...(sender ? { sender } : {}),
     })) as unknown as { status: number; body: Record<string, unknown> };
     return { response, deliver };
   }
@@ -138,14 +169,14 @@ describe('handleConversationMessage steer delivery (PAN-4292)', () => {
   it('a Claude Code steer delivers with submit steer', async () => {
     const { response, deliver } = await sendAs('claude-code', { deliverAs: 'steer' });
     expect(response.status).toBe(200);
-    expect(deliver).toHaveBeenCalledWith('conv-steer-claude-code', 'change course now', 'conversation-message', expect.anything(), { submit: 'steer' });
+    expect(deliver).toHaveBeenCalledWith('conv-steer-claude-code', 'change course now', 'conversation-message', expect.anything(), { origin: 'system', submit: 'steer' });
   });
 
   it('a Claude Code message without deliverAs delivers without a submit option', async () => {
     const { response, deliver } = await sendAs('claude-code', {}, { ok: true, path: 'tmux' });
     expect(response.status).toBe(200);
-    expect(deliver).toHaveBeenCalledWith('conv-steer-claude-code', 'change course now', 'conversation-message', expect.anything());
-    expect(deliver.mock.calls[0]).toHaveLength(4);
+    expect(deliver).toHaveBeenCalledWith('conv-steer-claude-code', 'change course now', 'conversation-message', expect.anything(), { origin: 'system' });
+    expect((deliver.mock.calls as unknown[][])[0]?.[4]).not.toHaveProperty('submit');
   });
 
   it('reports steerDegraded when the delivery fell back to a normal submit', async () => {
@@ -173,6 +204,16 @@ describe('handleConversationMessage steer delivery (PAN-4292)', () => {
     expect(response.status).toBe(422);
     expect(response.body).toMatchObject({ code: 'steer-unsupported', error: 'Claude Code has no follow-up delivery' });
     expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the operator', { id: `conv-operator-${process.pid}` }, 'operator'],
+    ['a conversation named like the operator', { id: 'conv-operator-x' }, 'orchestrator'],
+    ['the Flywheel conversation', { id: 'conv-flywheel' }, 'orchestrator'],
+  ])('PAN-6286: a Pi message from %s is delivered and labelled with its source', async (_who, sender, source) => {
+    const { response } = await sendAs('ohmypi', { deliverAs: 'steer' }, undefined, sender);
+    expect(response.status).toBe(200);
+    expect(controlChannelMock).toHaveBeenCalledWith(expect.anything(), 'change course now', { source, deliverAs: 'steer' });
   });
 
   it('a Pi steer still goes over the control channel', async () => {

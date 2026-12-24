@@ -5,6 +5,7 @@ import { messageAgent } from '../agents/messaging.js';
 import { mergeTreeEnv, readHead, withPrivateWorktree } from '../git/private-worktree.js';
 import { workspacePathGitEnv } from '../git/trusted-git-env.js';
 import { spawnRun } from '../agents/spawn.js';
+import { externalReviewCheckout } from '../workspace-manager/issue-members.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 import { getPrFacts, type PrFacts } from './pr-facts.js';
@@ -197,8 +198,12 @@ export function buildRealConflictGateDeps(overrides: RealConflictGateDepsOverrid
       // xBRIEF. Without one the spawn throws after tearing down and rebuilding
       // the workspace stack, and the throw escaped the review dispatch on every
       // retry. Check first, the same way the spawn guard does, and spawn nothing.
-      if (!hasPlan(input.workspacePath)) {
-        const error = noResolverMessage(input.issueId, input.targetBranch, input.mergeability);
+      // PAN-7003: nor does a work agent resolve conflicts in a worktree Overdeck does not own.
+      const external = externalReviewCheckout(input.issueId);
+      if (external || !hasPlan(input.workspacePath)) {
+        const error = external
+          ? `no conflict resolver: ${input.issueId.toUpperCase()} is built in ${external.path}, which Overdeck does not change. Merge origin/${input.targetBranch} into ${external.branch} there, commit, and run pan review request ${input.issueId.toUpperCase()}`
+          : noResolverMessage(input.issueId, input.targetBranch, input.mergeability);
         // A probe that could not answer (`unknown`) is not a dead end: a
         // failed fetch may pass next time, so it is not journalled.
         if (input.mergeability === 'conflicts') {

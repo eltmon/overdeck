@@ -185,7 +185,7 @@ export default defineConfig(async () => {
         '@hyperswarm/secret-stream',
         'sodium-universal',
         'sodium-native',
-        // PAN-1645: playwright is loaded only via a runtime `await import('playwright')`
+        // PAN-1645: playwright is loaded only via a runtime `await import('playwright-core')`
         // (artifact thumbnails). Bundling it pulls in playwright-core's prebundled
         // coreBundle.js, which has an internal `require("chromium-bidi/...")` for a
         // package playwright does not ship — emitting UNRESOLVED_IMPORT warnings that

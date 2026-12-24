@@ -50,6 +50,8 @@ export interface LoadedPr extends DerivedPrState {
 /** Shares one read in flight and keeps a failure for a while; `gitlab-mr-rows.ts` caches the rows themselves. */
 const cachedRepoMergeRequests = createSettledTtlPromiseCache<string, readonly GlabMrRow[] | null>(
   PR_CACHE_TTL_MS, () => Date.now(), (rows) => (rows === null ? PR_CACHE_TTL_MS : 0),
+  // Above the two listings' own limits and a merge's three-minute wait for GitLab's rate limit.
+  { step: 'MR listing', onLimit: () => null },
 );
 
 /** PAN-6480: the last settled non-null listing per repo, for the stale-while-revalidate read. */
@@ -118,6 +120,11 @@ export async function readRepoMergeRequests(
       return null;
     }
   });
+}
+
+/** PAN-7353: the rows of the last settled listing, or null when none has settled. No I/O. */
+export function peekRepoMergeRequests(projectPath: string): readonly GlabMrRow[] | null {
+  return lastRepoMergeRequests.get(projectPath)?.rows ?? null;
 }
 
 /** The repo's MR listing; empty when the read failed. */

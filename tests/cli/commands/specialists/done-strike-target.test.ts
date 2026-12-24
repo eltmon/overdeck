@@ -10,7 +10,7 @@ import { Effect } from 'effect';
 const mocks = vi.hoisted(() => ({
   discoverArtifact: vi.fn(),
   commentOnArtifact: vi.fn(),
-  getIssueWorkspacePath: vi.fn(),
+  getReviewWorkspacePath: vi.fn(),
   resolveReviewTarget: vi.fn(),
   deliverReviewVerdictFeedback: vi.fn(),
   postReviewVerdict: vi.fn(),
@@ -47,7 +47,7 @@ vi.mock('../../../../src/lib/cloister/verdict-caller.js', async (importOriginal)
 vi.mock('../../../../src/lib/agents/agent-state-read.js', () => ({ getAgentState: mocks.getAgentState }));
 vi.mock('../../../../src/dashboard/server/services/pr-tab-cache.js', () => ({ bumpIssuePrTabCacheGeneration: vi.fn() }));
 vi.mock('../../../../src/lib/cloister/pipeline-journal.js', () => ({ appendPipelineEntry: mocks.appendPipelineEntry }));
-vi.mock('../../../../src/lib/overdeck/issue-projects.js', () => ({ getIssueWorkspacePath: mocks.getIssueWorkspacePath }));
+vi.mock('../../../../src/lib/overdeck/issue-projects.js', () => ({ getReviewWorkspacePath: mocks.getReviewWorkspacePath }));
 vi.mock('../../../../src/lib/cloister/review-target.js', () => ({ resolveReviewTarget: mocks.resolveReviewTarget }));
 vi.mock('../../../../src/lib/cloister/review-verdict-feedback.js', () => ({
   deliverReviewVerdictFeedback: mocks.deliverReviewVerdictFeedback,
@@ -74,7 +74,7 @@ describe('specialists done review for a strike-only issue (PAN-4753 WI-5)', () =
     vi.stubEnv('OVERDECK_SESSION_TYPE', '');
     mocks.getAgentState.mockReturnValue(null);
     mocks.forgeApprovalAtHead.mockResolvedValue(undefined);
-    mocks.getIssueWorkspacePath.mockReturnValue(FEATURE);
+    mocks.getReviewWorkspacePath.mockReturnValue(FEATURE);
     mocks.existsSync.mockImplementation((path: string) => path !== FEATURE);
     mocks.resolveReviewTarget.mockReturnValue({ kind: 'strike', workspacePath: STRIKE, branch: 'strike/pan-9' });
     mocks.discoverArtifact.mockReturnValue(Effect.succeed({ forge: 'github', url: STRIKE_PR, id: '9', created: false }));

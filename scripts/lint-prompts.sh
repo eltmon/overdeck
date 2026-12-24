@@ -9,10 +9,19 @@ fail() {
   errors+=("$1")
 }
 
+# Each prompt is read once and searched in the shell (PAN-7178): one grep per
+# phrase started 50 processes.
+declare -A prompt_text
+
 contains() {
   local file="$1"
   local needle="$2"
-  grep -Fq -- "$needle" "$ROOT/$file"
+  if [[ -z "${prompt_text[$file]+read}" ]]; then
+    local text=""
+    IFS= read -r -d '' text < "$ROOT/$file" || true
+    prompt_text[$file]="$text"
+  fi
+  [[ "${prompt_text[$file]}" == *"$needle"* ]]
 }
 
 count_fixed() {
@@ -20,7 +29,7 @@ count_fixed() {
   local needle="$2"
   # `|| true` keeps a zero-match grep from killing the script under
   # `set -euo pipefail` before the error report prints.
-  { grep -F -- "$needle" "$ROOT/$file" || true; } | wc -l | tr -d ' '
+  grep -cF -- "$needle" "$ROOT/$file" || true
 }
 
 check_forbidden_strings() {

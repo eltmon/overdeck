@@ -70,6 +70,10 @@ export interface ParseResult {
   latestCompactSummary?: CompactSummaryRecord;
   /** PAN-5211: byte offset of the oldest record this result holds; > 0 means older history is only on disk. */
   historyStartOffset?: number;
+  /** PAN-7155: `'claude'` when this result is a bounded Claude parse, so older rows are read with the Claude parser. */
+  historyFormat?: 'claude';
+  /** PAN-7155: byte offset the parse started at; > 0 means `totalCost` and `totalTokens` miss the records before it. */
+  parsedFromOffset?: number;
   /** PAN-5211: byte location of each kept Codex tool result's record; server-internal. */
   toolResultLocations?: ReadonlyMap<string, RecordLocation>;
 }
@@ -150,6 +154,13 @@ export interface JsonlEntry {
   isCompactSummary?: boolean;
   /** Set on a record Claude Code wrote for a scheduled /loop or cron fire (PAN-5690). */
   scheduledTaskId?: string;
+  /** True on a record Claude Code wrote itself. */
+  isMeta?: boolean;
+  /** True on a record of a subagent. */
+  isSidechain?: boolean;
+  /** Where the prompt came from; `kind` is `human` for a typed one. */
+  origin?: unknown;
+  promptSource?: string;
 }
 
 export interface ContentBlock {

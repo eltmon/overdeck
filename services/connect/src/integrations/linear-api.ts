@@ -23,6 +23,22 @@ export const LINEAR_REVOKE_URL = 'https://api.linear.app/oauth/revoke';
 export const LINEAR_GRAPHQL_URL = 'https://api.linear.app/graphql';
 /** The agent install scopes: delegation (`app:assignable`) and mentions (`app:mentionable`). */
 export const LINEAR_APP_SCOPES = 'read,write,app:assignable,app:mentionable';
+
+/** Linear's authorization URL: `scope=read` for the installer's identity, or the `actor=app` install with consent. */
+export function linearAuthorizeUrl(config: LinearConfig, redirectUri: string, state: string, app: boolean): string {
+  const params = new URLSearchParams({
+    client_id: config.clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: app ? LINEAR_APP_SCOPES : 'read',
+    state,
+  });
+  if (app) {
+    params.set('actor', 'app');
+    params.set('prompt', 'consent');
+  }
+  return `${LINEAR_AUTHORIZE_URL}?${params.toString()}`;
+}
 /** Every Linear request is aborted after this long. */
 export const LINEAR_TIMEOUT_MS = 5_000;
 

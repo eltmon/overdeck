@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  dashboardLaunchVerb,
   maybeForwardIsolatedVerbEarly,
   maybePrintVersionAndExit,
   preparseYoloFlag,
@@ -185,5 +186,37 @@ describe('maybeForwardIsolatedVerbEarly (PAN-6443)', () => {
     release?.();
     await pending;
     expect(settled).toBe(true);
+  });
+});
+
+describe('dashboardLaunchVerb (PAN-7119)', () => {
+  it.each([
+    [['serve'], 'serve'],
+    [['serve', '--port', '4011', '--no-open'], 'serve'],
+    [['up'], 'up'],
+    [['restart'], 'restart'],
+    [['restart', '--now'], 'restart'],
+    [['restart', '--full'], 'restart'],
+    [['restart', '--dashboard'], 'restart'],
+    [['connect'], 'connect'],
+    [['join', 'BCDF-GHJK'], 'join'],
+  ])('returns the verb for %j', (args, verb) => {
+    expect(dashboardLaunchVerb(['node', 'pan', ...args])).toBe(verb);
+  });
+
+  it.each([
+    [['restart', '--cliproxy']],
+    [['restart', '--traefik']],
+    [['restart', 'approve']],
+    [['restart', 'hold', '--reason', 'x']],
+    [['restart', 'release']],
+    [['up', '--help']],
+    [['serve', '-h']],
+    [['restart', '--help']],
+    [['project', 'list']],
+    [['--help']],
+    [[]],
+  ])('returns null for %j', (args) => {
+    expect(dashboardLaunchVerb(['node', 'pan', ...args])).toBeNull();
   });
 });

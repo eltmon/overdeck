@@ -7,7 +7,9 @@
 
 // PAN-2593: MUST stay the first import — fixes child PATH before anything spawns.
 import './path-env.js';
+import './spawn-helper-boot.js';
 import { Effect } from 'effect';
+import { announceLastCrash } from './crash-record.js';
 import { initDashboardLogFile } from './server-log-file.js';
 import { ServerConfigLayer } from './config.js';
 import { runServer } from './server.js';
@@ -29,6 +31,8 @@ import {
   stopProjectResourceRefreshQueue,
   whenProjectResourceRefreshIdle,
 } from './services/project-resource-refresh-queue.js';
+import { loadFirstResourceList } from './services/resource-discovery.js';
+import { liveProjectsFirst } from './services/resource-first-list.js';
 import { whenDashboardListening } from './dashboard-listening.js';
 import { startAgentOutputService, stopAgentOutputService } from './services/agent-output-service.js';
 import { startConversationLifecycleService, stopConversationLifecycleService } from './services/conversation-lifecycle.js';
@@ -60,7 +64,7 @@ import { setAgentStoppedNotifier, setAgentStatusChangedNotifier } from '../../li
 import { getAgentState } from '../../lib/agents.js';
 import { saveAgentStateAndEmitEvent } from './services/agent-projection.js';
 import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '../../lib/cloister/agent-status-events.js';
-import { resumeQueuedMerges } from './services/merge-queue-service.js';
+import { getMergeRun, mergeRunInFlight, startMergeQueueTick, stopMergeQueueTick } from './services/merge-queue-service.js';
 import { mkdir } from 'node:fs/promises';
 import { getOverdeckHome } from '../../lib/paths.js';
 import { startCliproxyWatchdogForDashboard } from './routes/cliproxy.js';
@@ -74,7 +78,7 @@ import { clearQueryExpansionCache } from '../../lib/memory/query-expansion.js';
 import { cleanupClosedIssueAgentDirectories } from '../../lib/agent-directory-cleanup.js';
 import { startAutoMergeExecutor, stopAutoMergeExecutor } from './services/auto-merge-executor.js';
 import { startConflictRepairPatrol, stopConflictRepairPatrol } from './services/conflict-repair-patrol.js';
-import { startBlockerWakePatrol, stopBlockerWakePatrol } from './services/blocker-wake-patrol.js';
+import { startPipelinePatrols, stopPipelinePatrols } from './services/pipeline-patrols.js';
 import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
@@ -109,12 +113,12 @@ import { bootConversationEnvironmentOrWarn } from '../../lib/overdeck/conversati
 import { startAnywhere } from './services/anywhere-boot.js';
 import { getShareManager } from './services/share-host.js';
 import { fleetUpdateService } from './services/fleet-update-service.js';
-import { startServerBootTelemetry } from './telemetry.js';
+import { installDashboardExceptionHandlers, startServerBootTelemetry } from './telemetry.js';
 import { hostsMachineLinks, isPeerDashboardProcess } from '../../lib/boot-gates.js';
 import { stampDashboardRunCleanExit } from './services/restart-recovery/run-marker.js';
 import { isSmeeConfigured, startSmeeProcess } from '../../lib/smee.js';
 import { listProjectsSync } from '../../lib/projects.js';
-import { backfillIssueWorkspaces, backfillMainWorkspaces, migrateMemoryHomesToWorkspacesOnce, seedProjectsFromYaml } from '../../lib/workspaces/rebuild.js';
+import { reconcileWorkspacesAtBoot, seedProjectsFromYaml } from '../../lib/workspaces/rebuild.js';
 import { broadcastServerRestarting } from './ws-terminal.js';
 
 declare const Bun: unknown;
@@ -124,6 +128,7 @@ declare const Bun: unknown;
 // record (including conversation-message 500 causes) survives `serve`/npx and
 // the desktop app, not just detached `pan up`.
 initDashboardLogFile();
+installDashboardExceptionHandlers(); // PAN-7249: after the log file, so what it catches is recorded
 // Boot-timing anchor: performance.now() here is ms since process start, so this
 // first line's value is the cost of loading/evaluating the bundled module graph
 // (everything before the first statement runs). Combined with the per-line
@@ -131,7 +136,7 @@ initDashboardLogFile();
 // spawn→listen window attributable. See server.ts for the matching listen mark.
 console.log(`[boot-timing] module graph loaded at +${Math.round(performance.now())}ms (since process start)`);
 console.log(`[overdeck] Boot gates: ${formatBootGateState(resolveBootGates())}`);
-void startTerminalBackendBoot(); // PAN-3956: names the terminal backend once; PAN-6557: installs a missing Herdr
+void startTerminalBackendBoot(); // PAN-3956: names the terminal backend once; PAN-6557: installs a missing Herdr; PAN-7052: starts one a reboot left dead
 
 // Ensure OVERDECK_HOME exists before any service that needs it (e.g. CacheService opening cache.db)
 await mkdir(getOverdeckHome(), { recursive: true, mode: 0o700 }).then(() => import('../../lib/home-permissions.js')).then((m) => m.tightenOverdeckHomeDirectory(getOverdeckHome())); // PAN-5743: owner-only
@@ -215,6 +220,7 @@ if (!isPeerDashboardProcess() || process.env.OVERDECK_RESTART_RECOVERY_IN_PEER =
 if (!isPeerDashboardProcess()) (await import('./services/usage-limit-hold.js')).startUsageLimitHold(); // PAN-5856
 if (!isPeerDashboardProcess()) await (await import('./services/plan-usage-alerts.js')).startPlanUsageAlerts(); // PAN-6057
 if (!isPeerDashboardProcess()) (await import('./services/idle-compaction.js')).startIdleCompaction(); // PAN-6057
+(await import('../../lib/overdeck/conversation-approval-waits.js')).setApprovalWaitSource((await import('./services/needs-you-feed.js')).conversationApprovalWaits); // PAN-7057
 if (!isPeerDashboardProcess()) await (await import('./services/shutdown/boot.js')).startShutdownServices(); // PAN-5342
 // Bind the HTTP socket before starting any background service or the Deacon.
 // A bind failure is retried by server.ts and then terminates this process through
@@ -264,7 +270,7 @@ if (isPeerDashboard) {
         console.log(`[overdeck] Pruned ${result.removed.length} old closed-issue agent dir${result.removed.length === 1 ? '' : 's'} (state and transcripts kept): ${result.removed.join(', ')}`);
       }
       if (result.protected.length > 0) {
-        console.warn(`[overdeck] Protected ${result.protected.length} old closed-issue agent dir${result.protected.length === 1 ? '' : 's'} because it has a live tmux session or JSONL file: ${result.protected.join(', ')}`);
+        console.warn(`[overdeck] Protected ${result.protected.length} old closed-issue agent dir${result.protected.length === 1 ? '' : 's'} because it has a live tmux session or JSONL file, or the tracker does not confirm that its issue is closed: ${result.protected.join(', ')}`);
       }
     }).catch((err) => {
       console.warn('[overdeck] cleanupClosedIssueAgentDirectories failed:', err?.message ?? err);
@@ -516,6 +522,8 @@ if (startUatTrainReconciler({
   onTick: () => Promise.all([
     runAutoMergeSchedulerTick().catch((err) => console.warn('[auto-merge] scheduler tick failed:', err instanceof Error ? err.message : err)),
     runApprovalAtHeadRefreshTick().catch((err) => console.warn('[approval-refresh] tick failed:', err instanceof Error ? err.message : err)),
+    // PAN-7272: say which merges made main red, and check it again once.
+    import('./services/red-main.js').then(({ runRedMainTick }) => runRedMainTick()).catch((err) => console.warn('[red-main] tick failed:', err instanceof Error ? err.message : err)),
     import('./services/strike-review.js').then(({ runStrikeReviewTick }) => runStrikeReviewTick()).catch((err) => console.warn('[strike-review] tick failed:', err instanceof Error ? err.message : err)),
     // PAN-4753 D4: merge a batch whose combined CI is green; drop a failing member.
     import('./routes/specialists.js')
@@ -545,29 +553,7 @@ void startTtsPlayback().catch(err => console.warn('[tts-playback] start failed:'
 seedProjectsFromYaml();
 console.log('[overdeck] Workspaces boot seeding started');
 
-// PAN-1990 WI-6 review fix: migration reads issue-workspace rows that
-// backfillIssueWorkspaces() creates, so it must not start until backfill has
-// SUCCEEDED — a `.catch().then()` chain (cycle 2's version of this) still
-// starts migration after a backfill rejection, causing an avoidable partial
-// scan against issue rows that were never created this boot. A skipped
-// migration here is still retried on the next boot: migrateMemoryHomesToWorkspacesOnce's
-// marker is only written once every scanned legacy home resolves, so no boot
-// can silently strand one.
-void (async () => {
-  try {
-    await backfillIssueWorkspaces();
-    await backfillMainWorkspaces();
-  } catch (err) {
-    console.warn('[workspaces] issue-worktree backfill failed:', (err as Error)?.message ?? err);
-    return;
-  }
-  try {
-    const result = await migrateMemoryHomesToWorkspacesOnce();
-    if (result) console.log(`[memory-migration] migrated ${result.migrated}/${result.scanned} legacy memory home(s), ${result.unresolvable.length} unresolvable`);
-  } catch (err) {
-    console.warn('[memory-migration] boot migration failed:', (err as Error)?.message ?? err);
-  }
-})();
+void reconcileWorkspacesAtBoot();
 
 void syncTranscriptPollerRegistry().catch(err => console.warn('[memory-poller] initial registry sync failed:', err?.message ?? err));
 void reconcileStaleTranscriptCheckpoints({ log: (message) => console.log(message) })
@@ -646,6 +632,7 @@ if (!isPeerDashboard) {
 
 void (async () => {
   const store = startEventStoreCompaction(await initEventStore());
+  void announceLastCrash().catch((err) => console.warn('[overdeck] could not announce the last crash:', err)); // PAN-7249
   // PAN-5609: the startup sweep can begin (and emit) before this resolves;
   // republish whatever the tracker currently holds so a client that connects
   // in that window still sees it instead of a stuck idle indicator.
@@ -656,6 +643,7 @@ void (async () => {
   void whenDashboardListening().then(async () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     void (await import('./services/activity-feed-projection.js')).startActivityFeedProjection().catch((err) => console.warn('[activity-feed] start failed:', err)); // PAN-6732
+    void import('./services/delivery-timeline-builder.js').then((m) => m.startDeliveryTimelines()).catch((err) => console.warn('[delivery-timelines] start failed:', err)); // PAN-7338
     const stopTriggers = startResourceRefreshTriggers();
     const stopConvergence = startProjectResourceConvergence();
     const stopResourcesSnapshot = startResourcesSnapshotService({ measureDisk: !isPeerDashboard }); // PAN-5846 D14
@@ -672,8 +660,14 @@ void (async () => {
 
     const warmStart = Date.now();
     // PAN-4264: one project at a time over 60 s, not one burst of GitHub calls.
+    // PAN-7251: first the live agents, known at once; then their projects before the others.
+    const live = await loadFirstResourceList().catch((err: unknown) => {
+      console.warn('[overdeck] First issue list failed:', err instanceof Error ? err.message : String(err));
+      return new Set<string>();
+    });
+    console.log(`[boot-timing] first issue list (${live.size} projects with live agents) at +${Math.round(performance.now())}ms (since process start)`);
     await enqueueProjectsResourceRefreshStaggered(
-      listProjectsSync().map((entry) => entry.config),
+      liveProjectsFirst(listProjectsSync().map((entry) => entry.config), live),
       'boot-warm',
       PROJECT_RESOURCE_BOOT_STAGGER_WINDOW_MS,
     ).done;
@@ -780,8 +774,9 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopTtsSummarizer();
   stopTtsPlayback();
   stopAutoMergeExecutor();
+  stopMergeQueueTick();
   stopConflictRepairPatrol();
-  stopBlockerWakePatrol();
+  stopPipelinePatrols();
   stopOutOfBandMergePatrol();
   stopScheduledMessagePatrol();
   stopEventLoopMonitor();
@@ -860,7 +855,7 @@ if (await startProjectCiRefillAfterProjectionReady(15 * 60 * 1000) === null) {
 // in-flight when the server died — reset to 'queued' so they resume.
 //
 // fix10: every step below writes to state the primary owns or sets work going
-// that spawns agents (resumeQueuedMerges → merge → post-merge lifecycle →
+// that spawns agents (startMergeQueueTick → merge → post-merge lifecycle →
 // `pan knowledge --retro`; processPendingLifecycle does the same directly;
 // processPendingFeedbackDeliveries writes into the primary's live agent panes).
 // A peer dashboard is a read/UI peer and starts none of it.
@@ -881,7 +876,9 @@ if (isPeerDashboard) {
       console.log(`[overdeck] Requeued ${requeuedAutoMerges} orphaned auto-merge row(s) from merging to pending`);
       emitActivityEntry({ source: 'dashboard', level: 'warn', audience: 'diagnostic', message: `Requeued ${requeuedAutoMerges} orphaned auto-merge row(s) stuck in merging on startup` });
     }
-    await resumeQueuedMerges();
+    // PAN-6944: free the merge slots a spanning merge held when the server stopped; no merge run outlives a restart.
+    (await import('../../lib/overdeck/merge-slots.js')).recoverMergeSlotReservations((issueId) => mergeRunInFlight(getMergeRun(issueId)));
+    await startMergeQueueTick();
   } catch (err: any) {
     console.warn(`[overdeck] Failed to reset merge queue: ${err.message}`);
   }
@@ -935,14 +932,8 @@ if (startConflictRepairPatrol()) {
   console.log('[overdeck] Conflict-repair patrol SKIPPED (OVERDECK_DISABLE_CONFLICT_REPAIR=1)');
 }
 
-// PAN-4451: wakes a work agent whose declared blockers (`pan task block --on`) all merged.
-if (startBlockerWakePatrol()) {
-  console.log('[overdeck] Blocker-wake patrol started');
-} else if (isPeerDashboard) {
-  console.log('[overdeck] Blocker-wake patrol SKIPPED — peer dashboard spawns nothing');
-} else {
-  console.log('[overdeck] Blocker-wake patrol SKIPPED (OVERDECK_DISABLE_BLOCKER_WAKE=1)');
-}
+// PAN-4451 blocker wake and PAN-7128 operator push (services/pipeline-patrols.ts).
+startPipelinePatrols(isPeerDashboard);
 
 // PAN-5967: runs the post-merge lifecycle for non-GitHub-tracked issues merged outside Overdeck.
 if (startOutOfBandMergePatrol()) {

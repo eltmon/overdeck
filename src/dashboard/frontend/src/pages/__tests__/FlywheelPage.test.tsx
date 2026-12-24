@@ -21,7 +21,7 @@ vi.mock('../../components/merge-train/train/MergeTrain', () => ({
   ),
 }));
 
-import { FlywheelPage } from '../FlywheelPage';
+import { FLYWHEEL_SPLIT_STORAGE_KEY, FlywheelPage } from '../FlywheelPage';
 import { flywheelStatus, renderWithQuery, stubFetch } from '../../components/flywheel/__tests__/fixtures';
 import { consumePendingReveal, requestRevealNeedsYou } from '../../lib/flywheelReveal';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
@@ -349,5 +349,25 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(1);
     expect(onOpen).not.toHaveBeenCalled();
     expect(consumeNeedsYouPassage('msg-2')).toBeNull();
+  });
+
+  it("a drag starts from the rail's rendered width and leaves the conversation 420 px", async () => {
+    window.localStorage.setItem(FLYWHEEL_SPLIT_STORAGE_KEY, '560');
+    setup(flywheelStatus({ run: 'idle', conversation: null, lastTick: null, freshness: null }));
+    renderWithQuery(<FlywheelPage />);
+    await screen.findByTestId('flywheel-run-chip');
+
+    const page = screen.getByLabelText('Flywheel page');
+    const rail = screen.getByLabelText('Flywheel control rail');
+    page.getBoundingClientRect = () => ({ width: 900 }) as DOMRect;
+    rail.getBoundingClientRect = () => ({ width: 474 }) as DOMRect;
+
+    const separator = screen.getByRole('separator', { name: 'Resize flywheel panes' });
+    fireEvent.pointerDown(separator, { clientX: 474 });
+    fireEvent.pointerMove(document, { clientX: 454 });
+    expect(window.localStorage.getItem(FLYWHEEL_SPLIT_STORAGE_KEY)).toBe('454');
+    fireEvent.pointerMove(document, { clientX: 900 });
+    expect(window.localStorage.getItem(FLYWHEEL_SPLIT_STORAGE_KEY)).toBe('474');
+    window.localStorage.removeItem(FLYWHEEL_SPLIT_STORAGE_KEY);
   });
 });

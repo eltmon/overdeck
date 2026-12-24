@@ -21,10 +21,11 @@
  * these callers run in synchronous contexts (sync functions, sync callbacks, or dependency slots typed
  * as sync) and cannot await:
  * - `findPlanSync` (async: `findPlan`): 7 sites in cli/commands/plan-finalize.ts, cli/commands/scope.ts,
- *   cli/commands/start-status.ts, cli/commands/start.ts, lib/xbrief/io.ts.
- * - `findWorkspaceDraftPlanSync` (async: `findWorkspaceDraftPlan`): src/lib/xbrief/io.ts:229.
+ *   cli/commands/start-status.ts, cli/commands/start.ts, lib/xbrief/io.ts, cli/commands/plan-finalize-target.ts.
+ * - `findWorkspaceDraftPlanSync` (async: `findWorkspaceDraftPlan`): src/lib/xbrief/io.ts:229,
+ *   cli/commands/plan-finalize-target.ts.
  * - `readPlanSync` (async: `readPlan`): 8 sites in cli/commands/plan-finalize.ts, cli/commands/scope.ts,
- *   lib/xbrief/io.ts, lib/xbrief/lifecycle-io.ts.
+ *   lib/xbrief/io.ts, lib/xbrief/lifecycle-io.ts, cli/commands/plan-finalize-target.ts.
  * - `readWorkspacePlanSync` (async: `readWorkspacePlan`): 9 sites in cli/commands/task.ts,
  *   lib/agents/registered-slot-spawn.ts, lib/agents/spawn-prep.ts, lib/cloister/handoff-context.ts,
  *   lib/cloister/swarm-slot-lifecycle.ts, lib/work/done-preflight.ts, lib/xbrief/acceptance-criteria.ts.
@@ -40,6 +41,7 @@ import { getLegacyWorkspacePanPaths, getWorkspacePanPaths } from '../pan-dir/con
 import { getProjectPanPaths } from '../pan-dir/specs.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { parseXBriefFilename } from './lifecycle.js';
+import { hasLocalPlan, localPlanSpecPath } from './local-plan-store.js';
 import { FsError } from '../errors.js';
 import { subItemsOf, type XBriefDocument, type XBriefInfo, type XBriefItemStatus } from './types.js';
 import {
@@ -227,7 +229,16 @@ export function findPlanSync(workspacePath: string): string | null {
   const entry =
     findSpecByIssue(planCheckoutFromWorkspace(workspacePath), issueId)
     ?? findSpecByIssue(mainCheckoutFromWorkspace(workspacePath), issueId);
-  return entry ? entry.path : findWorkspaceDraftPlanSync(workspacePath);
+  if (entry) return entry.path;
+  const stored = localPlanSpecPathIfPresent(issueId);
+  return stored ?? findWorkspaceDraftPlanSync(workspacePath);
+}
+
+/** PAN-7128: the local plan store's approved spec, when the store holds one. */
+function localPlanSpecPathIfPresent(issueId: string): string | null {
+  if (!hasLocalPlan(issueId)) return null;
+  const path = localPlanSpecPath(issueId);
+  return existsSync(path) ? path : null;
 }
 
 
@@ -337,7 +348,7 @@ function planHomeForWorkspace(workspacePath: string): string {
  * findPlanSync. Not lifecycle-io's readContinueStateForIssue: lifecycle-io
  * imports this module.
  */
-function continuePlanHomeForWorkspace(workspacePath: string, issueId: string): string {
+export function continuePlanHomeForWorkspace(workspacePath: string, issueId: string): string {
   const own = planHomeForWorkspace(workspacePath);
   if (existsSync(continueStatePath(own, issueId))) return own;
   const main = resolvePlanHome(mainCheckoutFromWorkspace(workspacePath));
@@ -392,7 +403,7 @@ export function readWorkspacePlanSync(workspacePath: string): XBriefDocument | n
  * agent can pick up work or the plan is done. Excludes 'draft' (still being
  * written) and 'cancelled' (abandoned).
  */
-const PLANNING_FINISHED_STATUSES = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
+export const PLANNING_FINISHED_STATUSES: ReadonlySet<string> = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
 
 
 /**
@@ -535,7 +546,9 @@ export const findPlan = (
     const entry =
       (yield* lookIn(planCheckoutFromWorkspace(workspacePath)))
       ?? (yield* lookIn(mainCheckoutFromWorkspace(workspacePath)));
-    return entry ? entry.path : yield* findWorkspaceDraftPlan(workspacePath);
+    if (entry) return entry.path;
+    const stored = localPlanSpecPathIfPresent(issueId);
+    return stored ?? (yield* findWorkspaceDraftPlan(workspacePath));
   });
 
 /**

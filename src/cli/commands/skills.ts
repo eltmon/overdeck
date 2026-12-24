@@ -191,6 +191,7 @@ async function setOne(target: { pack: string } | { skill: string }, state: strin
     outcome = ` (committed ${result.sha?.slice(0, 7) ?? ''}, ${push})`;
   }
   console.log(`${label}: ${shown} at ${where}${outcome}`);
+  if (!result.committed && result.reason && result.reason !== 'nothing to commit') console.error(chalk.yellow(result.reason));
 }
 
 export async function skillsLaunchSettingsCommand(options: LaunchSettingsOptions): Promise<void> {

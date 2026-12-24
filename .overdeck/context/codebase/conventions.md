@@ -5,7 +5,7 @@
   branch `feature/<issue-lowercase>`. Never `git checkout` inside a workspace; never
   `git stash` (commit, discard, or surface instead).
 - Conventional-commit subjects, lower-case start, ≤100 chars.
-- Quality gates: per item, `npm run lint:changed` and `npx vitest run <touched test files>`; before `pan done`, `npm run typecheck` once (full `npm run lint` optional — CI's required check runs it). Never run the full `npm test` on the host; CI runs it against the PR head (PAN-3965); `pan done` then runs the matching rows of `scripts/contract-gates.json` (PAN-6299).
+- Quality gates: per item, only `npx vitest run <touched test files>`, in the background (frontend tests only from `src/dashboard/frontend`, as `npx vitest run --configLoader runner src/…`: the root config excludes them and reports "No test files found"); once before `pan done`, `npm run lint:changed` and `npm run typecheck` (full `npm run lint` optional — CI's required check runs it). `pan done` itself runs `npm run test:related`, so run by name only the touched tests it leaves out (tests that read a changed file instead of importing it, Playwright specs, `*.slow.test.ts`), and run that command yourself before `pan review request` (PAN-7337). Never run the full `npm test` on the host; CI runs it against the PR head (PAN-3965); `pan done` then runs the matching rows of `scripts/contract-gates.json` (PAN-6299).
 - `bun install` per worktree (never symlink node_modules); rebuild
   `packages/contracts` if touched.
 
@@ -73,9 +73,8 @@
   `__tests__/` in some lib dirs (e.g. `src/lib/cloister/__tests__/`).
 - Frontend tests co-located under `components/**/__tests__/`, `lib/__tests__/`, or beside the
   source file (e.g. `lib/simple/*.test.tsx`, `chat/messagesTimeline/messageRows.test.tsx`). CI
-  runs only the frontend files listed in `scripts/frontend-test-subset.txt` (one path per line,
-  relative to `src/dashboard/frontend`, `merge=union`; run by `npm run test:frontend-subset`);
-  add new must-run frontend tests there in sorted position.
+  runs every frontend test file except those in `scripts/frontend-test-exclusions.txt` (run by
+  `npm run test:frontend`), so a new test needs no entry anywhere.
 - Tests that run the real `createWorkspace` (`src/lib/workspace-manager/create.ts`) or
   `rebuildWorkspaceStack` (`src/lib/workspace/rebuild-stack.ts`) must mock `checkDiskFloor` and
   `reserveDiskFloor` in `src/lib/disk-floor.js` and `estimateWorkspaceDiskCost` in
@@ -111,9 +110,18 @@
   → `src/dashboard/frontend/scripts/run-playwright-ci.mjs`) unless its first line is `// playwright-ci: exclude <reason>`;
   adding a spec edits no shared file (PAN-6567). To put issues/agents in the store there, seed
   `localStorage['pan-snapshot-cache-v1']` with `addInitScript` and close `/ws/rpc`
-  (`pan-4523-river-bands.spec.ts`); never add a production store hook. Proxy handlers use
+  (`pan-4523-river-bands.spec.ts`); never add a production store hook. A spec that closes
+  `/ws/rpc` and needs no store data calls `seedEmptySnapshot` (`tests/fixtures/snapshot-cache.ts`,
+  PAN-7049). Proxy handlers use
   `fetchForRoute`/`closeContextQuietly` (`tests/fixtures/route-teardown.ts`), never raw
   `route.fetch()` (PAN-6626).
+- An e2e step that depends on async work waits on a ready signal, never a fixed delay or a longer
+  timeout. `page.waitForRequest/Response` inherit the 10 s `actionTimeout`; `nextResponse`
+  (`tests/fixtures/next-response.ts`) waits on `Request.response()`, bounded only by the test, and
+  takes an `accept` predicate for polls (PAN-7016). `nextLoadResponse` (same file) covers a `goto`
+  or `reload`, `createEventLog`/`recordFrames` (`tests/fixtures/event-log.ts`) cover events and
+  WebSocket frames, and `boxesInOneFrame` (`tests/fixtures/one-frame-boxes.ts`) covers geometry:
+  with `/ws/rpc` closed, a 35 px banner mounts 3 s after load (PAN-7031).
 
 - Wall-clock tests (real child-process sleeps or deadlines) go in `<name>.slow.test.ts`;
   `vitest.config.ts` excludes them unless `VITEST_INCLUDE_SLOW=1`, and CI runs only the slow files
@@ -152,8 +160,9 @@
   `tests/unit/lib/overdeck/no-loss-matrix.test.ts` reads every route source file under
   `src/dashboard/server/routes/`, nested modules included, skipping `__tests__/` and `*.test.ts`);
   a new `route-scopes.ts` row also needs its path in
-  `TELEMETRY_PROPERTY_DOMAINS.client_route` (`packages/contracts/src/telemetry.ts`) and in
-  `docs/TELEMETRY.md`, or `route-scopes.test.ts` / `telemetry-docs.test.ts` fail. A new non-GET
+  `TELEMETRY_PROPERTY_DOMAINS.client_route` (`packages/contracts/src/telemetry.ts`) and then
+  `npx tsx scripts/generate-telemetry-docs.ts` (it writes `docs/TELEMETRY.md`), or
+  `route-scopes.test.ts` / `telemetry-docs.test.ts` fail. A new non-GET
   `route-scopes.ts` row with scope `operate` or `tell` also needs a class in `ISOLATED_ROUTE_CLASS`
   (`__tests__/isolated-agent-fence.test.ts`) and, when a machine token reaches it,
   `LINK_AGENT_ROUTE_CLASS` (`__tests__/link-fence.test.ts`); a route outside `/api` and `/events`

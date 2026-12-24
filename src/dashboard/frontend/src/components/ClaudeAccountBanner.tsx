@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { decisionSubjectPath, navigateToDecisionSubject, type DecisionSubjectTarget } from '../lib/navigateToDecision';
+import { usePageStatusPolling } from '../lib/pageStatusPush';
 import { openPath } from './home/advanced/homeLinks';
 import { TAB_PATHS } from '../App/routes';
 
@@ -119,7 +120,7 @@ function useStrandedSessions() {
       if (!res.ok) throw new Error('Failed to check for stranded Claude sessions');
       return res.json();
     },
-    refetchInterval: POLL_MS,
+    ...usePageStatusPolling('strandedSessions', POLL_MS),
   });
 
   const sessions = status?.sessions ?? [];
@@ -255,7 +256,7 @@ export function ClaudeAccountBanner({ variant }: { variant: 'pill' | 'section' }
         aria-haspopup="dialog"
         aria-controls="claude-account-popover"
         title={`${count} session${count === 1 ? ' is' : 's are'} still on the old Claude account. Click to see them.`}
-        className="inline-flex items-center gap-1.5 rounded-md border badge-bg-warning badge-border-warning px-2.5 py-1 text-xs font-medium text-warning-foreground transition-colors hover:border-warning"
+        className="chrome-control inline-flex items-center gap-1.5 rounded-md border badge-bg-warning badge-border-warning px-2.5 py-1 text-xs font-medium text-warning-foreground transition-colors hover:border-warning"
         data-testid="claude-account-chip"
       >
         <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />

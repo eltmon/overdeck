@@ -18,7 +18,7 @@ export function registerStartCommand(program: Command): void {
     .option('--dry-run', 'Show what would be created')
     .option('--remote', 'Use remote workspace (Fly.io)')
     .option('--local', 'Use local workspace (explicit override)')
-    .option('--plan <mode>', "Planning depth when no plan exists yet: interactive | auto | skip (default: config planning.default_mode, shipped default auto)")
+    .option('--plan <mode>', "Planning depth when no plan exists yet: interactive | auto | skip | inline (default: config planning.default_mode, shipped default auto, which plans an XS issue inline). inline: one session writes a short plan and builds it")
     .option('--plan-model <model>', 'Planning model override when this start auto-plans (defaults to roles.plan.model); the work model stays --model')
     .option('--auto', '[deprecated: use --plan skip] Skip planning agent by synthesizing a minimal xBRIEF from the issue title/body')
     .option('--force', 'Clear paused, troubled, and pending-operator-decision gates and start anyway')

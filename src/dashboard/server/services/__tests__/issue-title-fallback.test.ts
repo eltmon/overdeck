@@ -16,7 +16,7 @@ vi.mock('../../../../lib/tracker/factory.js', () => ({
 }));
 
 // Import once at module scope; vi.mock hoisting ensures mocks are wired.
-const { resolveMissingIssueTitles, resolveMissingIssue, missingIssueFailureKind } = await import('../issue-title-fallback.js');
+const { resolveMissingIssueTitles, resolveMissingIssue, missingIssueFailureKind, readIssueNow } = await import('../issue-title-fallback.js');
 
 const { Effect } = await import('effect');
 const { IssueNotFoundError } = await import('../../../../lib/tracker/interface.js');
@@ -278,5 +278,32 @@ describe('missingIssueFailureKind', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('readIssueNow (PAN-7353)', () => {
+  beforeEach(() => {
+    mockResolveTrackerTypeSync.mockReset().mockReturnValue('linear');
+    mockGetIssue.mockReset();
+  });
+
+  it('reads the tracker again after a memoized open answer, and memoizes what it found', async () => {
+    mockGetIssue.mockReturnValue(issueEffectWithState('Open row', 'open'));
+    await resolveMissingIssue('MIN-7301');
+
+    mockGetIssue.mockReturnValue(issueEffectWithState('Open row', 'closed'));
+    expect(await readIssueNow('min-7301')).toMatchObject({ state: 'closed' });
+    expect(mockGetIssue).toHaveBeenCalledTimes(2);
+    expect(await resolveMissingIssue('MIN-7301')).toMatchObject({ state: 'closed' });
+    expect(mockGetIssue).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns null on a failure and does not remember it', async () => {
+    mockGetIssue.mockReturnValue(Effect.fail(new Error('tracker down')));
+    expect(await readIssueNow('MIN-7302')).toBeNull();
+    expect(missingIssueFailureKind('MIN-7302')).toBeNull();
+
+    mockGetIssue.mockReturnValue(issueEffectWithState('Back', 'open'));
+    expect(await readIssueNow('MIN-7302')).toMatchObject({ state: 'open' });
   });
 });

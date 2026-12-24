@@ -35,6 +35,8 @@ export type CompanionTerminalUnavailableReason =
   | "binary-missing"
   /** The installed CLI is too old to attach its native client. */
   | "cli-unsupported"
+  /** The installed CLI cannot attach to a running session at all; no upgrade or restart helps. */
+  | "cli-cannot-attach"
   /** The conversation has no saved harness session yet; send a message first. */
   | "session-not-started"
   /** The owner restarted while the companion was being opened. */

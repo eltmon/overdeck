@@ -13,17 +13,14 @@
  * only. Git runs through promisified `execFile`, never a sync child (NFR-3).
  */
 
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
 import { deriveProjectCi, type FlywheelHealth, type FlywheelShippedEvent, type FlywheelShippedMerge, type ProjectCiSnapshot } from '@overdeck/contracts';
 
 import { hostGitEnv } from '../git/folder-git.js';
+import { createRefStoreMemo } from '../git/ref-store-memo.js';
 import type { QualityGateQueueSnapshot } from '../cloister/quality-gate-admission.js';
 import { getBuildInfo } from '../deploy/build-info.js';
 import type { RestartStatus } from '../restart-status.js';
-
-const execFileAsync = promisify(execFile);
+import { execFileRead } from '../spawn-helper/client.js';
 
 /** Whole-result memo per project root (D6). */
 export const FLYWHEEL_HEALTH_MEMO_MS = 30_000;
@@ -67,15 +64,19 @@ export interface FlywheelHealthResult {
 
 const healthMemo = new Map<string, { at: number; value: Promise<FlywheelHealthResult> }>();
 
+/** PAN-5972: every question below is about commits, the default branch and tags, so it is asked again only after a ref moved. */
+const gitAnswers = createRefStoreMemo<string>();
+
 /** Test seam: forget every memoized read. */
 export function resetFlywheelHealthMemo(): void {
   healthMemo.clear();
+  gitAnswers.clear();
 }
 
 // ─── lazy defaults ───────────────────────────────────────────────────────────
 
 function defaultGit(projectRoot: string): (args: readonly string[]) => Promise<string> {
-  return async (args) => (await execFileAsync('git', ['-C', projectRoot, ...args], {
+  return async (args) => (await execFileRead('git', ['-C', projectRoot, ...args], {
     env: await hostGitEnv(projectRoot),
     maxBuffer: 8 * 1024 * 1024,
     timeout: 15_000,
@@ -182,7 +183,6 @@ export async function deriveFlywheelHealth(options: {
 }
 
 async function computeHealth(projectRoot: string, deps: FlywheelHealthDeps, nowMs: number): Promise<FlywheelHealthResult> {
-  const git = deps.git ?? defaultGit(projectRoot);
   const [repo, branch] = await Promise.all([
     attempt(async () => deps.githubRepo ? deps.githubRepo() : (await projectConfig(projectRoot))?.github_repo ?? null, null),
     attempt(async () => deps.defaultBranch ? deps.defaultBranch() : (await projectConfig(projectRoot))?.workspace?.default_branch ?? 'main', 'main'),
@@ -191,6 +191,9 @@ async function computeHealth(projectRoot: string, deps: FlywheelHealthDeps, nowM
   const midnight = localMidnightIso(nowMs);
   const midnightMs = Date.parse(midnight);
   const mainRef = `origin/${branch}`;
+  const run = deps.git ?? defaultGit(projectRoot);
+  // A default branch inside a folder is not watched.
+  const git: typeof run = branch.includes('/') ? run : (args) => gitAnswers(projectRoot, args.join('\0'), () => run(args));
 
   const [mainCi, deployApplies, gateQueue, nextBatch, batchingPausedUntil, restartEvents, tags, logOut] = await Promise.all([
     attempt(async () => (repo && deps.readMainCi ? mainCiFrom(await deps.readMainCi(repo, branch)) : null), null),

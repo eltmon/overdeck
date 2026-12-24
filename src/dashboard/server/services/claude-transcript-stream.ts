@@ -1,4 +1,5 @@
 import { Effect, Queue, Stream } from 'effect';
+import { conversationWork } from '../../../lib/conversation-work.js';
 import { stat } from 'node:fs/promises';
 import type { ConversationEvent, ConversationResume, PanRpcError } from '@overdeck/contracts';
 import { contextUsageFromParseResult, gateSnapshotEmission, watchConversation } from './conversation-service.js';
@@ -24,7 +25,7 @@ async function transcriptIdAt(sessionFile: string): Promise<string | undefined> 
   return stat(sessionFile).then(transcriptIdOf, () => undefined);
 }
 
-const claudeInitialSnapshot = sharedTranscriptParser('claude-initial');
+const claudeInitialSnapshot = sharedTranscriptParser('claude-window');
 
 /** PAN-6467: a first subagent listing slower than this is logged; a warm listing takes milliseconds, so it flags only a cold scan. */
 export const SLOW_SUBAGENT_LISTING_MS = 5_000;
@@ -55,15 +56,22 @@ export function streamClaudeTranscript(
         }
         const priorState = parseStateFromSnapshot(initial);
         const transcript = await transcriptIdAt(sessionFile);
-        const rows = { messages: initial.messages, workLog: [...initial.workLog, ...initial.pendingToolUse.values()] };
+        const rows = {
+          messages: initial.messages,
+          workLog: [...initial.workLog, ...initial.pendingToolUse.values()],
+          historyStartOffset: initial.historyStartOffset,
+          historyFormat: initial.historyFormat,
+        };
         const initialMetadata = {
           streaming: initial.streaming,
           proposedPlan: initial.proposedPlan,
           compactBoundaries: initial.compactBoundaries?.length ? initial.compactBoundaries : undefined,
           contextUsage: currentContextUsage,
         };
-        const resumed = resume ? selectResumeDelta(rows, resume, transcript) : null;
-        const firstRows = resumed ?? selectInitialWindow(rows, transcript);
+        const { resumed, firstRows } = conversationWork('selectFirstRows', sessionFile, () => {
+          const delta = resume ? selectResumeDelta(rows, resume, transcript) : null;
+          return { resumed: delta, firstRows: delta ?? selectInitialWindow(rows, transcript) };
+        });
         if (resumed) {
           offer({ kind: 'messages', ...resumed, ...initialMetadata, snapshot: false, metadataSnapshot: true });
         } else {

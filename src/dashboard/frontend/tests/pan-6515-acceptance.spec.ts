@@ -20,6 +20,7 @@ import { test, expect, type Browser, type Page, type Route } from '@playwright/t
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { nextResponse } from './fixtures/next-response.js';
 
 test.setTimeout(120_000);
 
@@ -155,6 +156,8 @@ test.describe('PAN-6515 acceptance results in Work', () => {
     await page.goto(`${dashboard.baseUrl}${DEEP_LINK}`);
     const panel = page.getByTestId('issue-changes-acceptance');
     await expect(panel).toBeVisible({ timeout: 30_000 });
+    // PAN-7016: the toggle renders only once the acceptance read resolves; the panel itself can mount earlier.
+    await expect(panel.getByTestId('acceptance-toggle')).toBeVisible();
     await expect(panel.getByTestId('acceptance-criterion')).toHaveCount(3);
     await expect(panel.getByTestId('acceptance-criterion').nth(2)).toContainText('Results are for 1a2b3c4d; the current head is 9f8e7d6c');
     await closeContextQuietly(context);
@@ -168,6 +171,8 @@ test.describe('PAN-6515 acceptance results in Work', () => {
     await page.goto(`${dashboard.baseUrl}${DEEP_LINK}`);
     const panel = page.getByTestId('issue-changes-acceptance');
     await expect(panel).toBeVisible({ timeout: 30_000 });
+    // PAN-7016: the toggle renders only once the acceptance read resolves; the panel itself can mount earlier.
+    await expect(panel.getByTestId('acceptance-toggle')).toBeVisible();
     const searchBefore = await page.evaluate(() => window.location.search);
 
     // Start from the Acceptance view tab, then move by Tab alone.
@@ -185,10 +190,13 @@ test.describe('PAN-6515 acceptance results in Work', () => {
 
     for (let i = 0; i < 10 && !(await isActive('acceptance-replay')); i++) await page.keyboard.press('Tab');
     expect(await isActive('acceptance-replay')).toBe(true);
+    // The replay's 202 refetches the acceptance read; check focus and URL after that render (PAN-7031).
+    const refetched = nextResponse(page, (request) => stub.replays() === 1 && request.method() === 'GET' && READ_ROUTE.test(request.url()));
     await page.keyboard.press('Enter');
 
-    await expect.poll(() => stub.replays()).toBe(1);
-    expect(await isActive('acceptance-replay')).toBe(true);
+    await refetched;
+    expect(stub.replays()).toBe(1);
+    await expect(panel.getByTestId('acceptance-replay').first()).toBeFocused();
     expect(await page.evaluate(() => window.location.search)).toBe(searchBefore);
     await closeContextQuietly(context);
   });
@@ -203,6 +211,8 @@ test.describe('PAN-6515 acceptance results in Work', () => {
         await page.goto(`${dashboard.baseUrl}${DEEP_LINK}`);
         const panel = page.getByTestId('issue-changes-acceptance');
         await expect(panel).toBeVisible({ timeout: 30_000 });
+        // PAN-7016: the toggle renders only once the acceptance read resolves; the panel itself can mount earlier.
+        await expect(panel.getByTestId('acceptance-toggle')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(theme === 'dark');
         await expect(panel.getByTestId('acceptance-status')).toHaveText(['passed', 'failed', 'stale']);
         const fits = await panel.evaluate((el) => el.scrollWidth <= el.clientWidth);

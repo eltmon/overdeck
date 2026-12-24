@@ -79,3 +79,10 @@ export const CONVERSATION_STARTED_BY_BACKFILL_SQL = `UPDATE conversations SET st
       OR (json_valid(fork_request) AND json_extract(fork_request, '$.parentConversationName') IS NOT NULL) THEN 'agent'
     ELSE 'unknown' END
   WHERE started_by IS NULL`;
+
+/** Who started the row and the starter row, then the backfill (no REFERENCES: vacateConversationName deletes rows). */
+export const CONVERSATION_STARTED_BY_TOP_UPS: readonly string[] = [
+  'ALTER TABLE `conversations` ADD COLUMN `started_by` text',
+  'ALTER TABLE `conversations` ADD COLUMN `started_by_conversation_id` text',
+  CONVERSATION_STARTED_BY_BACKFILL_SQL,
+];

@@ -1,16 +1,15 @@
-import { Effect, Layer } from 'effect';
+import { Data, Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { open, readFile, readdir, rm, stat } from 'node:fs/promises';
-import { StringDecoder } from 'node:string_decoder';
-import { join } from 'node:path';
+import { readFile, readdir, rm, stat } from 'node:fs/promises';
 
 import { httpHandler } from './http-handler.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
-import { parseSequenceMd, writeSequenceMd } from '../../../lib/backlog/sequence-io.js';
+import { manifestPathFor, parseSequenceMd, sequenceMdPath, writeSequenceMd } from '../../../lib/backlog/sequence-io.js';
 import { SequenceCycleError } from '../../../lib/backlog/sequence-canonical.js';
 import { applyDependencyEdit, applyZoneMembershipEdit, applyZoneCatalogEdit } from '../../../lib/backlog/operator-edits.js';
 import type { SequenceEditResult } from '../../../lib/backlog/operator-edits.js';
+import { extractNumber } from '../../../lib/issue-id.js';
 import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceZone } from '../../../lib/backlog/types.js';
 import {
   applyIssueVetoedLabel, removeIssueVetoedLabel,
@@ -22,18 +21,26 @@ import {
 } from '../../../lib/backlog/label-ops.js';
 import {
   normalizeGate, classifyIssue, computeWaves, computeLanes, computeCohort, computeStats, computeEpicGroups,
-  selectNeedsPlanning,
+  selectNeedsPlanning, selectStartable, describeWaitReason, nodePickupDetails,
   type ForecastNode, type LaneBlock,
 } from '../../../lib/backlog/pickup.js';
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
+import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, pickupConstraintForIssue, readSequenceCached, sequenceCache } from '../../../lib/backlog/pickup-input.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
-import { resolveProjectFromIssue } from '../../../lib/projects.js';
+import { listProjectsSync, resolveProjectFromIssue, resolveProjectFromIssueSync, resolveProjectPath } from '../../../lib/projects.js';
 import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-settings.js';
 import { activeOrderBookIssues } from '../../../lib/cloister/flywheel.js';
-import { SEQUENCER_AGENT_ID } from '../../../lib/backlog/sequencer-agent.js';
+import { sequencerAgentIdFor } from '@overdeck/contracts';
+import { detectIsEpic, openProjectIssues } from '../../../lib/backlog/backlog-input.js';
+import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { resolvePiSessionPath } from './jsonl-resolver.js';
+import { resolveBacklogProject, resolveBacklogProjectForIssue } from './backlog-project.js';
+import { manifestTotal, sequencerProcessedIds } from './backlog-sequencer-progress.js';
+export { _resetSequencerStatusForTests } from './backlog-sequencer-progress.js';
 import {
+  EmptyBacklogError,
   getSequencerRunStatus,
+  getSequencerStartFailure,
   spawnSequencerAgent,
 } from '../../../lib/backlog/sequencer-agent.js';
 import type { PassMode } from '../../../lib/backlog/types.js';
@@ -47,34 +54,6 @@ const readJsonBody = Effect.gen(function* () {
     return {} as Record<string, unknown>;
   }
 });
-
-/**
- * `.pan/backlog/sequence.md` (PAN-3917), parsed once per (mtimeMs, size) (PAN-6440).
- * Absent and invalid stay distinct: the sequence route shows both as empty, the
- * forecast route reports a parse error. The cached `doc` is shared: callers must not
- * mutate it, and the POST routes parse their own copy before editing.
- */
-type SequenceRead =
-  | { kind: 'absent' }
-  | { kind: 'invalid'; error: string }
-  | { kind: 'ok'; doc: SequenceDoc; mtimeMs: number; size: number };
-const sequenceCache = new Map<string, Extract<SequenceRead, { kind: 'ok' }>>();
-
-function sequencePath(projectRoot: string): string {
-  return join(projectRoot, '.pan', 'backlog', 'sequence.md');
-}
-
-async function readSequenceCached(seqPath: string): Promise<SequenceRead> {
-  let info;
-  try { info = await stat(seqPath); } catch { sequenceCache.delete(seqPath); return { kind: 'absent' }; }
-  const hit = sequenceCache.get(seqPath);
-  if (hit && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit;
-  const parsed = parseSequenceMd(await readFile(seqPath, 'utf-8'));
-  if (!parsed.ok) { sequenceCache.delete(seqPath); return { kind: 'invalid', error: parsed.error }; }
-  const entry = { kind: 'ok' as const, doc: parsed.doc, mtimeMs: info.mtimeMs, size: info.size };
-  sequenceCache.set(seqPath, entry);
-  return entry;
-}
 
 /** A fresh, editable parse for the POST routes; a missing file is "sequence.md not found". */
 async function readSequenceForEdit(seqPath: string): Promise<SequenceDoc> {
@@ -102,7 +81,7 @@ async function readBacklogSequence(projectRoot: string): Promise<{
   edges: SequenceEdge[];
   zones: SequenceZone[];
 }> {
-  const read = await readSequenceCached(sequencePath(projectRoot));
+  const read = await readSequenceCached(sequenceMdPath(projectRoot));
   if (read.kind !== 'ok') return { nodes: [], edges: [], zones: [] };
   return {
     nodes: [...read.doc.nodes]
@@ -119,19 +98,42 @@ const getBacklogSequenceRoute = HttpRouter.add(
   'GET',
   '/api/backlog/sequence',
   httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const projectParam = new URL(request.url, 'http://localhost').searchParams.get('project') || undefined;
     return yield* Effect.tryPromise({
       try: async () => {
-        const projectRoot = process.cwd();
+        // PAN-1999 FR-13: the project's own plan-home sequence; no key is the dashboard project.
+        const project = await resolveBacklogProject(projectParam);
+        if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+        const { key, root: projectRoot } = project;
 
         // PAN-3917: sequence.md IS the sequence. The SQLite mirror it used to
         // be read through is gone, so an unparseable or absent file means an
         // empty sequence — never a stale cached ranking.
         const { nodes: cachedNodes, edges, zones } = await readBacklogSequence(projectRoot);
 
-        if (cachedNodes.length === 0) {
+        // Join issue titles from the in-memory read-model issue service so the
+        // detail panel can show the title (the sequence cache stores only the id),
+        // and derive the open issues the sequence has not ranked yet (PAN-6981).
+        // getIssues() is the hot in-memory path — no disk I/O per request.
+        let rawIssues: Array<Record<string, unknown>> = [];
+        try {
+          rawIssues = getSharedIssueService().getIssues() as Array<Record<string, unknown>>;
+        } catch { /* issue service not ready */ }
+        const titleByIssue = new Map<string, string>();
+        for (const issue of rawIssues) {
+          const id = typeof issue['identifier'] === 'string' ? issue['identifier'].toUpperCase() : '';
+          const title = typeof issue['title'] === 'string' ? issue['title'] : '';
+          if (id && title) titleByIssue.set(id, title);
+        }
+
+        const rankedIds = new Set(cachedNodes.map((node) => node.issueId.toUpperCase()));
+        const openUnranked = openProjectIssues(rawIssues, key).filter((issue) => !rankedIds.has(issue.ref.toUpperCase()));
+
+        if (cachedNodes.length === 0 && openUnranked.length === 0) {
           // The catalog can be non-empty even with zero nodes; only an absent
           // or invalid file gives readBacklogSequence an empty zones array.
-          return jsonResponse({ nodes: [], edges: [], zones, autoPickupBacklog: isFlywheelAutoPickupBacklog() });
+          return jsonResponse({ nodes: [], edges: [], zones, unranked: [], autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key });
         }
 
         // Enrich cached rows with live per-issue status (not stored in the cache).
@@ -144,25 +146,13 @@ const getBacklogSequenceRoute = HttpRouter.add(
 
         // issuesWithTasks precomputed above in generator scope.
 
-        // Join issue titles from the in-memory read-model issue service so the
-        // detail panel can show the title (the sequence cache stores only the id).
-        // getIssues() is the hot in-memory path — no disk I/O per request.
-        const titleByIssue = new Map<string, string>();
-        try {
-          // eslint-disable-next-line @typescript-eslint/no-require-imports
-          const { getSharedIssueService } = require('../services/issue-service-singleton.js') as typeof import('../services/issue-service-singleton.js');
-          for (const issue of getSharedIssueService().getIssues() as Array<Record<string, unknown>>) {
-            const id = typeof issue['identifier'] === 'string' ? issue['identifier'].toUpperCase() : '';
-            const title = typeof issue['title'] === 'string' ? issue['title'] : '';
-            if (id && title) titleByIssue.set(id, title);
-          }
-        } catch { /* issue service not ready — titles are optional */ }
-
         // Per-issue pipeline state from the shared classifier (single source of truth)
         // so the editor drawer can read/toggle ready / parked / vetoed / blocks-main.
-        // issuesWithTasks passed in: without it the lookup builder blocks the
-        // event loop with per-workspace process calls.
-        const lookups = await buildClassifyLookups(projectRoot);
+        // PAN-6395: the same pickup context `GET /api/backlog/next` reads, so each
+        // node also carries its effective zones and its pickup verdict.
+        const pickup = await loadStartSelectionInput(projectRoot, {});
+        const lookups = pickup.input.lk;
+        const details = nodePickupDetails(pickup.input, selectStartable(pickup.input));
 
         // PAN-3969: `inPipeline` comes from the classifier's workspace-exists
         // lookup — the same oracle the forecast route uses. Deriving the full
@@ -191,10 +181,42 @@ const getBacklogSequenceRoute = HttpRouter.add(
             // PAN-5928: spec existence (state.planned), not the Ready label.
             ready: state.planned,
             state,
+            effectiveZones: details.get(r.issue)?.effectiveZones ?? [],
+            suggestedZones: details.get(r.issue)?.suggestedZones ?? [],
+            verdict: details.get(r.issue)?.verdict ?? { kind: 'not-ready' },
+            place: details.get(r.issue)?.place ?? null,
+            line: details.get(r.issue)?.line ?? null,
+            wait: details.get(r.issue)?.wait ?? null,
+            bookHeld: details.get(r.issue)?.bookHeld ?? false,
+            frees: details.get(r.issue)?.frees ?? [],
+            blockers: details.get(r.issue)?.blockers ?? [],
+            heldZones: details.get(r.issue)?.heldZones ?? [],
           };
         });
 
-        return jsonResponse({ nodes, edges, zones, autoPickupBacklog: isFlywheelAutoPickupBacklog() });
+        // PAN-6981: open issues the sequence has not ranked yet, newest first.
+        const issueNumber = (id: string): number => extractNumber(id) ?? 0;
+        const unranked = openUnranked
+          .map((issue) => {
+            const issueUpper = issue.ref.toUpperCase();
+            const isEpic = detectIsEpic(issue.title, issue.labels);
+            const state = classifyIssue({ issue: issue.ref, gate: 'auto', isEpic } as unknown as Parameters<typeof classifyIssue>[0], lookups);
+            return {
+              issueId: issue.ref,
+              ...(issue.title ? { title: issue.title } : {}),
+              isEpic,
+              inPipeline: state.inPipeline,
+              hasPrd: prdFiles.has(issueUpper),
+              ready: state.planned,
+              state,
+            };
+          })
+          .sort((a, b) => issueNumber(b.issueId) - issueNumber(a.issueId));
+
+        return jsonResponse({
+          nodes, edges, zones, unranked, autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key,
+          slots: { inUse: pickup.inFlight, free: pickup.slots },
+        });
       },
       catch: (err) => new Error(String(err)),
     });
@@ -211,7 +233,7 @@ const postBacklogRegenerateRoute = HttpRouter.add(
     const authError = rejectUnsafeDashboardMutationRequest(request);
     if (authError) return authError;
     const body = yield* readJsonBody;
-    const projectRoot = process.cwd();
+    const projectParam = typeof body['project'] === 'string' && body['project'] ? body['project'] : undefined;
     const passRaw = body['pass'];
     const validPasses = new Set(['creation', 'incremental', 'review']);
     const pass: PassMode | 'auto' =
@@ -220,22 +242,27 @@ const postBacklogRegenerateRoute = HttpRouter.add(
         : 'auto';
 
     return yield* Effect.promise(async () => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { getSharedIssueService } = require('../services/issue-service-singleton.js') as
-        typeof import('../services/issue-service-singleton.js');
+      // PAN-1999 FR-13/FR-16: one project's sequencer; no key is the dashboard project.
+      const project = await resolveBacklogProject(projectParam);
+      if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+      const { key, root: projectRoot } = project;
+      if (key === null) {
+        return jsonResponse({ error: 'project is required: the dashboard directory is not a registered project.' }, { status: 400 });
+      }
+      const { getSharedIssueService } = await import('../services/issue-service-singleton.js');
       // Raw dashboard read-model issues — spawnSequencerAgent normalizes them
       // into tracker `Issue` objects (their human ref is `identifier`, not `ref`).
       const issues = getSharedIssueService().getIssues() as Array<Record<string, unknown>>;
       try {
         // spawnSequencerAgent reaps a finished lingering pass itself before
         // spawning, so a 409 below means a pass is genuinely still working.
-        const agent = await spawnSequencerAgent(pass, { projectRoot, issues });
-        return jsonResponse({ status: 'spawned', agentId: agent.id, pass });
+        const agent = await spawnSequencerAgent(pass, { projectKey: key, projectRoot, issues });
+        return jsonResponse({ status: 'spawned', agentId: agent.id, pass, project: key });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        // The sequencer is a singleton: spawnRun refuses if a pane named
-        // `sequencer-runner` is still live. A finished pass was already reaped
-        // above, so this is an active (or stuck) one. Surface it as an
+        // Each project's sequencer is a singleton: spawnSequencerAgent refuses
+        // while that project's pass is still running. A finished pass was
+        // already reaped, so this is an active (or stuck) one. Surface it as an
         // actionable 409 instead of an unhandled 500 with a raw stack.
         // (PAN-1866: a stuck Haiku pass that overflowed its context blocked
         // every retry with an opaque "HTTP 500".)
@@ -243,12 +270,16 @@ const postBacklogRegenerateRoute = HttpRouter.add(
           return jsonResponse(
             {
               error:
-                'A sequencer pass is still running. Wait for it to finish, or stop it from the ' +
-                'sequencer-runner agent in the dashboard, then start a new pass.',
+                `A sequencer pass for ${key} is still running. Wait for it to finish, or stop the ` +
+                `${sequencerAgentIdFor(key)} agent in the dashboard, then start a new pass.`,
               code: 'sequencer_already_running',
             },
             { status: 409 },
           );
+        }
+        // D-7: an empty backlog is normal for a project, not a server fault.
+        if (err instanceof EmptyBacklogError) {
+          return jsonResponse({ error: `Project ${key} has no open issues to rank.`, code: 'empty_backlog' }, { status: 422 });
         }
         console.error('[backlog] sequencer spawn failed:', message);
         return jsonResponse({ error: `Could not start the sequencer: ${message}` }, { status: 500 });
@@ -259,12 +290,15 @@ const postBacklogRegenerateRoute = HttpRouter.add(
 
 // ─── Operator-edit queue (PAN-6394 FR-32) ──────────────────────────────────────
 
-/** Operator edits run one at a time: each reads the file the previous one wrote. */
+/**
+ * Operator edits run one at a time: each reads the file the previous one wrote.
+ * PAN-1999 D-10: an edit names its project root; one queue still serializes
+ * every project's edits, since edits are rare.
+ */
 let sequenceEditTail: Promise<unknown> = Promise.resolve();
-function editSequence<T>(edit: (doc: SequenceDoc) => T): Promise<T> {
+function editSequence<T>(projectRoot: string, edit: (doc: SequenceDoc) => T): Promise<T> {
   const run = sequenceEditTail.then(async () => {
-    const projectRoot = process.cwd();
-    const seqPath = sequencePath(projectRoot);
+    const seqPath = sequenceMdPath(projectRoot);
     const doc = await readSequenceForEdit(seqPath);
     const result = edit(doc);
     if ((result as { ok?: boolean } | undefined)?.ok !== false) {
@@ -311,12 +345,13 @@ async function cycle409OrNull(edit: () => Promise<void>): Promise<ReturnType<typ
  * 500 path.
  */
 async function correctSequence(
+  projectRoot: string,
   edit: (doc: SequenceDoc) => SequenceEditResult,
   extra: Record<string, unknown> = {},
 ): Promise<ReturnType<typeof jsonResponse>> {
   let result: SequenceEditResult;
   try {
-    result = await editSequence(edit);
+    result = await editSequence(projectRoot, edit);
   } catch (e) {
     if (e instanceof SequenceCycleError) {
       return jsonResponse({ error: `${e.message} Dismiss one of these dependencies first.` }, { status: 409 });
@@ -351,8 +386,10 @@ const postBacklogGateRoute = HttpRouter.add(
     const gate = normalizeGate(rawGate); // 'auto' | 'promote' | 'vetoed'
 
     return yield* Effect.promise(async () => {
+      // PAN-1999 FR-14: the issue's own project sequence.
+      const { root } = await resolveBacklogProjectForIssue(issueId);
       const cycleResponse = await cycle409OrNull(async () => {
-        await editSequence((doc) => {
+        await editSequence(root, (doc) => {
           const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
           if (!node) throw new Error(`issue ${issueId} not found in sequence`);
           // sequence.md keeps the legacy NodeGate spelling (auto/ready/blocked) to avoid a
@@ -390,8 +427,9 @@ const postBacklogPlanningRoute = HttpRouter.add(
       return yield* Effect.fail(new Error('planning must be skip, auto, or interactive') as never);
 
     return yield* Effect.promise(async () => {
+      const { root } = await resolveBacklogProjectForIssue(issueId);
       const cycleResponse = await cycle409OrNull(async () => {
-        await editSequence((doc) => {
+        await editSequence(root, (doc) => {
           const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
           if (!node) throw new Error(`issue ${issueId} not found in sequence`);
           node.planning = planning as 'skip' | 'auto' | 'interactive';
@@ -417,13 +455,19 @@ const postBacklogDependencyRoute = HttpRouter.add(
     if (authError) return authError;
     const body = yield* readJsonBody;
 
-    return yield* Effect.promise(() =>
-      correctSequence((doc) => applyDependencyEdit(doc, body), {
-        from: String(body['from'] ?? '').trim().toUpperCase(),
-        to: String(body['to'] ?? '').trim().toUpperCase(),
-        action: body['action'],
-      }),
-    );
+    const from = String(body['from'] ?? '').trim().toUpperCase();
+    const to = String(body['to'] ?? '').trim().toUpperCase();
+
+    return yield* Effect.promise(async () => {
+      // PAN-1999 FR-14: a dependency lives in one project's sequence; there is no cross-project edge.
+      const fromKey = from ? resolveProjectFromIssueSync(from)?.projectKey : undefined;
+      const toKey = to ? resolveProjectFromIssueSync(to)?.projectKey : undefined;
+      if (fromKey && toKey && fromKey !== toKey) {
+        return jsonResponse({ error: 'from and to belong to different projects.' }, { status: 400 });
+      }
+      const { root } = await resolveBacklogProjectForIssue(from);
+      return correctSequence(root, (doc) => applyDependencyEdit(doc, body), { from, to, action: body['action'] });
+    });
   })),
 );
 
@@ -439,13 +483,16 @@ const postBacklogZoneMembershipRoute = HttpRouter.add(
     if (authError) return authError;
     const body = yield* readJsonBody;
 
-    return yield* Effect.promise(() =>
-      correctSequence((doc) => applyZoneMembershipEdit(doc, body), {
-        issueId: String(body['issueId'] ?? '').trim().toUpperCase(),
+    const issueId = String(body['issueId'] ?? '').trim().toUpperCase();
+
+    return yield* Effect.promise(async () => {
+      const { root } = await resolveBacklogProjectForIssue(issueId);
+      return correctSequence(root, (doc) => applyZoneMembershipEdit(doc, body), {
+        issueId,
         zone: String(body['zone'] ?? '').trim(),
         action: body['action'],
-      }),
-    );
+      });
+    });
   })),
 );
 
@@ -461,12 +508,88 @@ const postBacklogZonesRoute = HttpRouter.add(
     if (authError) return authError;
     const body = yield* readJsonBody;
 
-    return yield* Effect.promise(() =>
-      correctSequence((doc) => applyZoneCatalogEdit(doc, body), {
+    const projectParam = typeof body['project'] === 'string' && body['project'] ? body['project'] : undefined;
+
+    return yield* Effect.promise(async () => {
+      // PAN-1999 FR-13: the zone catalog of the named project; no key is the dashboard project.
+      const project = await resolveBacklogProject(projectParam);
+      if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+      return correctSequence(project.root, (doc) => applyZoneCatalogEdit(doc, body), {
         id: String(body['id'] ?? '').trim(),
         action: body['action'],
-      }),
-    );
+      });
+    });
+  })),
+);
+
+// ─── Route: GET /api/backlog/next ────────────────────────────────────────────
+// PAN-6395: what the Flywheel may start now and why the rest waits — the
+// selection `selectStartable` makes from the pickup context (pickup-input.ts).
+
+function issueTitles(): Map<string, string> {
+  const titles = new Map<string, string>();
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { getSharedIssueService } = require('../services/issue-service-singleton.js') as typeof import('../services/issue-service-singleton.js');
+    for (const issue of getSharedIssueService().getIssues() as Array<Record<string, unknown>>) {
+      const id = typeof issue['identifier'] === 'string' ? issue['identifier'].toUpperCase() : '';
+      const title = typeof issue['title'] === 'string' ? issue['title'] : '';
+      if (id && title) titles.set(id, title);
+    }
+  } catch { /* titles optional */ }
+  return titles;
+}
+
+/** A failure reading the start selection; the route answers 500 with its message. */
+class BacklogNextError extends Data.TaggedError('BacklogNextError')<{ readonly cause: unknown }> {}
+
+const getBacklogNextRoute = HttpRouter.add(
+  'GET',
+  '/api/backlog/next',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const url = new URL(request.url, 'http://localhost');
+    const slotsRaw = url.searchParams.get('slots');
+    const slots = slotsRaw !== null && /^\d+$/.test(slotsRaw) ? Number(slotsRaw) : undefined;
+    const projectKey = url.searchParams.get('project') || undefined;
+    const bookId = url.searchParams.get('book') || undefined;
+    return yield* Effect.tryPromise({
+      try: async () => {
+        let root = process.cwd();
+        if (projectKey) {
+          const entry = listProjectsSync().find((candidate) => candidate.key === projectKey);
+          if (!entry) return jsonResponse({ error: `Project ${projectKey} is not registered.` }, 404);
+          root = resolveProjectPath(entry.config);
+        }
+        let loaded;
+        try {
+          loaded = await loadStartSelectionInput(root, { ...(slots !== undefined ? { slots } : {}), ...(bookId ? { bookId } : {}) });
+        } catch (error) {
+          if (error instanceof BookNotFoundError) return jsonResponse({ error: `Order book ${error.bookId} was not found, or it is complete.` }, 404);
+          throw error;
+        }
+        const selection = selectStartable(loaded.input);
+        const titles = issueTitles();
+        return jsonResponse({
+          root,
+          sequence: loaded.sequence,
+          sequenceError: loaded.sequenceError ?? null,
+          book: loaded.bookId,
+          slots: loaded.slots,
+          inFlight: loaded.inFlight,
+          start: selection.start.map((entry) => ({
+            issue: entry.issue, rank: entry.rank, size: entry.size, source: entry.source,
+            title: titles.get(entry.issue.toUpperCase()) ?? '',
+          })),
+          waiting: selection.waiting.map((entry) => ({
+            issue: entry.issue, reason: entry.reason, sentence: describeWaitReason(entry.reason),
+            title: titles.get(entry.issue.toUpperCase()) ?? '',
+          })),
+        });
+      },
+      catch: (cause) => new BacklogNextError({ cause }),
+    }).pipe(Effect.catchTag('BacklogNextError', (error) =>
+      Effect.succeed(jsonResponse({ error: error.cause instanceof Error ? error.cause.message : String(error.cause) }, 500))));
   })),
 );
 
@@ -481,16 +604,19 @@ const getBacklogForecastRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const url = new URL(request.url, 'http://localhost');
     const n = Math.max(1, Math.min(20, Number.parseInt(url.searchParams.get('n') ?? '5', 10) || 5));
+    const projectParam = url.searchParams.get('project') || undefined;
     return yield* Effect.tryPromise({
       try: async () => {
-        const projectRoot = process.cwd();
-        const read = await readSequenceCached(sequencePath(projectRoot));
+        const project = await resolveBacklogProject(projectParam);
+        if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+        const projectRoot = project.root;
+        // PAN-6395 FR-40: the fresh pickup context, so waves and lanes respect dependencies and zones.
+        const { read, lk } = await buildPickupContext(projectRoot);
         if (read.kind === 'absent') {
           return jsonResponse({ n, stats: null, inFlight: [], needsPlanning: [], waves: [], lanes: { blocks: [], makespan: 0 }, cohort: [], epics: [], contains: [] });
         }
         if (read.kind === 'invalid') throw new Error(`parse error: ${read.error}`);
         const nodes = read.doc.nodes;
-        const lk = await buildClassifyLookups(projectRoot);
 
         // Per-issue display meta (title/importance/score/why) to enrich the module's
         // ForecastNode (which only carries issue/rank/size/state).
@@ -526,13 +652,13 @@ const getBacklogForecastRoute = HttpRouter.add(
         // keeping the dashboard view and the Flywheel's pick decision in lockstep (PAN-2006).
         const autoPickup = isFlywheelAutoPickupBacklog();
         const needsPlanning = selectNeedsPlanning(nodes, lk, { cap: n * 2 }).map(enrich);
-        const waves = computeWaves(nodes, lk, n, autoPickup).map((w) => w.map(enrich));
-        const lanesRaw = computeLanes(nodes, lk, n, autoPickup);
+        const waves = computeWaves(read.doc, lk, n, autoPickup).map((w) => w.map(enrich));
+        const lanesRaw = computeLanes(read.doc, lk, n, autoPickup);
         const lanes = {
           makespan: lanesRaw.makespan,
           blocks: lanesRaw.blocks.map((b: LaneBlock) => ({ ...enrich(b), lane: b.lane, start: b.start, end: b.end })),
         };
-        const cohort = computeCohort(nodes, lk, n, autoPickup);
+        const cohort = computeCohort(read.doc, lk, n, autoPickup);
         const stats = computeStats(nodes, lk, autoPickup);
         const groups = computeEpicGroups(nodes, read.doc.edges, lk);
         const epics = groups.epics.map((e) => ({
@@ -581,7 +707,7 @@ const postBacklogLabelsRoute = HttpRouter.add(
 // hides the sequence-only gate/planning controls in that case). PAN-5928: the
 // classifier runs against the issue's own project root (via resolveProjectFromIssue)
 // when it resolves to a path on disk, so a polyrepo issue's workspace-only spec is
-// reachable — sequence.md itself still comes from this dashboard's cwd.
+// reachable. PAN-1999: sequence.md comes from that same project root's plan home.
 
 const getBacklogIssueStateRoute = HttpRouter.add(
   'GET',
@@ -611,14 +737,20 @@ const getBacklogIssueStateRoute = HttpRouter.add(
         let planning: string | null = null;
         let inSequence = false;
         let rank: number | null = null;
-        const read = await readSequenceCached(sequencePath(cwdRoot));
+        // PAN-1999 FR-14: the issue's own project sequence (plan-home aware).
+        const read = await readSequenceCached(sequenceMdPath(classifyRoot));
         if (read.kind === 'ok') {
           const node = read.doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
           if (node) { gate = node.gate; planning = node.planning; inSequence = true; rank = node.rank; }
         }
 
         const state = classifyIssue({ issue: issueId, gate } as unknown as Parameters<typeof classifyIssue>[0], lookups);
-        return jsonResponse({ issueId, state, gate, planning, inSequence, rank, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember });
+        // PAN-6395: the dependency or zone wait `pan start` warns about and the header chip shows.
+        const constraint = await pickupConstraintForIssue(issueId, classifyRoot).catch(() => null);
+        return jsonResponse({
+          issueId, state, gate, planning, inSequence, rank, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember,
+          constraint, constraintSentence: constraint ? describeWaitReason(constraint) : null,
+        });
       },
       catch: (err) => new Error(String(err)),
     });
@@ -637,12 +769,17 @@ const postBacklogClearRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const authError = rejectUnsafeDashboardMutationRequest(request);
     if (authError) return authError;
+    const body = yield* readJsonBody;
+    const projectParam = typeof body['project'] === 'string' && body['project'] ? body['project'] : undefined;
     return yield* Effect.tryPromise({
       try: async () => {
-        const seqPath = sequencePath(process.cwd());
+        // PAN-1999 FR-13: clear one project's sequence; no key is the dashboard project.
+        const project = await resolveBacklogProject(projectParam);
+        if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+        const seqPath = sequenceMdPath(project.root);
         await rm(seqPath, { force: true });
         sequenceCache.delete(seqPath);
-        return jsonResponse({ status: 'ok', cleared: true });
+        return jsonResponse({ status: 'ok', cleared: true, project: project.key });
       },
       catch: (err) => new Error(String(err)),
     });
@@ -655,108 +792,43 @@ const postBacklogClearRoute = HttpRouter.add(
 // messages) so far — the input manifest (which lists all ids) is excluded. total = the
 // manifest the pass is ranking. Lets the UI show a live "ranking X of Y" indicator.
 //
-// PAN-6440: every open tab polls this route. The manifest's total is cached by
-// (mtimeMs, size), and the transcript is read incrementally: only the bytes appended
-// since the last poll are parsed.
-
-let manifestTotalCache: { path: string; mtimeMs: number; size: number; total: number } | null = null;
-
-/** The number of issues the manifest lists; 0 when it is missing or unreadable. */
-async function manifestTotal(manifestPath: string): Promise<number> {
-  let info;
-  try { info = await stat(manifestPath); } catch { manifestTotalCache = null; return 0; }
-  const hit = manifestTotalCache;
-  if (hit && hit.path === manifestPath && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit.total;
-  let total = 0;
-  try {
-    const m = JSON.parse(await readFile(manifestPath, 'utf-8')) as unknown;
-    const arr = Array.isArray(m) ? m : ((m as { issues?: unknown[]; nodes?: unknown[] })?.issues ?? (m as { nodes?: unknown[] })?.nodes ?? []);
-    total = Array.isArray(arr) ? arr.length : 0;
-  } catch { return 0; /* manifest unreadable: not cached, so a retry reads it again */ }
-  manifestTotalCache = { path: manifestPath, mtimeMs: info.mtimeMs, size: info.size, total };
-  return total;
-}
-
-/** Add the issue ids an assistant transcript record mentions; skips empty and non-JSON lines. */
-function collectAssistantIssueIds(line: string, ids: Set<string>): void {
-  if (!line) return;
-  try {
-    const j = JSON.parse(line) as { message?: { role?: string; content?: unknown } };
-    if (j.message?.role !== 'assistant') return;
-    const c = typeof j.message.content === 'string' ? j.message.content : JSON.stringify(j.message.content);
-    for (const id of c.match(/[A-Z]{2,}-\d+/g) ?? []) ids.add(id);
-  } catch { /* skip non-JSON line */ }
-}
-
-interface SequencerTail { path: string; dev: number; ino: number; offset: number; remainder: string; decoder: StringDecoder; ids: Set<string> }
-let sequencerTail: SequencerTail | null = null;
-let sequencerRead: Promise<Set<string>> | null = null;
-const freshTail = (path: string, dev: number, ino: number): SequencerTail =>
-  ({ path, dev, ino, offset: 0, remainder: '', decoder: new StringDecoder('utf8'), ids: new Set() });
-
-async function sequencerProcessedIds(tx: string): Promise<Set<string>> {
-  const handle = await open(tx, 'r');
-  try {
-    const { size, dev, ino } = await handle.stat();
-    // A new path, a replaced file (dev/ino changed, as full-parse-stream.ts checks) or a
-    // truncation all start the count from scratch.
-    if (!sequencerTail || sequencerTail.path !== tx || sequencerTail.dev !== dev
-      || sequencerTail.ino !== ino || size < sequencerTail.offset) {
-      sequencerTail = freshTail(tx, dev, ino);
-    }
-    const tail = sequencerTail;
-    if (size > tail.offset) {
-      const buf = Buffer.alloc(size - tail.offset);
-      const { bytesRead } = await handle.read(buf, 0, buf.length, tail.offset);
-      tail.offset += bytesRead;
-      const lines = (tail.remainder + tail.decoder.write(buf.subarray(0, bytesRead))).split('\n');
-      tail.remainder = lines.pop() ?? '';
-      for (const line of lines) collectAssistantIssueIds(line, tail.ids);
-    }
-    // A complete final record with no trailing newline counts now and stays the remainder;
-    // counting it again once more bytes arrive is harmless because `ids` is a Set. A partial
-    // record does not parse, so it is skipped.
-    if (tail.remainder) collectAssistantIssueIds(tail.remainder, tail.ids);
-    return tail.ids;
-  } finally {
-    await handle.close();
-  }
-}
-
-/** Test seam: forget the incremental transcript and manifest state. */
-export function _resetSequencerStatusForTests(): void {
-  sequencerTail = null;
-  sequencerRead = null;
-  manifestTotalCache = null;
-}
+// PAN-6440: every open tab polls this route; backlog-sequencer-progress.ts caches the
+// manifest total and reads the transcript incrementally, per path (PAN-1999 D-12).
 
 const getSequencerStatusRoute = HttpRouter.add(
   'GET',
   '/api/backlog/sequencer-status',
   httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const projectParam = new URL(request.url, 'http://localhost').searchParams.get('project') || undefined;
     return yield* Effect.promise(async () => {
-      const projectRoot = process.cwd();
+      const project = await resolveBacklogProject(projectParam);
+      if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+      const { key, root } = project;
+      // PAN-1999: an unregistered dashboard directory has no project sequencer.
+      if (key === null) return jsonResponse({ running: false, total: 0, processed: 0, startedAt: null, project: null, failure: null });
+      const agentId = sequencerAgentIdFor(key);
       // The one-shot sequencer session lingers after it finishes, so "alive" alone
       // would falsely read as running. A pass is done once it writes a fresh
       // sequence.md (mtime >= startedAt) or its runtime is idle.
-      const { running, startedAt } = await getSequencerRunStatus(projectRoot);
+      const { running, startedAt } = await getSequencerRunStatus(root, agentId);
 
-      const total = await manifestTotal(join(projectRoot, '.pan', 'backlog', 'manifest.json'));
+      const total = await manifestTotal(manifestPathFor(root));
 
       let processed = 0;
       if (running) {
         try {
-          const tx = await resolvePiSessionPath(SEQUENCER_AGENT_ID);
+          const tx = await resolvePiSessionPath(agentId);
           if (tx) {
-            // Overlapping polls share one read, set before any await, so no byte range is read twice.
-            sequencerRead ??= sequencerProcessedIds(tx).finally(() => { sequencerRead = null; });
-            const ids = await sequencerRead;
+            const ids = await sequencerProcessedIds(tx);
             processed = total > 0 ? Math.min(ids.size, total) : ids.size;
           }
         } catch { /* transcript not resolvable or unreadable — leave processed at 0 */ }
       }
 
-      return jsonResponse({ running, total, processed, startedAt });
+      // PAN-6982: a start that never reached running says so, with its reason.
+      const failure = running ? null : await getSequencerStartFailure(root, agentId);
+      return jsonResponse({ running, total, processed, startedAt, project: key, failure });
     });
   })),
 );
@@ -772,6 +844,7 @@ export const backlogRouteLayer = Layer.mergeAll(
   postBacklogZoneMembershipRoute,
   postBacklogZonesRoute,
   getBacklogForecastRoute,
+  getBacklogNextRoute,
   postBacklogLabelsRoute,
   getBacklogIssueStateRoute,
   postBacklogClearRoute,

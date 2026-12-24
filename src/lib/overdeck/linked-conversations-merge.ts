@@ -28,6 +28,7 @@ import { linkedConversationName, type LinkState, type SharedConversationRow } fr
 import type { MachineLink } from '../anywhere/link-store.js';
 import type { LaneListFields } from '../lanes/lane-list-fields.js';
 import type { LaneRole } from './conversations.js';
+import { READ_FIELDS } from './conversation-read-state.js';
 import { EMPTY_CONVERSATION_TRIAGE } from './conversation-triage-store.js';
 import { VAULT_BROWSE_PREFIX } from './conversation-vault-rows.js';
 import { linkedRowTitle } from './linked-conversation-title.js';
@@ -98,6 +99,7 @@ function linkedListRow(
     isFavorited: false, compacting: false, contextUsage: null, branch: null, isWorktree: false,
     pullRequest: null, pullRequestCount: 0, pendingInputCount: 0, pendingInputKinds: [],
     transcriptMissing: false, needsTerminal: false, providerError: null, vaultContinuity: null,
+    ...READ_FIELDS,
     ...EMPTY_CONVERSATION_TRIAGE,
     gitOrigin: row.gitOrigin,
     pullable: row.pullable,

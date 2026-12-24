@@ -19,6 +19,7 @@ import { promisify } from 'node:util';
 
 import { hostGitEnv, NO_WORKTREE_RECORD } from '../git/folder-git.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { layoutOfRoot } from '../workspace-root-layout.js';
 import { holdsOnlyPreWorktreeMetadata } from '../workspace-manager/setup-marker.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 import { announceVerificationFailure } from './verification-escalation.js';
@@ -126,8 +127,9 @@ export async function checkWorkspaceIsWorktree(
   const strike = basename(workspacePath).endsWith('-strike');
   for (const root of roots) {
     // A `link_type: symlink` polyrepo member is a read-only link to the
-    // primary checkout and has no feature branch by design.
-    if (root.isPolyrepo && await lstat(root.dir).then((stat) => stat.isSymbolicLink(), () => false)) continue;
+    // primary checkout and has no feature branch by design. PAN-6944: a member
+    // root is never skipped; each must be on its own source branch.
+    if (layoutOfRoot(root) === 'wrapper' && await lstat(root.dir).then((stat) => stat.isSymbolicLink(), () => false)) continue;
     const expected = strike ? `strike/${issueId.toLowerCase()}` : root.sourceBranch;
     const mismatch = await worktreeMismatch(root.dir, expected, git);
     if (!mismatch) continue;

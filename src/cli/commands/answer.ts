@@ -1,7 +1,10 @@
 import { exitCli } from '../exit.js'
+import { LATE_PERMISSION_ANSWER_CODE } from '@overdeck/contracts'
+
 import {
   answerSessionPaneChoice,
   captureSessionPaneChoice,
+  PERMISSION_PROMPT_CODE,
   type PendingPaneChoice,
   type SessionPaneChoiceDeps,
   type SessionPaneChoiceResult,
@@ -12,12 +15,18 @@ import {
   type SelectorKey,
 } from '../../lib/terminal-backends/agent-pane-io.js'
 import { sessionExistsSync } from '../../lib/tmux.js'
+import { callDashboard, isDashboardUnreachable } from './dashboard-call.js'
 
 export interface AnswerCommandDeps {
   captureSessionPaneChoice?: (sessionName: string) => Promise<PendingPaneChoice | null>
   answerSessionPaneChoice?: (
     sessionName: string,
     body: { selectedIndex: number; signature: string },
+  ) => Promise<SessionPaneChoiceResult>
+  /** PAN-7057: answer a permission prompt through the dashboard, which knows its age and records the answer. */
+  answerThroughDashboard?: (
+    sessionName: string,
+    body: { selectedIndex: number; signature: string; confirmedSince?: string },
   ) => Promise<SessionPaneChoiceResult>
   log?: (message: string) => void
   error?: (message: string) => void
@@ -53,6 +62,30 @@ function backendPaneChoiceDeps(): SessionPaneChoiceDeps {
   }
 }
 
+/**
+ * PAN-7057: a two-option permission prompt also reads as a menu. Allowing one
+ * is the dashboard's to check and record, so it is never keyed from here.
+ */
+async function answerPermissionThroughDashboard(
+  sessionName: string,
+  body: { selectedIndex: number; signature: string; confirmedSince?: string },
+): Promise<SessionPaneChoiceResult> {
+  const path = sessionName.startsWith('conv-')
+    ? `/api/conversations/${encodeURIComponent(sessionName)}/pane-choice`
+    : `/api/agents/${encodeURIComponent(sessionName)}/pane-choice`
+  try {
+    const response = await callDashboard(path, { method: 'POST', body })
+    const json = await response.json().catch(() => ({})) as Record<string, unknown>
+    return response.ok ? { body: json } : { body: json, status: response.status }
+  } catch (error) {
+    if (!isDashboardUnreachable(error)) throw error
+    return {
+      body: { error: 'This is a permission prompt, and the dashboard that checks its age is not running. Start it with pan up, or answer in the terminal.' },
+      status: 503,
+    }
+  }
+}
+
 function paneChoiceErrorMessage(result: SessionPaneChoiceResult): string {
   const code = result.body['code']
   if (code === 'menu-gone') return 'The pending choice menu is no longer on screen.'
@@ -65,6 +98,7 @@ function paneChoiceErrorMessage(result: SessionPaneChoiceResult): string {
 export async function answerCommand(
   id: string,
   option: string | undefined,
+  options: { confirmWait?: string } = {},
   deps: AnswerCommandDeps = {},
 ): Promise<void> {
   const sessionName = normalizeAnswerSessionId(id)
@@ -107,10 +141,20 @@ export async function answerCommand(
     return
   }
 
-  const result = await answer(sessionName, {
-    selectedIndex,
-    signature: paneChoice.signature,
-  })
+  const body = { selectedIndex, signature: paneChoice.signature }
+  let result = await answer(sessionName, body)
+  if (result.body['code'] === PERMISSION_PROMPT_CODE) {
+    result = await (deps.answerThroughDashboard ?? answerPermissionThroughDashboard)(sessionName, {
+      ...body,
+      ...(options.confirmWait ? { confirmedSince: options.confirmWait } : {}),
+    })
+  }
+  if (result.body['code'] === LATE_PERMISSION_ANSWER_CODE) {
+    error(String(result.body['error']))
+    error(`To allow it anyway: pan answer ${id} ${option} --confirm-wait ${String(result.body['since'])}`)
+    await exit(1)
+    return
+  }
   if (result.status !== undefined || result.body['ok'] !== true) {
     error(paneChoiceErrorMessage(result))
     await exit(1)

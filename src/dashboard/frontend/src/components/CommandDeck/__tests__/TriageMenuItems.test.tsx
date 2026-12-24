@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { TriageMenuItems } from '../TriageMenuItems';
 import { ConversationRow } from '../ConversationRow';
+import { threadRowOf } from './threadRowFixture';
 import { ConversationActionMenu } from '../ConversationActionMenu';
 import type { Conversation } from '../ConversationList';
 import type { ConversationMutations } from '../useConversationMutations';
@@ -93,11 +94,10 @@ describe('ConversationRow settle checkbox (settle-controls.ac1, ac3)', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <ConversationRow
-          conv={{ ...conversation, ...convOverrides }}
+          row={threadRowOf({ ...conversation, ...convOverrides }, { variant })}
           isSelected={false}
           onSelect={onSelect}
           mutations={mutations}
-          variant={variant}
         />
       </QueryClientProvider>,
     );
@@ -235,7 +235,7 @@ describe('Snooze submenu (snooze-menu.ac1-ac3)', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <ConversationRow
-          conv={{ ...conversation, snoozedUntil: until }}
+          row={threadRowOf({ ...conversation, snoozedUntil: until })}
           isSelected={false}
           onSelect={vi.fn()}
           mutations={baseMutations()}
@@ -251,10 +251,10 @@ describe('row and tab menus both offer Settle/Unsettle (settle-controls.ac2, ac3
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
-        <ConversationRow conv={conversation} isSelected={false} onSelect={vi.fn()} mutations={baseMutations()} />
+        <ConversationRow row={threadRowOf(conversation)} isSelected={false} onSelect={vi.fn()} mutations={baseMutations()} />
       </QueryClientProvider>,
     );
-    fireEvent.contextMenu(screen.getByTitle('test-conversation'));
+    fireEvent.contextMenu(screen.getByRole('treeitem'));
     expect(await screen.findByRole('menuitem', { name: 'Settle' })).toBeInTheDocument();
   });
 
@@ -262,10 +262,10 @@ describe('row and tab menus both offer Settle/Unsettle (settle-controls.ac2, ac3
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
-        <ConversationRow conv={conversation} isSelected={false} onSelect={vi.fn()} mutations={baseMutations()} variant="nested" />
+        <ConversationRow row={threadRowOf(conversation, { variant: 'nested' })} isSelected={false} onSelect={vi.fn()} mutations={baseMutations()} />
       </QueryClientProvider>,
     );
-    fireEvent.contextMenu(screen.getByTitle('test-conversation'));
+    fireEvent.contextMenu(screen.getByRole('treeitem'));
     expect(screen.queryByRole('menuitem', { name: 'Settle' })).not.toBeInTheDocument();
   });
 

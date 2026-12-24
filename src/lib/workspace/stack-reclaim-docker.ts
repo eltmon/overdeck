@@ -15,8 +15,10 @@ import { promisify } from 'node:util';
 
 import { parseMemUsage } from '../docker-stats.js';
 import { noteHostToolSpawnFailed, resolveHostTool } from '../host-tools.js';
+import { execFileRead } from '../spawn-helper/client.js';
 
 const execFileAsync = promisify(execFile);
+const DOCKER_READS = new Set(['ps', 'stats', 'inspect']);
 
 /** The only compose services a reclaim may stop. `dev`, databases and caches are never reclaimable. */
 export const RECLAIMABLE_STACK_SERVICES: ReadonlySet<string> = new Set(['api', 'fe', 'frontend', 'server']);
@@ -71,7 +73,9 @@ async function runDocker(args: readonly string[], timeout: number): Promise<{ ok
   const docker = resolveHostTool('docker');
   if (docker === null) return { ok: false, error: 'docker not found' };
   try {
-    const { stdout } = await execFileAsync(docker, [...args], { timeout, encoding: 'utf8' });
+    // A listing starts in the spawn helper; a stop or a start must not run twice, so it never does (PAN-7253).
+    const run = DOCKER_READS.has(args[0]!) ? execFileRead : execFileAsync;
+    const { stdout } = await run(docker, [...args], { timeout, encoding: 'utf8' });
     return { ok: true, stdout };
   } catch (error) {
     noteHostToolSpawnFailed('docker', error);

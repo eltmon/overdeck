@@ -2,6 +2,7 @@
  * Merge Agent - Automatic merge conflict resolution using Claude Code
  */
 
+import { runSpanningClosure } from './member-closure.js';
 import { moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree, type WorkspaceRepository } from '../git/private-worktree.js';
 import { writeFile } from 'fs/promises';
 import { dirname, basename } from 'path';
@@ -327,8 +328,8 @@ export async function postMergeLifecycle(
     let dockerRetryReason: string | null = null;
     try {
       const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
-      // The PR merged, so the stack's volumes go too (PAN-5959).
-      const teardown = await teardownWorkspaceDockerByName(issueId.toLowerCase(), { wipeVolumes: true });
+      // The PR merged, so the stack's caches go too (PAN-5959); a database stays for 7 days (PAN-7308).
+      const teardown = await teardownWorkspaceDockerByName(issueId.toLowerCase(), { wipeVolumes: 'caches' });
       if (teardown.networkRemoved) {
         console.log(`[merge-agent] ✓ Removed Docker stack/network: ${teardown.steps.join('; ')}`);
         logActivity('docker_cleanup', `Removed Docker stack/network for ${issueId}: ${teardown.steps.join('; ')}`, issueId);
@@ -382,7 +383,7 @@ export async function postMergeLifecycle(
 
     if (!epicSkip) {
       try {
-        await transitionIssueToVerifyingOnMain(issueId, projectPath);
+        await runSpanningClosure(issueId, () => transitionIssueToVerifyingOnMain(issueId, projectPath));
         void recordFeatureRegistryLifecycle({ issueId, status: 'merged' });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

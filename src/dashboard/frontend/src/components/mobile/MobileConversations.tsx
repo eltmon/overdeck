@@ -19,21 +19,25 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Plus } from 'lucide-react';
 import { parseLinkedConversationName } from '@overdeck/contracts';
 import { ConversationPanel } from '../chat/ConversationPanel';
-import { MOBILE_ROW_AGE_CLASS, MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
+import { MOBILE_ROW_AGE_CLASS, MobileEmptyState } from './brand';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { fetchWithTimeout } from '../../lib/apiFetch';
-import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import { conversationRouteKey, findLinkedConversationRow } from '../../lib/linkedConversation';
-import { groupMobileConversations, readExpandedProjects, recencyAt, writeExpandedProjects } from './conversationGroups';
+import { groupMobileConversations, readExpandedProjects, writeExpandedProjects } from './conversationGroups';
 import { ConversationBrowserButton } from './browser/MobileBrowserEntry';
 import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY } from './mobileProjects';
+import { MobileConversationThreads } from './MobileConversationThreads';
+import { MobileTokenRate } from './MobileTokenRate';
+import { useThreadOpenState } from '../CommandDeck/useThreadOpenState';
+import { useArchivedChildren } from '../CommandDeck/useArchivedChildren';
+import { showsUnread } from '../CommandDeck/conversation-tree';
+import { UnreadMark } from '../CommandDeck/UnreadMark';
 
 type ConversationRow = Conversation & { archivedAt?: string | null };
 
 async function fetchConversationList(): Promise<ConversationRow[]> {
-  const res = await fetchWithTimeout('/api/conversations');
-  if (!res.ok) throw new Error(`Failed to load conversations: ${res.status}`);
-  const rows = (await res.json()) as unknown;
+  const rows = (await fetchConversations()) as unknown;
   return Array.isArray(rows) ? (rows as ConversationRow[]) : [];
 }
 
@@ -67,6 +71,11 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
   const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
   const queryClient = useQueryClient();
   const createMutation = useMutation({ mutationFn: createProjectConversation });
+  // PAN-7110 WI-12: the desktop's open state and archived read draw the same threads here.
+  const openState = useThreadOpenState();
+  const archived = useArchivedChildren((data ?? [])
+    .filter((row) => openState.archivedOpen.has(row.name) && (row.archivedChildCount ?? 0) > 0)
+    .map((row) => ({ name: row.name, archivedChildCount: row.archivedChildCount ?? 0 })));
 
   if (isLoading || projectsQuery.isLoading) return <p className="px-4 py-6 text-sm text-muted-foreground">Loading conversations…</p>;
   if (isError) return <p className="px-4 py-6 text-sm text-muted-foreground">Couldn’t load conversations.</p>;
@@ -104,6 +113,8 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
 
   const now = new Date();
   return (
+    <>
+    <MobileTokenRate rows={data ?? []} />
     <div role="region" aria-label="Conversations" className="divide-y divide-border">
       {groups.map((group) => {
         const isOpen = expanded.has(group.key);
@@ -122,6 +133,7 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
                   aria-hidden
                   className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${isOpen ? 'rotate-90' : ''}`}
                 />
+                {!isOpen && group.rows.some(showsUnread) && <UnreadMark inside />}
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{group.label}</span>
                 <span className={MOBILE_ROW_AGE_CLASS}>{group.rows.length}</span>
               </button>
@@ -144,29 +156,23 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
               group.rows.length === 0 ? (
                 <p id={listId} className="px-4 py-3 text-sm text-muted-foreground">No conversations in this project.</p>
               ) : (
-                <ul id={listId} aria-label={group.label} className="divide-y divide-border">
-                  {group.rows.map((c) => (
-                    <li key={c.id}>
-                      <button
-                        type="button"
-                        onClick={() => onOpen(conversationRouteKey(c))}
-                        className={MOBILE_ROW_CLASS}
-                      >
-                        <span className="min-w-0">
-                          <span className={MOBILE_ROW_TITLE_CLASS}>{c.title?.trim() || c.name}</span>
-                          {c.issueId ? <span className={MOBILE_ROW_META_CLASS}>{c.issueId}</span> : null}
-                        </span>
-                        <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(recencyAt(c), now)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <MobileConversationThreads
+                  rows={group.rows}
+                  openState={openState}
+                  archivedChildren={archived.children}
+                  onRetryArchived={archived.retry}
+                  onOpen={onOpen}
+                  now={now}
+                  label={group.label}
+                  listId={listId}
+                />
               )
             ) : null}
           </section>
         );
       })}
     </div>
+    </>
   );
 }
 
@@ -192,7 +198,7 @@ function ConversationView({ conversationId, onBack }: { conversationId: string; 
 
   return (
     <div className="flex h-full flex-col bg-background">
-      <header className="flex min-h-11 items-center gap-2 border-b border-border px-2 pt-[env(safe-area-inset-top)]">
+      <header className="chrome-control flex min-h-11 items-center gap-2 border-b border-chrome-border bg-chrome px-2 pt-[env(safe-area-inset-top)]">
         <button type="button" onClick={onBack} className="min-h-11 min-w-11 px-2 text-sm font-medium text-foreground">
           Back
         </button>

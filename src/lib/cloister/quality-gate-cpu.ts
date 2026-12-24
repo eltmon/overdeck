@@ -4,12 +4,11 @@
  * applies the same rule. PAN-5588: also holds the queue's CPU marker.
  */
 
-import { readFile } from 'node:fs/promises'
 import { cpus, loadavg } from 'node:os'
 import { join } from 'node:path'
 
 import { readCpuPsi, type CpuPsi } from '../system-health/cpu-psi.js'
-import { isErrnoException, publishExclusive, readJson, unlinkIfExists } from './quality-gate-admission-files.js'
+import { clearSinceMarker, readSinceMarker, writeSinceMarker } from './quality-gate-admission-files.js'
 
 /** PAN-4311 D10: start new gates only while CPU PSI `some avg10` is below this percentage; PSI counts from 50 % utilization (PAN-5589). */
 export const DEFAULT_QUALITY_GATE_PSI_START_AVG10 = 25
@@ -71,53 +70,19 @@ export async function resolveQualityGateCpuSettings(): Promise<QualityGateCpuSet
 /** PAN-5588: the queue's CPU-pressure episode, `{"since": <epoch ms>}`, in the admission root. */
 export const QUEUE_CPU_MARKER_FILE = 'cpu-blocked-since.json'
 
-function validSince(value: unknown): number | null {
-  const since = (value as { since?: unknown } | null)?.since
-  return typeof since === 'number' && Number.isFinite(since) && since > 0 ? since : null
-}
-
 /** When the queue's CPU block began, or null when there is none or the marker is unreadable (FR-8). Never throws. */
-export async function readQueueCpuBlockedSince(root: string): Promise<number | null> {
-  try {
-    return validSince(await readJson(join(root, QUEUE_CPU_MARKER_FILE)))
-  } catch {
-    return null
-  }
+export function readQueueCpuBlockedSince(root: string): Promise<number | null> {
+  return readSinceMarker(join(root, QUEUE_CPU_MARKER_FILE))
 }
 
-/**
- * Start the queue's CPU block at `since` unless a valid one is recorded (FR-2).
- * Published create-exclusive, so of two heads racing, the first marker stays.
- * An invalid marker is replaced (FR-8). Never throws (NFR-1).
- */
-export async function markQueueCpuBlocked(root: string, since: number): Promise<void> {
-  const path = join(root, QUEUE_CPU_MARKER_FILE)
-  try {
-    let raw: string | null = null
-    try {
-      raw = await readFile(path, 'utf8')
-    } catch (error) {
-      if (!isErrnoException(error) || error.code !== 'ENOENT') return
-    }
-    if (raw !== null) {
-      let parsed: unknown = null
-      try { parsed = JSON.parse(raw) } catch { /* invalid: replace it */ }
-      if (validSince(parsed) != null) return
-      await unlinkIfExists(path)
-    }
-    await publishExclusive(path, { since })
-  } catch {
-    // EEXIST (another head won) or any fs error: best effort.
-  }
+/** Start the queue's CPU block at `since` unless a valid one is recorded (FR-2). Never throws (NFR-1). */
+export function markQueueCpuBlocked(root: string, since: number): Promise<void> {
+  return writeSinceMarker(join(root, QUEUE_CPU_MARKER_FILE), since)
 }
 
 /** End the queue's CPU block (FR-4). Never throws. */
-export async function clearQueueCpuBlock(root: string): Promise<void> {
-  try {
-    await unlinkIfExists(join(root, QUEUE_CPU_MARKER_FILE))
-  } catch {
-    // Best effort.
-  }
+export function clearQueueCpuBlock(root: string): Promise<void> {
+  return clearSinceMarker(join(root, QUEUE_CPU_MARKER_FILE))
 }
 
 export interface QualityGatePressureSample {

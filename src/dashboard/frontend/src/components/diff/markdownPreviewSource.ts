@@ -5,7 +5,7 @@ import type { FileDiffMetadata } from '@pierre/diffs'
 import { toRootPath } from '../dock/changes-model'
 
 export const SHOWING_CURRENT_FILE = 'Showing the current file'
-export const NO_ROOT_PREVIEW = "Open this conversation's folder on this machine to preview this file."
+export const NO_ROOT_PREVIEW = 'This file can be previewed only when its folder is in a registered project on this machine.'
 export const OUTSIDE_ROOT_PREVIEW = "This file is outside the conversation's folder."
 
 /** The new file's full text, from a patch file of type 'new'; null otherwise. */

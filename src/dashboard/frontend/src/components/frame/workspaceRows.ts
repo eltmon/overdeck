@@ -24,6 +24,35 @@ export interface WorkspaceRegistryRow {
   memoryPhase?: string | null;
   /** The owning project's display name; main rows are labelled with it. */
   projectName?: string;
+  /** PAN-1990/PAN-6979: an issue row's derived pipeline facts; null when unread. */
+  pipeline?: WorkspacePipelineBadge | null;
+  /** PAN-6979: an issue row's member project keys, home first; absent when the issue has no membership record. */
+  memberProjects?: string[];
+  /** PAN-7144: true when the operator gathered (adopted) at least one of the issue's PRs. */
+  gathered?: boolean;
+}
+
+/** PAN-6979: the issue's primary PR facts the server puts on an issue row. */
+export interface WorkspacePrSummary {
+  checks: 'green' | 'red' | 'pending';
+  reviewState: 'approved' | 'changes-requested' | 'review-requested' | 'commented' | 'none';
+  mergeable: boolean | null;
+  merged: boolean;
+  /** A draft PR is never "Ready to merge". */
+  isDraft?: boolean;
+}
+
+/** The derived-state badge on a registry row (`routes/workspace-registry.ts` `WorkspacePipelineBadge`). */
+export interface WorkspacePipelineBadge {
+  state: string;
+  attention?: string;
+  landedCount?: number;
+  requiredCount?: number;
+  pr?: WorkspacePrSummary;
+  /** PAN-7130: no tracker answered for this issue — present only when true. */
+  trackerUnknown?: true;
+  /** PAN-7130: a live pane carries this issue's token right now — present only when true. */
+  agentLive?: true;
 }
 
 /**

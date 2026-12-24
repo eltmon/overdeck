@@ -172,16 +172,16 @@ title here.
 | S-6 | high | Network exposure of the development server | Fixed, [#6254](https://github.com/eltmon/overdeck/pull/6254) (merged, deployed in 0.94.3) |
 | S-7 | high | Coverage of the linked-machine agent fence | Fixed, [#6252](https://github.com/eltmon/overdeck/pull/6252) (merged, deployed in 0.94.2) |
 | S-8 | high | Credential stores hidden from isolated agents | Fixed, [#6249](https://github.com/eltmon/overdeck/pull/6249) (merged, deployed in 0.94.2) |
-| S-9 | medium | A local service holds a shared model credential (CLIProxy) | Reproduced; [#6255](https://github.com/eltmon/overdeck/issues/6255) |
-| S-10 | medium | A harness's local agent server has no authentication (OpenCode) | Reproduced; [#6256](https://github.com/eltmon/overdeck/issues/6256) |
+| S-9 | medium | A local service holds a shared model credential (CLIProxy) | Fixed: per-install client key, [#6255](https://github.com/eltmon/overdeck/issues/6255) |
+| S-10 | medium | A harness's local agent server had no authentication (OpenCode). Fixed: each OpenCode agent's server gets its own random password at launch, kept where isolated agents cannot read it, and refuses requests without it. An agent that was already running gets one when it restarts. | Fixed, [#7032](https://github.com/eltmon/overdeck/pull/7032) ([#6256](https://github.com/eltmon/overdeck/issues/6256)) |
 | S-11 | medium | Further path-handling hardening in admin handlers | Partly in [#6250](https://github.com/eltmon/overdeck/pull/6250); audit of the rest open |
 | S-12 | low | A lane name can shadow another lane on stop | [#6258](https://github.com/eltmon/overdeck/issues/6258) |
 | S-13 | medium | File checks in two more browser routes (file-chooser staging, drop) | [#6257](https://github.com/eltmon/overdeck/issues/6257) |
 | S-14 | high | An isolated agent's own token could read every conversation, not only its own: the conversation reads, the cross-conversation feeds, the `/ws/rpc` message stream and the `/events/stream` SSE all answered it, and the conversation and agent lists carried other conversations' pending-question text. Fixed: an isolated agent is held to its own and its target conversations on every read path, reads are denied by default except an explicit allowlist of the routes its own tooling calls, and the lists no longer carry other conversations' pending-question text. | Fixed, [#6289](https://github.com/eltmon/overdeck/pull/6289) (merged, deployed in 0.94.3) ([#6282](https://github.com/eltmon/overdeck/issues/6282)) |
-| S-15 | high | MCP OAuth approval was not bound to the client that started the sign-in: the approval card showed the code and the operator could approve without having seen the client's own page, so a sign-in the operator never initiated could be approved. Fixed: the operator now types the code shown on the client's sign-in page (never displayed on the card), the card shows where the request came from and its age, and approval is refused without a matching code. | Fixed, [#6292](https://github.com/eltmon/overdeck/pull/6292) (merged, deployed in 0.94.3) ([#6283](https://github.com/eltmon/overdeck/issues/6283)) |
-| S-16 | high | A committed `.claude` config in a forwarded `--cwd` subdir | Reproduced (Overdeck side); [#6284](https://github.com/eltmon/overdeck/issues/6284) |
-| S-17 | medium | Webhook/PR handling trusts a fork PR by head branch name | Reproduced; [#6285](https://github.com/eltmon/overdeck/issues/6285) |
-| S-18 | medium | Agent message routes derive no sender | Reproduced; [#6286](https://github.com/eltmon/overdeck/issues/6286) |
+| S-15 | high | MCP OAuth approval was not bound to the client that started the sign-in: the approval card showed the code and the operator could approve without having seen the client's own page, so a sign-in the operator never initiated could be approved. Fixed: the operator now types the code shown on the client's sign-in page (never displayed on the card), the card shows where the request came from and its age, and approval is refused without a matching code. | Fixed, [#6292](https://github.com/eltmon/overdeck/pull/6292) (merged, deployed in 0.94.3) ([#6283](https://github.com/eltmon/overdeck/issues/6283)); a direct LAN or tailnet caller was still labelled "this machine" until [#6283](https://github.com/eltmon/overdeck/issues/6283), and a caller forwarded to a dashboard that runs in a container until [#7030](https://github.com/eltmon/overdeck/issues/7030) |
+| S-16 | high | A committed `.claude` config in a forwarded `--cwd` subdir | Fixed: isolated Claude Code agents load no project settings, [#6284](https://github.com/eltmon/overdeck/issues/6284) |
+| S-17 | medium | Webhook/PR handling trusts a fork PR by head branch name | Fixed: a PR counts for an issue only when its head branch is in the project's own repository, [#6285](https://github.com/eltmon/overdeck/issues/6285) |
+| S-18 | medium | Agent message routes derived no sender. Fixed: each message is delivered as the agent, conversation or operator its credential names, and only the operator answers an open decision | Fixed, [#6286](https://github.com/eltmon/overdeck/issues/6286) |
 | S-19 | medium | Memory hook routes trust a body-supplied identity | Reproduced; [#6287](https://github.com/eltmon/overdeck/issues/6287) |
 | S-20 | low | Grouped smaller hardening items | [#6288](https://github.com/eltmon/overdeck/issues/6288) |
 | S-21 | medium | A device whose account access was revoked, or whose token was rotated away, could keep its open connect-service directory WebSocket — with live directory presence, relay/TURN reach, and delivery of broadcasts and push events — for as long as the socket stayed idle, because the per-socket device re-check ran only on an incoming client frame: the keepalive `ping` is answered by the workerd runtime without invoking the message handler, and no timer re-checked an idle socket. Fixed: the directory now re-checks every open socket on a timer independent of client frames, retries a failed revocation push, and closes a socket whose device token was rotated away. | Fixed, [#6306](https://github.com/eltmon/overdeck/pull/6306) and [#6308](https://github.com/eltmon/overdeck/pull/6308) (merged, deployed to the hosted connect service 2026-12-08); [GHSA-4wjg-f4hx-3phc](https://github.com/eltmon/overdeck/security/advisories/GHSA-4wjg-f4hx-3phc) |
@@ -191,8 +191,11 @@ S-9, S-10 and S-16 to S-20 were reproduced on a throwaway stack but are tracked
 as issues, not same-day fixes: each needs a fix that could break a legitimate
 flow (the OAuth approval UX, the isolation write policy), so they go through the
 normal pipeline with review rather than a rushed patch. S-14 and S-15 took that
-path and have now shipped (0.94.3). S-16's last hop is Claude Code's own
-behaviour, read but not run.
+path and have now shipped (0.94.3). S-9 has now shipped through the pipeline
+too: each install gets its own random CLIProxy client key. S-17 is fixed the same
+way: a fork's PR is never matched to an issue. S-16's last hop is Claude Code's own
+behaviour; it was confirmed on 2.1.354 in a scratch project, and the fix starts isolated
+agents without project settings.
 
 ## Re-check of the first audit's fixes
 

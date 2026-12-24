@@ -9,7 +9,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 
-import { fetchConversations } from '../components/CommandDeck/ConversationList';
+import { fetchConversations } from '../lib/conversationListFetch';
 import { selectAgents, useDashboardStore } from '../lib/store';
 
 export function isOverdeckBusy(

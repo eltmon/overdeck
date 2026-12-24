@@ -1,0 +1,167 @@
+{
+  "version": "1",
+  "issueId": "PAN-7036",
+  "created": "2026-12-22T05:15:51.974Z",
+  "updated": "2026-12-22T06:19:14.712Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "green-commits-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7036",
+      "claimedAt": "2026-12-22T05:15:51.974Z",
+      "doneAt": "2026-12-22T05:23:56.027Z"
+    },
+    "green-commits-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:23:56.027Z"
+    },
+    "green-commits-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:23:56.027Z"
+    },
+    "green-commits-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:23:56.027Z"
+    },
+    "green-commits-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:23:56.027Z"
+    },
+    "green-target": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7036",
+      "claimedAt": "2026-12-22T05:24:03.809Z",
+      "doneAt": "2026-12-22T05:43:16.911Z"
+    },
+    "green-target.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:43:16.911Z"
+    },
+    "green-target.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:43:16.911Z"
+    },
+    "green-target.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:43:16.911Z"
+    },
+    "green-target.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:43:16.911Z"
+    },
+    "green-target.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:43:16.911Z"
+    },
+    "composer-unchanged": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7036",
+      "claimedAt": "2026-12-22T05:43:26.007Z",
+      "doneAt": "2026-12-22T05:47:50.948Z"
+    },
+    "composer-unchanged.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:47:50.948Z"
+    },
+    "composer-unchanged.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:47:50.948Z"
+    },
+    "reload-green": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7036",
+      "claimedAt": "2026-12-22T05:47:57.815Z",
+      "doneAt": "2026-12-22T06:08:08.215Z"
+    },
+    "reload-green.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:08:08.215Z"
+    },
+    "reload-green.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:08:08.215Z"
+    },
+    "reload-green.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:08:08.215Z"
+    },
+    "reload-green.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:08:08.215Z"
+    },
+    "reload-green.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:08:08.215Z"
+    },
+    "reload-green.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:08:08.215Z"
+    },
+    "reload-green.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:08:08.215Z"
+    },
+    "deploy-rule-prompts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7036",
+      "claimedAt": "2026-12-22T06:08:15.150Z",
+      "doneAt": "2026-12-22T06:14:28.698Z"
+    },
+    "deploy-rule-prompts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:14:28.698Z"
+    },
+    "deploy-rule-prompts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:14:28.698Z"
+    },
+    "deploy-rule-prompts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:14:28.698Z"
+    },
+    "deploy-rule-prompts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:14:28.698Z"
+    },
+    "deploy-rule-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7036",
+      "claimedAt": "2026-12-22T06:14:35.977Z",
+      "doneAt": "2026-12-22T06:16:34.632Z"
+    },
+    "deploy-rule-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:16:34.632Z"
+    },
+    "deploy-rule-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:16:34.632Z"
+    },
+    "deploy-rule-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:16:34.632Z"
+    },
+    "deploy-rule-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:16:34.632Z"
+    },
+    "memory-facts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7036",
+      "claimedAt": "2026-12-22T06:16:42.076Z",
+      "doneAt": "2026-12-22T06:19:14.711Z"
+    },
+    "memory-facts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:19:14.711Z"
+    },
+    "memory-facts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T06:19:14.711Z"
+    }
+  }
+}

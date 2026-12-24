@@ -1,0 +1,615 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T07:54:35.662Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7089: CI: one npm 403 during bun install turns main red, because no install step retries",
+    "updated": "2026-12-23T07:58:08.944Z"
+  },
+  "plan": {
+    "id": "pan-7089",
+    "title": "CI: one npm 403 during bun install turns main red, because no install step retries",
+    "status": "running",
+    "uid": "50fab0ba-c67e-431d-a8c7-b4616d43e577",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T07:54:35.662Z",
+    "updated": "2026-12-23T07:58:08.944Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7089",
+        "label": "PAN-7089",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-7089.md",
+        "label": "PRD draft",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "ci",
+      "reliability",
+      "github-actions"
+    ],
+    "narratives": {
+      "Problem": "Every CI job installs dependencies with one attempt. A few seconds of 403 answers from npm failed three jobs on main on 2026-12-23, and a red main stops every merge. The same blip can fail a release.",
+      "Proposal": "One Node script, scripts/ci/install-deps.mjs, runs the install, retries a transient failure up to 3 attempts (waits 10 s and 30 s), and fails at once on a lockfile or integrity error. All 16 install sites call it, and a contract test run by CI and pan done refuses a direct install.",
+      "NonGoals": "- Retrying other downloads: npm install -g (npm@11 in release.yml, the WSL job), pip, Playwright browsers, apt, ripgrep, or the npm install in apps/desktop/scripts/prepare-server-resources.mjs\n- Changing local installs, the verification gate install command or the hook-bundles contract gate\n- Caching packages in CI or pinning bun-version\n- Making --frozen-lockfile stricter than bun makes it\n- A timeout for one hung attempt (the job timeout ends it) or a retry of the setup-bun download\n- Adding a setting, input or environment variable for the attempts or waits\n- Re-running failed jobs or changing how a red main blocks merges"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use a plain Node script instead of a composite action.",
+        "rationale": "The issue allows either. One run line works in pwsh, bash and macOS without a shell setting, matches existing scripts, and is directly testable."
+      },
+      {
+        "summary": "Retry every failure except known lockfile and integrity errors.",
+        "rationale": "CI floats bun-version: latest. If a message changes, this costs at most 40 s; a list of retryable errors would silently bring the bug back."
+      },
+      {
+        "summary": "Classify by the installer output, not the exit code.",
+        "rationale": "bun 1.5.0 exits 127 for a 403 and for an integrity error, because it still runs the prepare script. Measured against a fake registry."
+      },
+      {
+        "summary": "Retry when bun exits 0 but skipped an optional package, and fail if all 3 attempts skip it.",
+        "rationale": "The cited run shows 403 warnings for sqlite-vec-linux-x64 and @napi-rs/canvas. A smaller blip would pass the install and fail later. The plan critique showed that passing would leave a known incomplete install in required tests and release jobs."
+      },
+      {
+        "summary": "Wrap npm ci in the integrations job too.",
+        "rationale": "The issue asks to check it. npm 10.9.4 makes one request on a 403, and the job feeds the required test check."
+      },
+      {
+        "summary": "Enforce the rule with a Vitest contract test plus a contract-gate row.",
+        "rationale": "CLAUDE.md asks for a gate row with every repo-wide contract test, and pan done then catches a violation before CI."
+      },
+      {
+        "summary": "No changelog.d entry.",
+        "rationale": "Only CI changes; users see nothing."
+      }
+    ],
+    "items": [
+      {
+        "id": "install-script",
+        "title": "Add scripts/ci/install-deps.mjs, the retrying install command",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:54:35.662Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7089",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/ci/install-deps.mjs",
+            "tests/unit/scripts/install-deps.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/install-deps.test.ts",
+            "npm run lint:test-wall-clock"
+          ],
+          "expected_outputs": [
+            "install-deps.test.ts passes with every case in the PRD table",
+            "lint:test-wall-clock exits 0 with no new offender"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "ci-workflow",
+            "desktop-workflow",
+            "native-workflows",
+            "release-workflow"
+          ]
+        },
+        "narrative": {
+          "Action": "Create the script from the prototype in PRD WI-1 (Node built-ins only, modes bun and npm, 3 attempts, waits of 10 s and 30 s, classification by output text) and the tests in the WI-1 table, with a real fake-installer process and Vitest fake timers."
+        },
+        "items": [
+          {
+            "id": "install-script.ac1",
+            "title": "Given a fake installer that fails once with a 403 line and then passes, installWithRetry returns 0 after 2 calls, the second made when the faked clock reaches 10 s, and logs one ::warning that contains the 403 line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-script.ac2",
+            "title": "Given a fake installer that fails three times with exit 127, installWithRetry returns 127 after 3 calls with faked waits of 10 s and 30 s, and logs an ::error that contains the installer's first error line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-script.ac3",
+            "title": "Given a frozen-lockfile, integrity, EUSAGE or EINTEGRITY error, also beside a 403 or with ANSI colour codes, installWithRetry returns the installer's exit code after 1 call with no wait",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-script.ac4",
+            "title": "Given an installer that exits 0 with a `warn: GET <url> - 403` line, installWithRetry retries; when all 3 attempts print it, it returns 1 and logs an ::error titled Install failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-script.ac5",
+            "title": "When run as a CLI, `install-deps.mjs bun` spawns `bun install --frozen-lockfile`, `install-deps.mjs npm` spawns `npm ci`, and any other argument exits 2 with a usage line on stderr",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-workflow",
+        "title": "Route every ci.yml install through the retry script",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:54:35.662Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7089",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/ci.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "! grep -nE '^[^#]*\\b(bun install|npm ci)\\b' .github/workflows/ci.yml",
+            "node -e \"require('yaml').parse(require('fs').readFileSync('.github/workflows/ci.yml','utf8'))\""
+          ],
+          "expected_outputs": [
+            "grep prints no line",
+            "the YAML parser exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Each `run: bun install --frozen-lockfile` becomes `run: node scripts/ci/install-deps.mjs bun`; keep step names and everything else. In clean-install replace only the last line of the purge block. In integrations use `node ../../scripts/ci/install-deps.mjs npm`, because that step runs in integrations/openclaw."
+        },
+        "items": [
+          {
+            "id": "ci-workflow.ac1",
+            "title": "ci.yml contains 9 run commands that call `node scripts/ci/install-deps.mjs bun`, one of them after the three rm lines in the clean-install job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-workflow.ac2",
+            "title": "The integrations job's Install the OpenClaw plugin step contains `node ../../scripts/ci/install-deps.mjs npm` and preserves its working-directory of integrations/openclaw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-workflow.ac3",
+            "title": "The verify grep exits 0: ci.yml contains no direct `bun install` or `npm ci` command outside comments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-workflow",
+        "title": "Route the desktop-build.yml install through the retry script and prove it on Windows and macOS",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:54:35.662Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7089",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/desktop-build.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "! grep -nE '^[^#]*\\b(bun install|npm ci)\\b' .github/workflows/desktop-build.yml",
+            "node -e \"require('yaml').parse(require('fs').readFileSync('.github/workflows/desktop-build.yml','utf8'))\""
+          ],
+          "expected_outputs": [
+            "grep prints no line",
+            "the YAML parser exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Each `run: bun install --frozen-lockfile` becomes `run: node scripts/ci/install-deps.mjs bun`; keep step names and everything else. Add scripts/ci/install-deps.mjs to on.pull_request.paths. After the push, dispatch the workflow on the feature branch and read the install log of the win and mac legs before pan done; state the run URL when closing the item. If dispatch is refused, use pan ask."
+        },
+        "items": [
+          {
+            "id": "desktop-workflow.ac1",
+            "title": "desktop-build.yml contains `node scripts/ci/install-deps.mjs bun` in its Install dependencies step and no direct `bun install`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-workflow.ac2",
+            "title": "on.pull_request.paths contains scripts/ci/install-deps.mjs, so a PR that changes only the script triggers the three-system build when it opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-workflow.ac3",
+            "title": "Given a desktop-build.yml run dispatched on this branch before pan done, the Install dependencies step passes on windows-latest and macos-latest, and each log contains the bun `packages installed` line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "native-workflows",
+        "title": "Route the windows-smoke and computer-use installs through the retry script",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:54:35.662Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-7089",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/windows-smoke.yml",
+            ".github/workflows/computer-use-macos.yml",
+            ".github/workflows/computer-use-windows.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "! grep -nE '^[^#]*\\b(bun install|npm ci)\\b' .github/workflows/windows-smoke.yml .github/workflows/computer-use-macos.yml .github/workflows/computer-use-windows.yml",
+            "node -e \"require('yaml').parse(require('fs').readFileSync('.github/workflows/windows-smoke.yml','utf8'))\"",
+            "node -e \"require('yaml').parse(require('fs').readFileSync('.github/workflows/computer-use-macos.yml','utf8'))\"",
+            "node -e \"require('yaml').parse(require('fs').readFileSync('.github/workflows/computer-use-windows.yml','utf8'))\""
+          ],
+          "expected_outputs": [
+            "grep prints no line",
+            "the YAML parser exits 0 for each file"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Each `run: bun install --frozen-lockfile` becomes `run: node scripts/ci/install-deps.mjs bun`; keep step names and everything else. There is exactly one install line in each of the three files."
+        },
+        "items": [
+          {
+            "id": "native-workflows.ac1",
+            "title": "Each of the three files contains exactly one `node scripts/ci/install-deps.mjs bun` command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-workflows.ac2",
+            "title": "The verify grep exits 0: none of the three files contains a direct `bun install` command outside comments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-workflow",
+        "title": "Route both release.yml installs through the retry script",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:54:35.662Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-7089",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/release.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "! grep -nE '^[^#]*\\b(bun install|npm ci)\\b' .github/workflows/release.yml",
+            "npx vitest run tests/unit/scripts/release-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "grep prints no line",
+            "release-workflow.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Each `run: bun install --frozen-lockfile` becomes `run: node scripts/ci/install-deps.mjs bun`; keep step names and everything else. The two sites are in the pack and npm jobs; leave the npm@11 global install alone."
+        },
+        "items": [
+          {
+            "id": "release-workflow.ac1",
+            "title": "The pack job and the npm job in release.yml each contains one `node scripts/ci/install-deps.mjs bun` command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-workflow.ac2",
+            "title": "The release workflow tests pass unchanged, and the verify grep exits 0 because release.yml contains no direct `bun install` command outside comments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-guard",
+        "title": "Add the test that refuses a direct install in any workflow",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:54:35.662Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7089",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/scripts/workflow-installs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/workflow-installs.test.ts",
+            "npm run lint:source-introspection"
+          ],
+          "expected_outputs": [
+            "workflow-installs.test.ts passes",
+            "lint:source-introspection exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Parse every YAML file under .github, collect the run commands of job steps and composite-action steps (skip jobs without steps), drop shell comment lines, and fail on a direct bun install, bun i, bun ci, npm ci or npm clean-install."
+        },
+        "items": [
+          {
+            "id": "install-guard.ac1",
+            "title": "Given the repository tree, the guard passes; when a workflow contains a direct install, it fails with the file, the line and the command to use instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-guard.ac2",
+            "title": "Given inline YAML fixtures, directInstalls returns the one-line, multi-line, composite-action and `npm ci` calls, and returns nothing for the script call, a shell comment or `npm install -g x`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-guard.ac3",
+            "title": "The guard fails when a job uses oven-sh/setup-bun but contains no run command with `scripts/ci/install-deps.mjs bun`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contract-gate-row",
+        "title": "Run the workflow install guard in pan done",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:54:35.662Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7089",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/contract-gates.json",
+            "tests/unit/contract-gates-table.test.ts",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contract-gates-table.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "contract-gates-table.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Append the workflow-installs row to scripts/contract-gates.json, extend the table test from ten to eleven ids with a mapping case, and correct the row table in docs/PIPELINE-GATES.md, which also lacks github-app-docs."
+        },
+        "items": [
+          {
+            "id": "contract-gate-row.ac1",
+            "title": "Given the changed file .github/workflows/ci.yml, matchContractGates returns exactly the workflow-installs row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-gate-row.ac2",
+            "title": "parseContractGateTable accepts scripts/contract-gates.json and returns eleven ids, the last of which is workflow-installs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-gate-row.ac3",
+            "title": "The docs/PIPELINE-GATES.md table says eleven current rows and contains one row for each id in scripts/contract-gates.json, github-app-docs included",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-install-docs",
+        "title": "Document CI dependency installs in docs/BUILD.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T07:54:35.662Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7089",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BUILD.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Add the section \"Dependency installs in CI (PAN-7089)\" before \"## Build Tools\" with the command, the attempts and waits, the errors that are never retried, the annotations, and the guard test."
+        },
+        "items": [
+          {
+            "id": "ci-install-docs.ac1",
+            "title": "docs/BUILD.md contains a section that shows `node scripts/ci/install-deps.mjs bun` as the workflow install command and says it makes 3 attempts with waits of 10 s and 30 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-install-docs.ac2",
+            "title": "The section covers which errors are never retried, why the output decides instead of the exit code, what the Install retried and Install failed annotations mean, that a package skipped on all 3 attempts fails the step, and that npm mode does not run on Windows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "install-script",
+        "to": "ci-workflow",
+        "type": "blocks"
+      },
+      {
+        "from": "install-script",
+        "to": "desktop-workflow",
+        "type": "blocks"
+      },
+      {
+        "from": "install-script",
+        "to": "native-workflows",
+        "type": "blocks"
+      },
+      {
+        "from": "install-script",
+        "to": "release-workflow",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-workflow",
+        "to": "install-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-workflow",
+        "to": "install-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "native-workflows",
+        "to": "install-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "release-workflow",
+        "to": "install-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "install-guard",
+        "to": "contract-gate-row",
+        "type": "blocks"
+      },
+      {
+        "from": "install-script",
+        "to": "ci-install-docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7089-ci-one-npm-403-during-bun-install-turns-main-red-because-no-install-step-retries.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

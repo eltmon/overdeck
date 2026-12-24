@@ -32,7 +32,9 @@ const FlywheelPage = lazy(() => import('../pages/FlywheelPage').then((m) => ({ d
 const BacklogSequencerPage = lazy(() => import('../pages/BacklogSequencerPage').then((m) => ({ default: m.BacklogSequencerPage })));
 const NewWorkspacePage = lazy(() => import('../pages/NewWorkspacePage').then((m) => ({ default: m.NewWorkspacePage })));
 const NewProjectPage = lazy(() => import('../pages/NewProjectPage').then((m) => ({ default: m.NewProjectPage })));
-const WorkspaceView = lazy(() => import('../components/workspace/WorkspaceView').then((m) => ({ default: m.WorkspaceView })));
+const TicketWorkspacesPage = lazy(() => import('../components/workspace/TicketWorkspacesPage').then((m) => ({ default: m.TicketWorkspacesPage })));
+const EpicPage = lazy(() => import('../components/epics/EpicPage').then((m) => ({ default: m.EpicPage })));
+const WorkspaceRoute = lazy(() => import('../components/workspace/WorkspaceRoute').then((m) => ({ default: m.WorkspaceRoute })));
 
 export interface PendingConversationTarget {
   conversationName: string;
@@ -55,7 +57,13 @@ interface AppRoutesProps {
   cockpitRoute: { project: string; issue: string } | null;
   /** PAN-1990: the workspace-registry id restored from /workspace/<id>. */
   workspaceRouteId: string | null;
+  /** Bumped when a workspace row is picked again: the route remounts on its first view. */
+  workspaceVisit?: number;
+  /** PAN-7139: the ticket key of /epics/<key>. */
+  epicRouteKey: string | null;
   onWorkspaceViewBack: () => void;
+  onSelectWorkspace: (workspaceId: string) => void;
+  onNewWorkspace: (projectKey?: string) => void;
   onWorkspaceCreated: (workspaceId: string) => void;
   onProjectCreated: (project: { key: string; name: string; path: string }) => void;
   initialSessionKey: string | null;
@@ -98,7 +106,11 @@ export function AppRoutes({
   pendingConversationTarget,
   cockpitRoute,
   workspaceRouteId,
+  workspaceVisit = 0,
+  epicRouteKey,
   onWorkspaceViewBack,
+  onSelectWorkspace,
+  onNewWorkspace,
   onWorkspaceCreated,
   onProjectCreated,
   initialSessionKey,
@@ -165,9 +177,21 @@ export function AppRoutes({
           />
         </div>
       )}
+      {activeTab === 'workspaces' && (
+        <div className="w-full h-full overflow-hidden">
+          <TicketWorkspacesPage onSelectWorkspace={onSelectWorkspace} onNewWorkspace={() => onNewWorkspace()} />
+        </div>
+      )}
       {activeTab === 'workspace' && workspaceRouteId && (
         <div className="w-full h-full overflow-hidden">
-          <WorkspaceView workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} />
+          <WorkspaceRoute key={`${workspaceRouteId}:${workspaceVisit}`} workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
+        </div>
+      )}
+      {activeTab === 'epic' && (
+        <div className="w-full h-full overflow-hidden">
+          {epicRouteKey
+            ? <EpicPage key={epicRouteKey} epicKey={epicRouteKey} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
+            : <TicketWorkspacesPage onSelectWorkspace={onSelectWorkspace} onNewWorkspace={() => onNewWorkspace()} />}
         </div>
       )}
       {/* PAN-6510: Board, List, Loop and Analytics are the four views of one Work page. */}

@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/overdeck/plan-artifact-push-report.js', async () => {
@@ -23,9 +23,18 @@ vi.mock('../../../lib/overdeck/plan-artifact-commit.js', async () => {
   return { ...actual, pushPlanArtifacts: vi.fn().mockResolvedValue({ pushed: false, skipped: true, reason: 'nothing ahead' }) };
 });
 
+const mockDecideProjectArtifactCommit = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/overdeck/project-artifact-policy.js', async () => {
+  const actual = await vi.importActual<typeof import('../../../lib/overdeck/project-artifact-policy.js')>(
+    '../../../lib/overdeck/project-artifact-policy.js',
+  );
+  return { ...actual, decideProjectArtifactCommit: mockDecideProjectArtifactCommit };
+});
+
 import { backlogWriteSequenceCommand } from '../backlog-write-sequence.js';
 import { writeSequenceMd, sequenceResultPath } from '../../../lib/backlog/sequence-io.js';
 import type { SequenceDoc } from '../../../lib/backlog/types.js';
+import { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } from '../../../lib/projects.js';
 
 let tmp: string;
 let docsDir: string;
@@ -69,6 +78,7 @@ describe('backlogWriteSequenceCommand', () => {
     writeFileSync(join(tmp, 'README.md'), 'seed\n', 'utf-8');
     git('add', '-A');
     git('commit', '-q', '-m', 'chore: seed');
+    mockDecideProjectArtifactCommit.mockReset().mockResolvedValue({ commit: true, basis: 'config', branch: 'main' });
   });
 
   afterEach(() => {
@@ -90,6 +100,35 @@ describe('backlogWriteSequenceCommand', () => {
     expect(commitCount()).toBe(countAfterFirst);
     expect(git('status', '--porcelain').trim()).toBe('');
     expect(logSpy.mock.calls.flat().join('\n')).toContain('not committed');
+  });
+
+  it('commits only sequence.md and the backlog .gitignore, never the scratch files (PAN-1999 FR-10)', async () => {
+    const backlog = join(tmp, '.pan', 'backlog');
+    mkdirSync(join(backlog, 'bodies'), { recursive: true });
+    writeFileSync(join(backlog, 'manifest.json'), '[]', 'utf-8');
+    writeFileSync(join(backlog, 'examined-manifest.json'), '[]', 'utf-8');
+    writeFileSync(join(backlog, 'bodies', 'PAN-1.md'), 'body', 'utf-8');
+    writeFileSync(join(backlog, '.gitignore'), 'manifest.json\nexamined-manifest.json\nsequence-result.json\nbodies/\n', 'utf-8');
+    const docFile = join(docsDir, 'doc.json');
+    writeDocFile(docFile, SAMPLE_DOC);
+
+    await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
+
+    const committed = git('show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort();
+    expect(committed).toEqual(['.pan/backlog/.gitignore', '.pan/backlog/sequence.md']);
+  });
+
+  it('commits sequence.md alone when no .gitignore exists yet, leaving scratch files unstaged', async () => {
+    const backlog = join(tmp, '.pan', 'backlog');
+    mkdirSync(backlog, { recursive: true });
+    writeFileSync(join(backlog, 'manifest.json'), '[]', 'utf-8');
+    const docFile = join(docsDir, 'doc.json');
+    writeDocFile(docFile, SAMPLE_DOC);
+
+    await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
+
+    expect(git('show', '--name-only', '--format=', 'HEAD').trim()).toBe('.pan/backlog/sequence.md');
+    expect(git('status', '--porcelain')).toContain('.pan/backlog/manifest.json');
   });
 
   it('changed ranking commits once', async () => {
@@ -233,5 +272,68 @@ describe('backlogWriteSequenceCommand', () => {
     await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
 
     expect(existsSync(docFile)).toBe(true);
+  });
+
+  it('PAN-6945: a kept-local decision writes the sequence but adds no commit', async () => {
+    mockDecideProjectArtifactCommit.mockResolvedValue({ commit: false, basis: 'upstream', reason: 'main has no upstream' });
+    const docFile = join(docsDir, 'doc.json');
+    writeDocFile(docFile, SAMPLE_DOC);
+    const countBefore = commitCount();
+    const logSpy = vi.spyOn(console, 'log');
+    const errorSpy = vi.spyOn(console, 'error');
+
+    await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
+
+    expect(existsSync(join(tmp, '.pan/backlog/sequence.md'))).toBe(true);
+    expect(commitCount()).toBe(countBefore);
+    expect(logSpy.mock.calls.flat().join('\n')).toContain('Wrote .pan/backlog/sequence.md');
+    expect(errorSpy.mock.calls.flat().join('\n')).toContain('Backlog sequence saved in');
+    expect(errorSpy.mock.calls.flat().join('\n')).toContain('not committed: main has no upstream');
+  });
+
+  it('PAN-6961: asks the policy about the project that contains projectRoot, at the plan home it chose', async () => {
+    const nestedTmp = mkdtempSync(join(tmpdir(), 'write-seq-nested-'));
+    const appRoot = join(nestedTmp, 'app');
+    const infraRoot = join(appRoot, 'infra');
+    mkdirSync(infraRoot, { recursive: true });
+    const projectsBefore = existsSync(PROJECTS_CONFIG_FILE) ? readFileSync(PROJECTS_CONFIG_FILE, 'utf8') : null;
+    try {
+      mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+      writeFileSync(PROJECTS_CONFIG_FILE, [
+        'projects:',
+        '  app:',
+        '    name: App',
+        `    path: ${appRoot}`,
+        '    issue_prefix: APP',
+        '    pan_records:',
+        '      repo: infra',
+        '    workspace:',
+        '      type: polyrepo',
+        '      repos:',
+        '        - name: infra',
+        '          path: infra',
+        '  infra:',
+        '    name: Infra',
+        `    path: ${infraRoot}`,
+        '    issue_prefix: INF',
+        '',
+      ].join('\n'));
+      invalidateProjectsConfigCache();
+      mockDecideProjectArtifactCommit.mockReset().mockResolvedValue({ commit: false, basis: 'config', reason: 'x' });
+      const docFile = join(docsDir, 'doc.json');
+      writeDocFile(docFile, SAMPLE_DOC);
+
+      await backlogWriteSequenceCommand(docFile, { projectRoot: appRoot });
+
+      expect(mockDecideProjectArtifactCommit).toHaveBeenCalledWith(
+        infraRoot,
+        { project: expect.objectContaining({ name: 'App' }) },
+      );
+    } finally {
+      if (projectsBefore === null) rmSync(PROJECTS_CONFIG_FILE, { force: true });
+      else writeFileSync(PROJECTS_CONFIG_FILE, projectsBefore);
+      invalidateProjectsConfigCache();
+      rmSync(nestedTmp, { recursive: true, force: true });
+    }
   });
 });

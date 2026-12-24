@@ -5,6 +5,7 @@
  */
 import { parseCompositeSnapshot, type HeadAnchor } from '../git-utils.js';
 import type { WorkspaceRepoRoot } from '../project-repos.js';
+import { isKeyedRoot } from '../workspace-root-layout.js';
 
 export function primaryShaFromAnchor(anchor: HeadAnchor | string | undefined, primaryRepoKey: string | undefined): string | undefined {
   if (!anchor) return undefined;
@@ -38,6 +39,7 @@ export function ciVerdictHead8(
   anchor: HeadAnchor | undefined,
   fallback: string | undefined,
 ): string | undefined {
-  if (!repoRoots.some((root) => root.isPolyrepo)) return fallback;
+  // PAN-6944: a members anchor is composite like a wrapper's; its first root is the home.
+  if (!repoRoots.some(isKeyedRoot)) return fallback;
   return primaryShaFromAnchor(anchor, repoRoots[0]?.repoKey)?.slice(0, 8) ?? fallback;
 }

@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useDashboardStore, selectAgents, selectIssuesByCycle } from '../lib/store';
 import {
@@ -12,8 +12,9 @@ import { Tag } from 'lucide-react';
 import { PlanDialog } from './PlanDialog';
 // PAN-1048 — SpecialistAgent type retired; specialist-style indicators now
 // derive directly from role-tagged AgentSnapshots (review / test / ship).
-import { XBriefDialog } from './xbrief/XBriefDialog';
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
+import { toast } from 'sonner';
+import { cleanupWorkspace } from '../lib/cleanupWorkspace';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { getIssueWorkAgentMap } from '../lib/workAgents';
 import { useBulkSelection } from '../hooks/useBulkSelection';
@@ -22,6 +23,7 @@ import { matchesWorkQuery } from '../lib/work/workRoute';
 import { BulkActionBar } from './BulkActionBar';
 import { BulkAgentWarningDialog } from './BulkAgentWarningDialog';
 import { BulkCloseOutProgress, type BulkCloseResult } from './BulkCloseOutProgress';
+import { fetchCostsByIssue } from './frame/deck/useIssueCosts';
 import { useWorkspaceStackHealthQuery } from './CommandDeck/ZoneCOverviewTabs/queries';
 import {
   AgentWarningDialog,
@@ -34,6 +36,7 @@ import { ColumnContent } from './KanbanBoard/columns';
 import { CanceledListView } from './KanbanBoard/CanceledListView';
 import { buildBoardColumns } from './KanbanBoard/planColumns';
 import { NeedsYouStrip } from './KanbanBoard/NeedsYouStrip';
+import { BoardColumnNav } from './KanbanBoard/BoardColumnNav';
 import { useDragDrop } from './KanbanBoard/hooks/useDragDrop';
 import { KanbanFilterBar, VirtualizedIssueList } from './KanbanBoard/views';
 import {
@@ -72,12 +75,9 @@ export type { IssueCost } from './KanbanBoard/types';
 // Fetch costs for all issues
 async function fetchIssueCosts(): Promise<Record<string, IssueCost>> {
   try {
-    const res = await fetch('/api/costs/by-issue');
-    if (!res.ok) return {};
-    const data = await res.json();
     const costMap: Record<string, IssueCost> = {};
-    for (const issue of data.issues || []) {
-      costMap[issue.issueId.toLowerCase()] = issue;
+    for (const issue of await fetchCostsByIssue()) {
+      costMap[issue.issueId.toLowerCase()] = issue as unknown as IssueCost;
     }
     return costMap;
   } catch {
@@ -123,12 +123,12 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     onPlanDialogChange?.(planDialogIssue?.identifier ?? null);
   }, [planDialogIssue, onPlanDialogChange]);
   const [tasksDialogIssue, setTasksDialogIssue] = useState<Issue | null>(null); // Tasks viewer
-  const [xbriefDialogIssue, setXbriefDialogIssue] = useState<Issue | null>(null); // xBRIEF viewer
   const [cycleFilter, setCycleFilter] = useState<CycleFilter>('current'); // Default to current cycle
   const [includeCompleted, setIncludeCompleted] = useState(false);
   // PAN-2908 C-BOARD: the Done column collapses to the cycle's recent N
   // (planColumns cap); this expands it on demand.
   const [showAllDone, setShowAllDone] = useState(false);
+  const boardRef = useRef<HTMLDivElement>(null); // PAN-7061: scroll target for BoardColumnNav
 
   // Rally feature expand/collapse state (lifted from ColumnContent for expand/collapse all)
   const [collapsedFeatures, setCollapsedFeatures] = useState<Set<string>>(new Set());
@@ -180,6 +180,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   } = useDragDrop(issues);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
   const openIssue = useDashboardStore((state) => state.openIssue);
+  const openXbriefViewer = useDashboardStore((state) => state.openXbriefViewer);
   // PAN-1048 — derive specialist-role agents (review / test / ship) from the
   // unified agent list. Replaces the retired specialistsByName projection.
   const specialists = useMemo(
@@ -404,9 +405,9 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     // Cleanup workspace if requested
     if (options?.cleanupWorkspace) {
       try {
-        await fetch(`/api/issues/${issue.identifier}/cleanup-workspace`, { method: 'POST', headers: await dashboardMutationJsonHeaders(), });
+        await cleanupWorkspace(issue.identifier);
       } catch (e) {
-        console.error(`Failed to cleanup workspace for ${issue.identifier}:`, e);
+        toast.error(e instanceof Error ? e.message : `Failed to clean up the workspace of ${issue.identifier}`);
       }
     }
 
@@ -632,6 +633,9 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isBoardView, boardColumns, boardFlatIds, focusedIssueId, externalOnSelectIssue, keyboardShortcutsDisabled]);
 
+  // PAN-2908 C-BOARD v2: Plan column split lives in planColumns.ts.
+  const renderedColumns = buildBoardColumns(sortedGrouped, agents, planningStateById);
+
   return (
     <div className="space-y-4">
       {/* Filter bar */}
@@ -703,6 +707,14 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
       ) : (
         <>
         <NeedsYouStrip onOpenIssue={openIssue} project={project} query={query} />
+        <BoardColumnNav
+          boardRef={boardRef}
+          columns={renderedColumns.map((c) => ({
+            key: c.key,
+            title: c.title,
+            count: (c.key === 'done' && showAllDone && c.fullIssues ? c.fullIssues : c.issues).length,
+          }))}
+        />
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
@@ -710,10 +722,9 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
         >
-          <div className="flex gap-4 overflow-hidden pb-4">
+          <div ref={boardRef} className="flex gap-4 overflow-x-auto overflow-y-hidden pb-4" data-testid="board-columns">
             {(() => {
-              // PAN-2908 C-BOARD v2: Plan column split lives in planColumns.ts.
-              const columns = buildBoardColumns(sortedGrouped, agents, planningStateById);
+              const columns = renderedColumns;
               return columns.map((column) => {
                 const status = column.key;
                 const rawColumnIssues = column.issues ?? [];
@@ -767,7 +778,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
                     onOpenIssue={openIssue}
                     onPlan={openPlanDialog}
                     onViewTasks={setTasksDialogIssue}
-                    onViewXBrief={setXbriefDialogIssue}
+                    onViewXBrief={(issue) => openXbriefViewer(issue.identifier)}
                     collapsedFeatures={collapsedFeatures}
                     onToggleFeature={toggleFeature}
                     bulkSelectedIds={bulkSelection.selectedIds}
@@ -848,14 +859,6 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
         />
       )}
 
-      {/* xBRIEF Dialog - view plan for issue */}
-      {xbriefDialogIssue && (
-        <XBriefDialog
-          issueId={xbriefDialogIssue.identifier}
-          onClose={() => setXbriefDialogIssue(null)}
-        />
-      )}
-
       {/* Bulk Action Bar */}
       <BulkActionBar
         count={bulkSelection.count}
@@ -895,7 +898,8 @@ export function DroppableColumn({ status, activeDragStatus, overId, issueIds, ch
     <div
       ref={setNodeRef}
       data-testid={`droppable-column-${status}`}
-      className={`flex-1 min-w-0 transition-all ${isBlocked ? 'cursor-not-allowed opacity-60' : isOverColumn ? 'scale-[1.02]' : ''}`}
+      // 220 px is the least a card needs; the board scrolls sideways when five do not fit (PAN-7061)
+      className={`flex-1 min-w-[min(220px,100%)] transition-all ${isBlocked ? 'cursor-not-allowed opacity-60' : isOverColumn ? 'rounded-lg outline outline-2 -outline-offset-2 outline-primary/40' : ''}`}
     >
       {children}
     </div>

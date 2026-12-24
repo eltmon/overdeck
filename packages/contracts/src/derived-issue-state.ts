@@ -36,6 +36,7 @@ export const IssueAttention = Schema.Literals([
   /** 429 or provider-failure text in a pane. */ "api-error",
   /** Auto-start was attempted but no work agent came up. */ "work-not-started",
   /** An open PR on the pipeline branch with no pipeline workspace: never verified or reviewed (PAN-4605). */ "pr-outside-pipeline",
+  /** PAN-7128: push_policy is operator and the work waits for the operator's push or pull request. */ "awaiting-push",
 ])
 export type IssueAttention = typeof IssueAttention.Type
 
@@ -113,6 +114,37 @@ export const DerivedMergedSlice = Schema.Struct({
 })
 export type DerivedMergedSlice = typeof DerivedMergedSlice.Type
 
+/**
+ * PAN-7128: the open operator-push wait. `push`: the operator pushes the listed
+ * repositories; `pull-request`: the push arrived and the PR is not open yet;
+ * `nothing-to-push`: every item closed with evidence. `fix` is the operator-facing text.
+ */
+export const DerivedOperatorPush = Schema.Struct({
+  status: Schema.Literals(["push", "pull-request", "nothing-to-push"]),
+  at: Schema.String,
+  fix: Schema.String,
+  repos: Schema.Array(Schema.Struct({
+    repoKey: Schema.String,
+    path: Schema.String,
+    branch: Schema.String,
+    commitCount: Schema.Number,
+    commits: Schema.Array(Schema.Struct({ sha: Schema.String, subject: Schema.String })),
+    /** The command that pushes this repository, leased on the tip `pan done` saw. */
+    pushCommand: Schema.String,
+  })),
+})
+export type DerivedOperatorPush = typeof DerivedOperatorPush.Type
+
+/** PAN-7108: a merged issue whose ticket status the tracker owns. Present only while `state` is `merged`. */
+export const DerivedTicket = Schema.Struct({
+  tracker: Schema.Literals(["jira", "linear", "rally"]),
+  /** The status name the tracker reports; absent when no tracker answered. */
+  status: Schema.optional(Schema.String),
+  /** Overdeck finished its own close-out. */
+  closedOut: Schema.Boolean,
+})
+export type DerivedTicket = typeof DerivedTicket.Type
+
 /** Everything the dashboard needs to render an issue's pipeline position. */
 export const DerivedIssueState = Schema.Struct({
   issueId: Schema.String,
@@ -136,6 +168,26 @@ export const DerivedIssueState = Schema.Struct({
    * checks or merge for the epic's own.
    */
   mergedSlice: Schema.optional(DerivedMergedSlice),
+  /**
+   * PAN-6944: an issue that spans registered projects has one PR per member
+   * project and is `merged` only when every one landed. How many member PRs
+   * landed, of how many; present only for such an issue.
+   */
+  landedCount: Schema.optional(Schema.Number),
+  requiredCount: Schema.optional(Schema.Number),
+  /** PAN-7128: the open operator-push wait, while the operator has the next move. */
+  operatorPush: Schema.optional(DerivedOperatorPush),
+  /** PAN-7130: a live pane carries this issue's token right now. Present only when true. */
+  agentLive: Schema.optional(Schema.Literal(true)),
+  /** PAN-7108: present only while `state` is `merged` and the tracker owns this ticket's status. */
+  ticket: Schema.optional(DerivedTicket),
+  /**
+   * PAN-7198: work went on and no plan was found. `missing`: the workspace is
+   * here and has none. `unrecorded`: none on disk or on the remote default
+   * branch. `planning`: a planner is live and has not finalized one. Absent
+   * when a plan exists, nothing has started, or it cannot be known.
+   */
+  plan: Schema.optional(Schema.Literals(["missing", "unrecorded", "planning"])),
 })
 export type DerivedIssueState = typeof DerivedIssueState.Type
 
@@ -164,7 +216,7 @@ export const ISSUE_STATE_PRECEDENCE: readonly IssueState[] = [
   "backlog",
 ]
 
-export const ISSUE_ATTENTIONS: readonly IssueAttention[] = ["needs-you", "stuck", "api-error", "work-not-started", "pr-outside-pipeline"]
+export const ISSUE_ATTENTIONS: readonly IssueAttention[] = ["needs-you", "stuck", "api-error", "work-not-started", "pr-outside-pipeline", "awaiting-push"]
 
 export function isIssueState(value: unknown): value is IssueState {
   return typeof value === "string" && (ISSUE_STATES as readonly string[]).includes(value)

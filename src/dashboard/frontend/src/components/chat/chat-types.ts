@@ -25,6 +25,9 @@ export interface ScheduledMessage {
   deliveredAt: string | null;
 }
 
+/** PAN-7143: where a new conversation's first message stands while the transcript does not have it yet. */
+export type FirstMessageStatus = 'starting' | 'waiting' | 'unsent' | 'failed' | 'missing';
+
 /** Mirrors `ConversationLimitState` in src/lib/overdeck/conversation-usage-limit.ts. */
 export interface ConversationLimitState {
   limited: boolean;
@@ -48,16 +51,22 @@ export interface ChatMessage {
    * prompt — working-state heuristics must not treat it as an in-flight turn
    * (PAN-5690 review: D4 amendment). */
   localCommand?: boolean;
+  /** PAN-7204: who put a user row into the transcript; absent from an older server. */
+  kind?: 'typed' | 'agent' | 'system' | 'handoff';
+  /** PAN-7204: the recorded sender of an `agent` row; absent when nobody recorded it. */
+  senderName?: string;
   acknowledged?: boolean;
   /** Local send identity and transcript reconciliation metadata. */
   clientMessageId?: string;
   echoBaselineIds?: string[];
-  deliveryState?: 'pending' | 'accepted' | 'unknown' | 'subagent' | 'held' | 'scheduled';
+  deliveryState?: 'pending' | 'accepted' | 'unknown' | 'subagent' | 'held' | 'scheduled' | 'first-message';
   /** When deliveryState is 'held': epoch ms the server refused the paste because a
    * permission prompt was up (PAN-4278). Release waits for a newer feed read. */
   heldAt?: number;
   /** PAN-5237: 'queued' until the POST starts (markSendStarted), then 'in-flight'. */
   sendPhase?: 'queued' | 'in-flight';
+  /** PAN-7275: the server has the message and will deliver it. */
+  received?: boolean;
   /** PAN-5237: which endpoint the in-flight POST uses; 'agent' sends are not server-cancellable. */
   sendRoute?: 'conversation' | 'agent';
   /** PAN-5237: a cancel in progress, refused after delivery, or not confirmed. */
@@ -67,6 +76,8 @@ export interface ChatMessage {
   deliveredToSubagent?: { agentId: string; description: string };
   /** Set when deliveryState is 'scheduled': the server-held message (PAN-4641). */
   scheduled?: ScheduledMessage;
+  /** PAN-7143: set when deliveryState is 'first-message': the browser's copy, shown until the transcript has it. */
+  firstMessage?: { conversationName: string; status: FirstMessageStatus };
   /** Local-only structured result for a dashboard-intercepted `/pan` command. */
   commandResult?: ComposerCommandResult;
   /** Exact command text that produced commandResult, used for confirmations. */
@@ -153,6 +164,8 @@ export interface BackgroundTaskOutput {
   /** Claude Code's background task id, e.g. `bew3zbuio`. */
   taskId: string;
   status: 'running' | 'completed' | 'failed' | 'killed' | 'unknown';
+  /** ISO timestamp of the launch record. */
+  launchedAt?: string;
   exitCode?: number;
   /** Last lines of the output file: ANSI removed, carriage returns applied, ≤ 40 lines, ≤ 4096 bytes. */
   tail: string;

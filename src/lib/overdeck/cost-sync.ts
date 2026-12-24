@@ -104,6 +104,20 @@ export interface TodayCostSummary {
   topIssues: Array<{ issueId: string; cost: number }>;
 }
 
+// The unary `+` keeps SQLite off the agent and issue indexes (PAN-7176). The
+// database has no planner statistics, so SQLite preferred an index that matches
+// the GROUP BY and read all of cost_events; the date index reads today's rows only.
+export const TODAY_TOP_AGENTS_SQL = `SELECT agent_id AS id, SUM(cost) AS cost FROM cost_events
+       WHERE ts >= ? AND +agent_id IS NOT NULL AND agent_id != ''
+       GROUP BY +agent_id
+       ORDER BY cost DESC, id
+       LIMIT ?`;
+export const TODAY_TOP_ISSUES_SQL = `SELECT UPPER(issue_id) AS id, SUM(cost) AS cost FROM cost_events
+       WHERE ts >= ? AND issue_id IS NOT NULL AND issue_id != ''
+       GROUP BY +UPPER(issue_id)
+       ORDER BY cost DESC, id
+       LIMIT ?`;
+
 /**
  * Today's (UTC) spend with the top agents and issues by cost, read from
  * cost_events. Backs the Metrics page (`/api/metrics/costs`,
@@ -113,22 +127,10 @@ export function getTodayCostSummary(now = new Date(), limit = 10): TodayCostSumm
   const sinceMillis = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const db = getOverdeckDatabase();
   const topAgents = db
-    .prepare(
-      `SELECT agent_id AS id, SUM(cost) AS cost FROM cost_events
-       WHERE ts >= ? AND agent_id IS NOT NULL AND agent_id != ''
-       GROUP BY agent_id
-       ORDER BY cost DESC
-       LIMIT ?`,
-    )
+    .prepare(TODAY_TOP_AGENTS_SQL)
     .all(sinceMillis, limit) as Array<{ id: string; cost: number }>;
   const topIssues = db
-    .prepare(
-      `SELECT UPPER(issue_id) AS id, SUM(cost) AS cost FROM cost_events
-       WHERE ts >= ? AND issue_id IS NOT NULL AND issue_id != ''
-       GROUP BY UPPER(issue_id)
-       ORDER BY cost DESC
-       LIMIT ?`,
-    )
+    .prepare(TODAY_TOP_ISSUES_SQL)
     .all(sinceMillis, limit) as Array<{ id: string; cost: number }>;
   return {
     dailyTotal: getCostSinceSync(new Date(sinceMillis)),
@@ -406,6 +408,19 @@ function shapeIssueAggregates(
 }
 
 /**
+ * PAN-7176: `getCostForIssueAggregate(issueId)?.totalCost ?? null` in one small read of the
+ * rollup, for callers that need no breakdown. Null when the issue has no cost events.
+ */
+export function getIssueTotalCost(issueId: string): number | null {
+  const db = getOverdeckDatabase();
+  if (!ensureCostIssueRollup(db)) return getCostForIssueAggregate(issueId)?.totalCost ?? null;
+  const row = db
+    .prepare('SELECT SUM(cost) AS total, COUNT(*) AS grains FROM cost_issue_rollup WHERE issue_key = UPPER(?)')
+    .get(issueId) as { total: number | null; grains: number };
+  return row.grains === 0 ? null : row.total ?? 0;
+}
+
+/**
  * Get aggregated costs for a single issue. Mirrors getCostForIssueFromDb.
  */
 export function getCostForIssueAggregate(issueId: string): IssueAggregate | null {
@@ -505,41 +520,6 @@ export function getAgentDailyCost(agentId: string): number {
     )
     .get(agentId, sinceMillis) as { total_cost: number } | undefined;
   return row?.total_cost ?? 0;
-}
-
-export interface ModelRollup {
-  model: string;
-  totalCost: number;
-  calls: number;
-  totalTokens: number;
-}
-
-/**
- * Get model-level rollup across all issues or for a specific issue.
- * Mirrors getModelRollup from cost-events-db.
- */
-export function getModelRollup(issueId?: string): ModelRollup[] {
-  const db = getOverdeckDatabase();
-  const where = issueId ? 'WHERE UPPER(issue_id) = UPPER(?)' : '';
-  const params = issueId ? [issueId] : [];
-  const rows = db
-    .prepare(
-      `SELECT model,
-              SUM(cost) AS total_cost,
-              COUNT(*)  AS calls,
-              SUM(input + output + cache_read + cache_write) AS total_tokens
-       FROM cost_events
-       ${where}
-       GROUP BY model
-       ORDER BY total_cost DESC`,
-    )
-    .all(...params) as Array<{ model: string; total_cost: number; calls: number; total_tokens: number }>;
-  return rows.map((r) => ({
-    model: r.model ?? 'unknown',
-    totalCost: r.total_cost ?? 0,
-    calls: r.calls ?? 0,
-    totalTokens: r.total_tokens ?? 0,
-  }));
 }
 
 export interface EffortRollup {

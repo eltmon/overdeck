@@ -24,10 +24,14 @@ export interface TreeConversation {
   forkStatus?: string | null;
   isWorking?: boolean;
   pendingInputCount?: number;
+  /** PAN-7006: the first message was delivered but never started a turn. */
+  firstMessageUnsent?: boolean;
   parentConversationId?: number | null;
   criticOfConversationId?: number | null;
   laneKey?: string | null;
   laneReport?: unknown;
+  /** PAN-7135: something new since the operator last looked. */
+  unread?: boolean;
 }
 
 export interface ConversationTreeNode<C extends TreeConversation = TreeConversation> {
@@ -53,6 +57,16 @@ export interface ConversationGroupSummary {
   reported: number;
 }
 
+/** PAN-7135: unread, and a row that draws the mark. Lanes and critics never do. */
+export function showsUnread(conv: TreeConversation): boolean {
+  return conv.unread === true && !conv.laneKey && !conv.criticOfConversationId;
+}
+
+/** PAN-7135: the root or any row under it shows as unread. */
+export function groupHasUnread(node: ConversationTreeNode): boolean {
+  return showsUnread(node.conv) || node.descendants.some(({ conv }) => showsUnread(conv));
+}
+
 /** The flat list's live predicate (ConversationList `isActive`). */
 export function isConversationActive(conv: TreeConversation): boolean {
   return Boolean(conv.sessionAlive || (conv.forkStatus && conv.forkStatus !== 'failed'));
@@ -71,15 +85,27 @@ export function displayParentId(conv: TreeConversation, idsInRows: ReadonlySet<n
   return conv.parentConversationId ?? null;
 }
 
-/** Nest every row whose display parent is in `rows` (lanes, critics and successors alike); cap display depth at 2. */
-export function buildConversationTree<C extends TreeConversation>(rows: readonly C[]): ConversationTreeNode<C>[] {
+/**
+ * Nest every row whose display parent is in `rows` (lanes, critics and
+ * successors alike); cap display depth at 2. PAN-6990: an optional
+ * `keepLink` predicate can refuse a parent link (for example, a link that
+ * crosses projects); a refused link reads as a parent outside `rows`, so the
+ * child becomes top-level with `orphanOf` set to the parent id.
+ */
+export function buildConversationTree<C extends TreeConversation>(
+  rows: readonly C[],
+  keepLink?: (child: C, parent: C) => boolean,
+): ConversationTreeNode<C>[] {
   const indexById = new Map<number, number>();
   rows.forEach((conv, index) => { if (!indexById.has(conv.id)) indexById.set(conv.id, index); });
   const parentOf = (conv: C) => displayParentId(conv, indexById);
+  const nestsUnder = (conv: C, parentId: number | null): parentId is number =>
+    parentId !== null && parentId !== conv.id && indexById.has(parentId)
+    && (!keepLink || keepLink(conv, rows[indexById.get(parentId)!]!));
   const children = new Map<number, C[]>();
   for (const conv of rows) {
     const parentId = parentOf(conv);
-    if (parentId !== null && parentId !== conv.id && indexById.has(parentId)) {
+    if (nestsUnder(conv, parentId)) {
       const siblings = children.get(parentId) ?? [];
       siblings.push(conv);
       children.set(parentId, siblings);
@@ -118,7 +144,7 @@ export function buildConversationTree<C extends TreeConversation>(rows: readonly
   for (const conv of rows) {
     if (visited.has(conv.id)) continue;
     const parentId = parentOf(conv);
-    if (parentId !== null && parentId !== conv.id && indexById.has(parentId)) continue;
+    if (nestsUnder(conv, parentId)) continue;
     groups.push(top(conv, parentId !== null && parentId !== conv.id ? parentId : null));
   }
   // Guard: a hand-built parent cycle has no root; list its rows at top level once each.
@@ -128,9 +154,41 @@ export function buildConversationTree<C extends TreeConversation>(rows: readonly
   return groups.sort((a, b) => a.rank - b.rank).map((group) => group.node);
 }
 
-export function groupSummary(node: ConversationTreeNode): ConversationGroupSummary {
+/** PAN-6990: keep a parent link only when both rows resolve to the same group key. */
+export function sameGroupLinks<C>(groupKeyOf: (conv: C) => string): (child: C, parent: C) => boolean {
+  return (child, parent) => groupKeyOf(child) === groupKeyOf(parent);
+}
+
+export interface GroupMismatch { id: number; listedKey: string; ownKey: string }
+
+/**
+ * PAN-6990: the grouped list's invariant. A row is listed under its top-level
+ * node's group; returns every row (top-level or nested) whose own key differs.
+ */
+export function findGroupMismatches<C extends TreeConversation>(
+  tree: readonly ConversationTreeNode<C>[],
+  groupKeyOf: (conv: C) => string,
+): GroupMismatch[] {
+  const mismatches: GroupMismatch[] = [];
+  for (const node of tree) {
+    const listedKey = groupKeyOf(node.conv);
+    for (const { conv } of node.descendants) {
+      const ownKey = groupKeyOf(conv);
+      if (ownKey !== listedKey) mismatches.push({ id: conv.id, listedKey, ownKey });
+    }
+  }
+  return mismatches;
+}
+
+/** A row that needs the operator: pending input, or an unsent first message (PAN-7006). */
+export function conversationNeedsYou(conv: TreeConversation): boolean {
+  return (conv.pendingInputCount ?? 0) > 0 || conv.firstMessageUnsent === true;
+}
+
+/** PAN-7110: the group counts over any set of rows (a whole group, or what a closed member hides). */
+export function summarizeConversations(convs: readonly TreeConversation[]): ConversationGroupSummary {
   const summary: ConversationGroupSummary = { lanes: 0, successors: 0, working: 0, needsYou: 0, reported: 0 };
-  for (const { conv } of node.descendants) {
+  for (const conv of convs) {
     if (conv.laneKey) {
       summary.lanes += 1;
       if (conv.laneReport) summary.reported += 1;
@@ -138,17 +196,19 @@ export function groupSummary(node: ConversationTreeNode): ConversationGroupSumma
       summary.successors += 1;
     }
     if (conv.isWorking) summary.working += 1;
-    if ((conv.pendingInputCount ?? 0) > 0) summary.needsYou += 1;
+    if (conversationNeedsYou(conv)) summary.needsYou += 1;
   }
   return summary;
 }
 
-/** One preferred continuation per displayed group, without changing row order. */
-export function preferredSuccessorId(node: ConversationTreeNode): number | null {
-  const candidates = node.descendants.map(({ conv }) => conv)
-    .filter((conv) => !conv.laneKey && !conv.criticOfConversationId);
-  const preference = (conv: TreeConversation) => isConversationActive(conv) ? 0 : conv.forkStatus === 'failed' ? 2 : 1;
-  candidates.sort((a, b) => preference(a) - preference(b)
-    || Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id);
-  return candidates[0]?.id ?? null;
+export function groupSummary(node: ConversationTreeNode): ConversationGroupSummary {
+  return summarizeConversations(node.descendants.map(({ conv }) => conv));
+}
+
+/**
+ * PAN-7107: whether a group starts open. A group with a successor always does;
+ * a group of lanes only does while a lane needs the operator (PAN-5335).
+ */
+export function groupStartsOpen(node: ConversationTreeNode): boolean {
+  return node.descendants.some(({ conv }) => !conv.laneKey || conversationNeedsYou(conv));
 }

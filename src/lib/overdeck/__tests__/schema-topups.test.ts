@@ -89,6 +89,43 @@ describe('overdeck schema top-ups', () => {
     expect(names()).toEqual(['conversation_pull_requests', 'idx_conversation_pull_requests_key']);
   });
 
+  it('creates epic_items and its pair index, and restores them on an existing database (PAN-7138)', () => {
+    const dbPath = makeDbPath();
+    let db = getOverdeckDatabase(dbPath);
+    const rows = () => db
+      .prepare(`SELECT name, sql FROM sqlite_master WHERE name IN ('epic_items', 'idx_epic_items_pair') ORDER BY name`)
+      .all<{ name: string; sql: string }>();
+    const insertKept = () => db
+      .prepare("INSERT INTO epic_items (epic_key, kind, subject, created_at) VALUES ('ABC-1', 'kept', 'ABC-1', 1)")
+      .run();
+    expect(rows().map((row) => row.name)).toEqual(['epic_items', 'idx_epic_items_pair']);
+    // The init migration made them on a fresh database, not the top-up.
+    expect(rows()[0]!.sql).toContain('\n\tUNIQUE (`epic_key`, `kind`, `subject`, `target`)');
+    insertKept();
+    expect(insertKept).toThrow(/UNIQUE/);
+
+    db.exec('DROP TABLE epic_items');
+    closeOverdeckDatabase();
+    db = getOverdeckDatabase(dbPath);
+    expect(rows().map((row) => row.name)).toEqual(['epic_items', 'idx_epic_items_pair']);
+    insertKept();
+    expect(insertKept).toThrow(/UNIQUE/);
+  });
+
+  it('creates delivery_timelines and its indexes, and a second open logs no top-up error (PAN-7338)', () => {
+    const dbPath = makeDbPath();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const names = (db: SqliteDatabase) => db
+      .prepare(`SELECT name FROM sqlite_master WHERE name LIKE 'delivery_timelines%' ORDER BY name`)
+      .all<{ name: string }>()
+      .map((row) => row.name);
+    const expected = ['delivery_timelines', 'delivery_timelines_issue_idx', 'delivery_timelines_project_idx'];
+    expect(names(getOverdeckDatabase(dbPath))).toEqual(expected);
+    closeOverdeckDatabase();
+    expect(names(getOverdeckDatabase(dbPath))).toEqual(expected);
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it('creates cost-event lookup indexes in a fresh database', () => {
     const db = getOverdeckDatabase(makeDbPath());
 

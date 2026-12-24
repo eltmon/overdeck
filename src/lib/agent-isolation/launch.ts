@@ -21,13 +21,16 @@ import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { writeIsolationFiles } from './claude-settings.js';
 import { isAgentIsolationActive } from './config.js';
 import type { LaunchIsolation } from './launcher-lines.js';
+import { overdeckEnvSettings } from '../env-loader.js';
 import { workspaceEnvForLaunch } from '../workspace-env.js';
 import { agentCacheEnv } from './cache-env.js';
 import { assertSharedGitDirsSafe } from './commondir-check.js';
 import { clearSandboxMountPointExclude, ensureSandboxMountPointExclude } from './mount-point-exclude.js';
 import { agentApiSocketPath, agentCacheDir, isolationOwnerDir, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
+import { overdeckClaudeSettings } from './overdeck-settings.js';
 import { buildIsolationPolicy, type IsolationPolicy } from './policy.js';
 import { resolveIsolationPolicyInput } from './policy-input.js';
+import { writeProjectInstructions } from './project-instructions.js';
 import { claudeSandboxUnavailableMessage, realWritableRoots, sandboxFinder, sandboxPathEntries, type SandboxPrerequisiteDeps } from './prerequisites.js';
 
 /**
@@ -100,7 +103,11 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
     ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, {
       ...workspaceEnvForLaunch(owner.cwd),
       ...agentCacheEnv(agentCacheDir(owner.agentKind, id)),
-    })
+    }, await overdeckClaudeSettings(owner.cwd), await overdeckEnvSettings())
+    : undefined;
+  // PAN-6284: no project settings source, so Claude Code reads no project CLAUDE.md either.
+  const projectInstructionsFile = isClaudeCode
+    ? await writeProjectInstructions(owner.cwd, isolationOwnerDir(owner.agentKind, id))
     : undefined;
 
   // PAN-6162: hide the sandbox's mount-point files from git (forwarded pan done / sync-main run git
@@ -118,6 +125,7 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
   return {
     isolation: {
       ...(settingsFile ? { settingsFile } : {}),
+      ...(projectInstructionsFile ? { projectInstructionsFile } : {}),
       env: {
         [OVERDECK_AGENT_TOKEN_FILE]: tokenFile,
         [OVERDECK_DASHBOARD_SOCKET]: agentApiSocketPath(),
@@ -125,7 +133,8 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
         NODE_USE_ENV_PROXY: '1',
         ...(written ? { CLAUDE_ENV_FILE: written.bashEnvFile } : {}),
       },
-      unsetEnv: ['OVERDECK_INTERNAL_TOKEN'],
+      // The events token opens the event stream for whoever holds it (PAN-7023).
+      unsetEnv: ['OVERDECK_INTERNAL_TOKEN', 'OVERDECK_EVENTS_TOKEN'],
       ...(isClaudeCode ? { pathFilterRoots } : {}),
       ...(pathPrepend.length > 0 ? { pathPrepend } : {}),
       mkdirs: policy.mkdirBeforeLaunch,

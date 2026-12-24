@@ -4,13 +4,13 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
-import successorStyles from '../styles/conversation-successors.module.css';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConversationList, updateConversationTitle } from '../ConversationList';
 import { __resetTriageUndoStackForTests } from '../useConversationMutations';
 import { DialogProvider } from '../../DialogProvider';
 import { useDashboardStore } from '../../../lib/store';
+import { allRowsByName, queryRowByName, rowByName } from './threadRowFixture';
 
 // PAN-4650: the hidden-machines footer reads the machine list; keep it off the fetch these tests count.
 vi.mock('../../Settings/anywhere/machinesApi', () => ({
@@ -174,7 +174,7 @@ describe('ConversationList rename flow', () => {
     expect(screen.getByText('My Test Conversation')).toBeInTheDocument();
   });
 
-  it('names the harness and model on the provider tag, not the meta line (PAN-6564)', () => {
+  it('names the harness and model on the provider tag at the end of the meta line (PAN-6564, PAN-7110 D-11)', () => {
     const client = makeClient();
     client.setQueryData(['conversations'], [{
       ...mockConversation,
@@ -192,7 +192,8 @@ describe('ConversationList rename flow', () => {
     const tag = screen.getByTestId('conversation-provider-tag');
     expect(tag).toHaveTextContent('GPT-5.5');
     expect(tag.getAttribute('title')).toBe('Harness Codex · Model GPT-5.5 (gpt-5.5-codex)');
-    expect(screen.getByTestId('conversation-meta-line')).not.toHaveTextContent('Codex');
+    expect(screen.getByTestId('conversation-meta-line')).toContainElement(tag);
+    expect(within(screen.getByTestId('conversation-meta-line')).queryByText('Codex')).toBeNull();
   });
 
   it('renders a spinner for actively working conversations', () => {
@@ -477,7 +478,7 @@ describe('ConversationList move flow (PAN-1577)', () => {
 
   it('exposes a Move item with a project picker from right-click (ac1)', () => {
     renderWithProjects();
-    fireEvent.contextMenu(screen.getByTitle('test-conv'));
+    fireEvent.contextMenu(rowByName('test-conv'));
     fireEvent.click(screen.getByRole('menuitem', { name: /Move/ }));
 
     expect(screen.getByRole('menuitem', { name: 'Krux' })).toBeInTheDocument();
@@ -572,7 +573,7 @@ describe('ConversationRow drag source (PAN-1577, retired by PAN-5293 F-D20)', ()
       </DialogProvider>,
     );
 
-    expect(screen.getByTitle('test-conv')).not.toHaveAttribute('draggable');
+    expect(rowByName('test-conv')).not.toHaveAttribute('draggable');
   });
 });
 
@@ -598,7 +599,7 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
   function renderRows(rows: unknown[], selectedConversation: string | null = null) {
     const client = makeClient();
     client.setQueryData(['conversations'], rows);
-    render(
+    return render(
       <DialogProvider>
         <QueryClientProvider client={client}>
           <ConversationList selectedConversation={selectedConversation} onSelectConversation={() => {}} />
@@ -618,16 +619,16 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
   it('renders one toggle and three nested lanes; the toggle collapses them and persists the choice', () => {
     renderRows([parent, lane(11, { sessionAlive: true, status: 'active' }), lane(12), lane(13)]);
     expect(screen.getByRole('button', { name: 'Show 3 lanes of Orchestrator' })).toBeInTheDocument();
-    expect(screen.queryByText('Lane 12')).not.toBeInTheDocument();
+    expect(queryRowByName('lane-12')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show 3 lanes of Orchestrator' }));
-    expect(screen.getByText('Lane 11')).toBeInTheDocument();
-    expect(screen.getByText('Lane 12')).toBeInTheDocument();
-    expect(screen.getByText('Lane 13')).toBeInTheDocument();
+    expect(rowByName('lane-11')).toBeInTheDocument();
+    expect(rowByName('lane-12')).toBeInTheDocument();
+    expect(rowByName('lane-13')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hide 3 lanes of Orchestrator' })).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Hide 3 lanes of Orchestrator' }));
-    expect(screen.queryByText('Lane 12')).not.toBeInTheDocument();
+    expect(queryRowByName('lane-12')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Show 3 lanes of Orchestrator' })).toHaveAttribute('aria-expanded', 'false');
     expect(JSON.parse(localStorage.getItem('commandDeck.groups.collapsed') ?? '[]')).toEqual(['orchestrator']);
   });
@@ -643,9 +644,9 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     const mounted = document.querySelectorAll('[data-component="conversation-list-rows"] [data-index]').length;
     expect(mounted).toBeGreaterThan(10);
     expect(mounted).toBeLessThan(50);
-    const nested = document.querySelector(`[data-component="conversation-list-rows"] .${successorStyles.convTreeDepth1}`);
+    const nested = document.querySelector('[data-component="conversation-list-rows"] [data-row-kind="lane"]');
     expect(nested).not.toBeNull();
-    expect(nested).toHaveAttribute('data-section');
+    expect(nested!.closest('[data-section]')).not.toBeNull();
   });
 
   it('toggles disclosure with Enter and Space', async () => {
@@ -655,23 +656,23 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     toggle.focus();
     await user.keyboard('{Enter}');
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Lane 11')).toBeInTheDocument();
+    expect(rowByName('lane-11')).toBeInTheDocument();
     await user.keyboard(' ');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('Lane 11')).not.toBeInTheDocument();
+    expect(queryRowByName('lane-11')).not.toBeInTheDocument();
   });
 
-  it('collapses a group with a working successor by default', () => {
+  it('opens a group with a working successor by default', () => {
     const successor = { ...mockConversation, id: 20, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10, sessionAlive: true, status: 'active', isWorking: true };
     renderRows([parent, successor]);
-    expect(screen.getByRole('button', { name: 'Show 1 successor · 1 working of Orchestrator' })).toBeInTheDocument();
-    expect(screen.queryByText('Successor')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide 1 successor · 1 working of Orchestrator' })).toBeInTheDocument();
+    expect(screen.getByText('Successor')).toBeInTheDocument();
   });
 
   it('collapses a group whose descendants have all ended', () => {
     renderRows([parent, lane(11, { laneReport: { seq: 1, at: 'x', status: 'done' } }), lane(12)]);
     expect(screen.getByRole('button', { name: 'Show 2 lanes · 1 reported of Orchestrator' })).toBeInTheDocument();
-    expect(screen.queryByText('Lane 11')).not.toBeInTheDocument();
+    expect(queryRowByName('lane-11')).not.toBeInTheDocument();
   });
 
   it('still renders when localStorage throws', () => {
@@ -680,7 +681,7 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     renderRows([parent, lane(11, { sessionAlive: true, status: 'active' })]);
     const toggle = screen.getByRole('button', { name: 'Show 1 lane of Orchestrator' });
     fireEvent.click(toggle);
-    expect(screen.getByText('Lane 11')).toBeInTheDocument();
+    expect(rowByName('lane-11')).toBeInTheDocument();
   });
 
   it('expands a group with a successor that needs you', () => {
@@ -691,12 +692,50 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
   });
 
   it('shows only the selected descendant when a collapsed group has a selection', () => {
+    localStorage.setItem('commandDeck.groups.collapsed', JSON.stringify(['orchestrator']));
     const successorA = { ...mockConversation, id: 22, name: 'successor-a', tmuxSession: 'conv-successor-a', title: 'Successor A', parentConversationId: 10 };
     const successorB = { ...mockConversation, id: 23, name: 'successor-b', tmuxSession: 'conv-successor-b', title: 'Successor B', parentConversationId: 10 };
     renderRows([parent, successorA, successorB], 'successor-a');
     expect(screen.getByRole('button', { name: 'Show 2 successors of Orchestrator' })).toBeInTheDocument();
     expect(screen.getByText('Successor A')).toBeInTheDocument();
     expect(screen.queryByText('Successor B')).not.toBeInTheDocument();
+  });
+
+  it('shows a finished successor without a click', () => {
+    const successor = { ...mockConversation, id: 24, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10 };
+    renderRows([parent, successor]);
+    expect(screen.getByRole('button', { name: 'Hide 1 successor of Orchestrator' })).toBeInTheDocument();
+    expect(screen.getByText('Successor')).toBeInTheDocument();
+  });
+
+  it('opens a group that mixes lanes and a successor', () => {
+    const successor = { ...mockConversation, id: 25, name: 'mixed-successor', tmuxSession: 'conv-mixed-successor', title: 'Mixed Successor', parentConversationId: 10 };
+    renderRows([parent, lane(11), successor]);
+    expect(rowByName('lane-11')).toBeInTheDocument();
+    expect(screen.getByText('Mixed Successor')).toBeInTheDocument();
+  });
+
+  it('keeps a successor group closed after a reload', () => {
+    const successor = { ...mockConversation, id: 26, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10 };
+    const { unmount } = renderRows([parent, successor]);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide 1 successor of Orchestrator' }));
+    unmount();
+
+    renderRows([parent, successor]);
+    expect(screen.getByRole('button', { name: 'Show 1 successor of Orchestrator' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Successor')).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('commandDeck.groups.collapsed') ?? '[]')).toEqual(['orchestrator']);
+  });
+
+  it('opens a successor group in the Settled section', () => {
+    localStorage.removeItem('commandDeck.sections.expanded');
+    const settledParent = { ...parent, settledAt: '2026-09-01T00:00:00.000Z' };
+    const successor = { ...mockConversation, id: 27, name: 'settled-successor', tmuxSession: 'conv-settled-successor', title: 'Settled Successor', parentConversationId: 10 };
+    renderRows([settledParent, successor]);
+
+    fireEvent.click(screen.getByRole('button', { name: /Settled · 1/ }));
+    expect(screen.getByText('Settled Successor')).toBeInTheDocument();
+    localStorage.removeItem('commandDeck.sections.expanded');
   });
 });
 
@@ -745,8 +784,8 @@ describe('ConversationList sections (PAN-4639 WI-5)', () => {
       triageConv(2, 'needs-you', { pendingInputCount: 1 }),
       triageConv(3, 'plain-b'),
     ]);
-    const needsYouRow = screen.getByTitle('needs-you').closest('[data-section]');
-    const inboxRow = screen.getByTitle('plain-a').closest('[data-section]');
+    const needsYouRow = rowByName('needs-you').closest('[data-section]');
+    const inboxRow = rowByName('plain-a').closest('[data-section]');
     expect(needsYouRow).toHaveAttribute('data-section', 'needsYou');
     expect(inboxRow).toHaveAttribute('data-section', 'inbox');
     // needsYouRow precedes inboxRow in document order.
@@ -760,8 +799,8 @@ describe('ConversationList sections (PAN-4639 WI-5)', () => {
       triageConv(3, 'settled-1', { settledAt: '2026-09-01T00:00:00.000Z' }),
       triageConv(4, 'snoozed-1', { snoozedUntil: '2099-01-01T00:00:00.000Z' }),
     ], 'active');
-    expect(screen.getByTitle('needs-you')).toBeInTheDocument();
-    expect(screen.getByTitle('plain-a')).toBeInTheDocument();
+    expect(rowByName('needs-you')).toBeInTheDocument();
+    expect(rowByName('plain-a')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Settled · 1/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Snoozed · 1/ })).not.toBeInTheDocument();
   });
@@ -773,8 +812,8 @@ describe('ConversationList sections (PAN-4639 WI-5)', () => {
       triageConv(3, 'settled-1', { settledAt: '2026-09-01T00:00:00.000Z' }),
       triageConv(4, 'snoozed-1', { snoozedUntil: '2099-01-01T00:00:00.000Z' }),
     ]);
-    expect(screen.getByTitle('needs-you').closest('[data-section]')).toHaveAttribute('data-section', 'needsYou');
-    expect(screen.getByTitle('plain-a').closest('[data-section]')).toHaveAttribute('data-section', 'inbox');
+    expect(rowByName('needs-you').closest('[data-section]')).toHaveAttribute('data-section', 'needsYou');
+    expect(rowByName('plain-a').closest('[data-section]')).toHaveAttribute('data-section', 'inbox');
     expect(screen.getByRole('button', { name: /Settled · 1/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Snoozed · 1/ })).toBeInTheDocument();
   });
@@ -788,15 +827,15 @@ describe('ConversationList sections (PAN-4639 WI-5)', () => {
     const snoozedHeader = screen.getByRole('button', { name: /Snoozed · 1/ });
     expect(settledHeader).toHaveAttribute('aria-expanded', 'false');
     expect(snoozedHeader).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTitle('settled-1')).not.toBeInTheDocument();
-    expect(screen.queryByTitle('snoozed-1')).not.toBeInTheDocument();
+    expect(queryRowByName('settled-1')).not.toBeInTheDocument();
+    expect(queryRowByName('snoozed-1')).not.toBeInTheDocument();
 
     fireEvent.click(settledHeader);
-    expect(screen.getByTitle('settled-1')).toBeInTheDocument();
+    expect(rowByName('settled-1')).toBeInTheDocument();
     expect(settledHeader).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.click(snoozedHeader);
-    expect(screen.getByTitle('snoozed-1')).toBeInTheDocument();
+    expect(rowByName('snoozed-1')).toBeInTheDocument();
   });
 
   it('list-sections.ac3: a snoozed row moves to inbox once its wake time passes, driven only by the 30s tick', async () => {
@@ -807,14 +846,14 @@ describe('ConversationList sections (PAN-4639 WI-5)', () => {
 
     renderRows(rows);
     expect(screen.getByRole('button', { name: /Snoozed · 1/ })).toBeInTheDocument();
-    expect(screen.queryByTitle('wakes-soon')).not.toBeInTheDocument();
+    expect(queryRowByName('wakes-soon')).not.toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
 
     expect(screen.queryByRole('button', { name: /Snoozed/ })).not.toBeInTheDocument();
-    expect(screen.getByTitle('wakes-soon')).toBeInTheDocument();
+    expect(rowByName('wakes-soon')).toBeInTheDocument();
   });
 
   it('shows "Inbox clear" when only Snoozed/Settled have rows', () => {
@@ -871,7 +910,7 @@ describe('origin filter (PAN-6825)', () => {
 
   it('renders an agent-started row when no originFilter prop is given', () => {
     renderOrigin([originConv(1, 'agent-row', 'agent')]);
-    expect(screen.getByTitle('agent-row')).toBeInTheDocument();
+    expect(rowByName('agent-row')).toBeInTheDocument();
   });
 
   it('Mine hides an agent row in the Inbox and shows "1 hidden by Mine · Show all"', () => {
@@ -880,8 +919,8 @@ describe('origin filter (PAN-6825)', () => {
       originConv(2, 'agent-row', 'agent'),
     ], { originFilter: 'mine', onShowAllOrigins: () => {} });
 
-    expect(screen.getByTitle('operator-row')).toBeInTheDocument();
-    expect(screen.queryByTitle('agent-row')).not.toBeInTheDocument();
+    expect(rowByName('operator-row')).toBeInTheDocument();
+    expect(queryRowByName('agent-row')).not.toBeInTheDocument();
     expect(screen.getByTestId('conversation-origin-hidden')).toHaveTextContent('1 hidden by Mine');
     expect(screen.getByTestId('conversation-origin-hidden')).toHaveTextContent('Show all');
   });
@@ -1003,33 +1042,33 @@ describe('Multi-select and bulk bar (PAN-4639 WI-10)', () => {
 
   it('bulk-select.ac1: Ctrl-click, Ctrl-click, then Shift-click select all three rows', () => {
     renderThree();
-    fireEvent.click(screen.getByTitle('a'), { ctrlKey: true });
-    fireEvent.click(screen.getByTitle('b'), { ctrlKey: true });
-    fireEvent.click(screen.getByTitle('c'), { shiftKey: true });
+    fireEvent.click(rowByName('a'), { ctrlKey: true });
+    fireEvent.click(rowByName('b'), { ctrlKey: true });
+    fireEvent.click(rowByName('c'), { shiftKey: true });
 
     expect(screen.getByText('3 selected')).toBeInTheDocument();
-    expect(screen.getByTitle('a')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTitle('b')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTitle('c')).toHaveAttribute('aria-selected', 'true');
+    expect(rowByName('a')).toHaveAttribute('aria-selected', 'true');
+    expect(rowByName('b')).toHaveAttribute('aria-selected', 'true');
+    expect(rowByName('c')).toHaveAttribute('aria-selected', 'true');
   });
 
   it('PAN-5343 H-D5: with onOpenBeside, Ctrl-click and Meta-click open beside and select nothing', () => {
     const onOpenBeside = vi.fn();
     renderThree(onOpenBeside);
-    fireEvent.click(screen.getByTitle('a'), { ctrlKey: true });
-    fireEvent.click(screen.getByTitle('b'), { metaKey: true });
+    fireEvent.click(rowByName('a'), { ctrlKey: true });
+    fireEvent.click(rowByName('b'), { metaKey: true });
     expect(onOpenBeside).toHaveBeenNthCalledWith(1, 'a');
     expect(onOpenBeside).toHaveBeenNthCalledWith(2, 'b');
     expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
-    expect(screen.getByTitle('a')).not.toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTitle('b')).not.toHaveAttribute('aria-selected', 'true');
+    expect(rowByName('a')).not.toHaveAttribute('aria-selected', 'true');
+    expect(rowByName('b')).not.toHaveAttribute('aria-selected', 'true');
   });
 
   it('PAN-5343 H-D5: with onOpenBeside, Shift-click still multi-selects', () => {
     const onOpenBeside = vi.fn();
     renderThree(onOpenBeside);
-    fireEvent.click(screen.getByTitle('a'), { shiftKey: true });
-    fireEvent.click(screen.getByTitle('b'), { shiftKey: true });
+    fireEvent.click(rowByName('a'), { shiftKey: true });
+    fireEvent.click(rowByName('b'), { shiftKey: true });
     expect(onOpenBeside).not.toHaveBeenCalled();
     expect(screen.getByText('2 selected')).toBeInTheDocument();
     expect(screen.getByRole('toolbar', { name: 'Selected conversations' })).toBeInTheDocument();
@@ -1037,9 +1076,9 @@ describe('Multi-select and bulk bar (PAN-4639 WI-10)', () => {
 
   it('PAN-5343 H-D5: without onOpenBeside, Ctrl-click still toggles the selection', () => {
     renderThree();
-    fireEvent.click(screen.getByTitle('a'), { ctrlKey: true });
+    fireEvent.click(rowByName('a'), { ctrlKey: true });
     expect(screen.getByText('1 selected')).toBeInTheDocument();
-    expect(screen.getByTitle('a')).toHaveAttribute('aria-selected', 'true');
+    expect(rowByName('a')).toHaveAttribute('aria-selected', 'true');
   });
 
   it('bulk-select.ac2: clicking the bulk bar Settle sends one request with three updates and closes the bar', async () => {
@@ -1052,9 +1091,9 @@ describe('Multi-select and bulk bar (PAN-4639 WI-10)', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderThree();
 
-    fireEvent.click(screen.getByTitle('a'), { ctrlKey: true });
-    fireEvent.click(screen.getByTitle('b'), { ctrlKey: true });
-    fireEvent.click(screen.getByTitle('c'), { ctrlKey: true });
+    fireEvent.click(rowByName('a'), { ctrlKey: true });
+    fireEvent.click(rowByName('b'), { ctrlKey: true });
+    fireEvent.click(rowByName('c'), { ctrlKey: true });
     fireEvent.click(screen.getByRole('button', { name: 'Settle' }));
 
     await waitFor(() => {
@@ -1074,21 +1113,21 @@ describe('Multi-select and bulk bar (PAN-4639 WI-10)', () => {
 
   it('bulk-select.ac3: a plain click clears the selection', () => {
     renderThree();
-    fireEvent.click(screen.getByTitle('a'), { ctrlKey: true });
-    fireEvent.click(screen.getByTitle('b'), { ctrlKey: true });
+    fireEvent.click(rowByName('a'), { ctrlKey: true });
+    fireEvent.click(rowByName('b'), { ctrlKey: true });
     expect(screen.getByText('2 selected')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle('c'));
+    fireEvent.click(rowByName('c'));
     expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
   });
 
   it('bulk-select.ac3: Escape clears the selection', () => {
     renderThree();
-    fireEvent.click(screen.getByTitle('a'), { ctrlKey: true });
-    fireEvent.click(screen.getByTitle('b'), { ctrlKey: true });
+    fireEvent.click(rowByName('a'), { ctrlKey: true });
+    fireEvent.click(rowByName('b'), { ctrlKey: true });
     expect(screen.getByText('2 selected')).toBeInTheDocument();
 
-    fireEvent.keyDown(screen.getByTitle('a'), { key: 'Escape' });
+    fireEvent.keyDown(rowByName('a'), { key: 'Escape' });
     expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
   });
 });
@@ -1153,34 +1192,34 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
 
   it('renders a needs-you row once, above the first project header, with its project mark', () => {
     renderGrouped();
-    const rows = screen.getAllByTitle('needs');
+    const rows = allRowsByName('needs');
     expect(rows).toHaveLength(1);
     const firstHeader = screen.getByTestId('conversation-project-group-alpha');
     expect(firstHeader.compareDocumentPosition(rows[0]!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(rows[0]).toHaveTextContent('BE');
     // Rows under a project header carry no mark of their own.
-    expect(screen.getByTitle('alpha-1')).not.toHaveTextContent('AL');
+    expect(rowByName('alpha-1')).not.toHaveTextContent('AL');
   });
 
   it('Shift-click ranges over the rows in grouped order', () => {
     renderGrouped();
     const rowNames = ['alpha-1', 'alpha-2', 'beta-1', 'beta-2', 'none-1'];
     const inDomOrder = rowNames
-      .map((name) => screen.getByTitle(name))
+      .map((name) => rowByName(name))
       .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
-      .map((el) => el.getAttribute('title'));
+      .map((el) => el.getAttribute('data-conversation-name'));
     const firstAlpha = inDomOrder.find((name) => name!.startsWith('alpha'))!;
     const firstBeta = inDomOrder.find((name) => name!.startsWith('beta'))!;
     const expected = inDomOrder.slice(inDomOrder.indexOf(firstAlpha), inDomOrder.indexOf(firstBeta) + 1);
     expect(expected).toHaveLength(3);
 
-    fireEvent.click(screen.getByTitle(firstAlpha), { shiftKey: true });
-    fireEvent.click(screen.getByTitle(firstBeta), { shiftKey: true });
+    fireEvent.click(rowByName(firstAlpha), { shiftKey: true });
+    fireEvent.click(rowByName(firstBeta), { shiftKey: true });
 
     expect(screen.getByText(`${expected.length} selected`)).toBeInTheDocument();
     for (const name of rowNames) {
-      if (expected.includes(name)) expect(screen.getByTitle(name)).toHaveAttribute('aria-selected', 'true');
-      else expect(screen.getByTitle(name)).not.toHaveAttribute('aria-selected', 'true');
+      if (expected.includes(name)) expect(rowByName(name)).toHaveAttribute('aria-selected', 'true');
+      else expect(rowByName(name)).not.toHaveAttribute('aria-selected', 'true');
     }
   });
 
@@ -1219,9 +1258,36 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
     const onOpenProject = vi.fn();
     const onSelectConversation = vi.fn();
     renderGrouped({ onOpenProject, onSelectConversation });
-    fireEvent.click(screen.getByTitle('alpha-1'));
+    fireEvent.click(rowByName('alpha-1'));
     expect(onSelectConversation).toHaveBeenCalledWith('alpha-1');
     expect(onOpenProject).not.toHaveBeenCalled();
+  });
+
+  it('a cross-project successor lists under its own project; a same-project successor stays nested (PAN-6990)', () => {
+    const client = makeClient();
+    client.setQueryData(['conversations'], [
+      projectConv(7, 'alpha-root', '/p/alpha'),
+      projectConv(8, 'beta-successor', '/p/beta', { parentConversationId: 7, parentConversationName: 'alpha-root' }),
+      projectConv(9, 'alpha-successor', '/p/alpha', { parentConversationId: 7 }),
+      projectConv(10, 'none-1', '/tmp/y'),
+    ]);
+    render(
+      <DialogProvider>
+        <QueryClientProvider client={client}>
+          <ConversationList selectedConversation={null} onSelectConversation={() => {}} groupByProject={groupOf} />
+        </QueryClientProvider>
+      </DialogProvider>,
+    );
+    const alphaHeader = screen.getByTestId('conversation-project-group-alpha');
+    const betaHeader = screen.getByTestId('conversation-project-group-beta');
+    const noProjectHeader = screen.getByTestId('conversation-project-group-__no-project__');
+    const alphaSuccessorRow = rowByName('alpha-successor');
+    const betaSuccessorRow = rowByName('beta-successor');
+
+    expect(alphaHeader.compareDocumentPosition(alphaSuccessorRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(alphaSuccessorRow.compareDocumentPosition(betaHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(betaHeader.compareDocumentPosition(betaSuccessorRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(betaSuccessorRow.compareDocumentPosition(noProjectHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -1398,14 +1464,15 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
         expect(scroller.scrollTop).toBe(0);
       } else {
         await waitFor(() => {
-          if (destination !== 'needsYou') expect(scroller.scrollTop).toBeGreaterThan(4000);
+          // PAN-7110: member rows are estimated at 43 px (was 56), so the far target sits about 3,800 px down.
+          if (destination !== 'needsYou') expect(scroller.scrollTop).toBeGreaterThan(3000);
           expect(targetRow()).toHaveFocus();
         });
       }
       if (nested) {
         expect(conversations.find(c => c.name === 'nested')?.parentConversationId).toBe(2000);
         if (!moveFocus && (scope === 'all' || destination === 'inbox')) {
-          expect(screen.getByRole('button', { name: 'Show 1 successor of Source' })).toHaveAttribute('aria-expanded', 'false');
+          expect(screen.getByRole('button', { name: 'Hide 1 successor of Source' })).toHaveAttribute('aria-expanded', 'true');
           expect(targetRow()).toHaveFocus();
         }
       }
@@ -1450,7 +1517,8 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
     expect(titles).not.toContain('Conv 0');
     expect(titles.some((title) => {
       const n = Number(title.replace('Conv ', ''));
-      return n >= 80 && n <= 100;
+      // PAN-7110: 5,000 px at the 43 px member estimate (was 56) is about row 116.
+      return n >= 100 && n <= 125;
     })).toBe(true);
     expect(titles.length).toBeLessThan(40);
   });

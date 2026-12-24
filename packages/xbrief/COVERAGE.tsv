@@ -1,0 +1,432 @@
+version	field	declaration	read	write	validation	fixture	test
+0.6	/properties/xBRIEFInfo	required xBRIEFInfo	Plan overview / Document	Plan overview / Document: fields	type	/xBRIEFInfo	edit, save, reopen
+0.6	/properties/plan	required Plan	Plan overview	Plan overview: fields	type	/plan	edit, save, reopen
+0.6	/$defs/xBRIEFInfo/properties/version	required string	Plan overview / Document	Plan overview / Document: text	const 0.6	/xBRIEFInfo/version	edit, save, reopen
+0.6	/$defs/xBRIEFInfo/properties/author	optional string	Plan overview / Document	Plan overview / Document: text	type	/xBRIEFInfo/author	edit, save, reopen
+0.6	/$defs/xBRIEFInfo/properties/description	optional string	Plan overview / Document	Plan overview / Document: text	type	/xBRIEFInfo/description	edit, save, reopen
+0.6	/$defs/xBRIEFInfo/properties/metadata	optional object	Plan overview / Document	Plan overview / Document: fields	type	/xBRIEFInfo/metadata	edit, save, reopen
+0.6	/$defs/xBRIEFInfo/properties/created	optional dateTime	Plan overview / Document	Plan overview / Document: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/xBRIEFInfo/created	edit, save, reopen
+0.6	/$defs/xBRIEFInfo/properties/updated	optional dateTime	Plan overview / Document	Plan overview / Document: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/xBRIEFInfo/updated	edit, save, reopen
+0.6	/$defs/xBRIEFInfo/properties/timezone	optional string	Plan overview / Document	Plan overview / Document: text	type	/xBRIEFInfo/timezone	edit, save, reopen
+0.6	/$defs/Plan/properties/id	optional string	Plan details	Plan details: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/id	edit, save, reopen
+0.6	/$defs/Plan/properties/uid	optional string	Revision history	Revision history: text	type	/plan/uid	edit, save, reopen
+0.6	/$defs/Plan/properties/title	required string	Plan details	Plan details: text	not empty	/plan/title	edit, save, reopen
+0.6	/$defs/Plan/properties/status	required Status	Plan details	Plan details: select	draft | proposed | approved | pending | running | completed | blocked | failed | cancelled	/plan/status	edit, save, reopen
+0.6	/$defs/Plan/properties/items	required array	Work items	Work items: list	type	/plan/items	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives	optional object	Plan overview / Narratives	Plan overview / Narratives: fields	type	/plan/narratives	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Proposal	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Proposal	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Overview	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Overview	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Background	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Background	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Problem	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Problem	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Constraint	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Constraint	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Hypothesis	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Hypothesis	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Alternative	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Alternative	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Risk	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Risk	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Test	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Test	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Action	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Action	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Observation	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Observation	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Result	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Result	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Reflection	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Reflection	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Outcome	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Outcome	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Strengths	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Strengths	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Weaknesses	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Weaknesses	edit, save, reopen
+0.6	/$defs/Plan/properties/narratives/properties/Lessons	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Lessons	edit, save, reopen
+0.6	/$defs/Plan/properties/edges	optional array	Dependency map / Relationships	Dependency map / Relationships: list	type	/plan/edges	edit, save, reopen
+0.6	/$defs/Plan/properties/tags	optional array	Plan details	Plan details: list	type	/plan/tags	edit, save, reopen
+0.6	/$defs/Plan/properties/metadata	optional object	Plan metadata	Plan metadata: fields	type	/plan/metadata	edit, save, reopen
+0.6	/$defs/Plan/properties/created	optional dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/created	edit, save, reopen
+0.6	/$defs/Plan/properties/updated	optional dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/updated	edit, save, reopen
+0.6	/$defs/Plan/properties/author	optional string	Plan details	Plan details: text	type	/plan/author	edit, save, reopen
+0.6	/$defs/Plan/properties/reviewers	optional array	Plan details	Plan details: list	type	/plan/reviewers	edit, save, reopen
+0.6	/$defs/Plan/properties/uris	optional array	References	References: list	type	/plan/uris	edit, save, reopen
+0.6	/$defs/Plan/properties/references	optional array	References	References: list	type	/plan/references	edit, save, reopen
+0.6	/$defs/Plan/properties/timezone	optional string	Plan details	Plan details: text	type	/plan/timezone	edit, save, reopen
+0.6	/$defs/Plan/properties/agent	optional Agent	Revision history	Revision history: fields	type	/plan/agent	edit, save, reopen
+0.6	/$defs/Plan/properties/lastModifiedBy	optional Agent	Revision history	Revision history: fields	type	/plan/lastModifiedBy	edit, save, reopen
+0.6	/$defs/Plan/properties/changeLog	optional array	Revision history	Revision history: list	type	/plan/changeLog	edit, save, reopen
+0.6	/$defs/Plan/properties/sequence	optional integer	Revision history	Revision history: number	min 0	/plan/sequence	edit, save, reopen
+0.6	/$defs/Plan/properties/fork	optional Fork	Revision history	Revision history: fields	type	/plan/fork	edit, save, reopen
+0.6	/$defs/PlanItem/properties/id	optional string	Item heading	Item heading: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/items/0/id	edit, save, reopen
+0.6	/$defs/PlanItem/properties/uid	optional string	Revision & locks	Revision & locks: text	type	/plan/items/0/uid	edit, save, reopen
+0.6	/$defs/PlanItem/properties/title	required string	Item heading	Item heading: text	not empty	/plan/items/0/title	edit, save, reopen
+0.6	/$defs/PlanItem/properties/status	required Status	Work details	Work details: select	draft | proposed | approved | pending | running | completed | blocked | failed | cancelled	/plan/items/0/status	edit, save, reopen
+0.6	/$defs/PlanItem/properties/narrative	optional object	Item narratives	Item narratives: fields	type	/plan/items/0/narrative	edit, save, reopen
+0.6	/$defs/PlanItem/properties/subItems	optional array	Child items	Child items: list	type	/plan/items/0/subItems	edit, save, reopen
+0.6	/$defs/PlanItem/properties/planRef	optional string	Related plans & links	Related plans & links: text	^(#[a-zA-Z0-9_.-]+|file://.*|https://.*)$	/plan/items/0/planRef	edit, save, reopen
+0.6	/$defs/PlanItem/properties/tags	optional array	Related plans & links	Related plans & links: list	type	/plan/items/0/tags	edit, save, reopen
+0.6	/$defs/PlanItem/properties/metadata	optional object	Work item metadata	Work item metadata: fields	type	/plan/items/0/metadata	edit, save, reopen
+0.6	/$defs/PlanItem/properties/created	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/created	edit, save, reopen
+0.6	/$defs/PlanItem/properties/updated	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/updated	edit, save, reopen
+0.6	/$defs/PlanItem/properties/completed	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/completed	edit, save, reopen
+0.6	/$defs/PlanItem/properties/priority	optional any	Work details	Work details: select	low | medium | high | critical	/plan/items/0/priority	edit, save, reopen
+0.6	/$defs/PlanItem/properties/dueDate	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/dueDate	edit, save, reopen
+0.6	/$defs/PlanItem/properties/startDate	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/startDate	edit, save, reopen
+0.6	/$defs/PlanItem/properties/endDate	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/endDate	edit, save, reopen
+0.6	/$defs/PlanItem/properties/percentComplete	optional number	Work details	Work details: number	min 0; max 100	/plan/items/0/percentComplete	edit, save, reopen
+0.6	/$defs/PlanItem/properties/participants	optional array	People & comments	People & comments: list	type	/plan/items/0/participants	edit, save, reopen
+0.6	/$defs/PlanItem/properties/location	optional Location	Schedule & location	Schedule & location: fields	type	/plan/items/0/location	edit, save, reopen
+0.6	/$defs/PlanItem/properties/uris	optional array	Related plans & links	Related plans & links: list	type	/plan/items/0/uris	edit, save, reopen
+0.6	/$defs/PlanItem/properties/recurrence	optional RecurrenceRule	Schedule & location	Schedule & location: fields	type	/plan/items/0/recurrence	edit, save, reopen
+0.6	/$defs/PlanItem/properties/reminders	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/reminders	edit, save, reopen
+0.6	/$defs/PlanItem/properties/classification	optional any	People & comments	People & comments: select	public | private | confidential	/plan/items/0/classification	edit, save, reopen
+0.6	/$defs/PlanItem/properties/relatedComments	optional array	People & comments	People & comments: list	type	/plan/items/0/relatedComments	edit, save, reopen
+0.6	/$defs/PlanItem/properties/timezone	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/timezone	edit, save, reopen
+0.6	/$defs/PlanItem/properties/sequence	optional integer	Revision & locks	Revision & locks: number	min 0	/plan/items/0/sequence	edit, save, reopen
+0.6	/$defs/PlanItem/properties/lastModifiedBy	optional Agent	Revision & locks	Revision & locks: fields	type	/plan/items/0/lastModifiedBy	edit, save, reopen
+0.6	/$defs/PlanItem/properties/lockedBy	optional Lock	Revision & locks	Revision & locks: fields	type	/plan/items/0/lockedBy	edit, save, reopen
+0.6	/$defs/PlanItem/properties/items	optional array	Child items	Child items: list	type	/plan/items/0/items	edit, save, reopen
+0.6	/$defs/Edge/properties/from	required string	Dependency map / Relationships	Dependency map / Relationships: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/edges/0/from	edit, save, reopen
+0.6	/$defs/Edge/properties/to	required string	Dependency map / Relationships	Dependency map / Relationships: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/edges/0/to	edit, save, reopen
+0.6	/$defs/Edge/properties/type	required string	Dependency map / Relationships	Dependency map / Relationships: text	type	/plan/edges/0/type	edit, save, reopen
+0.6	/$defs/Participant/properties/id	required string	People & comments	People & comments: text	type	/plan/items/0/participants/0/id	edit, save, reopen
+0.6	/$defs/Participant/properties/name	optional string	People & comments	People & comments: text	type	/plan/items/0/participants/0/name	edit, save, reopen
+0.6	/$defs/Participant/properties/email	optional string	People & comments	People & comments: text	type	/plan/items/0/participants/0/email	edit, save, reopen
+0.6	/$defs/Participant/properties/role	required any	People & comments	People & comments: select	owner | assignee | reviewer | observer | contributor	/plan/items/0/participants/0/role	edit, save, reopen
+0.6	/$defs/Participant/properties/status	optional any	People & comments	People & comments: select	accepted | declined | tentative | needsAction	/plan/items/0/participants/0/status	edit, save, reopen
+0.6	/$defs/URI/properties/uri	required string	References	References: text	type	/plan/uris/0/uri	edit, save, reopen
+0.6	/$defs/URI/properties/description	optional string	References	References: text	type	/plan/uris/0/description	edit, save, reopen
+0.6	/$defs/URI/properties/type	optional string	References	References: text	type	/plan/uris/0/type	edit, save, reopen
+0.6	/$defs/URI/properties/title	optional string	References	References: text	type	/plan/uris/0/title	edit, save, reopen
+0.6	/$defs/URI/properties/tags	optional array	References	References: list	type	/plan/uris/0/tags	edit, save, reopen
+0.6	/$defs/XBriefReference/allOf/1/properties/type	required string	References	References: text	^x-xbrief/	/plan/references/0/type	edit, save, reopen
+0.6	/$defs/Location/properties/name	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/location/name	edit, save, reopen
+0.6	/$defs/Location/properties/address	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/location/address	edit, save, reopen
+0.6	/$defs/Location/properties/geo	optional array	Schedule & location	Schedule & location: list	length 2	/plan/items/0/location/geo	edit, save, reopen
+0.6	/$defs/Location/properties/url	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/location/url	edit, save, reopen
+0.6	/$defs/RecurrenceRule/properties/frequency	required any	Schedule & location	Schedule & location: select	daily | weekly | monthly | yearly	/plan/items/0/recurrence/frequency	edit, save, reopen
+0.6	/$defs/RecurrenceRule/properties/interval	optional integer	Schedule & location	Schedule & location: number	min 1	/plan/items/0/recurrence/interval	edit, save, reopen
+0.6	/$defs/RecurrenceRule/properties/until	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/recurrence/until	edit, save, reopen
+0.6	/$defs/RecurrenceRule/properties/count	optional integer	Schedule & location	Schedule & location: number	min 1	/plan/items/0/recurrence/count	edit, save, reopen
+0.6	/$defs/RecurrenceRule/properties/byDay	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/recurrence/byDay	edit, save, reopen
+0.6	/$defs/RecurrenceRule/properties/byMonth	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/recurrence/byMonth	edit, save, reopen
+0.6	/$defs/RecurrenceRule/properties/byMonthDay	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/recurrence/byMonthDay	edit, save, reopen
+0.6	/$defs/Reminder/properties/trigger	required string	Schedule & location	Schedule & location: text	type	/plan/items/0/reminders/0/trigger	edit, save, reopen
+0.6	/$defs/Reminder/properties/action	required any	Schedule & location	Schedule & location: select	display | email | webhook | audio	/plan/items/0/reminders/0/action	edit, save, reopen
+0.6	/$defs/Reminder/properties/description	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/reminders/0/description	edit, save, reopen
+0.6	/$defs/Agent/properties/id	required string	Revision history	Revision history: text	type	/plan/agent/id	edit, save, reopen
+0.6	/$defs/Agent/properties/type	required any	Revision history	Revision history: select	human | aiAgent | system	/plan/agent/type	edit, save, reopen
+0.6	/$defs/Agent/properties/name	optional string	Revision history	Revision history: text	type	/plan/agent/name	edit, save, reopen
+0.6	/$defs/Agent/properties/email	optional string	Revision history	Revision history: text	type	/plan/agent/email	edit, save, reopen
+0.6	/$defs/Agent/properties/model	optional string	Revision history	Revision history: text	type	/plan/agent/model	edit, save, reopen
+0.6	/$defs/Agent/properties/version	optional string	Revision history	Revision history: text	type	/plan/agent/version	edit, save, reopen
+0.6	/$defs/Change/properties/sequence	required integer	Revision history	Revision history: number	min 0	/plan/changeLog/0/sequence	edit, save, reopen
+0.6	/$defs/Change/properties/timestamp	required dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/changeLog/0/timestamp	edit, save, reopen
+0.6	/$defs/Change/properties/agent	required Agent	Revision history	Revision history: fields	type	/plan/changeLog/0/agent	edit, save, reopen
+0.6	/$defs/Change/properties/operation	required any	Revision history	Revision history: select	create | update | delete | fork | merge	/plan/changeLog/0/operation	edit, save, reopen
+0.6	/$defs/Change/properties/reason	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/reason	edit, save, reopen
+0.6	/$defs/Change/properties/path	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/path	edit, save, reopen
+0.6	/$defs/Change/properties/oldValue	optional any	Revision history	Revision history: text	type	/plan/changeLog/0/oldValue	edit, save, reopen
+0.6	/$defs/Change/properties/newValue	optional any	Revision history	Revision history: text	type	/plan/changeLog/0/newValue	edit, save, reopen
+0.6	/$defs/Change/properties/description	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/description	edit, save, reopen
+0.6	/$defs/Change/properties/snapshotUri	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/snapshotUri	edit, save, reopen
+0.6	/$defs/Change/properties/relatedChanges	optional array	Revision history	Revision history: list	type	/plan/changeLog/0/relatedChanges	edit, save, reopen
+0.6	/$defs/Fork/properties/parentUid	required string	Revision history	Revision history: text	type	/plan/fork/parentUid	edit, save, reopen
+0.6	/$defs/Fork/properties/parentSequence	required integer	Revision history	Revision history: number	min 0	/plan/fork/parentSequence	edit, save, reopen
+0.6	/$defs/Fork/properties/forkedAt	required dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/fork/forkedAt	edit, save, reopen
+0.6	/$defs/Fork/properties/forkReason	optional string	Revision history	Revision history: text	type	/plan/fork/forkReason	edit, save, reopen
+0.6	/$defs/Fork/properties/mergeStatus	optional any	Revision history	Revision history: select	unmerged | mergePending | merged | conflict	/plan/fork/mergeStatus	edit, save, reopen
+0.6	/$defs/Lock/properties/agent	required Agent	Revision & locks	Revision & locks: fields	type	/plan/items/0/lockedBy/agent	edit, save, reopen
+0.6	/$defs/Lock/properties/acquiredAt	required dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/lockedBy/acquiredAt	edit, save, reopen
+0.6	/$defs/Lock/properties/expiresAt	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/lockedBy/expiresAt	edit, save, reopen
+0.6	/$defs/Lock/properties/type	required any	Revision & locks	Revision & locks: select	soft | hard	/plan/items/0/lockedBy/type	edit, save, reopen
+0.7	/properties/xBRIEFInfo	required xBRIEFInfo	Plan overview / Document	Plan overview / Document: fields	type	/xBRIEFInfo	edit, save, reopen
+0.7	/properties/plan	required Plan	Plan overview	Plan overview: fields	type	/plan	edit, save, reopen
+0.7	/$defs/xBRIEFInfo/properties/version	required string	Plan overview / Document	Plan overview / Document: text	const 0.7	/xBRIEFInfo/version	edit, save, reopen
+0.7	/$defs/xBRIEFInfo/properties/author	optional string	Plan overview / Document	Plan overview / Document: text	type	/xBRIEFInfo/author	edit, save, reopen
+0.7	/$defs/xBRIEFInfo/properties/description	optional string	Plan overview / Document	Plan overview / Document: text	type	/xBRIEFInfo/description	edit, save, reopen
+0.7	/$defs/xBRIEFInfo/properties/metadata	optional object	Plan overview / Document	Plan overview / Document: fields	type	/xBRIEFInfo/metadata	edit, save, reopen
+0.7	/$defs/xBRIEFInfo/properties/created	optional dateTime	Plan overview / Document	Plan overview / Document: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/xBRIEFInfo/created	edit, save, reopen
+0.7	/$defs/xBRIEFInfo/properties/updated	optional dateTime	Plan overview / Document	Plan overview / Document: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/xBRIEFInfo/updated	edit, save, reopen
+0.7	/$defs/xBRIEFInfo/properties/timezone	optional string	Plan overview / Document	Plan overview / Document: text	type	/xBRIEFInfo/timezone	edit, save, reopen
+0.7	/$defs/Plan/properties/id	optional string	Plan details	Plan details: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/id	edit, save, reopen
+0.7	/$defs/Plan/properties/uid	optional string	Revision history	Revision history: text	type	/plan/uid	edit, save, reopen
+0.7	/$defs/Plan/properties/title	required string	Plan details	Plan details: text	not empty	/plan/title	edit, save, reopen
+0.7	/$defs/Plan/properties/status	required Status	Plan details	Plan details: select	draft | proposed | approved | pending | running | completed | blocked | cancelled	/plan/status	edit, save, reopen
+0.7	/$defs/Plan/properties/items	required array	Work items	Work items: list	type	/plan/items	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives	optional object	Plan overview / Narratives	Plan overview / Narratives: fields	type	/plan/narratives	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Proposal	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Proposal	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Overview	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Overview	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Background	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Background	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Problem	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Problem	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Constraint	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Constraint	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Hypothesis	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Hypothesis	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Alternative	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Alternative	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Risk	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Risk	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Test	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Test	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Action	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Action	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Observation	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Observation	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Result	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Result	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Reflection	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Reflection	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Outcome	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Outcome	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Strengths	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Strengths	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Weaknesses	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Weaknesses	edit, save, reopen
+0.7	/$defs/Plan/properties/narratives/properties/Lessons	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Lessons	edit, save, reopen
+0.7	/$defs/Plan/properties/edges	optional array	Dependency map / Relationships	Dependency map / Relationships: list	type	/plan/edges	edit, save, reopen
+0.7	/$defs/Plan/properties/tags	optional array	Plan details	Plan details: list	type	/plan/tags	edit, save, reopen
+0.7	/$defs/Plan/properties/metadata	optional object	Plan metadata	Plan metadata: fields	type	/plan/metadata	edit, save, reopen
+0.7	/$defs/Plan/properties/created	optional dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/created	edit, save, reopen
+0.7	/$defs/Plan/properties/updated	optional dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/updated	edit, save, reopen
+0.7	/$defs/Plan/properties/author	optional string	Plan details	Plan details: text	type	/plan/author	edit, save, reopen
+0.7	/$defs/Plan/properties/reviewers	optional array	Plan details	Plan details: list	type	/plan/reviewers	edit, save, reopen
+0.7	/$defs/Plan/properties/uris	optional array	References	References: list	type	/plan/uris	edit, save, reopen
+0.7	/$defs/Plan/properties/references	optional array	References	References: list	type	/plan/references	edit, save, reopen
+0.7	/$defs/Plan/properties/timezone	optional string	Plan details	Plan details: text	type	/plan/timezone	edit, save, reopen
+0.7	/$defs/Plan/properties/agent	optional Agent	Revision history	Revision history: fields	type	/plan/agent	edit, save, reopen
+0.7	/$defs/Plan/properties/lastModifiedBy	optional Agent	Revision history	Revision history: fields	type	/plan/lastModifiedBy	edit, save, reopen
+0.7	/$defs/Plan/properties/changeLog	optional array	Revision history	Revision history: list	type	/plan/changeLog	edit, save, reopen
+0.7	/$defs/Plan/properties/sequence	optional integer	Revision history	Revision history: number	min 0	/plan/sequence	edit, save, reopen
+0.7	/$defs/Plan/properties/fork	optional Fork	Revision history	Revision history: fields	type	/plan/fork	edit, save, reopen
+0.7	/$defs/PlanItem/properties/id	optional string	Item heading	Item heading: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/items/0/id	edit, save, reopen
+0.7	/$defs/PlanItem/properties/uid	optional string	Revision & locks	Revision & locks: text	type	/plan/items/0/uid	edit, save, reopen
+0.7	/$defs/PlanItem/properties/title	required string	Item heading	Item heading: text	not empty	/plan/items/0/title	edit, save, reopen
+0.7	/$defs/PlanItem/properties/status	required Status	Work details	Work details: select	draft | proposed | approved | pending | running | completed | blocked | cancelled	/plan/items/0/status	edit, save, reopen
+0.7	/$defs/PlanItem/properties/narrative	optional object	Item narratives	Item narratives: fields	type	/plan/items/0/narrative	edit, save, reopen
+0.7	/$defs/PlanItem/properties/subItems	optional array	Child items	Child items: list	type	/plan/items/0/subItems	edit, save, reopen
+0.7	/$defs/PlanItem/properties/planRef	optional string	Related plans & links	Related plans & links: text	^(#[a-zA-Z0-9_.-]+|file://.*|https://.*)$	/plan/items/0/planRef	edit, save, reopen
+0.7	/$defs/PlanItem/properties/tags	optional array	Related plans & links	Related plans & links: list	type	/plan/items/0/tags	edit, save, reopen
+0.7	/$defs/PlanItem/properties/metadata	optional object	Work item metadata	Work item metadata: fields	type	/plan/items/0/metadata	edit, save, reopen
+0.7	/$defs/PlanItem/properties/created	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/created	edit, save, reopen
+0.7	/$defs/PlanItem/properties/updated	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/updated	edit, save, reopen
+0.7	/$defs/PlanItem/properties/completed	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/completed	edit, save, reopen
+0.7	/$defs/PlanItem/properties/priority	optional any	Work details	Work details: select	low | medium | high | critical	/plan/items/0/priority	edit, save, reopen
+0.7	/$defs/PlanItem/properties/dueDate	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/dueDate	edit, save, reopen
+0.7	/$defs/PlanItem/properties/startDate	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/startDate	edit, save, reopen
+0.7	/$defs/PlanItem/properties/endDate	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/endDate	edit, save, reopen
+0.7	/$defs/PlanItem/properties/percentComplete	optional number	Work details	Work details: number	min 0; max 100	/plan/items/0/percentComplete	edit, save, reopen
+0.7	/$defs/PlanItem/properties/participants	optional array	People & comments	People & comments: list	type	/plan/items/0/participants	edit, save, reopen
+0.7	/$defs/PlanItem/properties/location	optional Location	Schedule & location	Schedule & location: fields	type	/plan/items/0/location	edit, save, reopen
+0.7	/$defs/PlanItem/properties/uris	optional array	Related plans & links	Related plans & links: list	type	/plan/items/0/uris	edit, save, reopen
+0.7	/$defs/PlanItem/properties/recurrence	optional RecurrenceRule	Schedule & location	Schedule & location: fields	type	/plan/items/0/recurrence	edit, save, reopen
+0.7	/$defs/PlanItem/properties/reminders	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/reminders	edit, save, reopen
+0.7	/$defs/PlanItem/properties/classification	optional any	People & comments	People & comments: select	public | private | confidential	/plan/items/0/classification	edit, save, reopen
+0.7	/$defs/PlanItem/properties/relatedComments	optional array	People & comments	People & comments: list	type	/plan/items/0/relatedComments	edit, save, reopen
+0.7	/$defs/PlanItem/properties/timezone	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/timezone	edit, save, reopen
+0.7	/$defs/PlanItem/properties/sequence	optional integer	Revision & locks	Revision & locks: number	min 0	/plan/items/0/sequence	edit, save, reopen
+0.7	/$defs/PlanItem/properties/lastModifiedBy	optional Agent	Revision & locks	Revision & locks: fields	type	/plan/items/0/lastModifiedBy	edit, save, reopen
+0.7	/$defs/PlanItem/properties/lockedBy	optional Lock	Revision & locks	Revision & locks: fields	type	/plan/items/0/lockedBy	edit, save, reopen
+0.7	/$defs/Edge/properties/from	required string	Dependency map / Relationships	Dependency map / Relationships: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/edges/0/from	edit, save, reopen
+0.7	/$defs/Edge/properties/to	required string	Dependency map / Relationships	Dependency map / Relationships: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/edges/0/to	edit, save, reopen
+0.7	/$defs/Edge/properties/type	required string	Dependency map / Relationships	Dependency map / Relationships: text	type	/plan/edges/0/type	edit, save, reopen
+0.7	/$defs/Participant/properties/id	required string	People & comments	People & comments: text	type	/plan/items/0/participants/0/id	edit, save, reopen
+0.7	/$defs/Participant/properties/name	optional string	People & comments	People & comments: text	type	/plan/items/0/participants/0/name	edit, save, reopen
+0.7	/$defs/Participant/properties/email	optional string	People & comments	People & comments: text	type	/plan/items/0/participants/0/email	edit, save, reopen
+0.7	/$defs/Participant/properties/role	required any	People & comments	People & comments: select	owner | assignee | reviewer | observer | contributor	/plan/items/0/participants/0/role	edit, save, reopen
+0.7	/$defs/Participant/properties/status	optional any	People & comments	People & comments: select	accepted | declined | tentative | needsAction	/plan/items/0/participants/0/status	edit, save, reopen
+0.7	/$defs/URI/properties/uri	required string	References	References: text	type	/plan/uris/0/uri	edit, save, reopen
+0.7	/$defs/URI/properties/description	optional string	References	References: text	type	/plan/uris/0/description	edit, save, reopen
+0.7	/$defs/URI/properties/type	optional string	References	References: text	type	/plan/uris/0/type	edit, save, reopen
+0.7	/$defs/URI/properties/title	optional string	References	References: text	type	/plan/uris/0/title	edit, save, reopen
+0.7	/$defs/URI/properties/tags	optional array	References	References: list	type	/plan/uris/0/tags	edit, save, reopen
+0.7	/$defs/XBriefReference/allOf/1/properties/type	required string	References	References: text	^x-xbrief/	/plan/references/0/type	edit, save, reopen
+0.7	/$defs/Location/properties/name	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/location/name	edit, save, reopen
+0.7	/$defs/Location/properties/address	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/location/address	edit, save, reopen
+0.7	/$defs/Location/properties/geo	optional array	Schedule & location	Schedule & location: list	length 2	/plan/items/0/location/geo	edit, save, reopen
+0.7	/$defs/Location/properties/url	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/location/url	edit, save, reopen
+0.7	/$defs/RecurrenceRule/properties/frequency	required any	Schedule & location	Schedule & location: select	daily | weekly | monthly | yearly	/plan/items/0/recurrence/frequency	edit, save, reopen
+0.7	/$defs/RecurrenceRule/properties/interval	optional integer	Schedule & location	Schedule & location: number	min 1	/plan/items/0/recurrence/interval	edit, save, reopen
+0.7	/$defs/RecurrenceRule/properties/until	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/recurrence/until	edit, save, reopen
+0.7	/$defs/RecurrenceRule/properties/count	optional integer	Schedule & location	Schedule & location: number	min 1	/plan/items/0/recurrence/count	edit, save, reopen
+0.7	/$defs/RecurrenceRule/properties/byDay	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/recurrence/byDay	edit, save, reopen
+0.7	/$defs/RecurrenceRule/properties/byMonth	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/recurrence/byMonth	edit, save, reopen
+0.7	/$defs/RecurrenceRule/properties/byMonthDay	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/recurrence/byMonthDay	edit, save, reopen
+0.7	/$defs/Reminder/properties/trigger	required string	Schedule & location	Schedule & location: text	type	/plan/items/0/reminders/0/trigger	edit, save, reopen
+0.7	/$defs/Reminder/properties/action	required any	Schedule & location	Schedule & location: select	display | email | webhook | audio	/plan/items/0/reminders/0/action	edit, save, reopen
+0.7	/$defs/Reminder/properties/description	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/reminders/0/description	edit, save, reopen
+0.7	/$defs/Agent/properties/id	required string	Revision history	Revision history: text	type	/plan/agent/id	edit, save, reopen
+0.7	/$defs/Agent/properties/type	required any	Revision history	Revision history: select	human | aiAgent | system	/plan/agent/type	edit, save, reopen
+0.7	/$defs/Agent/properties/name	optional string	Revision history	Revision history: text	type	/plan/agent/name	edit, save, reopen
+0.7	/$defs/Agent/properties/email	optional string	Revision history	Revision history: text	type	/plan/agent/email	edit, save, reopen
+0.7	/$defs/Agent/properties/model	optional string	Revision history	Revision history: text	type	/plan/agent/model	edit, save, reopen
+0.7	/$defs/Agent/properties/version	optional string	Revision history	Revision history: text	type	/plan/agent/version	edit, save, reopen
+0.7	/$defs/Change/properties/sequence	required integer	Revision history	Revision history: number	min 0	/plan/changeLog/0/sequence	edit, save, reopen
+0.7	/$defs/Change/properties/timestamp	required dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/changeLog/0/timestamp	edit, save, reopen
+0.7	/$defs/Change/properties/agent	required Agent	Revision history	Revision history: fields	type	/plan/changeLog/0/agent	edit, save, reopen
+0.7	/$defs/Change/properties/operation	required any	Revision history	Revision history: select	create | update | delete | fork | merge	/plan/changeLog/0/operation	edit, save, reopen
+0.7	/$defs/Change/properties/reason	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/reason	edit, save, reopen
+0.7	/$defs/Change/properties/path	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/path	edit, save, reopen
+0.7	/$defs/Change/properties/oldValue	optional any	Revision history	Revision history: text	type	/plan/changeLog/0/oldValue	edit, save, reopen
+0.7	/$defs/Change/properties/newValue	optional any	Revision history	Revision history: text	type	/plan/changeLog/0/newValue	edit, save, reopen
+0.7	/$defs/Change/properties/description	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/description	edit, save, reopen
+0.7	/$defs/Change/properties/snapshotUri	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/snapshotUri	edit, save, reopen
+0.7	/$defs/Change/properties/relatedChanges	optional array	Revision history	Revision history: list	type	/plan/changeLog/0/relatedChanges	edit, save, reopen
+0.7	/$defs/Fork/properties/parentUid	required string	Revision history	Revision history: text	type	/plan/fork/parentUid	edit, save, reopen
+0.7	/$defs/Fork/properties/parentSequence	required integer	Revision history	Revision history: number	min 0	/plan/fork/parentSequence	edit, save, reopen
+0.7	/$defs/Fork/properties/forkedAt	required dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/fork/forkedAt	edit, save, reopen
+0.7	/$defs/Fork/properties/forkReason	optional string	Revision history	Revision history: text	type	/plan/fork/forkReason	edit, save, reopen
+0.7	/$defs/Fork/properties/mergeStatus	optional any	Revision history	Revision history: select	unmerged | mergePending | merged | conflict	/plan/fork/mergeStatus	edit, save, reopen
+0.7	/$defs/Lock/properties/agent	required Agent	Revision & locks	Revision & locks: fields	type	/plan/items/0/lockedBy/agent	edit, save, reopen
+0.7	/$defs/Lock/properties/acquiredAt	required dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/lockedBy/acquiredAt	edit, save, reopen
+0.7	/$defs/Lock/properties/expiresAt	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/lockedBy/expiresAt	edit, save, reopen
+0.7	/$defs/Lock/properties/type	required any	Revision & locks	Revision & locks: select	soft | hard	/plan/items/0/lockedBy/type	edit, save, reopen
+0.8	/properties/xBRIEFInfo	required xBRIEFInfo	Plan overview / Document	Plan overview / Document: fields	type	/xBRIEFInfo	edit, save, reopen
+0.8	/properties/plan	required Plan	Plan overview	Plan overview: fields	type	/plan	edit, save, reopen
+0.8	/$defs/xBRIEFInfo/properties/version	required string	Plan overview / Document	Plan overview / Document: text	const 0.8	/xBRIEFInfo/version	edit, save, reopen
+0.8	/$defs/xBRIEFInfo/properties/author	optional string	Plan overview / Document	Plan overview / Document: text	type	/xBRIEFInfo/author	edit, save, reopen
+0.8	/$defs/xBRIEFInfo/properties/description	optional string	Plan overview / Document	Plan overview / Document: text	type	/xBRIEFInfo/description	edit, save, reopen
+0.8	/$defs/xBRIEFInfo/properties/metadata	optional object	Plan overview / Document	Plan overview / Document: fields	type	/xBRIEFInfo/metadata	edit, save, reopen
+0.8	/$defs/xBRIEFInfo/properties/created	optional dateTime	Plan overview / Document	Plan overview / Document: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/xBRIEFInfo/created	edit, save, reopen
+0.8	/$defs/xBRIEFInfo/properties/updated	optional dateTime	Plan overview / Document	Plan overview / Document: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/xBRIEFInfo/updated	edit, save, reopen
+0.8	/$defs/xBRIEFInfo/properties/timezone	optional string	Plan overview / Document	Plan overview / Document: text	type	/xBRIEFInfo/timezone	edit, save, reopen
+0.8	/$defs/Plan/properties/id	optional string	Plan details	Plan details: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/id	edit, save, reopen
+0.8	/$defs/Plan/properties/uid	optional string	Revision history	Revision history: text	type	/plan/uid	edit, save, reopen
+0.8	/$defs/Plan/properties/title	required string	Plan details	Plan details: text	not empty	/plan/title	edit, save, reopen
+0.8	/$defs/Plan/properties/status	required PlanStatus	Plan details	Plan details: select	draft | proposed | approved | pending | running | completed | blocked | failed | cancelled	/plan/status	edit, save, reopen
+0.8	/$defs/Plan/properties/items	required array	Work items	Work items: list	type	/plan/items	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives	optional object	Plan overview / Narratives	Plan overview / Narratives: fields	type	/plan/narratives	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Proposal	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Proposal	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Overview	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Overview	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Background	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Background	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Problem	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Problem	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Constraint	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Constraint	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Hypothesis	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Hypothesis	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Alternative	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Alternative	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Risk	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Risk	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Test	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Test	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Action	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Action	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Observation	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Observation	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Result	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Result	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Reflection	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Reflection	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Outcome	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Outcome	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Strengths	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Strengths	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Weaknesses	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Weaknesses	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Lessons	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Lessons	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Source	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Source	edit, save, reopen
+0.8	/$defs/Plan/properties/narratives/properties/Confidence	optional string	Plan overview / Narratives	Plan overview / Narratives: text	type	/plan/narratives/Confidence	edit, save, reopen
+0.8	/$defs/Plan/properties/edges	optional array	Dependency map / Relationships	Dependency map / Relationships: list	type	/plan/edges	edit, save, reopen
+0.8	/$defs/Plan/properties/tags	optional array	Plan details	Plan details: list	type	/plan/tags	edit, save, reopen
+0.8	/$defs/Plan/properties/metadata	optional object	Plan metadata	Plan metadata: fields	type	/plan/metadata	edit, save, reopen
+0.8	/$defs/Plan/properties/created	optional dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/created	edit, save, reopen
+0.8	/$defs/Plan/properties/updated	optional dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/updated	edit, save, reopen
+0.8	/$defs/Plan/properties/author	optional string	Plan details	Plan details: text	type	/plan/author	edit, save, reopen
+0.8	/$defs/Plan/properties/reviewers	optional array	Plan details	Plan details: list	type	/plan/reviewers	edit, save, reopen
+0.8	/$defs/Plan/properties/uris	optional array	References	References: list	type	/plan/uris	edit, save, reopen
+0.8	/$defs/Plan/properties/references	optional array	References	References: list	type	/plan/references	edit, save, reopen
+0.8	/$defs/Plan/properties/timezone	optional string	Plan details	Plan details: text	type	/plan/timezone	edit, save, reopen
+0.8	/$defs/Plan/properties/agent	optional Agent	Revision history	Revision history: fields	type	/plan/agent	edit, save, reopen
+0.8	/$defs/Plan/properties/lastModifiedBy	optional Agent	Revision history	Revision history: fields	type	/plan/lastModifiedBy	edit, save, reopen
+0.8	/$defs/Plan/properties/changeLog	optional array	Revision history	Revision history: list	type	/plan/changeLog	edit, save, reopen
+0.8	/$defs/Plan/properties/sequence	optional integer	Revision history	Revision history: number	min 0	/plan/sequence	edit, save, reopen
+0.8	/$defs/Plan/properties/fork	optional Fork	Revision history	Revision history: fields	type	/plan/fork	edit, save, reopen
+0.8	/$defs/PlanItem/properties/id	optional string	Item heading	Item heading: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/items/0/id	edit, save, reopen
+0.8	/$defs/PlanItem/properties/uid	optional string	Revision & locks	Revision & locks: text	type	/plan/items/0/uid	edit, save, reopen
+0.8	/$defs/PlanItem/properties/type	optional string	Item heading	Item heading: select	task | group | milestone | epic	/plan/items/0/type	edit, save, reopen
+0.8	/$defs/PlanItem/properties/summary	optional string	Item heading	Item heading: text	type	/plan/items/0/summary	edit, save, reopen
+0.8	/$defs/PlanItem/properties/title	required string	Item heading	Item heading: text	not empty	/plan/items/0/title	edit, save, reopen
+0.8	/$defs/PlanItem/properties/status	required PlanItemStatus	Work details	Work details: select	draft | proposed | approved | pending | running | completed | blocked | failed | cancelled | auto	/plan/items/0/status	edit, save, reopen
+0.8	/$defs/PlanItem/properties/narrative	optional object	Item narratives	Item narratives: fields	type	/plan/items/0/narrative	edit, save, reopen
+0.8	/$defs/PlanItem/properties/subItems	optional array	Child items	Child items: list	type	/plan/items/0/subItems	edit, save, reopen
+0.8	/$defs/PlanItem/properties/planRef	optional string	Related plans & links	Related plans & links: text	^(#[a-zA-Z0-9_.-]+|file://.*|https://.*)$	/plan/items/0/planRef	edit, save, reopen
+0.8	/$defs/PlanItem/properties/planRefs	optional array	Related plans & links	Related plans & links: list	type	/plan/items/0/planRefs	edit, save, reopen
+0.8	/$defs/PlanItem/properties/tags	optional array	Related plans & links	Related plans & links: list	type	/plan/items/0/tags	edit, save, reopen
+0.8	/$defs/PlanItem/properties/metadata	optional object	Work item metadata	Work item metadata: fields	type	/plan/items/0/metadata	edit, save, reopen
+0.8	/$defs/PlanItem/properties/created	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/created	edit, save, reopen
+0.8	/$defs/PlanItem/properties/updated	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/updated	edit, save, reopen
+0.8	/$defs/PlanItem/properties/completed	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/completed	edit, save, reopen
+0.8	/$defs/PlanItem/properties/priority	optional any	Work details	Work details: select	low | medium | high | critical	/plan/items/0/priority	edit, save, reopen
+0.8	/$defs/PlanItem/properties/dueDate	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/dueDate	edit, save, reopen
+0.8	/$defs/PlanItem/properties/startDate	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/startDate	edit, save, reopen
+0.8	/$defs/PlanItem/properties/endDate	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/endDate	edit, save, reopen
+0.8	/$defs/PlanItem/properties/percentComplete	optional number	Work details	Work details: number	min 0; max 100	/plan/items/0/percentComplete	edit, save, reopen
+0.8	/$defs/PlanItem/properties/participants	optional array	People & comments	People & comments: list	type	/plan/items/0/participants	edit, save, reopen
+0.8	/$defs/PlanItem/properties/location	optional Location	Schedule & location	Schedule & location: fields	type	/plan/items/0/location	edit, save, reopen
+0.8	/$defs/PlanItem/properties/uris	optional array	Related plans & links	Related plans & links: list	type	/plan/items/0/uris	edit, save, reopen
+0.8	/$defs/PlanItem/properties/recurrence	optional RecurrenceRule	Schedule & location	Schedule & location: fields	type	/plan/items/0/recurrence	edit, save, reopen
+0.8	/$defs/PlanItem/properties/reminders	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/reminders	edit, save, reopen
+0.8	/$defs/PlanItem/properties/classification	optional any	People & comments	People & comments: select	public | private | confidential	/plan/items/0/classification	edit, save, reopen
+0.8	/$defs/PlanItem/properties/relatedComments	optional array	People & comments	People & comments: list	type	/plan/items/0/relatedComments	edit, save, reopen
+0.8	/$defs/PlanItem/properties/timezone	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/timezone	edit, save, reopen
+0.8	/$defs/PlanItem/properties/sequence	optional integer	Revision & locks	Revision & locks: number	min 0	/plan/items/0/sequence	edit, save, reopen
+0.8	/$defs/PlanItem/properties/lastModifiedBy	optional Agent	Revision & locks	Revision & locks: fields	type	/plan/items/0/lastModifiedBy	edit, save, reopen
+0.8	/$defs/PlanItem/properties/lockedBy	optional Lock	Revision & locks	Revision & locks: fields	type	/plan/items/0/lockedBy	edit, save, reopen
+0.8	/$defs/PlanItem/properties/items	optional array	Child items	Child items: list	type	/plan/items/0/items	edit, save, reopen
+0.8	/$defs/Edge/properties/from	required string	Dependency map / Relationships	Dependency map / Relationships: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/edges/0/from	edit, save, reopen
+0.8	/$defs/Edge/properties/to	required string	Dependency map / Relationships	Dependency map / Relationships: text	^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$	/plan/edges/0/to	edit, save, reopen
+0.8	/$defs/Edge/properties/type	required string	Dependency map / Relationships	Dependency map / Relationships: text	type	/plan/edges/0/type	edit, save, reopen
+0.8	/$defs/Participant/properties/id	required string	People & comments	People & comments: text	type	/plan/items/0/participants/0/id	edit, save, reopen
+0.8	/$defs/Participant/properties/name	optional string	People & comments	People & comments: text	type	/plan/items/0/participants/0/name	edit, save, reopen
+0.8	/$defs/Participant/properties/email	optional string	People & comments	People & comments: text	type	/plan/items/0/participants/0/email	edit, save, reopen
+0.8	/$defs/Participant/properties/role	required any	People & comments	People & comments: select	owner | assignee | reviewer | observer | contributor	/plan/items/0/participants/0/role	edit, save, reopen
+0.8	/$defs/Participant/properties/status	optional any	People & comments	People & comments: select	accepted | declined | tentative | needsAction	/plan/items/0/participants/0/status	edit, save, reopen
+0.8	/$defs/URI/properties/uri	required string	References	References: text	type	/plan/uris/0/uri	edit, save, reopen
+0.8	/$defs/URI/properties/description	optional string	References	References: text	type	/plan/uris/0/description	edit, save, reopen
+0.8	/$defs/URI/properties/type	optional string	References	References: text	type	/plan/uris/0/type	edit, save, reopen
+0.8	/$defs/URI/properties/title	optional string	References	References: text	type	/plan/uris/0/title	edit, save, reopen
+0.8	/$defs/URI/properties/tags	optional array	References	References: list	type	/plan/uris/0/tags	edit, save, reopen
+0.8	/$defs/VBriefReference/allOf/1/properties/type	required string	References	References: text	^x-[a-zA-Z0-9_-]+/	/plan/references/0/type	edit, save, reopen
+0.8	/$defs/Location/properties/name	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/location/name	edit, save, reopen
+0.8	/$defs/Location/properties/address	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/location/address	edit, save, reopen
+0.8	/$defs/Location/properties/geo	optional array	Schedule & location	Schedule & location: list	length 2	/plan/items/0/location/geo	edit, save, reopen
+0.8	/$defs/Location/properties/url	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/location/url	edit, save, reopen
+0.8	/$defs/RecurrenceRule/properties/frequency	required any	Schedule & location	Schedule & location: select	daily | weekly | monthly | yearly	/plan/items/0/recurrence/frequency	edit, save, reopen
+0.8	/$defs/RecurrenceRule/properties/interval	optional integer	Schedule & location	Schedule & location: number	min 1	/plan/items/0/recurrence/interval	edit, save, reopen
+0.8	/$defs/RecurrenceRule/properties/until	optional dateTime	Schedule & location	Schedule & location: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/recurrence/until	edit, save, reopen
+0.8	/$defs/RecurrenceRule/properties/count	optional integer	Schedule & location	Schedule & location: number	min 1	/plan/items/0/recurrence/count	edit, save, reopen
+0.8	/$defs/RecurrenceRule/properties/byDay	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/recurrence/byDay	edit, save, reopen
+0.8	/$defs/RecurrenceRule/properties/byMonth	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/recurrence/byMonth	edit, save, reopen
+0.8	/$defs/RecurrenceRule/properties/byMonthDay	optional array	Schedule & location	Schedule & location: list	type	/plan/items/0/recurrence/byMonthDay	edit, save, reopen
+0.8	/$defs/Reminder/properties/trigger	required string	Schedule & location	Schedule & location: text	type	/plan/items/0/reminders/0/trigger	edit, save, reopen
+0.8	/$defs/Reminder/properties/action	required any	Schedule & location	Schedule & location: select	display | email | webhook | audio	/plan/items/0/reminders/0/action	edit, save, reopen
+0.8	/$defs/Reminder/properties/description	optional string	Schedule & location	Schedule & location: text	type	/plan/items/0/reminders/0/description	edit, save, reopen
+0.8	/$defs/Agent/properties/id	required string	Revision history	Revision history: text	type	/plan/agent/id	edit, save, reopen
+0.8	/$defs/Agent/properties/type	required any	Revision history	Revision history: select	human | aiAgent | system	/plan/agent/type	edit, save, reopen
+0.8	/$defs/Agent/properties/name	optional string	Revision history	Revision history: text	type	/plan/agent/name	edit, save, reopen
+0.8	/$defs/Agent/properties/email	optional string	Revision history	Revision history: text	type	/plan/agent/email	edit, save, reopen
+0.8	/$defs/Agent/properties/model	optional string	Revision history	Revision history: text	type	/plan/agent/model	edit, save, reopen
+0.8	/$defs/Agent/properties/version	optional string	Revision history	Revision history: text	type	/plan/agent/version	edit, save, reopen
+0.8	/$defs/Change/properties/sequence	required integer	Revision history	Revision history: number	min 0	/plan/changeLog/0/sequence	edit, save, reopen
+0.8	/$defs/Change/properties/timestamp	required dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/changeLog/0/timestamp	edit, save, reopen
+0.8	/$defs/Change/properties/agent	required Agent	Revision history	Revision history: fields	type	/plan/changeLog/0/agent	edit, save, reopen
+0.8	/$defs/Change/properties/operation	required any	Revision history	Revision history: select	create | update | delete | fork | merge	/plan/changeLog/0/operation	edit, save, reopen
+0.8	/$defs/Change/properties/reason	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/reason	edit, save, reopen
+0.8	/$defs/Change/properties/path	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/path	edit, save, reopen
+0.8	/$defs/Change/properties/oldValue	optional any	Revision history	Revision history: text	type	/plan/changeLog/0/oldValue	edit, save, reopen
+0.8	/$defs/Change/properties/newValue	optional any	Revision history	Revision history: text	type	/plan/changeLog/0/newValue	edit, save, reopen
+0.8	/$defs/Change/properties/description	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/description	edit, save, reopen
+0.8	/$defs/Change/properties/snapshotUri	optional string	Revision history	Revision history: text	type	/plan/changeLog/0/snapshotUri	edit, save, reopen
+0.8	/$defs/Change/properties/relatedChanges	optional array	Revision history	Revision history: list	type	/plan/changeLog/0/relatedChanges	edit, save, reopen
+0.8	/$defs/Fork/properties/parentUid	required string	Revision history	Revision history: text	type	/plan/fork/parentUid	edit, save, reopen
+0.8	/$defs/Fork/properties/parentSequence	required integer	Revision history	Revision history: number	min 0	/plan/fork/parentSequence	edit, save, reopen
+0.8	/$defs/Fork/properties/forkedAt	required dateTime	Revision history	Revision history: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/fork/forkedAt	edit, save, reopen
+0.8	/$defs/Fork/properties/forkReason	optional string	Revision history	Revision history: text	type	/plan/fork/forkReason	edit, save, reopen
+0.8	/$defs/Fork/properties/mergeStatus	optional any	Revision history	Revision history: select	unmerged | mergePending | merged | conflict	/plan/fork/mergeStatus	edit, save, reopen
+0.8	/$defs/Lock/properties/agent	required Agent	Revision & locks	Revision & locks: fields	type	/plan/items/0/lockedBy/agent	edit, save, reopen
+0.8	/$defs/Lock/properties/acquiredAt	required dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/lockedBy/acquiredAt	edit, save, reopen
+0.8	/$defs/Lock/properties/expiresAt	optional dateTime	Revision & locks	Revision & locks: date and time	date-time; (Z|[+-]\d{2}:\d{2})$	/plan/items/0/lockedBy/expiresAt	edit, save, reopen
+0.8	/$defs/Lock/properties/type	required any	Revision & locks	Revision & locks: select	soft | hard	/plan/items/0/lockedBy/type	edit, save, reopen
+spec	§4.2.1 items and subItems that differ	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+spec	§4.3 IDs are unique in a plan	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+spec	§4.3 child IDs start with the parent ID	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+spec	§4.5 auto needs a container with children	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+spec	§6.3 custom edge types are kept	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+spec	§6.4 edges form no cycle	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+spec	§6.4 edge endpoints exist	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+spec	§7.1 extension names	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+spec	§9.1 one plan, no todoList or playbook	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+spec	participants as IDs instead of objects	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+spec	reference types without the x-xbrief/ prefix	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+spec	unknown versions are read only	written rule	Plan overview / Document notes	any editor	message before saving	coverage.test.ts	accepted, noted or refused
+overdeck	/xBRIEFInfo/inspectionPolicy	optional enum	Plan overview / Document	Plan overview / Document: select	auto | never | fast | deep	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/autoDecisions	optional array	Decisions	Decisions: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/memberProjects	optional array	Plan details	Plan details: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/canonicalFilename	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/promotionIntent	optional enum	Planning policy	Planning policy: select	automatic | manual	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/docsJustification	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/sizeJustification	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/tiered_execution	optional enum	Planning policy	Planning policy: select	on | off	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/repo	optional text	Work details	Work details: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/releasePrereqs	optional array	Related plans & links	Related plans & links: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/difficulty	optional enum	Work details / Execution rules	Work details / Execution rules: select	trivial | simple | medium | complex | expert	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/kind	optional enum	Work details / Execution rules	Work details / Execution rules: select	docs | api | backend | frontend | infra | test | refactor | design | spike | acceptance_criterion	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/issueLabel	optional text	Work details / Execution rules	Work details / Execution rules: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/phase	optional integer	Work details / Execution rules	Work details / Execution rules: number	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/files_scope	optional array	Files in scope	Files in scope: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/files_scope_confidence	optional enum	Files in scope	Files in scope: select	low | medium | high	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/verify_commands	optional array	Verification	Verification: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/expected_outputs	optional array	Verification	Verification: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/readiness	optional enum	Work details / Execution rules	Work details / Execution rules: select	ready | sequential | needs_refinement	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/requiresSynthesis	optional boolean	Work details / Execution rules	Work details / Execution rules: select	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/requiresInspection	optional boolean	Verification	Verification: select	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/inspectionDepth	optional text	Verification	Verification: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/parallelSafeReason	optional text	Work details / Execution rules	Work details / Execution rules: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/foundationFor	optional text	Work details / Execution rules	Work details / Execution rules: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/traces	optional array	Requirements	Requirements: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen

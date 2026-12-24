@@ -47,7 +47,7 @@ import { indexPanesByAgentKey, presenceForPaneState, type AgentSnapshot, type Ba
 import { deriveSessionPresence } from '../services/session-presence.js';
 import { resolveIssueHeadlineCost } from '../services/issue-cost-resolver.js';
 import { getCachedRunningAgents } from '../services/running-agents-cache.js';
-import { findPrdAnywhere, readPrdContent } from '../../../lib/prd-locations.js';
+import { readIssuePlan, readIssuePrd } from '../../../lib/overdeck/issue-documents.js';
 import { resolveProjectFromIssueSync, listProjectsSync } from '../../../lib/projects.js';
 import { extractPrefix, parseIssueId } from '../../../lib/issue-id.js';
 import { resolveStatusReviewModel } from '../../../lib/status-review-model.js';
@@ -55,22 +55,19 @@ import { getAgentCommand } from '../../../lib/settings.js';
 import { getGitHubConfig } from '../services/tracker-config.js';
 import { resolveGitHubIssue } from '../../../lib/tracker-utils.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
+import { ownRepositoryRows } from '../../../lib/pr-head-repository.js';
 import { LinearClient } from '../services/linear-client.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { loadConfigSync as loadYamlConfig } from '../../../lib/config-yaml.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
-import {
-  getCachedResourceAllocatedIssues,
-  groupResourceAllocatedIssuesByProject,
-  sanitizeResourceAllocatedIssues,
-} from '../services/resource-discovery.js';
+import { readProjectTree } from '../services/resource-discovery.js';
 import { httpHandler } from './http-handler.js';
 import { collectWorkspaceGitContext, containedChildPath, fail, invalidPlanningIssueId, statusReviewLogLine } from './command-deck-planning-guard.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import { treeRowAwaitingInput } from './session-tree-specialists.js';
 import { buildReviewerNodes, readSynthesisRounds, type ReviewerRoundMetadata } from './reviewer-tree.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../lib/pan-dir/types.js';
-import { isPlanningComplete, readWorkspacePlan } from '../../../lib/xbrief/io.js';
+import { isPlanningComplete } from '../../../lib/xbrief/io.js';
 
 const execAsync = promisify(exec);
 
@@ -660,7 +657,7 @@ export async function fetchPlanningData(
   // Acceptance criteria progress from xBRIEF plan (PAN-847)
   // Pipeline mirror corroboration (PAN-977)
   try {
-    const doc = await Effect.runPromise(readWorkspacePlan(workspacePath));
+    const doc = (await readIssuePlan(projectPath, issueId))?.doc;
     if (doc) {
       const items = doc.plan.items;
       if (items.length > 0) {
@@ -676,8 +673,7 @@ export async function fetchPlanningData(
   } catch { /* no xBRIEF plan */ }
 
   if (!hasPlanningDir && !hasPanContinue) {
-    const prdLocation = findPrdAnywhere(projectPath, issueId, workspacePath);
-    const prd = prdLocation ? await readPrdContent(prdLocation) : null;
+    const prd = (await readIssuePrd(projectPath, issueId))?.content;
     if (prd) {
       result.prd = prd;
       result.hasPrd = true;
@@ -712,11 +708,7 @@ export async function fetchPlanningData(
   }
 
   if (!result.prd) {
-    // findPrdAnywhere covers legacy docs/prds roots and canonical
-    // drafts/<issue>.md on the state branch, which the status-only loop missed,
-    // so promoted PRDs were invisible here.
-    const prdLocation = findPrdAnywhere(projectPath, issueId, workspacePath);
-    const content = prdLocation ? await readPrdContent(prdLocation) : null;
+    const content = (await readIssuePrd(projectPath, issueId))?.content;
     if (content) {
       result.prd = content;
       result.hasPrd = true;
@@ -1156,12 +1148,12 @@ const postMissionControlSyncDiscussionsRoute = HttpRouter.add(
               'pr', 'list',
               '--repo', ghRepoSlug,
               '--head', `feature/${issueLower}`,
-              '--json', 'number,title',
-              '--jq', '.[].number',
+              '--json', 'number,isCrossRepository', '--limit', '100',
             ],
             { caller: 'ui', timeout: 15000 }
           );
-          for (const prNum of prList.trim().split('\n').filter(Boolean)) {
+          for (const { number } of ownRepositoryRows(JSON.parse(prList) as Array<{ number: number; isCrossRepository?: boolean }>)) {
+            const prNum = String(number);
             try {
               const { stdout: prComments } = await runGh(
                 [
@@ -1298,18 +1290,15 @@ const getMissionControlProjectsRoute = HttpRouter.add(
   'GET',
   '/api/command-deck/projects',
   httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const withScan = new URL(request.url, 'http://localhost').searchParams.get('scan') === '1';
     const result = yield* Effect.tryPromise({
-      try: () => fetchProjectTree(),
+      try: () => readProjectTree(withScan),
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
     return jsonResponse(result);
   })),
 );
-
-async function fetchProjectTree(): Promise<unknown[]> {
-  const discovered = await getCachedResourceAllocatedIssues();
-  return groupResourceAllocatedIssuesByProject(sanitizeResourceAllocatedIssues(discovered));
-}
 
 // ─── Compose all routes into a single Layer ───────────────────────────────────
 

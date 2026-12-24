@@ -59,13 +59,16 @@ const GRID_TEMPLATES = {
   // PAN-1234: visual contract from PRD §4.1 — fixed columns keep the row
   // geometry predictable and testable. The action menu is positioned
   // absolutely so it does not add an implicit eighth column.
+  // PAN-7061: the row only grids from @[1100px], which needs an @container
+  // ancestor (PipelineView marks its section). Without one it stays flex and
+  // always uses the narrow, stacked layout.
   pipeline: '14px 78px 14px 1fr 220px 84px 26px',
   'command-deck': '14px 78px 14px 1fr 220px 84px 26px',
 } satisfies Record<IssueRowVariant, string>;
 
 const ROW_CLASSES = {
-  pipeline: 'gap-[14px] py-[10px] pl-[18px] pr-[22px]',
-  'command-deck': 'gap-[12px] py-[9px] pl-[18px] pr-[22px]',
+  pipeline: 'gap-x-[10px] gap-y-[6px] @[1100px]:gap-[14px] py-[10px] pl-[18px] pr-[22px]',
+  'command-deck': 'gap-x-[10px] gap-y-[6px] @[1100px]:gap-[12px] py-[9px] pl-[18px] pr-[22px]',
 } satisfies Record<IssueRowVariant, string>;
 
 const PRIORITY_BORDER_CLASSES = {
@@ -142,7 +145,7 @@ export default function IssueRow({
       data-priority={priority}
       data-variant={variant}
       className={cn(
-        'group relative grid w-full items-center border-b border-border text-left transition-colors duration-200 last:border-b-0 hover:bg-accent before:absolute before:bottom-[8px] before:left-[10px] before:top-[8px] before:w-[2px] before:rounded-[2px]',
+        'group relative flex w-full flex-wrap items-center border-b border-border text-left transition-colors duration-200 last:border-b-0 hover:bg-accent before:absolute before:bottom-[8px] before:left-[10px] before:top-[8px] before:w-[2px] before:rounded-[2px] @[1100px]:grid',
         ROW_CLASSES[variant],
         PRIORITY_BORDER_CLASSES[priority],
         focused && 'ring-2 ring-primary z-10',
@@ -158,10 +161,10 @@ export default function IssueRow({
         onContextMenu();
       }}
     >
-      <span aria-hidden="true" />
+      <span aria-hidden="true" className="hidden @[1100px]:block" />
       {(() => {
         const href = trackerIssueUrl(issueId, trackerUrl);
-        const cls = 'truncate font-mono text-[11px] leading-none tracking-[0.02em] text-muted-foreground';
+        const cls = 'shrink-0 truncate font-mono text-[11px] leading-none tracking-[0.02em] text-muted-foreground';
         // PAN-1610: the issue id links straight to the full issue on its tracker.
         // stopPropagation so it doesn't also trigger the row's in-dashboard open.
         return href ? (
@@ -180,9 +183,9 @@ export default function IssueRow({
         );
       })()}
       <PhaseGlyph phase={phase} />
-      <span className="min-w-0">
-        <span className="flex min-w-0 items-center gap-[8px]">
-          <span className="truncate text-[13px] leading-none text-foreground">{title}</span>
+      <span className="order-last min-w-0 basis-full @[1100px]:order-none">
+        <span className="flex min-w-0 flex-wrap items-center gap-[8px] @[1100px]:flex-nowrap">
+          <span className="line-clamp-2 basis-full text-[13px] leading-[1.35] text-foreground @[1100px]:block @[1100px]:basis-auto @[1100px]:truncate @[1100px]:leading-none">{title}</span>
           {verbBadge && <span className="shrink-0">{verbBadge}</span>}
           {trailingBadge && <span className="shrink-0">{trailingBadge}</span>}
         </span>
@@ -206,7 +209,7 @@ export default function IssueRow({
           ))}
         </span>
       </span>
-      <span className="min-w-0 font-mono leading-none">
+      <span className="flex min-w-0 flex-1 items-baseline gap-[8px] font-mono leading-none @[1100px]:block">
         <span
           data-component="issue-row-agent-name"
           className={cn(
@@ -216,7 +219,7 @@ export default function IssueRow({
         >
           {agent?.name ?? 'Unassigned'}
         </span>
-        <span className="mt-[3px] block truncate text-[10px] text-muted-foreground">
+        <span className="block truncate text-[10px] text-muted-foreground @[1100px]:mt-[3px]">
           {agent?.sub ?? '—'}
         </span>
       </span>
@@ -241,7 +244,7 @@ export default function IssueRow({
       </span>
       {actionMenu ? (
         <span
-          className="absolute right-[22px] top-1/2 -translate-y-1/2"
+          className="absolute right-[22px] top-[8px] @[1100px]:top-1/2 @[1100px]:-translate-y-1/2"
           onClick={(event) => event.stopPropagation()}
         >
           <span

@@ -201,6 +201,25 @@ describe('the door brings a member up to date (PAN-5815)', () => {
   });
 });
 
+describe('an adopted member (PAN-6983)', () => {
+  it('is refused, with nothing pushed or moved, when the door would have to push it', async () => {
+    const repo = makeRepo('api');
+    repo.advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    const behind = await bring([repo], [{ ...member(repo), adopted: true }]);
+    expect(behind).toEqual({ refusal: "api: adopted PR is behind main, and Overdeck never pushes an adopted PR's branch. Bring the PR up to date on its forge, then run pan review request again." });
+    expect(repo.originHead()).toBe(repo.reviewedHead);
+    expect(repo.git('rev-parse', 'HEAD')).toBe(repo.reviewedHead);
+  });
+
+  it('is left alone when it already contains its target and has nothing unpushed', async () => {
+    const repo = makeRepo('api');
+    await expect(bring([repo], [{ ...member(repo), adopted: true }])).resolves.toEqual({ heads: new Map([['api', repo.reviewedHead]]), merged: [] });
+    const unpushed = await bring([repo], [{ ...member(repo), adopted: true, unpushed: true }]);
+    expect(unpushed).toEqual({ refusal: expect.stringContaining('api: adopted PR has commits that are not pushed') });
+    expect(repo.originHead()).toBe(repo.reviewedHead);
+  });
+});
+
 describe('a retry after the door pushed (PAN-5815)', () => {
   it('starts from the door merge a restarted run left behind, and does nothing more', async () => {
     const repo = makeRepo('api');
@@ -419,10 +438,13 @@ describe('bookkeeping-only commits on top of a reviewed head (PAN-5814)', () => 
     repo.in(repo.other, 'checkout', '-q', '-b', 'side');
     const side = repo.commit(repo.other, 'side: something', { 'side.ts': 'x\n' });
     repo.in(repo.other, 'push', '-q', 'origin', 'side');
+    repo.in(repo.other, 'checkout', '-q', 'main');
+    // Main must move past the commit side is built on. Grafting side onto that commit itself makes a loop,
+    // and git's answer in a loop depends on the second each commit was made in (PAN-2421).
+    const mainHead = repo.advanceMain({ 'main-moved.ts': 'x\n' });
     repo.git('fetch', '-q', 'origin', 'side', 'main');
     repo.git('merge', '-q', '--no-edit', 'origin/side');
     const merged = repo.git('rev-parse', 'HEAD');
-    const mainHead = repo.git('rev-parse', 'origin/main');
     // A graft that makes the side commit the parent of main's tip, so side looks like it is on main.
     writeFileSync(join(repo.work, '.git', 'info', 'grafts'), `${mainHead} ${side}\n`);
     const doorGit = (args: string) => execAsync(`git ${args}`, { cwd: repo.work, encoding: 'utf-8', env: { ...process.env, ...DOOR_GIT_ENV } });

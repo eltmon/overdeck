@@ -1,12 +1,18 @@
 #!/bin/bash
 # ~/.overdeck/bin/permission-event-hook
 #
-# Fires on Claude Code PermissionRequest, PostToolUse, and Stop hooks.
+# Fires on Claude Code PermissionRequest, PostToolUse, PostToolUseFailure, and Stop hooks.
 # POSTs the raw payload (stdin) to the dashboard's /api/hooks/permission-event
 # endpoint so the dashboard can show/clear a "waiting for permission" indicator.
 #
 # Works for both conversation sessions (looked up by session_id) and agent
 # sessions — the dashboard server handles routing internally.
+#
+# PAN-7057: after a tool call that waited a long time for permission, the server
+# answers with a note, printed as the tool result's additionalContext so the
+# agent knows its view of the workspace is old. Nothing is ever printed for
+# PermissionRequest or Stop, where output could be read as a decision, and a
+# bare conversation (PAN-4185) gets no note.
 
 set +e
 
@@ -16,16 +22,26 @@ PAYLOAD=$(cat 2>/dev/null || echo '{}')
 # PAN-5754: an isolated agent's hooks are not trusted local callers; send its own token.
 PAN_AUTH_ARGS=()
 if [ -n "${OVERDECK_AGENT_TOKEN_FILE:-}" ]; then
-  PAN_AUTH_ARGS=(-H "Authorization: Bearer $(cat "$OVERDECK_AGENT_TOKEN_FILE" 2>/dev/null)")
+  PAN_AGENT_TOKEN=""
+  { IFS= read -r PAN_AGENT_TOKEN < "$OVERDECK_AGENT_TOKEN_FILE"; } 2>/dev/null || true
+  PAN_AUTH_ARGS=(-H "Authorization: Bearer $PAN_AGENT_TOKEN")
 fi
 
-curl -sf \
+# The payload goes through stdin: a tool result over 128 KiB does not fit in an
+# argument, and curl then never started.
+RESPONSE=$(curl -sf \
   --max-time 1 \
   -X POST \
   -H "Content-Type: application/json" \
   "${PAN_AUTH_ARGS[@]}" \
-  -d "$PAYLOAD" \
-  "${PAN_DASHBOARD_URL}/api/hooks/permission-event" \
-  >/dev/null 2>&1 || true
+  --data-binary @- \
+  "${PAN_DASHBOARD_URL}/api/hooks/permission-event" 2>/dev/null <<< "$PAYLOAD" || true)
+
+if [ "${OVERDECK_BARE_CONTEXT:-}" != "1" ] && [[ "$RESPONSE" == *'"note"'* ]] && command -v jq >/dev/null 2>&1; then
+  printf '%s' "$RESPONSE" | jq -c --arg event "$(printf '%s' "$PAYLOAD" | jq -r '.hook_event_name // ""' 2>/dev/null)" \
+    'select($event == "PostToolUse" or $event == "PostToolUseFailure")
+     | select(.note | type == "string")
+     | {hookSpecificOutput: {hookEventName: $event, additionalContext: .note}}' 2>/dev/null || true
+fi
 
 exit 0

@@ -6,14 +6,15 @@
  * (413 failed calls/hour) and projects the operator has otherwise skipped.
  */
 
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { backgroundExecFile } from '../background-exec.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
+import { resolveGitCommonDir } from '../git/git-dir-fs.js';
 import { findProjectByPath } from '../projects.js';
 import { tryResolveProjectTrackerType } from '../project-tracker-type.js';
 import { PR_LISTING_ACTIVE_TTL_MS, PR_LISTING_IDLE_TTL_MS, prListingIdleTtlMs } from './pr-freshness.js';
-
-const execFileAsync = promisify(execFile);
 
 /** How long a repo's "has a git remote" answer is trusted. */
 export const PR_CACHE_REMOTE_CHECK_TTL_MS = 10 * 60_000;
@@ -30,7 +31,10 @@ const cachedHasRemote = createSettledTtlPromiseCache<string, boolean>(PR_CACHE_R
  */
 function hasGitRemote(projectPath: string): Promise<boolean> {
   return cachedHasRemote(projectPath, async () => {
-    const { stdout } = await execFileAsync('git', ['remote'], { cwd: projectPath, timeout: 5_000 });
+    // PAN-5972: nothing can take away a remote the repository's config names, so only a config without one needs git.
+    const config = await readFile(join(await resolveGitCommonDir(projectPath), 'config'), 'utf-8').catch(() => '');
+    if (/^\s*\[remote "[^"]+"\]\s*$/m.test(config)) return true;
+    const { stdout } = await backgroundExecFile('git', ['remote'], { cwd: projectPath, timeout: 5_000 });
     return stdout.trim().length > 0;
   });
 }

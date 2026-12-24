@@ -39,6 +39,8 @@ export interface LegacyConversationRow {
   parent_legacy_id: number | null;
   parent_name: string | null;
   direct_successor_count: number;
+  /** PAN-7110 D-7: archived direct children, with the list's own name and origin filter. */
+  archived_child_count: number;
   original_parent_conversation_id: string | null;
   original_parent_legacy_id: number | null;
   original_parent_label: string | null;
@@ -53,6 +55,14 @@ export interface LegacyConversationRow {
   released_to: string | null;
   started_by: string | null;
 }
+
+/**
+ * PAN-7110 D-7: archived direct children of `c`, with the list's own name and
+ * origin filter. A correlated count on `conversations_parent_idx`.
+ */
+export const ARCHIVED_CHILD_COUNT_SQL = `(SELECT COUNT(*) FROM conversations a
+      WHERE a.parent_conversation_id = c.id AND a.archived_at IS NOT NULL AND a.origin <> 'vault'
+        AND a.name NOT LIKE 'agent-%' AND a.name NOT LIKE 'planning-%' AND a.name NOT LIKE 'specialist-%')`;
 
 export const LEGACY_CONVERSATION_SELECT = `
   SELECT
@@ -94,6 +104,7 @@ export const LEGACY_CONVERSATION_SELECT = `
     p.rowid AS parent_legacy_id,
     p.name AS parent_name,
     (SELECT COUNT(*) FROM conversations child WHERE child.parent_conversation_id = c.id AND child.lane_key IS NULL) AS direct_successor_count,
+    ${ARCHIVED_CHILD_COUNT_SQL} AS archived_child_count,
     c.original_parent_conversation_id,
     c.original_parent_label,
     original.rowid AS original_parent_legacy_id,

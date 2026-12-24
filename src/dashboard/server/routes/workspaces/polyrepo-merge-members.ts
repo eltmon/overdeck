@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto';
 import { assessRepoMergeCompleteness, type MergeCompletenessRepoResult } from '../../../../lib/cloister/merge-completeness.js';
 import { getForgeAdapter } from '../../../../lib/forge.js';
 import { ensureMergeSetForIssue, withRepoState, type MergeSet, type MergeSetRepoState } from '../../../../lib/merge-set.js';
+import { resolveIssueMembers } from '../../../../lib/workspace-manager/issue-members.js';
 
 export interface MergeSetMembers {
   /** The merge set with discovered artifact URLs and landed states applied (NOT upserted). */
@@ -50,14 +51,24 @@ export async function resolveMergeSetMembers(
 ): Promise<MergeSetMembers | { missing: string }> {
   const ensureMergeSet = deps.ensureMergeSet ?? ensureMergeSetForIssue;
   const discoverArtifact = deps.discoverArtifact ?? defaultDiscoverArtifact;
-  const assess = deps.assess ?? ((repo: MergeSetRepoState) => assessRepoMergeCompleteness(repo, issueId));
   // PAN-5963: ensure adds configured repos the stored set lacks.
   let mergeSet = ensureMergeSet(issueId);
   if (!mergeSet) return { missing: `No merge set found for ${issueId}` };
 
   const blockers: string[] = [];
   const alreadyLanded = new Set<string>();
-  for (const repo of mergeSet.repos.filter(candidate => candidate.required)) {
+  // PAN-6944: every member of a spanning issue lands only through its own
+  // merged PR; "no changes" is never a landing, and a member with no row blocks.
+  // The stored set's layout comes from the host membership record (`getMergeSet`).
+  const spanning = mergeSet.layout === 'members';
+  const assess = deps.assess ?? ((repo: MergeSetRepoState) => assessRepoMergeCompleteness(repo, issueId, spanning));
+  if (spanning) {
+    const rowKeys = new Set(mergeSet.repos.map(repo => repo.repoKey));
+    for (const member of resolveIssueMembers(issueId) ?? []) {
+      if (!rowKeys.has(member.key)) blockers.push(`${member.key} is a member project of ${issueId} but has no row in its merge set`);
+    }
+  }
+  for (const repo of mergeSet.repos.filter(candidate => spanning || candidate.required)) {
     if (!repo.artifactUrl) {
       let discovered: { url?: string; id?: string } | null = null;
       try {
@@ -72,7 +83,7 @@ export async function resolveMergeSetMembers(
       }
     }
     const assessed = await assess(repo);
-    if (assessed.state === 'merged' || assessed.state === 'no-changes') {
+    if (assessed.state === 'merged' || (assessed.state === 'no-changes' && !spanning)) {
       alreadyLanded.add(repo.repoKey);
       mergeSet = withRepoState(mergeSet, repo.repoKey, assessed.state === 'merged'
         ? { repoMerge: 'merged', ...(assessed.artifactUrl ? { artifactUrl: assessed.artifactUrl, artifactId: assessed.artifactId } : {}) }

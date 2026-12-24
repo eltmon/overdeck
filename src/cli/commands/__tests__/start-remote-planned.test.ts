@@ -8,6 +8,8 @@ import { mkdtempSync, mkdirSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+// PAN-6395: the pickup warning reads the dashboard; these tests count fetch calls.
+vi.mock('../start-constraint-warning.js', () => ({ startConstraintWarning: async () => null }));
 vi.mock('../../../lib/state-auto-migrate.js', () => ({
   requireAutomaticStateMigration: vi.fn(),
 }));
@@ -105,6 +107,8 @@ vi.mock('../../../lib/projects.js', () => ({
   getProjectSync: vi.fn(),
   findProjectByPath: vi.fn(),
   getIssuePrefix: vi.fn(() => 'PAN'),
+  // PAN-6944: no registered project, so no order book holds the issue and the start door passes.
+  listProjectsSync: vi.fn(() => []),
 }));
 
 vi.mock('ora', () => ({ default: oraMocks.ora }));

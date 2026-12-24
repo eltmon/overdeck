@@ -46,11 +46,12 @@ import { listSessionNames } from '../../../lib/tmux.js';
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { ReadModelService } from '../read-model.js';
-import { compareIssueIds, indexPanesByAgentKey, type AgentSnapshot, type SessionNode, type SessionNodeType } from '@overdeck/contracts';
+import { compareIssueIds, indexPanesByAgentKey, type AgentSnapshot, type ProjectSessionTree, type SessionNode, type SessionNodeType } from '@overdeck/contracts';
 import { normalizeAgentStatus } from '../services/agent-status.js';
 import { buildLintSessionNode } from './command-deck-lint-node.js';
 import { getBackendPanesForIssue } from '../services/backend-inventory.js';
 import { getDerivedIssueState } from '../services/derived-issue-state.js';
+import { createLastGoodReader } from '../services/last-good-read.js';
 import { getShipLog } from '../../../lib/cloister/ship-log.js';
 import { deriveSessionPresence } from '../services/session-presence.js';
 import { getAgentRuntimeState, getAgentState } from '../../../lib/agents.js';
@@ -480,6 +481,19 @@ async function resolveFeatureTitle(
 
 // ─── Route: GET /api/projects/:projectKey/session-tree ──────────────────────
 
+const readSessionTree = createLastGoodReader<ProjectSessionTree | null>('session tree');
+
+/** PAN-7164: one project's tree, or its last good one marked `stale`; never waits for a project that hangs. */
+export async function readProjectTree(
+  projectKey: string,
+  context: () => Promise<ActivityContext>,
+  load: typeof fetchProjectSessionTree = fetchProjectSessionTree,
+): Promise<ProjectSessionTree | null> {
+  const { value, stale } = await readSessionTree(projectKey, async () => load(projectKey, await context()));
+  if (!stale) return value ?? null;
+  return { projectKey, features: [], ...value, stale };
+}
+
 const getProjectSessionTreeRoute = HttpRouter.add(
   'GET',
   '/api/projects/:projectKey/session-tree',
@@ -490,10 +504,7 @@ const getProjectSessionTreeRoute = HttpRouter.add(
     const snapshot = yield* readModel.getSnapshot;
     const agentSnapshotsById = new Map(snapshot.agents.map((agent) => [agent.id, agent]));
 
-    const result = yield* Effect.tryPromise({
-      try: () => fetchProjectSessionTree(projectKey, { agentSnapshotsById }),
-      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-    });
+    const result = yield* Effect.promise(() => readProjectTree(projectKey, async () => ({ agentSnapshotsById })));
 
     if (result === null) {
       return jsonResponse({ error: 'Project not found' }, { status: 404 });
@@ -533,7 +544,7 @@ async function buildIssueTitleMap(): Promise<ReadonlyMap<string, string>> {
 export async function fetchProjectSessionTree(
   projectKey: string,
   sharedContext?: ActivityContext,
-): Promise<unknown | null> {
+): Promise<ProjectSessionTree | null> {
   const projects = listProjectsSync();
   const project = projects.find(p =>
     p.key === projectKey || (p.config as { name?: string }).name === projectKey
@@ -647,27 +658,18 @@ const getAllSessionTreesRoute = HttpRouter.add(
       return jsonResponse({ trees: [] });
     }
 
-    const results = yield* Effect.tryPromise({
-      try: async () => {
-        const allSessionsArr = await Effect.runPromise(listSessionNames()).catch(() => [] as string[]);
-        const sharedTmuxSessionNames = new Set(allSessionsArr.filter(s => s.trim()));
-
-        const issueTitles = await buildIssueTitleMap();
-        const sharedContext: ActivityContext = {
-          tmuxSessionNames: sharedTmuxSessionNames,
-          issueTitles,
-          agentSnapshotsById,
-        };
-
-        return Promise.all(
-          projectKeys.map(async (projectKey) => {
-            const tree = await fetchProjectSessionTree(projectKey, sharedContext);
-            return tree ?? { projectKey, features: [] };
-          }),
-        );
-      },
-      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-    });
+    // Read once per request, inside each project's time limit.
+    let shared: Promise<ActivityContext> | undefined;
+    const sharedContext = () => (shared ??= (async () => {
+      const sessionNames = await Effect.runPromise(listSessionNames()).catch(() => [] as string[]);
+      return {
+        tmuxSessionNames: new Set(sessionNames.filter(s => s.trim())),
+        issueTitles: await buildIssueTitleMap(),
+        agentSnapshotsById,
+      };
+    })());
+    const results = yield* Effect.promise(() => Promise.all(projectKeys.map(async (projectKey) =>
+      await readProjectTree(projectKey, sharedContext) ?? { projectKey, features: [] })));
 
     return jsonResponse({ trees: results });
   })),
@@ -693,7 +695,8 @@ const getProjectReleaseStatusRoute = HttpRouter.add(
     const result = yield* Effect.tryPromise({
       try: async () => {
         const { fetchProjectReleaseStatus } = await import('../../../lib/overdeck/project-pipelines.js');
-        return fetchProjectReleaseStatus(projectKey);
+        const { quietRedMain } = await import('../services/red-main.js');
+        return { ...await fetchProjectReleaseStatus(projectKey), quietRedMain: quietRedMain(projectKey) };
       },
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });

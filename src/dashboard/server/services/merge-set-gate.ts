@@ -49,10 +49,12 @@ import { reviewedHeadsForMerge } from '../../../lib/cloister/reviewed-heads-reco
 import { issueRunsTestsOnCi } from '../../../lib/cloister/verification-tests-mode.js';
 import type { ForgeType } from '../../../lib/forge.js';
 import { MERGE_REF_PIPELINE } from '../../../lib/forge-gitlab-merge.js';
-import { getMergeSet, type MergeSetRepoState } from '../../../lib/merge-set.js';
+import { getMergeSet, memberWorkspaceRoot, requiresMergeSet, type MergeSetRepoState } from '../../../lib/merge-set.js';
 import { getIssueWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import { memberReposForProject } from '../../../lib/overdeck/ready-set.js';
+import { resolveProjectReposForIssue } from '../../../lib/project-repos.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { hasRegisteredMembers, IncompleteMembershipError } from '../../../lib/workspace-manager/issue-members.js';
 import { polyrepoMergeStart, sameKnownCommit, type GitRun } from '../routes/workspaces/merge-target.js';
 import { DOOR_GIT_ENV, DOOR_GIT_MAX_BUFFER } from '../routes/workspaces/polyrepo-member-update.js';
 import { mergeSetHead, mergeSetHeadChanged, mergeSetPrimaryArtifact, resolveMergeSetMembers, unknownReviewedRepos, type MergeSetMembers } from '../routes/workspaces/polyrepo-merge-members.js';
@@ -118,11 +120,15 @@ export interface AutomaticMergeDeps {
   mergeSetGate?: (issueId: string) => Promise<MergeSetGateResult>;
 }
 
-/** True when the issue's project is a polyrepo project (`workspace.type: polyrepo`). */
+/**
+ * True when the issue merges as a merge set: an umbrella polyrepo project, or
+ * (PAN-6944) an issue that spans registered projects. A failed membership read throws.
+ */
 export function isPolyrepoIssue(issueId: string): boolean {
   const resolved = resolveProjectFromIssueSync(issueId);
   const config = resolved ? getProjectSync(resolved.projectKey) : null;
-  return config?.workspace?.type === 'polyrepo';
+  // A polyrepo config without a repo list also routes here, as it did before PAN-6944.
+  return requiresMergeSet(issueId, config) || config?.workspace?.type === 'polyrepo';
 }
 
 function featureBranch(issueId: string): string {
@@ -171,6 +177,10 @@ function defaultMemberFacts(issueId: string, repo: MergeSetRepoState): Promise<P
 }
 
 function defaultMemberCiNone(issueId: string): ReadonlySet<string> {
+  // PAN-6944: a spanning issue's members each declare `ci: none` in their own project config.
+  if (hasRegisteredMembers(issueId)) {
+    return new Set((resolveProjectReposForIssue(issueId) ?? []).filter(repo => repo.ciNone).map(repo => repo.repoKey));
+  }
   const resolved = resolveProjectFromIssueSync(issueId);
   const config = resolved ? getProjectSync(resolved.projectKey) : null;
   if (!resolved || !config) return new Set();
@@ -202,7 +212,7 @@ function automaticPipelineRefusal(facts: PrFacts, ciNone: boolean): string | nul
 async function judgeMember(
   issueId: string,
   repo: MergeSetRepoState,
-  context: { workspace: string; reviewed: Readonly<Record<string, string>>; ciNone: ReadonlySet<string> },
+  context: { repoDir: (repoKey: string) => string; reviewed: Readonly<Record<string, string>>; ciNone: ReadonlySet<string> },
   deps: MergeSetGateDeps,
 ): Promise<MergeSetMemberVerdict> {
   const url = repo.artifactUrl ?? '';
@@ -228,7 +238,7 @@ async function judgeMember(
   if (pipelineRefusal) return verdict(false, pipelineRefusal);
   const mergeStart = deps.mergeStart
     ?? ((repoDir, member, id, heads) => polyrepoMergeStart(memberGit(repoDir), member, id, heads));
-  const start = await mergeStart(join(context.workspace, repo.repoKey), repo, issueId, context.reviewed);
+  const start = await mergeStart(context.repoDir(repo.repoKey), repo, issueId, context.reviewed);
   if ('refusal' in start) return verdict(false, start.refusal);
   if (start.unpushed) {
     // The forge's checks and approval cover only the pushed branch, not the workspace commits above it.
@@ -275,7 +285,9 @@ export async function vanishedReviewedChange(
  * First failure wins. Never throws: an exception is a not-ready answer.
  */
 export async function evaluateMergeSetGate(issueId: string, deps: MergeSetGateDeps = {}): Promise<MergeSetGateResult> {
-  const headBranch = featureBranch(issueId);
+  // The issue's default branch; for a members set, the first member row's own source branch
+  // (PAN-6983: an adopted member keeps its PR's branch).
+  let headBranch = featureBranch(issueId);
   const notReady = (reason: string, rest: Partial<Omit<MergeSetGateResult, 'ready' | 'reason'>> = {}): MergeSetGateResult => ({
     ready: false,
     reason,
@@ -296,6 +308,7 @@ export async function evaluateMergeSetGate(issueId: string, deps: MergeSetGateDe
     const preflight = await (deps.members ?? resolveMergeSetMembers)(issueId);
     if ('missing' in preflight) return notReady(preflight.missing, { facts: { url: null, headSha, headBranch, forge: null } });
     const first = preflight.activeRepos[0];
+    if (first && preflight.mergeSet.layout === 'members') headBranch = first.sourceBranch;
     // The row's identity is the set's stable artifact, so a half-landed set cannot re-arm itself under a new URL.
     const facts = { ...mergeSetPrimaryArtifact(preflight.mergeSet), headSha, headBranch };
     if (preflight.blockers.length > 0) return notReady(preflight.blockers.join('; '), { facts });
@@ -310,7 +323,11 @@ export async function evaluateMergeSetGate(issueId: string, deps: MergeSetGateDe
 
     const workspace = await (deps.workspacePath ?? defaultWorkspacePath)(issueId);
     if (!workspace) return notReady(`the workspace for ${issueId} does not exist`, { facts });
-    const context = { workspace, reviewed: reviewed.heads, ciNone: (deps.memberCiNone ?? defaultMemberCiNone)(issueId) };
+    // PAN-6944: a member's checkout is found by its exact key; an unknown member throws (not ready).
+    const repoDir = preflight.mergeSet.layout === 'members'
+      ? (repoKey: string) => memberWorkspaceRoot(issueId, workspace, repoKey).dir
+      : (repoKey: string) => join(workspace, repoKey);
+    const context = { repoDir, reviewed: reviewed.heads, ciNone: (deps.memberCiNone ?? defaultMemberCiNone)(issueId) };
 
     const members: MergeSetMemberVerdict[] = [];
     for (const repo of preflight.activeRepos) members.push(await judgeMember(issueId, repo, context, deps));
@@ -340,8 +357,9 @@ function routesToMergeSet(issueId: string, options: { preferBranch?: string } | 
   if (isStrike(options)) return false;
   try {
     return (deps.isPolyrepo ?? isPolyrepoIssue)(issueId);
-  } catch {
-    return false;
+  } catch (error) {
+    // PAN-6944: a broken membership record goes to the merge-set gate, which refuses; the one-PR gate would merge one PR alone.
+    return error instanceof IncompleteMembershipError;
   }
 }
 

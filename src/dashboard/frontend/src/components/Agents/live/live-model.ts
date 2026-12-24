@@ -13,6 +13,7 @@
  * caller passes in: the issue's derived state, the agent's pending inputs and
  * its runtime snapshot.
  */
+import { permissionWaitLabel } from '@overdeck/contracts';
 import type { DerivedIssueState, DirectoryEntry } from '@overdeck/contracts';
 
 export type LiveSection = 'needs-you' | 'live' | 'waiting' | 'idle';
@@ -35,6 +36,8 @@ export interface LiveFacts {
   derived?: DerivedIssueState;
   /** `agentsById[entry.id]?.pendingInputKinds`. */
   pendingInputKinds?: readonly string[];
+  /** `agentsById[entry.id]?.approvalWaitingSince` (PAN-7057). */
+  approvalWaitingSince?: string;
   /** `agentsById[entry.id]?.pendingQuestionPrompt`. */
   pendingQuestionPrompt?: string | null;
   /** `agentRuntimeById[entry.runtimeId ?? entry.id]`. */
@@ -95,7 +98,7 @@ export function classifyEntry(entry: DirectoryEntry, facts: LiveFacts, now: Date
   const kinds = facts.pendingInputKinds ?? [];
 
   if (entry.state === 'blocked') {
-    if (kinds.includes('permissionRequest')) return reason('permission', 'needs-you', 'needs-you', 'permission prompt');
+    if (kinds.includes('permissionRequest')) return reason('permission', 'needs-you', 'needs-you', permissionWaitLabel(entry.approvalWaitingSince ?? facts.approvalWaitingSince, now.getTime()).toLowerCase());
     if (kinds.includes('exitPlanMode') || kinds.includes('enterPlanMode')) {
       return reason('plan-approval', 'needs-you', 'needs-you', 'plan approval');
     }
@@ -126,6 +129,7 @@ export function classifyEntry(entry: DirectoryEntry, facts: LiveFacts, now: Date
 
 function sinceOf(entry: DirectoryEntry, why: LiveReason, facts: LiveFacts): string | null {
   if (why.kind === 'api-error' && entry.providerError) return entry.providerError.at;
+  if (why.kind === 'permission') return entry.approvalWaitingSince ?? facts.approvalWaitingSince ?? entry.lastActivityAt;
   if (why.kind === 'paused' || why.kind === 'held') return entry.pause?.since ?? entry.lastActivityAt;
   if (why.section === 'live') return facts.runtime?.lastActivity ?? entry.lastActivityAt;
   return entry.lastActivityAt;

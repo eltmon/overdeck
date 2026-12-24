@@ -11,7 +11,12 @@
 
 export type PickupStage = 'open' | 'picked-up' | 'finished';
 export type PickupTone = 'rest' | 'machine' | 'human' | 'outcome' | 'bad';
-export type PickupStatusKey = 'done' | 'flight' | 'vetoed' | 'parked' | 'objection' | 'notready' | 'needsplan' | 'needsrelease' | 'pickable';
+export type PickupStatusKey = 'done' | 'flight' | 'vetoed' | 'parked' | 'objection' | 'notready' | 'needsplan' | 'needsrelease' | 'blocked' | 'zonebusy' | 'pickable';
+
+/** PAN-6395: why pickup holds a pickable issue back, as the issue-state route reports it. */
+export type PickupConstraint =
+  | { kind: 'blocked-by'; blockers: string[]; stalled?: Array<{ issue: string; state: 'parked' | 'vetoed' }> }
+  | { kind: 'zone-busy'; zone: string; zoneTitle: string; holder: string };
 
 export interface PickupFacts {
   ready: boolean; planned: boolean; parked: boolean; vetoed: boolean; blocksMain: boolean;
@@ -26,6 +31,8 @@ export interface PickupContext {
   rank?: number | null;
   autoPickupBacklog?: boolean;
   activeBookMember?: boolean;
+  /** PAN-6395: the dependency or zone wait from `GET /api/backlog/issue-state`. */
+  constraint?: PickupConstraint | null;
 }
 export interface PickupStatus { key: PickupStatusKey; label: string; tone: PickupTone; verdict: string }
 
@@ -42,6 +49,23 @@ export function pickupStageFor(state: string | null | undefined): PickupStage {
   if (state === 'merged' || state === 'closed') return 'finished';
   if (state === 'working' || state === 'in-review' || state === 'changes-requested' || state === 'ready') return 'picked-up';
   return 'open';
+}
+
+function listIssues(ids: readonly string[]): string {
+  if (ids.length <= 1) return ids[0] ?? '';
+  return `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
+}
+
+/**
+ * PAN-6395 D-5: the wait sentence. The same words as `describeWaitReason` in
+ * src/lib/backlog/pickup.ts, written here because the frontend does not import src/lib.
+ */
+export function constraintSentence(constraint: PickupConstraint): string {
+  if (constraint.kind === 'zone-busy') {
+    return `Not startable yet: ${constraint.holder} is working in ${constraint.zoneTitle}. It starts when ${constraint.holder} lands.`;
+  }
+  const stalled = (constraint.stalled ?? []).map((entry) => `, and ${entry.issue} is ${entry.state}`).join('');
+  return `Not startable yet: ${listIssues(constraint.blockers)} must land first${stalled}.`;
 }
 
 /** The pickup status of one issue. First match wins (PAN-6327 D-2). */
@@ -74,6 +98,13 @@ export function pickupStatus(facts: PickupFacts, context: PickupContext = {}): P
   const released = facts.released || context.autoPickupBacklog === true || context.activeBookMember === true;
   if (!released) {
     return { key: 'needsrelease', label: 'Needs release', tone: 'human', verdict: 'Not pickable yet: the plan waits for your release.' };
+  }
+  const constraint = context.constraint;
+  if (constraint?.kind === 'blocked-by') {
+    return { key: 'blocked', label: `Waiting for ${constraint.blockers.join(', ')}`, tone: 'rest', verdict: constraintSentence(constraint) };
+  }
+  if (constraint?.kind === 'zone-busy') {
+    return { key: 'zonebusy', label: 'Waiting: same area', tone: 'rest', verdict: constraintSentence(constraint) };
   }
   if (facts.gate === 'promote') {
     return { key: 'pickable', label: 'Pickable, first', tone: 'outcome', verdict: 'The Flywheel picks it up first, ahead of its rank.' };

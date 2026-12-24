@@ -147,6 +147,9 @@ export const PaneBar = memo(function PaneBar({ panes, activePaneId, onSelect, on
     }
   }, [menuKind])
 
+  // PAN-6977: one tab is "1 tab".
+  const tabCount = `${panes.length} ${panes.length === 1 ? 'tab' : 'tabs'}`
+
   return (
     <div className={styles.panebarWrap}>
       <div ref={barRef} className={styles.panebar} role="tablist" aria-label="Workspace panes">
@@ -286,10 +289,10 @@ export const PaneBar = memo(function PaneBar({ panes, activePaneId, onSelect, on
         className={styles.tabList}
         aria-haspopup="menu"
         aria-expanded={menu?.kind === 'tabs'}
-        aria-label={`${panes.length} tabs, list all tabs`}
+        aria-label={`${tabCount}, list all tabs`}
         onClick={() => toggleMenu('tabs')}
       >
-        {panes.length} tabs
+        {tabCount}
         <ChevronDown size={12} aria-hidden="true" />
       </button>
       {menu?.kind === 'tabs' &&

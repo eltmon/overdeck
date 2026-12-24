@@ -19,7 +19,7 @@ pan start PAN-42
 ```
 
 This command:
-1. Plans the issue first if it has no plan yet (`--plan interactive|auto|skip`)
+1. Plans the issue first if it has no plan yet (`--plan interactive|auto|skip|inline`)
 2. Creates a workspace (git worktree) if it doesn't exist
 3. Spawns an autonomous agent in a terminal-backend pane (Herdr by default)
 4. The agent reads the issue and plan, explores the codebase, and implements the solution
@@ -217,7 +217,9 @@ For an issue that is still in progress, use `pan review restart` or `pan start` 
 
 ## pan review request
 
-Request re-review after fixing feedback.
+Request review, or re-review after fixing feedback. With `--workspace <path>` it
+reviews a git worktree that `pan start` did not create; see
+[Review commands](/cli/review-commands#review-a-branch-built-outside-pan-start).
 
 ```bash
 pan review request min-123 -m "Fixed: added tests and removed duplication"

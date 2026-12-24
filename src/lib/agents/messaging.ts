@@ -20,7 +20,8 @@ import type { RuntimeName } from '../runtimes/types.js';
 import { ALLOW_SESSION_ROTATION_ON_RESUME } from '../session-rotation.js';
 import type { ModelId } from '../settings.js';
 import { closeAgentPane, launchAgentPane } from '../terminal-backends/launch.js';
-import { toPaneRole } from '../terminal-backends/prompt-guard.js';
+import { promptAuthorityRefusal, senderRefusalOf, tokensFromLaunchMetadata, toPaneRole } from '../terminal-backends/prompt-guard.js';
+import type { PromptSender } from '../terminal-backends/types.js';
 import { ensureMainInputTarget, type InputTarget } from './input-target.js';
 import { isAlive, isConfirmedDead } from './liveness.js';
 import {
@@ -47,6 +48,7 @@ import {
   deliverMessageWithTranscriptConfirmation,
   resilientDeliveryMethod,
 } from './delivery.js';
+import { inferMessageOrigin, runWithMessageOrigin } from './message-origin.js';
 import { formatMailFileContent } from './monitor-transport.js';
 import { getAgentRuntimeStateSync } from './runtime-state.js';
 import {
@@ -85,6 +87,8 @@ export interface MessageDeliveryOutcome {
   switchedFromSubagent?: string;
   /** PAN-4268: delivery was refused because input could not be moved to the main agent. */
   inputTargetRefusal?: { reason: string; inputTarget: InputTarget };
+  /** PAN-6286: the prompt guard does not let `opts.sender` write to this agent. Nothing was typed or queued. */
+  senderRefusal?: string;
 }
 
 export type MessageAgentOutcome = 'delivered' | 'queued';
@@ -174,11 +178,20 @@ function deliverWithOptionalKey(
   deliveryMethod: DeliveryMethod,
   dedupKey: string | undefined,
   steer = false,
+  sender?: PromptSender,
 ) {
-  if (steer) return deliverAgentMessage(normalizedId, message, caller, deliveryMethod, { submit: 'steer' });
-  return dedupKey !== undefined
-    ? deliverAgentMessage(normalizedId, message, caller, deliveryMethod, { dedupKey })
+  const from = sender ? { sender } : {};
+  if (steer) return deliverAgentMessage(normalizedId, message, caller, deliveryMethod, { submit: 'steer', ...from });
+  if (dedupKey !== undefined) return deliverAgentMessage(normalizedId, message, caller, deliveryMethod, { dedupKey, ...from });
+  return sender
+    ? deliverAgentMessage(normalizedId, message, caller, deliveryMethod, from)
     : deliverAgentMessage(normalizedId, message, caller, deliveryMethod);
+}
+
+/** PAN-6286: the outcome for a sender the prompt guard refuses. It leaves no mail: the target must not read the text later. */
+function senderRefused(normalizedId: string, reason: string): MessageDeliveryOutcome {
+  logAgentLifecycle(normalizedId, `messageAgent refused the sender: ${reason}`);
+  return { delivered: false, queuedToMail: false, reason, senderRefusal: reason };
 }
 
 /**
@@ -230,9 +243,11 @@ async function resumeThenDeliverKeyed(
   caller: string,
   agentState: AgentState | null,
   dedupKey: string,
+  sender?: PromptSender,
 ): Promise<MessageDeliveryOutcome> {
   const { resumeAgent } = await import('../agents.js');
-  const result = await resumeAgent(normalizedId);
+  // PAN-7204: the resume prompt is Overdeck's own text; only the keyed message below has the sender's origin.
+  const result = await runWithMessageOrigin({ origin: 'system', senderId: null }, () => resumeAgent(normalizedId));
   if (!result.success) {
     throw new Error(`Failed to auto-resume agent: ${result.error}`);
   }
@@ -241,7 +256,7 @@ async function resumeThenDeliverKeyed(
     message,
     `messageAgent:${caller}`,
     resolveAgentDeliveryMethod(agentState),
-    { dedupKey },
+    { dedupKey, ...(sender ? { sender } : {}) },
   );
   await appendTellInterventionForUserSource(normalizedId, caller);
   return {
@@ -252,16 +267,31 @@ async function resumeThenDeliverKeyed(
   };
 }
 
-
 export async function messageAgent(
   agentId: string,
   message: string,
   caller = 'internal',
   opts: MessageAgentRedriveOptions = {},
 ): Promise<MessageDeliveryOutcome> {
+  // PAN-7204: a stopped agent gets the message from `resumeAgent`, which does not know the sender.
+  return runWithMessageOrigin(inferMessageOrigin(caller, opts), () => messageAgentNow(agentId, message, caller, opts));
+}
+
+async function messageAgentNow(
+  agentId: string,
+  message: string,
+  caller: string,
+  opts: MessageAgentRedriveOptions,
+): Promise<MessageDeliveryOutcome> {
   const normalizedId = normalizeAgentId(agentId);
   // `let`: a PAN-6360 account move below relaunches the pane and rewrites the state.
   let agentState = getAgentState(normalizedId);
+
+  // PAN-6286: before a resume, queued mail or a key press. The delivery door checks again.
+  if (opts.sender) {
+    const refusal = promptAuthorityRefusal(tokensFromLaunchMetadata(agentState), opts.sender);
+    if (refusal) return senderRefused(normalizedId, refusal);
+  }
 
   // PAN-3879: conversations (conv-*) have no agents/<id>/state.json, so the
   // harness must come from the conversation row — the same resolver the
@@ -354,7 +384,7 @@ export async function messageAgent(
     }
     console.log(`[agents] Auto-resuming suspended agent ${normalizedId} to deliver message`);
     if (opts.dedupKey !== undefined) {
-      return resumeThenDeliverKeyed(normalizedId, message, caller, agentState, opts.dedupKey);
+      return resumeThenDeliverKeyed(normalizedId, message, caller, agentState, opts.dedupKey, opts.sender);
     }
     const { resumeAgent } = await import('../agents.js');
     const result = await resumeAgent(normalizedId, message);
@@ -398,7 +428,7 @@ export async function messageAgent(
       // door — no kickoff-riding, no post-hoc key recording, and no mail
       // backup (a keyed mail file is a replay channel: a monitor started
       // later would drain and print it as a second copy).
-      return resumeThenDeliverKeyed(normalizedId, message, caller, agentState, opts.dedupKey);
+      return resumeThenDeliverKeyed(normalizedId, message, caller, agentState, opts.dedupKey, opts.sender);
     }
 
     const { resumeAgent } = await import('../agents.js');
@@ -588,7 +618,7 @@ export async function messageAgent(
           console.error(`[agents] Fallback-restarted ${normalizedId} but no session id was recorded — feedback in mail queue`);
         }
       } else {
-        const delivery = await deliverWithOptionalKey(normalizedId, resumeMessage.message, 'resumeAgent:resume-prompt', resolveAgentDeliveryMethod(agentState), opts.dedupKey);
+        const delivery = await deliverWithOptionalKey(normalizedId, resumeMessage.message, 'resumeAgent:resume-prompt', resolveAgentDeliveryMethod(agentState), opts.dedupKey, false, opts.sender);
         delivered = delivery.ok;
         if (!delivery.ok) reason = 'resume prompt delivery failed';
       }
@@ -654,7 +684,9 @@ export async function messageAgent(
     // signal here, and nothing drains `*.pending.md` mail for these targets:
     // gating on the marker parked every message for good (2026-11-06).
     const deliveryMethod = resolveAgentDeliveryMethod(agentState);
-    const delivery = await deliverWithOptionalKey(normalizedId, message, `messageAgent:${caller}`, deliveryMethod, opts.dedupKey);
+    const delivery = await deliverWithOptionalKey(normalizedId, message, `messageAgent:${caller}`, deliveryMethod, opts.dedupKey, false, opts.sender);
+    const refusal = senderRefusalOf(delivery.failure);
+    if (refusal) return senderRefused(normalizedId, refusal);
     queueAgentMail(normalizedId, message, 'delivered', opts.dedupKey);
     await appendTellInterventionForUserSource(normalizedId, caller);
     return {
@@ -700,7 +732,7 @@ export async function messageAgent(
     } else {
       console.warn(`[agents] ${normalizedId} tmux session is a zombie (no ${expectedHarness} runtime) — attempting resume`);
       if (opts.dedupKey !== undefined) {
-        return resumeThenDeliverKeyed(normalizedId, message, caller, agentState, opts.dedupKey);
+        return resumeThenDeliverKeyed(normalizedId, message, caller, agentState, opts.dedupKey, opts.sender);
       }
       const { resumeAgent } = await import('../agents.js');
       const resumeResult = await resumeAgent(normalizedId, message);
@@ -775,7 +807,10 @@ export async function messageAgent(
         ? 'supervisor'
         : deliveryMethod,
       ...(steer ? { submit: 'steer' as const } : {}),
+      ...(opts.sender ? { sender: opts.sender } : {}),
     });
+    const refusal = senderRefusalOf(confirmedDelivery.lastDelivery?.failure);
+    if (refusal) return senderRefused(normalizedId, refusal);
     const steerDegraded = steer && confirmedDelivery.lastDelivery?.steered === false
       ? confirmedDelivery.lastDelivery.failure ?? 'delivered as a normal submit'
       : undefined;
@@ -826,7 +861,10 @@ export async function messageAgent(
     deliveryMethod,
     opts.dedupKey,
     steer,
+    opts.sender,
   );
+  const refusal = senderRefusalOf(delivery.failure);
+  if (refusal) return senderRefused(normalizedId, refusal);
 
   // Save a durable backup. Unlike `.pending.md` busy-turn mail, the Codex hook
   // does not replay `.delivered.md` backups because they have already landed —

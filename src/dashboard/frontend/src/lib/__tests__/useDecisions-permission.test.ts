@@ -43,6 +43,7 @@ function renderWithRows<T>(hook: () => T, rows: ConversationPendingInputRow[]) {
   queryClient.setQueryData(['fleet-needs-you'], { machines: [], unreachable: [] }); // PAN-4651: no linked machines
   // Seed every other query useDecisions runs, so the test-setup fetch guard sees no request.
   queryClient.setQueryData(['agent-requests'], []); // PAN-4941
+  queryClient.setQueryData(['agent-questions'], { questions: [], endedIds: [] }); // PAN-7201
   queryClient.setQueryData(['anywhere-status'], { viewer: { kind: 'root-session' } }); // PAN-4946
   queryClient.setQueryData(['mcp-oauth-approvals'], []); // PAN-4946
   queryClient.setQueryData(['anywhere-connector-notices'], []); // PAN-5070

@@ -8,6 +8,7 @@ import { searchAction } from './search.js';
 import { listAction } from './list.js';
 import { showAction } from './show.js';
 import { currentAction } from './current.js';
+import { treeAction } from './tree.js';
 import { costAction } from './cost.js';
 import { enrichAction } from './enrich.js';
 import { embedAction } from './embed.js';
@@ -225,6 +226,13 @@ export function registerConversationsCommands(program: Command): void {
     .description('Print the conversation you are currently running inside (deterministic — no scanning/guessing)')
     .option('--json', 'Output as JSON')
     .action((opts: { json?: boolean }) => currentAction(opts));
+
+  // ── tree (PAN-6966) ─────────────────────────────────────────────────────────
+  conversations
+    .command('tree [conv]')
+    .description('Print a conversation and everything it started: child conversations, workers, linked entries, issues and pull requests (read-only)')
+    .option('--json', 'Output as JSON')
+    .action((conv: string | undefined, opts: { json?: boolean }) => treeAction(conv, opts));
 
   // ── cost ────────────────────────────────────────────────────────────────────
   conversations

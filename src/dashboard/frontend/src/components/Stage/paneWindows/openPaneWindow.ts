@@ -4,6 +4,9 @@ import { flushPanesPersistence, usePanesStore, type WorkspacePane } from '../../
 import { draftKey, isDraftDirty, useCodeDrafts } from '../../explorer/code/code-drafts'
 import { readPreviewScrollRatio } from '../../explorer/code/preview-scroll'
 import { adoptedStashId, stashViewStateForPane, takeStashedViewState } from '../../explorer/code/view-state-registry'
+import type { PlanPlace } from '../../xbrief/document/DocumentViewer.jsx'
+import { hasPlanDraft, usePlanDrafts } from '../../xbrief/planDrafts'
+import { encodePlace, PLAN_WINDOW_FEATURES, WINDOW_BLOCKED_MESSAGE } from '../../xbrief/planWindow'
 import { isPaneDirty } from './dirtyPanes'
 import { paneWindowName } from './messages'
 import type { PaneWindowTarget } from './poppable'
@@ -30,22 +33,32 @@ export function stashCodePaneViewState(pane: WorkspacePane, forAdoption = false)
 /** The pane's text differs from disk in this window (D7, D19). */
 export function paneHasUnsavedText(pane: WorkspacePane): boolean {
   const key = codePaneDraftKey(pane)
-  if (key) return isDraftDirty(useCodeDrafts.getState().drafts[key])
+  if (key) return isDraftDirty(useCodeDrafts.getState().drafts[key]) || hasPlanDraft(key)
   return pane.paneType === 'editor' && isPaneDirty(pane.paneId)
 }
 
-export function paneWindowUrl(deckKey: string, paneId: string, previewScroll?: number): string {
+/** What to do about a pane's unsaved text before `action`. An edited copy of another file can only be exported or reset. */
+export function unsavedPaneMessage(pane: WorkspacePane, action: string): string {
+  const key = codePaneDraftKey(pane)
+  const copy = key && !isDraftDirty(useCodeDrafts.getState().drafts[key]) ? usePlanDrafts.getState().drafts[key]?.copy : undefined
+  if (!copy) return `Save ${pane.label} before ${action}.`
+  return `${pane.label} holds edits to the copy ${copy.name}. Export the copy to keep them, then choose Review edits and Reset draft before ${action}.`
+}
+
+export function paneWindowUrl(deckKey: string, paneId: string, previewScroll?: number, place?: PlanPlace): string {
   const params = new URLSearchParams({ deck: deckKey, pane: paneId })
   if (previewScroll !== undefined) params.set('scroll', previewScroll.toFixed(4))
+  if (place) params.set('place', encodePlace(place))
   return `/popout/pane?${params.toString()}`
 }
 
-export function openPaneWindow(deckKey: string, pane: WorkspacePane, target: PaneWindowTarget): boolean {
+/** `place`: where the plan viewer in this tab is, so the window opens there (PAN-7200). */
+export function openPaneWindow(deckKey: string, pane: WorkspacePane, target: PaneWindowTarget, place?: PlanPlace): boolean {
   if (target.kind === 'conversation') {
     return window.open(`/popout/conversation/${target.id}`, '_blank', CONVERSATION_WINDOW_FEATURES) !== null
   }
   if (paneHasUnsavedText(pane)) {
-    toast.error(`Save ${pane.label} before opening it in a new window.`)
+    toast.error(unsavedPaneMessage(pane, 'opening it in a new window'))
     return false
   }
   // D13: a detached tab must not be the reusable preview tab a tree click retargets.
@@ -54,11 +67,15 @@ export function openPaneWindow(deckKey: string, pane: WorkspacePane, target: Pan
   flushPanesPersistence()
   const scroll = readPreviewScrollRatio(document.querySelector(`[data-pane-id="${CSS.escape(pane.paneId)}"]`))
   stashCodePaneViewState(pane)
-  const opened = window.open(paneWindowUrl(deckKey, pane.paneId, scroll), paneWindowName(pane.paneId), PANE_WINDOW_FEATURES)
+  const opened = window.open(
+    paneWindowUrl(deckKey, pane.paneId, scroll, place),
+    paneWindowName(pane.paneId),
+    place ? PLAN_WINDOW_FEATURES : PANE_WINDOW_FEATURES,
+  )
   if (opened === null) {
     // No window will read it; a later editor of this tab must not restore it.
     takeStashedViewState(pane.paneId)
-    toast.error('The browser blocked the new window. Allow pop-ups for this site, then try again.')
+    toast.error(WINDOW_BLOCKED_MESSAGE)
     return false
   }
   return true

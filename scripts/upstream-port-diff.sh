@@ -54,10 +54,12 @@ records() {
   ' "$PORTS_FILE"
 }
 
+# Sets `header` for an upstream. check() runs it once per record, so it must not
+# need a subshell (PAN-7178).
 header_for() {
   case "$1" in
-    orca) echo '// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)' ;;
-    t3code) echo '// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' ;;
+    orca) header='// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)' ;;
+    t3code) header='// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' ;;
     *) return 1 ;;
   esac
 }
@@ -69,10 +71,20 @@ repo_for() {
   esac
 }
 
+# True when one of the first 10 lines, read into `head10`, is exactly $1.
+in_head10() {
+  local line
+  for line in ${head10[@]+"${head10[@]}"}; do
+    [[ "$line" == "$1" ]] && return 0
+  done
+  return 1
+}
+
 check() {
   local data
   data="$(records)" || exit 1
-  local failed=0 count=0 local_path upstream path commit file header head10 origin_line
+  local failed=0 count=0 local_path upstream path commit file header origin_line
+  local -a head10
   while IFS=$'\t' read -r local_path upstream path commit; do
     [[ -z "$local_path$upstream$path$commit" ]] && continue
     count=$((count + 1))
@@ -87,7 +99,7 @@ check() {
       failed=1
       continue
     fi
-    if ! header="$(header_for "$upstream")"; then
+    if ! header_for "$upstream"; then
       echo "upstream-ports: $local_path: unknown upstream '$upstream' (expected orca or t3code)"
       failed=1
       continue
@@ -108,12 +120,12 @@ check() {
       header="# ${header#// }"
       origin_line="# upstream: $path @ $commit"
     fi
-    head10="$(head -n 10 "$file")"
-    if ! grep -qxF -- "$header" <<<"$head10"; then
+    mapfile -t -n 10 head10 < "$file"
+    if ! in_head10 "$header"; then
       echo "upstream-ports: $local_path: first 10 lines lack the header '$header'"
       failed=1
     fi
-    if ! grep -qxF -- "$origin_line" <<<"$head10"; then
+    if ! in_head10 "$origin_line"; then
       echo "upstream-ports: $local_path: first 10 lines lack '$origin_line'"
       failed=1
     fi

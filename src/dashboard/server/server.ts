@@ -18,6 +18,8 @@ import { Effect, FileSystem, Layer, Option, Path } from 'effect';
 import { FetchHttpClient, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import { ServerConfig } from './config.js';
 import { markDashboardListening } from './dashboard-listening.js';
+import { deploymentCoherenceLayer } from './deployment-coherence-layer.js';
+import { startDashboardCopyService } from './services/dashboard-copy-service.js';
 import { EventStoreServiceLive } from './services/domain-services.js';
 import { ReadModelServiceLive } from './read-model.js';
 import { AgentsResolverLive } from '../../lib/overdeck/agents.js';
@@ -38,6 +40,7 @@ import { layer as BrowserProfilesBaseLive } from '../../lib/browser/profiles.js'
 import { layer as BrowserCookieImportBaseLive } from '../../lib/browser/cookie-import/service.js';
 import { layer as BrowserExtensionsBaseLive } from '../../lib/browser/extensions/service.js';
 import { layer as BrowserPasswordsLive } from '../../lib/browser/passwords/service.js';
+import { guardConnections } from '../../lib/connection-guard.js';
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
@@ -81,6 +84,7 @@ import { selfPullRequestsRouteLayer } from './routes/self-pull-requests.js'
 import { githubStateRouteLayer } from './routes/github-state.js'
 import { selfMemoryRouteLayer } from './routes/self-memory.js'
 import { agentRequestsRouteLayer } from './routes/agent-requests.js'
+import { agentQuestionsRouteLayer } from './routes/agent-questions.js'
 import { lanesRouteLayer } from './routes/lanes.js'
 import { workspacesRouteLayer } from './routes/workspaces.js'
 import { workspaceRegistryRouteLayer } from './routes/workspace-registry.js'
@@ -112,7 +116,9 @@ import { fleetWorkRouteLayer } from './routes/fleet-work.js'
 import { fleetProjectsRouteLayer } from './routes/fleet-projects.js'
 import { machinesProjectsRouteLayer } from './routes/machines-projects.js'
 import { fleetAwarenessRouteLayer } from './routes/fleet-awareness.js'
+import { staticFileResponse } from './static-file.js'
 import { needsYouRouteLayer } from './routes/needs-you.js'
+import { pageStatusRouteLayer } from './routes/page-status.js'
 import { factoryResultsRouteLayer } from './routes/factory-results.js'
 import { deliveryMetricsRouteLayer } from './routes/delivery-metrics.js'
 import { projectIssuesRouteLayer } from './routes/project-issues.js'
@@ -121,6 +127,9 @@ import { archMapsRouteLayer } from './routes/arch-maps.js'
 import { factorySignalsRouteLayer } from './routes/factory-signals.js'
 import { costsDigestRouteLayer } from './routes/costs-digest.js'
 import { issueWorkspaceRouteLayer } from './routes/issue-workspace.js'
+import { issueMembersRouteLayer } from './routes/issue-members.js'
+import { ticketWorkRouteLayer } from './routes/tickets.js'
+import { epicsRouteLayer } from './routes/epics.js'
 import { displayCurrencyRouteLayer } from './routes/display-currency.js'
 import { fleetUsageRouteLayer } from './routes/fleet-usage.js'
 import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
@@ -181,10 +190,14 @@ import { miscRouteLayer } from './routes/misc.js';
 import { paletteRouteLayer } from './routes/palette.js';
 import { conversationsRouteLayer } from './routes/conversations.js';
 import { conversationKickoffRouteLayer } from './routes/conversation-kickoff.js';
+import { conversationArchivedChildrenRouteLayer } from './routes/conversation-archived-children.js';
+import { conversationReadStateRouteLayer } from './routes/conversation-read-state.js';
+import { conversationIssueLinkRouteLayer } from './routes/conversation-issue-link.js';
 import { conversationPullRouteLayer } from './routes/conversation-pull.js';
 import { conversationPreviewPortsRouteLayer } from './routes/conversation-preview-ports.js';
 import { linkedOpenRouteLayer } from './routes/linked-open.js';
 import { conversationBookmarksRouteLayer } from './routes/conversation-bookmarks.js';
+import { conversationOutlineRouteLayer } from './routes/conversation-outline.js';
 import { conversationTriageRouteLayer } from './routes/conversation-triage.js';
 import { conversationScheduledMessagesRouteLayer } from './routes/conversation-scheduled-messages.js';
 import { conversationDraftsRouteLayer } from './routes/conversation-drafts.js'; // PAN-6034
@@ -201,6 +214,7 @@ import { conversationRewindRouteLayer } from './routes/conversation-rewind.js';
 import { eventsRouteLayer } from './routes/events.js';
 import { projectsRouteLayer } from './routes/projects.js';
 import { projectsMergeTrainRouteLayer } from './routes/projects-merge-train.js';
+import { projectsStatusOwnerRouteLayer } from './routes/projects-status-owner.js';
 import { projectChangesRouteLayer } from './routes/project-changes.js';
 import { mergeTrainRouteLayer } from './routes/merge-train.js';
 import { mergeTrainLanesRouteLayer } from './routes/merge-train-lanes.js';
@@ -243,6 +257,7 @@ import { linearMcpAuthRouteLayer } from './routes/linear-mcp-auth.js';
 import { terminalsRouteLayer } from './routes/terminals.js';
 import { discoveredSessionsRouteLayer } from './routes/discovered-sessions.js';
 import { ordersRouteLayer } from './routes/orders.js';
+import { ordersFromEpicRouteLayer } from './routes/orders-from-epic.js';
 import { artifactsRouteLayer } from './routes/artifacts.js';
 import { backlogRouteLayer } from './routes/backlog.js';
 import { featureRegistryRouteLayer } from './routes/feature-registry.js';
@@ -267,7 +282,9 @@ import { buildDashboardHealthResponse } from './health-response.js';
  * declarations do not account for.
  */
 export function installRawNodeHandlers(nodeServer: NodeServer): void {
-  // PAN-5492 D-6: first of all, so no upgrade listener registered after it runs for an MCP relay socket.
+  // PAN-7249: before everything, so each connection keeps an error listener whatever takes it.
+  guardConnections(nodeServer);
+  // PAN-5492 D-6: the first upgrade route, so no other route and no Effect handler sees an MCP relay socket.
   setupRelayIngressGuard(nodeServer);
   // PAN-5649 D14: first among the rest, so a marked wake-host request reaches none of them.
   setupWorkspaceWakeHost(nodeServer);
@@ -316,9 +333,9 @@ function bindAgentApiSocket(nodeServer: NodeServer): void {
 const HttpServerLive = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
-    // Always use Node's http.createServer() so we can attach the raw WebSocket
-    // terminal handler via the 'upgrade' event BEFORE Effect registers its own
-    // upgrade listeners. Bun fully implements Node's http module, so this works
+    // Always use Node's http.createServer() so we can attach the raw
+    // WebSocket routes (upgrade-dispatcher.ts) BEFORE Effect registers its own
+    // upgrade listener. Bun fully implements Node's http module, so this works
     // in both runtimes. BunHttpServer.layer was used previously but it uses
     // Bun.serve() which doesn't expose a raw upgrade event — that broke /ws/terminal.
     const [NodeHttpServer, NodeHttp] = yield* Effect.all([
@@ -458,37 +475,22 @@ const staticRouteLayer = HttpRouter.add(
       if (!indexInfo || indexInfo.type !== 'File') {
         return HttpServerResponse.text('Not Found', { status: 404 });
       }
-      // index.html must never be cached: it references hashed JS bundles that
-      // change on every build. If the browser caches an old index.html, it will
-      // load stale JS bundles and the user sees outdated UI.
-      return yield* HttpServerResponse.file(indexPath).pipe(
-        Effect.map((res) => HttpServerResponse.setHeader(res, 'Cache-Control', 'no-cache, no-store, must-revalidate')),
-        Effect.catch(() =>
-          Effect.succeed(HttpServerResponse.text('Internal Server Error', { status: 500 })),
-        ),
+      return yield* staticFileResponse(indexPath, 'index.html', request.headers['accept-encoding']).pipe(
+        Effect.catch(() => Effect.succeed(HttpServerResponse.text('Internal Server Error', { status: 500 }))),
       );
     }
 
-    const res = yield* HttpServerResponse.file(filePath).pipe(
-      Effect.catch(() =>
-        Effect.succeed(HttpServerResponse.text('Internal Server Error', { status: 500 })),
-      ),
+    return yield* staticFileResponse(filePath, pathService.relative(staticRoot, filePath), request.headers['accept-encoding']).pipe(
+      Effect.catch(() => Effect.succeed(HttpServerResponse.text('Internal Server Error', { status: 500 }))),
     );
-
-    // index.html must never be cached: it references hashed JS bundles that
-    // change on every build. If the browser caches an old index.html, it will
-    // load stale JS bundles and the user sees outdated UI.
-    if (filePath.endsWith('index.html')) {
-      return HttpServerResponse.setHeader(res, 'Cache-Control', 'no-cache, no-store, must-revalidate');
-    }
-
-    return res;
   }),
 );
 
 // ─── Route composition ────────────────────────────────────────────────────────
 
 export const makeRoutesLayer = Layer.mergeAll(
+  // PAN-7119 WI-8: first, so it wraps every other layer; names the cause of a 500 after the files changed.
+  deploymentCoherenceLayer,
   // PAN-3762: global middleware; requires a credential for non-local /api and /events requests.
   remoteRequestGateLayer,
   // PAN-4947 D-5: rate limit and audit public MCP requests through Tailscale Funnel.
@@ -521,6 +523,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   githubStateRouteLayer, // PAN-6698
   selfMemoryRouteLayer,
   agentRequestsRouteLayer,
+  agentQuestionsRouteLayer,
   lanesRouteLayer,
   workspacesRouteLayer,
   workspaceRegistryRouteLayer,
@@ -567,10 +570,14 @@ export const makeRoutesLayer = Layer.mergeAll(
   paletteRouteLayer,
   conversationsRouteLayer,
   conversationKickoffRouteLayer,
+  conversationArchivedChildrenRouteLayer,
+  conversationReadStateRouteLayer,
+  conversationIssueLinkRouteLayer,
   conversationPullRouteLayer,
   conversationPreviewPortsRouteLayer,
   linkedOpenRouteLayer,
   conversationBookmarksRouteLayer,
+  conversationOutlineRouteLayer,
   conversationTriageRouteLayer,
   conversationScheduledMessagesRouteLayer,
   conversationDraftsRouteLayer,
@@ -587,6 +594,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   eventsRouteLayer,
   projectsRouteLayer,
   projectsMergeTrainRouteLayer,
+  projectsStatusOwnerRouteLayer,
   projectChangesRouteLayer,
   mergeTrainRouteLayer,
   mergeTrainLanesRouteLayer,
@@ -629,6 +637,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   terminalsRouteLayer,
   discoveredSessionsRouteLayer,
   ordersRouteLayer,
+  ordersFromEpicRouteLayer,
   artifactsRouteLayer,
   featureRegistryRouteLayer,
   fsRouteLayer,
@@ -662,6 +671,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   machinesProjectsRouteLayer,
   fleetAwarenessRouteLayer,
   needsYouRouteLayer,
+  pageStatusRouteLayer,
   factoryResultsRouteLayer,
   deliveryMetricsRouteLayer,
   projectIssuesRouteLayer,
@@ -670,6 +680,9 @@ export const makeRoutesLayer = Layer.mergeAll(
   factorySignalsRouteLayer,
   costsDigestRouteLayer,
   issueWorkspaceRouteLayer,
+  issueMembersRouteLayer,
+  ticketWorkRouteLayer,
+  epicsRouteLayer,
   displayCurrencyRouteLayer,
   fleetUsageRouteLayer,
   settingsResolvedRouteLayer,
@@ -771,6 +784,7 @@ export const makeServerLayer = Layer.unwrap(
         yield* HttpServer.HttpServer;
         yield* Effect.sync(() => {
           markDashboardListening();
+          startDashboardCopyService(config.port);
           console.log(`[boot-timing] HTTP server listening at +${Math.round(performance.now())}ms (since process start)`);
           console.log(`[overdeck] Dashboard listening on http://${config.host}:${config.port}`);
           const mode = process.env['OVERDECK_MODE'] === 'production' ? 'production mode' : 'development mode';

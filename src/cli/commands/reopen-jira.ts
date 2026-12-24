@@ -30,6 +30,11 @@ export async function reopenJiraIssueCommand(issueId: string, options: JiraReope
   }
 
   const outcome = await transitionJiraIssue(key, 'todo');
+  if (outcome.kind === 'kept') {
+    // PAN-7108: status_owner: tracker — neither the transition nor the comment would be true of a kept ticket.
+    console.log(chalk.dim(outcome.message));
+    return true;
+  }
   const color = outcome.kind === 'transitioned' || outcome.kind === 'already' ? chalk.green : chalk.yellow;
   console.log(color(outcome.message));
 

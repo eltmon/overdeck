@@ -2,7 +2,8 @@
  * PAN-6519: delivery metrics in Work → Analytics, in a real browser — 1440 px
  * in light and dark, 390 px without horizontal scroll, keyboard reach of the
  * controls and an issue link, and the loading, empty, denied and
- * Experimental-features-off states.
+ * Experimental-features-off states. PAN-7338: the steps per week and of one
+ * pull request, "Where the time goes".
  *
  * Runs against an **isolated** dashboard (its own temp `OVERDECK_HOME`, never
  * the operator's live dashboard on :3011) and in its own browser contexts.
@@ -13,8 +14,8 @@
  * measurement. Seeding follows tests/pan-6515-acceptance.spec.ts.
  */
 
-import { test, expect, type Browser, type Page, type Route } from '@playwright/test';
-import type { DashboardSnapshot, DeliveryAttempt, DeliveryMetricsResponse } from '@overdeck/contracts';
+import { test, expect, type Browser, type Locator, type Page, type Route } from '@playwright/test';
+import type { DashboardSnapshot, DeliveryAttempt, DeliveryMetricsResponse, DeliveryTimeline } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
@@ -58,10 +59,32 @@ function ready(attempts: DeliveryAttempt[]): DeliveryMetricsResponse {
   };
 }
 
+const MIN = 60_000;
+/** A pull request that merged `weeksAgo` weeks before the last one, on 2026-12-10. */
+function timeline(prNumber: number, weeksAgo: number, over: Partial<DeliveryTimeline> = {}): DeliveryTimeline {
+  const mergedAt = NOW - 3 * DAY - weeksAgo * 7 * DAY;
+  return {
+    prNumber, way: 'pipeline', startedAt: mergedAt - 200 * MIN, workStartedAt: mergedAt - 180 * MIN, openedAt: mergedAt - 60 * MIN, mergedAt,
+    gateMs: 30 * MIN,
+    steps: {
+      reviewer: 5 * MIN, model: 50 * MIN, tool: 15 * MIN, gateRunning: 18 * MIN, gateWaiting: 12 * MIN,
+      ciRunning: 25 * MIN, runnerWait: 0, reviewWait: 20 * MIN, still: 55 * MIN,
+    },
+    ...over,
+  };
+}
+const UNKNOWN_GATES: Partial<DeliveryTimeline> = {
+  gateMs: null,
+  steps: {
+    reviewer: 5 * MIN, model: 40 * MIN, tool: 10 * MIN, gateRunning: null, gateWaiting: null, ciRunning: null, runnerWait: null, reviewWait: null, still: null,
+  },
+};
+
 const ATTEMPTS = [
   attempt('PAN-1', {
     outcome: 'verified', mergedAt: NOW - 12 * DAY, firstVerdict: 'APPROVED', reviewMinutes: 14, reopensAfterMerge: 0,
     cost: { cashUsd: 12.5, planUsd: 30, unknownUsd: 1, unpricedEvents: 0 },
+    timelines: [timeline(101, 1, UNKNOWN_GATES), timeline(102, 0)],
   }),
   attempt('PAN-2', { outcome: 'cancelled', workflow: 'fix', cost: { cashUsd: 2, planUsd: 0, unknownUsd: 0, unpricedEvents: 0 } }),
 ];
@@ -94,6 +117,12 @@ async function newPage(browser: Browser, viewport = { width: 1440, height: 900 }
   return { context, page: await context.newPage() };
 }
 
+/** Attach a screenshot of all of `target`: the panel is taller than the window, which would cut it off. */
+async function attachWhole(page: Page, target: Locator, name: string): Promise<void> {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 2400 });
+  await test.info().attach(name, { body: await target.screenshot(), contentType: 'image/png' });
+}
+
 let dashboard: IsolatedDashboard;
 
 test.beforeAll(async () => {
@@ -119,7 +148,10 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
       await expect(panel.getByTestId('delivery-cost-cash')).toContainText('14.50');
       await expect(panel.getByTestId('delivery-cost-plan')).toContainText('Plan (estimate)');
       await expect(panel.getByTestId('delivery-cost-plan')).toContainText('30');
-      await test.info().attach(`delivery-1440-${theme}`, { body: await panel.screenshot(), contentType: 'image/png' });
+      const weeks = panel.getByTestId('delivery-steps-weeks');
+      await expect(weeks.getByRole('columnheader')).toHaveText(['Step', /^2026-W50/, /^2026-W49/]);
+      await expect(weeks.getByTestId('delivery-step-gates').getByRole('cell')).toHaveText(['30.0', 'Unknown']);
+      await attachWhole(page, panel, `delivery-1440-${theme}`);
       await closeContextQuietly(context);
     });
   }
@@ -127,13 +159,24 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
   test('390 px fits without horizontal scroll', async ({ browser }) => {
     const { context, page } = await newPage(browser, { width: 390, height: 844 });
     await installFixtures(page);
-    await stubMetrics(page, (route) => route.fulfill({ json: ready(ATTEMPTS) }));
+    // Six weeks do not fit next to each other, so the weekly table has to scroll by itself.
+    const manyWeeks = attempt('PAN-1', { timelines: [0, 1, 2, 3, 4, 5].map((week) => timeline(110 - week, week)) });
+    await stubMetrics(page, (route) => route.fulfill({ json: ready([manyWeeks]) }));
 
     await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
     const panel = page.getByTestId('delivery-metrics-panel');
     await expect(panel.getByTestId('delivery-metrics-totals')).toBeVisible({ timeout: 30_000 });
+    await expect(panel.getByTestId('delivery-steps-weeks').getByRole('columnheader')).toHaveCount(7);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await test.info().attach('delivery-390', { body: await panel.screenshot(), contentType: 'image/png' });
+    const scrolled = await panel.getByTestId('delivery-steps-weeks').evaluate((table) => {
+      const container = table.parentElement!;
+      container.scrollLeft = 50;
+      const moved = container.scrollLeft;
+      container.scrollLeft = 0;
+      return moved;
+    });
+    expect(scrolled).toBe(50);
+    await attachWhole(page, panel, 'delivery-390');
     await closeContextQuietly(context);
   });
 
@@ -168,6 +211,26 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('issue-drawer')).toBeVisible({ timeout: 15_000 });
     expect(await page.evaluate(() => `${window.location.pathname}${window.location.search}`)).toContain('/work/analytics?project=overdeck&issue=PAN-1');
+    await closeContextQuietly(context);
+  });
+
+  test('keyboard reaches Show steps, and Enter shows the steps of the pull request (PAN-7338)', async ({ browser }) => {
+    const { context, page } = await newPage(browser);
+    await installFixtures(page);
+    await stubMetrics(page, (route) => route.fulfill({ json: ready(ATTEMPTS) }));
+
+    await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
+    const panel = page.getByTestId('delivery-metrics-panel');
+    await panel.getByTestId('delivery-steps-way').focus({ timeout: 30_000 });
+    const button = panel.getByRole('button', { name: 'Show steps' }).first();
+    // The issue link of the row, then its button; a scrollable table may take focus too.
+    for (let i = 0; i < 5 && !(await button.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+    await page.keyboard.press('Enter');
+    const steps = panel.getByTestId('delivery-steps-pr-steps');
+    await expect(steps.getByTestId('delivery-step-model')).toContainText('50.0');
+    await expect(panel.getByRole('button', { name: 'Hide steps' })).toHaveAttribute('aria-expanded', 'true');
+    await attachWhole(page, panel.getByTestId('delivery-steps'), 'delivery-steps-open');
     await closeContextQuietly(context);
   });
 

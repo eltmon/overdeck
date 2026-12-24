@@ -45,6 +45,31 @@ vi.mock('@linear/sdk', () => ({ LinearClient: jiraReopen.linearClient }));
 import { resolveTrackerType } from '../../../src/lib/tracker-utils.js';
 import { loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../src/lib/projects.js';
 
+// PAN-7108 (WI-8, reopen-remote-gate): reopenJiraIssueCommand prints the seam's
+// 'kept' message in dim text and skips the reopen comment.
+const jiraLifecycleMocks = vi.hoisted(() => ({
+  transitionJiraIssue: vi.fn(),
+  commentOnJiraIssue: vi.fn(),
+}));
+vi.mock('../../../src/lib/tracker/jira-lifecycle.js', () => ({
+  transitionJiraIssue: jiraLifecycleMocks.transitionJiraIssue,
+  commentOnJiraIssue: jiraLifecycleMocks.commentOnJiraIssue,
+}));
+
+const statusOwnerMocks = vi.hoisted(() => ({ trackerOwnsStatus: vi.fn(() => false) }));
+vi.mock('../../../src/lib/tracker/status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/tracker/status-owner.js')>()),
+  trackerOwnsStatus: statusOwnerMocks.trackerOwnsStatus,
+}));
+
+vi.mock('../../../src/lib/shadow-utils.js', async (importOriginal) => {
+  const { Effect } = await import('effect');
+  return {
+    ...(await importOriginal<typeof import('../../../src/lib/shadow-utils.js')>()),
+    getLinearApiKey: () => Effect.succeed('test-linear-key'),
+  };
+});
+
 const mockResolveProjectFromIssue = vi.mocked(resolveProjectFromIssueSync);
 
 const mockLoadProjectsConfig = vi.mocked(loadProjectsConfigSync);
@@ -202,5 +227,68 @@ describe('pan reopen routes Jira issues to the Jira reopen (PAN-5152)', () => {
 
     expect(jiraReopen.reopenJiraIssueCommand).toHaveBeenCalledWith('ACME-12', { force: true });
     expect(jiraReopen.linearClient).not.toHaveBeenCalled();
+  });
+});
+
+describe('pan reopen for a kept Linear ticket (PAN-7108)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockLoadProjectsConfig.mockReturnValue({
+      projects: {
+        myn: { name: 'Mind Your Now', path: '/home/user/myn', issue_prefix: 'MIN' },
+      },
+    });
+    mockResolveProjectFromIssue.mockReturnValue(null);
+  });
+
+  it('skips the transition and reopen comment, but still resets workspace state', async () => {
+    statusOwnerMocks.trackerOwnsStatus.mockReturnValue(true);
+    const searchHit = {
+      id: 'issue-uuid', identifier: 'MIN-99', title: 'Title', description: '',
+      url: 'https://linear.app/x/issue/MIN-99', state: Promise.resolve({ name: 'Done' }),
+    };
+    const createComment = vi.fn();
+    jiraReopen.linearClient.mockImplementation(function () {
+      return {
+        searchIssues: vi.fn(async () => ({ nodes: [searchHit] })),
+        issue: vi.fn(async () => ({ id: 'issue-uuid', comments: async () => ({ nodes: [] }) })),
+        createComment,
+        updateIssue: vi.fn(),
+      };
+    });
+
+    const { reopenCommand } = await import('../../../src/cli/commands/reopen.js');
+    await reopenCommand('MIN-99', { force: true });
+
+    expect(createComment).not.toHaveBeenCalled();
+  });
+});
+
+describe('reopenJiraIssueCommand for a kept ticket (PAN-7108)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  // The module is globally mocked above for the routing tests, so these two
+  // import the real implementation directly, bypassing that mock.
+  it('prints the kept message in dim text and sends no comment', async () => {
+    jiraLifecycleMocks.transitionJiraIssue.mockResolvedValue({ kind: 'kept', message: 'ACME-12: status left to Jira' });
+    const { reopenJiraIssueCommand } = await vi.importActual<typeof import('../../../src/cli/commands/reopen-jira.js')>('../../../src/cli/commands/reopen-jira.js');
+
+    const handled = await reopenJiraIssueCommand('ACME-12', { force: true });
+
+    expect(handled).toBe(true);
+    expect(jiraLifecycleMocks.commentOnJiraIssue).not.toHaveBeenCalled();
+  });
+
+  it('still transitions and comments when the setting is unset', async () => {
+    jiraLifecycleMocks.transitionJiraIssue.mockResolvedValue({ kind: 'transitioned', message: 'moved' });
+    jiraLifecycleMocks.commentOnJiraIssue.mockResolvedValue({ kind: 'ok', message: 'ok' });
+    const { reopenJiraIssueCommand } = await vi.importActual<typeof import('../../../src/cli/commands/reopen-jira.js')>('../../../src/cli/commands/reopen-jira.js');
+
+    const handled = await reopenJiraIssueCommand('ACME-12', { force: true });
+
+    expect(handled).toBe(true);
+    expect(jiraLifecycleMocks.commentOnJiraIssue).toHaveBeenCalledWith('ACME-12', expect.stringContaining('Issue reopened for re-work via Overdeck.'));
   });
 });

@@ -24,7 +24,7 @@
  * time) above the transcript.
  */
 
-import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { GitFork, TriangleAlert, AlertCircle, Wrench, ChevronDown, Copy } from 'lucide-react';
 
@@ -38,10 +38,12 @@ import { agentDisplayName, agentToConversation, isEndedAgent, sortIssueAgents, t
 import { getFriendlyModelName } from '../../lib/dashboard-utils';
 import { Money } from '../shared/Money';
 import { selectAgentById, useDashboardStore, useDerivedIssueState } from '../../lib/store';
+import { useConnectionState } from '../../lib/connectionState';
 import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
 import { ViewToggle } from '../shared/ViewToggle';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
+import { issueConversationName, wroteIssue, type IssueConversation, type IssueConversationsState } from '../issue-detail/useIssueConversations';
 import { NoAgentPrNotice } from './NoAgentPrNotice';
 import { noAgentPrNotice } from './deriveNoAgentPrNotice';
 import styles from '../CommandDeck/styles/command-deck.module.css';
@@ -83,20 +85,25 @@ export function pickDefaultDrawerAgent(agents: readonly SessionAgent[]): Session
  * Pick the session to show by default: a live work agent, then a live linked
  * conversation, then the agent rules above, then the latest conversation.
  * `conversations` is ordered by `linkedIssueConversations` (PAN-6824). One that
- * is not linked to this issue only worked on it, so it never displaces an agent.
+ * neither is linked to this issue nor wrote its commits only visited it, so it
+ * never displaces an agent. One that wrote them goes before an agent that did
+ * not work on the issue, such as its reviewer (PAN-7324).
  */
-export function pickDefaultSessionId(agents: readonly SessionAgent[], conversations: readonly Conversation[], issueId: string): string | null {
+export function pickDefaultSessionId(agents: readonly SessionAgent[], conversations: readonly IssueConversation[], issueId: string): string | null {
   const agent = pickDefaultDrawerAgent(agents);
   if (agent?.role === 'work' && !isEndedAgent(agent)) return agent.id;
-  return conversations.find((conversation) => conversation.sessionAlive && (isLinkedTo(conversation, issueId) || !agent))?.name ?? agent?.id ?? conversations[0]?.name ?? null;
+  const live = conversations.find((conversation) => conversation.sessionAlive && (ownsWork(conversation, issueId) || !agent));
+  const author = agent?.role === 'work' ? undefined : conversations.find(wroteIssue);
+  return live?.name ?? author?.name ?? agent?.id ?? conversations[0]?.name ?? null;
+}
+
+/** Whether the issue's work is this conversation's: it is linked to the issue, or it wrote the commits. */
+function ownsWork(conversation: IssueConversation, issueId: string | null | undefined): boolean {
+  return isLinkedTo(conversation, issueId) || wroteIssue(conversation);
 }
 
 function isLinkedTo(conversation: Conversation, issueId: string | null | undefined): boolean {
   return Boolean(issueId) && conversation.issueId?.toUpperCase() === issueId?.toUpperCase();
-}
-
-function conversationLabel(conversation: Conversation): string {
-  return conversation.title || conversation.name;
 }
 
 function conversationStatus(conversation: Conversation): 'working' | 'idle' | 'ended' {
@@ -114,8 +121,10 @@ function agentOptionLabel(agent: SessionAgent): string {
 interface DrawerAgentSessionProps {
   view: 'conversation' | 'terminal';
   agents: readonly SessionAgent[];
-  /** Conversations linked to the issue, best default first (PAN-6824). */
-  conversations?: readonly Conversation[];
+  /** Conversations that worked on the issue, best default first (PAN-6824, PAN-7324). */
+  conversations?: readonly IssueConversation[];
+  /** Whether `conversations` is complete. "No agent has run" shows only then. */
+  conversationsState?: IssueConversationsState;
   /** The agent id or linked-conversation name to display, resolved by the parent. */
   agentId: string | null;
   onSelectAgent: (agentId: string) => void;
@@ -195,7 +204,7 @@ function SessionPicker({ name, agents, conversations, selectedId, onSelect }: Se
                 data-testid={`drawer-conversation-option-${candidate.name}`}
                 onClick={() => select(candidate.name)}
               >
-                <span className="min-w-0 flex-1 truncate">{conversationLabel(candidate)}</span>
+                <span className="min-w-0 flex-1 truncate">{issueConversationName(candidate)}</span>
                 <span className="shrink-0 font-mono-ui text-[11.5px] text-muted-foreground">{conversationStatus(candidate)}</span>
               </MenuItemButton>
             ))}
@@ -219,7 +228,7 @@ function SessionSelect({ agents, conversations, selectedId, onSelect }: SessionP
         className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-card px-[8px] py-[4px] text-[12px] text-foreground"
       >
         {agents.map((candidate) => <option key={candidate.id} value={candidate.id}>{agentOptionLabel(candidate)}</option>)}
-        {conversations.map((candidate) => <option key={candidate.name} value={candidate.name}>{conversationLabel(candidate)}</option>)}
+        {conversations.map((candidate) => <option key={candidate.name} value={candidate.name}>{issueConversationName(candidate)}</option>)}
       </select>
     </>
   );
@@ -238,6 +247,20 @@ interface LinkedConversationSessionProps {
   onChangeView?: ((view: 'conversation' | 'terminal') => void) | undefined;
   /** What the operator can do next, above the transcript: the pick-up fix and the start controls (PAN-6829). */
   notice: ReactNode;
+}
+
+/** PAN-7060: the facts under the agent's name. They wrap between facts; a separator stays with the fact before it. */
+function AgentMetaRow({ items }: { items: readonly ReactNode[] }) {
+  return (
+    <div data-testid="drawer-agent-meta" className="flex shrink-0 flex-wrap items-center gap-x-[8px] gap-y-[2px] whitespace-nowrap border-b border-border px-[20px] pb-[9px] pt-[7px] text-[12px] text-muted-foreground">
+      {items.map((item, index) => (
+        <span key={index} className="flex min-w-0 max-w-full items-center gap-[8px]">
+          {item}
+          {index < items.length - 1 && <span aria-hidden>·</span>}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 /**
@@ -284,20 +307,13 @@ function LinkedConversationSession({ conversation, view, layout, viewToggle, too
   ].filter((item) => item !== null);
   return (
     <div data-testid={`drawer-tab-panel-${view}`} className="flex min-h-0 flex-1 flex-col">
-      <div data-section="AgentsLane" data-testid="drawer-agent-header" className="relative flex shrink-0 items-center gap-[8px] px-[20px] pt-[9px]">
+      <div data-section="AgentsLane" data-testid="drawer-agent-header" className="relative flex shrink-0 flex-wrap items-center gap-x-[8px] gap-y-[6px] px-[20px] pt-[9px]">
         {picker}
         {viewToggle}
         <span className="flex-1" />
         {toolsButton}
       </div>
-      <div data-testid="drawer-agent-meta" className="flex shrink-0 items-center gap-[8px] overflow-hidden whitespace-nowrap border-b border-border px-[20px] pb-[9px] pt-[7px] text-[12px] text-muted-foreground">
-        {metaItems.map((item, index) => (
-          <Fragment key={index}>
-            {index > 0 && <span aria-hidden>·</span>}
-            {item}
-          </Fragment>
-        ))}
-      </div>
+      <AgentMetaRow items={metaItems} />
       {notice && <div className="shrink-0 border-b border-border px-[20px] py-[10px] empty:hidden">{notice}</div>}
       <div data-section="SessionPanel" className="contents">
         <div className="min-h-0 flex-1 overflow-hidden">{panel}</div>
@@ -306,9 +322,9 @@ function LinkedConversationSession({ conversation, view, layout, viewToggle, too
   );
 }
 
-const NO_CONVERSATIONS: readonly Conversation[] = [];
+const NO_CONVERSATIONS: readonly IssueConversation[] = [];
 
-export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATIONS, agentId, onSelectAgent, onChangeView, issueId, hideComposer = false, layout = 'toolbar', belowHeader }: DrawerAgentSessionProps) {
+export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATIONS, conversationsState = 'ready', agentId, onSelectAgent, onChangeView, issueId, hideComposer = false, layout = 'toolbar', belowHeader }: DrawerAgentSessionProps) {
   const testId = `drawer-tab-panel-${view}`;
   const orderedAgents = useMemo(() => sortIssueAgents(agents), [agents]);
 
@@ -319,6 +335,10 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
   const linked = agent ? null : conversations.find((candidate) => candidate.name === agentId) ?? null;
   const conversation = useMemo(() => (agent ? agentToConversation(agent) : null), [agent]);
   const outcome = useAgentSessionOutcome(agent);
+  // PAN-6397 FR-16: until a snapshot from the server has applied, the store's
+  // agent list may be empty or stale (the localStorage cache can predate an
+  // agent), so "no agent has run" would be a guess.
+  const liveSnapshot = useConnectionState((s) => s.liveSnapshot);
 
   // Tool-call visibility toggle for the embedded ConversationPanel. Keyed by
   // agent.id (== session name) so it matches SessionPanel's key for the same
@@ -389,8 +409,8 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
     const header = layout === 'conversation-header';
     // Never next to a working conversation: the fix can tell the operator to detach its worktree.
     const working = (linked.sessionAlive && linked.isWorking === true) || Boolean(derived?.prOutsidePipeline?.workingConversation);
-    // A chat that only worked on the issue does not own it, so the no-agent surface stays available.
-    const onlyVisited = agents.length === 0 && !isLinkedTo(linked, issueId);
+    // A chat that only visited the issue does not own it, so the no-agent surface stays available.
+    const onlyVisited = agents.length === 0 && !ownsWork(linked, issueId);
     const showPrNotice = prNotice !== null && (onlyVisited || Boolean(derived?.prOutsidePipeline) || derived?.pr?.isDraft === true);
     return (
       <LinkedConversationSession
@@ -405,7 +425,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
             name={(
               <>
                 {linked.isWorking && linked.sessionAlive && <span aria-hidden className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-info motion-reduce:animate-none" />}
-                <span className="truncate">{conversationLabel(linked)}</span>
+                <span className="truncate">{issueConversationName(linked)}</span>
               </>
             )}
           />
@@ -414,13 +434,27 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
         onToggleHideToolCalls={toggleHideToolCalls}
         hideComposer={hideComposer}
         onChangeView={onChangeView}
-        notice={!working && (showPrNotice || onlyVisited) ? (
+        // PAN-6397 FR-16: before a live snapshot, the agent list is a guess, so no "no agent" notice or Start CTA.
+        notice={liveSnapshot && !working && (showPrNotice || onlyVisited) ? (
           <>
             {showPrNotice && <NoAgentPrNotice notice={prNotice} density="card" />}
             {onlyVisited && issueId && <StartAgentCta issueId={issueId} density="console" />}
           </>
         ) : null}
       />
+    );
+  }
+
+  if (!agent && !linked && (!liveSnapshot || conversationsState !== 'ready')) {
+    return (
+      <div
+        data-testid={testId}
+        className={layout === 'conversation-header' ? 'flex min-h-0 flex-1 flex-col' : 'rounded-[var(--radius)] border border-dashed border-border bg-card/60 p-[18px]'}
+      >
+        <p data-section="AgentsLoading" className={`text-[12px] text-muted-foreground${layout === 'conversation-header' ? ' m-auto px-[20px] py-[32px]' : ''}`}>
+          {liveSnapshot && conversationsState === 'failed' ? 'Overdeck could not read which conversations worked on this issue.' : 'Loading agents…'}
+        </p>
+      </div>
     );
   }
 
@@ -583,20 +617,13 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
     );
     return (
       <div data-testid={testId} className="flex min-h-0 flex-1 flex-col">
-        <div data-section="AgentsLane" data-testid="drawer-agent-header" className="relative flex shrink-0 items-center gap-[8px] px-[20px] pt-[9px]">
+        <div data-section="AgentsLane" data-testid="drawer-agent-header" className="relative flex shrink-0 flex-wrap items-center gap-x-[8px] gap-y-[6px] px-[20px] pt-[9px]">
           <SessionPicker name={name} agents={orderedAgents} conversations={conversations} selectedId={agent.id} onSelect={onSelectAgent} />
           {viewToggle}
           <span className="flex-1" />
           {toolsButton('')}
         </div>
-        <div data-testid="drawer-agent-meta" className="flex shrink-0 items-center gap-[8px] overflow-hidden whitespace-nowrap border-b border-border px-[20px] pb-[9px] pt-[7px] text-[12px] text-muted-foreground">
-          {metaItems.map((item, index) => (
-            <Fragment key={index}>
-              {index > 0 && <span aria-hidden>·</span>}
-              {item}
-            </Fragment>
-          ))}
-        </div>
+        <AgentMetaRow items={metaItems} />
         {ended && issueId ? (
           // D-13: the Conversation tab's resume path (Resume, Start with
           // overrides, or nothing, by StartAgentCta's own rules).

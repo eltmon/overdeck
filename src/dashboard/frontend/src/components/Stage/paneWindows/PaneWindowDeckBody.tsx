@@ -26,7 +26,8 @@ import { harnessForAgent } from '../../frame/deck/useCreateConversation'
 import { useDeckProjects } from '../../frame/deck/useDeckProjects'
 import { useIssueCosts } from '../../frame/deck/useIssueCosts'
 import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
-import { fetchConversations, useProjectScope } from '../../frame/deck/useProjectScope'
+import { useProjectScope } from '../../frame/deck/useProjectScope'
+import { fetchConversations } from '../../../lib/conversationListFetch'
 import { wikiPaneSpec } from '../../wiki/openWikiPane'
 import { IssueOverview } from '../IssueOverview'
 import { AgentPane } from '../panes/AgentPane'
@@ -92,7 +93,7 @@ function useConversations() {
 function HomeBody({ target, api }: { target: Target; api: StageApi }) {
   const { deckKey, paneId, post } = target
   const conversations = useConversations()
-  const { projectConvs, visibleFeatures, selectedRegisteredProject } = useProjectScope(deckKey, conversations)
+  const { projectConvs, visibleFeatures, selectedProjectData, selectedRegisteredProject, sessionTreesLoaded } = useProjectScope(deckKey, conversations)
   const { issueCosts, issueCostDetails } = useIssueCosts()
   return (
     <ProjectHome
@@ -107,6 +108,9 @@ function HomeBody({ target, api }: { target: Target; api: StageApi }) {
       onOpenPipelineIssue={(issueId) => post({ kind: 'issue-drawer', deckKey, paneId, issueId })}
       onOpenNeedsYou={(item) => post({ kind: 'needs-you', deckKey, paneId, key: item.key })}
       onOpenWiki={(wiki) => api.openPane(wikiPaneSpec(wiki))}
+      agentDataPending={!sessionTreesLoaded}
+      scan={selectedProjectData?.scan}
+      keptAt={selectedProjectData?.keptAt}
       api={api}
     />
   )

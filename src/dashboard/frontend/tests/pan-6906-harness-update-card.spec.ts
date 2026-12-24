@@ -10,7 +10,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { HarnessAutoUpdateFailure, HarnessAutoUpdateSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 import { closeContextQuietly } from './fixtures/route-teardown.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 test.setTimeout(120_000);
 
@@ -44,7 +46,9 @@ const SNAPSHOT: HarnessAutoUpdateSnapshot = {
 };
 
 async function installHarnessAutoUpdateFixture(page: Page): Promise<void> {
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\//, (ws) => ws.close());
+  await pollStatusRoutes(page);
   await page.route('**/api/harness-auto-update', (route) => route.fulfill({ json: SNAPSHOT }));
 }
 
@@ -113,8 +117,9 @@ test('the Settings failed-updates list wraps a long address and command at 1440x
     await installHarnessAutoUpdateFixture(page);
     await page.goto(`${dashboard.baseUrl}/settings`, { waitUntil: 'domcontentloaded' });
     const list = page.getByTestId('harness-update-failures');
-    await list.scrollIntoViewIfNeeded({ timeout: 15_000 });
+    // PAN-7016: wait for the cold Settings load first; toBeVisible does not need it in the viewport.
     await expect(list).toBeVisible({ timeout: 60_000 });
+    await list.scrollIntoViewIfNeeded();
 
     expect(await overflowingTextRanges(page, '[data-testid="harness-update-failures"]')).toEqual([]);
   } finally {

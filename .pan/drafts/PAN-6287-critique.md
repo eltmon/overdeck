@@ -1,0 +1,9 @@
+plan-digest: 158cef1e94dcc90b77be710ff00c600948814fd7f7646672dcc2af868c4fa006
+
+## blocks-the-design: check both session owners before accepting
+
+WI-1's after-snippet returns immediately when the token's own-kind owner matches. In `src/dashboard/server/routes/self-or-internal.ts`, lines 97-104, authorization chooses only one owner index today; the proposed second lookup runs only when that index has no owner. The agent lookup comes from `state.agentIdBySessionId` (`src/dashboard/server/read-model.ts`, lines 587-588), while the conversation lookup independently reads `conversation_files` (`src/lib/overdeck/conversations.ts`, lines 528-536). Thus, if a session id maps to agent A and foreign conversation B, A's token passes the proposed check. `/api/hooks/user-prompt-submit` then selects B by that same id and can update B's title (`src/dashboard/server/routes/hooks.ts`, lines 649-675 and 683-702). The plan explicitly extends this authorization helper to that route. Fetch both owners before accepting either. Reject if either owner is foreign, with the stated same-agent conversation exception; add a test where both indexes return different owners.
+
+## sharpens-framing: `agentId` remains an authorization claim
+
+D-2 and NFR-2 say extra body fields are ignored rather than refused, and WI-7 tells the docs to say the memory routes ignore body `agentId`. The proposed change leaves `src/dashboard/server/routes/hooks.ts`, lines 427-438, passing `body.agentId` into `src/dashboard/server/routes/self-or-internal.ts`, line 96, which returns 403 when it names another agent. The token derived subject does prevent `agentId` from changing memory identity, but this field can still refuse the request. State that distinction in D-2, NFR-2, and WI-7, or explicitly redesign the fresh-session authorization rule if all body identity fields must truly be ignored.

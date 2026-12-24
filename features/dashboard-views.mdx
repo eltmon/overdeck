@@ -32,10 +32,10 @@ once [Experimental features](#experimental-features) is turned on.
 | --- | --- | --- |
 | Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
 | Work | `/work/board` | Board, List, Loop, Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
-| Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. Its Home tab starts with a [header band](/features/mission-control#project-home): actions, facts (including how many Needs-you items wait outside the project) and tools. Below it are the pipeline, recent changes with a bookkeeping toggle, Browser and Explore. |
+| Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. Its Home tab starts with a [header band](/features/mission-control#project-home): actions, facts (including how many Needs-you items wait outside the project) and tools. Below it are the pipeline and the backlog, recent changes with a bookkeeping toggle, Browser and Explore. |
 | Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
 | Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
-| Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): the ranked open backlog, its dependency graph and pickup forecast. |
+| Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what it waits for, and the pickup forecast. |
 | Awaiting Merge | `/awaiting-merge` | Issues that are approved, green and ready to merge. |
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
@@ -50,6 +50,34 @@ once [Experimental features](#experimental-features) is turned on.
 | Context | `/context` | Edit the machine, project and workspace context layers. |
 | Settings | `/settings` | Every configuration section, autosaving. |
 | God View | `/god-view` | Experimental. A live activity river across agents. |
+
+### Token use in the top bar
+
+The "N agents working" button shows a small graph and a number such as `47k/min`. The number is the
+**output** your agents write per minute, averaged over the last 5 full minutes. The graph shows the
+output of each of the last 30 full minutes. Both change once a minute. They leave out tokens read
+again from the cache, which are almost all tokens and would hide how much your agents write.
+
+Point at the button, or move the keyboard focus to it, for the details: output, new input, tokens
+written to and read from the cache, requests per minute, the three sessions that write the most, each
+provider's share of the output, and the cost per hour. The cost is the API price of the last 60
+minutes, without a subscription, so on a plan you pay less than it says. Click the button for the
+agents menu, where each working session has its own rate.
+
+`0/min` and `—` mean different things:
+
+- **`0/min`** with a flat line: the agents at work wrote nothing in the last 5 minutes.
+- **`—`** with a dashed line: the rate is unknown. Either no figures have arrived for a few minutes, or
+  nothing has been counted yet while an agent works whose harness reports late or not at all.
+
+Claude Code reports each request as it ends. Codex, Pi and Oh My Pi report up to 5 minutes late; their
+tokens then appear in the minutes they were written. Kimi Code, OpenCode, Muse Code, Prime Agent, Grok
+Build, Antigravity and other ACP agents are not counted live. Sessions on a linked machine are counted
+on that machine.
+
+In a narrow window the graph goes first (below 1280 px) and then the number (below 1100 px); the agents
+menu shows both at every width. The phone app shows them above its conversation list. To hide all of
+it, turn off **Settings → Appearance → Token use in the top bar**.
 
 ## Home
 
@@ -117,7 +145,9 @@ this turn" send modes, and the context ring. Each appears as soon as the new con
   conversation's harness reads, so **Ask Codex** sends `/bug-fix` as `$bug-fix`. If a picked skill
   is turned off, a warning says the agent gets it as plain text and offers **Turn it on**.
 - **Attachments** (the **+** button, paste or drag and drop) upload at once, before the conversation
-  exists, and the new conversation receives them with your first message. A terminal can't read
+  exists, and the new conversation receives them with your first message. If you send while one is
+  still uploading, Home waits for it first ([Attaching files](/features/conversations#attaching-files)).
+  A terminal can't read
   attachments, so the terminal route leaves them out. Attachments you never send are deleted
   automatically 24 hours after the last one was added.
 - **`/pan` commands** start the new conversation and run there as soon as its session is ready, so
@@ -184,6 +214,13 @@ this browser tab, or **Board** the first time. It has these tabs:
 - **Loop** (`/work/loop`) shows issues, the Needs-you queue and pull requests side by side.
 - **Analytics** (`/work/analytics`) is the metrics dashboard. It is experimental.
 - **Feedback** (`/work/feedback`) groups customer feedback into issue proposals. It shows only when a project turns it on.
+
+When the page is too narrow for Board's five columns side by side, Board scrolls sideways
+instead of shrinking them, and a row of column buttons appears — one per column, each showing
+its title and count — to jump straight to a column that has scrolled out of view. On a touch
+screen, swiping over a card scrolls the board; dragging a card between columns needs a mouse or
+the keyboard. List puts each row's title on its own line once the page is too narrow for its
+usual single-line layout.
 
 The header holds a **Project** select and a **Find work** box. The select starts at **All
 projects** and lists every registered project; choosing one shows only that project's issues in
@@ -308,6 +345,31 @@ for subscription plan accounts at API list prices, and **Unknown account** for e
 is not known. **Per verified outcome** divides each figure by the verified attempts; with no
 verified attempt it says "No verified outcomes yet" instead of dividing by zero.
 
+**Where the time goes** shows, for each merged pull request, how the time from its start to its merge
+was spent. The first table gives the median minutes per week of the merge, for all pull requests or
+one **Way**: **Pipeline** (a planner or work agent built it) or **Conversation**. The second lists the
+pull requests, and **Show steps** opens the steps of one. The first four rows are phases: **Planning**,
+**Building**, **Open until merged** and **Start to merge**. Below them, each minute counts once, for the
+first step in this list that covers it, so a number is what is left after the steps above it:
+
+| Step | The minute counts here when |
+| --- | --- |
+| Reviewer working | A review or test agent was working. |
+| Model | The model of an agent or conversation that built the pull request was working. |
+| Tool | One of its tools ran, such as an edit, a search or a build. |
+| Gate running | A local lint, test, type-check or browser-test run was running. |
+| Gate waiting | Such a run waited for its turn, because Overdeck limits how many run at once. |
+| CI running | A GitHub Actions job was running. |
+| Waiting for a runner | A GitHub Actions job waited for a machine. |
+| Waiting for the review | A review was requested and had no verdict yet. |
+| Standing still | None of the above happened. |
+
+**Local gates** is Gate running and Gate waiting together. A step is **Unknown** when Overdeck could not
+read what it needs, for example the transcript of an agent that runs in a harness other than Claude Code
+or Codex; every step below it is then Unknown too. Gate running and Gate waiting are also Unknown for
+work that began before Overdeck started to log the waits, but their sum is known. "20.0 (5 of 7)" is the
+median of the 5 pull requests, of 7, whose value is known.
+
 A verified merge is **observing** until seven days have passed; its seven-day counts are not final,
 so they are left out. **Unknown is never zero**: a measure that could not be taken shows "Unknown",
 and the coverage line names what is missing: verified attempts without a request time, closed issues
@@ -357,6 +419,9 @@ Limits:
 - Regressions and rollbacks need [deployed revision verification](/features/issue-pipeline#deployed-revisions) on the project
   (`verification.release.enabled`); without it they show as unknown. A rollback is detected as a
   redeploy of the failed deployment's previous revision.
+- **Where the time goes** covers pull requests that merged after you installed this version, and those
+  of the 7 days before it. Work that a conversation did in a folder without the pull request's branch is
+  not counted, so its steps can be Unknown.
 - Answers to an agent's own AskUserQuestion and plan approvals are not counted as interventions, so
   the intervention-free rate can be too high.
 - Review verdicts are recorded when the reviewer's verdict reaches the running dashboard. A verdict
@@ -598,20 +663,24 @@ agent's work activity (the last hook event or transcript write): an agent whose 
 ago is already counted as finished.
 
 The **history chart** shows the last hour, 24 hours or 7 days: the **1h**, **24h** and **7d**
-buttons pick the range, at one point per minute, per 5 minutes or per hour. The legend toggles seven
-series: CPU, memory used, swap used, disk used, running agents, Docker containers and cost. CPU and
-memory are on by default. Percentages share the top panel. A **Count** panel appears when running
+buttons pick the range, at one point per minute, per 5 minutes or per hour. The legend toggles nine
+series: CPU, memory used, swap used, disk used, memory available (GiB), swap used (GiB), running
+agents, Docker containers and cost. CPU and memory used are on by default. Memory and swap cover the
+whole host, not only Overdeck's processes. Percentages share the top panel. A **GiB, whole host**
+panel appears when available memory or swap in GiB is on. A **Count** panel appears when running
 agents or Docker containers is on, and a **Cost per hour** panel appears when cost is on, so no
 panel mixes units. Times are UTC. A value Overdeck could not read is a gap in the line, never 0, and
 a shaded band labels each stretch with no data ("No data: the dashboard restarted at 14:36"). Hover
 the plot to read every visible series at that time, with the peak inside the point when it is higher than the
-average. Numbered markers above the plot show resource events such as CPU spikes and runaway
+average; for available memory it shows the low instead. Numbered markers above the plot show resource events such as CPU spikes and runaway
 processes; markers less than 16 px apart merge into one. The list under the chart shows the newest
 three ("Show all N annotations"). Click a marker, or **Show on page** in the list, to scroll to and
 flash the row the event names in Held by issue, the agent groups or Host processes; the entry says
 "Not on this page now" when that row is gone. **Open PAN-5448** opens the issue, and **Open
 conversation** opens the conversation. The history survives a dashboard restart: Overdeck keeps each
-closed 5-minute point for 7 days in `~/.overdeck/metrics/resources-history.jsonl`. Cost is billable
+5-minute point for 7 days in `~/.overdeck/metrics/resources-history.jsonl`, and saves the current one about once a minute, so a
+frozen host loses at most the last minute or so. In that file `cpu`, `mem`, `swap`, `disk` and
+`cpuPsi` are percentages, and `memAvailable` and `swapUsed` are GiB. Cost is billable
 token spend plus Fly compute per hour, and reads &#36;0 for Claude Code work until
 [#5879](https://github.com/eltmon/overdeck/issues/5879).
 
@@ -684,10 +753,13 @@ frees, and nothing changes until you confirm. The bytes count only what the acti
 file that a workspace hard-links stays on disk, so it is left out. Workspaces of open issues fold
 into one row and have no button; removing a closed issue's workspace comes with
 [#5921](https://github.com/eltmon/overdeck/issues/5921). Closed-issue Docker stacks are listed below
-the ranked list with a **Tear down** button. An "Everything else on /" row shows the used space the
-list does not cover. A peer dashboard (one running inside a workspace) does not measure disk and
+the ranked list with a **Tear down** button. **Kept after a clean-up** lists the Docker volumes that
+may hold data, such as a database: Overdeck keeps them for 7 days after it cleans up a workspace, shows
+the date, and **Remove now** deletes one earlier. If Overdeck cannot ask whether a volume is still
+needed, because no issue or no registered project belongs to it, it says "until you remove it". They do
+not count as reclaimable. An "Everything else on /" row shows the used space the list does not cover. A peer dashboard (one running inside a workspace) does not measure disk and
 shows "Measuring disk…". The same actions run from the CLI as `pan resources prune-volumes`,
-`prune-images`, `prune-build-cache`, `delete-venv <target>`, `clean-npm-cache`, `clean-bun-cache`
+`prune-images`, `prune-build-cache`, `delete-venv <target>`, `remove-kept-volume <target>`, `clean-npm-cache`, `clean-bun-cache`
 and `clean-uv-cache`; they only preview until you add `--yes`.
 
 ## Issue drawer and full issue view

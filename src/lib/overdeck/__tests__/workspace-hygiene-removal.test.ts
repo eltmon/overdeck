@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   archiveWorkspace: vi.fn(async () => {}),
 }));
 
+// PAN-7311: the folders here are no worktrees; tests/integration/workspace-removal.test.ts has the real question.
+vi.mock('../../workspaces/removal-guard.js', () => ({ workLostByRemoval: async () => null }));
+vi.mock('../../cloister/issue-closed.js', () => ({ confirmClosedForRemoval: async () => null }));
 vi.mock('node:child_process', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:child_process')>()),
   exec: mocks.exec,
@@ -140,11 +143,11 @@ describe('cleanupWorkspaceForIssue workspace removal (PAN-5959)', () => {
     expect(mocks.archiveWorkspace).not.toHaveBeenCalled();
   });
 
-  it('wipes the stack volumes, since the workspace and branch go too', async () => {
+  it('wipes the caches of the stack, since the workspace and branch go too', async () => {
     stubExec({ listed: '' });
 
     await cleanup();
 
-    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-999959', { wipeVolumes: true });
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-999959', { wipeVolumes: 'caches' });
   });
 });

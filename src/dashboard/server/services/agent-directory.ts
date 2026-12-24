@@ -51,7 +51,7 @@ import { getHarnessBehavior } from '@overdeck/contracts';
 import { isOperatorPause, listAgentStatesAsync, type AgentState } from '../../../lib/agents/agent-state-read.js';
 import { latestWorkerReportAt as defaultLatestWorkerReportAt } from '../../../lib/agents/worker/report.js';
 import { readWorkerFacts } from '../../../lib/agents/worker/facts.js';
-import { workerNumber } from '../../../lib/agents/worker/ids.js';
+import { workerFactsPath, workerNumber } from '../../../lib/agents/worker/ids.js';
 import { createSettledTtlPromiseCache, withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { getEnrichedConversationList } from '../../../lib/overdeck/conversation-list.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
@@ -95,6 +95,7 @@ export interface DirectoryConversationRow {
   readonly sessionAlive: boolean;
   readonly isWorking: boolean;
   readonly pendingInputCount: number;
+  readonly approvalWaitingSince?: string;
   readonly totalCost: number | null;
   /** PAN-4223: the parent link and lane facts; absent on rows from older enrichments. */
   readonly parentConversationId?: number | null;
@@ -204,8 +205,17 @@ async function defaultDerivedIssueStates(): Promise<ReadonlyMap<string, DerivedI
 /** Directory reads never write lifecycle log lines (D1). */
 const QUIET_RESOLVE = { resolveOptions: { logDiagnostic: () => {} } } as const;
 
+/** PAN-7176: `worker.json` is written once, so a name that was read stays right. By file path; null = the worker has no name. */
+const workerNames = new Map<string, string | null>();
+
 async function defaultReadWorkerName(agentId: string): Promise<string | null> {
-  return (await readWorkerFacts(agentId))?.name ?? null;
+  const path = workerFactsPath(agentId);
+  const known = workerNames.get(path);
+  if (known !== undefined) return known;
+  const facts = await readWorkerFacts(agentId);
+  if (!facts) return null;
+  workerNames.set(path, facts.name ?? null);
+  return facts.name ?? null;
 }
 
 function defaultListAgentStates(): Promise<readonly AgentState[]> {
@@ -570,6 +580,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
       harness: row.harness ?? 'unknown',
       model: row.model ?? 'unknown',
       state: conversationState(row),
+      ...(row.approvalWaitingSince ? { approvalWaitingSince: row.approvalWaitingSince } : {}),
       startedAt: row.createdAt,
       lastActivityAt: row.lastActivityAt ?? row.endedAt ?? row.createdAt,
       costUsd: typeof row.totalCost === 'number' ? row.totalCost : null,

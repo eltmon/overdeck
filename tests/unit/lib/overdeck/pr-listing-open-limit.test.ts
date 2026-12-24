@@ -24,7 +24,7 @@ vi.mock('../../../../src/lib/overdeck/github-listing-repos.js', () => ({ gitHubR
 import { PR_CACHE_TTL_MS, readOpenRepoPullRequests } from '../../../../src/lib/overdeck/pr-listing.js';
 
 function openRows(count: number) {
-  return Array.from({ length: count }, (_, i) => ({ number: i + 1, state: 'OPEN', mergeable: 'MERGEABLE' }));
+  return Array.from({ length: count }, (_, i) => ({ number: i + 1, state: 'OPEN', mergeable: 'MERGEABLE', isCrossRepository: false }));
 }
 
 function limitArg(args: readonly string[]): string | undefined {

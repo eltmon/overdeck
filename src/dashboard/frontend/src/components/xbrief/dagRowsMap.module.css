@@ -1,0 +1,82 @@
+/* PAN-6396: the wrapped view of the shared DAG renderer. */
+.map {
+  --band: color-mix(in srgb, var(--foreground) 7%, var(--background));
+  position: relative;
+}
+
+.map svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.quiet,
+.strong {
+  fill: none;
+  stroke: color-mix(in srgb, var(--foreground) 36%, var(--background));
+  stroke-width: 1.5;
+}
+
+.strong {
+  stroke: var(--foreground);
+}
+
+.map svg[data-dimmed] > .quiet {
+  opacity: 0.35;
+}
+
+.place {
+  position: absolute;
+  display: flex;
+}
+
+.place > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.band,
+.frame {
+  position: absolute;
+  inset-inline: 0;
+  border-radius: 10px;
+}
+
+.band {
+  background: var(--band);
+}
+
+.frame {
+  border: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+
+/* The label covers the lines behind it, so it stays readable. */
+.label {
+  position: absolute;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  padding: 0 5px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--background);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.onBand {
+  background: var(--band);
+}
+
+.label b {
+  margin-right: 4px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.softLabel {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}

@@ -6,9 +6,14 @@
  */
 import type { GitHubStatePayload } from './reducers.js';
 
+export interface KnownHeadBranch {
+  branch: string;
+  fromFork: boolean;
+}
+
 export interface ActiveGitHubState {
   onWebhook: (event: string, payload: GitHubStatePayload) => void;
-  headBranchOf: (repository: string, number: number) => string | null;
+  headBranchOf: (repository: string, number: number) => KnownHeadBranch | null;
 }
 
 let active: ActiveGitHubState | null = null;
@@ -29,6 +34,6 @@ export function noteGitHubWebhook(event: string, payload: unknown): void {
 }
 
 /** The head branch of a PR the store knows, else null. */
-export function knownHeadBranch(repository: string, number: number): string | null {
+export function knownHeadBranch(repository: string, number: number): KnownHeadBranch | null {
   return active?.headBranchOf(repository, number) ?? null;
 }

@@ -92,6 +92,13 @@ function makeWorkspace(doc: XBriefDocument): { projectPath: string; workspacePat
   return { projectPath: root, workspacePath };
 }
 
+/** PAN-6955: a doc whose item's files_scope is the given entries, not least the known glob the other fixtures use. */
+function makeScopeDoc(filesScope: string[]): XBriefDocument {
+  const doc = makeDoc();
+  doc.plan.items[0]!.metadata!.files_scope = filesScope;
+  return doc;
+}
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'planning-promotion-scenarios-'));
   vi.stubEnv('OVERDECK_HOME', join(root, 'home'));
@@ -225,5 +232,62 @@ describe('completePlanningForIssue activity rows (PAN-6732)', () => {
     expect(rows().filter((row) => !phases().includes(row))).toEqual([expect.objectContaining({
       audience: 'timeline', message: expect.stringContaining('retried for up to 2 hours'),
     })]);
+  });
+});
+
+function responseJson(response: { body: unknown }): Record<string, unknown> {
+  const payload = response.body as { body?: Uint8Array } | null;
+  const text = payload?.body ? new TextDecoder().decode(payload.body) : '{}';
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
+describe('promotion files_scope path kind (PAN-6955)', () => {
+  // hooks/stop-hook is not in KNOWN_EXTENSIONLESS_FILES, so these exercise the scopeKind wiring.
+  const writePrd = (workspacePath: string) => {
+    mkdirSync(join(workspacePath, '.pan', 'drafts'), { recursive: true });
+    writeFileSync(join(workspacePath, '.pan', 'drafts', `${ISSUE_ID.toLowerCase()}.md`), 'A requirement.\n'.repeat(60));
+  };
+  const complete = () => completePlanningForIssue({
+    request: {},
+    id: ISSUE_ID,
+    body: { skipKill: true },
+    eventStore: { append: () => Effect.void },
+    linear: {},
+    lifecycle: { removeLabel: () => Effect.void, addLabel: () => Effect.void },
+  });
+
+  // Nested under .pan so the workspace stays a PRE_WORKTREE_METADATA_DIRS-only
+  // dir (worktree-ops.ts): a top-level fixture dir would make completePlanningForIssue
+  // take the real-git-repo path, which needs a registered project.
+  it('completePlanningArtifacts writes the spec for an existing file', async () => {
+    const { projectPath, workspacePath } = makeWorkspace(makeScopeDoc(['.pan/hooks/stop-hook']));
+    mkdirSync(join(workspacePath, '.pan', 'hooks'), { recursive: true });
+    writeFileSync(join(workspacePath, '.pan', 'hooks', 'stop-hook'), '#!/bin/sh\n');
+
+    await completePlanningArtifacts({ projectPath, workspacePath, issueId: ISSUE_ID });
+
+    expect(writeSpecForIssue).toHaveBeenCalledTimes(1);
+  });
+
+  it('completePlanningForIssue returns 200 for an existing file at that path', async () => {
+    const { workspacePath } = makeWorkspace(makeScopeDoc(['.pan/hooks/stop-hook']));
+    mkdirSync(join(workspacePath, '.pan', 'hooks'), { recursive: true });
+    writeFileSync(join(workspacePath, '.pan', 'hooks', 'stop-hook'), '#!/bin/sh\n');
+    writePrd(workspacePath);
+
+    const response = await complete();
+
+    expect(response.status).toBe(200);
+  });
+
+  it('completePlanningForIssue returns 422 naming files-scope-broad for a directory at that path', async () => {
+    const { workspacePath } = makeWorkspace(makeScopeDoc(['.pan/hooks/stop-hook']));
+    mkdirSync(join(workspacePath, '.pan', 'hooks', 'stop-hook'), { recursive: true });
+    writePrd(workspacePath);
+
+    const response = await complete();
+
+    expect(response.status).toBe(422);
+    expect(JSON.stringify(responseJson(response))).toContain('files-scope-broad');
   });
 });

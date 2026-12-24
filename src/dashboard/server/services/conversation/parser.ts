@@ -1,10 +1,11 @@
 import { open, readFile, stat } from 'node:fs/promises';
+import { startConversationWork } from '../../../../lib/conversation-work.js';
 import type { ChatMessage, CompactBoundary, ProposedPlan, WorkLogEntry } from '@overdeck/contracts';
 import { observedEffortFromRecord } from '../../../../lib/claude-effort-transcript.js';
 import { calculateCost, getPricing } from '../../../../lib/cost.js';
 import { summarizeToolInputForWorkLog } from '../format-tool-input.js';
 import { findLastCompactBoundary } from './compact-boundary.js';
-import { renderableUserText } from './message-filters.js';
+import { provisionalKind, renderableUserText } from './message-filters.js';
 import { isBuiltInSlashCommandRecord } from '../../../../lib/transcript-slash-commands.js';
 import { providerFromModel } from './provider.js';
 import {
@@ -28,6 +29,8 @@ export async function parseConversationMessages(
   sessionFile: string,
   fromByteOffset = 0,
   priorState?: ParseState,
+  /** PAN-7155: read as if the file ended here (a line start), to parse a range of older records. */
+  endOffset = Number.POSITIVE_INFINITY,
 ): Promise<ParseResult> {
   // Read only new content from the byte offset — avoids re-reading the entire JSONL every tick
   let fileStats: Awaited<ReturnType<typeof stat>>;
@@ -60,7 +63,7 @@ export async function parseConversationMessages(
       latestCompactSummary: priorState?.latestCompactSummary,
     };
   }
-  const fileSize = fileStats.size;
+  const fileSize = Math.min(fileStats.size, endOffset);
 
   // File was truncated or rotated since last read — signal reset to caller
   if (fromByteOffset > fileSize) {
@@ -91,7 +94,7 @@ export async function parseConversationMessages(
   const toRead = Math.max(0, Math.min(fileSize - fromByteOffset, MAX_READ_BYTES));
   const isIncremental = fromByteOffset > 0;
 
-  let newText = '';
+  let newBytes = Buffer.alloc(0);
   let newByteOffset = fromByteOffset;
 
   if (toRead > 0) {
@@ -105,11 +108,11 @@ export async function parseConversationMessages(
 
         if (lastNewline !== -1) {
           // At least one complete line — advance only past complete lines
-          newText = buf.toString('utf-8', 0, lastNewline + 1);
+          newBytes = buf.subarray(0, lastNewline + 1);
           newByteOffset = fromByteOffset + lastNewline + 1;
         } else if (!isIncremental && fromByteOffset + bytesRead >= fileSize) {
           // Full parse at EOF with no trailing newline — include trailing bytes
-          newText = buf.toString('utf-8', 0, bytesRead);
+          newBytes = buf.subarray(0, bytesRead);
           newByteOffset = fromByteOffset + bytesRead;
         } else if (fromByteOffset + bytesRead >= fileSize) {
           // Incremental parse at EOF with no newline — don't advance, wait for completion
@@ -122,10 +125,10 @@ export async function parseConversationMessages(
           const { bytesRead: fullBytesRead } = await fh.read(fullBuf, 0, remaining, fromByteOffset);
           const fullLastNewline = fullBuf.lastIndexOf('\n', fullBytesRead - 1);
           if (fullLastNewline !== -1) {
-            newText = fullBuf.toString('utf-8', 0, fullLastNewline + 1);
+            newBytes = fullBuf.subarray(0, fullLastNewline + 1);
             newByteOffset = fromByteOffset + fullLastNewline + 1;
           } else if (!isIncremental) {
-            newText = fullBuf.toString('utf-8', 0, fullBytesRead);
+            newBytes = fullBuf.subarray(0, fullBytesRead);
             newByteOffset = fromByteOffset + fullBytesRead;
           } else {
             newByteOffset = fromByteOffset;
@@ -136,8 +139,6 @@ export async function parseConversationMessages(
       await fh.close();
     }
   }
-
-  const lines = newText.split('\n');
 
   const messages: ChatMessage[] = [];
   const workLog: WorkLogEntry[] = [];
@@ -155,7 +156,8 @@ export async function parseConversationMessages(
   const pendingToolUse = priorState?.pendingToolUse ?? new Map<string, WorkLogEntry>();
   // Map tool_use id → pre-arrived tool_result (waiting for tool_use)
   const unresolvedResults = priorState?.unresolvedResults ?? new Map<string, { resultText?: string; isError: boolean; rawContent: unknown }>();
-  // Monotonic sequence counter per JSONL line
+  // A row's sequence is the byte offset of its JSONL line (PAN-7155), so a record has the same
+  // sequence whether the parse started at byte 0 or in the middle of the file.
   let sequence = priorState?.lastSequence ?? 0;
   // Plan mode: track ExitPlanMode tool_use id → ProposedPlan
   let proposedPlan: ProposedPlan | undefined = priorState?.proposedPlan;
@@ -183,11 +185,13 @@ export async function parseConversationMessages(
   // would emit an invalid ID-only assistant delta.
   const pendingAssistantIdForEdits = priorState?.pendingAssistantId;
 
-  let lineByteOffset = fromByteOffset;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    const currentLineByteOffset = lineByteOffset;
-    lineByteOffset += Buffer.byteLength(line, 'utf-8') + (i < lines.length - 1 ? 1 : 0);
+  let endWork = startConversationWork('parseConversationMessages', sessionFile);
+  for (let lineStart = 0; lineStart < newBytes.length;) {
+    const newline = newBytes.indexOf(0x0a, lineStart);
+    const lineEnd = newline === -1 ? newBytes.length : newline;
+    const line = newBytes.toString('utf-8', lineStart, lineEnd);
+    const lineSequence = fromByteOffset + lineStart;
+    lineStart = lineEnd + 1;
     if (!line.trim()) continue;
 
     let entry: JsonlEntry;
@@ -196,7 +200,7 @@ export async function parseConversationMessages(
     } catch {
       continue;
     }
-    const lineSequence = sequence++;
+    sequence = lineSequence;
     const seenEffort = observedEffortFromRecord(entry);
     if (seenEffort) observedEffort = seenEffort;
 
@@ -230,10 +234,12 @@ export async function parseConversationMessages(
         const text = renderableUserText(rawContent, { slashCommands: entry.scheduledTaskId === undefined });
         if (text !== null) {
           const ts = entry.timestamp ?? new Date().toISOString();
+          const kind = provisionalKind(entry, rawContent);
           messages.push({
-            id: entry.uuid ?? `user-${messages.length}`,
+            id: entry.uuid ?? `user-${lineSequence}`,
             role: 'user',
             text,
+            ...(kind ? { kind } : {}),
             createdAt: ts,
             sequence: lineSequence,
             ...(isBuiltInSlashCommandRecord(rawContent) ? { localCommand: true } : {}),
@@ -286,22 +292,26 @@ export async function parseConversationMessages(
 
         // Collect all text blocks, joining with newlines to preserve multiline input
         const textBlocks: string[] = [];
+        const rawTexts: string[] = [];
         let hasBuiltInSlashCommand = false;
         for (const block of rawContent as ContentBlock[]) {
           if (block.type === 'text' && block.text) {
             const text = renderableUserText(block.text, { slashCommands: entry.scheduledTaskId === undefined });
             if (text !== null) {
               textBlocks.push(text);
+              rawTexts.push(block.text);
               if (isBuiltInSlashCommandRecord(block.text)) hasBuiltInSlashCommand = true;
             }
           }
         }
         if (textBlocks.length > 0) {
           const ts = entry.timestamp ?? new Date().toISOString();
+          const kind = provisionalKind(entry, rawTexts.join('\n'));
           messages.push({
-            id: entry.uuid ?? `user-${messages.length}`,
+            id: entry.uuid ?? `user-${lineSequence}`,
             role: 'user',
             text: textBlocks.join('\n'),
+            ...(kind ? { kind } : {}),
             createdAt: ts,
             ...(hasBuiltInSlashCommand ? { localCommand: true } : {}),
             sequence: lineSequence,
@@ -360,7 +370,7 @@ export async function parseConversationMessages(
           assistantText += block.text;
         } else if (block.type === 'thinking' && block.thinking) {
           workLog.push({
-            id: `${entry.uuid ?? msg.id ?? `asst-${messages.length}`}-thinking-${blockIndex}`,
+            id: `${entry.uuid ?? msg.id ?? `asst-${lineSequence}`}-thinking-${blockIndex}`,
             createdAt: entry.timestamp ?? new Date().toISOString(),
             label: 'thinking',
             detail: block.thinking,
@@ -398,7 +408,7 @@ export async function parseConversationMessages(
               const input = block.input as Record<string, unknown>;
               const filePath = typeof input.file_path === 'string' ? input.file_path : undefined;
               if (filePath) {
-                const asstId = pendingAssistant?.id ?? pendingAssistantIdForEdits ?? entry.uuid ?? msg.id ?? `asst-${messages.length}`;
+                const asstId = pendingAssistant?.id ?? pendingAssistantIdForEdits ?? entry.uuid ?? msg.id ?? `asst-${lineSequence}`;
                 // If no pendingAssistant, this tool_use UUID is orphaned — the text entry
                 // will merge it into the final message with a different UUID.
                 if (!pendingAssistant) {
@@ -453,7 +463,7 @@ export async function parseConversationMessages(
       }
 
       if (assistantText) {
-        const newId = entry.uuid ?? msg.id ?? `asst-${messages.length}`;
+        const newId = entry.uuid ?? msg.id ?? `asst-${lineSequence}`;
         // Flush previous pending assistant
         if (pendingAssistant) {
           messages.push(pendingAssistant);
@@ -486,7 +496,7 @@ export async function parseConversationMessages(
         }
         orphanToolUseIds.clear();
         pendingAssistant = {
-          id: entry.uuid ?? msg.id ?? `asst-${messages.length}`,
+          id: entry.uuid ?? msg.id ?? `asst-${lineSequence}`,
           role: 'assistant',
           text: assistantText,
           // createdAt = when the assistant response was generated (preserves
@@ -504,7 +514,7 @@ export async function parseConversationMessages(
         };
       }
     } else if (entry.type === 'system' && (entry as Record<string, unknown>).subtype === 'compact_boundary') {
-      contextBoundaryOffset = currentLineByteOffset;
+      contextBoundaryOffset = lineSequence;
       latestAssistantUsage = null;
       maxObservedInputTokens = 0;
       const meta = (entry as Record<string, unknown>).compactMetadata as Record<string, unknown> | undefined;
@@ -559,7 +569,10 @@ export async function parseConversationMessages(
         const planFilePath = typeof attachment.planFilePath === 'string' ? attachment.planFilePath : undefined;
         if (planFilePath) {
           try {
-            const planContent = (await readFile(planFilePath, 'utf-8')).trim();
+            endWork();
+            const planContent = (await readFile(planFilePath, 'utf-8').finally(() => {
+              endWork = startConversationWork('parseConversationMessages', sessionFile);
+            })).trim();
             if (planContent) {
               const id = ((entry as Record<string, unknown>).uuid as string | undefined) ?? `plan-${lineSequence}`;
               proposedPlan = {
@@ -594,10 +607,12 @@ export async function parseConversationMessages(
             pendingAssistant = null;
           }
           const ts = entry.timestamp ?? new Date().toISOString();
+          const kind = provisionalKind({ ...entry, origin: attachment.origin }, text);
           messages.push({
             id: ((entry as Record<string, unknown>).uuid as string | undefined) ?? `queued-${lineSequence}`,
             role: 'user',
             text: renderableText,
+            ...(kind ? { kind } : {}),
             createdAt: ts,
             sequence: lineSequence,
           });
@@ -670,6 +685,7 @@ export async function parseConversationMessages(
     streaming = true;
   }
 
+  endWork();
   return {
     messages,
     workLog,
@@ -733,6 +749,16 @@ export async function parseEntireConversation(
   return last;
 }
 
+type FileEdits = NonNullable<ParseResult['fileEditsByAssistantId']>;
+
+/** Adds `more` to `into`, keeping one entry per file and message. */
+export function mergeFileEdits(into: FileEdits, more: FileEdits | undefined): void {
+  for (const [id, edits] of more ?? []) {
+    const existing = into.get(id) ?? [];
+    into.set(id, [...existing, ...edits.filter((edit) => !existing.some((known) => known.filePath === edit.filePath))]);
+  }
+}
+
 /**
  * Loop `parseConversationMessages` in bounded chunks from `offset` to the end of
  * the file, threading ParseState so tool_use/tool_result pairs can span chunk
@@ -742,12 +768,18 @@ export async function parseEntireConversation(
  * from the final chunk; messages, workLog, boundaries and totals accumulate.
  * Null when no chunk was parsed.
  */
-async function parseChunksToEnd(sessionFile: string, startOffset: number, initialState: ParseState): Promise<ParseResult | null> {
+export async function parseChunksToEnd(
+  sessionFile: string,
+  startOffset: number,
+  initialState: ParseState,
+  endOffset?: number,
+): Promise<ParseResult | null> {
   let offset = startOffset;
   let priorState = initialState;
   const messages: ChatMessage[] = [];
   const workLog: WorkLogEntry[] = [];
   const compactBoundaries: CompactBoundary[] = [];
+  const fileEditsByAssistantId: FileEdits = new Map();
   let totalCost = 0;
   let totalTokens = 0;
   let last: ParseResult | null = null;
@@ -755,9 +787,10 @@ async function parseChunksToEnd(sessionFile: string, startOffset: number, initia
   // Bounded loop: at 10 MB/chunk this covers a 10 GB transcript. The real exit
   // is "byteOffset stopped advancing" (EOF or an incomplete trailing line).
   for (let guard = 0; guard < 1024; guard++) {
-    const result = await parseConversationMessages(sessionFile, offset, priorState);
+    const result = await parseConversationMessages(sessionFile, offset, priorState, endOffset);
     messages.push(...result.messages);
     workLog.push(...result.workLog);
+    mergeFileEdits(fileEditsByAssistantId, result.fileEditsByAssistantId);
     if (result.compactBoundaries?.length) compactBoundaries.push(...result.compactBoundaries);
     totalCost += result.totalCost;
     totalTokens += result.totalTokens;
@@ -783,7 +816,7 @@ async function parseChunksToEnd(sessionFile: string, startOffset: number, initia
     };
   }
 
-  return last ? { ...last, messages, workLog, compactBoundaries, totalCost, totalTokens } : null;
+  return last ? { ...last, messages, workLog, compactBoundaries, fileEditsByAssistantId, totalCost, totalTokens } : null;
 }
 
 /**

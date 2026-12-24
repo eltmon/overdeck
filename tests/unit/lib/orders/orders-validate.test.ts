@@ -506,5 +506,52 @@ describe('order book start validation', () => {
       }]);
       expect(createOrderPrdLookup(rootA)('GOTU-3')).toBe(false);
     });
+
+    describe('PAN-6947: unlistable PRD directories', () => {
+      it('a valid draft counts when specs is a regular file', () => {
+        const root = fixtureRoot();
+        mkdirSync(join(root, 'drafts'), { recursive: true });
+        writeFileSync(join(root, 'drafts', 'pan-1.md'), '# PRD\n', 'utf8');
+        writeFileSync(join(root, 'specs'), 'x\n', 'utf8');
+
+        expect(createOrderPrdLookup(root)('PAN-1')).toBe(true);
+      });
+
+      it('a spec in .pan/specs counts when drafts is a regular file', () => {
+        const root = fixtureRoot();
+        writeFileSync(join(root, 'drafts'), 'x\n', 'utf8');
+        mkdirSync(join(root, '.pan', 'specs'), { recursive: true });
+        writeFileSync(join(root, '.pan', 'specs', '2026-12-20-PAN-2-x.xbrief.json'), '{}\n', 'utf8');
+
+        expect(createOrderPrdLookup(root)('PAN-2')).toBe(true);
+      });
+
+      it('a PRD in the work project counts when the book directory cannot be listed', () => {
+        const rootA = fixtureRoot();
+        const rootB = fixtureRoot();
+        writeFileSync(join(rootA, 'drafts'), 'x\n', 'utf8');
+        writeFileSync(join(rootA, 'specs'), 'x\n', 'utf8');
+        writeFileSync(join(rootA, '.pan'), 'x\n', 'utf8');
+        mkdirSync(join(rootB, 'drafts'), { recursive: true });
+        writeFileSync(join(rootB, 'drafts', 'gotu-10.md'), '# PRD\n', 'utf8');
+        const sources = sourcesToB((issueId) => issueId === 'GOTU-10', rootB);
+
+        expect(createOrderPrdLookup(rootA, sources)('GOTU-10')).toBe(true);
+      });
+
+      it('no PRD and an unlistable directory gives missing-prd instead of throwing', () => {
+        const root = fixtureRoot();
+        writeFileSync(join(root, 'specs'), 'x\n', 'utf8');
+        const issueLookup = () => new Map([['PAN-3', { issue: 'PAN-3', open: true, parked: false }]]);
+
+        const result = validateBookForStart(root, book([item('PAN-3', 'B')]), { issueLookup });
+
+        expect(result.blocks).toEqual([{
+          code: 'missing-prd',
+          issue: 'PAN-3',
+          message: `PAN-3 has no draft PRD or canonical spec. Overdeck looked for drafts/pan-3.md and a spec named for PAN-3 in ${root}.`,
+        }]);
+      });
+    });
   });
 });

@@ -26,19 +26,21 @@ does:
 1. `pan task claim <issue-id> <item-id>` — claim it in the continue file
    (`.pan/continues/<issue-id>.xbrief.json`).
    If the claim is refused, run `pan task next` and pick another item — never pass `--steal` for a worker.
-2. Implement only that item, then run only the tests it touched, with the
-   project's test runner scoped to those files (`npx vitest run <files>` in a
-   vitest project). Never run the full suite yourself — the verification gate
-   runs it after `pan done`.
+2. Implement only that item. Do not lint. Run only the tests it touched, with
+   the project's test runner scoped to those files (`npx vitest run <files>`
+   in a vitest project): a dispatched worker runs them in the foreground until
+   they are green; you start them in the background after step 5 and go on
+   with the next item (`roles/work.md`, "Local gates"). Never run the full
+   suite yourself — the verification gate runs it after `pan done`.
 3. One commit, with the trailer `Item: <item-id>` in the commit body, plus
    one `Item: <item-id>.acN` line for each acceptance criterion of the item.
 4. Push the feature branch — `pan task push <issue-id>` (it works for ssh remotes,
    which the agent sandbox cannot reach with `git push`).
-   An unpushed commit does not exist as far as Overdeck is concerned.
+   An unpushed commit does not exist as far as Overdeck is concerned. If `pan task push` answers that `push_policy` is operator, do not push: only the operator pushes that branch. Commit locally; then `pan task done` closes the item on the local commit (`done, not pushed`).
 5. `pan task done <issue-id> <item-id> <item-id>.ac1 <item-id>.ac2 ...` — one call closes
    the item and its ACs. It verifies each id's trailer against the pushed
    commit and records them all with one continue commit, or nothing if any
-   id lacks its line.
+   id lacks its line. A `research` or `decision` item makes no commit: close it with `pan task done <issue-id> <item-id> ... --evidence <path>` or `--result "<text>"`.
 
 Never batch multiple items into one commit; each commit's trailer is how
 `pan task done` finds its evidence.
@@ -49,6 +51,7 @@ When every item is done and the tree is clean:
 
 ```bash
 <test runner> <test files you changed or whose subjects you changed>
+<changed-file lint>   # once, if the project's instructions name one
 pan task push <ISSUE-ID>
 pan done <ISSUE-ID> -c "<terse summary>"
 ```

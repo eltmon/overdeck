@@ -44,7 +44,8 @@ pan start PAN-123 --machine auto --needs docker --push-first  # Auto placement b
 state it is in to running work.
 
 - **No plan exists** — `pan start` auto-plans (non-interactive), materializes xBRIEF tasks, and
-  starts the work agent when planning finalizes.
+  starts the work agent when planning finalizes. An issue of backlog size `XS` takes the small
+  path instead: one session plans and builds.
 - **Plan exists** — `pan start` creates the workspace if needed and spawns the work agent
   from the existing xBRIEF and xBRIEF tasks.
 - **Already running** — `pan start` exits 0 with a no-op message naming `pan tell <id>` for
@@ -56,12 +57,19 @@ Planning depth is controlled by `--plan`:
 ```bash
 pan start PAN-1071 --plan interactive   # Q&A planning first, then work
 pan start PAN-1071 --plan auto          # non-interactive planning, then work (default)
+pan start PAN-1071 --plan inline        # one work session writes a short plan, then builds it
 pan start PAN-1071 --plan skip          # synthesize a minimal xBRIEF and xBRIEF tasks, then work
 ```
 
 The default planning mode comes from `planning.default_mode` in `~/.overdeck/config.yaml`;
 the shipped default is `auto`. The legacy `--auto` flag is deprecated and is now an alias
 for `--plan skip`.
+
+Without `--plan`, `auto` becomes `inline` when the issue's backlog size is `XS` and its backlog
+planning is `auto`; `pan start` prints which way it took and why. Pass `--plan auto` to force a
+planner. `inline` is refused for critic labels (`architecture`, `substrate-improvement`,
+`security`), remote starts, active swarms, Deft issues, issues that span projects, and
+`push_policy: operator`. `planning.default_mode` does not accept `inline`.
 
 `--plan skip` writes the synthesized spec into the issue workspace's `.pan/specs/`, on
 the feature branch, never into the primary checkout.

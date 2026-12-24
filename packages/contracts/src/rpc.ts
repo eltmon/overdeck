@@ -18,6 +18,7 @@ import {
 import { BrowserIdSchema, EditorIdSchema, OpenInBrowserInput, OpenInEditorInput } from "./editor"
 import { EffortLevelSchema } from "./effort"
 import { UiCommand } from "./ui-commands"
+import { TokenRateSnapshot } from "./token-rate"
 import {
   ExplorerBeginEditInput,
   ExplorerBeginEditResult,
@@ -49,6 +50,7 @@ import {
   ExplorerWriteFileResult,
 } from "./explorer"
 import { WikiIndexInput, WikiIndexResult, WikiRootsInput, WikiRootsResult } from "./wiki"
+import { ConversationMessageUpdate, SendConversationMessageInput, SendConversationMessageResult } from "./conversation-send"
 import { SubscribeTimelapseLiveInput, TimelapseLiveBatch } from "./timelapse"
 
 // ─── RPC method names ─────────────────────────────────────────────────────────
@@ -75,6 +77,8 @@ export const WS_METHODS = {
   subscribeConversationMessages: "pan.subscribeConversationMessages",
   subscribeProjectSessionTree: "pan.subscribeProjectSessionTree",
   subscribeUiCommands: "pan.subscribeUiCommands",
+  subscribeTokenRate: "pan.subscribeTokenRate",
+  subscribePageStatus: "pan.subscribePageStatus",
 
   // Snapshot / replay
   getSnapshot: "pan.getSnapshot",
@@ -124,6 +128,9 @@ export const WS_METHODS = {
   terminalClose: "pan.terminalClose",
 
   // Commands (trigger mutations via RPC)
+  deliverConversationMessage: "pan.deliverConversationMessage",
+  /** Only for pages from before PAN-7275; it sends nothing. */
+  sendConversationMessage: "pan.sendConversationMessage",
   startPlanning: "pan.startPlanning",
   startAgent: "pan.startAgent",
   deepWipe: "pan.deepWipe",
@@ -223,6 +230,10 @@ export const ChatMessage = Schema.Struct({
    * prompt — working-state heuristics must not treat it as an in-flight turn
    * (PAN-5690 review: D4 amendment). */
   localCommand: Schema.optional(Schema.Boolean),
+  /** PAN-7204: who put a user row into the transcript; absent from an older server. */
+  kind: Schema.optional(Schema.Literals(['typed', 'agent', 'system', 'handoff'])),
+  /** PAN-7204: the recorded sender of an `agent` row; absent when nobody recorded it. */
+  senderName: Schema.optional(Schema.String),
 })
 export type ChatMessage = typeof ChatMessage.Type
 
@@ -276,6 +287,9 @@ export const BackgroundTaskOutput = Schema.Struct({
   /** Claude Code's background task id, e.g. `bew3zbuio`. */
   taskId: Schema.String,
   status: Schema.Literals(['running', 'completed', 'failed', 'killed', 'unknown']),
+  /** ISO timestamp of the launch record. Optional: older fixtures and stream chunks decoded
+   * against this schema may omit it. */
+  launchedAt: Schema.optional(Schema.String),
   exitCode: Schema.optional(Schema.Number),
   /** Last lines of the output file: ANSI removed, carriage returns applied, ≤ 40 lines, ≤ 4096 bytes. */
   tail: Schema.String,
@@ -386,7 +400,10 @@ export type SessionTreeDelta = typeof SessionTreeDelta.Type
 
 /** 1. Subscribe to the live domain event stream (stream) */
 export const SubscribeDomainEventsRpc = Rpc.make(WS_METHODS.subscribeDomainEvents, {
-  payload: Schema.Struct({}),
+  payload: Schema.Struct({
+    /** PAN-7177: send `needs_you.changed`. An older page does not ask: it cannot decode the event, and its stream would fail. */
+    needsYou: Schema.optional(Schema.Boolean),
+  }),
   success: DomainEvent,
   stream: true,
 })
@@ -395,6 +412,25 @@ export const SubscribeDomainEventsRpc = Rpc.make(WS_METHODS.subscribeDomainEvent
 export const SubscribeUiCommandsRpc = Rpc.make(WS_METHODS.subscribeUiCommands, {
   payload: Schema.Struct({}),
   success: UiCommand,
+  stream: true,
+})
+
+/** Token use per minute: one complete snapshot a minute while subscribed (stream, PAN-7208) */
+export const SubscribeTokenRateRpc = Rpc.make(WS_METHODS.subscribeTokenRate, {
+  payload: Schema.Struct({}),
+  success: TokenRateSnapshot,
+  stream: true,
+})
+
+/**
+ * The revision of the small status answers: the current one, then each new one (stream, PAN-7177).
+ * The server checks those answers only while a client holds this stream, so a page holds it only
+ * while it is visible, and only after `GET /api/page-status` has answered: a server that does not
+ * know the method would end every stream on the socket.
+ */
+export const SubscribePageStatusRpc = Rpc.make(WS_METHODS.subscribePageStatus, {
+  payload: Schema.Struct({}),
+  success: Schema.Struct({ revision: Schema.Number }),
   stream: true,
 })
 
@@ -510,7 +546,7 @@ export const ReadFileAtPathResult = Schema.Struct({
 export type ReadFileAtPathResult = typeof ReadFileAtPathResult.Type
 
 /**
- * 10b-2. Read an allowlisted markdown file by absolute path (PAN-3260).
+ * 10b-2. Read an allowlisted markdown file or xBRIEF plan by absolute path (PAN-3260, PAN-7058).
  *
  * Unlike ReadWorkspaceFileRpc this takes no issueId — the internal markdown
  * editor pane opens files reached from surfaces with no workspace context
@@ -518,7 +554,9 @@ export type ReadFileAtPathResult = typeof ReadFileAtPathResult.Type
  * existing markdown file whose realpath is inside the operator's home
  * directory or a write root (registered project roots + OVERDECK_HOME), and
  * sets `writable` to whether it is inside a write root (PAN-4583). Writes
- * stay limited to the write roots — see WriteFileAtPathRpc.
+ * stay limited to the write roots — see WriteFileAtPathRpc. A `.json` file is
+ * answered only when it is an xBRIEF document; any other rejects with
+ * UNSUPPORTED_FILE_TYPE.
  */
 export const ReadFileAtPathRpc = Rpc.make(WS_METHODS.readFileAtPath, {
   payload: ReadFileAtPathInput,
@@ -539,13 +577,14 @@ export const WriteFileAtPathResult = Schema.Struct({
 export type WriteFileAtPathResult = typeof WriteFileAtPathResult.Type
 
 /**
- * 10b-3. Write an allowlisted markdown file by absolute path (PAN-3260).
+ * 10b-3. Write an allowlisted markdown file or xBRIEF plan by absolute path (PAN-3260, PAN-7058).
  *
  * `expectedMtimeMs` enables optimistic concurrency: a stale value is
  * rejected with a PanRpcError code of WRITE_CONFLICT and nothing is
  * written. Omitting it (e.g. an explicit Overwrite action) skips the check.
  * The path must resolve inside a registered project root or OVERDECK_HOME;
- * anything else rejects with PATH_NOT_ALLOWED.
+ * anything else rejects with PATH_NOT_ALLOWED. A plan is replaced only by a
+ * valid plan (INVALID_PLAN) and only with `expectedMtimeMs`.
  */
 export const WriteFileAtPathRpc = Rpc.make(WS_METHODS.writeFileAtPath, {
   payload: WriteFileAtPathInput,
@@ -705,6 +744,19 @@ export const ResolveFilePathExistsRpc = Rpc.make(WS_METHODS.resolveFilePathExist
   payload: ResolveFilePathExistsInput,
   success: ResolveFilePathExistsResult,
   error: PanRpcError,
+})
+
+/** Send a message to a conversation (PAN-7164); the operator's own browser session only. */
+export const DeliverConversationMessageRpc = Rpc.make(WS_METHODS.deliverConversationMessage, {
+  payload: SendConversationMessageInput,
+  success: ConversationMessageUpdate,
+  stream: true,
+  error: PanRpcError,
+})
+
+export const SendConversationMessageRpc = Rpc.make(WS_METHODS.sendConversationMessage, {
+  payload: SendConversationMessageInput,
+  success: SendConversationMessageResult,
 })
 
 /** 11. Start planning for an issue (command) */
@@ -968,6 +1020,8 @@ export const GetConversationStatsRpc = Rpc.make(WS_METHODS.getConversationStats,
 export const PanRpcGroup = RpcGroup.make(
   SubscribeDomainEventsRpc,
   SubscribeUiCommandsRpc,
+  SubscribeTokenRateRpc,
+  SubscribePageStatusRpc,
   SubscribeIssueEventsRpc,
   SubscribeTerminalRpc,
   SubscribeAgentOutputRpc,
@@ -999,6 +1053,8 @@ export const PanRpcGroup = RpcGroup.make(
   TerminalWriteRpc,
   TerminalResizeRpc,
   TerminalCloseRpc,
+  DeliverConversationMessageRpc,
+  SendConversationMessageRpc,
   StartPlanningRpc,
   StartAgentRpc,
   DeepWipeRpc,

@@ -1,0 +1,374 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T02:25:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6948: send_message 404s on a numeric conversation id that read_conversation accepts",
+    "updated": "2026-12-23T02:31:19.235Z"
+  },
+  "plan": {
+    "id": "pan-6948",
+    "title": "send_message 404s on a numeric conversation id that read_conversation accepts",
+    "status": "running",
+    "uid": "3e1c9a45-a024-4123-92e9-0629d8afa275",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T02:25:00Z",
+    "updated": "2026-12-23T02:31:19.235Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6948",
+        "label": "PAN-6948",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "conversations",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "send_message returns 404 for the numeric id shown in a /conv/<id> dashboard link, although its schema says it accepts an id and read_conversation resolves the same id. POST /api/conversations/:name/message passes the raw segment to a name-only lookup. The stop, abort and plan-action routes behind stop_conversation, interrupt_conversation and answer_plan have the same gap and the same schema text.",
+      "Proposal": "Resolve the :name segment to the stored name at the top of the message, stop, abort and plan-action routes with the existing name-first lookupConversation (stored name, numeric id, conv- session name), so receipts, delivery and follow-up writes all use the stored name. Make send_message's schema and its not-found error name the accepted forms. Pin with tests that both agent fences still refuse a numeric id. Document the forms.",
+      "NonGoals": "- Numeric ids on other name-only routes (message/cancel, send-now, scheduled-messages, schedules, pull-requests, skills, kickoff, compact, switch-model)\n- Any change to isolated-agent-fence.ts or link-fence.ts; a numeric id from a fenced agent stays refused\n- Any change to resolveConversationKey() or to the resume, archive and unarchive routes\n- Any change to route 404 bodies, frontend code or pan tell\n- Following a /clear chain: a send by id behaves like a send by that row's stored name"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Make send_message resolve the id instead of rewording its description to 'name only'.",
+        "rationale": "The issue lists resolving first, and it says agents usually hold only the id from a dashboard link."
+      },
+      {
+        "summary": "Resolve name-first with lookupConversation, not id-first with resolveConversationKey.",
+        "rationale": "Both agent fences judge the raw path segment by stored name; id-first could let a fence approve one conversation while the route acts on another."
+      },
+      {
+        "summary": "Include the stop, abort and plan-action routes.",
+        "rationale": "Their tools make the same false 'name or id' claim, and each fix is one call to the same helper in the same file."
+      },
+      {
+        "summary": "Keep both agent fences unchanged, so fenced agents still cannot address a conversation by numeric id.",
+        "rationale": "This fails closed and matches the PAN-6469 decision for reads."
+      }
+    ],
+    "items": [
+      {
+        "id": "message-route-by-id",
+        "title": "Message route resolves a numeric id to the stored name",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T02:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6948",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversations.ts",
+            "src/dashboard/server/routes/__tests__/conversations-key-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/conversations-key-routes.test.ts",
+            "npx vitest run src/dashboard/server/routes/__tests__/conversations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversations-key-routes.test.ts passes its four message-route cases",
+            "the existing conversations.test.ts passes unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/dashboard/server/routes/conversations.ts import lookupConversation from '../../../lib/overdeck/conversation-diffs.js' and add conversationNameFromKey(key) returning lookupConversation(key)?.name ?? key, directly above the '// Stop the agent for a conversation:' comment block. In postConversationMessageRoute delete the raw `const name = params['name'] ?? '';` and declare `const name = conversationNameFromKey(params['name'] ?? '');` as the first statement inside the existing try, before withConversationMessageReceipt. Do not use resolveConversationKey (id-first; the fences judge by stored name). Create conversations-key-routes.test.ts from the conversations-resume-route.test.ts harness, but send Origin http://localhost:3011 and mock handleConversationMessage and resurfaceIdleSettleAfterMessage as the PRD describes."
+        },
+        "items": [
+          {
+            "id": "message-route-by-id.ac1",
+            "title": "Given a conversation with stored name N, when POST /api/conversations/<its numeric id>/message is sent, then handleConversationMessage and resurfaceIdleSettleAfterMessage both receive N as their first argument",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-route-by-id.ac2",
+            "title": "Given conversation A and a second conversation whose stored name is String(A.id), when a message is posted to String(A.id), then the handler receives String(A.id) and not A's stored name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-route-by-id.ac3",
+            "title": "Given two POSTs with the same clientMessageId and message, one by numeric id and one by stored name, then handleConversationMessage is called once and both requests return 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-route-by-id.ac4",
+            "title": "Given no conversation with id 999999, when a message is posted to 999999, then the route returns 404 with body { error: 'Conversation not found' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "control-routes-by-id",
+        "title": "Stop, abort and plan-action routes resolve a numeric id",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6948",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversations.ts",
+            "src/dashboard/server/routes/__tests__/conversations-key-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/conversations-key-routes.test.ts",
+            "npx vitest run src/dashboard/server/routes/__tests__/conversations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversations-key-routes.test.ts passes the stop, abort and plan-action cases",
+            "the existing conversations.test.ts passes unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/dashboard/server/routes/conversations.ts change `const name = params['name'] ?? '';` to `const name = conversationNameFromKey(params['name'] ?? '');` in exactly three routes: postConversationStopRoute, postConversationAbortRoute and postConversationPlanActionRoute. Leave every other route alone. Extend conversations-key-routes.test.ts with an it.each over stop, abort and plan-action that mocks handleConversationStop (conversation-runtime.js), handleConversationAbort and handleConversationPlanAction (conversation-delivery.js)."
+        },
+        "items": [
+          {
+            "id": "control-routes-by-id.ac1",
+            "title": "Given a conversation with stored name N, when its numeric id is posted to /stop, /abort and /plan-action, then each route's handler receives N as its first argument",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "control-routes-by-id.ac2",
+            "title": "Given the stored name N, when it is posted to /stop, /abort and /plan-action, then each route's handler receives N unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "send-message-tool-forms",
+        "title": "send_message names the conversation forms it accepts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T02:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6948",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-write.ts",
+            "tests/unit/lib/mcp/tools-write.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-write.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tools-write.test.ts passes, including four PAN-6948 cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/lib/mcp/tools-write.ts move CONVERSATION_PROPERTY above sendMessage (using a const before its declaration throws at module load), give it the PRD's description naming the /conv/<id> form, and use it for send_message's conversation property. Add SEND_MESSAGE_FORMS and, in sendMessage.run, turn a 404 whose error is exactly 'Conversation not found' into `HTTP 404: Conversation not found (looked up \"<value>\"). <SEND_MESSAGE_FORMS>`; every other response still goes through routeResult, because the message route also answers 404 for an unknown /pan command. Add the four tests from the PRD to tests/unit/lib/mcp/tools-write.test.ts."
+        },
+        "items": [
+          {
+            "id": "send-message-tool-forms.ac1",
+            "title": "When send_message is called with conversation '76', then it sends exactly one POST to /api/conversations/76/message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-message-tool-forms.ac2",
+            "title": "Given the route returns 404 { error: 'Conversation not found' }, then send_message returns an error whose text contains 'numeric id', '/conv/<id>' and '@<machine>/<name>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-message-tool-forms.ac3",
+            "title": "Given the route returns 404 { error: 'Unknown command' }, then send_message returns the error text 'HTTP 404: Unknown command' with no added hint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-message-tool-forms.ac4",
+            "title": "The conversation property description of send_message, stop_conversation and interrupt_conversation contains '/conv/<id>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fences-refuse-numeric-id",
+        "title": "Fence tests pin that a numeric id is refused on conversation writes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:25:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6948",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts"
+          ],
+          "expected_outputs": [
+            "isolated-agent-fence.test.ts and link-fence.test.ts pass, each with one new PAN-6948 test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4, tests only. In isolated-agent-fence.test.ts assert that isolatedAgentFence(work, 'POST', '/api/conversations/42/<action>', deps()) is ISOLATED_FENCED for message, stop, abort and plan-action. In link-fence.test.ts, inside the provenance fence describe block, assert that linkActorFence(agentOf('env-laptop'), 'POST', '/api/conversations/42/<action>', deps) is 'agent-fenced' for the same four actions. Do not change isolated-agent-fence.ts or link-fence.ts."
+        },
+        "items": [
+          {
+            "id": "fences-refuse-numeric-id.ac1",
+            "title": "When an isolated work token posts to /api/conversations/42/message, /stop, /abort or /plan-action, then isolatedAgentFence returns ISOLATED_FENCED",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fences-refuse-numeric-id.ac2",
+            "title": "When an agent on a linked machine posts to /api/conversations/42/message, /stop, /abort or /plan-action, then linkActorFence returns 'agent-fenced'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-numeric-id",
+        "title": "Docs state which conversation tools and routes accept the numeric id",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:25:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6948",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6948.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In configuration/mcp.mdx extend the send_message, stop_conversation and interrupt_conversation rows and the Fleet reach sentence with the numeric id form. In docs/DASHBOARD-ARCHITECTURE.md add a bullet after the messages-read resolution bullet that describes conversationNameFromKey, its name-first order and why the fences need it. Create changelog.d/pan-6948.md with the PRD's Fixed entry."
+        },
+        "items": [
+          {
+            "id": "docs-numeric-id.ac1",
+            "title": "configuration/mcp.mdx shows the numeric id from a /conv/<id> link as an accepted form in the send_message, stop_conversation and interrupt_conversation rows, and its Fleet reach section shows the full list of tools that accept it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-numeric-id.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a PAN-6948 bullet giving the lookup order stored name, numeric id, conv- session name for /message, /stop, /abort and /plan-action",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-numeric-id.ac3",
+            "title": "changelog.d/pan-6948.md contains one '#### Fixed' bullet that links issue 6948, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "message-route-by-id",
+        "to": "control-routes-by-id",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-6948-send-message-404s-on-a-numeric-conversation-id-that-read-conversation-accepts.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

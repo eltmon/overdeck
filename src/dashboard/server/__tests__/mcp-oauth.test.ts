@@ -400,18 +400,18 @@ describe('hosted app registration (PAN-5954)', () => {
   });
 });
 
-describe('authorize passes the request ingress to the service (PAN-6240 D-16)', () => {
+describe('authorize passes the request ingress to the service (PAN-6240 D-16, PAN-6283)', () => {
   /** GET /oauth/mcp/authorize through the route alone, on a relay socket tagged with `via` when given. */
-  async function authorizeVia(via: 'gateway' | 'passthrough' | null): Promise<unknown> {
+  async function authorizeVia(via: 'gateway' | 'passthrough' | null, opts: { peer?: string; headers?: Record<string, string> } = {}): Promise<unknown> {
     const authorize = vi.fn(async () => ({ kind: 'error-page' as const, message: 'stub' }));
     const routes = makeMcpOAuthRouteLayer({ service: { ...service, authorize }, issuerFor });
-    const base = HttpServerRequest.fromWeb(new Request('http://localhost:3011/oauth/mcp/authorize?client_id=x', { headers: { host: 'localhost:3011' } }));
+    const base = HttpServerRequest.fromWeb(new Request('http://localhost:3011/oauth/mcp/authorize?client_id=x', { headers: { host: 'localhost:3011', ...opts.headers } }));
     if (via !== null) {
       const socket = new PassThrough();
       markRelaySocket(socket, { clientIp: '198.51.100.7', via });
       Object.defineProperty(base.source, 'socket', { value: socket });
     }
-    const request = base.modify({ remoteAddress: Option.some(LOOPBACK) });
+    const request = base.modify({ remoteAddress: Option.some(opts.peer ?? LOOPBACK) });
     await Effect.runPromise(Effect.scoped(Effect.flatMap(
       HttpRouter.toHttpEffect(routes),
       (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
@@ -420,9 +420,48 @@ describe('authorize passes the request ingress to the service (PAN-6240 D-16)', 
     return (authorize.mock.calls[0] as unknown[])[1];
   }
 
-  it('names gateway, relay or local ingress, and passes the client IP (PAN-6240, PAN-6231)', async () => {
-    expect(await authorizeVia('gateway')).toEqual({ ingress: 'gateway', clientIp: '198.51.100.7' });
-    expect(await authorizeVia('passthrough')).toEqual({ ingress: 'relay', clientIp: '198.51.100.7' });
-    expect(await authorizeVia(null)).toEqual({ ingress: null, clientIp: 'unknown' });
+  it('names gateway, relay or local ingress, and passes the client IP and fromThisMachine (PAN-6240, PAN-6231, PAN-6283)', async () => {
+    expect(await authorizeVia('gateway')).toEqual({ ingress: 'gateway', clientIp: '198.51.100.7', fromThisMachine: false });
+    expect(await authorizeVia('passthrough')).toEqual({ ingress: 'relay', clientIp: '198.51.100.7', fromThisMachine: false });
+    expect(await authorizeVia(null)).toEqual({ ingress: null, clientIp: 'unknown', fromThisMachine: true });
+    expect(await authorizeVia(null, { peer: '192.168.1.50' })).toEqual({ ingress: null, clientIp: '192.168.1.50', fromThisMachine: false });
+  });
+
+  it('treats a Funnel header from a non-loopback peer as a forged direct caller (PAN-6283 D-6b)', async () => {
+    expect(await authorizeVia(null, { peer: '192.168.1.50', headers: { 'tailscale-funnel-request': '?1', 'x-forwarded-for': '203.0.113.9' } }))
+      .toEqual({ ingress: null, clientIp: '192.168.1.50', fromThisMachine: false });
+  });
+
+  it('records a genuine Funnel request (loopback peer) with its forwarded client IP, validated (PAN-6283 D-6a, D-6b)', async () => {
+    expect(await authorizeVia(null, { peer: LOOPBACK, headers: { 'tailscale-funnel-request': '1', 'x-forwarded-for': '<script>, 1.2.3.4' } }))
+      .toEqual({ ingress: 'funnel', clientIp: 'unknown', fromThisMachine: false });
+    expect(await authorizeVia(null, { peer: LOOPBACK, headers: { 'tailscale-funnel-request': '1', 'x-forwarded-for': '203.0.113.9' } }))
+      .toEqual({ ingress: 'funnel', clientIp: '203.0.113.9', fromThisMachine: false });
+  });
+});
+
+describe('a forged Funnel header through the real gate is a direct caller (PAN-6283 D-6b)', () => {
+  beforeEach(() => {
+    writeFileSync(join(home, 'config.yaml'), 'mcp:\n  public:\n    enabled: true\n');
+    invalidatePublicMcpConfig();
+  });
+
+  afterEach(() => {
+    rmSync(join(home, 'config.yaml'), { force: true });
+    invalidatePublicMcpConfig();
+  });
+
+  it('admits the Funnel-tagged request through the gate but lists the LAN peer, not a Funnel origin', async () => {
+    const clientId = await registerClient();
+    const request = HttpServerRequest.fromWeb(new Request(`http://localhost:3011${authorizePath(clientId)}`, {
+      headers: { host: 'localhost:3011', 'tailscale-funnel-request': '?1', 'x-forwarded-for': '203.0.113.9' },
+    })).modify({ remoteAddress: Option.some('192.168.1.50') });
+    const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+      HttpRouter.toHttpEffect(app),
+      (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+    )));
+    expect((response as unknown as { status: number }).status).toBe(200);
+    const [approval] = service.listApprovals();
+    expect(approval).toMatchObject({ ingress: null, clientIp: '192.168.1.50', fromThisMachine: false });
   });
 });

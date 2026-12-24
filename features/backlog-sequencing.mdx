@@ -6,9 +6,7 @@ description: "What a hard dependency and a conflict zone mean, how rank works, a
 
 The backlog sequencer ranks your open backlog and records two relationships between issues: a **hard dependency** (one issue must land before another starts) and a **conflict zone** (two issues touch the same code and should not be worked at once). Both live in `.pan/backlog/sequence.md`, written by `pan backlog write-sequence`; see [Flywheel](/features/flywheel#the-backlog-sequencer) for the page that runs a pass.
 
-<Note>
-The sequencer stores dependencies and zones today. The Flywheel does not yet hold work back because of either one — see "What this does not do yet" below.
-</Note>
+The dashboard calls a conflict zone a **code area**.
 
 ## Hard dependency
 
@@ -36,12 +34,66 @@ The sequencer reads this on its next pass and records it as a dependency with hi
 
 Rank answers one question: what is the most valuable thing to do next, if nothing were holding it back? The sequencer assigns rank by impact — GitHub priority and issue age are inputs, not the whole answer. Every pass renumbers the whole backlog to 1, 2, 3, … with no ties and no gaps, so two issues never share a rank.
 
-**Re-rank all** re-reads every open issue and rebuilds dependencies and zones from scratch. An incremental pass only re-reads issues that changed since the last pass, so it can miss a zone or dependency between two issues neither of which changed recently. Run **Re-rank all** when you want the most accurate zones — for example, after a long stretch of incremental passes, or before relying on the graph to plan a batch of parallel work.
+**Rank every issue again** re-reads every open issue and rebuilds dependencies and zones from scratch. An incremental pass only re-reads issues that changed since the last pass, so it can miss a zone or dependency between two issues neither of which changed recently. Run **Rank every issue again**, from the menu on the Backlog page, when you want the most accurate zones, for example after a long stretch of incremental passes or before you plan a batch of parallel work.
 
-## What this does not do yet
+## Why an issue is waiting
 
-- **The Flywheel does not hold work back for a conflict zone.** Two issues in the same zone can both start today; nothing in the pickup path checks zones. Enforcement, plus a plain-English reason when something is waiting, is tracked in [#6395](https://github.com/eltmon/overdeck/issues/6395).
-- **There is no UI yet to confirm, dismiss or add a dependency, or add/remove a zone, by hand.** The sequencer's own guesses are all you see today. That correction UI, plus a one-issue focus graph, is tracked in [#6396](https://github.com/eltmon/overdeck/issues/6396).
-- **There is no "turn an epic's children into an order book" action yet.** Tracked in [#6398](https://github.com/eltmon/overdeck/issues/6398).
+The Flywheel and automatic work dispatch start an issue only when nothing holds it back. Two things do: a hard dependency that has not landed, and a conflict zone that another in-flight issue holds. A third, a full set of agent slots, holds back the rest of a batch. Each wait has one sentence:
 
-A hard dependency that is genuinely violated (B started before A landed) is not undone by any of this — rank and the dependency graph are advisory until #6395 lands.
+- `Not startable yet: PAN-A must land first.`
+- `Not startable yet: PAN-H is working in <zone title>. It starts when PAN-H lands.`
+- `Not startable yet: every agent slot is in use.`
+
+Run `pan backlog next` to see what may start now and why each other issue waits. The issue header's pickup chip shows the same wait as **Waiting for PAN-A** or **Waiting: same area**.
+
+An issue holds its zones only while its work is in flight: a work agent or an open pull request exists and the work has not landed. Planning creates a workspace too, but a planned issue that no work agent has touched holds no zone, so it never blocks another issue in its area.
+
+`pan start` overrides both waits. On a planned issue it prints a warning and starts the work agent anyway. On an unplanned issue it prints a warning and plans it; when planning finishes the work agent does not start on its own while the wait holds, so run `pan start` again after planning to start it anyway.
+
+## Make an order book from an epic
+
+An order book can hold an epic's children in the order they must be built. Hard dependencies become prerequisites, and children in the same conflict zone run one after another, so two of them never work on the same area at once. Every child goes to the parallel lane; its prerequisites keep the order.
+
+In the dashboard:
+
+1. Open the action menu on the epic and choose **Add to order book**.
+2. Pick an existing book, or **+ New book…**.
+3. Read the preview: the children in build order, what each one waits for, prerequisites outside the book, and the children that are skipped (closed, vetoed, nested epics, or already in a book).
+4. Click **Create book and add n issues** or **Add n issues to the book**.
+
+The menu treats an issue as an epic when it has the `epic` label or a title that starts with `[EPIC]`. For any other parent, use the CLI or the `add_order_book_epic` MCP tool.
+
+From the terminal, preview first and then write:
+
+```bash
+pan orders add-epic PAN-6139 --dry-run
+pan orders add-epic PAN-6139 --name "Connect rollout"
+pan orders add-epic PAN-6139 --book <id>
+```
+
+On the Orders page, a waiting row says why it waits: `after PAN-6146 (dependency)` for a hard dependency, or `after PAN-6150 (same area: Connect Worker)` for a shared conflict zone.
+
+A new book runs one issue at a time. To run more at once, raise its parallel limit with `pan orders set <id> --parallel <n>` or the stepper on the Orders page.
+
+## Read the map
+
+Open an issue on the Backlog page to see the map around it. It runs from top to bottom and fits its width. It never shows the whole backlog.
+
+- An arrow runs from an issue that must land first to the issue that waits for it. Blockers are above the issue, dependents below.
+- A dashed line marked **Guess** is a dependency the sequencer is less than 70% sure of. It holds nothing back until you confirm it.
+- A grey band holds the issues that share a code area. Only one of them runs at a time, in no fixed order.
+- A frame holds the open children of an epic.
+
+Click a box to open that issue; the arrow at the top of the panel goes back. **Full map** draws the whole chain in place of the list, or the whole epic when the issue belongs to one.
+
+## Correct the sequencer
+
+The panel of an issue on the Backlog page has your corrections. Each one takes effect at once, and a later pass keeps it. One exception: after you delete a code area, the sequencer may propose it again.
+
+- **Must land first:** **Not needed** removes a dependency. **Confirm** or **Dismiss** settles a guess. The picker below adds an issue that must land first. A dependency that would close a circle is refused, and the message names the circle. A dependency marked as belonging to the whole epic is removed for the whole epic.
+- **Code areas:** **Remove** takes the issue out of an area, and the picker adds it to one.
+- **Edit code areas…**, in the page's menu, changes the names and paths of the areas, adds one or deletes one. Paths are globs, separated by commas.
+
+Corrections need the dashboard; an agent states a dependency in the issue body instead.
+
+A hard dependency that was already violated (B started before A landed) is not undone: the waits apply to what starts next, never to work already in flight.

@@ -52,6 +52,7 @@ function host(agents: AgentState[], overrides: Partial<DeadAgentSettleDeps> = {}
     isAlive: vi.fn(async (_agentId: string) => DEAD),
     isStartInFlight: vi.fn(async (_agentId: string) => false),
     lastTranscriptWriteMs: vi.fn(async (_agentId: string): Promise<number | null> => null),
+    workIdleAgeMs: vi.fn((_agentId: string): number | null => null),
     // Conditional doors, as the real ones: the check and the write see the same row.
     markLaunchFailed: vi.fn(async (agentId: string, reason: string, sameLaunch: SameLaunch) => {
       const state = states.get(agentId);
@@ -65,6 +66,13 @@ function host(agents: AgentState[], overrides: Partial<DeadAgentSettleDeps> = {}
       states.set(agentId, { ...state, status: 'stopped' });
       return true;
     }),
+    markRunning: vi.fn(async (agentId: string, sameLaunch: SameLaunch) => {
+      const state = states.get(agentId);
+      if (!state || state.status !== 'starting' || !sameLaunch({ ...state })) return false;
+      states.set(agentId, { ...state, status: 'running' });
+      return true;
+    }),
+    closePane: vi.fn(async (_agentId: string) => true),
     logLifecycle: vi.fn((_agentId: string, _line: string) => undefined),
     notifyStatusChanged: vi.fn((_state: AgentState, _previous: AgentState['status']) => undefined),
     surfaceNeedsYou: vi.fn(async (_issueId: string, _reason: string, _details?: Record<string, unknown>) => undefined),
@@ -351,6 +359,161 @@ describe('settleDeadAgentStates (PAN-6068)', () => {
 
       expect(deps.isAlive).not.toHaveBeenCalled();
       expect(deps.markStopped).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a launch whose launcher died after its pane came up (PAN-6982)', () => {
+    /** The 2026-12-20 sequencer: pane up and idle, kickoff never submitted, row `starting`. */
+    function sequencer(overrides: Partial<AgentState> = {}): AgentState {
+      return agentState('sequencer-pan', { issueId: 'sequencer-pan', workspace: '/repo', role: 'sequencer', ...overrides });
+    }
+    const listed = (...agentIds: string[]) => vi.fn(async () => ({ backend: 'herdr', panes: agentIds.map((agentId) => ({ agentId })) }));
+
+    it('closes the pane, then records a failed launch, when its harness never took a turn', async () => {
+      const { deps, states } = host([sequencer()], {
+        liveAgentInventory: listed('sequencer-pan'),
+        isAlive: vi.fn(async () => ALIVE),
+      });
+
+      const [first, second, third] = await runTicks(deps, 3);
+
+      // Tick 1 starts the streak; tick 2 settles it.
+      expect(first).toEqual([]);
+      expect(deps.closePane).toHaveBeenCalledWith('sequencer-pan');
+      expect(deps.closePane.mock.invocationCallOrder[0]).toBeLessThan(deps.markLaunchFailed.mock.invocationCallOrder[0]!);
+      const reason = deps.markLaunchFailed.mock.calls[0]![1];
+      expect(reason).toContain('launch abandoned: the process running its start ended before the agent reached running');
+      expect(reason).toContain(`no transcript or work activity since the launch at ${OLD_LAUNCH}`);
+      expect(states.get('sequencer-pan')?.status).toBe('stopped');
+      expect(second).toEqual([expect.stringContaining('sequencer-pan launch abandoned')]);
+      expect(deps.logLifecycle).toHaveBeenCalledWith('sequencer-pan', expect.stringContaining('settled starting → stopped: launch abandoned'));
+      expect(deps.notifyStatusChanged.mock.calls[0]![1]).toBe('starting');
+      // The sequencer belongs to no issue: no Needs-you item.
+      expect(deps.surfaceNeedsYou).not.toHaveBeenCalled();
+
+      expect(third).toEqual([]);
+      expect(deps.closePane).toHaveBeenCalledTimes(1);
+      expect(deps.markLaunchFailed).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks it running, and leaves the pane, when its harness wrote a transcript after the launch', async () => {
+      const { deps, states } = host([sequencer()], {
+        liveAgentInventory: listed('sequencer-pan'),
+        isAlive: vi.fn(async () => ALIVE),
+        lastTranscriptWriteMs: vi.fn(async () => Date.parse(OLD_LAUNCH) + 30_000),
+      });
+
+      const [, second] = await runTicks(deps, 2);
+
+      expect(states.get('sequencer-pan')?.status).toBe('running');
+      expect(second).toEqual([expect.stringContaining('settled sequencer-pan starting → running')]);
+      expect(deps.logLifecycle).toHaveBeenCalledWith('sequencer-pan', expect.stringContaining('settled starting → running'));
+      expect(deps.closePane).not.toHaveBeenCalled();
+      expect(deps.markLaunchFailed).not.toHaveBeenCalled();
+    });
+
+    it('marks it running when its harness showed work activity after the launch but indexed no transcript', async () => {
+      const { deps, states } = host([sequencer()], {
+        liveAgentInventory: listed('sequencer-pan'),
+        isAlive: vi.fn(async () => ALIVE),
+        // Last activity two minutes ago, long after the launch.
+        workIdleAgeMs: vi.fn(() => 2 * 60_000),
+      });
+
+      const [, second] = await runTicks(deps, 2);
+
+      expect(states.get('sequencer-pan')?.status).toBe('running');
+      expect(second).toEqual([expect.stringContaining('showed work activity')]);
+      expect(deps.closePane).not.toHaveBeenCalled();
+    });
+
+    it('decides nothing while the transcript index cannot be read', async () => {
+      const { deps, states } = host([sequencer()], {
+        liveAgentInventory: listed('sequencer-pan'),
+        isAlive: vi.fn(async () => ALIVE),
+        lastTranscriptWriteMs: vi.fn(async () => { throw new Error('EIO'); }),
+      });
+
+      await runTicks(deps, 4);
+
+      expect(states.get('sequencer-pan')?.status).toBe('starting');
+      expect(deps.closePane).not.toHaveBeenCalled();
+      expect(deps.markRunning).not.toHaveBeenCalled();
+    });
+
+    it('raises a Needs-you item for an issue role run', async () => {
+      const { deps, states } = host([agentState('agent-pan-6982-review', { role: 'review' })], {
+        liveAgentInventory: listed('agent-pan-6982-review'),
+        isAlive: vi.fn(async () => ALIVE),
+      });
+
+      await runTicks(deps, 2);
+
+      expect(states.get('agent-pan-6982-review')?.status).toBe('stopped');
+      expect(deps.surfaceNeedsYou).toHaveBeenCalledTimes(1);
+      expect(deps.surfaceNeedsYou.mock.calls[0]![1]).toContain('Request the review step for PAN-6982 again.');
+    });
+
+    it('writes nothing and tries again later when the pane does not close', async () => {
+      const closes = [false, true];
+      const { deps, states } = host([sequencer()], {
+        liveAgentInventory: listed('sequencer-pan'),
+        isAlive: vi.fn(async () => ALIVE),
+        closePane: vi.fn(async () => closes.shift() ?? true),
+      });
+
+      const [, second] = await runTicks(deps, 2);
+      expect(second).toEqual([expect.stringContaining('its pane could not be closed')]);
+      expect(deps.markLaunchFailed).not.toHaveBeenCalled();
+      expect(states.get('sequencer-pan')?.status).toBe('starting');
+
+      // The streak starts over: two more ticks settle it.
+      await runTicks(deps, 2, T0 + 2 * TICK);
+      expect(states.get('sequencer-pan')?.status).toBe('stopped');
+    });
+
+    it('is left alone inside the threshold, while a start claim is in flight, or on an indeterminate verdict', async () => {
+      const recent = host([sequencer({ startedAt: new Date(T0 - 5 * 60_000).toISOString() })], {
+        liveAgentInventory: listed('sequencer-pan'),
+        isAlive: vi.fn(async () => ALIVE),
+      });
+      await runTicks(recent.deps, 4);
+      expect(recent.states.get('sequencer-pan')?.status).toBe('starting');
+
+      __resetDeadAgentSettleStateForTests();
+      const claimed = host([sequencer()], {
+        liveAgentInventory: listed('sequencer-pan'),
+        isAlive: vi.fn(async () => ALIVE),
+        isStartInFlight: vi.fn(async () => true),
+      });
+      await runTicks(claimed.deps, 4);
+      expect(claimed.states.get('sequencer-pan')?.status).toBe('starting');
+
+      __resetDeadAgentSettleStateForTests();
+      const unprobeable = host([sequencer()], {
+        liveAgentInventory: listed('sequencer-pan'),
+        isAlive: vi.fn(async (): Promise<LivenessVerdict> => ({ alive: false, reason: 'runtime-indeterminate' })),
+      });
+      await runTicks(unprobeable.deps, 4);
+      expect(unprobeable.states.get('sequencer-pan')?.status).toBe('starting');
+
+      for (const deps of [recent.deps, claimed.deps, unprobeable.deps]) {
+        expect(deps.closePane).not.toHaveBeenCalled();
+        expect(deps.markLaunchFailed).not.toHaveBeenCalled();
+      }
+    });
+
+    it('leaves a live work agent to recoverNeverStartedWorkAgents', async () => {
+      const { deps, states } = host([agentState('agent-pan-6982')], {
+        liveAgentInventory: listed('agent-pan-6982'),
+        isAlive: vi.fn(async () => ALIVE),
+      });
+
+      await runTicks(deps, 4);
+
+      expect(deps.isAlive).not.toHaveBeenCalled();
+      expect(deps.closePane).not.toHaveBeenCalled();
+      expect(states.get('agent-pan-6982')?.status).toBe('starting');
     });
   });
 

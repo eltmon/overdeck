@@ -36,6 +36,7 @@ const decision: Decision = {
     sharedAddress: false,
     ingress: null,
     clientIp: 'unknown',
+    fromThisMachine: true,
   },
 };
 
@@ -72,12 +73,22 @@ describe('McpSignInCard', () => {
     expect(screen.getAllByRole('option')).toHaveLength(4);
   });
 
-  it('shows where the sign-in came from (PAN-6231)', () => {
+  it('shows where the sign-in came from (PAN-6231, PAN-6283)', () => {
     const { unmount } = renderCard();
     expect(screen.getByTestId('mcp-sign-in-origin')).toHaveTextContent('from this machine');
     unmount();
     renderCard(<McpSignInCard decision={{ ...decision, mcpSignIn: { ...decision.mcpSignIn!, ingress: 'relay', clientIp: '203.0.113.9' } }} />);
     expect(screen.getByTestId('mcp-sign-in-origin')).toHaveTextContent('over the overdeck.ai relay (203.0.113.9)');
+  });
+
+  it('names a direct caller the server did not prove local "another device" (PAN-6283)', () => {
+    const { unmount } = renderCard(<McpSignInCard decision={{ ...decision, mcpSignIn: { ...decision.mcpSignIn!, ingress: null, fromThisMachine: false, clientIp: '192.168.1.50' } }} />);
+    expect(screen.getByTestId('mcp-sign-in-origin')).toHaveTextContent('from another device (192.168.1.50)');
+    unmount();
+    renderCard(<McpSignInCard decision={{ ...decision, mcpSignIn: { ...decision.mcpSignIn!, ingress: null, fromThisMachine: false, clientIp: 'unknown' } }} />);
+    const origin = screen.getByTestId('mcp-sign-in-origin');
+    expect(origin).toHaveTextContent('from another device');
+    expect(origin).not.toHaveTextContent('this machine');
   });
 
   it('names the shared address only for a sign-in through it (PAN-6240)', () => {

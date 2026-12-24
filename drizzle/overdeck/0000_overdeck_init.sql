@@ -81,6 +81,26 @@ CREATE TABLE `conversation_pull_requests` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_conversation_pull_requests_key` ON `conversation_pull_requests` (`host`, `repository`, `number`);--> statement-breakpoint
+CREATE TABLE `transcript_index` (
+	`path` text PRIMARY KEY NOT NULL,
+	`dev` integer NOT NULL,
+	`ino` integer NOT NULL,
+	`byte_offset` integer NOT NULL,
+	`prefix_hash` text,
+	`version` integer NOT NULL,
+	`epoch` integer DEFAULT 0 NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE `transcript_outline` (
+	`path` text NOT NULL,
+	`position` integer NOT NULL,
+	`message_id` text NOT NULL,
+	`at` text,
+	`kind` text NOT NULL,
+	`preview` text NOT NULL,
+	PRIMARY KEY(`path`, `position`)
+) WITHOUT ROWID;
+--> statement-breakpoint
 CREATE TABLE `conversation_bookmarks` (
 	`conversation_id` text NOT NULL,
 	`message_id` text NOT NULL,
@@ -92,6 +112,19 @@ CREATE TABLE `conversation_bookmarks` (
 	FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
+CREATE TABLE `message_origins` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`session` text NOT NULL,
+	`preview` text NOT NULL,
+	`origin` text NOT NULL,
+	`sender` text,
+	`sender_name` text,
+	`sent_at` integer NOT NULL,
+	`message_id` text
+);
+--> statement-breakpoint
+CREATE INDEX `idx_message_origins_preview` ON `message_origins` (`session`, `preview`, `sent_at`);--> statement-breakpoint
+CREATE INDEX `idx_message_origins_message` ON `message_origins` (`message_id`);--> statement-breakpoint
 CREATE TABLE `conversation_scheduled_messages` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`conversation_id` text NOT NULL,
@@ -128,6 +161,21 @@ CREATE TABLE `conversation_schedules` (
 --> statement-breakpoint
 CREATE INDEX `idx_conversation_schedules_due` ON `conversation_schedules` (`enabled`, `next_run_at`);--> statement-breakpoint
 CREATE INDEX `idx_conversation_schedules_conversation` ON `conversation_schedules` (`conversation_id`);--> statement-breakpoint
+CREATE TABLE `epic_items` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`epic_key` text NOT NULL,
+	`kind` text NOT NULL,
+	`subject` text NOT NULL,
+	`target` text NOT NULL DEFAULT '',
+	`until` text,
+	`confirmed_at` integer,
+	`merge_commit` text,
+	`snapshot_json` text,
+	`created_at` integer NOT NULL,
+	UNIQUE (`epic_key`, `kind`, `subject`, `target`)
+);
+--> statement-breakpoint
+CREATE INDEX `idx_epic_items_pair` ON `epic_items` (`kind`, `subject`, `target`);--> statement-breakpoint
 CREATE TABLE `conversations` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text NOT NULL,
@@ -184,6 +232,8 @@ CREATE TABLE `conversations` (
 	`stopped_on_purpose_at` integer,
 	`started_by` text,
 	`started_by_conversation_id` text,
+	`read_at` integer,
+	`marked_unread` integer NOT NULL DEFAULT 0,
 	FOREIGN KEY (`handoff_target_conv_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`cleared_to_conv_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`parent_conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE no action,

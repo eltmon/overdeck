@@ -29,7 +29,9 @@ import { conversationHarnessAlive } from '../overdeck/conversation-liveness.js';
 import { stopConversationRuntime } from '../overdeck/conversation-runtime.js';
 import { getConversationByName, markConversationEnded, type LegacyConversation } from '../overdeck/conversations.js';
 import { recordConversationStop } from '../overdeck/conversation-stop-marks.js';
+import { isExternalReviewWorktree } from '../workspace-manager/issue-members.js';
 import { resolveLaneConfig, type LaneConfig } from './config.js';
+import { laneNameOfRef } from './lane-ref.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -116,7 +118,7 @@ export async function reapLane(name: string, options: LaneReapOptions, deps: Lan
   const warnings: string[] = [];
 
   // 1. The lane row.
-  const lane = getConversationByName(name.startsWith('conv-') ? name.slice('conv-'.length) : name);
+  const lane = getConversationByName(laneNameOfRef(name));
   if (!lane?.laneKey || !lane.laneRole) throw new LaneReapError(404, `${name} is not a lane`);
 
   // 2. Stop a live harness through the stop door.
@@ -156,6 +158,8 @@ export async function reapLane(name: string, options: LaneReapOptions, deps: Lan
       if (await pathExists(join(cwd, '.git'))) throw new LaneReapError(400, `play directory ${cwd} contains .git; remove it by hand`);
       await rm(cwd, { recursive: true });
     } else {
+      // PAN-7003: checked before the park steps below reset and clean the tree.
+      if (isExternalReviewWorktree(cwd)) throw new LaneReapError(409, `lane directory ${cwd} is the review worktree of an issue; Overdeck does not remove it`);
       const laneEnv = await trustedGitEnv(cwd, config.projectPath).catch((error: unknown) => {
         throw new LaneReapError(409, `refused to run git in lane directory ${cwd}: ${message(error)}`);
       });

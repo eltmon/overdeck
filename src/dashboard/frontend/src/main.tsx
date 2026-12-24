@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initTelemetry } from './lib/telemetry';
+import { installPollPause } from './lib/pollPause';
 import { installRequestFailureObserver } from './lib/requestFailures';
 import { DialogProvider } from './components/DialogProvider';
 import App from './App';
@@ -11,6 +12,9 @@ import { useColorTheme } from './hooks/useColorTheme';
 import { installQueryRecovery } from './lib/queryRecovery';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from './lib/queryClientOptions';
 import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDialog';
+import { LinkIssueDialogHost } from './components/chat/LinkIssueDialog';
+import { NeedsYouSync } from './components/NeedsYouSync';
+import { PageStatusSync } from './components/PageStatusSync';
 import { SkillsPanelHost } from './components/skills/SkillsPanel';
 import { ConversationScheduleDialogHost } from './components/chat/ConversationScheduleDialog';
 import { PullHereDialogHost } from './components/chat/PullHereDialog';
@@ -21,14 +25,17 @@ import { ShareDialogHost } from './components/chat/sharing/ShareDialog';
 import { ProjectTeamDialogHost } from './components/project/team/projectTeamDialog';
 import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialogHost';
 import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
+import { AgentQuestionDialogHost } from './components/needsYou/AgentQuestionDialogHost';
 import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
+import { XBriefFileHost } from './components/xbrief/XBriefFileHost';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import { normalizeCurrentRoute } from './App/routes';
 import { isMemberPage, MemberApp } from './components/team-member/MemberApp';
 import './index.css';
+import './themes/blueprint.css';
 
 // PAN-630 D-11: /team is a teammate's page (the shared queue, PAN-6520). It renders MemberApp, and none
 // of the operator boot work below runs there: a member credential reaches only the
@@ -37,6 +44,7 @@ import './index.css';
 const memberPage = isMemberPage(window.location.pathname);
 
 if (!memberPage) {
+  installPollPause(); // inside the observer, so a poll that steps aside is not a failure
   installRequestFailureObserver({ client: 'desktop' });
   void initTelemetry();
 
@@ -83,8 +91,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         {memberPage ? <MemberApp /> : (
         <DialogProvider>
           <App />
+          <NeedsYouSync />
+          <PageStatusSync />
           <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
+          <LinkIssueDialogHost />
           <SkillsPanelHost />
           <ConversationScheduleDialogHost />
           <PullHereDialogHost />
@@ -95,9 +106,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ProjectTeamDialogHost />
           <AnywhereDialogHost />
           <AgentRequestDialogHost />
+          <AgentQuestionDialogHost />
           <RestartRecoveryDialogHost />
           <ExtensionDialogHost />
           <ImageLightboxHost />
+          <XBriefFileHost />
         </DialogProvider>
         )}
       </QueryClientProvider>

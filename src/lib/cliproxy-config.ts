@@ -9,6 +9,12 @@
  * groups (`api-keys.gemini`, …); the client keys Overdeck's own agents send
  * live in `access.api-keys`.
  *
+ * That client key is the per-install `client-key` file (PAN-6255), passed in
+ * as `clientToken`. The retired shared key `LEGACY_CLIPROXY_CLIENT_KEY` is
+ * stripped from `access.api-keys` even when `config.extra.yaml` lists it, and
+ * the generated config sets `ws-auth: true` so the websocket routes need the
+ * client key too (extra may still turn it off).
+ *
  * This module does no I/O. Host, port, client token, auth dir, Gemini key and
  * management key come in as arguments, so it never imports `cliproxy.ts`
  * (that keeps `npm run lint:circular` clean). File reads and writes live in
@@ -17,6 +23,12 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+
+/**
+ * The shared client key every install used before PAN-6255. It is retired and
+ * is never accepted: the config builder strips it from `access.api-keys`.
+ */
+export const LEGACY_CLIPROXY_CLIENT_KEY = 'overdeck-local-cliproxy-key';
 
 export interface CliproxyConfigInput {
   host: string;
@@ -143,6 +155,7 @@ export function buildCliproxyConfigV8(input: CliproxyConfigInput): CliproxyConfi
   const { host, port, clientToken, authDir, geminiApiKey, managementKey } = input;
   const base: Record<string, unknown> = {
     'config-version': 8,
+    'ws-auth': true,
     server: { host, port },
     access: { 'api-keys': [clientToken] },
     management: { 'allow-remote': false, 'secret-key': managementKey },
@@ -161,6 +174,13 @@ export function buildCliproxyConfigV8(input: CliproxyConfigInput): CliproxyConfi
   const clientKeys = access['api-keys'];
   if (!Array.isArray(clientKeys)) access['api-keys'] = [clientToken];
   else if (!clientKeys.includes(clientToken)) access['api-keys'] = [...clientKeys, clientToken];
+
+  // The retired shared key is never accepted, even when extra lists it.
+  const acceptedKeys = access['api-keys'] as unknown[];
+  if (acceptedKeys.includes(LEGACY_CLIPROXY_CLIENT_KEY)) {
+    access['api-keys'] = acceptedKeys.filter((key) => key !== LEGACY_CLIPROXY_CLIENT_KEY);
+    warnings.push('config.extra.yaml lists the retired shared client key; it is no longer accepted');
+  }
 
   // A plaintext secret-key from extra wins; a bcrypt hash cannot be sent as a
   // Bearer key, so it falls back to the management-key file's key.

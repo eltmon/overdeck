@@ -67,6 +67,10 @@ vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => {
   return {
     ...actual,
     resolveGitHubIssue: mockResolveGitHubIssue,
+    resolveGitHubPullRequestRepo: (issueId: string) => {
+      const issue = mockResolveGitHubIssue(issueId);
+      return issue?.isGitHub ? { owner: issue.owner, repo: issue.repo } : null;
+    },
   };
 });
 
@@ -78,6 +82,13 @@ vi.mock('../../../../lib/cloister/merge-agent.js', () => ({
 vi.mock('../../../../lib/overdeck/pull-requests.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../lib/overdeck/pull-requests.js')>();
   return { ...actual, fetchIssuePullRequest: mockFetchIssuePullRequest };
+});
+
+// PAN-7108 (WI-10): the reopen response says the ticket status was left to the tracker when kept.
+const mockTrackerOwnsStatus = vi.hoisted(() => vi.fn(() => false));
+vi.mock('../../../../lib/tracker/status-owner.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../lib/tracker/status-owner.js')>();
+  return { ...actual, trackerOwnsStatus: mockTrackerOwnsStatus };
 });
 
 import { issuesRouteLayer } from '../issues.js';
@@ -160,6 +171,7 @@ afterEach(() => {
 describe('POST /api/issues/:id/reopen', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTrackerOwnsStatus.mockReturnValue(false);
     process.env.OVERDECK_INTERNAL_TOKEN = 'test-token';
     delete process.env.OVERDECK_TRUSTED_ORIGINS;
     // The token file wins over env (PAN-4628); delete any file a sibling
@@ -236,7 +248,7 @@ describe('POST /api/issues/:id/reopen', () => {
     issueDataServiceMock.getIssues.mockReturnValue([{ identifier: 'WEB-7' }]);
     mockExecAsync.mockImplementation(async (command: string, args?: string[]) => (
       command === 'gh' && args?.[0] === 'pr' && args[1] === 'list'
-        ? { stdout: JSON.stringify([{ number: 42, mergedAt: null }]), stderr: '' }
+        ? { stdout: JSON.stringify([{ number: 41, mergedAt: null, isCrossRepository: true }, { number: 42, mergedAt: null, isCrossRepository: false }]), stderr: '' }
         : { stdout: '[]', stderr: '' }
     ));
 
@@ -249,5 +261,19 @@ describe('POST /api/issues/:id/reopen', () => {
     expect(list?.[1]).toEqual(expect.arrayContaining(['--repo', 'acme/web', '--head', 'feature/web-7']));
     expect(list?.[1][list[1].indexOf('--repo') + 1]).toBe('acme/web');
     expect(reopen?.[1]).toEqual(['pr', 'reopen', '42', '--repo', 'acme/web']);
+  });
+
+  // PAN-7108 (WI-10, honest-tracker-rows.ac3): the message says the tracker owns the status.
+  it('says the ticket status was left to the tracker for a kept ticket', async () => {
+    mockTrackerOwnsStatus.mockReturnValue(true);
+    issueDataServiceMock.getIssueSource.mockReturnValue('jira');
+    issueDataServiceMock.getIssues.mockReturnValue([{ identifier: 'PROJ-7' }]);
+    mockFetchIssuePullRequest.mockResolvedValue({ pr: null });
+    mockResolveGitHubIssue.mockReturnValue({ isGitHub: false });
+
+    const result = await postReopen('PROJ-7');
+
+    expect(result.status).toBe(200);
+    expect(result.body.message).toBe("Issue PROJ-7 reopened in Overdeck. PROJ-7: the tracker owns this ticket's status (status_owner: tracker).");
   });
 });

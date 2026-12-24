@@ -248,6 +248,6 @@ describe('killCommand Docker teardown (PAN-3728)', () => {
 
     expect(workspaceMocks.stopWorkspaceDocker).toHaveBeenCalledTimes(1);
     const [, , options] = workspaceMocks.stopWorkspaceDocker.mock.calls[0] as unknown[];
-    expect((options as { wipeVolumes?: boolean } | undefined)?.wipeVolumes).not.toBe(true);
+    expect((options as { wipeVolumes?: unknown } | undefined)?.wipeVolumes).toBeFalsy();
   });
 });

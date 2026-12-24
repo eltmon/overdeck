@@ -1,5 +1,5 @@
 /**
- * `POST /api/ui/open { path, line?, column?, dryRun? }` (PAN-5349 O-D3), operate.
+ * `POST /api/ui/open { path, line?, column?, dryRun?, xbrief? }` (PAN-5349 O-D3), operate.
  *
  * Resolves an absolute path to an explorer root: scratch workspace, feature workspace,
  * project, then a project target or target-path workspace (PAN-6653), and, unless
@@ -7,6 +7,11 @@
  * and the `/open` link call it. It runs `realpath` and `stat` on the given path, and,
  * only for a path outside every project, `git rev-parse` in its folder to name the
  * repository root. It never lists a directory or reads file contents.
+ *
+ * `xbrief: true` says the caller found an xBRIEF plan in the file (PAN-7058). When no
+ * explorer root holds it, the answer is `{ xbrief, path, delivered }` and an `open-xbrief`
+ * command instead of an error. The tab then reads the file through `pan.readFileAtPath`,
+ * which decides whether it may.
  *
  * The repo form `{ repo, path?, line?, column?, ref?, dryRun? }` (PAN-6657)
  * opens a portable link: `locateRepoLink` finds this machine's checkout of
@@ -146,8 +151,14 @@ export async function handleUiOpen(
     root = await deps.resolveRoot(hit.rootId).catch(() => null);
     if (!root) hit = resolvePathRoot(realPath, projects, [], targets);
   }
+  const openAsPlan = () => {
+    const delivered = dryRun ? 0 : deps.publish({ id: randomUUID(), type: 'open-xbrief', path: realPath });
+    return jsonResponse({ xbrief: true, path: realPath, delivered });
+  };
+  const isPlan = body['xbrief'] === true && kind === 'file' && !repoLink;
   if (hit.kind === 'outside') {
     if (repoLink) return notInCheckout(repoLink);
+    if (isPlan) return openAsPlan();
     const dir = kind === 'dir' ? realPath : dirname(realPath);
     const { folder, suggestion, worktreeOf } = await deps.suggestOutside(dir, projects);
     return jsonResponse(
@@ -156,8 +167,11 @@ export async function handleUiOpen(
     );
   }
   const target = hit;
-  const noRoot = () =>
-    repoLink ? notInCheckout(repoLink) : jsonResponse({ error: 'no-root', path, projectKey: target.projectKey }, { status: 404 });
+  const noRoot = () => {
+    if (repoLink) return notInCheckout(repoLink);
+    if (isPlan) return openAsPlan();
+    return jsonResponse({ error: 'no-root', path, projectKey: target.projectKey }, { status: 404 });
+  };
   if (target.kind === 'no-root') return noRoot();
 
   if (!root) {

@@ -39,18 +39,23 @@ describe('readMergedPullRequestForBranch (PAN-5310)', () => {
   });
 
   it('runs gh once for a branch and memoizes the row (ac3)', async () => {
-    mocks.runGh.mockResolvedValue({ stdout: JSON.stringify([{ number: 9, url: 'https://github.com/o/r/pull/9' }]) });
+    mocks.runGh.mockResolvedValue({ stdout: JSON.stringify([{ number: 9, url: 'https://github.com/o/r/pull/9', isCrossRepository: false }]) });
 
     const first = await readMergedPullRequestForBranch('/repos/overdeck', 'feature/pan-1');
     const second = await readMergedPullRequestForBranch('/repos/overdeck', 'feature/pan-1');
 
     expect(mocks.runGh).toHaveBeenCalledTimes(1);
     expect(mocks.runGh).toHaveBeenCalledWith(
-      ['pr', 'list', '--state', 'merged', '--head', 'feature/pan-1', '--limit', '1', '--json', expect.any(String)],
+      ['pr', 'list', '--state', 'merged', '--head', 'feature/pan-1', '--limit', '30', '--json', expect.any(String)],
       expect.objectContaining({ caller: 'pr-cache', cwd: '/repos/overdeck' }),
     );
-    expect(first).toEqual({ number: 9, url: 'https://github.com/o/r/pull/9' });
+    expect(first).toEqual({ number: 9, url: 'https://github.com/o/r/pull/9', isCrossRepository: false });
     expect(second).toBe(first);
+  });
+
+  it('skips a fork PR listed first (PAN-6285)', async () => {
+    mocks.runGh.mockResolvedValue({ stdout: JSON.stringify([{ number: 10, isCrossRepository: true }, { number: 9, isCrossRepository: false }]) });
+    await expect(readMergedPullRequestForBranch('/repos/overdeck', 'feature/pan-4')).resolves.toMatchObject({ number: 9 });
   });
 
   it('memoizes an empty answer as null without a second gh call (ac3)', async () => {
@@ -66,13 +71,13 @@ describe('readMergedPullRequestForBranch (PAN-5310)', () => {
 
   it('resolves null on a failed read and retries gh on the next call (ac4)', async () => {
     mocks.runGh.mockRejectedValueOnce(new Error('HTTP 504'));
-    mocks.runGh.mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 9, url: 'https://github.com/o/r/pull/9' }]) });
+    mocks.runGh.mockResolvedValueOnce({ stdout: JSON.stringify([{ number: 9, url: 'https://github.com/o/r/pull/9', isCrossRepository: false }]) });
 
     const first = await readMergedPullRequestForBranch('/repos/overdeck', 'feature/pan-3');
     expect(first).toBeNull();
 
     const second = await readMergedPullRequestForBranch('/repos/overdeck', 'feature/pan-3');
-    expect(second).toEqual({ number: 9, url: 'https://github.com/o/r/pull/9' });
+    expect(second).toEqual({ number: 9, url: 'https://github.com/o/r/pull/9', isCrossRepository: false });
     expect(mocks.runGh).toHaveBeenCalledTimes(2);
   });
 });

@@ -16,7 +16,7 @@ import { clearJiraBindingsSnapshot, jiraBindingsSnapshot, markDisconnected, prim
 import { JiraOAuthError, type JiraOAuthReply, type JiraOAuthRequest } from '../../../../lib/tracker/jira-request.js';
 import { IntegrationRequestError, type IntegrationDirectoryPort, type requestIntegration } from '../integration-requests.js';
 import { IntegrationTokens } from '../integration-tokens.js';
-import { JIRA_OAUTH_TIMEOUT_MS, JiraOAuthClient } from '../jira-oauth.js';
+import { JIRA_OAUTH_TIMEOUT_MS, JiraOAuthClient, PERSON_RETRY_MS, PERSON_TTL_MS, PERSON_WAIT_MS } from '../jira-oauth.js';
 
 interface Sodium {
   crypto_box_seed_keypair(pk: Buffer, sk: Buffer, seed: Buffer): void;
@@ -246,5 +246,95 @@ describe('JiraOAuthClient (PAN-6924 WI-5)', () => {
     expect(await client.call(GET)).toEqual({ status: 429, retryAfter: '7', body: '' });
     expect(client.lastOutcome(GRANT)).toBe('unavailable');
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('JiraOAuthClient.personName (PAN-6978)', () => {
+  it('names an active grant of this machine that no site has selected', async () => {
+    await markDisconnected(GRANT);
+    jira = () => Response.json({ accountId: '557058:ada', displayName: 'Ada <b>' });
+    expect(await client.personName(view())).toBe('Ada <b>');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.url).toBe(`https://api.atlassian.com/ex/jira/${CLOUD}/rest/api/3/myself`);
+    expect(new Headers(sent[0]?.init.headers).get('Authorization')).toBe(`Bearer ${tokenNumber(1)}`);
+  });
+
+  it("asks nothing for another machine's, a dead or a non-Jira install", async () => {
+    for (const v of [
+      view({ environmentId: 'other' }),
+      view({ status: 'reconnect' }),
+      view({ jira: undefined }),
+      view({ provider: 'linear', jira: undefined }),
+    ]) {
+      expect(await client.personName(v)).toBeNull();
+    }
+    expect(sent).toEqual([]);
+    expect(tokenRequests).toEqual([]);
+  });
+
+  it('shares one read, keeps a name for ten minutes and asks again after a renewal', async () => {
+    vi.useFakeTimers();
+    try {
+      let round = 0;
+      jira = () => { round += 1; return Response.json({ displayName: `Ada ${round}` }); };
+      const v = view();
+      const [a, b] = await Promise.all([client.personName(v), client.personName(v)]);
+      expect([a, b]).toEqual(['Ada 1', 'Ada 1']);
+      expect(sent).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(PERSON_TTL_MS - 1);
+      expect(await client.personName(v)).toBe('Ada 1');
+      expect(sent).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(2);
+      expect(await client.personName(v)).toBe('Ada 2');
+      expect(sent).toHaveLength(2);
+
+      expect(await client.personName(view({ installedAt: v.installedAt + 1 }))).toBe('Ada 3');
+      expect(sent).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('answers null on a refusal, bad JSON or a lost connection, and tries again after a minute', async () => {
+    vi.useFakeTimers();
+    try {
+      const v = view();
+      for (const [label, answer] of [
+        ['refusal', () => new Response('', { status: 403 })],
+        ['bad JSON', () => new Response('not json')],
+        ['lost connection', () => { throw new Error('offline'); }],
+      ] as const) {
+        jira = answer;
+        expect(await client.personName(v), label).toBeNull();
+        expect(client.lastOutcome(GRANT), label).toBeNull();
+        jira = () => Response.json({ displayName: 'Ada' });
+        expect(await client.personName(v), label).toBeNull();
+        await vi.advanceTimersByTimeAsync(PERSON_RETRY_MS);
+        expect(await client.personName(v), label).toBe('Ada');
+        client.forget(GRANT);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops waiting after four seconds and serves the late name next time', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolve: (value: Response) => void = () => {};
+      jira = () => new Promise<Response>((r) => { resolve = r; });
+      const v = view();
+      const pending = client.personName(v);
+      await vi.advanceTimersByTimeAsync(PERSON_WAIT_MS);
+      expect(await pending).toBeNull();
+      resolve(Response.json({ displayName: 'Ada' }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await client.personName(v)).toBe('Ada');
+      expect(sent).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

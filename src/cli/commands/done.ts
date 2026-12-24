@@ -17,8 +17,7 @@
  */
 
 import { execFile } from 'child_process';
-import { existsSync, readFileSync } from 'fs';
-import { homedir } from 'os';
+import { existsSync } from 'fs';
 import { join } from 'path';
 import { promisify } from 'util';
 
@@ -29,16 +28,19 @@ import ora from 'ora';
 import { exitCli } from '../exit.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { cleanupWorkflowLabels } from '../../core/state-mapping.js';
-import { getForgeAdapter } from '../../lib/forge.js';
+import { getForgeAdapter, type CreateReviewArtifactResult, type ForgeAdapter } from '../../lib/forge.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
 import { extractNumber, resolveIssueId } from '../../lib/issue-id.js';
+import { issueReferenceLine } from '../../lib/issue-pr-reference.js';
 import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
 import { buildMergeSetForIssue } from '../../lib/merge-set.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../../lib/git/trusted-git-env.js';
 import { resolveProjectReposForIssue } from '../../lib/project-repos.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
+import { readOverdeckEnvText } from '../../lib/env-loader.js';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
+import { hasRegisteredMembers } from '../../lib/workspace-manager/issue-members.js';
 import { runPreflightChecks } from '../../lib/work/done-preflight.js';
 import { updateContinueState } from '../../lib/xbrief/continue-state.js';
 import { commitPendingIssueArtifacts, commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
@@ -47,6 +49,11 @@ export { commitPendingIssueArtifacts };
 import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/conversation-pull-requests.js';
 import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../lib/review-artifact-title.js';
 import { refuseIfJiraIssueClosed, updateJiraToInReview } from './done-jira.js';
+import { finishForOperatorPush } from './done-operator-push.js';
+import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
+import { issuePushPolicy } from '../../lib/projects/push-policy.js';
+import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
+import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -64,7 +71,17 @@ interface DoneOptions {
 
 // ─── Tracker ─────────────────────────────────────────────────────────────────
 
-async function updateLinearToInReview(apiKey: string, issueIdentifier: string, comment?: string): Promise<boolean> {
+/** PAN-7108 (done-gate.ac3): the Step 3 tracker-status line, factored out so it's testable without running doneCommand end to end. */
+export function trackerStatusLine(issueId: string, trackerUpdated: boolean, kept: boolean): string {
+  return trackerUpdated ? `Updated ${issueId} to In Review` : kept ? 'Ticket status left to the tracker' : 'Tracker not updated';
+}
+
+/** PAN-7108 (done-gate.ac3): the Summary "Tracker:" line's text, factored out for the same reason. */
+export function trackerSummaryLine(trackerUpdated: boolean, kept: boolean): string {
+  return trackerUpdated ? 'In Review' : kept ? 'Left to the tracker' : 'Not updated';
+}
+
+export async function updateLinearToInReview(apiKey: string, issueIdentifier: string, comment?: string): Promise<boolean> {
   try {
     const { LinearClient } = await import('@linear/sdk');
     const client = new LinearClient({ apiKey });
@@ -75,6 +92,14 @@ async function updateLinearToInReview(apiKey: string, issueIdentifier: string, c
     if (!searchHit) return false;
 
     const issue = await client.issue(searchHit.id);
+
+    // PAN-7108: status_owner: tracker — skip the state lookup and the write,
+    // but still post the comment the agent asked for.
+    if (trackerOwnsStatus(issueIdentifier)) {
+      if (comment) await client.createComment({ issueId: issue.id, body: `🤖 **Agent completed work:**\n\n${comment}` });
+      return false;
+    }
+
     const { findLinearStateByName, getLinearStateName } = await import('../../core/state-mapping.js');
     const team = await issue.team;
     if (!team) return false;
@@ -92,9 +117,8 @@ async function updateLinearToInReview(apiKey: string, issueIdentifier: string, c
 }
 
 function getGitHubConfig(): { token: string; repos: { owner: string; repo: string; prefix: string }[] } | null {
-  const envFile = join(homedir(), '.overdeck.env');
-  if (!existsSync(envFile)) return null;
-  const content = readFileSync(envFile, 'utf-8');
+  const content = readOverdeckEnvText();
+  if (content === null) return null;
   const tokenMatch = content.match(/GITHUB_TOKEN=(.+)/);
   if (!tokenMatch) return null;
   const reposMatch = content.match(/GITHUB_REPOS=(.+)/);
@@ -209,9 +233,12 @@ async function refuseIfIssueClosed(issueId: string): Promise<string | null> {
 
 // ─── The PR ──────────────────────────────────────────────────────────────────
 
-/** Acceptance criteria from the plan, so the PR body carries the checklist. */
-async function buildPrBody(issueId: string, workspacePath: string): Promise<string> {
-  const lines = [`**Issue:** #${extractNumber(issueId) ?? issueId}`, ''];
+/**
+ * Acceptance criteria from the plan, so the PR body carries the checklist.
+ * `issueRef` replaces the repo-relative `#<n>` (PAN-6944: a member PR links the canonical tracker URL).
+ */
+async function buildPrBody(issueId: string, workspacePath: string, issueRef?: string): Promise<string> {
+  const lines = [issueRef ? `**Issue:** ${issueRef}` : issueReferenceLine(issueId), ''];
   try {
     const { readWorkspacePlanSync } = await import('../../lib/xbrief/io.js');
     const items = readWorkspacePlanSync(workspacePath)?.plan.items ?? [];
@@ -257,10 +284,28 @@ export async function openOrUpdatePullRequests(
   const repos = resolveProjectReposForIssue(issueId);
   const roots = gitRoots ?? await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
   const forgeByKey = new Map((repos ?? []).map((repo) => [repo.repoKey, repo.forge]));
-  const body = await buildPrBody(issueId, workspacePath);
   const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath));
-  const opened: OpenedPr[] = [];
+  const announce = async (root: TrustedWorkspaceRepoRoot, adapter: ForgeAdapter, artifact: CreateReviewArtifactResult) => {
+    // PAN-3822/PAN-4457: the issue's agent conversations and operator conversations in its workspace show this PR at once.
+    linkCreatedPullRequestToIssueConversations(issueId, artifact.url, workspacePath);
+    // "Review requested" is derived from the PR being open and not a draft —
+    // there is no reviewer row to write. `gh pr ready` is a no-op on a PR that
+    // is already ready.
+    if (adapter.forge === 'github' && artifact.url) {
+      await runGh(['pr', 'ready', artifact.url], { caller: 'cli', cwd: root.dir, timeout: 0, env: root.gitEnv }).catch(() => {});
+    }
+  };
 
+  // PAN-6944: a spanning issue opens or reuses one PR per member, all members required.
+  if (hasRegisteredMembers(issueId)) {
+    const { canonicalIssueUrl, openMemberPullRequests, withoutClosingKeywords } = await import('../../lib/work/member-prs.js');
+    const issueRef = (await canonicalIssueUrl(issueId)) ?? issueId;
+    const body = withoutClosingKeywords(await buildPrBody(issueId, workspacePath, issueRef));
+    return openMemberPullRequests(issueId, roots, { title, body, repos, announce });
+  }
+
+  const body = await buildPrBody(issueId, workspacePath);
+  const opened: OpenedPr[] = [];
   for (const root of roots) {
     if (!(await repoHasChanges(root.dir, root.targetBranch, root.gitEnv))) continue;
     const adapter = getForgeAdapter(forgeByKey.get(root.repoKey) ?? 'github');
@@ -273,15 +318,7 @@ export async function openOrUpdatePullRequests(
       env: root.gitEnv,
     });
     opened.push({ repoKey: root.repoKey, url: artifact.url, id: artifact.id, created: artifact.created });
-    // PAN-3822/PAN-4457: the issue's agent conversations and operator conversations in its workspace show this PR at once.
-    linkCreatedPullRequestToIssueConversations(issueId, artifact.url, workspacePath);
-
-    // "Review requested" is derived from the PR being open and not a draft —
-    // there is no reviewer row to write. `gh pr ready` is a no-op on a PR that
-    // is already ready.
-    if (adapter.forge === 'github' && artifact.url) {
-      await runGh(['pr', 'ready', artifact.url], { caller: 'cli', cwd: root.dir, timeout: 0, env: root.gitEnv }).catch(() => {});
-    }
+    await announce(root, adapter, artifact);
   }
   return opened;
 }
@@ -302,6 +339,8 @@ export async function recordTestWaiver(
       { id: 'D-test-waived', summary: `Test gate waived: ${reason}`, recordedAt: new Date().toISOString() },
     ],
   }));
+  // PAN-7128: an operator-push issue keeps the decision in its local plan store; nothing is committed.
+  if (hasLocalPlan(issueId)) return;
   // PAN-6702: a polyrepo wrapper plan home keeps the decision uncommitted; no git runs there.
   const git = await gitEnvForWorkspaceDir(planHome, workspacePath, gitRoots);
   if (!git.run) return;
@@ -396,11 +435,27 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     return exitCli(1);
   }
 
+  // PAN-6944: no submit while an item waits on a release, directly or through its blockers. --force does not skip this.
+  const { doneReleaseRefusal } = await import('../../lib/orders/release-task-evidence.js');
+  const releaseRefusal = await doneReleaseRefusal(issueId, workspacePath);
+  if (releaseRefusal) {
+    console.error(chalk.red(`\n✖ ${releaseRefusal}\n`));
+    return exitCli(1);
+  }
+
   // PAN-6702: every git step below runs through the git dir the registered checkout records for
   // each repository, never the workspace's `.git` file. --force does not skip this.
   let gitRoots: TrustedWorkspaceRepoRoot[];
   try {
     gitRoots = await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
+  } catch (error) {
+    console.error(chalk.red(`\n✖ ${(error as Error).message}\n`));
+    return exitCli(1);
+  }
+
+  // PAN-7128: the preflight reads item status, which an operator-push issue keeps in its local plan store.
+  try {
+    await prepareLocalPlan({ issueId, workspacePath });
   } catch (error) {
     console.error(chalk.red(`\n✖ ${(error as Error).message}\n`));
     return exitCli(1);
@@ -427,6 +482,11 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
       await recordTestWaiver(workspacePath, options.testWaived, gitRoots);
       options.comment = augmentCommentWithWaiver(options.comment, options.testWaived);
     }
+  }
+
+  // PAN-7128: only the operator pushes this branch; record what waits for the push and stop.
+  if (issuePushPolicy(issueId) === 'operator') {
+    return exitCli(await finishForOperatorPush(issueId, workspacePath, gitRoots, options.comment, { startReview: startReviewPipeline }));
   }
 
   const spinner = ora('Marking work as done...').start();
@@ -475,9 +535,20 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     }
 
     // Step 3: move the tracker to In Review.
+    // PAN-6979: a ticket gathered from existing PRs keeps its tracker's own workflow —
+    // Overdeck writes nothing for it at all, not even a PR link or comment. A project's
+    // own status_owner: tracker setting (PAN-7108) is milder: updateJiraToInReview and
+    // updateLinearToInReview still run and still link the PR / post the comment, because
+    // their own trackerOwnsStatus check (the same one, see status-owner.ts) only skips
+    // the state write itself (done-gate.ac3).
     spinner.text = 'Updating the tracker...';
     const { resolveTrackerType } = await import('../../lib/tracker-utils.js');
-    const trackerUpdated = resolveTrackerType(issueId) === 'jira'
+    const { trackerOwnsStatus } = await import('../../lib/tracker/status-owner.js');
+    const { trackerOwnsTicketStatus, trackerOwnsStatusMessage } = await import('../../lib/tracker/ticket-status-owner.js');
+    const gathered = trackerOwnsTicketStatus(issueId);
+    const trackerUpdated = gathered
+      ? false
+      : resolveTrackerType(issueId) === 'jira'
       ? await updateJiraToInReview(issueId, opened.flatMap((pr) => (pr.url ? [pr.url] : [])), options.comment)
       : issueId.startsWith('PAN-')
       ? await updateGitHubToInReview(issueId, options.comment)
@@ -485,9 +556,12 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
         const apiKey = await Effect.runPromise(getLinearApiKey());
         return apiKey ? updateLinearToInReview(apiKey, issueId, options.comment) : false;
       })();
-    console.log(trackerUpdated
-      ? chalk.green(`  ✓ Updated ${issueId} to In Review`)
-      : chalk.yellow('  ⚠ Tracker not updated'));
+    const kept = trackerOwnsStatus(issueId);
+    console.log(gathered
+      ? chalk.dim(`  ${trackerOwnsStatusMessage(issueId)}`)
+      : (trackerUpdated || kept ? chalk.green : chalk.yellow)(
+          `  ${trackerUpdated || kept ? '✓' : '⚠'} ${trackerStatusLine(issueId, trackerUpdated, kept)}`,
+        ));
 
     // Step 4: ask the dashboard to start verification and the review convoy —
     // the same request `pan review request` makes. Without it `pan done` left
@@ -523,7 +597,7 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     console.log(chalk.bold('Summary:'));
     console.log(`  Issue:   ${chalk.cyan(issueId)}`);
     console.log(`  PR:      ${chalk.cyan(opened.map((pr) => pr.url).filter(Boolean).join(', ') || 'unknown')}`);
-    console.log(`  Tracker: ${trackerUpdated ? chalk.green('In Review') : chalk.dim('Not updated')}`);
+    console.log(`  Tracker: ${trackerUpdated ? chalk.green(trackerSummaryLine(trackerUpdated, kept)) : chalk.dim(trackerSummaryLine(trackerUpdated, kept))}`);
     console.log(`  Review:  ${reviewStarted.started
       ? chalk.green('verification started')
       : chalk.yellow(`not started — run pan review request ${issueId}`)}`);

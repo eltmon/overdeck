@@ -8,19 +8,22 @@
  * rollup folds). A `machines` list naming linked machines merges their answers
  * (`services/usage-fleet.ts`) and adds `coverage`; the default is this machine
  * only. That fan-out is refused (403) for a linked machine's channel and for
- * callers the dashboard does not authenticate, as the fleet routes are. Building this layer starts the ledger's first full scan so the first
+ * callers the dashboard does not authenticate, as the fleet routes are, and
+ * needs an `admin` credential (PAN-6288): the route's own scope, `read:costs`,
+ * covers this machine only. Building this layer starts the ledger's first full scan so the first
  * page open does not wait for it.
  */
 import { Data, Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { scopeSatisfies } from '../../../lib/access-tokens.js';
 import { isUsagePeriod } from '../../../lib/costs/usage-rollup-totals.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { readFleetSpend } from '../services/usage-fleet.js';
-import { getUsageLedger } from '../services/usage-ledger.js';
+import { getUsageLedger } from '../services/shared-usage-ledger.js';
 import { buildUsageSpend, buildWindowIssues } from '../services/usage-spend.js';
-import { rejectUnauthorizedDashboardRequest } from './dashboard-auth.js';
+import { credentialScopes, rejectUnauthorizedDashboardRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { refuseFleetRequest } from './machines-fleet.js';
 
@@ -57,6 +60,11 @@ const getUsageSpendRoute = HttpRouter.add(
     if (peers.length > 0) {
       const refused = refuseFleetRequest(channelOfRequest(request) !== null, () => rejectUnauthorizedDashboardRequest(request));
       if (refused) return refused;
+      // PAN-6288: the route's own scope is read:costs, which covers this machine only.
+      const credential = resolveRequestCredential(request);
+      if (!credential || !scopeSatisfies(credentialScopes(credential), 'admin')) {
+        return jsonResponse({ error: 'insufficient_scope', missingScope: 'admin' }, { status: 403 });
+      }
     }
     return yield* Effect.tryPromise({
       try: async () => {

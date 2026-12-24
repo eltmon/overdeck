@@ -441,6 +441,15 @@ export async function discoverConversationJsonlFiles(roots: string[], signal?: A
   return files.sort();
 }
 
+/** The project dirs (without the excluded one) and transcripts directly in `root`; both empty when it cannot be read. */
+export async function listConversationRoot(root: string): Promise<{ dirs: string[]; files: string[] }> {
+  const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => [] as import('node:fs').Dirent[]);
+  return {
+    dirs: entries.filter((entry) => entry.isDirectory() && !isExcludedProjectDir(entry.name)).map((entry) => join(root, entry.name)),
+    files: entries.filter((entry) => entry.isFile() && entry.name.endsWith('.jsonl')).map((entry) => join(root, entry.name)),
+  };
+}
+
 /**
  * Drop index rows whose JSONL transcript no longer exists on disk, or that live
  * in an excluded project dir. Without this, chunks and cursors outlive deleted

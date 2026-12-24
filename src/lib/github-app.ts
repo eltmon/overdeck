@@ -28,6 +28,7 @@ import { isAdvisoryCheckName } from './advisory-checks.js';
 import { withDefaultGitHubCaller, withGitHubCaller } from './github-quota/caller-context.js';
 import { appAuthFetch, appRestFetch, beginAppRestCall, finishAppRestCall } from './github-quota/rest-meter.js';
 import { runGh } from './github-quota/run-gh.js';
+import { isOwnRepository, type RepositoryRef } from './pr-head-repository.js';
 import { accessSatisfies, permissionsFor } from './github-app-requirements.js';
 import {
   APP_DIR,
@@ -87,6 +88,7 @@ export interface GitHubPullRequestState extends GitHubPullRequestRef {
   baseBranch: string;
   checksPending: boolean;
   checksFailed: boolean;
+  mergedAt?: string;
 }
 
 export interface GitHubPullRequestForHead {
@@ -454,6 +456,7 @@ export async function getPullRequestState(
     html_url?: string;
     state: 'open' | 'closed';
     merged?: boolean;
+    merged_at?: string | null;
     mergeable?: boolean | null;
     mergeable_state?: string | null;
     draft?: boolean;
@@ -479,6 +482,7 @@ export async function getPullRequestState(
     baseBranch: pull.base?.ref || 'main',
     checksPending: checkState.pending,
     checksFailed: checkState.failed,
+    ...(pull.merged_at ? { mergedAt: pull.merged_at } : {}),
   };
 }
 
@@ -501,10 +505,12 @@ export async function listPullRequestsForHead(
     merged_at?: string | null;
     merge_commit_sha?: string | null;
     updated_at?: string | null;
-    head?: { sha?: string };
+    head?: { sha?: string; repo?: RepositoryRef | null };
+    base?: { repo?: RepositoryRef | null };
   }>>(`/repos/${owner}/${repo}/pulls?${params.toString()}`));
 
-  return pulls.map((pull) => ({
+  // PAN-6285: `head=owner:branch` also matches a fork under the same owner.
+  return pulls.filter((pull) => isOwnRepository(pull.head?.repo, pull.base?.repo)).map((pull) => ({
     number: pull.number,
     state: pull.state,
     merged: pull.merged === true || pull.merged_at != null,
@@ -545,6 +551,30 @@ export async function listOpenIssuesWithLabels(
         .map((label) => typeof label === 'string' ? label : label.name)
         .filter((name): name is string => typeof name === 'string' && name.length > 0),
     }));
+}
+
+/** PAN-7251: issues of any state changed at or after `since`, one page. `complete` is false when there are more. */
+export async function listIssuesChangedSince(
+  owner: string,
+  repo: string,
+  since: string,
+): Promise<{ issues: GitHubIssueLabels[]; complete: boolean }> {
+  const rows = await withDefaultGitHubCaller('pipeline-membership', () => githubApi<Array<{
+    number: number;
+    state: 'open' | 'closed';
+    pull_request?: unknown;
+    labels?: Array<string | { name?: string | null }>;
+  }>>(withPerPage(`/repos/${owner}/${repo}/issues?state=all&sort=updated&direction=asc&since=${encodeURIComponent(since)}`, 100)));
+  return {
+    complete: rows.length < 100,
+    issues: rows.filter((issue) => issue.pull_request == null).map((issue) => ({
+      number: issue.number,
+      state: issue.state,
+      labels: (issue.labels ?? [])
+        .map((label) => typeof label === 'string' ? label : label.name)
+        .filter((name): name is string => typeof name === 'string' && name.length > 0),
+    })),
+  };
 }
 
 export async function listIssuesWithAnyLabel(

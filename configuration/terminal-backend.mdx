@@ -64,6 +64,12 @@ You can follow progress on Home under **Get set up**. If Herdr is already
 installed but its session server is stopped, click **Set up** on the agents
 row to start it. This leaves any running session server alone.
 
+After a computer restart, the Herdr session server may be gone while its old
+socket file is still there. The main dashboard of the default home starts the
+server again when it starts, under the conditions above, and then offers to
+resume your conversations. It does this only when no Herdr server process is
+left; it never starts a second server beside a slow one.
+
 ## What `pan install` and `pan sync` do
 
 Both commands run the same Herdr setup:
@@ -125,7 +131,7 @@ Overdeck compares the installed version with `https://herdr.dev/latest.json`
 - `pan up` leaves an existing binary unchanged. The dashboard it starts can
   install a missing binary under the conditions above.
 
-**Nothing ever restarts the session server automatically.** A restart closes
+**Nothing ever restarts a running session server automatically.** A restart closes
 every agent pane, so it is always your call: run
 `systemctl --user restart overdeck-herdr.service` at a quiet moment.
 `pan doctor` warns when the running server is older than the installed binary.

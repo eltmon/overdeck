@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -67,4 +67,58 @@ describe('useDeckProjects (PAN-5293 §6.1)', () => {
     expect(after[1]!.features[0]).not.toBe(before[1]!.features[0]);
     expect(after[1]!.features[1]).toBe(before[1]!.features[1]);
   });
+
+  it('reports sessionTreesLoaded false until the session-tree query answers, then true', async () => {
+    client.removeQueries({ queryKey: ['session-trees'] });
+    let answer: (trees: ProjectSessionTree[]) => void = () => {};
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => {
+      answer = (trees) => resolve(new Response(JSON.stringify({ trees }), { status: 200 }));
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result } = renderHook(() => useDeckProjects(), { wrapper });
+    expect(result.current.isFetched).toBe(true);
+    expect(result.current.sessionTreesLoaded).toBe(false);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+    await act(async () => {
+      answer([tree('alpha', [['ALP-1', [session('a1')]]])]);
+    });
+    await waitFor(() => expect(result.current.sessionTreesLoaded).toBe(true));
+    expect(result.current.projectsWithSessions[0]!.features[0]!.sessions?.map((s) => s.sessionId)).toEqual(['a1']);
+  });
+
+  it('does not call a tree that was never read loaded, but does accept old data (PAN-7164)', async () => {
+    client.removeQueries({ queryKey: ['session-trees'] });
+    let since: string | null = null;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ trees: [{ ...tree('alpha', []), stale: { since } }] }), { status: 200 })));
+
+    const { result } = renderHook(() => useDeckProjects(), { wrapper });
+    await waitFor(() => expect(result.current.sessionTreeMap['alpha']).toBeDefined());
+    expect(result.current.sessionTreesLoaded).toBe(false);
+
+    since = '2026-12-24T01:00:00.000Z';
+    await act(async () => { await client.refetchQueries({ queryKey: ['session-trees'] }); });
+    await waitFor(() => expect(result.current.sessionTreesLoaded).toBe(true));
+  });
+
+  it('keeps the previous sessions while a new project set loads', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    const { result } = renderHook(() => useDeckProjects(), { wrapper });
+    expect(result.current.sessionTreesLoaded).toBe(true);
+
+    const gamma: ProjectData = { key: 'gamma', name: 'gamma', path: '/p/gamma', features: [feature('GAM-1')] };
+    act(() => {
+      client.setQueryData(['command-deck-projects'], [...projects, gamma]);
+    });
+
+    await waitFor(() => expect(result.current.projects).toHaveLength(3));
+    expect(result.current.sessionTreesLoaded).toBe(true);
+    expect(result.current.projectsWithSessions[0]!.features[0]!.sessions?.map((s) => s.sessionId)).toEqual(['a1']);
+    expect(result.current.projectsWithSessions[1]!.features[1]!.sessions?.map((s) => s.sessionId)).toEqual(['b2']);
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });

@@ -1,12 +1,14 @@
 import { existsSync, readFileSync, readdirSync, unlinkSync } from 'fs';
 import { join } from 'path';
 // Singleton runners spawn under their own bare ID (spawnRun creates the tmux
-// session and agent dir from the raw ID). They MUST be in SINGLETON_AGENT_IDS so
+// session and agent dir from the raw ID). isSingletonAgentId MUST accept them so
 // normalizeAgentId is a no-op for them — otherwise message delivery and state
 // lookups would target `agent-<id>` and miss the real session (PAN-1866: the
 // sequencer spawned but its prompt was delivered to a nonexistent
-// `agent-sequencer-runner` pane, leaving the agent idle).
-import { SINGLETON_AGENT_IDS } from '@overdeck/contracts';
+// `agent-sequencer-runner` pane, leaving the agent idle). The singletons are
+// the ids in SINGLETON_AGENT_IDS plus every per-project sequencer,
+// `sequencer-<projectKey>` (PAN-1999).
+import { isSingletonAgentId } from '@overdeck/contracts';
 import { resolveBareNumericId } from '../issue-id.js';
 import { AGENTS_DIR, getOverdeckHome } from '../paths.js';
 import { hostTerminalBackendName } from '../terminal-backends/select.js';
@@ -52,7 +54,7 @@ const AGENT_PREFIXES = ['agent-', 'planning-', 'conv-', 'strike-', 'inspect-'];
 export function normalizeAgentId(agentId: string): string {
   // PAN-5687: an agent id is one directory name under agents/; refuse separators, NUL, '.' and '..'.
   if (!agentId || agentId === '.' || agentId === '..' || /[/\\\0]/.test(agentId)) throw new Error(`Invalid agent id: ${JSON.stringify(agentId)}`);
-  if (SINGLETON_AGENT_IDS.has(agentId)) return agentId;
+  if (isSingletonAgentId(agentId)) return agentId;
   if (AGENT_PREFIXES.some(p => agentId.startsWith(p))) {
     return agentId;
   }
@@ -62,7 +64,7 @@ export function normalizeAgentId(agentId: string): string {
 /** True when the input is already a fully-qualified agent ID (known prefix or singleton), not an issue ID. */
 export function isQualifiedAgentId(input: string): boolean {
   const lower = input.toLowerCase();
-  return SINGLETON_AGENT_IDS.has(lower) || AGENT_PREFIXES.some(p => lower.startsWith(p));
+  return isSingletonAgentId(lower) || AGENT_PREFIXES.some(p => lower.startsWith(p));
 }
 
 function agentStateExistsSync(agentId: string): boolean {

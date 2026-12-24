@@ -49,6 +49,12 @@ afterEach(() => {
 });
 
 describe('dashboard spawn pid handles', () => {
+  it('starts no second dashboard when systemd-run times out, because the unit may exist (PAN-7054)', () => {
+    processMocks.execFileSync.mockImplementation(() => { throw Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT' }); });
+    expect(() => spawnDashboardDetached(config, createDashboardBundleFixture())).toThrow('systemd-run did not answer within 30s');
+    expect(processMocks.spawn).not.toHaveBeenCalled();
+  });
+
   it('returns the detached child pid when systemd-run is unavailable', async () => {
     const bundle = createDashboardBundleFixture();
     const child = { pid: 4321, unref: vi.fn() };
@@ -99,6 +105,21 @@ describe('dashboard spawn pid handles', () => {
     const [command, args] = processMocks.execFileSync.mock.calls.at(-1)!;
     expect(command).toBe('systemd-run');
     expect(args).toContain('--property=CPUWeight=1000');
+  });
+
+  it('gives the server its malloc setting, and keeps one the operator set (PAN-7253)', () => {
+    const bundle = createDashboardBundleFixture();
+    processMocks.execFileSync.mockReturnValue(undefined);
+    const launchArgs = (): string[] => {
+      spawnDashboardDetached(config, { ...bundle, runSystemctl: vi.fn(() => '1\n') });
+      return processMocks.execFileSync.mock.calls.at(-1)![1];
+    };
+
+    vi.stubEnv('MALLOC_MMAP_THRESHOLD_', undefined);
+    expect(launchArgs()).toContain('MALLOC_MMAP_THRESHOLD_=131072');
+    vi.stubEnv('MALLOC_MMAP_THRESHOLD_', '4194304');
+    expect(launchArgs()).toContain('MALLOC_MMAP_THRESHOLD_=4194304');
+    vi.unstubAllEnvs();
   });
 
   it('starts the systemd unit with a configured dashboard CPUWeight (PAN-4311)', () => {

@@ -148,16 +148,19 @@ const getDeftReviewCycleRoute = HttpRouter.add(
   }),
 );
 
+/** The body of `GET /api/deft/issues`; `page-status.ts` watches it too (PAN-7177). */
+export async function deftIssueList(): Promise<{ issues: DeftIssueSummary[] }> {
+  const issues = await mapWithConcurrency(await listDeftIssueIds(), SUMMARY_CONCURRENCY, async issueId => {
+    const worktree = getIssueWorkspacePath(issueId);
+    return worktree ? summarizeDeftIssueState(await readDeftIssueState(worktree, issueId)) : zeroSummary(issueId);
+  });
+  return { issues };
+}
+
 const getDeftIssuesRoute = HttpRouter.add(
   'GET',
   '/api/deft/issues',
-  Effect.promise(async () => {
-    const issues = await mapWithConcurrency(await listDeftIssueIds(), SUMMARY_CONCURRENCY, async issueId => {
-      const worktree = getIssueWorkspacePath(issueId);
-      return worktree ? summarizeDeftIssueState(await readDeftIssueState(worktree, issueId)) : zeroSummary(issueId);
-    });
-    return jsonResponse({ issues });
-  }),
+  Effect.promise(async () => jsonResponse(await deftIssueList())),
 );
 
 function startPipelineSwitch(issueId: string, pipeline: 'deft' | 'overdeck', start: boolean): void {

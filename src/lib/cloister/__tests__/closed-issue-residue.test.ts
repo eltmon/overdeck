@@ -26,6 +26,8 @@ vi.mock('../../paths.js', () => ({
   },
 }));
 
+vi.mock('../../workspace-manager/kept-volumes.js', () => ({ listKeptVolumes: async () => [{ volume: 'shop-feature-pan-61_pgdata' }] }));
+
 vi.mock('../../workspaces/resolver.js', () => ({
   getWorkspaceForIssue: mocks.getWorkspaceForIssue,
 }));
@@ -98,6 +100,16 @@ describe('closed-issue-residue', () => {
     expect(snapshot.docker).toBeNull();
     expect(issueDockerResidue(snapshot, 'PAN-60')).toBeNull();
     await expect(hasClosedIssueResidue(snapshot, neverHasBranch, projectPath, 'PAN-60')).resolves.toBe(false);
+  });
+
+  it('a volume that has its date, or that another stack may use, is no residue (PAN-7308)', async () => {
+    const volumes = [
+      'shop-feature-pan-60_pgdata\tshop-feature-pan-60\tpgdata', 'shop-feature-pan-61_pgdata\tshop-feature-pan-61\tpgdata', 'team-data\tshop-feature-pan-62\tdata',
+    ].join('\n');
+    mocks.execFile.mockImplementation((_file: string, args: string[], _opts: unknown, callback: (err: Error | null, out: { stdout: string; stderr: string }) => void) =>
+      callback(null, { stdout: args[0] === 'volume' ? volumes : '', stderr: '' }));
+    const snapshot = await collectClosedIssueResidueSnapshot([]);
+    expect(['PAN-60', 'PAN-61', 'PAN-62'].map((issue) => issueDockerResidue(snapshot, issue)?.volumes)).toEqual([true, false, false]);
   });
 
   it('finds residue from a compose-labeled container', async () => {

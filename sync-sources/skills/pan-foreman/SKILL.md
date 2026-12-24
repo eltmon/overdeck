@@ -69,7 +69,7 @@ claim instead of silently clobbering files.
    only the foreman or the operator passes `--steal` to override the refusal.
    A `pan spawn` worker pane claims under its own pane name
    (`OVERDECK_CLAIM_ID`, set by `pan spawn`), so its claim can be liveness-checked.
-2. Implement. One item, one concern; run only the touched tests.
+2. Implement. One item, one concern; run only the touched tests, until they are green. Do not lint.
 3. One commit with the trailer `Item: <item-id>`, on the worker's current
    branch — its item branch `<feature-branch>-<item-id>` (or the feature
    branch for a `--shared` pane). Add one body line `Item: <item-id>.acN`
@@ -94,7 +94,7 @@ Foreman agent id: <$OVERDECK_AGENT_ID>
 
 Steps:
 1. `pan task claim <issue-id> <item-id>`.
-2. Implement. One item, one concern; run only the touched tests.
+2. Implement. One item, one concern; run only the touched tests, until they are green. Do not lint.
 3. One commit with the trailer `Item: <item-id>`, on your current branch,
    plus one body line `Item: <item-id>.acN` for each acceptance criterion
    of the item.
@@ -113,6 +113,9 @@ Steps:
   cherry-pick or merge it onto the feature branch (re-add the `Item:`
   lines if you squash; nothing to pick for a `--shared` worker), `git
   push`, then close the item and its ACs in one call: `pan task done <id> <item-id> <item-id>.ac1 <item-id>.ac2 ...`.
+  If `pan task push` answers that `push_policy` is operator, skip the push:
+  `pan task done` closes the item on the local commit. A `research` or
+  `decision` item closes with `--evidence <path>` or `--result "<text>"`.
 - **Own messaging.** Only the foreman's pane (`role: work`) or an operator
   conversation may `pan tell` a worker pane; a worker pane refuses a prompt
   from anything else (backend-enforced, FR-17). Workers do not message each
@@ -120,7 +123,9 @@ Steps:
 - **Watch waves.** Do not start wave N+1 items until wave N's file-ownership
   conflicts are clear (either wave N landed, or the conflicting item is
   done).
-- **Finish once.** After every xBRIEF item is done and integrated:
+- **Finish once.** After every xBRIEF item is done and integrated, first run
+  the "once" list of "Local gates" in `roles/work.md` (tests, changed-file lint,
+  type-check) on the integrated branch. Then:
 
   ```bash
   pan done <id>

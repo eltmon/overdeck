@@ -7,6 +7,7 @@
 
 import { Effect } from 'effect';
 import { TrackerError } from '../errors.js';
+import { withRequestLimit } from '../time-limit.js';
 import { TrackerAuthError } from './interface.js';
 
 export interface RallyQueryConfig {
@@ -69,6 +70,18 @@ export interface RallyApiConfig {
 const trackerErr = (operation: string, message: string, cause?: unknown) =>
   new TrackerError({ tracker: 'rally', operation, message, cause });
 
+export const RALLY_REQUEST_LIMIT_MS = 30_000;
+
+/** `fetch` with the success body read inside the limit (PAN-7164); a body that cannot be read is reported by `json`. */
+function fetchWithinLimit(url: string, init: RequestInit): Promise<Pick<Response, 'ok' | 'status' | 'statusText' | 'json'>> {
+  return withRequestLimit('Rally request', RALLY_REQUEST_LIMIT_MS, async (signal) => {
+    const response = await fetch(url, { ...init, signal });
+    const body: Promise<unknown> = response.ok ? response.json() : Promise.resolve(undefined);
+    await body.catch(() => undefined);
+    return { ok: response.ok, status: response.status, statusText: response.statusText, json: () => body };
+  });
+}
+
 export class RallyRestApi {
   private apiKey: string;
   public server: string;
@@ -107,7 +120,7 @@ export class RallyRestApi {
 
       const response = yield* Effect.tryPromise({
         try: () =>
-          fetch(url, {
+          fetchWithinLimit(url, {
             method: 'GET',
             headers: {
               'ZSESSIONID': self.apiKey,
@@ -183,7 +196,7 @@ export class RallyRestApi {
 
       const response = yield* Effect.tryPromise({
         try: () =>
-          fetch(finalUrl, {
+          fetchWithinLimit(finalUrl, {
             method: 'POST',
             headers: {
               'ZSESSIONID': self.apiKey,
@@ -248,7 +261,7 @@ export class RallyRestApi {
 
       const response = yield* Effect.tryPromise({
         try: () =>
-          fetch(finalUrl, {
+          fetchWithinLimit(finalUrl, {
             method: 'POST',
             headers: {
               'ZSESSIONID': self.apiKey,

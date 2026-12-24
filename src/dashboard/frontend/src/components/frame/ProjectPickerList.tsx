@@ -16,6 +16,7 @@ import { useDashboardStore } from '../../lib/store';
 import { getPipelineIssuePhase } from '../../lib/pipeline-state';
 import { useAgentsWorking } from '../../lib/selectors/agentsWorking';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
+import { SCAN_WORDS } from '../CommandDeck/projectScan';
 import { fetchProjects, type ProjectData } from '../CommandDeck/projectsData';
 import { OwnerGroupHeader } from '../sidebar/OwnerGroupHeader';
 import { ProjectMachineCount } from '../sidebar/OtherMachineProjects';
@@ -24,12 +25,24 @@ import { ProjectMark } from './ProjectMark';
 
 /** The switcher's query, shared by every project picker (NFR-3): one poll, one cache entry. */
 export function useDeckProjectList(): ProjectData[] {
-  const { data = [] } = useQuery({
+  return useDeckProjectQuery().data ?? NO_PROJECTS;
+}
+
+const NO_PROJECTS: ProjectData[] = [];
+
+function useDeckProjectQuery() {
+  return useQuery({
     queryKey: ['command-deck-projects'],
     queryFn: fetchProjects,
     refetchInterval: 30000,
   });
-  return data;
+}
+
+/** PAN-7251: what an empty list means. The first answer takes seconds after a server start; "No projects" is a claim. */
+export function useEmptyProjectListWords(): string {
+  const { data, isError } = useDeckProjectQuery();
+  if (data) return 'No projects';
+  return isError ? 'Projects could not be loaded.' : 'Loading projects…';
 }
 
 /** Above this many projects the menu shows a filter input. */
@@ -55,7 +68,9 @@ export function projectStatusWord(working: number, inReview: number): string {
 export function useProjectStatus(project: ProjectData): { working: number; inReview: number; word: string } {
   const working = useAgentsWorking({ projectKey: project.key }).count;
   const inReview = useDashboardStore((state) => countInReview(state, project));
-  return { working, inReview, word: projectStatusWord(working, inReview) };
+  const word = projectStatusWord(working, inReview);
+  // PAN-7251: "idle" is a claim; make it only for a project that was scanned.
+  return { working, inReview, word: word === 'idle' && project.scan ? SCAN_WORDS[project.scan].short : word };
 }
 
 /** Its own component so only this row re-renders when the project's status changes. */

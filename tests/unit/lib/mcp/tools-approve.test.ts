@@ -53,6 +53,29 @@ describe('MCP approval tools (PAN-4649 W-7)', () => {
     });
   });
 
+  it('list_pending_input names the projects whose issues are not known or could not be read (PAN-7255)', async () => {
+    const answer = async (json: Record<string, unknown>) => {
+      const client = await connectClient(fakeApi({
+        'GET /api/needs-you': { status: 200, json: { conversations: [], agents: [], issues: [], ...json } },
+        'GET /api/fleet/needs-you': { status: 200, json: { machines: [] } },
+      }), APPROVER);
+      return resultJson(await callTool(client, 'list_pending_input')) as { machines: unknown[] };
+    };
+    const local = { environmentId: null, label: 'this machine', conversations: [], agents: [], issues: [] };
+    expect((await answer({ issuesPending: ['a'], issuesFailed: ['b'] })).machines).toEqual([{ ...local, issuesPending: ['a'], issuesFailed: ['b'] }]);
+    expect((await answer({})).machines).toEqual([local]);
+  });
+
+  it('list_pending_input passes on the one Needs you list, and what it may miss (PAN-7283)', async () => {
+    const items = [{ key: 'issue:PAN-2', kind: 'issue', title: 'PAN-2', ask: 'The work agent could not start.' }];
+    const client = await connectClient(fakeApi({
+      'GET /api/needs-you': { status: 200, json: { conversations: [], agents: [], issues: [], items, itemsMissing: ['flywheel'] } },
+      'GET /api/fleet/needs-you': { status: 200, json: { machines: [] } },
+    }), APPROVER);
+    const { machines } = resultJson(await callTool(client, 'list_pending_input')) as { machines: unknown[] };
+    expect(machines).toEqual([expect.objectContaining({ items, itemsMissing: ['flywheel'] })]);
+  });
+
   it('list_pending_input keeps the local entry and sets fleetError on a fleet 503', async () => {
     const api = fakeApi({
       'GET /api/needs-you': { status: 200, json: { conversations: [], agents: [] } },
@@ -144,6 +167,19 @@ describe('MCP approval tools (PAN-4649 W-7)', () => {
     const refused = await callTool(client, 'answer_question', { conversation: 'conv-x', answers: ['Yes'] });
     expect(resultText(refused)).toBe(NOT_CLAUDE_CODE_TEXT);
     expect(api.calls.filter((call) => call.method === 'POST').map((call) => call.path)).toEqual(['/api/conversations/conv-old/message']);
+  });
+
+  it('a late approval is refused with the value that confirms it, and passes that value on (PAN-7057)', async () => {
+    const since = '2026-12-21T14:56:09.000Z';
+    const refusal = { status: 409, json: { error: 'This prompt has waited 22 h.', code: 'late-approval-unconfirmed', since, ageMs: 79_200_000 } };
+    const api = fakeApi({ 'POST /api/conversations/conv-a/permission': refusal, 'POST /api/agents/agent-1/permissions/r1/respond': refusal });
+    const client = await connectClient(api, APPROVER);
+    const refused = await callTool(client, 'answer_permission', { conversation: 'conv-a', signature: 'sig-1', choice: 'allow-once' });
+    expect(refused.isError).toBe(true);
+    expect(resultText(refused)).toContain(`waited 22 h. To allow it anyway, call again with confirmedSince: "${since}"`);
+    await callTool(client, 'answer_permission', { conversation: 'conv-a', signature: 'sig-1', choice: 'allow-once', confirmedSince: since });
+    await callTool(client, 'answer_agent_permission', { agentId: 'agent-1', requestId: 'r1', behavior: 'allow', confirmedSince: since });
+    expect(api.calls.map((call) => (call.body as { confirmedSince?: string }).confirmedSince)).toEqual([undefined, since, since]);
   });
 
   it('answer_permission with an unknown choice posts nothing', async () => {

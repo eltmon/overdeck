@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Option } from 'effect';
 
 import { rmSync } from 'node:fs';
@@ -22,6 +22,7 @@ import {
   dashboardCsrfToken,
   dashboardSessionCookieHeader,
   hasDashboardAuthHeaders,
+  isOwnMachineAddress,
   peerIsLocalContainerNetwork,
   peerIsManagedTraefikForLocalClient,
   rejectUnauthorizedDashboardRequest,
@@ -32,6 +33,11 @@ import {
 /** Build a minimal IPv4 NetworkInterfaceInfo for an injected interface map. */
 function ipv4(address: string, netmask: string): NetworkInterfaceInfo {
   return { address, netmask, family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: null };
+}
+
+/** Build a minimal IPv6 NetworkInterfaceInfo for an injected interface map. */
+function ipv6(address: string, netmask: string, scopeid = 0): NetworkInterfaceInfo {
+  return { address, netmask, family: 'IPv6', mac: '00:00:00:00:00:00', internal: false, cidr: null, scopeid };
 }
 
 /** Minimal HttpServerRequest stand-in for the mint auth gate (reads headers + remoteAddress). */
@@ -258,6 +264,31 @@ describe('peerIsLocalContainerNetwork — in-container Traefik trust', () => {
       eth0: [ipv4('8.8.0.1', '255.255.0.0')],
     };
     expect(peerIsLocalContainerNetwork('8.8.0.2', publicIface)).toBe(false);
+  });
+});
+
+describe('isOwnMachineAddress — PAN-7048', () => {
+  const interfaces = (): NodeJS.Dict<NetworkInterfaceInfo[]> => ({
+    lo: [{ ...ipv4('127.0.0.1', '255.0.0.0'), internal: true }],
+    eth0: [ipv4('192.168.1.64', '255.255.255.0'), ipv6('fd00::1', 'ffff:ffff:ffff:ffff::'), ipv6('fe80::1', 'ffff:ffff:ffff:ffff::', 2)],
+  });
+
+  it('accepts loopback and every interface address, under any spelling', () => {
+    for (const address of ['127.0.0.1', '127.0.0.2', '::1', '::ffff:127.0.0.1', '192.168.1.64', '::ffff:192.168.1.64', 'fd00::1', 'fe80::1%eth0']) {
+      expect(isOwnMachineAddress(address, interfaces), address).toBe(true);
+    }
+  });
+
+  it('rejects addresses this machine does not hold', () => {
+    for (const address of ['192.168.1.65', 'fd00::2', 'fe80::2%eth0', '', 'not-an-ip']) {
+      expect(isOwnMachineAddress(address, interfaces), address).toBe(false);
+    }
+  });
+
+  it('never lists the interfaces for a loopback peer (NFR-2)', () => {
+    const spy = vi.fn(interfaces);
+    expect(isOwnMachineAddress('127.0.0.1', spy)).toBe(true);
+    expect(spy).not.toHaveBeenCalled();
   });
 });
 

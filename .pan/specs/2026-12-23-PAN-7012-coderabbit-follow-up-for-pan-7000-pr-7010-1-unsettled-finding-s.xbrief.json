@@ -1,0 +1,206 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T02:25:04Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7012: CodeRabbit follow-up for PAN-7000 (PR #7010): 1 unsettled finding(s)",
+    "updated": "2026-12-23T02:30:41.413Z"
+  },
+  "plan": {
+    "id": "pan-7012",
+    "title": "CodeRabbit follow-up for PAN-7000 (PR #7010): 1 unsettled finding(s)",
+    "status": "running",
+    "uid": "009d584f-714b-418d-9845-186b8d321d79",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T02:25:04Z",
+    "updated": "2026-12-23T02:30:41.413Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7012",
+        "label": "PAN-7012",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7010#discussion_r5007710027",
+        "label": "CodeRabbit finding",
+        "type": "review"
+      }
+    ],
+    "tags": [
+      "settings",
+      "dashboard",
+      "coderabbit-followup",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "saveSettings in SettingsPage.tsx reads GET /api/settings before its whole-document PUT so it can overlay the latest workhorses and roles, which WorkhorsePanel and RolesPanel save on their own. When that read fails it logs a warning and sends the parent form unmerged. If the PUT then succeeds, the server writes the stale workhorses and roles into config.yaml and reverts the operator's model routing while the page says saved. PAN-7000 keeps the page mounted after a failed refetch, which makes this easier to reach.",
+      "Proposal": "Make saveSettings throw 'Could not read the current settings, so this change was not saved (<detail>)' when the pre-save read fails, and send no PUT. The autosave pipeline already shows a rejected save as an error status and toast, and the edit stays in formData for the next save. Export saveSettings, cover it with a stubbed-fetch test listed in the CI frontend subset, and document the behavior.",
+      "NonGoals": "- No retry, backoff or offline queue for a failed autosave.\n- No change to useAutosavePipeline, the voice settings save, or the other settings savers.\n- No fix for other slices the parent form can hold stale after a successful read (usage.model_prices, a preset applied from the CLI).\n- No server change: no patch route, version check or conditional PUT for /api/settings; the window between the read and the PUT remains.\n- No change to settingsPageView or the PAN-7000 retained-form behavior.\n- No new Playwright spec."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the finding instead of closing it.",
+        "rationale": "The fallback is in the current code and the server replaces workhorses and roles from the request body, so a stale PUT reverts the operator's routing."
+      },
+      {
+        "summary": "Reject the save when the pre-save read fails; no retry or backoff.",
+        "rationale": "A failed PUT already behaves this way: the edit stays in formData and goes out with the next change. A retry queue would be new behavior nobody asked for."
+      },
+      {
+        "summary": "Error text is 'Could not read the current settings, so this change was not saved (<detail>)'.",
+        "rationale": "It tells the operator the edit is not saved and keeps the read's own error for diagnosis."
+      },
+      {
+        "summary": "Export saveSettings from SettingsPage.tsx for the test instead of extracting a module.",
+        "rationale": "settingsPageView is already exported the same way, and the file is 733 lines against a 1000-line ceiling."
+      },
+      {
+        "summary": "No reusable workflow or protected scenario is set.",
+        "rationale": "The workflow is optional, and earlier single-finding follow-ups such as PAN-6947 omit it. WI-1 already runs the new cases red before the fix, which is what a reproduce stage would add. The base branch has no .pan/scenarios.json to reference."
+      }
+    ],
+    "items": [
+      {
+        "id": "reject-stale-save",
+        "title": "saveSettings refuses to save when its pre-save read fails",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:25:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/saveSettings.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/__tests__/saveSettings.test.ts src/components/Settings/__tests__/settingsPageView.test.ts src/components/Settings/__tests__/SettingsPage.test.ts",
+            "npx vitest run tests/unit/scripts/frontend-test-subset-list.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "saveSettings.test.ts passes with all PAN-7012 cases; settingsPageView.test.ts and SettingsPage.test.ts still pass unchanged",
+            "frontend-test-subset-list.test.ts passes with the new line present",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "issueLabel": "pan-7012",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 in .pan/drafts/PAN-7012.md. In SettingsPage.tsx export saveSettings, change 'let merged: SettingsConfig = settings;' to 'let merged: SettingsConfig;', and replace the catch body (grep: 'Non-fatal — fall back') with the throw from the PRD. Leave the try block and the merge untouched. Add __tests__/saveSettings.test.ts with the four PRD cases, building every stubbed reply with new Response(body, { status }), and using vi.stubGlobal('fetch') and vi.unstubAllGlobals() in afterEach. See cases 1, 2 and 4 fail before the catch change and pass after it. Add the new test path to scripts/frontend-test-subset.txt after the gemini-qwen-glm-catalog line, because CI runs only listed files. Do not extend the source-reading SettingsPage.test.ts."
+        },
+        "items": [
+          {
+            "id": "reject-stale-save.ac1",
+            "title": "Given GET /api/settings rejects, returns 503, or returns 200 with a body that is not JSON, when saveSettings(parent) runs, then it rejects and sends no PUT.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reject-stale-save.ac2",
+            "title": "Given GET /api/settings returns 503 with {\"error\":\"busy\"}, when saveSettings(parent) runs, then it rejects with 'Could not read the current settings, so this change was not saved (Failed to fetch settings (HTTP 503): busy)'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reject-stale-save.ac3",
+            "title": "Given the server holds model-b routing and the parent form holds model-a routing plus an edit, when the read succeeds, then saveSettings sends exactly one PUT whose body contains model-b in workhorses and roles and the edit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reject-stale-save.ac4",
+            "title": "Given a first call whose read fails and a second call with the same parent document whose read succeeds, then exactly one PUT is sent and its body contains model-b routing and the retained edit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reject-stale-save.ac5",
+            "title": "scripts/frontend-test-subset.txt contains the line src/components/Settings/__tests__/saveSettings.test.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-unsaved-edit",
+        "title": "Settings reference and changelog say what happens to an unsaved edit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:25:04Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "files_scope": [
+            "reference/settings.mdx",
+            "changelog.d/pan-7012.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-5"
+          ],
+          "issueLabel": "pan-7012",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 in .pan/drafts/PAN-7012.md. In reference/settings.mdx add the PRD paragraph after the intro paragraph and before the section table. Create changelog.d/pan-7012.md with the PRD's single Fixed bullet. Do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "docs-unsaved-edit.ac1",
+            "title": "reference/settings.mdx contains a paragraph before the section table stating that when the read before an autosave fails, config.yaml is left as it was, the edit stays on the page, and it is saved with the next Settings autosave that succeeds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-unsaved-edit.ac2",
+            "title": "changelog.d/pan-7012.md contains one '#### Fixed' heading with one bullet that links https://github.com/eltmon/overdeck/issues/7012.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7012-coderabbit-follow-up-for-pan-7000-pr-7010-1-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

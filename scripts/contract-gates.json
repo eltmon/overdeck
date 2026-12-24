@@ -10,10 +10,11 @@
         "docs.json",
         "configuration/telemetry.mdx",
         "reference/posthog-agents.mdx",
-        "tests/unit/telemetry-docs.test.ts"
+        "tests/unit/telemetry-docs.test.ts",
+        "scripts/generate-telemetry-docs.ts"
       ],
       "command": "npx vitest run tests/unit/telemetry-docs.test.ts",
-      "hint": "Document every event, property and allowed value in packages/contracts/src/telemetry.ts in the tables of docs/TELEMETRY.md, then commit."
+      "hint": "Run npx tsx scripts/generate-telemetry-docs.ts, which rewrites the allowed values in docs/TELEMETRY.md from packages/contracts/src/telemetry.ts. A new or changed event also needs its row in the event table of docs/TELEMETRY.md, by hand. Then commit."
     },
     {
       "id": "github-app-docs",
@@ -69,7 +70,7 @@
         "tests/unit/contracts/telemetry-client-route.test.ts"
       ],
       "command": "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
-      "hint": "A new route in any src/dashboard/server/routes/ source file (nested modules such as routes/agents/*.ts included), or a new pan.* method in packages/contracts/src/rpc.ts, needs a NO_LOSS_MATRIX row in tests/unit/lib/overdeck/no-loss-matrix.ts with a disposition and a non-empty door. A new ROUTE_SCOPES row in src/dashboard/server/route-scopes.ts also needs its path in TELEMETRY_CLIENT_ROUTES in packages/contracts/src/telemetry.ts (kept sorted; the regenerate command is in the comment above that list). A matrix row whose /api/<area> segment is new needs <area> in TELEMETRY_CLIENT_ROUTE_AREAS in the same file. Add each new telemetry value to the client_route or client_route_area row of docs/TELEMETRY.md as well, or the telemetry-docs gate fails next. A new subdirectory of src/dashboard/server/routes/ needs its own src/dashboard/server/routes/<dir>/*.ts pattern in this row's paths. Then commit."
+      "hint": "A new route in any src/dashboard/server/routes/ source file (nested modules such as routes/agents/*.ts included), or a new pan.* method in packages/contracts/src/rpc.ts, needs a NO_LOSS_MATRIX row in tests/unit/lib/overdeck/no-loss-matrix.ts with a disposition and a non-empty door. A new ROUTE_SCOPES row in src/dashboard/server/route-scopes.ts also needs its path in TELEMETRY_CLIENT_ROUTES in packages/contracts/src/telemetry.ts (kept sorted; the regenerate command is in the comment above that list). A matrix row whose /api/<area> segment is new needs <area> in TELEMETRY_CLIENT_ROUTE_AREAS in the same file. After a change to either telemetry list, run npx tsx scripts/generate-telemetry-docs.ts to update docs/TELEMETRY.md, or the telemetry-docs gate fails next. A new subdirectory of src/dashboard/server/routes/ needs its own src/dashboard/server/routes/<dir>/*.ts pattern in this row's paths. Then commit."
     },
     {
       "id": "delivery-no-loss-audit",
@@ -141,6 +142,23 @@
       ],
       "command": "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
       "hint": "A new or changed dashboard route must be registered with three guards. Isolated agents (PAN-5754): a new non-GET ROUTE_SCOPES row with scope operate or tell needs a class (fenced, target or handler) in ISOLATED_ROUTE_CLASS in src/dashboard/server/__tests__/isolated-agent-fence.test.ts, and isolatedAgentFence in src/dashboard/server/isolated-agent-fence.ts must agree with it; a GET an isolated agent may read must be allowed by that fence and listed in EXPECT_EXACT in the same test, otherwise it stays refused. Linked machines (PAN-6231): a new non-GET ROUTE_SCOPES row a machine token reaches needs a class in LINK_AGENT_ROUTE_CLASS in src/dashboard/server/__tests__/link-fence.test.ts, and linkActorFence in src/dashboard/server/link-fence.ts must agree with it. Auth policy (PAN-5687): a route outside /api and /events needs a guard and reason in UNGATED_ROUTE_POLICIES in src/dashboard/server/route-auth-policy.ts, a new raw listener in installRawNodeHandlers needs a RAW_NODE_HANDLERS entry there, and an /api or /events route must stay refused by src/dashboard/server/remote-request-gate.ts unless that gate allowlists it. A renamed or removed route needs its old entry removed from the same lists, because the tests also refuse stale entries. Then commit."
+    },
+    {
+      "id": "workflow-installs",
+      "description": "No GitHub workflow calls bun install or npm ci directly (tests/unit/scripts/workflow-installs.test.ts)",
+      "paths": [
+        ".github/**",
+        "tests/unit/scripts/workflow-installs.test.ts"
+      ],
+      "command": "npx vitest run tests/unit/scripts/workflow-installs.test.ts",
+      "hint": "Install through node scripts/ci/install-deps.mjs bun (or npm), which retries a transient registry failure, then commit."
+    },
+    {
+      "id": "related-tests",
+      "description": "The changed test files and the tests nearest to the changed files pass (at most 100 per suite, PAN-7337)",
+      "paths": ["src/**", "packages/**", "tests/**", "scripts/**", "sync-sources/**", "services/**", "evals/**", "integrations/**", "apps/**", "vitest.config.ts"],
+      "command": "npm run test:related",
+      "hint": "Fix the red tests named above, or the code they check, then commit and run pan done again. npm run test:related -- --list shows the selection. If a test is red on main too, run pan sync-main <ID> and pan done again; if it stays red, raise it with pan ask."
     }
   ]
 }

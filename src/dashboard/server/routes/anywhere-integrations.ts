@@ -19,7 +19,9 @@
  *
  * Jira (PAN-6924) is a person's sign-in, not a workspace install: it has no members and no allowlist
  * here, and only its target machine may remove it. The list also says whether overdeck.ai offers the
- * Jira sign-in yet (`jiraSignIn`) and which grant each site uses here (`jiraBindings`).
+ * Jira sign-in yet (`jiraSignIn`) and which grant each site uses here (`jiraBindings`). A Jira row of
+ * this machine's own active grant carries `jiraPerson` (PAN-6978), the name Jira gives it now; it is
+ * absent when not known, and `installer` never names a Jira person.
  * `POST …/jira/activate` makes a verified grant the one a site uses, as a compare-and-set on the grant
  * the caller saw; the site and cloudId come from the directory's view, never from the caller. Removing
  * a grant leaves a disconnected marker on the site that used it, written only once the directory has
@@ -58,6 +60,8 @@ import { hasDashboardInternalToken, rejectUnauthorizedDashboardRequest, rejectUn
 export interface IntegrationInstallRow extends IntegrationInstallView {
   /** Where this install's events go. `label` is the directory's machine label, null when unknown. */
   readonly target: { readonly thisMachine: boolean; readonly label: string | null };
+  /** PAN-6978: who a Jira sign-in of this machine belongs to, as Jira says now. Absent when not known; `installer` never names a Jira person. */
+  readonly jiraPerson?: string;
 }
 
 export type IntegrationRequestRow = RecordedRequest;
@@ -179,13 +183,22 @@ function directoryMachines(): readonly DirectoryMachineView[] {
   return currentDirectoryClient()?.status().machines ?? [];
 }
 
+/** Every view as a row, with `jiraPerson` (PAN-6978) where Jira names this machine's own active grant. The reads run in parallel. */
+async function rowsOf(views: readonly IntegrationInstallView[], environmentId: string): Promise<readonly IntegrationInstallRow[]> {
+  const machines = directoryMachines();
+  const jira = currentJiraOAuthClient();
+  return Promise.all(views.map(async (view) => {
+    const person = await jira?.personName(view);
+    return { ...installRowOf(view, environmentId, machines), ...(person ? { jiraPerson: person } : {}) };
+  }));
+}
+
 /** The account's installs as rows, from the cache or (`fresh`) from one `integration-list`. */
 async function readInstalls(fresh: boolean, environmentId: string): Promise<readonly IntegrationInstallRow[]> {
   const cache = currentIntegrationInstalls();
   if (!cache) throw new IntegrationRequestError('offline', INTEGRATION_OFFLINE_MESSAGE);
   const views = fresh ? (await requestIntegration(currentDirectoryClient(), { type: 'integration-list' })).installs : await cache.list();
-  const machines = directoryMachines();
-  return views.map((view) => installRowOf(view, environmentId, machines));
+  return rowsOf(views, environmentId);
 }
 
 async function recordedRequests(): Promise<readonly IntegrationRequestRow[]> {
@@ -407,8 +420,7 @@ export function parseAllowlistEdit(body: unknown): AllowlistEdit | string {
 
 async function installRows(views: readonly IntegrationInstallView[]): Promise<IntegrationInstallsResponse> {
   const { environmentId } = await ensureEnvironmentIdentity();
-  const machines = directoryMachines();
-  return { installs: views.map((view) => installRowOf(view, environmentId, machines)) };
+  return { installs: await rowsOf(views, environmentId) };
 }
 
 /** FR-4: one `integration-allowlist` frame; its `integration-installs` answer refills the installs cache. */

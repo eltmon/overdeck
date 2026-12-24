@@ -23,6 +23,8 @@ import {
 import { resolveIssueProjectPath } from './issue-reads.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { archiveWorkspace } from '../workspaces/writer.js';
+import { confirmClosedForRemoval } from '../cloister/issue-closed.js';
+import { workLostByRemoval } from '../workspaces/removal-guard.js';
 import { removeWorkspaceDirectory } from '../workspace-manager/remove-directory.js';
 
 const execAsync = promisify(exec);
@@ -70,6 +72,13 @@ export async function cleanupWorkspaceForIssue(rawId: string, eventStore: EventS
   if (!issue || !isOrphanedIssue(issue)) {
     return jsonResponse({ error: 'Cleanup is only allowed for closed/orphaned issues' }, { status: 409 });
   }
+  // PAN-7311: the row above is cached, and the person who asks sees "closed", not the files in the folder.
+  const root = resolveIssueProjectPath(id);
+  const folder = root ? join(root, 'workspaces', `feature-${id.toLowerCase()}`) : null;
+  if (root && folder && existsSync(folder)) {
+    const keep = await workLostByRemoval(folder, id, { projectPath: root }) ?? await confirmClosedForRemoval(id);
+    if (keep) return jsonResponse({ error: `Kept the workspace: ${keep}. To delete it anyway, run \`pan workspace destroy ${id}\`; if git no longer knows the folder, delete ${folder} yourself.` }, { status: 409 });
+  }
   const cleanupLog: string[] = [];
 
   const issueLower = id.toLowerCase();
@@ -80,8 +89,9 @@ export async function cleanupWorkspaceForIssue(rawId: string, eventStore: EventS
   // bridge network, and nothing reaches it by path afterwards.
   try {
     const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
-    // The operator's cleanup deletes the workspace and branch, so the volumes go too (PAN-5959).
-    const teardown = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: true });
+    // The operator's cleanup deletes the workspace and branch, so the caches go too (PAN-5959);
+    // the button does not say what is in a database, so that one stays for 7 days (PAN-7308).
+    const teardown = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: 'caches' });
     cleanupLog.push(...teardown.steps);
   } catch (error) {
     cleanupLog.push(`Docker teardown attempted (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`);

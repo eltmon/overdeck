@@ -4,6 +4,7 @@ import { totalmem } from 'node:os'
 import { join } from 'node:path'
 
 import { computeGovernorReserveDefaultsGb } from '../config-yaml/governor-reserves.js'
+import { clearSinceMarker, readSinceMarker, writeSinceMarker } from './quality-gate-admission-files.js'
 
 /**
  * Memory arithmetic for quality-gate admission (PAN-5248).
@@ -15,6 +16,7 @@ import { computeGovernorReserveDefaultsGb } from '../config-yaml/governor-reserv
  * stays at or above the governor's soft reserve (FR-2, NFR-3), except a head
  * admitted alone (PAN-5285), which needs only the hard reserve. An owner's
  * reservation is the part of its footprint it has not allocated yet (D4).
+ * PAN-7146: also holds the queue's memory marker.
  *
  * Kept free of memory-governor.ts and runaway-process-patrol.ts (NFR-6):
  * the tsc wrapper and the Vitest globalSetup load it.
@@ -227,4 +229,27 @@ export function fitsAloneOnceDrained(input: FitsAloneInput & { drainableBytes: n
     hardReserveBytes: input.hardReserveBytes,
     estimateBytes: input.estimateBytes,
   }).ok
+}
+
+/** PAN-7146: the queue's memory-pressure episode, `{"since": <epoch ms>}`, in the admission root. */
+export const QUEUE_MEMORY_MARKER_FILE = 'memory-blocked-since.json'
+
+/** When the queue's memory block began, or null when there is none or the marker is unreadable. Never throws. */
+export function readQueueMemoryBlockedSince(root: string): Promise<number | null> {
+  return readSinceMarker(join(root, QUEUE_MEMORY_MARKER_FILE))
+}
+
+/** Start the queue's memory block at `since` unless a valid one is recorded. Never throws. */
+export function markQueueMemoryBlocked(root: string, since: number): Promise<void> {
+  return writeSinceMarker(join(root, QUEUE_MEMORY_MARKER_FILE), since)
+}
+
+/** End the queue's memory block. Never throws. */
+export function clearQueueMemoryBlock(root: string): Promise<void> {
+  return clearSinceMarker(join(root, QUEUE_MEMORY_MARKER_FILE))
+}
+
+/** Has a memory block, counted from the earlier of the head's own clock and the queue's, outlasted the bound? */
+export function memoryBlockOutlasts(boundMs: number, now: number, ownSince: number | undefined, queueSince: number | null): boolean {
+  return now - Math.min(ownSince ?? Infinity, queueSince ?? Infinity) > boundMs
 }

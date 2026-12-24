@@ -1,0 +1,293 @@
+/**
+ * Blueprint (PAN-7134): the look of the xBRIEF viewer as a dashboard theme.
+ * Navy header, white page, blue-gray navigation, teal actions, mint selection.
+ *
+ * main.tsx imports this file right after index.css. The order matters:
+ * [data-theme="blueprint"] and .dark have equal specificity, so the later file wins.
+ *
+ * It is the one home of these values. The page of `npx @overdeck/xbrief` uses it too
+ * (PAN-7200): packages/xbrief/build.mjs puts it before the viewer's rules, app.jsx sets
+ * data-theme="blueprint" and the class "dark" on #app, and document/dashboard-theme.css
+ * maps it to the viewer's own names. So this file imports nothing and needs nothing
+ * from index.css. In the dashboard the viewer follows the dashboard's theme.
+ *
+ * Each token must exist in Ledger and Broadsheet as well, and the text colors
+ * must keep 4.5 to 1: src/__tests__/index-css-theme-scopes.test.ts and
+ * state-tokens-contrast.test.ts check both.
+ */
+[data-theme="blueprint"] {
+  --pan-color-scheme: light;
+
+  /* Surfaces and text */
+  --background: #ffffff;
+  --foreground: #162b3d;
+  --card-foreground: #162b3d;
+  --popover-foreground: #162b3d;
+  --secondary-foreground: #162b3d;
+  --accent-foreground: #162b3d;
+  --body-foreground: #33495b;
+  --muted-foreground: #53697b;
+  --faint-foreground: #53697b;
+  --card: #ffffff;
+  --nav: #f3f7fa;
+  --popover: #ffffff;
+  --muted: #edf2f6;
+  --secondary: #edf2f6;
+  --accent: #e6edf2;
+  --border: #dbe4ea;
+  --input: #ccd0d4;
+  --surface-remote: color-mix(in srgb, var(--card), var(--foreground) 5%);
+
+  /* Actions: teal. Blue is never an action, it means a machine is working (--activity). */
+  --primary: #006b5b;
+  --primary-ink: #006b5b;
+  --primary-foreground: #ffffff;
+  --ring: #0b8a74;
+  --activity: #1d4ed8;
+
+  /* Selection: mint fill with a teal rail */
+  --selection: #d9f1eb;
+  --selection-foreground: #0b4a40;
+  --selection-rail: #0b8a74;
+  --selection-rail-width: 3px;
+  --bubble-user: #edf2f6;
+
+  /* Dialogs */
+  --surface-overlay: #ffffff;
+  --surface-overlay-field: #f7fafc;
+  --border-overlay: #cfdae2;
+  --overlay-scrim: rgb(12 36 58 / 0.42);
+
+  /* Header: navy in both modes */
+  --chrome: #102535;
+  --chrome-phone: #102535;
+  --chrome-foreground: #ffffff;
+  --chrome-muted-foreground: #a9bccb;
+  --chrome-border: #2c4656;
+  --chrome-control: transparent;
+  --chrome-field: #1a3345;
+  --chrome-hover: #243e50;
+  --chrome-muted: #243e50;
+  --chrome-ring: #97edd3;
+  --chrome-mark: #97edd3;
+  --chrome-lockup-mark: #97edd3;
+  --chrome-lockup: #ffffff;
+  --chrome-live: #7ab3ff;
+  --chrome-live-foreground: #7ab3ff;
+  --chrome-waiting-foreground: #a9bccb;
+  --chrome-needs-you: #fbbf24;
+  --chrome-success: #8fcf4c;
+  --chrome-destructive: #f87171;
+  --chrome-warning: #fbbf24;
+  --chrome-warning-foreground: #fbbf24;
+  --chrome-warning-ink: #102535;
+
+  /* Signals and states: done is leaf green, because emerald is too close to the mint selection */
+  --destructive: #c81e1e;
+  --destructive-foreground: #b91c1c;
+  --info: #1d5fd6;
+  --info-foreground: #1d4ed8;
+  --success: #3f720f;
+  --success-foreground: #3a6b0a;
+  --success-ink: #ffffff;
+  --destructive-ink: #ffffff;
+  --warning-ink: #ffffff;
+  --info-ink: #ffffff;
+  --step-done: var(--success-foreground);
+  --extension-badge-ink: #ffffff;
+  --warning: #a34a0c;
+  --warning-foreground: #92400e;
+  --signal-review: #8b2fdb;
+  --signal-review-foreground: #7e22ce;
+  --signal-cost: #0e6480;
+  --signal-cost-foreground: #0e6480;
+  --state-live: #2563eb;
+  --state-live-foreground: #1d4ed8;
+  --state-needs-you: #d97706;
+  --state-needs-you-foreground: #92400e;
+  --state-stuck: #dc2626;
+  --state-stuck-foreground: #b91c1c;
+  --state-waiting: #78716c;
+  --state-waiting-foreground: #57534e;
+  --state-done: #4d8b12;
+  --state-done-foreground: #3a6b0a;
+
+  /* Only the xBRIEF viewer reads these. Its marks and tints are brighter than the signals. */
+  --viewer-done: #4d8b12;
+  --viewer-live: #1d5fc4;
+  --viewer-warning: #d97706;
+  --viewer-broken: #dc2626;
+  --viewer-head: var(--chrome);
+  --viewer-export: var(--chrome-mark);
+
+  /* Shape and light */
+  --wash: transparent;
+  --radius: 0.4375rem;
+  --badge-radius: 4px;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.06);
+  --shadow-xl: 0 25px 50px rgba(0, 0, 0, 0.15), 0 10px 20px rgba(0, 0, 0, 0.08);
+  --shadow-card: 0 1px 1px rgba(0, 0, 0, 0.05);
+  --shadow-floating: 0 4px 16px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.08);
+  --shadow-overlay: 0 16px 48px rgba(0, 0, 0, 0.18), 0 4px 12px rgba(0, 0, 0, 0.1);
+
+  /* Type and motion, as in Broadsheet */
+  --font-mono-ui: var(--font-mono);
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-display: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --display-xl-family: var(--font-display);
+  --display-xl-size: clamp(3rem, 7vw, 4.5rem);
+  --display-xl-weight: 750;
+  --display-xl-tracking: -0.03em;
+  --display-xl-leading: 1.02;
+  --display-lg-family: var(--font-display);
+  --display-lg-size: 2.5rem;
+  --display-lg-weight: 680;
+  --display-lg-tracking: -0.025em;
+  --display-lg-leading: 1.05;
+  --eyebrow-family: var(--font-mono);
+  --eyebrow-size: 11px;
+  --eyebrow-weight: 500;
+  --eyebrow-tracking: 0.12em;
+  --thread-title-weight: 450;
+  --thread-strong-weight: 600;
+  --body-font-size: 13px;
+  --body-line-height: 1.6;
+  --body-font-smoothing: antialiased;
+  --body-font-smoothing-moz: grayscale;
+  --type-size-11: 0.6875rem;
+  --type-size-13: 0.8125rem;
+  --type-size-14: 0.875rem;
+  --type-size-15: 0.9375rem;
+  --type-size-16: 1rem;
+  --type-size-18: 1.125rem;
+  --type-size-20: 1.25rem;
+  --type-size-24: 1.5rem;
+  --type-leading-tight: 1.3;
+  --type-leading-snug: 1.45;
+  --type-leading-normal: 1.55;
+  --type-leading-relaxed: 1.6;
+  --type-tracking-tight: -0.012em;
+  --type-tracking-normal: 0em;
+  --type-tracking-wide: 0.01em;
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-notion: cubic-bezier(.16, 1, .3, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --duration-instant: 50ms;
+  --duration-fast: .1s;
+  --duration-normal: .15s;
+  --duration-slow: .2s;
+  --duration-enter: .2s;
+  --duration-exit: .15s;
+}
+
+/* Dark: the same navy family. A token that is not here is the same in both modes. */
+.dark[data-theme="blueprint"],
+.dark [data-theme="blueprint"] {
+  --pan-color-scheme: dark;
+
+  /* Surfaces and text */
+  --background: #132330;
+  --foreground: #e7eff4;
+  --card-foreground: #e7eff4;
+  --popover-foreground: #e7eff4;
+  --secondary-foreground: #e7eff4;
+  --accent-foreground: #e7eff4;
+  --body-foreground: #c9d7e0;
+  --muted-foreground: #9bb0bf;
+  --faint-foreground: #9bb0bf;
+  --card: #182b39;
+  --nav: #0f1d28;
+  --popover: #1c3140;
+  --muted: #1d3242;
+  --secondary: #1d3242;
+  --accent: #203646;
+  --border: #2a4151;
+  --input: #41505b;
+
+  /* Actions: teal. Blue is never an action, it means a machine is working (--activity). */
+  --primary: #86e6cd;
+  --primary-ink: #86e6cd;
+  --primary-foreground: #07251f;
+  --ring: #86e6cd;
+  --activity: #84b6ff;
+
+  /* Selection: mint fill with a teal rail */
+  --selection: #16433d;
+  --selection-foreground: #d3f7ec;
+  --selection-rail: #5fd3b8;
+  --bubble-user: #263542;
+
+  /* Dialogs */
+  --surface-overlay: #1c3140;
+  --surface-overlay-field: #132330;
+  --border-overlay: #38546a;
+  --overlay-scrim: rgb(3 10 16 / 0.62);
+
+  /* Header: navy in both modes */
+  --chrome: #0a1620;
+  --chrome-phone: #0a1620;
+  --chrome-border: #223847;
+  --chrome-field: #13242f;
+  --chrome-hover: #1b3040;
+  --chrome-muted: #1b3040;
+
+  /* Signals and states: done is leaf green, because emerald is too close to the mint selection */
+  --destructive: #f98b8b;
+  --destructive-foreground: #fca5a5;
+  --info: #84b6ff;
+  --info-foreground: #84b6ff;
+  --success: #8fcf4c;
+  --success-foreground: #a5dc68;
+  --success-ink: #04120c;
+  --destructive-ink: #04120c;
+  --warning-ink: #04120c;
+  --info-ink: #04120c;
+  --step-done: var(--success-foreground);
+  --extension-badge-ink: #132330;
+  --warning: #f59e0b;
+  --warning-foreground: #fbbf24;
+  --signal-review: #c792ff;
+  --signal-review-foreground: #cf9dff;
+  --signal-cost: #5cd5ec;
+  --signal-cost-foreground: #5cd5ec;
+  --state-live: #5b9dff;
+  --state-live-foreground: #84b6ff;
+  --state-needs-you: #f59e0b;
+  --state-needs-you-foreground: #fbbf24;
+  --state-stuck: #ef4444;
+  --state-stuck-foreground: #fca5a5;
+  --state-waiting: #78716c;
+  --state-waiting-foreground: #b8b2ad;
+  --state-done: #8fcf4c;
+  --state-done-foreground: #a5dc68;
+
+  /* Only the xBRIEF viewer reads these. Its marks and tints are brighter than the signals. */
+  --viewer-done: #8fcf4c;
+  --viewer-live: #5b9dff;
+  --viewer-warning: #f59e0b;
+  --viewer-broken: #ef4444;
+  --viewer-head: var(--chrome);
+
+  /* Shape and light */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.12);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3), 0 2px 4px rgba(0, 0, 0, 0.15);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.4), 0 4px 8px rgba(0, 0, 0, 0.2);
+  --shadow-xl: 0 25px 50px rgba(0, 0, 0, 0.5), 0 10px 20px rgba(0, 0, 0, 0.25);
+  --shadow-card: 0 1px 1px rgba(0, 0, 0, 0.18);
+  --shadow-floating: 0 4px 16px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.18);
+  --shadow-overlay: 0 16px 48px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+/* No noise film. */
+[data-theme="blueprint"] body::after {
+  content: none;
+}
+
+/* The dashboard only: on the npx page the theme is on #app, and the viewer has its own focus colors. */
+:where(html)[data-theme="blueprint"] :focus-visible {
+  outline-color: var(--ring);
+}

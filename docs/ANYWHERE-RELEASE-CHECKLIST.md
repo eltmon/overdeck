@@ -22,8 +22,9 @@ commands, the expected output, the cleanup and that run's status. The evidence f
   signs in only through `<base>/<path>#overdeck_token=<OVERDECK_HOME>/internal-token`.
 - Peer test dashboards: own `OVERDECK_HOME` **with a short path** (the PTY socket
   `${OVERDECK_HOME}/sockets/pty-conv-<name>.sock` must stay under about 107 bytes, so use a
-  `/tmp/odk-*` symlink), started through a symlink to `dist/dashboard/server.js` (the host orphan
-  reaper kills a `dist/dashboard/server.js` command line after 120 s), with
+  `/tmp/odk-*` symlink), started through a symlink to `dist/dashboard/server.js` (needed only
+  while the host runs a version before PAN-7008, whose orphan reaper killed every
+  `dist/dashboard/server.js` process older than 120 s), with
   `OVERDECK_DISABLE_DEACON=1` and `OVERDECK_ANYWHERE_SUPERVISOR=1` (without it the directory
   client stays `off`). Stop a peer by the pid that listens on its port, not by the `setsid` pid.
 - A Fly VM or SSH host must run home's exact `pan` version. `add-fly` installs
@@ -45,7 +46,7 @@ node scripts/anywhere/two-machine-smoke.mjs --live-claude   # real Claude Code, 
 **Expected.** The test prints `7 passed` (links both ways, lists within 15 s, opens within
 budget, remote-controls a fake-claude conversation, pulls it into A's own clone with an
 uncommitted file, B and the old `@<B>` name answer 409 `conversation-released`, nothing in
-plaintext). CI runs it in the `test-e2e` job. The smokes print `OK: …`.
+plaintext). CI runs it in the `test-e2e-anywhere` job. The smokes print `OK: …`.
 
 **Cleanup.** The test removes its `/tmp/odk-*` homes, tmux servers and harness processes; the
 smokes clean `.tmp/anywhere-a|b`.

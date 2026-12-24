@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationRow } from '../ConversationRow';
+import { threadRowOf } from './threadRowFixture';
 import type { Conversation } from '../ConversationList';
 import { HiddenMachinesFooter } from '../LinkedConversationRow';
 import { useConversationMutations, type ConversationMutations } from '../useConversationMutations';
@@ -56,25 +57,27 @@ function renderWithClient(node: React.ReactNode) {
 }
 
 function renderRow(overrides: Partial<Conversation> = {}) {
-  return renderWithClient(<ConversationRow conv={{ ...linked, ...overrides }} isSelected={false} onSelect={vi.fn()} mutations={mutations} />);
+  return renderWithClient(<ConversationRow row={threadRowOf({ ...linked, ...overrides })} isSelected={false} onSelect={vi.fn()} mutations={mutations} />);
 }
 
 describe('linked conversation rows (PAN-4650 WI-13)', () => {
-  it('ac1: an online row shows its machine chip and model', () => {
+  it('ac1: an online row shows its machine chip and activity, and no offline note', () => {
     renderRow();
     expect(screen.getByTestId('linked-machine-chip').textContent).toBe('desk');
-    expect(screen.queryByTestId('linked-offline-meta')).toBeNull();
+    expect(document.querySelector('[data-note="offline"]')).toBeNull();
   });
 
-  it('ac1: an offline row without a saved copy says so in place of the model', () => {
-    renderRow({ machineState: 'offline' });
-    expect(screen.getByTestId('linked-offline-meta').textContent).toBe('offline · no saved copy');
-    expect(screen.queryByTitle('Model: claude-opus-5-5')).toBeNull();
+  // PAN-7110: a linked row's meta line is its machine chip and activity; the offline state is a note.
+  it('ac1: an offline row without a saved copy says so in a note, and keeps its known model', () => {
+    renderRow({ machineState: 'offline', model: 'claude-opus-5-5' });
+    expect(document.querySelector('[data-note="offline"]')!.textContent).toBe('Offline, no saved copy');
+    expect(screen.getByTestId('conversation-provider-tag')).toHaveTextContent('Opus 5.5');
+    expect(screen.getByTestId('linked-machine-chip')).toBeInTheDocument();
   });
 
   it('an offline row with a saved copy names when it was saved', () => {
     renderRow({ machineState: 'offline', savedCopyName: 'vault-1', savedCopyAt: '2026-11-01T14:02:00.000Z' });
-    expect(screen.getByTestId('linked-offline-meta').textContent).toMatch(/^offline · saved \d{2}:\d{2}$/);
+    expect(document.querySelector('[data-note="offline"]')!.textContent).toMatch(/^Offline, saved \d{2}:\d{2}$/);
   });
 
   it('ac2 (PAN-4918 D-13): the menu offers Copy link, Archive and Hide this machine, and no Rename or Move', async () => {
@@ -87,6 +90,16 @@ describe('linked conversation rows (PAN-4650 WI-13)', () => {
     expect(menu.textContent).not.toContain('Move');
     fireEvent.click(screen.getByText('Hide this machine'));
     await waitFor(() => expect(setMachineHidden).toHaveBeenCalledWith('env-desk', true));
+  });
+
+  it('PAN-6985: hides Link to ticket… on a linked row and shows it on a local row', async () => {
+    renderRow();
+    fireEvent.click(screen.getByLabelText('More actions for Desk conversation'));
+    expect(screen.queryByTestId('conversation-menu-link-ticket')).toBeNull();
+
+    renderRow({ origin: 'local', name: 'conv-x', environmentId: null, remoteName: null, machineLabel: null, machineState: null });
+    fireEvent.click(screen.getAllByLabelText('More actions for Desk conversation')[1]);
+    expect(screen.getAllByTestId('conversation-menu-link-ticket')[0]).toBeInTheDocument();
   });
 
   it('ac4: the footer lists each hidden machine with a Show action', async () => {
@@ -105,7 +118,7 @@ describe('linked conversation rows (PAN-4650 WI-13)', () => {
 
     function RowWithRealMutations() {
       const real = useConversationMutations(null, vi.fn());
-      return <ConversationRow conv={{ ...linked, machineLabel: 'Edwards-MacBook-Air.local' }} isSelected={false} onSelect={vi.fn()} mutations={real} />;
+      return <ConversationRow row={threadRowOf({ ...linked, machineLabel: 'Edwards-MacBook-Air.local' })} isSelected={false} onSelect={vi.fn()} mutations={real} />;
     }
 
     it('confirming Archive names the machine and posts to the linked name', async () => {

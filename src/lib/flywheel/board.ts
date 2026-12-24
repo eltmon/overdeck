@@ -12,6 +12,7 @@
 
 import type {
   BackendPane,
+  DerivedOperatorPush,
   DerivedPrOutsidePipeline,
   DerivedPrState,
   DerivedWorkStart,
@@ -41,6 +42,9 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'verification.retry-refused': 'checks retry refused',
   'verification.refused': 'checks refused: not a worktree',
   'review.requested': 'review requested',
+  'review.started': 'review started beside the checks',
+  'review.verdict-held': 'review verdict waits for the checks',
+  'review.reminded': 'reviewer reminded',
   'review.dispatched': 'review started',
   'review.redispatched': 'review restarted',
   'review.halted': 'review halted',
@@ -81,13 +85,19 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'workspace.adopted': 'workspace adopted',
   'workspace.adoption-failed': 'workspace adoption failed',
   'workspace.synced-to-pr-head': 'workspace synced to the PR head',
+  'members.adopted': 'adopted existing pull requests as members',
   'operator.decision-requested': 'asked you a question',
   'operator.decision-answered': 'your answer received',
   'operator.decision-withdrawn': 'question withdrawn',
+  'operator.push-requested': 'waiting for your push',
+  'operator.push-observed': 'your push arrived',
   'stack.reclaimed': 'stack stopped to free memory',
   'stack.restored': 'stack started again',
   'stack.evicted': 'stack brought down to free a network',
   'close-out.deploy-observed': 'merge is live, automatic close-out timer started',
+  'close-out.completed': 'closed out in overdeck; the ticket stays open until the tracker closes it',
+  'reopen.reset': 'reopened; an earlier close-out no longer counts',
+  'release.accepted': 'release tag accepted',
 };
 
 /** The journal entry as a plain-text activity; an unknown type is de-dotted, never shown raw. */
@@ -236,6 +246,8 @@ export interface BoardFacts {
   pr?: DerivedPrState;
   workStart?: DerivedWorkStart;
   prOutsidePipeline?: DerivedPrOutsidePipeline;
+  /** PAN-7128: the open operator-push wait; the operator pushes next. */
+  operatorPush?: DerivedOperatorPush;
   /** The pipeline journal tail, oldest entry first. */
   journal: readonly PipelineJournalEntry[];
   /** The issue's live panes. */
@@ -452,6 +464,8 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
         return { kind: 'pr-outside-pipeline', severity: 'needs-you', text: firstSentence(facts.prOutsidePipeline.fix) };
       }
       break;
+    case 'awaiting-push':
+      return { kind: 'awaiting-push', severity: 'needs-you', text: firstSentence(facts.operatorPush?.fix ?? 'waiting for your push') };
     case 'stuck':
       return { kind: 'agent-stuck', severity: 'stuck', text: 'agent idle with unpushed commits' };
     default:
@@ -499,7 +513,9 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
     return {
       kind: 'feedback-undelivered',
       severity: 'stuck',
-      text: /coderabbit/i.test(source) ? 'CodeRabbit feedback not delivered' : 'review feedback not delivered',
+      text: /coderabbit/i.test(source) ? 'CodeRabbit feedback not delivered'
+        : latest.data?.kind === 'uat' ? 'browser test feedback not delivered'
+          : latest.data?.kind === 'ci' ? 'CI failure not delivered' : 'review feedback not delivered',
     };
   }
   if (latest?.type === 'merge.failed') {

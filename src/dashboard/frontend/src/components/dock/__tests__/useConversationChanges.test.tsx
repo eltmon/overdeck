@@ -68,6 +68,39 @@ describe('useConversationChanges', () => {
     expect(changesCalls()[0][0]).toBe('/api/conversations/c%201/changes?scope=turn&turnId=msg%2F1')
   })
 
+  it('refreshes a summary every 30 s and at the end of the turn, and watches no files (PAN-7159)', async () => {
+    const { rerender } = renderHook(
+      ({ isWorking }: { isWorking: boolean }) =>
+        useConversationChanges({ name: 'c1', isWorking }, 'conversation', { rootId: 'project:r', enabled: true, live: false }),
+      { wrapper, initialProps: { isWorking: true } },
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(29_000)
+    })
+    expect(changesCalls()).toHaveLength(1)
+    expect(watch.listeners.size).toBe(0)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000)
+    })
+    expect(changesCalls()).toHaveLength(2)
+    rerender({ isWorking: false })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000)
+    })
+    expect(changesCalls()).toHaveLength(3)
+  })
+
+  it('refreshes every 5 s again while a list is open beside a summary', async () => {
+    renderHook(() => {
+      useConversationChanges({ name: 'c1', isWorking: true }, 'conversation', { rootId: null, enabled: true, live: false })
+      useConversationChanges({ name: 'c1', isWorking: true }, 'conversation', { rootId: null, enabled: true })
+    }, { wrapper })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(changesCalls()).toHaveLength(3)
+  })
+
   it('fetches once while the conversation is idle', async () => {
     renderHook(() => useConversationChanges({ name: 'c1', isWorking: false }, 'conversation', { rootId: null, enabled: true }), { wrapper })
     await act(async () => {

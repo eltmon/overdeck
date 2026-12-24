@@ -21,7 +21,7 @@ describe('checkAgentTmp', () => {
       name: `Agent scratch (${ROOT})`,
       status: 'warn',
       message: `12.0 GiB in ${ROOT} (over 10 GiB)`,
-      fix: `The Deacon removes session directories idle for 14 days each hour; delete stale ones under ${ROOT}/claude-<uid>/ by hand if the disk is full`,
+      fix: `The Deacon removes folders of ended sessions after 14 idle days, or after 3 when they are over 500 MB; delete others under ${ROOT}/claude-<uid>/ by hand if the disk is full`,
     }]);
   });
 

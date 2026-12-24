@@ -119,6 +119,11 @@ describe('pan reload boot-gate flags (PAN-3899)', () => {
     expect(mocks.reloadCommand.mock.calls[0][0]).toEqual({ deacon: false, resume: false });
     expect(mocks.reloadCommand.mock.calls[1][0]).toEqual({ deacon: true, resume: true });
   });
+
+  it('accepts --green (PAN-7036)', async () => {
+    await parse('reload', '--green');
+    expect(mocks.reloadCommand.mock.calls[0][0]).toEqual({ green: true });
+  });
 });
 
 describe('pan restart hold / release (PAN-5007)', () => {

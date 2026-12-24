@@ -212,6 +212,30 @@ describe('an open epic with a merged slice', () => {
   });
 });
 
+// PAN-7108 (WI-15, close-out-action-copy.ac1): a kept ticket Overdeck already
+// closed out has nothing left to close out.
+describe('Close out for a kept, merged ticket (PAN-7108)', () => {
+  it('ac1: offers Close out while ticket.closedOut is false', () => {
+    const open = baseState({
+      derived: { issueId: 'PAN-1', state: 'merged', ticket: { tracker: 'jira', status: 'QA', closedOut: false } },
+      workspace,
+      isMerged: true,
+    });
+    expect(getMenuActions(open).map((action) => action.key)).toContain('closeOut');
+    expect(getEnabledActions(open).map((action) => action.key)).toContain('closeOut');
+  });
+
+  it('ac1: shows Close out as unavailable once ticket.closedOut is true', () => {
+    const closedOut = baseState({
+      derived: { issueId: 'PAN-1', state: 'merged', ticket: { tracker: 'jira', status: 'QA', closedOut: true } },
+      workspace,
+      isMerged: true,
+    });
+    expect(getMenuActions(closedOut).map((action) => action.key)).not.toContain('closeOut');
+    expect(getEnabledActions(closedOut).map((action) => action.key)).not.toContain('closeOut');
+  });
+});
+
 describe('registry copy (FR-5)', () => {
   it('has no planning jargon in any label', () => {
     for (const action of ISSUE_ACTIONS) {

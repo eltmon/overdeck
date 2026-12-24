@@ -19,6 +19,8 @@ import {
   addReposToWorkspace,
   copyOverdeckSettingsToWorkspace,
 } from '../../lib/workspace-manager.js';
+import { resolveIssueHome } from '../../lib/workspace-manager/issue-members.js';
+import { MemberRequestError, printAttachReply, requestIssueMembers, requestMemberRemoval } from './workspace-members-call.js';
 
 interface UseConfigOptions {
   project?: string;
@@ -197,10 +199,61 @@ function loadRepoGroups(groupsFilePath: string): RepoGroups {
   return YAML.parse(content) as RepoGroups;
 }
 
+/** The issue's home project key, or null when no single registered project owns its prefix. */
+function issueHomeKey(workspaceId: string): string | null {
+  try {
+    return resolveIssueHome(workspaceId.toUpperCase()).key;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Add repositories to a progressive polyrepo workspace
+ * PAN-6944: attach registered project `key` to the issue through the
+ * dashboard's members route, then print each worktree's path, branch and PR
+ * target. A dry run plans the attach and creates nothing.
+ */
+export async function attachRegisteredProject(workspaceId: string, key: string, dryRun = false): Promise<void> {
+  const spinner = ora(`${dryRun ? 'Planning' : 'Attaching'} registered project ${key}...`).start();
+  try {
+    const reply = await requestIssueMembers(workspaceId, [key], 'attach', dryRun);
+    if (dryRun) spinner.succeed(`Dry run: would attach ${key} to ${reply.issueId}`);
+    else spinner.succeed(`Attached ${key} to ${reply.issueId}`);
+    printAttachReply(reply);
+  } catch (error) {
+    spinner.fail(error instanceof MemberRequestError ? error.message : `Failed to attach ${key}: ${(error as Error).message}`);
+    return exitCli(1);
+  }
+}
+
+/**
+ * PAN-6944: remove an accidentally attached member project (operator only).
+ * The dashboard refuses the home, and a member with local changes, commits,
+ * a claimed task, a PR or a landed merge.
+ */
+export async function removeRepoCommand(workspaceId: string, options: { project: string }): Promise<void> {
+  const spinner = ora(`Removing member project ${options.project}...`).start();
+  try {
+    const reply = await requestMemberRemoval(workspaceId, options.project);
+    spinner.succeed(`Removed ${reply.removed} from ${reply.issueId}`);
+    for (const step of reply.steps) console.log(chalk.dim(`  ${step}`));
+  } catch (error) {
+    spinner.fail(error instanceof MemberRequestError ? error.message : `Failed to remove ${options.project}: ${(error as Error).message}`);
+    return exitCli(1);
+  }
+}
+
+/**
+ * Add repositories to a progressive polyrepo workspace. A project-only call
+ * (`--project <key>` naming a project other than the issue's home, with no
+ * repo names, `--group` or `--new`) attaches that registered project instead.
  */
 export async function addRepoCommand(workspaceId: string, repoNames: string[], options: AddRepoOptions): Promise<void> {
+  const homeKey = options.project ? issueHomeKey(workspaceId) : null;
+  if (options.project && options.project !== homeKey && repoNames.length === 0 && !options.group && !options.new) {
+    return attachRegisteredProject(workspaceId, options.project, options.dryRun === true);
+  }
+  // Every other form keeps the existing polyrepo path below.
   const spinner = ora('Adding repositories...').start();
 
   try {

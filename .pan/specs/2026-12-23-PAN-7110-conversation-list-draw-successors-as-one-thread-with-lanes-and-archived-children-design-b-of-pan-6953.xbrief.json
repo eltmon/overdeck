@@ -1,0 +1,1360 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T15:04:58Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7110: Conversation list: draw successors as one thread, with lanes and archived children",
+    "updated": "2026-12-23T15:06:35.798Z"
+  },
+  "plan": {
+    "id": "pan-7110",
+    "title": "Conversation list: draw successors as one thread, with lanes and archived children (design B of PAN-6953)",
+    "status": "running",
+    "uid": "dbf175c5-aad0-496b-a254-58dbdf4fb723",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T15:04:58Z",
+    "updated": "2026-12-23T15:06:35.798Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7110",
+        "label": "PAN-7110",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7107",
+        "label": "PAN-7107 (prerequisite)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7113",
+        "label": "Mockup PR",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "conversation-list",
+      "phone"
+    ],
+    "metadata": {
+      "sizeJustification": "One shared layout, one shared row component and one read serve both the desktop list and the phone list, and the issue asks for both. The old row markup is asserted by many existing tests and specs that must change in the same step, and the docs and route contract lists add single-line edits in many directories. Splitting would ship two different trees or a half-converted row.",
+      "canonicalFilename": "2026-12-23-PAN-7110-conversation-list-draw-successors-as-one-thread-with-lanes-and-archived-children-design-b-of-pan-6953.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Each handoff nests one level deeper, so titles get shorter and the newest conversation looks least important. Lanes show clipped names, and archived children cannot be reached from their parent.",
+      "Proposal": "A pure layout function turns each conversation group into flat rows: successors on one spine, further successors as side branches, lanes beside one bar, and archived children behind one closed line. One row component draws them for the desktop list and the phone list, following column B of the PAN-6953 mockup at commit d8b0dccac13. The PRD holds the rules, sizes and signal table.",
+      "NonGoals": "- No unread mark\n- No designs A or C, and no theme change\n- No setting, feature flag or environment variable\n- No row menu on the phone\n- No unarchive action in the list\n- No archived children for linked or vault conversations\n- No joining of a thread across an archived conversation; its live child stays a top-level row\n- No change to buildConversationTree, sections, sort or the origin filter\n- No file-size allowlist raise and no new manual memo"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Per-member closing reuses commandDeck.groups.collapsed",
+        "rationale": "The key is already a list of conversation names, so nested names fit without a migration and stored choices keep their meaning."
+      },
+      {
+        "summary": "Later thread members start open; roots follow the PAN-7107 rule",
+        "rationale": "PAN-7107 opens a mixed group whole, and the mockup shows the lanes of the latest successor open."
+      },
+      {
+        "summary": "Archived children count by parent link only; archived lanes count, and archived critics count under the launcher",
+        "rationale": "One line per run instead of one under each builder, with a single indexed query."
+      },
+      {
+        "summary": "The archived line is closed after every reload",
+        "rationale": "A stored open state would send the request on load, against \"costs nothing while the line is closed\"."
+      },
+      {
+        "summary": "A details card is built",
+        "rationale": "The issue names \"the details\" as the place for the full \"Continued from\" text, and lane titles need a place because column B shows only the lane key."
+      },
+      {
+        "summary": "Arrow keys are added while Tab, Enter and Space keep their meaning",
+        "rationale": "The issue asks to keep keyboard navigation. The mockup's Space-to-select would change an existing key, so a Select menu item covers it."
+      },
+      {
+        "summary": "The phone list has no row menu",
+        "rationale": "The phone has no row actions today, and adding them needs more phone permissions. The PR lists the difference from the mockup."
+      },
+      {
+        "summary": "Side branches use 2 px of right padding instead of 8",
+        "rationale": "At 240 px the mockup's padding makes the title narrower than today, which the acceptance forbids."
+      },
+      {
+        "summary": "The flowing meta line replaces the PAN-6564 fixed columns",
+        "rationale": "Column B is the specification, and moving the model to line 2 gives titles more width."
+      },
+      {
+        "summary": "The failed-handoff note is always muted",
+        "rationale": "The mockup shows one quiet sentence, and the status mark already carries real failures."
+      },
+      {
+        "summary": "\"As fast as before\" means at most 45 mounted rows, isolated re-renders, and medians within 1.15 times a baseline taken first",
+        "rationale": "Wall-clock limits are unreliable in CI, so CI checks counts and the measured comparison goes in the PR."
+      },
+      {
+        "summary": "PAN-7107 lands first, or its groupStartsOpen function is added with identical text",
+        "rationale": "Both issues edit the same rule, and its branch is already implemented."
+      }
+    ],
+    "items": [
+      {
+        "id": "baseline",
+        "title": "Record today's title widths and list speed before any UI change",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/conversation-thread-rows.ts",
+            "src/dashboard/frontend/tests/profiling/pan-7110-list-baseline.spec.ts",
+            "docs/design/pan-7110/baseline.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/profiling/pan-7110-list-baseline.spec.ts"
+          ],
+          "expected_outputs": [
+            "baseline.json is written with widths for every width and row kind, and medians of 5 runs"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. First check the PAN-7107 prerequisite (git grep -n groupStartsOpen origin/main). Add the fixture with threadRows() and manyRows(300), then the excluded profiling spec that measures title widths at 240, 264, 320, 420 px and on /m at 390 px, and CDP task, layout and script time for load and scroll. Build, run it on the unchanged UI and commit docs/design/pan-7110/baseline.json. Commit it before any item that changes what the list shows."
+        },
+        "items": [
+          {
+            "id": "baseline.ac1",
+            "title": "Given the unchanged UI, when the spec runs, then it creates baseline.json with a title width for each width and row kind named in PRD WI-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "baseline.ac2",
+            "title": "baseline.json contains medians of 5 runs for load and scroll with 300 conversations, plus mounted row and DOM node counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "baseline.ac3",
+            "title": "The spec's first line contains a playwright-ci exclude reason, so CI skips it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-types-and-menu",
+        "title": "Move the Conversation type and the row menu to their own files",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-types.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowMenu.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/useConversationMutations.ts",
+            "scripts/circular-deps-baseline.txt",
+            "scripts/manual-memo-baseline.txt",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx",
+            "npm run lint:circular",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass with no edits",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Move LinkedRowFields, Conversation and VaultContinuity to conversation-types.ts and re-export the public types from ConversationList.tsx. Point ConversationRow.tsx and useConversationMutations.ts at the new file. Move the portaled overflow menu JSX to ConversationRowMenu.tsx with plain functions and no manual memo. Behavior and test files do not change. Lower ratchet baselines only with their --update scripts."
+        },
+        "items": [
+          {
+            "id": "extract-types-and-menu.ac1",
+            "title": "Given the unchanged row and list test files, when they run, then every existing assertion passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-types-and-menu.ac2",
+            "title": "ConversationRowMenu renders the same menu items in the same order and under the same conditions as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-types-and-menu.ac3",
+            "title": "scripts/lint-file-size.sh accepts ConversationList.tsx at fewer than 1000 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-types-and-menu.ac4",
+            "title": "lint:circular exits 0 and records no added cycle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "thread-layout",
+        "title": "Lay out a conversation group as flat thread rows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7110",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-thread.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-tree.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-thread.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-tree.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-thread.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-tree.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-thread.test.ts passes",
+            "conversation-tree.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "open-state",
+            "thread-list",
+            "archived-rows",
+            "tree-keys",
+            "phone-list"
+          ],
+          "parallelSafeReason": "A new pure module. Its one edit to ConversationList.tsx is ordered by blocks edges."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3: add the pure function layoutThread with the ThreadRow shape and the eleven rules exactly as written. Re-check the PAN-7107 prerequisite first and use groupStartsOpen. Move groupSummaryText and the successor comparison into the new module and delete preferredSuccessorId, moving its tests. The list may keep a small local call to the new module for Latest until thread-list lands."
+        },
+        "items": [
+          {
+            "id": "thread-layout.ac1",
+            "title": "Given a chain of three successors, then layoutThread returns member rows with indent 0 for all of them and marks exactly one as latest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-layout.ac2",
+            "title": "Given two successors of one source, then the one whose subtree holds the preferred successor continues the thread and the other returns as a branch row at indent 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-layout.ac3",
+            "title": "Given lanes with critics, then lanes return at indent 1, critics at indent 2, and only the last bar row has barEnd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-layout.ac4",
+            "title": "Given a closed member that hides the selected conversation, then that one row is still returned directly after it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-layout.ac5",
+            "title": "Given archived children that are closed, loading, failed or ready, then the rows returned match rule 5 of PRD WI-3, and none are returned when showArchived is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "archived-read",
+        "title": "Serve the archived child count and the archived children read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-select.ts",
+            "src/lib/overdeck/conversations.ts",
+            "src/lib/overdeck/conversation-list.ts",
+            "src/lib/overdeck/conversation-archived-children.ts",
+            "src/lib/overdeck/__tests__/conversation-archived-children.test.ts",
+            "src/dashboard/server/routes/conversation-archived-children.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/route-scopes-phone.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-types.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/lib/overdeck/__tests__/conversation-archived-children.test.ts src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/route-scopes-phone.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all six named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Add archived_child_count to the shared select with the same name and origin filter as the list, map it to archivedChildCount, and add listArchivedChildren plus GET /api/conversations/:name/archived-children in a new route module. Add the route-scopes, telemetry, TELEMETRY.md, no-loss matrix and phone surface rows. The read is one indexed SQLite query and no child process."
+        },
+        "items": [
+          {
+            "id": "archived-read.ac1",
+            "title": "Given a parent with two archived children, one live child and one archived agent- row, then the list returns archivedChildCount 2 and the read returns the same two rows, oldest first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archived-read.ac2",
+            "title": "The count query plan contains conversations_parent_idx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archived-read.ac3",
+            "title": "Given an unknown conversation name, then the route returns 404 with an error message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archived-read.ac4",
+            "title": "A phone token with read:conversations resolves to an allowed scope for the new route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archived-read.ac5",
+            "title": "Given an archived lane, then the count of the conversation that launched it contains that lane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-state",
+        "title": "Move the open and closed state of groups into one hook",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/useThreadOpenState.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/useThreadOpenState.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/useThreadOpenState.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useThreadOpenState.test.tsx passes",
+            "ConversationList.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Move the collapsed-groups key, its read and write functions and both state sets into useThreadOpenState, with isOpen, toggle, archivedOpen and toggleArchived. Keep the storage key exported from the list for its importers. The list calls the hook for roots only in this item, so nothing visible changes."
+        },
+        "items": [
+          {
+            "id": "open-state.ac1",
+            "title": "Given names already stored in commandDeck.groups.collapsed, then isOpen returns false for them after a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-state.ac2",
+            "title": "When a nested member is closed, then its name persists in the same key and the names already stored survive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-state.ac3",
+            "title": "When an archived line is opened, then nothing is written to localStorage and it closes again after a remount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "row-content",
+        "title": "Build the shared row content: title, meta line, notes and lane line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7110",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationStatus.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationMeta.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationStatusSlot.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationProviderTag.tsx",
+            "src/dashboard/frontend/src/components/primitives/PullRequestBadge.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRowContent.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationMeta.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRowContent.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationMeta.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "thread-list",
+            "archived-rows",
+            "phone-list"
+          ],
+          "parallelSafeReason": "New files plus status and meta helpers that no concurrent item edits."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 and the table \"Where every signal goes\". Build the presentational ConversationRowContent with a density prop (list or phone) and the new stylesheet with the numbers given in the PRD. Read the remaining lane, badge, action and phone sizes from git show d8b0dccac13:docs/design/mockups/conversation-tree/source/rows.css. Add the activity words and the quiet pull request variant. Nothing renders the component yet except its tests."
+        },
+        "items": [
+          {
+            "id": "row-content.ac1",
+            "title": "Every row of the PRD signal table has a test that renders that state and finds it in the stated place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-content.ac2",
+            "title": "Given forkFallbackReason, then the note shows \"Handoff failed. Started from a summary instead.\" and its title contains the technical reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-content.ac3",
+            "title": "Given a successor that is not the latest, then the meta line shows \"Continued\" as a link whose title is \"Continued from <source title>\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-content.ac4",
+            "title": "Given a stalled, spawn-failed or fork-failed conversation, then the activity word shows \"Stalled\", \"Spawn failed\" or \"Fork failed\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-content.ac5",
+            "title": "Given a lane, then the row shows the full lane key, the role with its iteration, and one badge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "thread-list",
+        "title": "Draw the desktop list as threads with lanes and side branches",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7110",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationThreadRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowMenu.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/VirtualConversationRows.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationMetaLine.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/fallbackBadge.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-successors.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/fallbackBadge.test.ts",
+            "src/dashboard/frontend/src/components/frame/__tests__/ConversationsSection.test.tsx",
+            "src/dashboard/frontend/tests/pan-6611-successors.spec.ts",
+            "src/dashboard/frontend/tests/pan-6990-no-project-group-header.spec.ts",
+            "src/dashboard/frontend/tests/pan-6825-left-column-origin.spec.ts",
+            "src/dashboard/frontend/tests/pan-5293-left-column.spec.ts",
+            "src/dashboard/frontend/tests/pan-7057-late-permission.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx src/dashboard/frontend/src/components/frame/__tests__/ConversationsSection.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-6611-successors.spec.ts tests/pan-6990-no-project-group-header.spec.ts tests/pan-6825-left-column-origin.spec.ts tests/pan-5293-left-column.spec.ts tests/pan-7057-late-permission.spec.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five vitest files pass",
+            "the five Playwright specs pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "NFR-2",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "archived-rows",
+            "details-card",
+            "tree-keys",
+            "select-mode"
+          ],
+          "parallelSafeReason": "It rewrites the shared row files alone: every item that edits them comes before or after it through blocks edges."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. Render each ThreadRow through ConversationThreadRow with a shallow comparison over all row keys, turn the row into a div with role treeitem and real inner buttons, move Settle and Favorite into the floating hover group, and draw the spine and bar inside each row. Delete only code and classes that git grep shows are unused. In existing tests change selectors and texts, never behavior expectations. Include pan-7107-successor-groups.spec.ts if it is on main by then."
+        },
+        "items": [
+          {
+            "id": "thread-list.ac1",
+            "title": "Given a chain of three successors, then all rows render at one left edge with one spine, and only the preferred successor shows \"Latest\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-list.ac2",
+            "title": "When a poll changes one conversation, then only that row re-renders, and when a new lane arrives the previous last lane updates its bar",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-list.ac3",
+            "title": "When any member is closed, then its lanes and later members disappear, the summary shows what is hidden, and the choice survives a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-list.ac4",
+            "title": "Given the existing behavior tests for settle, stop, archive, favorite, detach, Shift-click range, drag to a pane, open beside, sort, sections and linked rows, when they run against the new markup, then each one passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thread-list.ac5",
+            "title": "When Enter or Space is pressed on a focused row, then the conversation opens, and the summary button shows its \"Show\" or \"Hide\" label with aria-expanded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "archived-rows",
+        "title": "Show archived children behind one closed line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/useArchivedChildren.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationThreadRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/frame/ConversationsSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/archivedChildren.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/archivedChildren.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "archivedChildren.test.tsx passes",
+            "ConversationList.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8. Add useArchivedChildren with one query per open line, keyed by name and count, and draw the archived line, the archived rows and the loading and error rows. Add the optional onOpenArchived prop and pass openConversation from ConversationsSection. Do the checkpoint in a real browser: if an archived pane stays on \"Starting…\", open /conv/<id> instead."
+        },
+        "items": [
+          {
+            "id": "archived-rows.ac1",
+            "title": "Given a closed archived line, then no request for archived children is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archived-rows.ac2",
+            "title": "When the line is opened, then one request is sent and each archived row shows the archive icon in place of the status mark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archived-rows.ac3",
+            "title": "When the request fails, then the row shows \"Couldn't load archived conversations.\" and Retry sends it again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archived-rows.ac4",
+            "title": "When an archived row is clicked, then the conversation opens in the deck or at /conv/<id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archived-rows.ac5",
+            "title": "On the Favorites tab no archived line renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "details-card",
+        "title": "Add the details card for a row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationDetailsCard.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowMenu.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationDetailsCard.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationDetailsCard.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationDetailsCard.test.tsx passes",
+            "ConversationRow.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9. The list owns one card in a portal, opened by 550 ms of hover on a title or lane key, by the menu item \"Full name and details\", or by the i key on a focused row. Show the full title, the path of sources and the listed facts, leaving out empty ones. Test the hover delay with fake timers."
+        },
+        "items": [
+          {
+            "id": "details-card.ac1",
+            "title": "Given a successor, then the card shows its full title and the titles of all its sources in order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "details-card.ac2",
+            "title": "Given a lane, then the card shows its task title, run, role, iteration, report and verdict",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "details-card.ac3",
+            "title": "When the pointer rests on a title for 550 ms, then the card opens, and it closes when the pointer leaves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "details-card.ac4",
+            "title": "When the card is opened from the menu or with i, then it stays until Escape, scroll or an outside click, and Escape returns focus to the row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tree-keys",
+        "title": "Move through the tree with the arrow keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/VirtualConversationRows.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationTreeKeys.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationTreeKeys.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversationTreeKeys.test.tsx passes",
+            "ConversationList.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-10. Give flat rows an optional nav record and handle Down, Up, Right, Left, Home and End in VirtualConversationRows only when the event target is the row itself. Scroll to the target index and focus it once it is mounted. Keep this separate from pendingFocus. Tab order, Enter and Space do not change."
+        },
+        "items": [
+          {
+            "id": "tree-keys.ac1",
+            "title": "When End is pressed in a list of 300 conversations, then the last row is mounted and receives focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-keys.ac2",
+            "title": "When Right is pressed on a closed member, then it opens; pressed again, focus moves to its first child",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-keys.ac3",
+            "title": "When Left is pressed on a lane, then focus moves to the conversation that launched it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-keys.ac4",
+            "title": "When a key is pressed in the rename input or on an inner button, then tree navigation does not run and the control receives the key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "select-mode",
+        "title": "Show checkboxes while conversations are selected",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowMenu.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationList.test.tsx passes",
+            "ConversationRow.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-11. While a selection exists, root rows show a checkbox at the left with the larger left padding from the mockup. Clicking the box toggles that row. Add a Select item to the menu of root rows. Modifier clicks keep today's meaning."
+        },
+        "items": [
+          {
+            "id": "select-mode.ac1",
+            "title": "Given a selection, then every visible root renders a checkbox and nested rows render none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "select-mode.ac2",
+            "title": "When Select is chosen from a root's menu, then that row is selected and the bulk bar shows \"1 selected\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "select-mode.ac3",
+            "title": "When Escape is pressed, then the bulk bar closes and no row renders a checkbox",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-list",
+        "title": "Draw the phone conversation list with the same threads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/conversationGroups.ts",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileConversations.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/conversationGroups.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css",
+            "src/dashboard/frontend/tests/pan-5045-mobile-conversation-groups.spec.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/mobile/__tests__/MobileConversations.test.tsx src/dashboard/frontend/src/components/mobile/__tests__/conversationGroups.test.ts",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-5045-mobile-conversation-groups.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both vitest files pass",
+            "pan-5045-mobile-conversation-groups.spec.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "It edits the phone files, and every item that edits the shared stylesheet comes before it."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-12. In each project section build the tree from that section's rows, newest first, and draw it with layoutThread, useThreadOpenState, useArchivedChildren and ConversationRowContent at phone density. Keep the sections, their stored state, the + button, the poll and the counts. Add no row menu."
+        },
+        "items": [
+          {
+            "id": "phone-list.ac1",
+            "title": "Given a chain of three successors in one project, then the phone section shows them at one left edge with one \"Latest\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-list.ac2",
+            "title": "Given a successor whose source is in another project, then it shows as a root in its own section with \"Continued\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-list.ac3",
+            "title": "When the archived line is tapped, then the archived rows show with the archive icon, and tapping one opens it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-list.ac4",
+            "title": "Every row and toggle renders at least 44 px high at 390 px, and the page has no horizontal scroll, as the browser spec records",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-proof",
+        "title": "Prove the design in the browser and compare it with column B",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7110-conversation-thread.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/conversation-thread-rows.ts",
+            "docs/design/pan-7110/comparison.md",
+            "docs/design/pan-7110/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7110-conversation-thread.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-7110-conversation-thread.spec.ts passes in both looks and both modes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "It adds only a spec, screenshots and a comparison document after all behavior items."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-13. Write the spec with one page load per look, resizing and switching mode inside the page, in an isolated browser profile. Assert the geometry, texts, request counts, title widths against baseline.json and the mounted-row bound. Take screenshots of the product and of mockup column B, open every pair, and write comparison.md with one row per state. List every difference in the PR body."
+        },
+        "items": [
+          {
+            "id": "browser-proof.ac1",
+            "title": "Given a chain of three successors at 240, 320 and 420 px, then the spec passes only when all marks and titles share one x position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac2",
+            "title": "Title widths for every width and row kind are at least the values baseline.json contains, and the spec fails when one is smaller",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac3",
+            "title": "Given 300 conversations at 264 px width and 900 px height, then at most 45 rows are mounted before and after scrolling to the end, and the spec records both counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac4",
+            "title": "The spec covers 21 lanes, a side branch, a failed handoff, archived children closed and open, and an offline linked machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac5",
+            "title": "comparison.md contains a row for each look, mode, width (240, 320, 420, 390) and state, marked \"same\" or with the difference and its reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "speed-proof",
+        "title": "Measure list speed again and compare it with the baseline",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/pan-7110/after.json",
+            "src/dashboard/frontend/tests/profiling/pan-7110-list-baseline.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/profiling/pan-7110-list-baseline.spec.ts"
+          ],
+          "expected_outputs": [
+            "after.json is written, and each median is at most 1.15 times its value in baseline.json"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-14. Run the baseline spec on the finished build on the same computer with PAN_7110_OUT pointing to after.json, compare the medians, and put both sets of numbers in the PR. If a median is above the limit twice on a quiet computer, find and fix the cause before finishing."
+        },
+        "items": [
+          {
+            "id": "speed-proof.ac1",
+            "title": "after.json contains the same measurements as baseline.json, taken on the finished build",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "speed-proof.ac2",
+            "title": "Each median in after.json stays at or below 1.15 times the baseline, and the PR body shows both numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document threads, lanes and archived children",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T15:04:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7110",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "features/mission-control.mdx",
+            "configuration/phone.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/FORKS.md",
+            "docs/design/pan-6564-conversation-row.md",
+            "design/style-guide/STYLE-GUIDE.md",
+            "sync-sources/dev-skills/pan-style-guide/SKILL.md",
+            "changelog.d/pan-7110.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-15. Edit each named page where it describes the conversation tree today, replacing old statements instead of adding a second description. Add the Conversation Tree entry to section 8 of the style guide and its short form to the pan-style-guide skill. Add changelog.d/pan-7110.md in the documented format."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/conversations.mdx shows how to read Latest, Continued, side branches, lanes and the archived line, and lists the arrow keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The style guide contains a \"Conversation Tree (both themes)\" entry with the row anatomy, sizes, the weight 600 rule and one mark per row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains layoutThread, the per-member meaning of commandDeck.groups.collapsed and the archived children route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "configuration/phone.mdx contains the thread and archived line behavior inside a project section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac5",
+            "title": "lint:docs accepts changelog.d/pan-7110.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "baseline",
+        "to": "row-content",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-types-and-menu",
+        "to": "thread-layout",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-types-and-menu",
+        "to": "archived-read",
+        "type": "blocks"
+      },
+      {
+        "from": "thread-layout",
+        "to": "open-state",
+        "type": "blocks"
+      },
+      {
+        "from": "thread-layout",
+        "to": "row-content",
+        "type": "blocks"
+      },
+      {
+        "from": "open-state",
+        "to": "thread-list",
+        "type": "blocks"
+      },
+      {
+        "from": "row-content",
+        "to": "thread-list",
+        "type": "blocks"
+      },
+      {
+        "from": "archived-read",
+        "to": "archived-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "thread-list",
+        "to": "archived-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "archived-rows",
+        "to": "details-card",
+        "type": "blocks"
+      },
+      {
+        "from": "details-card",
+        "to": "tree-keys",
+        "type": "blocks"
+      },
+      {
+        "from": "tree-keys",
+        "to": "select-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "archived-rows",
+        "to": "phone-list",
+        "type": "blocks"
+      },
+      {
+        "from": "select-mode",
+        "to": "phone-list",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-list",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-proof",
+        "to": "speed-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "select-mode",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-list",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

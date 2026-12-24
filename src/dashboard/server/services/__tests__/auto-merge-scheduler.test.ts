@@ -19,7 +19,7 @@ import type { IssuePullRequestData } from '../../../../lib/overdeck/pull-request
 import type { GhPrRow } from '../../../../lib/overdeck/derived-issue-state.js';
 import type { ScheduleCandidates } from '../auto-merge-scheduler.js';
 
-vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityTts: vi.fn() }));
+vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn(), emitActivityTts: vi.fn() }));
 vi.mock('../../../../lib/cloister/merge-eligibility.js', () => ({
   gatherMergeEligibility: vi.fn(async () => []),
   isMergeEligible: vi.fn(() => false),
@@ -117,6 +117,8 @@ interface WorldOptions {
   /** PAN-4753 D4: the project's merge train; off (per-PR merges) by default. */
   trainOn?: boolean;
   latest?: PendingAutoMerge | null;
+  /** The candidate's PR as the listing names it (PAN-7352); unnamed by default, as for a merge set. */
+  listedUrl?: string;
   /** The latest row as the insert transaction sees it; `latest` by default. */
   latestAtInsert?: PendingAutoMerge | null;
   /** The cached tracker row says the issue is closed. */
@@ -141,7 +143,9 @@ function world(options: WorldOptions = {}) {
     }
     return { created: true, entry: row('pending', input.headSha ? { headSha: input.headSha } : {}) };
   });
-  const listCandidates = vi.fn(async (_projectPath: string): Promise<ScheduleCandidates | null> => only('pan-42'));
+  const listCandidates = vi.fn(async (_projectPath: string): Promise<ScheduleCandidates | null> => (options.listedUrl
+    ? { candidates: [{ ...feature('pan-42'), url: options.listedUrl }], dropped: [] }
+    : only('pan-42')));
   const globalRequireUat = options.globalRequireUat ?? true;
   const trainOn = options.trainOn ?? false;
   const labels = options.labels ?? [];
@@ -490,10 +494,11 @@ describe('scheduleReadyAutoMerges (#3983)', () => {
 
   it.each([
     ['the same head', { headSha: 'abc123' }],
-    ['an older head', { headSha: 'old999' }],
-    ['another PR', { prUrl: `${PR_URL}0`, headSha: 'old999' }],
-  ] as const)('keeps an operator cancel on %s until the operator re-schedules, with no forge read', async (_label, where) => {
-    const { deps, insert, factsReads } = world({ labels: ['auto-merge'], latest: row('cancelled', where) });
+    ['a new head', { headSha: 'old999' }],
+  ] as const)('keeps a cancelled PR cancelled at %s until someone re-schedules it, with no forge read', async (_label, where) => {
+    const { deps, insert, factsReads } = world({
+      labels: ['auto-merge'], listedUrl: PR_URL, latest: row('cancelled', { ...where, cancelledBy: 'operator' }),
+    });
     const outcomes = await scheduleReadyAutoMerges(deps);
     expect(insert).not.toHaveBeenCalled();
     expect(factsReads).not.toHaveBeenCalled();
@@ -501,6 +506,61 @@ describe('scheduleReadyAutoMerges (#3983)', () => {
       scheduled: false,
       reason: 'auto-merge cancelled by the operator; re-schedule it to resume',
     });
+  });
+
+  it.each([
+    ['named by the listing', PR_URL],
+    ['named only by the gate', undefined],
+  ] as const)('schedules another PR of an issue whose earlier PR was cancelled, %s (PAN-7352)', async (_label, listedUrl) => {
+    const { deps, insert } = world({
+      labels: ['auto-merge'], listedUrl, latest: row('cancelled', { prUrl: `${PR_URL}0`, headSha: 'old999' }),
+    });
+    const outcomes = await scheduleReadyAutoMerges(deps);
+    expect(outcomes).toEqual([{ projectKey: 'overdeck', issueId: 'PAN-42', scheduled: true }]);
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ prUrl: PR_URL, headSha: 'abc123' }));
+  });
+
+  it('keeps a PR the listing does not name cancelled once the gate names it, and names who cancelled it (PAN-7352)', async () => {
+    const { deps, insert } = world({
+      labels: ['auto-merge'], latest: row('cancelled', { headSha: 'old999', cancelledBy: 'conv-flywheel' }),
+    });
+    const outcomes = await scheduleReadyAutoMerges(deps);
+    expect(insert).not.toHaveBeenCalled();
+    expect(outcomes[0]).toMatchObject({
+      scheduled: false,
+      reason: 'auto-merge cancelled by conv-flywheel; re-schedule it to resume',
+    });
+  });
+
+  it('matches a cancelled merge set by its stored PR, with no forge read (PAN-7352)', async () => {
+    const pass = async (cancelledPr: string) => {
+      const { deps, insert, factsReads } = world({ labels: ['auto-merge'], latest: row('cancelled', { prUrl: cancelledPr }) });
+      const [outcome] = await scheduleReadyAutoMerges({
+        ...deps,
+        listProjects: () => [{ key: 'overdeck', config: { ...OVERDECK.config, workspace: { type: 'polyrepo' as const }, auto_merge_polyrepo: true } }],
+        listMergeSetCandidates: async () => only('pan-42'),
+        mergeSetPr: async () => ({ url: PR_URL }),
+      });
+      return { outcome, insert, factsReads };
+    };
+    const held = await pass(PR_URL);
+    expect(held.outcome?.reason).toMatch(/^auto-merge cancelled by/);
+    expect(held.factsReads).not.toHaveBeenCalled();
+    expect(held.insert).not.toHaveBeenCalled();
+
+    // A new merge set of the issue has another PR: the earlier cancel does not hold it.
+    const later = await pass(`${PR_URL}0`);
+    expect(later.outcome).toMatchObject({ scheduled: true });
+  });
+
+  it('asks for the row of the PR it judges, so a newer row of another PR never hides a cancel (PAN-7352)', async () => {
+    const { deps, insert } = world({ labels: ['auto-merge'], listedUrl: PR_URL });
+    deps.latestAutoMerge = vi.fn((_issueId: string, prUrl?: string) => (prUrl === PR_URL
+      ? row('cancelled', { id: 7 })
+      : row('merged', { id: 8, prUrl: `${PR_URL}0` })));
+    const outcomes = await scheduleReadyAutoMerges(deps);
+    expect(insert).not.toHaveBeenCalled();
+    expect(outcomes[0]?.reason).toMatch(/^auto-merge cancelled by/);
   });
 
   it.each(['blocked', 'failed'] as const)('does not re-arm a %s row written before heads were recorded', async (status) => {
@@ -572,11 +632,14 @@ describe('latestAutoMergeAllowsSchedule (#3983)', () => {
     expect(latestAutoMergeAllowsSchedule(row('merged', { headSha: 'abc123' }), pr)).toBe(true);
   });
 
-  it('holds an operator cancel for the whole issue, whatever the PR or head', () => {
+  it('holds a cancel for the PR it was given for, at any head, and for no other PR (PAN-7352)', () => {
     expect(latestAutoMergeAllowsSchedule(row('cancelled', { headSha: 'abc123' }), pr)).toBe(false);
     expect(latestAutoMergeAllowsSchedule(row('cancelled'), pr)).toBe(false);
     expect(latestAutoMergeAllowsSchedule(row('cancelled', { headSha: 'def456' }), pr)).toBe(false);
-    expect(latestAutoMergeAllowsSchedule(row('cancelled', { prUrl: `${PR_URL}0`, headSha: 'abc123' }), pr)).toBe(false);
+    expect(latestAutoMergeAllowsSchedule(row('cancelled', { prUrl: `${PR_URL}/` }), pr)).toBe(false);
+    expect(latestAutoMergeAllowsSchedule(row('cancelled', { prUrl: `${PR_URL}0`, headSha: 'abc123' }), pr)).toBe(true);
+    // A PR that cannot be named may be the cancelled one.
+    expect(latestAutoMergeAllowsSchedule(row('cancelled', { prUrl: `${PR_URL}0` }), { url: null, headSha: 'abc123' })).toBe(false);
   });
 
   it('re-arms blocked and failed rows only on a head it can compare', () => {
@@ -616,15 +679,26 @@ describe('listScheduleCandidates (#3983)', () => {
     ];
     await expect(listScheduleCandidates('/repos/overdeck', { listPullRequests: async () => rows }))
       .resolves.toEqual({
-        candidates: [feature('PAN-42'), strikeCandidate('PAN-43'), feature('PAN-52')],
+        candidates: [feature('PAN-42'), strikeCandidate('PAN-43'), feature('PAN-52')].map((candidate) => ({ ...candidate, url: PR_URL })),
         // PAN-5036: open gate-linked PRs the listing rules out, with the head it judged.
         dropped: [
-          { ...feature('PAN-47'), head: 'abc123', reason: 'checks red in the PR listing at abc123' },
-          { ...feature('PAN-48'), head: 'abc123', reason: 'checks pending in the PR listing at abc123' },
-          { ...feature('PAN-53'), head: 'abc123', reason: 'checks red in the PR listing at abc123' },
-          { ...feature('PAN-49'), head: 'abc123', reason: 'PR conflicts with its base in the PR listing at abc123' },
+          { ...feature('PAN-47'), url: PR_URL, head: 'abc123', reason: 'checks red in the PR listing at abc123' },
+          { ...feature('PAN-48'), url: PR_URL, head: 'abc123', reason: 'checks pending in the PR listing at abc123' },
+          { ...feature('PAN-53'), url: PR_URL, head: 'abc123', reason: 'checks red in the PR listing at abc123' },
+          { ...feature('PAN-49'), url: PR_URL, head: 'abc123', reason: 'PR conflicts with its base in the PR listing at abc123' },
         ],
       });
+  });
+
+  it('names the PR of each candidate, so a cancel is matched before any forge read (PAN-7352)', async () => {
+    const rows: ListedPr[] = [
+      listed({ url: PR_URL }),
+      listed({ number: 47, headRefName: 'feature/pan-47', url: `${PR_URL}7`, mergeable: 'CONFLICTING' }),
+    ];
+    await expect(listScheduleCandidates('/repos/overdeck', { listPullRequests: async () => rows })).resolves.toMatchObject({
+      candidates: [{ issueId: 'PAN-42', url: PR_URL }],
+      dropped: [{ issueId: 'PAN-47', url: `${PR_URL}7` }],
+    });
   });
 
   it('answers null when the listing read failed, and an empty listing when there are no PRs (PAN-5036)', async () => {
@@ -648,8 +722,8 @@ describe('listScheduleCandidates (#3983)', () => {
       listed({ number: 61, headRefName: 'strike/pan-60', statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] }),
     ];
     await expect(listScheduleCandidates('/repos/overdeck', { listPullRequests: async () => rows })).resolves.toEqual({
-      candidates: [feature('PAN-60')],
-      dropped: [{ ...strikeCandidate('PAN-60'), head: 'abc123', reason: 'checks red in the PR listing at abc123' }],
+      candidates: [{ ...feature('PAN-60'), url: PR_URL }],
+      dropped: [{ ...strikeCandidate('PAN-60'), url: PR_URL, head: 'abc123', reason: 'checks red in the PR listing at abc123' }],
     });
   });
 
@@ -657,7 +731,7 @@ describe('listScheduleCandidates (#3983)', () => {
     derivedIssueStateMocks.readOpenRepoPullRequests.mockResolvedValue([listed()]);
     derivedIssueStateMocks.readRepoPullRequests.mockRejectedValue(new Error('must not be called'));
 
-    await expect(listScheduleCandidates('/repos/overdeck')).resolves.toEqual(only('PAN-42'));
+    await expect(listScheduleCandidates('/repos/overdeck')).resolves.toEqual({ candidates: [{ ...feature('PAN-42'), url: PR_URL }], dropped: [] });
     expect(derivedIssueStateMocks.readOpenRepoPullRequests).toHaveBeenCalledWith('/repos/overdeck');
     expect(derivedIssueStateMocks.readRepoPullRequests).not.toHaveBeenCalled();
   });
@@ -670,6 +744,45 @@ describe('listScheduleCandidates (#3983)', () => {
 });
 
 describe('runAutoMergeSchedulerTick (#3983)', () => {
+  it('reports a streak of abandoned passes once, and its end once (PAN-7164)', async () => {
+    vi.useFakeTimers();
+    resetSchedulerOutcomes();
+    try {
+      const notify = vi.fn();
+      let hang = false;
+      const deps = {
+        listProjects: () => [OVERDECK, { ...OVERDECK, key: 'later' }],
+        forgeOf: (): 'github' | 'gitlab' => 'github',
+        policyRefusal: () => null,
+        latestAutoMerge: () => null,
+        listCandidates: () => (hang ? new Promise<never>(() => {}) : Promise.resolve(only())),
+        log: vi.fn(),
+        notify,
+        env: {},
+      };
+      // Ends any streak an earlier test left open.
+      await runAutoMergeSchedulerTick(deps, 1_000);
+      notify.mockClear();
+      hang = true;
+      for (let pass = 0; pass < 2; pass += 1) {
+        const hung = runAutoMergeSchedulerTick(deps, 1_000);
+        await vi.advanceTimersByTimeAsync(1_000);
+        await hung;
+      }
+      expect(notify.mock.calls).toEqual([[{ level: 'warn', message: expect.stringContaining('while it read overdeck') }]]);
+      expect(listNotScheduledAutoMerges().map((skip) => skip.projectKey).sort()).toEqual(['later', 'overdeck']);
+
+      hang = false;
+      await runAutoMergeSchedulerTick(deps, 1_000);
+      expect(notify).toHaveBeenCalledTimes(2);
+      expect(notify).toHaveBeenLastCalledWith(expect.objectContaining({ level: 'success' }));
+      expect(listNotScheduledAutoMerges()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      resetSchedulerOutcomes();
+    }
+  });
+
   it('lets an abandoned pass that wakes up later start no forge read and write nothing', async () => {
     vi.useFakeTimers();
     try {
@@ -878,7 +991,11 @@ describe('stale approval re-review and visible skip reasons (PAN-4772)', () => {
       const hung = runAutoMergeSchedulerTick(deps, 1_000);
       await vi.advanceTimersByTimeAsync(1_000);
       await expect(hung).resolves.toEqual([]);
-      expect(listNotScheduledAutoMerges()).toHaveLength(1);
+      // PAN-7164: they stay, and the project that hung says so where the board shows it.
+      expect(listNotScheduledAutoMerges()).toEqual([
+        expect.not.objectContaining({ scope: 'project' }),
+        expect.objectContaining({ scope: 'project', projectKey: 'overdeck', reason: expect.stringContaining('while it read overdeck') }),
+      ]);
     } finally {
       vi.useRealTimers();
       resetSchedulerOutcomes();

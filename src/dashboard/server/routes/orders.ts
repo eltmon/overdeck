@@ -4,16 +4,26 @@ import type {
   OrderBookLane,
   OrderBookSettings,
   OrderBookStatus,
+  ReleasePrereq,
 } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { addedIssueWarnings, type OrderIssueSources } from '../../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../../lib/orders/brief.js';
-import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueStoreStatus } from '../../../lib/orders/resolver.js';
+import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueLanding, orderIssueStoreStatus, readBookSpanningLandings, releasesDependents, type SpanningLandingDeps } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
-import type { OrderIssueLookup, OrderIssueState } from '../../../lib/orders/types.js';
-import { createOrderPrdLookup, validateBookForStart } from '../../../lib/orders/validate.js';
+import { peekBookReleaseStates, releaseEvidenceCache, type ReleaseEvidenceCache } from '../../../lib/orders/release-evidence-cache.js';
+import type { OrderIssueLookup, OrderIssueState, SpanningLandings } from '../../../lib/orders/types.js';
+import {
+  assertNoReleaseCycle,
+  assertOrderItemLists,
+  createOrderPrdLookup,
+  orderPinnedHomes,
+  type OrderPinnedHomes,
+  proposedBook,
+  validateBookForStart,
+} from '../../../lib/orders/validate.js';
 import { createOrderIssueSources } from '../services/order-issue-sources.js';
 import {
   addItems,
@@ -31,11 +41,12 @@ import { findProjectByPath, getProjectSync, listProjectsSync, resolveProjectPath
 import { projectNameForKey, projectNameMap } from '../../../lib/projects/display-name.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { jsonResponse } from '../http-helpers.js';
-import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { bookWithReadableItems, hiddenOrderIssues, orderReadScopeFor, scopeOrderBookRead, type OrderReadScope } from '../order-read-scope.js';
+import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { flywheelHeadroomWarnings } from './flywheel.js';
 
-interface RouteResult {
+export interface RouteResult {
   status: number;
   body: unknown;
 }
@@ -60,6 +71,12 @@ export interface OrdersRouteDeps {
   issueSources?: (project: { key: string; config: ProjectConfig } | null) => OrderIssueSources;
   /** PAN-6923: look up the issues just added to a book. Without it, an injected `issueLookup` means no live lookup. */
   lookUpIssues?: (issueIds: readonly string[]) => Promise<void>;
+  /** PAN-6944: the read scope of a request's credential; defaults to `orderReadScopeFor`. */
+  readScope?: (credential: DashboardCredential | null) => OrderReadScope | null;
+  /** PAN-6944: merge-proof seams for tracker-closed spanning issues. */
+  spanning?: SpanningLandingDeps;
+  /** PAN-6944: cached release evidence. Without it, an injected `issueLookup` means no release reads. */
+  releaseEvidence?: Pick<ReleaseEvidenceCache, 'peek'>;
 }
 
 interface OrdersReadSnapshot {
@@ -72,6 +89,10 @@ interface OrdersReadSnapshot {
   hasPrd: (issueId: string) => boolean;
   storeStarted: boolean;
   issueSources?: OrderIssueSources;
+  /** PAN-6944: the pinned home of every spanning issue in `books`. */
+  pinnedHomes: OrderPinnedHomes;
+  /** PAN-6944: the merge proof of every tracker-closed spanning issue in `books`. */
+  landings?: SpanningLandings;
 }
 
 interface JsonBodyResult {
@@ -94,7 +115,7 @@ function projectKeyForConfig(config: ProjectConfig): string | undefined {
  * Order books live under the project's plan directory (PAN-3917 FR-2), the
  * same `.pan/` the repo tracks. `stateRoot` here is that `panDir`.
  */
-function resolveOrdersStateRoot(deps: OrdersRouteDeps, projectKey?: string): OrdersStateRoot {
+export function resolveOrdersStateRoot(deps: OrdersRouteDeps, projectKey?: string): OrdersStateRoot {
   if (deps.stateRoot) return { stateRoot: deps.stateRoot() };
   if (projectKey !== undefined) {
     const project = getProjectSync(projectKey);
@@ -153,7 +174,7 @@ function errorResult(error: unknown): RouteResult {
   return { status: 500, body: { error: message } };
 }
 
-async function routeResult(action: () => Promise<unknown>): Promise<RouteResult> {
+export async function routeResult(action: () => Promise<unknown>): Promise<RouteResult> {
   try {
     return { status: 200, body: await action() };
   } catch (error) {
@@ -161,7 +182,7 @@ async function routeResult(action: () => Promise<unknown>): Promise<RouteResult>
   }
 }
 
-function resultResponse(result: RouteResult) {
+export function resultResponse(result: RouteResult) {
   return jsonResponse(result.body, { status: result.status });
 }
 
@@ -208,6 +229,29 @@ function stringArray(value: unknown, field: string): string[] {
   return value.map((entry) => entry.trim().toUpperCase());
 }
 
+/** PAN-6944: an optional list of non-empty strings, case kept (member project keys). */
+function optionalKeyArray(value: unknown, field: string): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string' || !entry.trim())) {
+    throw new Error(`${field} must be an array of non-empty strings`);
+  }
+  return value.map((entry) => entry.trim());
+}
+
+/** PAN-6944: an optional list of `{ project, issue, tag }` release waits; `assertOrderItemLists` checks each. */
+function optionalReleaseArray(value: unknown, field: string): ReleasePrereq[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw new Error(`${field} must be an array of { project, issue, tag }`);
+  return value.map((entry, index) => {
+    const raw = record(entry, `${field}[${index}]`);
+    return {
+      project: requireString(raw['project'], `${field}[${index}].project`).trim(),
+      issue: requireString(raw['issue'], `${field}[${index}].issue`).trim().toUpperCase(),
+      tag: requireString(raw['tag'], `${field}[${index}].tag`).trim(),
+    };
+  });
+}
+
 function record(value: unknown, field: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error(`${field} must be an object`);
@@ -243,7 +287,7 @@ function slugify(value: string): string {
   return slug || 'order-book';
 }
 
-async function nextBookId(stateRoot: string, name: string, now: Date): Promise<string> {
+export async function nextBookId(stateRoot: string, name: string, now: Date): Promise<string> {
   const base = `${now.toISOString().slice(0, 10)}-${slugify(name)}`;
   if (!await getBookAsync(stateRoot, base)) return base;
   let suffix = 2;
@@ -255,8 +299,10 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | und
   const resolved = resolveOrdersStateRoot(deps, projectKey);
   const { stateRoot, project, projectConfig } = resolved;
   const books = listBooks(stateRoot);
-  const issueIds = [...new Set(books.flatMap((book) => book.items.flatMap((item) => [item.issue, ...item.prereqs])))];
+  const issueIds = [...new Set(books.flatMap((book) => book.items.flatMap((item) =>
+    [item.issue, ...item.prereqs, ...(item.releasePrereqs ?? []).map((prereq) => prereq.issue)])))];
   const issueState = (deps.issueLookup ?? liveOrderIssueLookup)(issueIds);
+  const pinnedHomes = orderPinnedHomes(books.flatMap((book) => book.items.map((item) => item.issue)));
   const issueLookup: OrderIssueLookup = (requested) => new Map(requested.flatMap((issueId) => {
     const state = issueState.get(issueId.toUpperCase());
     return state ? [[issueId.toUpperCase(), state] as const] : [];
@@ -268,15 +314,16 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | und
     books,
     issueState,
     issueLookup,
-    hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot, sources),
+    hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot, sources, pinnedHomes),
     storeStarted: storeStartedFor(deps),
     issueSources: sources,
+    pinnedHomes,
   };
 }
 
 /** Phase, queue position and finished for every book in the project, from the same rule dispatch uses. */
-function bookPhases(books: readonly OrderBook[], issueLookup?: OrderIssueLookup): Map<string, OrderBookPhaseView> {
-  return deriveBookPhases(books, (candidate) => computeBookProgress(candidate, issueLookup));
+function bookPhases(books: readonly OrderBook[], issueLookup?: OrderIssueLookup, landings?: SpanningLandings): Map<string, OrderBookPhaseView> {
+  return deriveBookPhases(books, (candidate) => computeBookProgress(candidate, issueLookup, landings));
 }
 
 function canLookUpWith(sources: OrderIssueSources | undefined): ((issueId: string) => boolean) | undefined {
@@ -333,36 +380,51 @@ function enrichBook(
   projectKey?: string,
   phases?: Map<string, OrderBookPhaseView>,
   sources?: OrderIssueSources,
+  readLandings?: SpanningLandings,
 ) {
   const resolved = snapshot ?? resolveOrdersStateRoot(deps, projectKey);
   const stateRoot = resolved.stateRoot;
   // PAN-6923: reuse an already-built sources object (NFR-1) — only build one when neither a
   // snapshot nor an explicit `sources` was handed in.
   const issueSources = sources ?? snapshot?.issueSources ?? issueSourcesFor(deps, bookRefFrom(resolved));
-  const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? createOrderPrdLookup(stateRoot, issueSources);
+  const pinnedHomes = snapshot?.pinnedHomes ?? orderPinnedHomes(book.items.map((item) => item.issue));
+  const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? createOrderPrdLookup(stateRoot, issueSources, pinnedHomes);
   const issueLookup = snapshot?.issueLookup ?? deps.issueLookup;
   const prerequisiteIds = [...new Set(book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())))];
   const prerequisiteState = snapshot?.issueState ?? issueLookup?.(prerequisiteIds) ?? new Map();
-  const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup);
+  const landings = snapshot?.landings ?? readLandings;
+  const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup, landings);
   const storeStarted = snapshot?.storeStarted ?? storeStartedFor(deps);
+  // PAN-6944: cached release evidence only; a read never waits on git or the forge.
+  const releaseCache = deps.releaseEvidence ?? (deps.issueLookup ? undefined : releaseEvidenceCache);
+  const releaseStates = releaseCache ? peekBookReleaseStates(book, issueLookup ?? liveOrderIssueLookup, releaseCache) : {};
   return {
     ...book,
     ...(resolved.project !== undefined ? { project: resolved.project } : {}),
     ...(phaseMap.get(book.id) ?? fallbackPhase(book)),
-    progress: computeBookProgress(book, issueLookup),
+    progress: computeBookProgress(book, issueLookup, landings),
     validation: validateBookForStart(stateRoot, book, {
       issueLookup,
       hasPrd,
       books: snapshot?.books,
       storeStarted,
       issueSources,
+      pinnedHomes,
     }),
     itemReadiness: Object.fromEntries(book.items.map((item) => [item.issue, { hasPrd: hasPrd(item.issue) }])),
     prerequisiteTerminal: Object.fromEntries(prerequisiteIds.map((issue) => {
       const state = prerequisiteState.get(issue);
-      return [issue, state ? !state.open || state.parked : false];
+      // PAN-6944: the book-progress landing rule, so an early-closed spanning prerequisite stays unmet.
+      return [issue, state ? releasesDependents(orderIssueLanding(issue, state, landings)) : false];
     })),
+    ...(Object.keys(releaseStates).length > 0 ? { releaseStates } : {}),
   };
+}
+
+/** PAN-6944: the merge proof a one-book read needs: this book and every book its phase depends on. */
+async function singleBookLandings(book: OrderBook, deps: OrdersRouteDeps, projectKey?: string): Promise<SpanningLandings> {
+  const { stateRoot } = resolveOrdersStateRoot(deps, projectKey);
+  return readBookSpanningLandings([book, ...listBooks(stateRoot)], deps.issueLookup ?? liveOrderIssueLookup, deps.spanning);
 }
 
 /**
@@ -377,7 +439,8 @@ async function enrichedBook(
   projectKey?: string,
   sources?: OrderIssueSources,
 ): Promise<ReturnType<typeof enrichBook> & { projectName?: string | null }> {
-  const enriched = enrichBook(book, deps, snapshot, projectKey, undefined, sources);
+  const landings = snapshot?.landings ?? await singleBookLandings(book, deps, projectKey);
+  const enriched = enrichBook(book, deps, snapshot, projectKey, undefined, sources, landings);
   return enriched.project === undefined ? enriched : { ...enriched, projectName: await projectNameForKey(enriched.project) };
 }
 
@@ -395,6 +458,8 @@ function parseItems(book: OrderBook, value: unknown): NewOrderBookItem[] {
     const nextOrder = (laneCounts.get(itemLane) ?? 0) + 1;
     laneCounts.set(itemLane, nextOrder);
     const planAtPickup = optionalBoolean(raw['planAtPickup'], 'planAtPickup');
+    const memberProjects = optionalKeyArray(raw['memberProjects'], 'memberProjects');
+    const releasePrereqs = optionalReleaseArray(raw['releasePrereqs'], 'releasePrereqs');
     return {
       issue: requireString(raw['issue'], 'issue').toUpperCase(),
       lane: itemLane,
@@ -402,6 +467,8 @@ function parseItems(book: OrderBook, value: unknown): NewOrderBookItem[] {
       prereqs: stringArray(raw['prereqs'], 'prereqs'),
       reVerify: optionalBoolean(raw['reVerify'], 'reVerify') ?? false,
       ...(planAtPickup === undefined ? {} : { planAtPickup }),
+      ...(memberProjects?.length ? { memberProjects } : {}),
+      ...(releasePrereqs?.length ? { releasePrereqs } : {}),
     };
   });
 }
@@ -411,24 +478,26 @@ async function defaultStartOrderBook(book: OrderBook, project: ProjectConfig): P
   return startFlywheelRun({ cwd: resolveProjectPath(project), orders: book.id, projectPath: project.path });
 }
 
-export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: string): Promise<RouteResult> {
+/** PAN-6944: `scope` (from the caller's credential, never from `?project=`) bounds the items it cannot read; absent means all. */
+export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: string, scope?: OrderReadScope | null): Promise<RouteResult> {
   return routeResult(async () => {
     const resolved = resolveOrdersStateRoot(deps, projectKey);
     const { stateRoot } = resolved;
     // PAN-6923 NFR-1: one sources object for both the backfill lookup and every book's validation.
     const sources = issueSourcesFor(deps, bookRefFrom(resolved));
     await backfillFor(deps, sources)(listBooks(stateRoot));
-    const snapshot = buildOrdersReadSnapshot(deps, projectKey, sources);
-    const phases = bookPhases(snapshot.books, snapshot.issueLookup);
+    const built = buildOrdersReadSnapshot(deps, projectKey, sources);
+    const snapshot = { ...built, landings: await readBookSpanningLandings(built.books, built.issueLookup, deps.spanning) };
+    const phases = bookPhases(snapshot.books, snapshot.issueLookup, snapshot.landings);
     if (snapshot.project === undefined) {
-      return { books: snapshot.books.map((book) => enrichBook(book, deps, snapshot, undefined, phases)) };
+      return { books: snapshot.books.map((book) => scopeOrderBookRead(enrichBook(book, deps, snapshot, undefined, phases), scope)) };
     }
     // PAN-6230 FR-3: one registry read names the project for the snapshot and every book.
     const projectName = (await projectNameMap()).get(snapshot.project) ?? null;
     return {
       project: snapshot.project,
       projectName,
-      books: snapshot.books.map((book) => ({ ...enrichBook(book, deps, snapshot, undefined, phases), projectName })),
+      books: snapshot.books.map((book) => ({ ...scopeOrderBookRead(enrichBook(book, deps, snapshot, undefined, phases), scope), projectName })),
     };
   });
 }
@@ -453,6 +522,7 @@ export async function getOrderPayload(
   bookId: string,
   deps: OrdersRouteDeps = {},
   projectKey?: string,
+  scope?: OrderReadScope | null,
 ): Promise<RouteResult> {
   return routeResult(async () => {
     const primary = resolveOrdersStateRoot(deps, projectKey);
@@ -461,7 +531,7 @@ export async function getOrderPayload(
       // PAN-6923 NFR-1: one sources object for both the backfill lookup and this book's validation.
       const sources = issueSourcesFor(deps, bookRefFrom(primary));
       await backfillFor(deps, sources)(listBooks(primary.stateRoot));
-      return enrichedBook(book, deps, undefined, projectKey, sources);
+      return scopeOrderBookRead(await enrichedBook(book, deps, undefined, projectKey, sources), scope);
     }
     if (deps.stateRoot || projectKey !== undefined) {
       throw new Error(`Order book not found: ${bookId}`);
@@ -473,7 +543,7 @@ export async function getOrderPayload(
       if (key === primary.project) continue;
       const scanRoot = getProjectPanPaths(config.path).panDir;
       const scannedBook = await getBookAsync(scanRoot, bookId);
-      if (scannedBook) return enrichedBook(scannedBook, deps, undefined, key);
+      if (scannedBook) return scopeOrderBookRead(await enrichedBook(scannedBook, deps, undefined, key), scope);
     }
     throw new Error(`Order book not found: ${bookId}`);
   });
@@ -551,6 +621,9 @@ export async function postOrderItemsPayload(
     if (input === undefined) throw new Error('items is required');
     const actor = (deps.actor ?? (() => 'dashboard'))();
     const items = parseItems(book, input);
+    // PAN-6944: the same refusals as `pan orders add`, before anything is written.
+    for (const item of items) assertOrderItemLists(normalizeOrderIssueId(stateRoot, item.issue).toUpperCase(), item);
+    assertNoReleaseCycle(proposedBook(stateRoot, book, items), listBooks(stateRoot));
     const updated = await addItems(stateRoot, bookId, items, actor);
     const addedIds = items.map((item) => normalizeOrderIssueId(stateRoot, item.issue).toUpperCase());
     // PAN-6923 NFR-1: one sources object for both the added-issue lookup and this book's validation.
@@ -591,6 +664,22 @@ export async function patchOrderItemPayload(
     );
     if (!existing) throw new Error(`Issue ${canonicalIssue} is not in order book ${bookId}`);
 
+    // PAN-6944: parse and refuse the lists (the same refusals as `pan orders item`, supplied lists
+    // only, then the release cycle check) before anything is written, so a refusal moves nothing.
+    const lists = {
+      memberProjects: optionalKeyArray(body['memberProjects'], 'memberProjects'),
+      releasePrereqs: optionalReleaseArray(body['releasePrereqs'], 'releasePrereqs'),
+    };
+    const prereqs = body['prereqs'] === undefined ? undefined : stringArray(body['prereqs'], 'prereqs');
+    assertOrderItemLists(canonicalIssue, lists);
+    if (prereqs !== undefined || lists.releasePrereqs !== undefined) {
+      assertNoReleaseCycle(proposedBook(stateRoot, await requireBook(stateRoot, bookId), [{
+        issue: canonicalIssue,
+        prereqs: prereqs ?? existing.prereqs,
+        releasePrereqs: lists.releasePrereqs ?? existing.releasePrereqs,
+      }]), listBooks(stateRoot));
+    }
+
     let changed = false;
     if (body['lane'] !== undefined || body['order'] !== undefined) {
       await moveItem(
@@ -602,15 +691,18 @@ export async function patchOrderItemPayload(
       );
       changed = true;
     }
-    if (body['prereqs'] !== undefined || body['reVerify'] !== undefined || body['planAtPickup'] !== undefined) {
+    if (prereqs !== undefined || body['reVerify'] !== undefined || body['planAtPickup'] !== undefined
+      || lists.memberProjects !== undefined || lists.releasePrereqs !== undefined) {
       await setItemRequirements(stateRoot, bookId, issueId, {
-        prereqs: body['prereqs'] === undefined ? undefined : stringArray(body['prereqs'], 'prereqs'),
+        prereqs,
         reVerify: optionalBoolean(body['reVerify'], 'reVerify'),
         planAtPickup: optionalBoolean(body['planAtPickup'], 'planAtPickup'),
+        ...(lists.memberProjects !== undefined ? { memberProjects: lists.memberProjects } : {}),
+        ...(lists.releasePrereqs !== undefined ? { releasePrereqs: lists.releasePrereqs } : {}),
       });
       changed = true;
     }
-    if (!changed) throw new Error('lane, order, prereqs, reVerify, or planAtPickup is required');
+    if (!changed) throw new Error('lane, order, prereqs, reVerify, planAtPickup, memberProjects, or releasePrereqs is required');
     return enrichedBook(await requireBook(stateRoot, bookId), deps, undefined, projectKey);
   });
 }
@@ -619,10 +711,15 @@ export async function getBacklogCandidatesPayload(
   limit: number,
   deps: OrdersRouteDeps = {},
   projectKey?: string,
+  scope?: OrderReadScope | null,
 ): Promise<RouteResult> {
-  return routeResult(async () => ({
-    candidates: backlogCandidates(resolveOrdersStateRoot(deps, projectKey).stateRoot, Math.max(1, Math.min(100, limit))),
-  }));
+  return routeResult(async () => {
+    const max = Math.max(1, Math.min(100, limit));
+    const candidates = backlogCandidates(resolveOrdersStateRoot(deps, projectKey).stateRoot, scope ? 100 : max);
+    // PAN-6944: a restricted caller never sees a backlog row whose home it cannot read.
+    const hidden = hiddenOrderIssues(candidates, scope);
+    return { candidates: candidates.filter((node) => !hidden.has(node.issue.toUpperCase())).slice(0, max) };
+  });
 }
 
 export async function postOrderStartPayload(
@@ -679,14 +776,15 @@ export async function getPreviewBriefPayload(
   bookId: string,
   deps: OrdersRouteDeps = {},
   projectKey?: string,
+  scope?: OrderReadScope | null,
 ): Promise<RouteResult> {
   return routeResult(async () => {
     const book = await requireBook(resolveOrdersStateRoot(deps, projectKey).stateRoot, bookId);
-    return { bookId: book.id, brief: previewBrief(book) };
+    return { bookId: book.id, brief: previewBrief(bookWithReadableItems(book, scope)) };
   });
 }
 
-const readJsonBody = Effect.gen(function* () {
+export const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const text = yield* request.text;
   if (!text) return { ok: true, body: {} } satisfies JsonBodyResult;
@@ -701,13 +799,18 @@ const readJsonBody = Effect.gen(function* () {
   }
 });
 
-function mutationAuth(request: HttpServerRequest.HttpServerRequest) {
+export function mutationAuth(request: HttpServerRequest.HttpServerRequest) {
   return rejectUnsafeDashboardMutationRequest(request);
 }
 
-function projectParam(request: HttpServerRequest.HttpServerRequest): string | undefined {
+export function projectParam(request: HttpServerRequest.HttpServerRequest): string | undefined {
   const url = HttpServerRequest.toURL(request);
   return url._tag === 'Some' ? (url.value.searchParams.get('project') ?? undefined) : undefined;
+}
+
+/** PAN-6944: the caller's read scope, from its credential only; `?project=` never changes it. */
+function readScope(request: HttpServerRequest.HttpServerRequest, deps: OrdersRouteDeps): OrderReadScope | null {
+  return (deps.readScope ?? orderReadScopeFor)(resolveRequestCredential(request));
 }
 
 export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
@@ -722,7 +825,7 @@ export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
       if (!Number.isInteger(limit) || limit < 1) {
         return jsonResponse({ error: 'limit must be a positive integer' }, { status: 400 });
       }
-      return resultResponse(yield* Effect.promise(() => getBacklogCandidatesPayload(limit, deps, projectParam(request))));
+      return resultResponse(yield* Effect.promise(() => getBacklogCandidatesPayload(limit, deps, projectParam(request), readScope(request, deps))));
     })),
   );
 
@@ -731,7 +834,7 @@ export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
     '/api/orders',
     httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      return resultResponse(yield* Effect.promise(() => getOrdersPayload(deps, projectParam(request))));
+      return resultResponse(yield* Effect.promise(() => getOrdersPayload(deps, projectParam(request), readScope(request, deps))));
     })),
   );
 
@@ -754,7 +857,7 @@ export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
     httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const id = (yield* HttpRouter.params)['id'] ?? '';
-      return resultResponse(yield* Effect.promise(() => getOrderPayload(id, deps, projectParam(request))));
+      return resultResponse(yield* Effect.promise(() => getOrderPayload(id, deps, projectParam(request), readScope(request, deps))));
     })),
   );
 
@@ -841,7 +944,7 @@ export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
     httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const id = (yield* HttpRouter.params)['id'] ?? '';
-      return resultResponse(yield* Effect.promise(() => getPreviewBriefPayload(id, deps, projectParam(request))));
+      return resultResponse(yield* Effect.promise(() => getPreviewBriefPayload(id, deps, projectParam(request), readScope(request, deps))));
     })),
   );
 

@@ -86,7 +86,7 @@ export function ConversationSearchIndexingIndicator({ onOpenSettings }: { onOpen
         onFocus={() => setHover(true)}
         onBlur={() => setHover(false)}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="chrome-control inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
         <RefreshCw className="h-3 w-3 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
         {chipText(snapshot)}

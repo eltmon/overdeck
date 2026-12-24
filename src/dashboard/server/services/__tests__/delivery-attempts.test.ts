@@ -4,9 +4,10 @@
  */
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
-import type { DeliveryAttempt, DeliveryMetricsResponse } from '@overdeck/contracts';
+import type { DeliveryAttempt, DeliveryMetricsResponse, DeliveryTimeline } from '@overdeck/contracts';
 
 import type { DeliveryFact } from '../../../../lib/cloister/delivery-facts.js';
+import type { DeliveryTimelineRow } from '../../../../lib/cloister/delivery-timelines.js';
 import type { MergeCommit } from '../../../../lib/cloister/factory-release-git.js';
 import type { ReleaseRecord } from '../../../../lib/cloister/factory-release-store.js';
 import type { ReviewRunRecord } from '../../../../lib/cloister/review-run-records.js';
@@ -40,6 +41,7 @@ interface Fixture {
   captureStartedAt?: number | null;
   releaseEnabled?: boolean;
   releaseRecords?: ReleaseRecord[] | Error;
+  timelines?: DeliveryTimelineRow[] | Error;
   tracker?: DeliveryTrackerRow[] | Error;
   specFiles?: string[];
   specs?: Record<string, XBriefDocument>;
@@ -60,6 +62,10 @@ function deps(fixture: Fixture = {}): DeliveryAttemptsDeps & { listSpecFiles: Re
     listFacts: async ({ issueIds, sinceMs }) =>
       (fixture.facts ?? []).filter((fact) => fact.at >= sinceMs && (!issueIds || issueIds.includes(fact.issueId))),
     captureStartedAt: async () => (fixture.captureStartedAt === undefined ? NOW - 365 * DAY_MS : fixture.captureStartedAt),
+    listTimelines: async () => {
+      if (fixture.timelines instanceof Error) throw fixture.timelines;
+      return fixture.timelines ?? [];
+    },
     listReleaseRecords: async () => {
       if (fixture.releaseRecords instanceof Error) throw fixture.releaseRecords;
       return fixture.releaseRecords ?? [];
@@ -421,5 +427,34 @@ describe('buildDeliveryAttempts: single-repository verdict facts (PAN-6519 revie
     expect(attempt(noCapture, 'PAN-1').outcome).toBe('merged-review-unknown');
     const after = await build({ merges: { origin: [merge('PAN-1', mergedAt)] }, captureStartedAt: NOW - 30 * DAY_MS });
     expect(attempt(after, 'PAN-1').outcome).toBe('merged-unverified');
+  });
+});
+
+describe('buildDeliveryAttempts: timelines (PAN-7338)', () => {
+  const timeline = (prNumber: number, mergedAt: number): DeliveryTimeline => ({
+    prNumber, way: 'pipeline', startedAt: null, workStartedAt: null, openedAt: mergedAt - 1_000, mergedAt, gateMs: null,
+    steps: {
+      reviewer: 1, model: null, tool: null, gateRunning: null, gateWaiting: null, ciRunning: null, runnerWait: null, reviewWait: null, still: null,
+    },
+  });
+  const row = (issueId: string, wire: DeliveryTimeline): DeliveryTimelineRow =>
+    ({ ...wire, issueId, projectKey: 'overdeck', repository: 'eltmon/overdeck', journaledAt: wire.mergedAt + 1 });
+  const costRows = [costRow('PAN-1', 'api', 1), costRow('PAN-2', 'api', 1)];
+
+  it('gives each attempt its own timelines, oldest merge first, without the stored columns', async () => {
+    const first = timeline(10, NOW - 3 * DAY_MS);
+    const second = timeline(11, NOW - DAY_MS);
+    const response = await build({ costRows, timelines: [row('PAN-1', first), row('PAN-9', first), row('PAN-1', second)] });
+    expect(attempt(response, 'PAN-1').timelines).toEqual([first, second]);
+    expect(attempt(response, 'PAN-2').timelines).toEqual([]);
+    // A timeline alone is no attempt.
+    expect(response.attempts.map((entry) => entry.issueId)).toEqual(['PAN-1', 'PAN-2']);
+  });
+
+  it('asks for the timelines of the project and window, and answers without them when the read fails', async () => {
+    const listTimelines = vi.fn(async () => { throw new Error('no table'); });
+    const response = await Effect.runPromise(buildDeliveryAttempts('overdeck', 7, { ...deps({ costRows }), listTimelines }));
+    expect(listTimelines).toHaveBeenCalledExactlyOnceWith({ projectKey: 'overdeck', startMs: NOW - 7 * DAY_MS, endMs: NOW });
+    expect(response).toMatchObject({ status: 'ready', attempts: [{ timelines: [] }, { timelines: [] }] });
   });
 });

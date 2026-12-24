@@ -55,7 +55,7 @@ function renderSection({ projects = [project], registered = [{ key: 'alpha', nam
   client.setQueryData(['session-trees', 'alpha'], []);
   client.setQueryData(['registered-projects'], registered);
   client.setQueryData(['conversations'], []);
-  client.setQueryData(['costs-by-issue'], { issues: [] });
+  client.setQueryData(['costs-by-issue'], []);
   return render(
     <QueryClientProvider client={client}>
       <IssuesSection selectedProject="alpha" />
@@ -94,6 +94,29 @@ describe('IssuesSection (PAN-5293 F-D17)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start or create an issue' }));
     expect(useStartIssueDialogStore.getState()).toMatchObject({ open: true, projectKey: 'alpha', chooseProject: undefined });
     useStartIssueDialogStore.getState().close();
+  });
+
+  it('shows no zero for a project that is not scanned yet, and its known issues when it has some (PAN-7251)', () => {
+    const { unmount } = renderSection({ projects: [{ ...project, features: [], scan: 'waiting' }] });
+    expect(screen.getByTestId('issues-section-count')).toHaveTextContent(/^–$/);
+    expect(screen.getByText(/^Loading issues\./)).toBeInTheDocument();
+    expect(screen.queryByText('(no active features)')).toBeNull();
+    unmount();
+
+    const failed = renderSection({ projects: [{ ...project, features: [], scan: 'failed' }] });
+    expect(screen.getByTestId('issues-section-count')).toHaveTextContent(/^–$/);
+    expect(screen.getByText(/could not be read/)).toBeInTheDocument();
+    failed.unmount();
+
+    const some = renderSection({ projects: [{ ...project, scan: 'waiting' }] });
+    expect(screen.getByTestId('issues-section-count')).toHaveTextContent('3');
+    expect(screen.queryByTestId('issues-kept')).toBeNull();
+    some.unmount();
+
+    renderSection({ projects: [{ ...project, scan: 'waiting', keptAt: new Date(new Date().setHours(6, 12, 0, 0)).toISOString() }] });
+    expect(screen.getByTestId('issues-section-count')).toHaveTextContent('3');
+    expect(screen.getByTestId('issues-kept')).toHaveTextContent(/^· 06:12$/);
+    expect(screen.getByTestId('issues-kept')).toHaveAttribute('title', 'as of 06:12, being checked');
   });
 
   it('shows no + for a project that is not registered', () => {

@@ -1,0 +1,63 @@
+/**
+ * Whether the server pushes the feeds behind "Needs you" (PAN-7177).
+ *
+ * While `pushed` is true, `NeedsYouSync` writes every change into the feeds'
+ * own query keys, so no reader of a feed polls. It is false while the event
+ * stream is down, after a failed read, and against an older server without
+ * `GET /api/needs-you/feeds`; each reader then polls its own route as before.
+ */
+import type { NeedsYouListItem } from '@overdeck/contracts';
+import type { ProjectScanGap } from '../components/CommandDeck/projectScan';
+import { create } from 'zustand';
+
+/** PAN-7255: projects whose issue states the server does not know since its start. */
+export interface IssueStateGaps { waiting: ReadonlyArray<{ key: string; name: string }>; failed: ReadonlyArray<{ key: string; name: string }> }
+export const NO_ISSUE_STATE_GAPS: IssueStateGaps = { waiting: [], failed: [] };
+
+/** PAN-7283: the list as the server built it, and when this page got it. */
+export interface PushedNeedsYouList { items: readonly NeedsYouListItem[]; at: number }
+
+export const useNeedsYouPush = create<{ pushed: boolean; gaps: IssueStateGaps; list: PushedNeedsYouList | null }>(() => ({ pushed: false, gaps: NO_ISSUE_STATE_GAPS, list: null }));
+
+/** The server's list while it is current; null while the page has to build it from its own feeds. */
+export const usePushedNeedsYouList = (): PushedNeedsYouList | null => useNeedsYouPush((state) => (state.pushed ? state.list : null));
+
+export const useNeedsYouGaps = (): IssueStateGaps => useNeedsYouPush((state) => state.gaps);
+
+/** The gaps that matter for a list of one project; every gap for a list of all (`project` null). */
+export function gapsOf({ waiting, failed }: IssueStateGaps, project: string | null): IssueStateGaps {
+  const own = (list: IssueStateGaps['waiting']) => (project === null ? list : list.filter(({ key }) => key === project));
+  return { waiting: own(waiting), failed: own(failed) };
+}
+
+/** Why one project's "Needs you" may miss issues, or undefined when it is complete. */
+export function useProjectNeedsYouGap(projectKey: string | undefined): ProjectScanGap | undefined {
+  const has = (list: IssueStateGaps['waiting']): boolean => list.some(({ key }) => key === projectKey);
+  return useNeedsYouPush(({ gaps }) => (has(gaps.waiting) ? 'waiting' : has(gaps.failed) ? 'failed' : undefined));
+}
+
+/** What is known, always shown at once: "3+" while a project is missing, since there can only be more. */
+export function needsYouCount(known: number, gaps: IssueStateGaps): number | string {
+  return gaps.waiting.length + gaps.failed.length > 0 ? `${known}+` : known;
+}
+
+const NAMES_SHOWN = 3;
+function names(projects: IssueStateGaps['waiting']): string {
+  const shown = projects.slice(0, NAMES_SHOWN).map(({ name }) => name);
+  return projects.length > NAMES_SHOWN ? `${shown.join(', ')} and ${projects.length - NAMES_SHOWN} more` : shown.join(', ');
+}
+
+/** Says that the number is not complete, and why, by project name; null when it is complete. */
+export function needsYouGapLine({ waiting, failed }: IssueStateGaps): string | null {
+  const parts = [
+    ...(waiting.length > 0 ? [`still reading ${names(waiting)}`] : []),
+    ...(failed.length > 0 ? [`could not read ${names(failed)}`] : []),
+  ];
+  return parts.length > 0 ? `Not complete: ${parts.join('; ')}.` : null;
+}
+
+/** The polling options of one feed's query; `intervalMs` applies while the feeds are not pushed. */
+export function useNeedsYouPolling(intervalMs = 5_000): { refetchInterval: number | false; refetchOnWindowFocus: boolean } {
+  const pushed = useNeedsYouPush((state) => state.pushed);
+  return { refetchInterval: pushed ? false : intervalMs, refetchOnWindowFocus: !pushed };
+}

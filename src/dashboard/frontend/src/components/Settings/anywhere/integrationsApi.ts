@@ -13,6 +13,8 @@ import { apiError, type ApiResult, isOk } from './anywhereApi';
 export interface IntegrationInstallRow extends IntegrationInstallView {
   /** Where this install's events go. `label` is the directory's machine label, null when unknown. */
   readonly target: { readonly thisMachine: boolean; readonly label: string | null };
+  /** PAN-6978: who a Jira sign-in of this machine belongs to, as Jira says now. Absent when not known; `installer` never names a Jira person. */
+  readonly jiraPerson?: string;
 }
 
 export interface IntegrationRequestRow {

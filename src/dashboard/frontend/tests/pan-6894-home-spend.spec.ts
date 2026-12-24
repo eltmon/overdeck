@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { isGet, nextLoadResponse } from './fixtures/next-response.js';
 
 test.setTimeout(120_000);
 
@@ -73,21 +74,31 @@ test.afterAll(async () => {
   if (fakeHome) rmSync(fakeHome, { recursive: true, force: true });
 });
 
+/** The page load's spend read whose week total is `week` (PAN-7031). */
+const spendRead = (page: Page, week: number) => nextLoadResponse(page, isGet('/api/costs/summary'), async (response) =>
+  (await response.json().catch(() => null) as { week?: { totalCost?: number } } | null)?.week?.totalCost === week);
+
 const spendFact = (page: Page) => page.locator('[data-fact="Spend this week"] [data-fact-value]');
 
 test('shows the project spend, including a figure that updates after an appended event (PAN-6894)', async ({ page }) => {
+  const first = spendRead(page, 12);
   await page.goto(`${dashboard.baseUrl}/command-deck/spend`);
-  await expect(spendFact(page)).toHaveText('$12.00', { timeout: 20_000 });
+  await first;
+  await expect(spendFact(page)).toHaveText('$12.00');
 
   appendFileSync(path.join(fakeHome, '.overdeck', 'costs', 'events.jsonl'), `${costEvent(3, 30_000)}\n`);
+  const second = spendRead(page, 15);
   await page.reload();
-  await expect(spendFact(page)).toHaveText('$15.00', { timeout: 20_000 });
+  await second;
+  await expect(spendFact(page)).toHaveText('$15.00');
 });
 
 test('shows $0.00, not unavailable, for a project with no cost events (PAN-6894)', async ({ page }) => {
+  const read = spendRead(page, 0);
   await page.goto(`${dashboard.baseUrl}/command-deck/empty`);
+  await read;
   const fact = page.locator('[data-fact="Spend this week"]');
-  await expect(spendFact(page)).toHaveText('$0.00', { timeout: 20_000 });
+  await expect(spendFact(page)).toHaveText('$0.00');
   await expect(fact).not.toContainText('unavailable');
   await expect(fact).not.toContainText('—');
 });

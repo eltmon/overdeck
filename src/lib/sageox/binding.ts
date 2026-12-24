@@ -9,17 +9,15 @@
  * whose `projects.yaml` entry says `sageox_binding: committed`, or whose
  * default branch tracks `.sageox/config.json`, is `committed`.
  */
-import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { copyFile, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join, posix, relative } from 'node:path';
-import { promisify } from 'node:util';
+import { createRefStoreMemo } from '../git/ref-store-memo.js';
 import { defaultBranchForRepo } from '../project-repos.js';
 import { listProjectsAsync } from '../projects.js';
 import { packCacheDir } from '../skill-packs/sources.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import type { ProjectWithSageox } from './config.js';
-
-const execFileAsync = promisify(execFile);
 
 const PROJECT_KEY_PATTERN = /^[A-Za-z0-9._-]+$/;
 const MAX_BINDING_FILES = 50;
@@ -111,22 +109,30 @@ export async function writeBinding(projectKey: string, sourceSageoxDir: string, 
   }
 }
 
-async function refHasSageoxConfig(projectRoot: string, ref: string): Promise<boolean> {
+/** Null when git did not answer (it could not start, or was killed). */
+async function refHasSageoxConfig(projectRoot: string, ref: string): Promise<boolean | null> {
   try {
-    await execFileAsync('git', ['cat-file', '-e', `${ref}:.sageox/${CONFIG_FILE}`], { cwd: projectRoot });
+    await execFileRead('git', ['cat-file', '-e', `${ref}:.sageox/${CONFIG_FILE}`], { cwd: projectRoot });
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    return typeof (error as { code?: unknown }).code === 'number' ? false : null;
   }
 }
+
+/** PAN-5972: asked for every open PR about once a minute; the answer changes only when the branch moves. */
+const trackedByBranch = createRefStoreMemo<boolean | null>({ keep: (tracked) => tracked !== null });
 
 /** True when `origin/<default>` (else the local `<default>`) tracks `.sageox/config.json`. */
 export async function defaultBranchTracksSageox(projectRoot: string, defaultBranch: string): Promise<boolean> {
   if (!defaultBranch || defaultBranch.startsWith('-')) return false;
-  return (
-    (await refHasSageoxConfig(projectRoot, `origin/${defaultBranch}`)) ||
-    (await refHasSageoxConfig(projectRoot, defaultBranch))
-  );
+  const read = async (): Promise<boolean | null> => {
+    const remote = await refHasSageoxConfig(projectRoot, `origin/${defaultBranch}`);
+    if (remote) return true;
+    const local = await refHasSageoxConfig(projectRoot, defaultBranch);
+    return local || (remote === null ? null : local);
+  };
+  // A default branch inside a folder is not watched.
+  return (await (defaultBranch.includes('/') ? read() : trackedByBranch(projectRoot, defaultBranch, read))) === true;
 }
 
 export async function readSageoxLinkState(projectKey: string): Promise<SageoxLinkState> {

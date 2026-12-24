@@ -15,6 +15,7 @@
  */
 
 import { useMemo } from 'react';
+import { DagRowsMap, type DagRowsView } from './DagRowsMap';
 
 export interface DagNode {
   id: string;
@@ -29,6 +30,8 @@ export interface DagEdge {
   /** Must finish first. */
   from: string;
   to: string;
+  /** Not confirmed: drawn as a dashed line by the wrapped view (`rows`). */
+  soft?: boolean;
 }
 
 export interface DagRendererProps {
@@ -38,6 +41,12 @@ export interface DagRendererProps {
   /** Compact mode shrinks nodes for sidebar embeds. */
   compact?: boolean;
   showLegend?: boolean;
+  /** Font size of the line under a box's title, the smallest text of the left-to-right map. */
+  subtitleSize?: number;
+  /** Say the status in each box. Without it, a box's second line is `assignee` alone. */
+  showStatus?: boolean;
+  /** PAN-6396: the wrapped top-to-bottom view, fitted to a width, with the caller's own boxes, bands and frames. */
+  rows?: DagRowsView;
 }
 
 const NODE_W = 176;
@@ -139,16 +148,19 @@ function wrapTitle(title: string, perLine = 24): string[] {
   return [line1, rest.length > perLine ? `${rest.slice(0, perLine - 1)}…` : rest];
 }
 
-const STATUS_LABEL: Record<DagNode['status'], string> = {
+export const STATUS_LABEL: Record<DagNode['status'], string> = {
   done: 'done',
   'in-progress': 'happening now',
   waiting: 'waiting its turn',
   blocked: 'needs attention',
 };
 
-export function DagRenderer({ nodes, edges, onNodeClick, compact = false, showLegend = true }: DagRendererProps) {
+export function DagRenderer({
+  nodes, edges, onNodeClick, compact = false, showLegend = true, showStatus = true, subtitleSize = 10, rows,
+}: DagRendererProps) {
   const { positioned, width, height } = useMemo(() => layoutDag(nodes, edges), [nodes, edges]);
   const byId = useMemo(() => new Map(positioned.map((node) => [node.id, node])), [positioned]);
+  if (rows) return <DagRowsMap edges={edges} view={rows} />;
   if (nodes.length === 0) {
     return <div className="text-xs text-muted-foreground px-2 py-4">No plan tasks to map yet.</div>;
   }
@@ -232,8 +244,8 @@ export function DagRenderer({ nodes, edges, onNodeClick, compact = false, showLe
                   </>
                 );
               })()}
-              <text x={node.x + NODE_W / 2} y={node.y + 45} textAnchor="middle" className="fill-muted-foreground" fontSize={10}>
-                {node.assignee ? `${node.assignee} · ` : ''}{STATUS_LABEL[node.status]}
+              <text x={node.x + NODE_W / 2} y={node.y + 45} textAnchor="middle" className="fill-muted-foreground" fontSize={subtitleSize}>
+                {showStatus ? `${node.assignee ? `${node.assignee} · ` : ''}${STATUS_LABEL[node.status]}` : node.assignee}
               </text>
             </g>
           );

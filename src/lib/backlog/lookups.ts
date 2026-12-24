@@ -1,11 +1,90 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { withConcurrencyLimit } from '../concurrency.js';
+import { liveOrderIssueLookup } from '../orders/resolver.js';
+import type { OrderIssueLookup } from '../orders/types.js';
+import { peekPullRequestIssueIds } from '../overdeck/pr-listing.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
+import { AGENTS_DIR } from '../paths.js';
 import { parseXBriefFilename } from '../xbrief/lifecycle.js';
 import type { ClassifyLookups } from './pickup.js';
 
 const WORKSPACE_SPEC_READ_CONCURRENCY = 8;
+
+/** PAN-6395: the lookups plus the issue ids of every `feature-*` workspace, upper-case. */
+export type ProjectLookups = ClassifyLookups & { workspaceIssues: readonly string[] };
+
+export interface BuildClassifyLookupsOptions {
+  labels?: (id: string) => readonly string[];
+  candidateIssues?: readonly string[];
+  /** PAN-6395: the sequence node ids; planFilesScope answers only for these, isClosed for these and every workspace. */
+  nodeIssues?: readonly string[];
+  /** PAN-6395 D-3: tracker state. Default: the shared issue service (`liveOrderIssueLookup`). */
+  issueStates?: OrderIssueLookup;
+  /** PAN-6395 D-2, D-19: merged and open PR issue ids. Default: the settled PR listing peek. */
+  pullRequestIds?: (projectRoot: string) => { merged: ReadonlySet<string>; open: ReadonlySet<string> } | null;
+  /** PAN-6395 D-19: where work-agent directories live. Default: `AGENTS_DIR`. */
+  agentsDir?: string;
+}
+
+type PlanScope = { paths: string[]; complete: boolean } | null;
+
+/** Parsed plan scopes by spec path, reused while the file's (mtimeMs, size) holds. */
+const planScopeCache = new Map<string, { mtimeMs: number; size: number; scope: PlanScope }>();
+
+/**
+ * PAN-6395 D-1: the union of `files_scope` over the spec's top-level items that are
+ * not cancelled; `complete` when every such item has one. Null without a scope.
+ */
+export function planScopeOf(document: unknown): PlanScope {
+  const plan = (document as { plan?: { items?: unknown } } | null)?.plan;
+  const items = Array.isArray(plan?.items) ? plan.items as Array<{ status?: unknown; metadata?: { files_scope?: unknown } }> : [];
+  const live = items.filter((item) => item?.status !== 'cancelled');
+  const paths = new Set<string>();
+  let complete = live.length > 0;
+  for (const item of live) {
+    const scope = Array.isArray(item?.metadata?.files_scope)
+      ? (item.metadata.files_scope as unknown[]).filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+      : [];
+    if (scope.length === 0) complete = false;
+    for (const entry of scope) paths.add(entry);
+  }
+  return paths.size === 0 ? null : { paths: [...paths], complete };
+}
+
+async function readPlanScope(path: string): Promise<PlanScope> {
+  try {
+    const info = await stat(path);
+    const cached = planScopeCache.get(path);
+    if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached.scope;
+    let text: string;
+    try {
+      text = await readFile(path, 'utf8');
+    } catch {
+      return null; // A failed read stays retryable: nothing is cached for it.
+    }
+    let scope: PlanScope = null;
+    try {
+      scope = planScopeOf(JSON.parse(text));
+    } catch {
+      scope = null; // Invalid JSON is cached: it stays invalid until the file changes.
+    }
+    planScopeCache.set(path, { mtimeMs: info.mtimeMs, size: info.size, scope });
+    return scope;
+  } catch {
+    return null;
+  }
+}
+
+/** Upper-case issue id -> its newest spec file in `files` (the date prefix sorts newest last). */
+function newestSpecs(files: readonly string[]): Map<string, string> {
+  const newest = new Map<string, string>();
+  for (const file of [...files].sort()) {
+    const issue = parseXBriefFilename(file)?.issueId.toUpperCase();
+    if (issue) newest.set(issue, file);
+  }
+  return newest;
+}
 
 /**
  * Build the {@link ClassifyLookups} the shared pickup module needs from live project
@@ -24,8 +103,8 @@ const WORKSPACE_SPEC_READ_CONCURRENCY = 8;
  */
 export async function buildClassifyLookups(
   projectRoot: string,
-  opts: { labels?: (id: string) => readonly string[]; candidateIssues?: readonly string[] } = {},
-): Promise<ClassifyLookups> {
+  opts: BuildClassifyLookupsOptions = {},
+): Promise<ProjectLookups> {
   // Labels come from the in-memory issue service (server-side). A CLI/sandbox process cannot
   // reach that singleton, so callers there must pass `opts.labels` (e.g. gh-derived) — without
   // it, a CLI would silently classify every issue as label-less, making ready/released/parked/
@@ -75,6 +154,44 @@ export async function buildClassifyLookups(
     if (files.some((f) => parseXBriefFilename(f)?.issueId.toUpperCase() === u)) workspacePlanned.add(u);
   }), WORKSPACE_SPEC_READ_CONCURRENCY);
 
+  // PAN-6395: the pickup facts (D-1, D-2, D-3, D-19), read here once per build.
+  const nodeIssues = [...new Set((opts.nodeIssues ?? []).map((id) => id.toUpperCase()))];
+  const pullRequests = (() => {
+    try {
+      return (opts.pullRequestIds ?? peekPullRequestIssueIds)(projectRoot);
+    } catch {
+      return null;
+    }
+  })();
+  // Closed facts for the nodes and for every workspace, since a closed issue's
+  // workspace must not count as a slot holder when the PR listing is cold.
+  const workspaceIds = workspaceNames.filter((dir) => dir.startsWith('feature-')).map((dir) => dir.slice('feature-'.length).toUpperCase());
+  const stateIssues = [...new Set([...nodeIssues, ...workspaceIds])];
+  const mainSpecs = newestSpecs(specFiles);
+  const [issueStates, agentDirs, planScopes] = await Promise.all([
+    Promise.resolve().then(() => (stateIssues.length > 0 ? (opts.issueStates ?? liveOrderIssueLookup)(stateIssues) : new Map())).catch(() => new Map()),
+    readdir(opts.agentsDir ?? AGENTS_DIR).then((names) => new Set(names)).catch(() => new Set<string>()),
+    (async () => {
+      const scopes = new Map<string, PlanScope>();
+      await withConcurrencyLimit(nodeIssues.map((u) => async () => {
+        let path: string | null = null;
+        if (workspaceDirs.has(`feature-${u.toLowerCase()}`)) {
+          const dir = getProjectPanPaths(join(workspacesDir, `feature-${u.toLowerCase()}`)).specsDir;
+          const file = newestSpecs(await readdir(dir).catch((): string[] => [])).get(u);
+          if (file) path = join(dir, file);
+        }
+        if (!path) {
+          const file = mainSpecs.get(u);
+          if (file) path = join(getProjectPanPaths(projectRoot).specsDir, file);
+        }
+        if (path) scopes.set(u, await readPlanScope(path));
+      }), WORKSPACE_SPEC_READ_CONCURRENCY);
+      return scopes;
+    })(),
+  ]);
+  const hasWorkspace = (id: string) => workspaceDirs.has(`feature-${id.toLowerCase()}`);
+  const isClosed = (id: string) => issueStates.get(id.toUpperCase())?.open === false;
+
   return {
     labels: opts?.labels ?? ((id) => labelsByIssue.get(id.toUpperCase()) ?? []),
     isPlanned: (id) => {
@@ -84,6 +201,14 @@ export async function buildClassifyLookups(
     // PAN-3917: an issue is in the pipeline when its workspace exists on disk.
     // Work, review, test and merge all run inside that workspace, so its
     // presence is the same fact the review-status row used to mirror.
-    isInPipeline: (id) => workspaceDirs.has(`feature-${id.toLowerCase()}`),
+    isInPipeline: hasWorkspace,
+    isClosed,
+    // D-2: without a settled PR listing the merge is unknown, and a zone is held until close-out.
+    hasLanded: (id) => isClosed(id) || (pullRequests?.merged.has(id.toUpperCase()) ?? false),
+    // D-15, D-19: a planning-only workspace is not work started.
+    isWorkStarted: (id) => hasWorkspace(id)
+      && (agentDirs.has(`agent-${id.toLowerCase()}`) || (pullRequests?.open.has(id.toUpperCase()) ?? false)),
+    planFilesScope: (id) => planScopes.get(id.toUpperCase()) ?? null,
+    workspaceIssues: workspaceIds,
   };
 }

@@ -16,6 +16,8 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import chalk from 'chalk';
+
+import { operatorPushWorkflowRefusal } from '../../lib/projects/push-policy.js';
 import { Effect } from 'effect';
 import type { Ora } from 'ora';
 
@@ -27,6 +29,8 @@ import { shouldSkipTrackerUpdate } from '../../lib/shadow-mode.js';
 import { createShadowState, updateShadowState } from '../../lib/shadow-state.js';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
 import { isGitHubIssue, resolveGitHubIssue } from '../../lib/tracker-utils.js';
+import { githubIssueWriteRefusal } from '../../lib/tracker/github-issue-write.js';
+import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 import { exitCli } from '../exit.js';
 import { NEEDS_PAN_UP, NOT_RUNNING } from './machines-call.js';
 import { type PostOutcome, postWithoutTimeout } from './machines-fly.js';
@@ -103,7 +107,12 @@ async function updateLinearToInProgress(apiKey: string, issueIdentifier: string)
 }
 
 /** D-12: the tracker update `pan start --remote` always made, after the agent started. */
-async function markInProgress(issueId: string, shadow: boolean | undefined): Promise<void> {
+export async function markInProgress(issueId: string, shadow: boolean | undefined): Promise<void> {
+  if (trackerOwnsStatus(issueId)) {
+    console.log(chalk.dim('  Ticket status left to the tracker'));
+    return;
+  }
+
   const skipTrackerUpdate = await shouldSkipTrackerUpdate(issueId, shadow);
 
   if (skipTrackerUpdate) {
@@ -113,7 +122,9 @@ async function markInProgress(issueId: string, shadow: boolean | undefined): Pro
   } else if (isGitHubIssue(issueId)) {
     // GitHub issue — add in-progress label
     const gh = resolveGitHubIssue(issueId);
-    if (gh.isGitHub) {
+    const refusal = await githubIssueWriteRefusal(issueId);
+    if (refusal) console.warn(chalk.yellow(`  ⚠ ${refusal}`));
+    else if (gh.isGitHub) {
       try {
         const { loadConfigSync: loadYamlConfig } = await import('../../lib/config-yaml.js');
         const yamlConfig = loadYamlConfig();
@@ -165,6 +176,10 @@ export async function startRemoteWorkAgent(
     spinner.fail(message);
     return deps.exit(1);
   };
+
+  // PAN-7128: a remote start pushes the branch, and only the operator pushes an operator-push issue's.
+  const policyRefusal = operatorPushWorkflowRefusal(issue);
+  if (policyRefusal) return refuse(policyRefusal);
 
   const tier = options.tier ?? deps.loadConfig().remote?.resiliency_tier;
   if (tier === 'durable') {

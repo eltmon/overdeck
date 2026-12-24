@@ -23,6 +23,7 @@
 import {
   getConversationById,
   getConversationByName,
+  getConversationByTmuxSession,
   type LegacyConversation as Conversation,
 } from './conversations.js';
 import { clearedConversationRefusal, isSupersededConversation } from './conversation-clear-chain.js';
@@ -74,7 +75,7 @@ export async function handleConversationPaneChoiceAnswer(
     const numericId = Number(rawId);
     const conv = !Number.isNaN(numericId) && /^\d+$/.test(rawId)
       ? getConversationById(numericId)
-      : getConversationByName(rawId);
+      : getConversationByName(rawId) ?? getConversationByTmuxSession(rawId); // `pan answer` knows the session name
     if (!conv) {
       return { body: { error: 'Conversation not found' }, status: 404 };
     }
@@ -84,7 +85,7 @@ export async function handleConversationPaneChoiceAnswer(
     // PAN-4485: a superseded /clear row answers nothing; its chain head does.
     if (isSupersededConversation(conv)) return { body: clearedConversationRefusal(conv), status: 409 };
 
-    return answerSessionPaneChoice(conv.tmuxSession, { selectedIndex, signature }, deps);
+    return answerSessionPaneChoice(conv.tmuxSession, { ...body, selectedIndex, signature }, deps);
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     console.error('[conversations] pane-choice answer failed:', msg);

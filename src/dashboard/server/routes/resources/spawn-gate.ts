@@ -8,6 +8,7 @@ import {
   getSystemHealthEvidenceSnapshot,
   type SystemHealthEvidenceSnapshot,
 } from '../../services/system-health-service.js';
+import { readUnknownMemoryEvidence } from '../../services/unknown-memory-start.js';
 import {
   evaluateSpawnGuardrails,
   type SpawnGuardrailDecision,
@@ -64,7 +65,11 @@ export function mapSpawnGateDecision(
   }
 
   const admission = accepted?.admission;
-  const state = admission
+  // PAN-7076: on a Mac with memory unknown the accepted sample says `unavailable`, but a start goes by the decision.
+  const memoryUnknown = accepted?.host.platform === 'darwin'
+    && accepted.admission.availableMemoryBytes === null
+    && decision.status !== 503;
+  const state = admission && !memoryUnknown
     ? strongestAdmissionState(
         admission.state,
         decision.blocked
@@ -105,13 +110,17 @@ export function mapSpawnGateDecision(
 export function getResourcesHealthEvidenceEffect():
   Effect.Effect<ResourcesHealthEvidence, never, never> {
   return Effect.tryPromise({
-    try: () => readSystemHealthEvidenceSnapshot(),
+    try: async () => {
+      const evidence = await readSystemHealthEvidenceSnapshot();
+      // PAN-7076: one try, so a stuck vm_stat delays this preview by 5 s at most.
+      return { ...evidence, unknownMemory: await readUnknownMemoryEvidence(evidence.compatibility, { tries: 1 }) };
+    },
     catch: (error) => error,
   }).pipe(
-    Effect.map(({ accepted, compatibility }) => ({
+    Effect.map(({ accepted, compatibility, unknownMemory }) => ({
       accepted,
       // PAN-4311: the resources page preview shows no CPU warning.
-      decision: evaluateSpawnGuardrails(compatibility, null),
+      decision: evaluateSpawnGuardrails(compatibility, null, unknownMemory),
     })),
     Effect.catch(() => Effect.succeed({ accepted: null, decision: null })),
   );

@@ -1,0 +1,662 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T06:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7073: Files/Changes dock: click on the resize handle changes the saved width, and the overlay can open or stay open unasked",
+    "updated": "2026-12-23T06:46:31.199Z"
+  },
+  "plan": {
+    "id": "pan-7073",
+    "title": "Files/Changes dock: click on the resize handle changes the saved width, and the overlay can open or stay open unasked",
+    "status": "running",
+    "uid": "26bc123b-d253-4367-89b0-8c1255df653e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T06:45:00Z",
+    "updated": "2026-12-23T06:46:31.199Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7073",
+        "label": "PAN-7073",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7071",
+        "label": "PR #7071 (PAN-6977)",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "work-dock",
+      "accessibility",
+      "dashboard-shell"
+    ],
+    "narratives": {
+      "Problem": "The review of PR #7071 left four defects in side panels that cover the page. A click on the dock's resize handle saves a narrower width. A dock left open on a wide page returns as an overlay on a narrow one. Opening a second file can leave the overlay on top of it. No overlay takes the focus or closes on Escape.",
+      "Proposal": "Save the dock width only after a real move. Keep in the dock store which opening was shown beside the page, so that opening never turns into an overlay. Count files opened through the Stage and close the overlay dock on each. Give the dock, the feed and the left column one hook for focus and Escape. Prove each case in a browser spec that runs in CI.",
+      "NonGoals": "- Do not trap the focus or give the panels role=dialog or aria-modal\n- Do not change the resize handles of the feed or the left column\n- Do not change how a left drawer or feed returns after the window grows and shrinks again\n- Do not close an overlay dock that was left open as an overlay\n- Do not close the overlay for a Live tab pick that is already active\n- Do not change the issue drawer, the phone app /m or any menu\n- Do not act on CodeRabbit's unverified transient-measurement note or its stale 900 px docs note\n- Do not add a setting or flag"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Count files opened through the Stage instead of adding the active pane's path to viewKey",
+        "rationale": "The acceptance says any file. Opening the file that is already active, or another line of it, changes no path, so the issue's proposed fix would leave the overlay on top."
+      },
+      {
+        "summary": "Remember the openSeq last shown inline instead of a boolean",
+        "rationale": "A boolean would close a dock the person has just asked for from another page after an earlier inline opening."
+      },
+      {
+        "summary": "Focus the panel itself, with no focus trap and no dialog role",
+        "rationale": "The panels are navigation and tool regions, not dialogs. CodeRabbit's review of PR #7071 also asked for no trap."
+      },
+      {
+        "summary": "Focus moves in whenever a panel starts to cover the page, including after a window resize",
+        "rationale": "Otherwise typed keys go to a page the person cannot see. The focus returns on close."
+      },
+      {
+        "summary": "Escape goes to an open menu or dialog first, found in the DOM",
+        "rationale": "Several popovers in the left column close on Escape without marking the event as handled, so one key press would close both."
+      },
+      {
+        "summary": "Reply on the two CodeRabbit threads as part of the browser-spec item",
+        "rationale": "The issue's trusted comment asks for it, and the replies need the fixing commits to exist."
+      }
+    ],
+    "items": [
+      {
+        "id": "feed-overlay-focus",
+        "title": "Give the Activity feed drawer focus and Escape through a shared hook",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7073",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/useOverlayPanel.ts",
+            "src/dashboard/frontend/src/components/frame/sidePanelFit.ts",
+            "src/dashboard/frontend/src/components/frame/RightColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/useOverlayPanel.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/frame/__tests__/useOverlayPanel.test.tsx src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx src/dashboard/frontend/src/__tests__/reactCompilerCoverage.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useOverlayPanel, RightColumn and reactCompilerCoverage tests pass",
+            "lint:changed exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "left-drawer-focus",
+            "dock-overlay-focus"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1, decisions D-1 to D-6 and D-9. Return panelRef from useHostWidth, create useOverlayPanel.ts with the exact code in the PRD, and call it in RightColumn at level 1. No focus trap and no dialog role. Add the listed tests."
+        },
+        "items": [
+          {
+            "id": "feed-overlay-focus.ac1",
+            "title": "Given a focused button and a feed that opens as a drawer, the focus moves to the feed panel, and when Escape is pressed the panel closes and the focus returns to the button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-overlay-focus.ac2",
+            "title": "Given an open menu or dialog in the document, or a keydown that is already defaultPrevented, when Escape is pressed the hook preserves the open panel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-overlay-focus.ac3",
+            "title": "Given a level 0 and a level 1 panel open in either opening order, when Escape is pressed only the level 1 panel closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-overlay-focus.ac4",
+            "title": "Given a drawer that becomes inline while the focus is inside it, the focus stays there and Escape no longer closes the panel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "left-drawer-focus",
+        "title": "Give the left column's drawer focus and Escape",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7073",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx src/dashboard/frontend/src/__tests__/reactCompilerCoverage.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "LeftColumn and reactCompilerCoverage tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Call useOverlayPanel in LeftColumn at level 1 with active set to isDrawer && drawerOpen. Add the ref, tabIndex and outline-none to the aside. Stub checkVisibility in the test, because this drawer hides with a class."
+        },
+        "items": [
+          {
+            "id": "left-drawer-focus.ac1",
+            "title": "Given a window under 900 px and a focused button, when the open-navigation event fires the drawer shows and holds the focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-drawer-focus.ac2",
+            "title": "Given the open drawer, when Escape is pressed the drawer closes and the focus returns to the button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-drawer-focus.ac3",
+            "title": "Given a window of 900 px or wider, the column renders with no tabindex and Escape leaves it unchanged, then the focus stays where it was",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dock-click-width",
+        "title": "Save the dock width only after a drag",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:45:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-7073",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/dock/WorkDock.tsx",
+            "src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "WorkDock.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3, decision D-10. In onResizeStart start latest at null, ignore moves with no horizontal distance until the first real move, and call setWidth on release only when latest is a number."
+        },
+        "items": [
+          {
+            "id": "dock-click-width.ac1",
+            "title": "Given a dock saved at 420 px and shown at 360 px, when the handle is pressed and released the saved width stays 420 (persists unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-click-width.ac2",
+            "title": "Given the same dock, when a zero-distance mouse move comes between press and release the saved width stays 420 (persists unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-click-width.ac3",
+            "title": "Given the same dock, when the handle is dragged 40 px to the right the store saves 320",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dock-beside-memory",
+        "title": "Keep a dock that was beside the page from returning over it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7073",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/dock/workDockStore.ts",
+            "src/dashboard/frontend/src/components/dock/WorkDock.tsx",
+            "src/dashboard/frontend/src/components/dock/__tests__/workDockStore.test.ts",
+            "src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/dock/__tests__/workDockStore.test.ts src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workDockStore.test.ts and WorkDock.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4, decision D-7. Add besideSeq and noteBeside to the dock store, and replace the wasInline ref and its layout effect in WorkDock with the version in the PRD. Keep the hostWidth === 0 return: the first pass after a remount is unmeasured and reads as inline."
+        },
+        "items": [
+          {
+            "id": "dock-beside-memory.ac1",
+            "title": "Given a dock opened in a 1200 px Stage and unmounted, when it renders in a 500 px Stage it closes and localStorage stores open false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-beside-memory.ac2",
+            "title": "Given a dock opened and closed in a 1200 px Stage and unmounted, when openDock runs and it renders in a 500 px Stage it shows as an overlay",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-beside-memory.ac3",
+            "title": "Given noteBeside, the store records the current openSeq as besideSeq and writes nothing to localStorage, then a new openDock makes the two differ",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dock-file-pick",
+        "title": "Close the overlay dock when any file is opened",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7073",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/dock/workDockStore.ts",
+            "src/dashboard/frontend/src/components/dock/WorkDock.tsx",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/__tests__/openBeside.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/dock/__tests__/workDockStore.test.ts src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx src/dashboard/frontend/src/components/Stage/__tests__/openBeside.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workDockStore, WorkDock and openBeside tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5, decision D-8. Add fileOpenSeq and noteFileOpened to the dock store, call noteFileOpened at the end of the Stage's openBeside only, and add fileOpenSeq to viewKey in WorkDock. Leave the openSeq exception as it is."
+        },
+        "items": [
+          {
+            "id": "dock-file-pick.ac1",
+            "title": "Given an overlay dock and an active pane that does not change, when a file is opened through openBeside the dock closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-file-pick.ac2",
+            "title": "Given the file that is already active, when openBeside runs again the store updates fileOpenSeq again, and openBrowserBeside leaves it unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-file-pick.ac3",
+            "title": "Given a file open and a new openDock in the same update, the overlay dock stays open (preserves the explicit request)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-file-pick.ac4",
+            "title": "Given an inline dock, when a file is opened the dock stays open (preserves its state)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dock-overlay-focus",
+        "title": "Give the overlay dock focus and Escape",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7073",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/dock/WorkDock.tsx",
+            "src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx src/dashboard/frontend/src/__tests__/reactCompilerCoverage.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "WorkDock and reactCompilerCoverage tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Call useOverlayPanel in WorkDock at level 0 with active set to open && overlay && asked, so a dock that is about to close itself never takes the focus. Add tabIndex and outline-none to the aside."
+        },
+        "items": [
+          {
+            "id": "dock-overlay-focus.ac1",
+            "title": "Given a focused button and a 500 px Stage, when the dock opens the focus moves into it, and when Escape is pressed the dock closes and the focus returns to the button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-overlay-focus.ac2",
+            "title": "Given openDock with the Search tab in a 500 px Stage, the search box receives the focus and keeps it when the dock shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-overlay-focus.ac3",
+            "title": "Given an inline dock in a 1200 px Stage, when Escape is pressed the dock stays open (preserves its state) and the focus does not move",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-spec",
+        "title": "Prove every case in a browser spec that runs in CI",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7073",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7073-side-panel-overlay.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7073-side-panel-overlay.spec.ts tests/pan-6977-responsive.spec.ts tests/pan-6648-feed-drawer-default.spec.ts tests/pan-6612-activity-panel.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "All four specs pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Write the seven tests against an isolated dashboard with a seeded git project, following seedProject in pan-5187-code-pane.spec.ts. Use an isolated browser context per test and share no browser state with another agent. Never reload inside a test. After the push, reply on the two CodeRabbit threads of PR #7071 as the PRD says."
+        },
+        "items": [
+          {
+            "id": "browser-spec.ac1",
+            "title": "Given a 760 px window and a dock saved at 420 px, the spec passes when a click on the handle keeps 420 and a 40 px drag saves 320",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac2",
+            "title": "Given a dock opened at 1280 px, the spec passes when the dock stays closed on return at 600 px and shows as an overlay after Files is pressed from another page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac3",
+            "title": "Given a 600 px window, the spec passes when a new file, a reused preview tab and the already active file each close the overlay dock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac4",
+            "title": "Given each of the three drawers, the spec passes when the focus moves in, Escape closes an open menu first and then the drawer, and the focus returns to the button that opened it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac5",
+            "title": "CodeRabbit threads 5028149917 and 5028149923 on PR #7071 each receive a reply that names the fixing commit; when GitHub refuses the reply, the PR description contains both texts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document how side panels close and take the focus",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7073",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "features/keyboard-shortcuts.mdx",
+            "changelog.d/pan-7073.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Update the Work dock, Left column and Activity feed text in DASHBOARD-ARCHITECTURE.md, the three places in mission-control.mdx, and the shortcuts table. Add the changelog entry under Fixed."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "The Work dock section contains besideSeq, fileOpenSeq and a Focus and Escape paragraph that names useOverlayPanel.ts and the two levels",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The mission-control.mdx text for the left column, the Files tool and the Activity feed contains the Esc rule, and the shortcuts table contains an Esc row for panels that cover the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-7073.md contains a Fixed heading with bullets that link #7073, and lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "feed-overlay-focus",
+        "to": "left-drawer-focus",
+        "type": "blocks"
+      },
+      {
+        "from": "feed-overlay-focus",
+        "to": "dock-overlay-focus",
+        "type": "blocks"
+      },
+      {
+        "from": "dock-click-width",
+        "to": "dock-beside-memory",
+        "type": "blocks"
+      },
+      {
+        "from": "dock-beside-memory",
+        "to": "dock-file-pick",
+        "type": "blocks"
+      },
+      {
+        "from": "dock-file-pick",
+        "to": "dock-overlay-focus",
+        "type": "blocks"
+      },
+      {
+        "from": "left-drawer-focus",
+        "to": "browser-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "dock-overlay-focus",
+        "to": "browser-spec",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7073-files-changes-dock-click-on-the-resize-handle-changes-the-saved-width-and-the-overlay-can-open-or-stay-open-unasked.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

@@ -20,10 +20,13 @@ import {
   SESSION_EXITED_BEFORE_KICKOFF,
 } from '../agents.js';
 import { isPaneDead, sendKeys, sessionExists } from '../tmux.js';
+import { tmuxPermissionPromptOnScreen } from './tmux-permission-prompt.js';
 import { checkPrompt, senderFromEnv, tokensFromLaunchMetadata } from '../terminal-backends/prompt-guard.js';
-import { selectTerminalBackend } from '../terminal-backends/select.js';
-import { describeHerdrRefusal } from '../terminal-backends/agent-pane-io.js';
+import { describeHerdrRefusal, textLeftInComposer } from '../terminal-backends/agent-pane-io.js';
 import { isPromptDropped, isPromptRefused, isUnsupported } from '../terminal-backends/types.js';
+import { failMissingTmuxTargetOnHerdr } from './delivery-herdr-host.js';
+import { inferMessageOrigin, withMessageOrigin, type MessageOrigin } from './message-origin.js';
+import { deliveryBackendName, isHostBackedTarget, resetDeliveryBackendSelection, targetHarness } from './delivery-target.js';
 import { completeKeyedSubmit, sendKeysDedup } from '../tmux-dedup.js';
 import { BRIDGE_TOKEN_HEADER, readBridgeToken } from '../bridge-token.js';
 import { PTY_TOKEN_HEADER, readPtyToken } from '../pty-token.js';
@@ -39,70 +42,7 @@ import {
   type TranscriptUserRecordSnapshot,
 } from '../transcript-landing.js';
 
-/**
- * `terminal.backend` from config.yaml, for the D10 selection. Read lazily: the
- * delivery door must not pull the config loader into its module graph.
- */
-async function loadTerminalBackendConfig(): Promise<{ terminal?: { backend?: 'herdr' | 'tmux' } }> {
-  try {
-    const { loadConfigSync } = await import('../config-yaml.js');
-    return loadConfigSync().config as { terminal?: { backend?: 'herdr' | 'tmux' } };
-  } catch {
-    return {};
-  }
-}
-
-/**
- * The target's harness: its agent state, or — for a conversation, which has no
- * agent state — the conversation row (PAN-3921, review of #4104 F4).
- */
-async function targetHarness(agentId: string, state: AgentState | null): Promise<RuntimeName | undefined> {
-  if (state?.harness) return state.harness;
-  if (!agentId.startsWith('conv-')) return undefined;
-  try {
-    const { getConversationByTmuxSession } = await import('../overdeck/conversations.js');
-    return getConversationByTmuxSession(agentId)?.harness ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Does this agent run behind a host process with its own delivery socket?
- * codex app-server (the default codex transport), ACP/opencode and Prime Agent do;
- * codex in `transport: tui` mode does not.
- */
-async function isHostBackedTarget(harness: RuntimeName | undefined): Promise<boolean> {
-  if (hostTransportFor(harness) !== null) return true;
-  if (harness !== 'codex') return false;
-  try {
-    const { loadConfigSync } = await import('../config-yaml.js');
-    const loaded = loadConfigSync() as { config?: { codex?: { transport?: string } } };
-    return loaded.config?.codex?.transport !== 'tui';
-  } catch {
-    return true;
-  }
-}
-
-/**
- * Which backend this host delivers through. Resolved once per process: the
- * answer is the host's policy (env, `terminal.backend`, default herdr —
- * PAN-3956), not a property of the message.
- */
-let backendSelection: Promise<'herdr' | 'tmux'> | null = null;
-
-function deliveryBackendName(): Promise<'herdr' | 'tmux'> {
-  backendSelection ??= loadTerminalBackendConfig()
-    .then((config) => selectTerminalBackend(config))
-    .then((selection) => selection.backend)
-    .catch(() => 'herdr' as const);
-  return backendSelection;
-}
-
-/** Tests reset the memoized host selection. */
-export function resetDeliveryBackendSelection(): void {
-  backendSelection = null;
-}
+export { resetDeliveryBackendSelection };
 
 export type DeliveryResult = {
   ok: boolean;
@@ -150,6 +90,8 @@ export interface DeliverAgentMessageOptions {
    * operator shell with none is treated as an operator conversation).
    */
   sender?: PromptSender;
+  /** PAN-7204: who wrote the text, when neither the sender nor the caller says it. */
+  origin?: MessageOrigin;
   /**
    * PAN-4292: `steer` presses Claude Code's send-now chord instead of Enter. Herdr, supervisor and
    * tmux carry it; other tiers answer `steer-unsupported: <tier>`, never a plain submit. Never keyed.
@@ -382,6 +324,17 @@ export async function deliverAgentMessage(
   deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux',
   opts: DeliverAgentMessageOptions = {},
 ): Promise<DeliveryResult> {
+  return withMessageOrigin(normalizeAgentId(agentId), message, inferMessageOrigin(caller, opts), () =>
+    deliverToAgent(agentId, message, caller, deliveryMethod, opts));
+}
+
+async function deliverToAgent(
+  agentId: string,
+  message: string,
+  caller: string,
+  deliveryMethod: 'auto' | 'supervisor' | 'channels' | 'tmux' | undefined,
+  opts: DeliverAgentMessageOptions,
+): Promise<DeliveryResult> {
   const normalizedId = normalizeAgentId(agentId);
   const dedupKey = opts.dedupKey;
   const steer = opts.submit === 'steer';
@@ -395,7 +348,6 @@ export async function deliverAgentMessage(
     ? sendKeys(normalizedId, message, undefined, { submit: 'steer' })
     : sendKeys(normalizedId, message));
   const steeredResult = steer ? { steered: true } : {};
-
 
   let channelsEnabled = false;
   let resolvedMethod = deliveryMethod;
@@ -589,11 +541,10 @@ export async function deliverAgentMessage(
   if (resolvedMethod === 'auto' || resolvedMethod === 'supervisor') {
     const supervisorSocketPath = join(overdeckHomeForSockets(), 'sockets', `pty-${normalizedId}.sock`);
     const ptyToken = await readPtyToken(normalizedId);
-    if (!existsSync(supervisorSocketPath)) {
-      supervisorFailure = 'socket-missing';
-    } else if (!ptyToken) {
-      supervisorFailure = 'pty-token-missing';
-    } else {
+    supervisorFailure = !existsSync(supervisorSocketPath) ? 'socket-missing' : !ptyToken ? 'pty-token-missing' : undefined;
+    // PAN-7057: typed characters would answer a permission prompt; the tmux tier below refuses one too.
+    if (!supervisorFailure && await tmuxPermissionPromptOnScreen(normalizedId)) supervisorFailure = 'permission-prompt';
+    if (ptyToken && !supervisorFailure) {
       try {
         // The client deadline must remain above the supervisor's payload-aware
         // worst-case injection budget. Abandoning the POST mid-injection would
@@ -714,6 +665,8 @@ async function deliverKeyedAgentMessage(
   if (unkeyedOnly) {
     throw new Error(`MessageDeliveryFailed: keyed delivery failed for ${normalizedId} (${caller}): the ${unkeyedOnly} tier cannot enforce a dedup key`);
   }
+  // PAN-7057: both keyed tiers type before they look, and a retry of the key must stay with its tier, so refuse first.
+  if (await tmuxPermissionPromptOnScreen(normalizedId)) throw new Error(`MessageDeliveryFailed: a permission prompt is on screen for ${normalizedId} (${caller})`);
   if (resolvedMethod === 'tmux') {
     return deliverKeyedViaTmux(normalizedId, message, caller, dedupKey);
   }
@@ -721,11 +674,8 @@ async function deliverKeyedAgentMessage(
   let supervisorFailure: string | undefined;
   const supervisorSocketPath = join(overdeckHomeForSockets(), 'sockets', `pty-${normalizedId}.sock`);
   const ptyToken = await readPtyToken(normalizedId);
-  if (!existsSync(supervisorSocketPath)) {
-    supervisorFailure = 'socket-missing';
-  } else if (!ptyToken) {
-    supervisorFailure = 'pty-token-missing';
-  } else {
+  supervisorFailure = !existsSync(supervisorSocketPath) ? 'socket-missing' : !ptyToken ? 'pty-token-missing' : undefined;
+  if (ptyToken && !supervisorFailure) {
     try {
       // The client deadline must remain above the supervisor's payload-aware
       // worst-case injection budget. Abandoning the POST mid-injection would
@@ -799,12 +749,11 @@ async function deliverKeyedViaTmux(
  * (PAN-2179): callers saw ok:true, treated feedback as delivered, and the issue
  * silently stalled. Verify a live pane BEFORE pasting, and throw the same
  * MessageDeliveryFailed shape the strict socket methods use so every caller's
- * existing failure path fires instead of a false success. (A fully MISSING
- * session needs no check here — tmux send-keys itself errors loudly on it.)
+ * existing failure path fires instead of a false success.
  */
 async function assertTmuxTargetCanReceive(normalizedId: string, caller: string): Promise<void> {
   const alive = await Effect.runPromise(sessionExists(normalizedId)); // tmux tier only, not an agent check (PAN-5652)
-  if (!alive) return; // send-keys will fail loudly on its own for a missing session
+  if (!alive) return failMissingTmuxTargetOnHerdr(normalizedId, caller, deliveryBackendName); // a tmux host returns: send-keys fails loudly on its own
   const paneDead = await Effect.runPromise(isPaneDead(normalizedId));
   if (paneDead) {
     throw new Error(`MessageDeliveryFailed: tmux delivery failed for ${normalizedId} (${caller}): pane-dead (session alive but the harness process has exited)`);
@@ -886,6 +835,7 @@ export async function deliverMessageWithTranscriptConfirmation(args: {
   deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux';
   /** PAN-4292: `steer` presses the send-now chord on every delivery attempt. */
   submit?: SubmitMode;
+  sender?: PromptSender;
   timeoutMs?: number;
   intervalMs?: number;
   deliver?: typeof deliverAgentMessage;
@@ -903,11 +853,11 @@ export async function deliverMessageWithTranscriptConfirmation(args: {
   const sidechainOffsets = await captureOffsets(before.sessionFile);
   let lastDelivery: DeliveryResult | undefined;
   let landing: TranscriptLanding = { kind: 'none' };
-
+  const { submit, sender } = args;
+  const options = submit || sender ? [{ ...(submit ? { submit } : {}), ...(sender ? { sender } : {}) }] as const : [];
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    lastDelivery = args.submit
-      ? await deliver(args.agentId, args.message, args.caller, args.deliveryMethod, { submit: args.submit })
-      : await deliver(args.agentId, args.message, args.caller, args.deliveryMethod);
+    lastDelivery = await deliver(args.agentId, args.message, args.caller, args.deliveryMethod, ...options);
+    if (textLeftInComposer(lastDelivery.failure)) return { delivered: false, attempts: attempt, landing, lastDelivery }; // PAN-7006: never paste twice
     if (lastDelivery.ok) {
       landing = await waitForTranscriptMessageLanding(
         args.workspace,
@@ -1092,6 +1042,7 @@ export async function deliverInitialPromptWithRetry(
         lastFailure = 'kickoff-not-confirmed';
       } else {
         lastFailure = result.failure ?? `delivery returned ok=false via ${result.path}`;
+        if (textLeftInComposer(result.failure)) return result; // PAN-7006: the kickoff sits unsent in the composer; never paste it twice
       }
     } catch (err) {
       lastFailure = err instanceof Error ? err.message : String(err);

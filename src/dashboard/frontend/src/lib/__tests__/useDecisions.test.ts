@@ -70,6 +70,7 @@ function renderDecisions(
   queryClient.setQueryData(['conv-ask-user-question'], convRows);
   queryClient.setQueryData(['fleet-needs-you'], { machines: [], unreachable: [] }); // PAN-4651: no linked machines
   queryClient.setQueryData(['agent-requests'], agentRequestRows); // PAN-4941
+  queryClient.setQueryData(['agent-questions'], { questions: [], endedIds: [] }); // PAN-7201
   queryClient.setQueryData(['anywhere-status'], options.anywhereStatus ?? { viewer: { kind: options.viewerKind ?? 'root-session' } }); // PAN-4946
   queryClient.setQueryData(['mcp-oauth-approvals'], options.mcpApprovals ?? []); // PAN-4946
   queryClient.setQueryData(['anywhere-connector-notices'], options.connectorNotices ?? []); // PAN-5070
@@ -502,6 +503,7 @@ describe('useDecisions disk alert integration (PAN-5093)', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     queryClient.setQueryData(['conv-ask-user-question'], []);
     queryClient.setQueryData(['fleet-needs-you'], { machines: [], unreachable: [] });
+    queryClient.setQueryData(['agent-questions'], { questions: [], endedIds: [] }); // PAN-7201
     queryClient.setQueryData(['agent-requests'], []);
     queryClient.setQueryData(['anywhere-status'], { viewer: { kind: 'root-session' } });
     queryClient.setQueryData(['mcp-oauth-approvals'], []);
@@ -718,6 +720,7 @@ describe('usePendingAgentRequestDecisions (PAN-5541 NFR-2)', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(['conv-ask-user-question'], []);
     queryClient.setQueryData(['fleet-needs-you'], { machines: [], unreachable: [] });
+    queryClient.setQueryData(['agent-questions'], { questions: [], endedIds: [] }); // PAN-7201
     queryClient.setQueryData(['anywhere-status'], { viewer: { kind: 'root-session' } });
     queryClient.setQueryData(['mcp-oauth-approvals'], []);
     queryClient.setQueryData(['anywhere-connector-notices'], []);
@@ -822,6 +825,13 @@ describe('withPendingPaneChoices (PAN-5681)', () => {
     ]);
     expect(result[0]).toMatchObject({ pendingInputKinds: ['usageLimit'], pendingInputCount: 1 });
     expect(result[1]).toBe(conversations[1]);
+  });
+
+  it('folds a permission prompt in with the time it began waiting (PAN-7057)', () => {
+    const permission = { signature: 's', answerable: true, agentLabel: 'Main agent', agentKey: 'main', toolName: 'Bash', header: null, clipped: false,
+      inputPreview: null, detailLines: ['ls'], reason: null, options: [], since: '2026-12-21T14:56:09.000Z' };
+    const [folded] = withPendingPaneChoices([{ name: 'child', pendingInputCount: 0, pendingInputKinds: [] as string[] }], [{ name: 'child', pendingPermission: permission }]);
+    expect(folded).toMatchObject({ pendingInputKinds: ['permissionRequest'], pendingInputCount: 1, approvalWaitingSince: permission.since });
   });
 
   it('does not double-count a kind the row already reports', () => {

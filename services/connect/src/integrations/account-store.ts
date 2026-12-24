@@ -18,6 +18,13 @@
  * install DO request names its provider in `HDR_PROVIDER`, and an install state only completes on its
  * own provider's routes.
  *
+ * PAN-6957: every install state also has an owner row in `integration_state_owners` (a side table,
+ * because `integration_states` has no migration path): the SHA-256 of the owner cookie of the browser
+ * that opened the link, and whether that browser passed the overdeck.ai owner check. `peek`,
+ * `identify` and `consume` need that hash and a verified owner row with it; a state that fails the
+ * check is spent and answers 403 `not_owner`. A link issued before this table existed has no owner
+ * row, so it fails closed.
+ *
  * PAN-6924: Jira is served for sign-in only. It has no allowlist and no events, its install is usable
  * and removable only from its target machine (D-16), and removing it needs no Jira secrets (D-6).
  */
@@ -37,11 +44,11 @@ import type {
 } from '../../../../packages/contracts/src/connect.ts';
 import type { IntegrationRequestFrame } from '../directory-state.ts';
 import type { Deps, Env } from '../env.ts';
-import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, jiraInstallsOpen, parseConfig, parseJiraConfig, parseLinearConfig, parseSlackConfig } from '../env.ts';
+import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, jiraInstallsOpen, parseConfig, parseJiraConfig, parseLinearConfig, parseOwnerCheckConfig, parseSlackConfig } from '../env.ts';
 import { bytesToHex, hexToBytes } from '../fingerprint.ts';
 import { json } from '../http.ts';
 import type { InboxSql } from '../inbox.ts';
-import { bytesToBase64, sha256Hex } from '../inbox.ts';
+import { bytesToBase64, sha256Hex, timingSafeEqualHex } from '../inbox.ts';
 import { logFrame } from '../log.ts';
 import { sealTo } from '../seal.ts';
 
@@ -71,6 +78,9 @@ export const INTEGRATION_SCHEMA: readonly string[] = [
     stage TEXT NOT NULL,
     installer_id TEXT, installer_name TEXT, workspace_id TEXT, workspace_name TEXT,
     expires_at INTEGER NOT NULL)`,
+  // PAN-6957 D-7: the browser bound to each state (sha256 of its owner cookie) and whether it passed the owner check.
+  `CREATE TABLE IF NOT EXISTS integration_state_owners (
+    nonce_hash TEXT PRIMARY KEY, browser_hash TEXT NOT NULL, verified INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS integration_events (
     event_id TEXT PRIMARY KEY, provider TEXT NOT NULL, workspace_id TEXT NOT NULL,
     environment_id TEXT NOT NULL, session_id TEXT NOT NULL, kind TEXT NOT NULL,
@@ -79,6 +89,15 @@ export const INTEGRATION_SCHEMA: readonly string[] = [
 ];
 
 export type IntegrationStateStage = 'new' | 'identified';
+
+/** PAN-6957: a state op's owner answer. `not_owner` means the state was spent; `unknown` means there was none. */
+export type OwnerAnswer = 'ok' | 'not_owner' | 'unknown';
+
+interface OwnerSqlRow extends Record<string, SqlStorageValue> {
+  nonce_hash: string;
+  browser_hash: string;
+  verified: number;
+}
 
 export interface IntegrationIndexRow {
   readonly provider: IntegrationProvider;
@@ -174,38 +193,79 @@ export class IntegrationAccountStore {
     return { nonce, expiresAt };
   }
 
-  /** PAN-6141: a state answers only for the provider that created it. */
-  peekState(nonceHash: string, stage: IntegrationStateStage, provider: IntegrationProvider = 'linear'): boolean {
+  /**
+   * PAN-6957 D-10: binds a `new` state to the browser that opened the link, replacing an earlier binding and
+   * resetting `verified`. False when there is no `new` state of this provider.
+   */
+  beginOwner(nonceHash: string, browserHash: string, provider: IntegrationProvider): boolean {
     this.purgeStates();
-    return this.stateRow(nonceHash, provider)?.stage === stage;
+    if (this.stateRow(nonceHash, provider)?.stage !== 'new') return false;
+    this.sql.exec('INSERT OR REPLACE INTO integration_state_owners (nonce_hash, browser_hash, verified) VALUES (?, ?, 0)', nonceHash, browserHash);
+    return true;
+  }
+
+  /** PAN-6957: the browser passed the owner check. Another browser, or a state past `new`, spends the state. */
+  verifyOwner(nonceHash: string, browserHash: string, provider: IntegrationProvider): OwnerAnswer {
+    this.purgeStates();
+    const row = this.stateRow(nonceHash, provider);
+    if (!row) return 'unknown';
+    const owner = this.ownerRow(nonceHash);
+    if (row.stage !== 'new' || !owner || !timingSafeEqualHex(owner.browser_hash, browserHash)) {
+      this.deleteState(nonceHash);
+      return 'not_owner';
+    }
+    this.sql.exec('UPDATE integration_state_owners SET verified = 1 WHERE nonce_hash = ?', nonceHash);
+    return 'ok';
+  }
+
+  /** PAN-6957: deletes the state and its owner row so the link can never finish; false when there was none. */
+  spendState(nonceHash: string, provider: IntegrationProvider): boolean {
+    this.purgeStates();
+    if (!this.stateRow(nonceHash, provider)) return false;
+    this.deleteState(nonceHash);
+    return true;
+  }
+
+  /** PAN-6141: a state answers only for the provider that created it. PAN-6957: and only to its verified browser. */
+  peekState(nonceHash: string, browserHash: string, stage: IntegrationStateStage, provider: IntegrationProvider = 'linear'): OwnerAnswer {
+    this.purgeStates();
+    const check = this.ownerCheck(nonceHash, browserHash, provider);
+    if (check !== 'ok') return check;
+    return this.stateRow(nonceHash, provider)?.stage === stage ? 'ok' : 'unknown';
   }
 
   /** Records the identified installer and workspace; only a `new` state can be identified. */
   identifyState(
     nonceHash: string,
+    browserHash: string,
     installer: IntegrationUser,
     workspaceId: string,
     workspaceName: string,
     provider: IntegrationProvider = 'linear',
-  ): boolean {
+  ): OwnerAnswer {
     this.purgeStates();
-    if (this.stateRow(nonceHash, provider)?.stage !== 'new') return false;
+    const check = this.ownerCheck(nonceHash, browserHash, provider);
+    if (check !== 'ok') return check;
+    if (this.stateRow(nonceHash, provider)?.stage !== 'new') return 'unknown';
     this.sql.exec(
       `UPDATE integration_states SET stage = 'identified', installer_id = ?, installer_name = ?, workspace_id = ?, workspace_name = ? WHERE nonce_hash = ?`,
       installer.id, installer.name, workspaceId, workspaceName, nonceHash,
     );
-    return true;
+    return 'ok';
   }
 
   /**
-   * Deletes the state and returns it; null when it is unknown, expired or another provider's (which
-   * leaves it in place). Works once.
+   * Deletes the state and its owner row and returns the state; null when it is unknown, expired or another
+   * provider's (which leaves it in place); `not_owner` (state spent) for a browser that did not pass the
+   * owner check. Works once.
    */
-  consumeState(nonceHash: string, provider: IntegrationProvider = 'linear'): ConsumedState | null {
+  consumeState(nonceHash: string, browserHash: string, provider: IntegrationProvider = 'linear'): ConsumedState | 'not_owner' | null {
     this.purgeStates();
+    const check = this.ownerCheck(nonceHash, browserHash, provider);
+    if (check === 'not_owner') return 'not_owner';
     const row = this.stateRow(nonceHash, provider);
-    if (!row) return null;
-    this.sql.exec('DELETE FROM integration_states WHERE nonce_hash = ?', nonceHash);
+    if (check === 'unknown' || !row) return null;
+    this.deleteState(nonceHash);
     return {
       environmentId: row.environment_id,
       installer: row.installer_id !== null && row.installer_name !== null ? { id: row.installer_id, name: row.installer_name } : null,
@@ -351,8 +411,29 @@ export class IntegrationAccountStore {
     return row !== undefined && storedProviderOf(row.provider) === provider ? row : undefined;
   }
 
+  private ownerRow(nonceHash: string): OwnerSqlRow | undefined {
+    return this.sql.exec<OwnerSqlRow>('SELECT * FROM integration_state_owners WHERE nonce_hash = ?', nonceHash).toArray()[0];
+  }
+
+  /** PAN-6957 D-6: no state → unknown; a missing, unverified or other browser's owner row → spend, not_owner. */
+  private ownerCheck(nonceHash: string, browserHash: string, provider: IntegrationProvider): OwnerAnswer {
+    if (!this.stateRow(nonceHash, provider)) return 'unknown';
+    const owner = this.ownerRow(nonceHash);
+    if (!owner || owner.verified !== 1 || !timingSafeEqualHex(owner.browser_hash, browserHash)) {
+      this.deleteState(nonceHash);
+      return 'not_owner';
+    }
+    return 'ok';
+  }
+
+  private deleteState(nonceHash: string): void {
+    this.sql.exec('DELETE FROM integration_states WHERE nonce_hash = ?', nonceHash);
+    this.sql.exec('DELETE FROM integration_state_owners WHERE nonce_hash = ?', nonceHash);
+  }
+
   private purgeStates(): void {
     this.sql.exec('DELETE FROM integration_states WHERE expires_at <= ?', this.deps.now());
+    this.sql.exec('DELETE FROM integration_state_owners WHERE nonce_hash NOT IN (SELECT nonce_hash FROM integration_states)');
   }
 }
 
@@ -465,6 +546,8 @@ async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestCon
   switch (frame.type) {
     case 'integration-install-start': {
       if (frame.provider === 'jira' && !jiraInstallsOpen(ctx.env)) throw new IntegrationRequestError('integration_not_configured');
+      // PAN-6957 D-12: every install link passes the owner check on account.overdeck.ai; without it none can finish.
+      if (parseOwnerCheckConfig(ctx.env) === null) throw new IntegrationRequestError('integration_not_configured');
       const config = parseConfig(ctx.env);
       if (!config.ok) throw new IntegrationRequestError('integration_not_configured');
       const { nonce, expiresAt } = await ctx.store.createState(frame.provider, ctx.environmentId);
@@ -744,6 +827,8 @@ function base64Of(value: unknown): Uint8Array {
 
 async function stateOp(body: Record<string, unknown>, ctx: IntegrationHost): Promise<Response> {
   const unknown = (): Response => json({ error: 'unknown_state' }, 404);
+  // PAN-6957 D-6: the state was spent because the browser is not the one that passed the owner check.
+  const answer = (result: OwnerAnswer): Response => (result === 'ok' ? json({ ok: true }) : result === 'not_owner' ? json({ error: 'not_owner' }, 403) : unknown());
   switch (body['op']) {
     case 'create': {
       const provider = providerOf(body['provider']);
@@ -755,23 +840,33 @@ async function stateOp(body: Record<string, unknown>, ctx: IntegrationHost): Pro
     case 'peek': {
       const stage = body['stage'];
       if (stage !== 'new' && stage !== 'identified') throw new BadInternal();
-      return ctx.store.peekState(nonceHashOf(body['nonceHash']), stage, stateProviderOf(body['provider'])) ? json({ ok: true }) : unknown();
+      return answer(ctx.store.peekState(nonceHashOf(body['nonceHash']), nonceHashOf(body['browserHash']), stage, stateProviderOf(body['provider'])));
     }
+    case 'owner-begin': {
+      const begun = ctx.store.beginOwner(nonceHashOf(body['nonceHash']), nonceHashOf(body['browserHash']), stateProviderOf(body['provider']));
+      return begun ? json({ ok: true }) : unknown();
+    }
+    case 'owner-verify':
+      return answer(ctx.store.verifyOwner(nonceHashOf(body['nonceHash']), nonceHashOf(body['browserHash']), stateProviderOf(body['provider'])));
+    case 'spend':
+      return ctx.store.spendState(nonceHashOf(body['nonceHash']), stateProviderOf(body['provider'])) ? json({ ok: true }) : unknown();
     case 'identify': {
       const installer = body['installer'];
       if (typeof installer !== 'object' || installer === null) throw new BadInternal();
       const user = installer as Record<string, unknown>;
-      const ok = ctx.store.identifyState(
+      const identified = ctx.store.identifyState(
         nonceHashOf(body['nonceHash']),
+        nonceHashOf(body['browserHash']),
         { id: idOf(user['id']), name: nameOf(user['name']) },
         idOf(body['workspaceId']),
         nameOf(body['workspaceName']),
         stateProviderOf(body['provider']),
       );
-      return ok ? json({ ok: true }) : unknown();
+      return answer(identified);
     }
     case 'consume': {
-      const consumed = ctx.store.consumeState(nonceHashOf(body['nonceHash']), stateProviderOf(body['provider']));
+      const consumed = ctx.store.consumeState(nonceHashOf(body['nonceHash']), nonceHashOf(body['browserHash']), stateProviderOf(body['provider']));
+      if (consumed === 'not_owner') return answer('not_owner');
       return consumed === null ? unknown() : json({ ok: true, ...consumed });
     }
     default:

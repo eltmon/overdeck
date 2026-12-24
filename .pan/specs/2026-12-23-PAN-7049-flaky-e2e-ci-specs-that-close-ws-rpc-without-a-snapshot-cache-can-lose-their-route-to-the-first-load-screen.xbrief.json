@@ -1,0 +1,369 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T06:09:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7049: Flaky e2e: CI specs that close /ws/rpc without a snapshot cache can lose their route to the first-load screen",
+    "updated": "2026-12-23T06:09:22.515Z"
+  },
+  "plan": {
+    "id": "pan-7049",
+    "title": "Flaky e2e: CI specs that close /ws/rpc without a snapshot cache can lose their route to the first-load screen",
+    "status": "proposed",
+    "uid": "806c05ee-be41-4e42-ae41-a6b82f4e36fe",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T06:09:05Z",
+    "updated": "2026-12-23T06:09:22.515Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7049",
+        "label": "PAN-7049",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7000",
+        "label": "PAN-7000",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "e2e",
+      "playwright",
+      "flaky-test",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "A CI spec that closes /ws/rpc and seeds no pan-snapshot-cache-v1 entry never gets a snapshot. One slow /api/health probe, or two failed /api/version polls, then makes BackendConnectionBoundary replace the whole route with the first-load screen, and the spec's elements detach. 14 CI specs have this exposure.",
+      "Proposal": "Add tests/fixtures/snapshot-cache.ts with seedEmptySnapshot(page), prove it with an outage spec that aborts both reachability reads, call it before goto in the 14 exposed specs, and name it in docs/TESTING.md. A throwaway build of this passed 79 of 79 tests in the 14 specs and 2 of 2 in the outage spec during planning.",
+      "NonGoals": "- No change to BackendConnectionBoundary, connectionState.ts, the health probe timeout or the /api/version poll, and no change under src/dashboard/frontend/src.\n- No migration of the specs that already seed the cache inline.\n- No seed in pan-6670 (popout route outside the boundary), pan-5767, pan-6386 or pan-7020 (their fake server answers getSnapshot), or pan-4497 and pan-6600 (excluded from CI).\n- No changed or added timeout, retry, skip or assertion in the 14 specs.\n- No regenerated screenshots under docs/screenshots.\n- No lint rule that forces the seed.\n- No audit of specs that leave the real /ws/rpc open."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Seed 14 of the 15 listed specs and leave pan-6670 unchanged.",
+        "rationale": "It loads only /popout/conversation/6670, which App.tsx returns before the desktop app, so BackendConnectionBoundary never wraps it. The issue suspected this and PAN-7014 rejected the seed there for the same reason."
+      },
+      {
+        "summary": "Use one helper, seedEmptySnapshot(page), that only seeds; each spec keeps its own socket-closing line.",
+        "rationale": "The issue asks for a shared seed helper. pan-6906 closes every /ws/ socket, so a combined helper would need an option for one caller."
+      },
+      {
+        "summary": "Prove the fix with a deterministic outage spec instead of a CPU load run.",
+        "rationale": "Aborting /api/health and /api/version forces the same state each time. The PAN-7000 load run takes up to an hour and depends on the machine."
+      },
+      {
+        "summary": "Leave the specs that already seed inline, and the CI-excluded pan-4497 and pan-6600, as they are.",
+        "rationale": "They are not exposed in CI, and the issue covers only CI specs without a seed."
+      },
+      {
+        "summary": "Add no lint rule that forces the seed.",
+        "rationale": "The issue does not ask for one. The testing guide will name the helper."
+      },
+      {
+        "summary": "Set no reusable workflow and no changelog entry.",
+        "rationale": "The workflow is optional and the unseeded outage test already reproduces the defect. Users see no change."
+      }
+    ],
+    "items": [
+      {
+        "id": "seed-helper",
+        "title": "Add seedEmptySnapshot and an outage spec that proves it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:09:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/snapshot-cache.ts",
+            "src/dashboard/frontend/tests/snapshot-cache.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/snapshot-cache.spec.ts --repeat-each=3",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "snapshot-cache.spec.ts reports 6 passed",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create both files with the code given there. The two tests differ only in whether they call the seed."
+        },
+        "items": [
+          {
+            "id": "seed-helper.ac1",
+            "title": "Given /ws/rpc closed and /api/health and /api/version aborted, when a page seeded with seedEmptySnapshot loads /backlog, then the banner shows data-phase=\"unreachable\" and the page still renders backlog-sort-select with no first-load screen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-helper.ac2",
+            "title": "Given the same outage without the seed, when the page loads /backlog, then it renders [data-component=\"first-load-screen\"] and no backlog-sort-select",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-helper.ac3",
+            "title": "The cache entry that seedEmptySnapshot persists carries issuesStripped: false and an empty issues array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "seed-home-deck-specs",
+        "title": "Seed the 8 Home and Command Deck specs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:09:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts",
+            "src/dashboard/frontend/tests/pan-6168-home-composer-row.spec.ts",
+            "src/dashboard/frontend/tests/pan-6648-feed-drawer-default.spec.ts",
+            "src/dashboard/frontend/tests/pan-6520-shared-queue.spec.ts",
+            "src/dashboard/frontend/tests/pan-6708-timelapse-clip.spec.ts",
+            "src/dashboard/frontend/tests/pan-6825-left-column-origin.spec.ts",
+            "src/dashboard/frontend/tests/pan-6990-no-project-group-header.spec.ts",
+            "src/dashboard/frontend/tests/timelapse-pane.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5976-home-phone-width.spec.ts tests/pan-6168-home-composer-row.spec.ts tests/pan-6648-feed-drawer-default.spec.ts tests/pan-6520-shared-queue.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6708-timelapse-clip.spec.ts tests/pan-6825-left-column-origin.spec.ts tests/pan-6990-no-project-group-header.spec.ts tests/timelapse-pane.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the first Playwright command reports 31 passed",
+            "the second Playwright command reports 9 passed",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In each spec add the import and one `await seedEmptySnapshot(page);` line directly before the /ws/rpc routeWebSocket line, in the function the PRD table names. Change nothing else."
+        },
+        "items": [
+          {
+            "id": "seed-home-deck-specs.ac1",
+            "title": "Each of the 8 specs applies seedEmptySnapshot(page) exactly once, before page.goto, in the function named in the PRD table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-home-deck-specs.ac2",
+            "title": "Given a built dashboard, when the 8 specs run, then Playwright returns 40 passed and 0 failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-home-deck-specs.ac3",
+            "title": "The diff of these 8 files adds only the import and the call, and preserves every existing assertion, timeout and route mock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "seed-page-specs",
+        "title": "Seed the 6 Flywheel, Resources, Settings, Activity and Backlog specs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:09:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5283-flywheel-board.spec.ts",
+            "src/dashboard/frontend/tests/pan-5844-resources-page.spec.ts",
+            "src/dashboard/frontend/tests/pan-6195-permission-card.spec.ts",
+            "src/dashboard/frontend/tests/pan-6906-harness-update-card.spec.ts",
+            "src/dashboard/frontend/tests/pan-6924-jira-connection.spec.ts",
+            "src/dashboard/frontend/tests/pan-6981-backlog-sort.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5283-flywheel-board.spec.ts tests/pan-5844-resources-page.spec.ts tests/pan-6195-permission-card.spec.ts tests/pan-6906-harness-update-card.spec.ts tests/pan-6924-jira-connection.spec.ts tests/pan-6981-backlog-sort.spec.ts",
+            "git restore --worktree -- docs/screenshots",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Playwright reports 39 passed",
+            "git status shows no changed file under docs/screenshots",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Same edit as seed-home-deck-specs. Put the seed line above the comment that describes the routeWebSocket line where one exists, first in installHarnessAutoUpdateFixture for pan-6906, and only in routeFlywheelConversation for pan-6195. Running pan-5283, pan-5844 and pan-6195 rewrites tracked PNGs; restore them and do not commit them."
+        },
+        "items": [
+          {
+            "id": "seed-page-specs.ac1",
+            "title": "Each of the 6 specs applies seedEmptySnapshot(page) exactly once, before page.goto, in the function named in the PRD table; pan-6195 Test C does not call it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-page-specs.ac2",
+            "title": "Given a built dashboard, when the 6 specs run, then Playwright returns 39 passed and 0 failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-page-specs.ac3",
+            "title": "The diff of these 6 files adds only the import and the call, and preserves every existing assertion, timeout and route mock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-page-specs.ac4",
+            "title": "The branch diff contains no file under docs/screenshots after the runs, so the tracked PNGs survive unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-seed-rule",
+        "title": "Name the seed helper and its exempt routes in the testing guide",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T06:09:05Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md",
+            ".overdeck/context/codebase/conventions.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "cd src/dashboard/frontend/tests && grep -lE \"routeWebSocket\\(\" *.spec.ts | xargs grep -LE \"pan-snapshot-cache-v1|seedEmptySnapshot\" | xargs grep -L \"^// playwright-ci: exclude\""
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the closing check prints pan-5767-silent-reconnect, pan-6386-background-output, pan-6670-composer-divider and pan-7020-background-waiting, and nothing else"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Apply the three text edits given there, then run the closing check. If it prints a fifth file, follow the PRD's rule for a spec that landed on main meanwhile."
+        },
+        "items": [
+          {
+            "id": "docs-seed-rule.ac1",
+            "title": "When a reader opens the /ws/rpc bullet in docs/TESTING.md, then it shows seedEmptySnapshot with its file path and shows the exemption: /popout and /team pages need no seed because BackendConnectionBoundary does not wrap them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-seed-rule.ac2",
+            "title": "When the PRD's closing check runs, it returns exactly pan-5767-silent-reconnect, pan-6386-background-output, pan-6670-composer-divider and pan-7020-background-waiting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-seed-rule.ac3",
+            "title": "conventions.md names seedEmptySnapshot, concerns.md no longer shows a count of exposed specs, and both files preserve their last-verified line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "seed-helper",
+        "to": "seed-home-deck-specs",
+        "type": "blocks"
+      },
+      {
+        "from": "seed-helper",
+        "to": "seed-page-specs",
+        "type": "blocks"
+      },
+      {
+        "from": "seed-home-deck-specs",
+        "to": "docs-seed-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "seed-page-specs",
+        "to": "docs-seed-rule",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7049-flaky-e2e-ci-specs-that-close-ws-rpc-without-a-snapshot-cache-can-lose-their-route-to-the-first-load-screen.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

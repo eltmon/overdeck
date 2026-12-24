@@ -84,6 +84,7 @@ import { issueHoldsForUat } from '../../../lib/cloister/auto-merge-eligibility.j
 import { isFlywheelRequireUatBeforeMerge } from '../../../lib/overdeck/control-settings.js';
 import { memberSpecRoots } from './uat-member-spec-roots.js';
 import { departureEvidenceFor } from './uat-departure-evidence.js';
+import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-exclusion.js';
 import { getWorkspaceInfoForIssue } from '../routes/workspaces.js';
 import { promoteStackHealthRefusal, type StackHealthOverride } from './promote-stack-gate.js';
 import { BOARD_SCAN_LIMIT, selectBoardChain } from './uat-board-chain.js';
@@ -160,6 +161,11 @@ function makeCleanupForProject(projectPath: string, store: GenerationStorePort =
   };
 }
 
+/** PAN-6944: issues with attached member projects never enter a UAT batch; their merge set owns them. */
+function withoutSpanning(set: ReadyFeature[] | null): ReadyFeature[] | null {
+  return set && set.filter((feature) => !excludedAsSpanning(feature.issueId));
+}
+
 /** One reconciler pass. `force` rebuilds even when a live generation matches. */
 /**
  * PAN-1696 reconciler-decouple: Internal per-project reconciler.
@@ -212,7 +218,7 @@ async function runUatTrainReconcileForProject(
     // both callbacks read one memoized ready set — recomputing it would also
     // re-run every git probe.
     let readySetOnce: Promise<ReadyFeature[] | null> | undefined;
-    const readySet = () => (readySetOnce ??= getPolyrepoReadySetForProject(projectPath));
+    const readySet = () => (readySetOnce ??= getPolyrepoReadySetForProject(projectPath).then(withoutSpanning));
 
     return reconcileUatGenerations(projectPath, {
       isEnabled: () => trainOn,
@@ -246,7 +252,7 @@ async function runUatTrainReconcileForProject(
   // PAN-4753: one lane (today) unless the batch window applies; then the
   // window lane (unheld features) and the UAT lane (held ones) run in turn.
   let readyOnce: Promise<ReadyFeature[] | null> | undefined;
-  const readySet = () => (readyOnce ??= getReadySetForProject(projectPath));
+  const readySet = () => (readyOnce ??= getReadySetForProject(projectPath).then(withoutSpanning));
   let splitOnce: Promise<Record<BatchLane, ReadyFeature[]> | null> | undefined;
   const split = () => (splitOnce ??= readySet().then((all) => all && splitReadySetByLane(all, projectPath, projectConfig)));
   const laneDeps = (lane?: BatchLane) => {

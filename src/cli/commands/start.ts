@@ -22,7 +22,8 @@ import { resolveModel as resolveRoleModel, loadConfigSync as loadYamlConfig, typ
 import { resolveEffort, InvalidEffortError } from '../../lib/agents/resolve-effort.js';
 import { EFFORT_LEVELS, type EffortSource, KNOWN_HARNESSES } from '@overdeck/contracts';
 import { syncMainIntoWorkspace } from '../../lib/cloister/merge-agent.js';
-import { resolveWorkspaceRepoRoots } from '../../lib/project-repos.js';
+import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../../lib/project-repos.js';
+import { isKeyedRoot, layoutOfRoot } from '../../lib/workspace-root-layout.js';
 import { resolveProjectFromIssueSync, hasProjects, type ResolvedProject } from '../../lib/projects.js';
 import { hasPRDDraft, getPRDDraftPath } from '../../lib/prd-draft.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../../lib/tracker-utils.js';
@@ -36,6 +37,7 @@ import type { RuntimeName } from '../../lib/runtimes/types.js';
 import { findPlanSync, readWorkspacePlanSync } from '../../lib/xbrief/io.js';
 import { checkPlanFreshness, formatPlanFreshnessRefusal } from '../../lib/xbrief/freshness.js';
 import { findIssuePlan } from '../../lib/xbrief/issue-plan-lookup.js';
+import { decideInlinePlanning, gatherInlineFacts } from '../../lib/planning/inline-plan.js';
 import { writeAutoStartXBrief, type AutoSynthesizeIssueInput } from '../../lib/xbrief/auto-synthesize.js';
 import { transitionStartedXBrief, updateWorkspaceDraftPlanStatus } from './start-status.js';
 import { headDeletionEpoch } from './start-freshness.js';
@@ -449,6 +451,47 @@ function validateAndCleanStateFile(workspacePath: string, issueId: string): { va
   }
 }
 
+interface WorkspaceRootBranchChecks {
+  /** The branch checked out in `dir`; a rejection counts as an unknown branch. */
+  readBranch: (dir: string) => Promise<string>;
+  /** Move a clean single-repo checkout off main; null when it cannot. */
+  repairBranch: (dir: string) => Promise<string | null>;
+  report: (line: string) => void;
+  refuse: (message: string) => Promise<never>;
+}
+
+/**
+ * The preflight line for one workspace root. PAN-6944: a member names its worktree,
+ * which lives beside the home workspace under `.members/`, not inside it.
+ */
+function workspaceRootFoundLine(root: WorkspaceRepoRoot, branch: string): string {
+  if (!isKeyedRoot(root)) return `Found workspace on branch: ${branch}`;
+  const at = layoutOfRoot(root) === 'members' ? ` at ${root.dir}` : '';
+  return `Found workspace repo ${root.repoKey} on branch: ${branch}${at}`;
+}
+
+/**
+ * Refuse a workspace root on main/master or an unknown branch, in root order (the home first).
+ * PAN-6944: only a single-repo checkout is moved to its feature branch; a wrapper sub-repo or a
+ * member is refused, never repaired.
+ */
+async function verifyWorkspaceRootBranches(roots: readonly WorkspaceRepoRoot[], checks: WorkspaceRootBranchChecks): Promise<void> {
+  for (const root of roots) {
+    const branch = await checks.readBranch(root.dir).catch(() => '');
+    if ((branch === 'main' || branch === 'master') && !isKeyedRoot(root)) {
+      const repairedBranch = await checks.repairBranch(root.dir);
+      if (repairedBranch) {
+        checks.report(`Moved clean workspace to branch: ${repairedBranch}`);
+        continue;
+      }
+    }
+    if (!branch || branch === 'main' || branch === 'master') {
+      await checks.refuse(`Workspace${isKeyedRoot(root) ? ` repo ${root.repoKey}` : ''} is on ${branch || 'an unknown'} branch`);
+    }
+    checks.report(workspaceRootFoundLine(root, branch));
+  }
+}
+
 interface PostCreateValidationFailureOptions {
   spinner: Ora;
   issueId: string;
@@ -518,6 +561,10 @@ export async function repairMainBranchWorkspace(workspace: string, normalizedId:
 }
 
 import { resolvePanStartSpawnModel } from './start-spawn-model.js';
+import { bookStartRefusal } from '../../lib/orders/release-prereqs.js';
+import { ensureOrderIssueStore } from '../../lib/orders/resolver.js';
+import { startConstraintWarning } from './start-constraint-warning.js';
+import { adoptedBranchWorkRefusal } from '../../lib/workspace-manager/issue-members.js';
 
 export async function issueCommand(id: string, options: IssueOptions): Promise<void> {
   // PAN-4734 FR-2: `--machine fly` starts a work agent on a new Fly machine, the same as --remote.
@@ -525,7 +572,11 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     options.remote = true;
     delete options.machine;
   }
-  if (options.machine && await (await import('./start-machine.js')).startOnMachine(id, options)) return; // PAN-4651
+  if (options.machine && await (await import('./start-machine.js')).startOnMachine(id, options)) { // PAN-4651
+    const warning = await startConstraintWarning(id); // PAN-6395: the same advisory line as a local start
+    if (warning) console.warn(warning);
+    return;
+  }
   process.env['OVERDECK_AGENT_STARTED_BY'] = resolveCliStartedBy('operator:cli:pan-start');
   try {
     const model = normalizeModelOverride(options.model);
@@ -537,6 +588,17 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     return exitCli(1);
   }
   if (!(await confirmHostOverride(options))) {
+    return exitCli(1);
+  }
+  // PAN-6983: an issue that tracks adopted PRs on their own branches gets no work agent.
+  try {
+    const adopted = adoptedBranchWorkRefusal(id);
+    if (adopted) {
+      process.stderr.write(`${adopted}\n`);
+      return exitCli(1);
+    }
+  } catch (err) {
+    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
     return exitCli(1);
   }
 
@@ -579,6 +641,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   // Resolve planning mode for pan start (PAN-2407): explicit --plan wins over
   // legacy --auto, then config.planning.default_mode, then shipped default 'auto'.
   let resolvedPlanningMode: PlanningMode;
+  let planningModeExplicit: boolean;
   try {
     const planningResolution = resolvePlanningMode({
       planFlag: options.plan,
@@ -586,6 +649,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
       configDefault: yamlConfig.planning?.defaultMode,
     });
     resolvedPlanningMode = planningResolution.mode;
+    planningModeExplicit = planningResolution.explicit;
     for (const warning of planningResolution.warnings) {
       console.warn(warning);
     }
@@ -640,6 +704,12 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     process.stderr.write(chalk.red(conflict));
     return exitCli(1);
   }
+  // PAN-6944: the order book that holds the issue must release it; --off-book and --force do not override.
+  const bookRefusal = await bookStartRefusal(id, {}, { prepareIssueStore: ensureOrderIssueStore });
+  if (bookRefusal) {
+    process.stderr.write(chalk.red(`${bookRefusal}\n`));
+    return exitCli(1);
+  }
   const spinner = ora(`Preparing workspace for ${id}...`).start();
   const prep = createPrepProgress(spinner);
   try {
@@ -679,6 +749,28 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     // any workspace creation or remote provisioning.
     const projectRoot = findProjectRoot(id);
     const existingPlan = await findIssuePlan({ issueId: id, projectRoot, localWorkspace: isRemote ? findLocalWorkspace(id) : workspacePath });
+    // PAN-7326: the small path. An automatic start takes it for an XS issue; --plan inline asks for it.
+    if (!existingPlan && (resolvedPlanningMode === 'inline' || (resolvedPlanningMode === 'auto' && !planningModeExplicit))) {
+      const decision = decideInlinePlanning(await gatherInlineFacts({
+        issueId: id, projectRoot, explicit: resolvedPlanningMode === 'inline', remote: effectiveRemote, swarmActive,
+      }));
+      if (resolvedPlanningMode === 'inline' && !decision.use) {
+        spinner.fail(`${id} cannot take the small path: ${decision.reason}. Use pan start ${id} --plan auto.`);
+        return exitCli(1);
+      }
+      resolvedPlanningMode = options.planningMode = decision.use ? 'inline' : 'auto';
+      if (decision.use && options.dryRun) {
+        spinner.info(`Would start ${id} on the small path (${decision.reason}): one session plans and builds`);
+        return;
+      }
+      spinner.info(decision.use
+        ? `Small path for ${id}: one session plans and builds (${decision.reason}).`
+        : `A planner plans ${id} first: ${decision.reason}.`);
+      spinner.start(`Preparing workspace for ${id}...`);
+    }
+    // PAN-6395: warn, never refuse, when a dependency or a busy zone holds the issue back.
+    const constraintWarning = await startConstraintWarning(id, { planned: Boolean(existingPlan) || resolvedPlanningMode === 'skip' || resolvedPlanningMode === 'inline' });
+    if (constraintWarning) { spinner.warn(constraintWarning); spinner.start(`Preparing workspace for ${id}...`); }
 
     if (!existingPlan) {
       if (resolvedPlanningMode === 'auto' || resolvedPlanningMode === 'interactive') {
@@ -747,7 +839,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
           return exitCli(1);
         }
       }
-      // mode === 'skip': fall through to the existing auto-synthesize path.
+      // mode === 'skip' or 'inline': fall through to the existing auto-synthesize path.
     }
 
     // --fresh drops the saved session and, since PAN-3150, cycles a live one
@@ -819,7 +911,8 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
           }).trim();
         } catch { /* post-sync verification emits the canonical failure */ }
         if (branch === 'main' || branch === 'master') {
-          const repairedBranch = !root.isPolyrepo
+          // PAN-6944: only a single-repo checkout is repaired; a wrapper sub-repo or member is refused below.
+          const repairedBranch = !isKeyedRoot(root)
             ? await repairMainBranchWorkspace(root.dir, normalizedId)
             : null;
           if (repairedBranch) {
@@ -863,49 +956,28 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     }
 
     // CRITICAL: Verify every workspace repo is NOT on main/master or an empty branch.
-    for (const root of workspaceRepoRoots) {
-      let branch = '';
-      try {
-        branch = execSync('git branch --show-current', {
-          cwd: root.dir,
-          env: await hostGitEnv(root.dir),
-          encoding: 'utf8'
-        }).trim();
-      } catch { /* empty branch below produces the canonical failure */ }
-
-      if ((branch === 'main' || branch === 'master') && !root.isPolyrepo) {
-        const repairedBranch = await repairMainBranchWorkspace(root.dir, normalizedId);
-        if (repairedBranch) {
-          prep.update(`Moved clean workspace to branch: ${repairedBranch}`);
-          continue;
-        }
-      }
-
-      if (!branch || branch === 'main' || branch === 'master') {
-        const repoLabel = root.isPolyrepo ? ` repo ${root.repoKey}` : '';
-        await failPostCreateValidation({
-          spinner,
-          issueId: id,
-          projectRoot,
-          workspaceCreatedThisRun,
-          message: `Workspace${repoLabel} is on ${branch || 'an unknown'} branch`,
-          printDetails: () => {
-            console.log('');
-            console.log(chalk.red('CRITICAL: Work agents must NOT run on main/master or an unknown branch.'));
-            console.log(chalk.red('This bypasses the entire review/test/merge workflow.'));
-            console.log('');
-            console.log(chalk.bold('To fix:'));
-            console.log(`  1. Create a proper workspace: ${chalk.cyan(`pan workspace ${id}`)}`);
-            // git-config-write-ok: printed advice, not run
-            console.log(`  2. Or checkout a feature branch: ${chalk.cyan(`git checkout -b feature/${normalizedId}`)}`);
-          },
-        });
-      }
-
-      prep.update(root.isPolyrepo
-        ? `Found workspace repo ${root.repoKey} on branch: ${branch}`
-        : `Found workspace on branch: ${branch}`);
-    }
+    await verifyWorkspaceRootBranches(workspaceRepoRoots, {
+      readBranch: async (dir) => execSync('git branch --show-current', { cwd: dir, env: await hostGitEnv(dir), encoding: 'utf8' }).trim(),
+      repairBranch: (dir) => repairMainBranchWorkspace(dir, normalizedId),
+      report: (line) => prep.update(line),
+      refuse: (message) => failPostCreateValidation({
+        spinner,
+        issueId: id,
+        projectRoot,
+        workspaceCreatedThisRun,
+        message,
+        printDetails: () => {
+          console.log('');
+          console.log(chalk.red('CRITICAL: Work agents must NOT run on main/master or an unknown branch.'));
+          console.log(chalk.red('This bypasses the entire review/test/merge workflow.'));
+          console.log('');
+          console.log(chalk.bold('To fix:'));
+          console.log(`  1. Create a proper workspace: ${chalk.cyan(`pan workspace ${id}`)}`);
+          // git-config-write-ok: printed advice, not run
+          console.log(`  2. Or checkout a feature branch: ${chalk.cyan(`git checkout -b feature/${normalizedId}`)}`);
+        },
+      }),
+    });
 
     prep.update(`Found workspace: ${workspace}`);
 
@@ -968,10 +1040,10 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
       });
     }
 
-    if (options.auto && !findPlanSync(workspace)) {
+    if ((options.auto || resolvedPlanningMode === 'inline') && !findPlanSync(workspace)) {
       prep.update(`Synthesizing minimal xBRIEF for ${id}...`);
       const issue = await fetchIssueForAutoStart(id);
-      await Effect.runPromise(writeAutoStartXBrief(workspace, issue));
+      await Effect.runPromise(writeAutoStartXBrief(workspace, issue, { inline: resolvedPlanningMode === 'inline' }));
     }
 
     if (!findPlanSync(workspace)) {
@@ -1099,4 +1171,4 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   }
 }
 
-export const __testInternals = { failPostCreateValidation, repairMainBranchWorkspace, resolveExplicitHarnessFlag, runStartPrepStep };
+export const __testInternals = { failPostCreateValidation, findLocalWorkspace, repairMainBranchWorkspace, resolveExplicitHarnessFlag, runStartPrepStep, verifyWorkspaceRootBranches };

@@ -1,4 +1,4 @@
-import type { EffortLevel } from '@overdeck/contracts';
+import type { DesignLanguage, EffortLevel } from '@overdeck/contracts';
 import type { ConfigurableProvider } from '../../../../../lib/configurable-providers.js';
 // Settings data types matching the new config.yaml structure
 // Now uses smart (capability-based) model selection instead of static presets
@@ -9,7 +9,7 @@ export type ModelId = string;
 export type Harness = 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'muse' | 'opencode' | 'prime-agent' | 'grok' | 'antigravity';
 export type HarnessOverride = Harness | '';
 export type XBriefDifficulty = 'trivial' | 'simple' | 'medium' | 'complex' | 'expert';
-export type XBriefItemKind = 'docs' | 'api' | 'backend' | 'frontend' | 'infra' | 'test' | 'refactor' | 'design' | 'spike';
+export type XBriefItemKind = 'docs' | 'api' | 'backend' | 'frontend' | 'infra' | 'test' | 'refactor' | 'design' | 'spike' | 'research' | 'decision';
 
 /** One `usage.model_prices` row (PAN-6056): a read-time price override or model mapping, USD per 1M tokens. */
 export interface ModelPriceRow {
@@ -298,7 +298,7 @@ export interface SettingsConfig {
   };
   /** Overdeck Theme design language (PAN-3410). Owned by useDesignLanguage, not the Settings form — see saveSettings' pre-save refetch. */
   ui?: {
-    theme?: 'ledger' | 'broadsheet';
+    theme?: DesignLanguage;
   };
   conversations?: {
     compaction_model?: ModelId;

@@ -7,13 +7,14 @@
  * hosts the per-repo webhook coalescer: a webhook handler calls
  * `notePullRequestWebhook` to invalidate that repo's PR listing/membership
  * snapshot and refresh derived issue state, at most once every
- * `PR_WEBHOOK_REFRESH_SPACING_MS`.
+ * `PR_WEBHOOK_REFRESH_SPACING_MS` (`PR_WEBHOOK_STATUS_SPACING_MS` for status events).
  */
 import { resolve } from 'node:path';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { invalidateOpenPullRequestsSnapshot } from '../../../lib/pipeline-membership-gather.js';
 import { invalidateOpenRepoPullRequests, invalidateRepoPullRequests } from '../../../lib/overdeck/pr-listing.js';
 import { polyrepoMemberPathsForRepo } from '../../../lib/overdeck/github-listing-repos.js';
+import { memberCheckoutsForRepo } from '../../../lib/overdeck/spanning-issues.js';
 import { setWebhookHealthProvider } from '../../../lib/overdeck/pr-freshness.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { emitRepoChange } from './github-wait/changes.js';
@@ -27,6 +28,11 @@ export function startPrWebhookFreshness(options: { isPeerDashboard: boolean }): 
 }
 
 export const PR_WEBHOOK_REFRESH_SPACING_MS = 6_000;
+/**
+ * PAN-5972: the spacing while only `pr-status` events arrive. A CI run sends dozens over its minutes, and each
+ * refresh lists every open PR again with a `gh`.
+ */
+export const PR_WEBHOOK_STATUS_SPACING_MS = 15_000;
 
 /**
  * PAN-5261: `pr-state` (any `pull_request` action) invalidates the repo's
@@ -101,6 +107,16 @@ function fire(repoFullName: string, issueIds: ReadonlySet<string>, reasons: Read
     }
   }
 
+  // PAN-6944 (Set): a spanning issue's checkout of this repo comes from its
+  // membership record, never from the project type the repo resolves to.
+  for (const issueId of issueIds) {
+    try {
+      for (const path of memberCheckoutsForRepo(issueId, repoFullName)) invalidate(path);
+    } catch (err) {
+      warnStep(repoFullName, `invalidate member checkouts of ${issueId}`, err);
+    }
+  }
+
   if (resolved && !polyrepo) {
     scheduleDerivedRefresh(repoFullName, issueIds);
   } else {
@@ -126,11 +142,18 @@ function scheduleDerivedRefresh(repoFullName: string, issueIds: ReadonlySet<stri
   }
 }
 
+/** Fires with everything the entry collected, and starts it anew. */
+function fireEntry(repoFullName: string, entry: CoalescerEntry): void {
+  const { issueIds, reasons, change } = entry;
+  Object.assign(entry, { lastFireAt: Date.now(), timer: null, issueIds: new Set(), reasons: new Set(), change: 'pr-status' } satisfies CoalescerEntry);
+  fire(repoFullName, issueIds, reasons, change);
+}
+
 /**
  * A webhook for `repoFullName` changed something a PR listing shows. Fires at
- * once when the repo has not fired in the last `PR_WEBHOOK_REFRESH_SPACING_MS`,
- * else once at lastFire + spacing with every issue id and reason seen
- * meanwhile. Never throws. `change` defaults to `'pr-state'` so any caller
+ * once when the repo has not fired in the last `PR_WEBHOOK_REFRESH_SPACING_MS`
+ * (`PR_WEBHOOK_STATUS_SPACING_MS` for `'pr-status'`), else once at lastFire +
+ * spacing with every issue id and reason seen meanwhile. Never throws. `change` defaults to `'pr-state'` so any caller
  * not updated for PAN-5261 keeps today's full invalidation; a fire acts as
  * `'pr-state'` when any event merged into it was `'pr-state'`.
  */
@@ -142,28 +165,24 @@ export function notePullRequestWebhook(
 ): void {
   try {
     const now = Date.now();
-    const entry = coalescer.get(repoFullName);
-    if (!entry || now - entry.lastFireAt >= PR_WEBHOOK_REFRESH_SPACING_MS) {
-      coalescer.set(repoFullName, { lastFireAt: now, timer: null, issueIds: new Set(), reasons: new Set(), change: 'pr-status' });
-      fire(repoFullName, new Set(issueIds), new Set([reason]), change);
-      return;
-    }
+    const entry: CoalescerEntry = coalescer.get(repoFullName)
+      ?? { lastFireAt: -Infinity, timer: null, issueIds: new Set(), reasons: new Set(), change: 'pr-status' };
+    coalescer.set(repoFullName, entry);
     for (const id of issueIds) entry.issueIds.add(id);
     entry.reasons.add(reason);
+    const sooner = change === 'pr-state' && entry.change === 'pr-status';
     if (change === 'pr-state') entry.change = 'pr-state';
-    if (entry.timer) return;
-    const delay = Math.max(0, entry.lastFireAt + PR_WEBHOOK_REFRESH_SPACING_MS - now);
-    entry.timer = setTimeout(() => {
-      const fireIssueIds = entry.issueIds;
-      const fireReasons = entry.reasons;
-      const fireChange = entry.change;
-      entry.lastFireAt = Date.now();
-      entry.timer = null;
-      entry.issueIds = new Set();
-      entry.reasons = new Set();
-      entry.change = 'pr-status';
-      fire(repoFullName, fireIssueIds, fireReasons, fireChange);
-    }, delay);
+    // A waiting status refresh does not hold up the first state change.
+    if (entry.timer && !sooner) return;
+    if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = null;
+    const spacing = entry.change === 'pr-state' ? PR_WEBHOOK_REFRESH_SPACING_MS : PR_WEBHOOK_STATUS_SPACING_MS;
+    const delay = entry.lastFireAt + spacing - now;
+    if (delay <= 0) {
+      fireEntry(repoFullName, entry);
+      return;
+    }
+    entry.timer = setTimeout(() => fireEntry(repoFullName, entry), delay);
     entry.timer.unref();
   } catch (err) {
     warnStep(repoFullName, 'notePullRequestWebhook', err);

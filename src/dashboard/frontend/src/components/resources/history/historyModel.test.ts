@@ -40,7 +40,7 @@ describe('historyModel', () => {
 
     expect(history.series.cpu).toEqual([{ ts: '2026-12-03T00:00:00.000Z', value: 12, max: 12 }]);
     expect(history.series.mem).toEqual([{ ts: '2026-12-03T00:00:00.000Z', value: 40, max: 40 }]);
-    for (const metric of ['swap', 'disk', 'agents', 'containers', 'cpuPsi', 'cost'] as const) {
+    for (const metric of ['swap', 'disk', 'agents', 'containers', 'cpuPsi', 'cost', 'memAvailable', 'swapUsed'] as const) {
       expect(history.series[metric]).toEqual([]);
     }
     expect(history.annotations[0]!.target).toEqual({
@@ -49,6 +49,13 @@ describe('historyModel', () => {
     expect(history.resolutionMs).toBe(300_000);
     expect(history.bootedAt).toBeNull();
     expect(history.endsAt).toBe(new Date(T0 + HOUR).toISOString());
+  });
+
+  it('keeps the low of available memory and formats it in GiB (PAN-7055)', () => {
+    const ts = '2026-12-03T00:00:00.000Z';
+    const history = normalizeHistory({ series: { memAvailable: [{ ts, value: 9.5, max: 12, min: 0.7 }] } }, '24h', T0);
+    expect(history.series.memAvailable).toEqual([{ ts, value: 9.5, max: 12, min: 0.7 }]);
+    expect(formatValue('memAvailable', 0.7)).toBe('0.7 GiB');
   });
 
   it('prefers the new series object and keeps targets and max', () => {

@@ -16,6 +16,7 @@ import { join } from 'node:path';
 
 import { applyBootGateEnv } from '../../../lib/boot-gates.js';
 import { getOverdeckHome, packageRoot as defaultPackageRoot } from '../../../lib/paths.js';
+import { SERVER_MALLOC_ENV } from '../../../lib/server-malloc-env.js';
 
 export const DASHBOARD_PROBE_TIMEOUT_MS = 2_000;
 export const DASHBOARD_START_TIMEOUT_MS = 120_000;
@@ -65,7 +66,7 @@ function loopbackPort(apiUrl: string): number | null {
 
 /** The auto-started server's env (D-12): no inherited public URL, the API port, production mode, no resume (D-14). */
 function dashboardEnv(port: number): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
+  const env: NodeJS.ProcessEnv = { ...SERVER_MALLOC_ENV, ...process.env };
   delete env.DASHBOARD_URL;
   delete env.OVERDECK_DASHBOARD_URL;
   env.PORT = String(port);

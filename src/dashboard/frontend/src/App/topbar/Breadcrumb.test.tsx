@@ -40,6 +40,11 @@ describe('Breadcrumb (PAN-5292 WI-E8)', () => {
     expect(crumb).not.toHaveTextContent('od-registry');
   });
 
+  it('reads "Workspaces / <key>" on the page of an epic (PAN-7139)', () => {
+    renderCrumb(<Breadcrumb activeTab="epic" selectedProjectKey={null} epicKey="ABC-12" />);
+    expect(screen.getByTestId('topbar-crumb')).toHaveTextContent(/^Workspaces\/ABC-12$/);
+  });
+
   it('falls back to Home when the deck has no active pane yet', () => {
     renderCrumb(<Breadcrumb activeTab="command-deck" selectedProjectKey="od-registry" />);
     expect(screen.getByTestId('topbar-crumb')).toHaveTextContent('overdeck/Home');
@@ -86,14 +91,22 @@ describe('Breadcrumb (PAN-5292 WI-E8)', () => {
     expect(screen.getByTestId('topbar-crumb')).toHaveTextContent(/^Flywheel$/);
   });
 
-  it('hides the crumb below sm (PAN-5585)', () => {
+  it('hides the crumb below md (PAN-5585, PAN-6977)', () => {
     const { unmount } = renderCrumb(<Breadcrumb activeTab="flywheel" selectedProjectKey="od-registry" />);
-    expect(screen.getByTestId('topbar-crumb')).toHaveClass('max-sm:hidden');
+    expect(screen.getByTestId('topbar-crumb')).toHaveClass('max-md:hidden');
     unmount();
 
     usePanesStore.getState().addPane('__no-project__', { paneType: 'terminal', label: 'Terminal' });
     renderCrumb(<Breadcrumb activeTab="command-deck" selectedProjectKey="__no-project__" />);
-    expect(screen.getByTestId('topbar-crumb')).toHaveClass('max-sm:hidden');
+    expect(screen.getByTestId('topbar-crumb')).toHaveClass('max-md:hidden');
+  });
+
+  it('holds the full deck crumb in its tooltip, and lets the tab name give way first (PAN-6977)', () => {
+    renderCrumb(<Breadcrumb activeTab="command-deck" selectedProjectKey="od-registry" />);
+    const crumb = screen.getByTestId('topbar-crumb');
+    expect(crumb).toHaveAttribute('title', 'overdeck / Home');
+    expect(screen.getByText('overdeck')).toHaveClass('min-w-0', 'truncate');
+    expect(screen.getByText('Home')).toHaveClass('min-w-[2.25rem]', 'shrink-[9999]', 'truncate');
   });
 
   // ── PAN-6385: crumb follows the active conversation's project ──────────────
