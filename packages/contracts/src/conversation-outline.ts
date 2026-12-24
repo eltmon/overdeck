@@ -8,34 +8,31 @@ import { splitContextEnvelope } from "./context-envelope"
 
 /** Who put a user message into the transcript. */
 export type UserMessageKind = "typed" | "agent" | "system" | "handoff"
-/** What a mark stands for. System messages have no mark. */
-export type OutlineKind = "typed" | "agent" | "handoff" | "compaction"
+/** `injected` is a row of the user side that no person and no agent sent; it has no mark. */
+export type OutlineKind = "typed" | "agent" | "handoff" | "injected" | "compaction"
 
 export const OUTLINE_PREVIEW_CHARS = 120
 
-export interface OutlineTurnEnd {
-  readonly at: string
-  readonly position: number
-  readonly messageId: string
-}
-
+/** One message of the user side, or one compaction, of the stored transcript index (PAN-7161). */
 export interface OutlineRow {
-  /** The message's `sequence`; 0 for a compaction. */
+  /** Byte offset of the record: the `sequence` of its message. */
   readonly position: number
   /** For a compaction: `CompactBoundary.id`. */
   readonly messageId: string
-  readonly at: string
+  readonly at: string | null
   readonly kind: OutlineKind
   readonly preview: string
   /** Agent rows only; absent when nobody recorded it. */
   readonly senderName?: string
-  /** The next user row of any kind; null for the last turn. */
-  readonly turnEnd: OutlineTurnEnd | null
 }
 
+/** The answer of `GET /api/conversations/:name/outline?after=<position>`. */
 export interface ConversationOutline {
+  /** False for a harness whose transcripts are not indexed. */
+  readonly supported: boolean
   /** `<dev>:<ino>` of the transcript file. */
   readonly transcript: string | null
+  /** False while there is more: ask again with the last position. */
   readonly complete: boolean
   readonly rows: readonly OutlineRow[]
 }
