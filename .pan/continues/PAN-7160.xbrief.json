@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7160",
   "created": "2026-12-24T01:44:08.688Z",
-  "updated": "2026-12-24T02:05:11.931Z",
+  "updated": "2026-12-24T02:05:13.268Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -220,6 +220,11 @@
     "upload-wait.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T02:05:11.931Z"
+    },
+    "conversation-send-waits": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7160",
+      "claimedAt": "2026-12-24T02:05:13.268Z"
     }
   }
 }
