@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   validateStrikeMergeRequest: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
   ciGreen: true,
   reportCommitStatus: vi.fn(async (..._args: unknown[]) => undefined),
+  carryApproval: vi.fn(async (..._args: unknown[]) => true),
   getCiCheckRunsState: vi.fn(async (..._args: unknown[]) => ({
     green: mocks.ciGreen,
     total: 2,
@@ -103,6 +104,9 @@ vi.mock('../../../../../lib/cloister/verification-runner.js', () => ({
 
 vi.mock('../../../../../lib/github-app-installations.js', () => ({
   appCoversRepo: (...args: unknown[]) => mocks.appCoversRepo(...args),
+}));
+vi.mock('../../../../../lib/cloister/merge-approval-carry.js', () => ({
+  carryApprovalAcrossCatchUp: (...args: unknown[]) => mocks.carryApproval(...args),
 }));
 vi.mock('../../../../../lib/github-app.js', () => ({
   getCiCheckRunsState: (...args: unknown[]) => mocks.getCiCheckRunsState(...args),
@@ -1164,5 +1168,146 @@ describe('triggerMerge .planning/ strip (PAN-5780)', () => {
     }));
     expect(commands().filter(command => /git (rm|commit|push)\b/.test(command))).toEqual([]);
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * PAN-7238: a merge that needs a new CI run gives the project's slot back. It never
+ * starts one that it does not need.
+ */
+describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
+  const NEW_HEAD = 'd'.repeat(40);
+  const facts = { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL, checks: 'green', approvedAtHead: true };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mocks.derivedState = 'ready';
+    mocks.mergeRun = null;
+    mocks.ciGreen = true;
+    mocks.getCurrentMerge.mockReturnValue(null);
+    mocks.mergeGate.mockResolvedValue({ ready: true, facts });
+    mocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+    mocks.getPullRequestState.mockResolvedValue(pullRequestState({ mergeableState: 'unknown' }));
+    mocks.mergeReviewArtifact.mockResolvedValue(undefined);
+    mocks.carryApproval.mockResolvedValue(true);
+    mocks.execFile.mockResolvedValue({ stdout: '', stderr: '' });
+    mocks.execFile.mockImplementation(async (file, args) => (file === 'gh' && args[1] === 'list'
+      ? { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' }
+      : file === 'git' && args[0] === 'merge-base' ? Promise.reject(new Error('not rebased'))
+        : { stdout: file === 'git' && args[0] === 'rev-parse' ? HEAD_SHA : '', stderr: '' }));
+    const { rebaseWithAgentFallback } = await import('../merge-strike.js');
+    vi.mocked(rebaseWithAgentFallback).mockReset().mockImplementationOnce(async () => {
+      mocks.exec.mockImplementation(gitHeads(NEW_HEAD));
+      mocks.getPullRequestState.mockResolvedValue(pullRequestState({ headSha: NEW_HEAD }));
+      return { success: true, newHead: NEW_HEAD };
+    });
+    mocks.exec.mockImplementation(gitHeads(HEAD_SHA));
+  });
+
+  it('ends without a merge and without local verification once it pushed a new head', async () => {
+    const result = await triggerMerge('PAN-3110');
+
+    expect(mocks.carryApproval).toHaveBeenCalledWith(expect.objectContaining({ issueId: 'PAN-3110', from: HEAD_SHA, to: NEW_HEAD }));
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    expect(mocks.runVerificationForIssue).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ success: true, outcome: 'queued', message: 'Queued for merge: waits for the checks of #3102' });
+  });
+
+  it('keeps the place of a manual merge and lets the queue go on', async () => {
+    await triggerMerge('PAN-3110');
+
+    expect(mocks.markMergeProcessing).toHaveBeenLastCalledWith('pan', 'PAN-3110', false);
+    // The advance removes no entry: its completed issue is undefined.
+    expect(mocks.advanceMergeQueue).toHaveBeenCalledTimes(1);
+    expect(mocks.advanceMergeQueue).toHaveBeenCalledWith(expect.anything(), 'pan', undefined);
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', expect.objectContaining({ phase: 'queued', step: 'queued', notes: 'waits for the checks of #3102' }));
+  });
+
+  it('hands an automatic merge its new head, and leaves nothing in the queue', async () => {
+    const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
+
+    expect(result).toMatchObject({ success: false, deferred: true, outcome: 'queued', rebasedHead: NEW_HEAD });
+    expect(mocks.advanceMergeQueue).toHaveBeenCalledWith(expect.anything(), 'pan', 'PAN-3110');
+    // Step `queued` belongs to the manual queue; the executor ends every other queued run.
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', expect.not.objectContaining({ step: 'queued' }));
+  });
+
+  it('waits in place, pinned to the pushed head, when the approval cannot be carried', async () => {
+    mocks.carryApproval.mockResolvedValue(false);
+
+    const result = await triggerMerge('PAN-3110');
+
+    expect(result).toMatchObject({ success: true, outcome: 'merged' });
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: NEW_HEAD }));
+  });
+
+  // Review of #7271: each of these tries would push again, or be refused, after a whole CI run.
+  it.each([
+    ['no GitHub App covers the repository', () => { mocks.appCoversRepo.mockResolvedValue(false); }],
+    ['this merge request gave its slot back before', () => { mocks.mergeRun = { phase: 'queued', step: 'queued', gaveSlotBack: true } as never; }],
+    ['acceptance evidence is enforced at the reviewed head', () => { mocks.mergeGate.mockResolvedValue({ ready: true, facts, acceptance: { mode: 'enforce' } }); }],
+  ])('waits in place and merges when %s', async (_name, arrange) => {
+    arrange();
+    try {
+      await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ success: true, outcome: 'merged' });
+      expect(mocks.carryApproval).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: NEW_HEAD }));
+      // PAN-6514: the evidence is judged at the reviewed head, never at the pushed one.
+      expect(mocks.acceptanceMergeRefusal).toHaveBeenCalledWith('PAN-3110', [{ repoKey: null, sha: HEAD_SHA }], expect.anything());
+    } finally {
+      mocks.appCoversRepo.mockResolvedValue(true);
+    }
+  });
+
+  it('says which merge a queued one waits for, not why its last merge failed', async () => {
+    mocks.mergeRun = { phase: 'failed', notes: 'Rebase conflicts' } as never;
+    mocks.getCurrentMerge.mockReturnValue('PAN-9');
+    await triggerMerge('PAN-3110');
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'queued', step: 'queued', notes: 'waits for the merge of PAN-9' });
+  });
+
+  it('merges a clean pull request at once', async () => {
+    mocks.getPullRequestState.mockResolvedValue(pullRequestState());
+
+    await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ success: true, outcome: 'merged' });
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
+    expect(mocks.carryApproval).not.toHaveBeenCalled();
+  });
+
+  // An optional check that failed must not cost a CI run per try: main moves meanwhile, so it would never end.
+  it.each(['unstable', 'blocked'])('merges a pull request the forge calls %s without a new head', async (mergeableState) => {
+    mocks.getPullRequestState.mockResolvedValue(pullRequestState({ mergeableState }));
+
+    await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ outcome: 'merged' });
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
+  });
+
+  it('keeps the slot when the forge demands the newest main, so no other merge sends it back', async () => {
+    mocks.getPullRequestState.mockResolvedValueOnce(pullRequestState({ mergeableState: 'behind' }));
+
+    await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ outcome: 'merged' });
+    expect(mocks.carryApproval).not.toHaveBeenCalled();
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: NEW_HEAD }));
+  });
+
+  it('reads mergeability again instead of starting a CI run while GitHub still computes it', async () => {
+    vi.useFakeTimers();
+    try {
+        mocks.getPullRequestState.mockResolvedValue(pullRequestState());
+      mocks.getPullRequestState.mockResolvedValueOnce(pullRequestState({ mergeable: null, mergeableState: 'unknown' }));
+      const merge = triggerMerge('PAN-3110');
+      await vi.advanceTimersByTimeAsync(2_000);
+      await expect(merge).resolves.toMatchObject({ outcome: 'merged' });
+      expect(mocks.carryApproval).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('answers a second request for a waiting merge with what it waits for', async () => {
+    mocks.mergeRun = { phase: 'queued', step: 'queued', notes: 'waits for 20 checks of #3102' } as never;
+    mocks.mergeGate.mockResolvedValue({ ready: false, reason: 'CI checks still pending on PR HEAD', facts });
+
+    await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ success: true, outcome: 'queued', message: 'Already queued for merge: waits for 20 checks of #3102' });
   });
 });

@@ -1777,7 +1777,9 @@ its plan.
 approved head (`expectedHeadSha`), else the PR head the merge gate approved;
 for a polyrepo merge set, the reviewed head of each repo. It is never the
 server's post-rebase commit, because merge-verify's acceptance hook runs after
-the rebase and is not awaited, so no receipt for that commit can exist yet. The
+the rebase and is not awaited, so no receipt for that commit can exist yet. That
+is why an `enforce` merge does not give its merge slot back to wait for CI on
+such a commit (PAN-7238, [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)). The
 server's own rebase of a reviewed head is accepted under the same rule the
 approval uses (#3983). A head the agent pushed after approval has no approval
 and its older receipts are `stale`.
@@ -4878,6 +4880,38 @@ running is skipped and logged, never stacked.
       `cloister.toml` never closes issues with no wait. The patrol gets the
       raw TOML value, so `false` or `""` is rejected, not coerced to 0
       (PAN-6809).
+    - **Unfinished issues.** After the delay, just before close-out, it reads
+      what says the issue is not finished (`lifecycle/close-out-holds.ts`,
+      PAN-7259) and leaves such an issue open:
+      - No merged pull request finishes it. One does when GitHub links it by
+        a closing reference (`Closes #n`), or when it is the pull request
+        Overdeck opened for the issue's plan, whose body has the line
+        `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
+        "Part of #n" never does, and neither does one that merged before
+        Overdeck last closed the issue out (its newest `closed-out` label
+        event). An issue with registered member projects, or adopted from an
+        existing pull request, is exempt: its member set says when it is
+        complete.
+      - Another pull request of the issue is open: its branch or title names
+        the issue, its body says "Part of #n", or it closes the issue by
+        reference.
+      - A pushed branch that names the issue has commits that neither a
+        merged pull request nor the default branch holds. A squash-merged
+        branch that was kept does not count.
+      - One of these reads failed.
+
+      GitHub itself does not close these issues: a merge by the App's bot
+      leaves the issues its pull request says it closes open. The App needs
+      only `issues: read` (see `configuration/github-app.mdx`), and in this
+      repository none of 221 such merges closed one.
+
+      The issue gets one `timeline` entry with the reasons and what to do, and
+      the issue page's status line shows it instead of "Wrapping up"
+      (`StatusNarrative.tsx`). Changed reasons post again, and unchanged ones
+      after 5 days, because the event store keeps an entry for 7. When a later
+      pull request finishes the issue, the delay and the deploy check count
+      from that merge. A failed read is only logged. The routine
+      looks again after 30 minutes and reads the newest merge afresh.
     - **Close-out.** It runs the lifecycle `closeOut` that `pan close <id>
       --force` runs, with `ctx.auto` set and no `--accept-*` override, so
       the Definition-of-Done gate decides. The gate returns before any

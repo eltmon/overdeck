@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionState } from '../../lib/connectionState';
-import { useNeedsYouPush } from '../../lib/needsYouPush';
+import { type IssueStateGaps, useNeedsYouPush } from '../../lib/needsYouPush';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../lib/queryClientOptions';
 import { useDashboardStore } from '../../lib/store';
 import { useDecisions } from '../../lib/useDecisions';
@@ -34,6 +34,7 @@ const QUESTION = {
 let supported = true;
 let unanswered: string[] = [];
 let answerRevision = 1;
+let issueStateGaps: IssueStateGaps | undefined;
 /** Set to hold the next combined answer back until it is called. */
 let release: (() => void) | null = null;
 let holdNext = false;
@@ -49,6 +50,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const body = {
       revision: answerRevision,
       unanswered,
+      issueStateGaps,
       feeds: {
         pendingInput: questions, agentRequests: { requests }, questions: { questions: asked, endedIds: [] }, mcpSignIns: { approvals: [] }, connectorRequests: { requests: [] }, connectorNotices: { notices: [] },
         budgetHolds: { holds: [] }, usageLimitHold: OWN_ROUTES['/api/usage-limit-hold'], backendRestart: OWN_ROUTES['/api/backend-restart-recovery'], fleet: { machines: [], unreachable: [] },
@@ -105,6 +107,17 @@ describe('NeedsYouSync (PAN-7177)', () => {
     useConnectionState.setState({ streamLive: false });
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it('keeps which projects are not known yet, until an answer without them (PAN-7255)', async () => {
+    issueStateGaps = { waiting: [{ key: 'overdeck', name: 'Overdeck' }], failed: [{ key: 'b', name: 'B' }] };
+    await open();
+    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: [{ key: 'overdeck', name: 'Overdeck' }], failed: [{ key: 'b', name: 'B' }] });
+    issueStateGaps = undefined;
+    answerRevision = 9;
+    await changed(9);
+    await wait(100);
+    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: [], failed: [] });
   });
 
   it('sends one safety read a minute, where the feeds sent 12 each', async () => {

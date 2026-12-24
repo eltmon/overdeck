@@ -106,13 +106,17 @@ interface PendingInputMachine {
   agents: unknown[];
   /** PAN-5762: issues that need the operator with nothing to answer (this machine only). */
   issues?: unknown[];
+  /** PAN-7255: projects whose issues are not known yet, so `issues` may miss some (this machine only). */
+  issuesPending?: unknown[];
+  /** PAN-7255: projects whose issues could not be read, so `issues` may miss some (this machine only). */
+  issuesFailed?: unknown[];
 }
 
 const listPendingInput: OverdeckTool = {
   name: 'list_pending_input',
   title: 'List pending input',
   description:
-    'List what waits on input on this machine and every online linked machine: conversations (questions, permission prompts, plan approvals, menus) and agents (questions, plan approvals, permission requests). A linked conversation is named @<environment-id>/<name>; pass that name to the answer tools. Linked agents carry remote: true and are answered on their own machine. This machine also lists issues that need the operator with no question to answer (for example a workspace stack that will not start); open the issue to see why.',
+    'List what waits on input on this machine and every online linked machine: conversations (questions, permission prompts, plan approvals, menus) and agents (questions, plan approvals, permission requests). A linked conversation is named @<environment-id>/<name>; pass that name to the answer tools. Linked agents carry remote: true and are answered on their own machine. This machine also lists issues that need the operator with no question to answer (for example a workspace stack that will not start); open the issue to see why. issuesPending names projects whose issues are not known yet after a dashboard start, issuesFailed those that could not be read: for them an empty list does not mean that nothing waits.',
   scope: 'read:conversations',
   audience: 'any',
   fencedForIsolated: true,
@@ -131,6 +135,8 @@ const listPendingInput: OverdeckTool = {
         conversations: arrayOr(localJson['conversations']),
         agents: arrayOr(localJson['agents']),
         issues: arrayOr(localJson['issues']),
+        ...(Array.isArray(localJson['issuesPending']) ? { issuesPending: localJson['issuesPending'] } : {}),
+        ...(Array.isArray(localJson['issuesFailed']) ? { issuesFailed: localJson['issuesFailed'] } : {}),
       },
     ];
 

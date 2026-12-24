@@ -1352,3 +1352,14 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - 03:16: #7257 (PAN-7212, quieter restart notices) merged although I had promised the operator to wait for a yes. Overdeck's auto-merge scheduler merges every approved, green pull request by itself. Learned: a pull request that waits for the operator must be a **draft** from the start; not running `pan merge` is no hold.
 - 02:52: the automatic close-out closed PAN-7176 after a "Part of" pull request and archived its working conversation (PAN-7259). Learned: when a conversation is missing from the pane list, look at once; reopen, unarchive, resume.
 - 03:14: build 74dc8bcca is live (#7233, #7240, #7250, #7245, #7239, #7242).
+
+## 2026-12-24, 05:07 local (night shift, continued)
+- Live: 04:19 build 10c8b2d4c (#7252 crash fix, #7241 bars, #7256, #7257 + #7264 notices, #7258); 04:52 build ddb98135f (#7224 clickable questions). Lined up: abb5dfdd6 (#7246 Blueprint, #7267 epic page 1, #7269 helper process).
+- **Two green pull requests were red together** (#7257 and #7242, top bar at 1280 px); main was red from 03:16 to 03:50. Learned: read the failed test on main before blaming the pull request; the forward fix was quicker than a revert, because a revert that removes tests needs the operator's waiver. PAN-7272: while main is red, only its repair merges, and the merges since the last green are named.
+- **Do not cancel CI runs without telling the owner**: one agent asked the operator a blocking question because of it, and its dialog lay over the dashboard for 17 minutes.
+- GitHub gives 20 runners at a time and one run needs 28 jobs. With more than about four active pull requests the queue there is the limit, not this machine (PSI under 5 %, over 30 GB free all night). Options for the operator: a bigger plan, or runners of our own with protection against outside code.
+- Real messages tested in a browser with one and four tabs: each arrived once, box empty after 41 to 60 ms. The POST fallback fired for nearly every message, because the server answers only after the delivery check (5 s); conv c39c changes that.
+- Program starts: the native spawn call costs 27 to 33 ms each in the live server (97 % of the time around starts); median 158 starts a minute at night. #7269 moves about three quarters of them to a small helper process. Measure again after it is live (conv faa4).
+- Idle tab: 93 requests a minute visible (was 235), 4 hidden (was 63). #7279 removes about 60 more.
+- Use `pan ask --title … --option "label :: consequence"` for real questions to the operator: it stands in the Needs-you list with buttons and covers nothing. `pan ask <issue>` opens a dialog over the page.
+- A review verdict does not reach a conversation that belongs to another issue (#7278 fixes it). Until it is live: after every review request, look for the verdict and pass it on.

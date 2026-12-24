@@ -71,7 +71,7 @@ describe('the process handlers (telemetry off, as in every test process)', () =>
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const exit = vi.fn() as unknown as (code: number) => never;
     const service = new AnalyticsService('server', { captureProcessExceptions: true, fatalProcessExit: exit });
-    service.installProcessExceptionHandlers(onDropped);
+    service.installProcessExceptionHandlers({ onDroppedConnection: onDropped });
     return { handlers, off, log, exit, service };
   }
 

@@ -7,6 +7,7 @@ import {
   markMerged,
   markMergeRefused,
   markMergeRetriesExhausted,
+  requeueAtHead,
   requeueToPending,
   transitionToMerging,
   type PendingAutoMerge,
@@ -17,6 +18,8 @@ import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 import { deftAutoMergeHold } from '../../../lib/deft/policy.js';
 import { releaseAutoMergeHold } from '../../../lib/cloister/factory-release-store.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
+import { checksWaitNote } from './merge-check-wait.js';
+import { getMergeRun, setMergeRun } from './merge-queue-service.js';
 import { automaticMergeEligibility, automaticMergeGate } from './merge-set-gate.js';
 
 export const AUTO_MERGE_EXECUTOR_INTERVAL_MS = 30_000;
@@ -63,6 +66,7 @@ const deferredMerges = new Map<string, string>();
 export function _resetMergeRetryCountsForTests(): void {
   mergeRetryCounts.clear();
   deferredMerges.clear();
+  checkWaits.clear();
 }
 
 interface MergeResult {
@@ -75,7 +79,12 @@ interface MergeResult {
   deferred?: boolean;
   /** PAN-4540: the merge gate inside `triggerMerge` refused; no merge ran. */
   refused?: boolean;
+  /** PAN-7238: the head the server pushed; the row waits for its checks there. */
+  rebasedHead?: string;
 }
+
+/** What the executor reads of the gate's facts; the checks tell a wait from a refusal. */
+type GateFacts = Pick<PrFacts, 'headSha'> & Partial<Pick<PrFacts, 'number' | 'open' | 'draft' | 'changesRequested' | 'checks' | 'pendingChecks' | 'mergeable' | 'error'>>;
 
 export interface AutoMergeExecutorDeps {
   now?: () => Date;
@@ -89,7 +98,7 @@ export interface AutoMergeExecutorDeps {
   /** PAN-6518: the release hold of the issue's project; `releaseAutoMergeHold` by default. */
   releaseHold?: (issueId: string) => Promise<string | null>;
   /** The one merge gate (#4040); `automaticMergeGate` (the merge-set gate for a polyrepo issue, PAN-6070) by default. */
-  mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<MergeReadiness & { facts: Pick<PrFacts, 'headSha'> }>;
+  mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<MergeReadiness & { facts: GateFacts }>;
   hasPendingDeploy?: () => Promise<boolean>;
   transition?: (id: number) => boolean;
   markBlocked?: (id: number, reason: string) => boolean;
@@ -99,6 +108,10 @@ export interface AutoMergeExecutorDeps {
   markMerged?: (id: number) => boolean;
   markFailed?: (id: number, reason: string) => boolean;
   requeueToPending?: (id: number, nextScheduledMergeAt: string) => boolean;
+  /** PAN-7238: requeue bound to the head the server pushed. */
+  requeueAtHead?: (id: number, nextScheduledMergeAt: string, headSha: string) => boolean;
+  /** PAN-7238: shows what a waiting row waits for on its merge run. */
+  noteWait?: (issueId: string, note: string) => void;
   mergeIssue?: (issueId: string, headSha: string, kind: PendingAutoMerge['kind']) => Promise<MergeResult>;
   /**
    * #3983: the tracker's live answer for the issue; null when no tracker
@@ -118,6 +131,26 @@ export interface AutoMergeExecutorDeps {
 }
 
 const REQUEUE_BACKOFF_MS = 60_000;
+
+/** PAN-7238: how long a due row may wait for the checks of its head: twice a slow CI run. */
+export const CHECKS_WAIT_LIMIT_MS = 60 * 60_000;
+/** Since when a due row waits for the checks of its head, by row id. In memory: a restart starts it again. */
+const checkWaits = new Map<number, { headSha: string; since: number }>();
+
+/**
+ * PAN-7238: true when the gate refuses only because the forge has not finished
+ * with this head: its checks run or have not started, or its mergeability is
+ * not computed yet. The row then keeps waiting; blocking it would cost a new
+ * cooldown on top of the CI run.
+ */
+function waitsForForge(facts: GateFacts): boolean {
+  if (facts.error || facts.open !== true || facts.draft || facts.changesRequested || facts.mergeable === false) return false;
+  return facts.checks === 'pending' || facts.checks === 'none' || (facts.checks === 'green' && facts.mergeable === null);
+}
+
+function defaultNoteWait(issueId: string, note: string): void {
+  if (getMergeRun(issueId)?.phase === 'queued') setMergeRun(issueId, { notes: note });
+}
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let activeTick: Promise<void> | null = null;
@@ -329,6 +362,17 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
     // its own cooldown: blocking this row lets the scheduler re-arm it.
     const liveHead = gate.facts.headSha;
     const headMoved = Boolean(entry.headSha && liveHead && !sameCommit(entry.headSha, liveHead));
+    const gateFacts: GateFacts = gate.facts;
+    if (!gate.ready && !headMoved && waitsForForge(gateFacts)) {
+      const wait = checkWaits.get(entry.id);
+      const since = wait?.headSha === entry.headSha ? wait.since : nowDate.getTime();
+      if (nowDate.getTime() - since < CHECKS_WAIT_LIMIT_MS) {
+        checkWaits.set(entry.id, { headSha: entry.headSha, since });
+        (deps.noteWait ?? defaultNoteWait)(entry.issueId, checksWaitNote(gateFacts.number, gateFacts));
+        continue;
+      }
+    }
+    checkWaits.delete(entry.id);
     if (!gate.ready || headMoved) {
       const reason = headMoved
         ? `${entry.issueId} PR head moved from ${entry.headSha!.slice(0, 12)} to ${liveHead!.slice(0, 12)} since the auto-merge was scheduled`
@@ -390,7 +434,9 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
       if (result.deferred) {
         deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
         const retryAt = new Date(nowDate.getTime() + REQUEUE_BACKOFF_MS).toISOString();
-        const requeued = (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
+        const requeued = result.rebasedHead
+          ? (deps.requeueAtHead ?? requeueAtHead)(entry.id, retryAt, result.rebasedHead)
+          : (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
         log(requeued
           ? `[auto-merge] merge deferred for ${entry.issueId}; requeued without consuming retry budget for ${retryAt}`
           : `[auto-merge] failed to requeue deferred merge for ${entry.issueId} (#${entry.id})`);

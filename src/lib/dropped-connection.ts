@@ -29,6 +29,7 @@ const NODE_SOCKET_MESSAGES = new Set([
 ]);
 
 const pipeErrors = new WeakSet<Error>();
+const ownOutputErrors = new WeakSet<Error>();
 let watchingPipes = false;
 
 /** Mark every error of our own stdout and stderr and of each child process's streams. Idempotent. */
@@ -38,13 +39,20 @@ export function watchPipes(): void {
   const watch = (stream: unknown): void => {
     (stream as EventEmitter | null)?.on(errorMonitor, (error: Error) => { pipeErrors.add(error); });
   };
-  watch(process.stdout);
-  watch(process.stderr);
+  for (const stream of [process.stdout, process.stderr]) {
+    watch(stream);
+    (stream as EventEmitter).on(errorMonitor, (error: Error) => { ownOutputErrors.add(error); });
+  }
   subscribe('child_process', (message) => {
     const { process: child } = message as { process: ChildProcess };
     // Published before the streams exist; they do by the next tick, before any of them can fail.
     process.nextTick(() => { for (const stream of child.stdio ?? []) watch(stream); });
   });
+}
+
+/** True when our own stdout or stderr failed: whoever started this process has stopped reading, as the desktop app does when it quits. */
+export function isOwnOutputError(error: unknown): boolean {
+  return error instanceof Error && ownOutputErrors.has(error);
 }
 
 /**

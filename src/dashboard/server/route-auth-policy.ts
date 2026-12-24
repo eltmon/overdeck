@@ -79,6 +79,8 @@ export const UNGATED_ROUTE_POLICIES: ReadonlyArray<UngatedRoutePolicy> = [
 export interface RawNodeHandlerPolicy {
   /** The setup function `installRawNodeHandlers` calls. */
   name: string;
+  /** True when it registers a route with the upgrade dispatcher under `name`, in this order. */
+  upgradeRoute?: true;
   /** Listeners it adds directly to the server, by event. */
   listeners: Readonly<Record<string, number>>;
   /** True when it replaces `server.on` to intercept the listeners registered after it. */
@@ -88,22 +90,24 @@ export interface RawNodeHandlerPolicy {
 
 export const RAW_NODE_HANDLERS: ReadonlyArray<RawNodeHandlerPolicy> = [
   { name: 'guardConnections', listeners: {}, wrapsOn: false, guard: 'admits nothing: it wraps server.emit so that every connection keeps an error listener and an upgrade handler that throws closes only its own connection (PAN-7249)' },
-  { name: 'setupRelayIngressGuard', listeners: { upgrade: 1 }, wrapsOn: true, guard: 'refuses every WebSocket upgrade on an MCP relay socket with 403; every upgrade listener registered after it is skipped for relay sockets (PAN-5492)' },
-  { name: 'setupWorkspaceWakeHost', listeners: { upgrade: 1 }, wrapsOn: true, guard: 'answers only wake-router requests (Traefik marker header) from a trusted local caller (isTrustedLocalNodeRequest); mutations go through rejectUnsafeDashboardMutationRequest' },
-  { name: 'setupTerminalWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/terminal: authorizeDashboardUpgrade (trusted Origin, credential, operate scope)' },
-  { name: 'setupLinkedWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/linked/<environmentId>/{rpc,terminal}: authorizeDashboardUpgrade, admin scope for a browser; /rpc over a channel admits only a paired phone with read:conversations and forwards its ceiling (PAN-4887); every other channel caller, and /terminal over any channel, gets no-chained-hops' },
-  { name: 'setupForwardWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/forward: authorizeDashboardUpgrade with the forward scope, secure channel only' },
-  { name: 'setupBrowserBridgeWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/browser-bridge: authorizeDashboardUpgrade with the forward scope, secure channel only, machine credentials only, agent actors fenced (PAN-6047)' },
-  { name: 'setupBrowserTunnelWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/browser-tunnel: authorizeDashboardUpgrade with the forward scope, secure channel only, agent actors fenced; destinations pass the tunnel destination policy (PAN-6047)' },
-  { name: 'setupBrowserDeviceTunnelWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/browser-device-tunnel: authorizeDashboardUpgrade with the operate scope, secure channel only, phone credentials only, browser.network.phone_tunnel on; destinations are this machine\'s loopback only (PAN-6051)' },
-  { name: 'setupBrowserDesktopTunnelWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/browser-desktop-tunnel: authorizeDashboardUpgrade with the forward scope, plain sockets only, person credentials only, gated by decidePreviewTunnel; loopback destinations only (PAN-6050)' },
-  { name: 'setupKnowledgeViewerProxy', listeners: { upgrade: 1 }, wrapsOn: true, guard: "knowledge viewer HTTP and WebSocket proxy: the per-project viewer access token, then (HTTP with the cookie) only the viewer's own pages, (WebSocket) an Origin check" },
-  { name: 'setupVoiceWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/voice: authorizeDashboardUpgrade, admin scope' },
-  { name: 'setupAutoPresoWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/autopreso: authorizeDashboardUpgrade, admin scope' },
+  { name: 'upgrade dispatcher', listeners: { upgrade: 1 }, wrapsOn: true, guard: 'admits nothing: it gives each upgrade to the first upgradeRoute below that takes it, else to Effect (upgrade-dispatcher.ts, PAN-7249)' },
+  { name: 'setupRelayIngressGuard', upgradeRoute: true, listeners: {}, wrapsOn: false, guard: 'refuses every WebSocket upgrade on an MCP relay socket with 403; it is the first upgrade route, so nothing else sees a relay socket (PAN-5492)' },
+  { name: 'setupWorkspaceWakeHost', upgradeRoute: true, listeners: {}, wrapsOn: true, guard: 'answers only wake-router requests (Traefik marker header) from a trusted local caller (isTrustedLocalNodeRequest); mutations go through rejectUnsafeDashboardMutationRequest' },
+  { name: 'setupTerminalWebSocket', upgradeRoute: true, listeners: {}, wrapsOn: false, guard: '/ws/terminal: authorizeDashboardUpgrade (trusted Origin, credential, operate scope)' },
+  { name: 'setupLinkedWebSocket', upgradeRoute: true, listeners: {}, wrapsOn: false, guard: '/ws/linked/<environmentId>/{rpc,terminal}: authorizeDashboardUpgrade, admin scope for a browser; /rpc over a channel admits only a paired phone with read:conversations and forwards its ceiling (PAN-4887); every other channel caller, and /terminal over any channel, gets no-chained-hops' },
+  { name: 'setupForwardWebSocket', upgradeRoute: true, listeners: {}, wrapsOn: false, guard: '/ws/forward: authorizeDashboardUpgrade with the forward scope, secure channel only' },
+  { name: 'setupBrowserTunnelWebSocket', upgradeRoute: true, listeners: {}, wrapsOn: false, guard: '/ws/browser-tunnel: authorizeDashboardUpgrade with the forward scope, secure channel only, agent actors fenced; destinations pass the tunnel destination policy (PAN-6047)' },
+  { name: 'setupBrowserDeviceTunnelWebSocket', upgradeRoute: true, listeners: {}, wrapsOn: false, guard: '/ws/browser-device-tunnel: authorizeDashboardUpgrade with the operate scope, secure channel only, phone credentials only, browser.network.phone_tunnel on; destinations are this machine\'s loopback only (PAN-6051)' },
+  { name: 'setupBrowserDesktopTunnelWebSocket', upgradeRoute: true, listeners: {}, wrapsOn: false, guard: '/ws/browser-desktop-tunnel: authorizeDashboardUpgrade with the forward scope, plain sockets only, person credentials only, gated by decidePreviewTunnel; loopback destinations only (PAN-6050)' },
+  { name: 'setupBrowserBridgeWebSocket', upgradeRoute: true, listeners: {}, wrapsOn: false, guard: '/ws/browser-bridge: authorizeDashboardUpgrade with the forward scope, secure channel only, machine credentials only, agent actors fenced (PAN-6047)' },
+  { name: 'setupKnowledgeViewerProxy', upgradeRoute: true, listeners: {}, wrapsOn: true, guard: "knowledge viewer HTTP and WebSocket proxy: the per-project viewer access token, then (HTTP with the cookie) only the viewer's own pages, (WebSocket) an Origin check" },
+  { name: 'setupVoiceWebSocket', upgradeRoute: true, listeners: {}, wrapsOn: false, guard: '/ws/voice: authorizeDashboardUpgrade, admin scope' },
+  { name: 'setupAutoPresoWebSocket', upgradeRoute: true, listeners: {}, wrapsOn: false, guard: '/ws/autopreso: authorizeDashboardUpgrade, admin scope' },
   {
     name: 'installChannelListener',
-    listeners: { upgrade: 1, close: 1 },
-    wrapsOn: true,
+    upgradeRoute: true,
+    listeners: { close: 1 },
+    wrapsOn: false,
     guard: 'secure channels: Noise handshake against a pinned machine, phone or connector key, or a live pairing or approval credential; /ws/link the same; channel requests then face the gate as channel credentials only',
   },
 ];

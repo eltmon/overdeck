@@ -10,7 +10,9 @@
  * never stored), and the page reads `GET /api/needs-you/feeds?revision=N`.
  * `watched-reads.ts` holds the rules for the check, the read and a failing source.
  */
+import { listProjectsSync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
+import { type IssueStateGaps, issueStateGaps, NO_ISSUE_STATE_GAPS } from './issue-states-known.js';
 import { createWatchedReads, type WatchedAnswers } from './watched-reads.js';
 
 export const NEEDS_YOU_FEEDS = [
@@ -22,7 +24,10 @@ export type NeedsYouFeedName = (typeof NEEDS_YOU_FEEDS)[number];
 /** Each source answers with the body of its own route. */
 export type NeedsYouSources = Record<NeedsYouFeedName, () => unknown>;
 
-export type NeedsYouFeeds = WatchedAnswers<NeedsYouFeedName>;
+export interface NeedsYouFeeds extends WatchedAnswers<NeedsYouFeedName> {
+  /** PAN-7255: projects whose issue states are not known since the start; absent when all are. */
+  issueStateGaps?: IssueStateGaps;
+}
 
 /** Free memory moves on every read, so only its band counts as a change. */
 function restartChangeKey(data: { pressure?: { band?: unknown } | null }): unknown {
@@ -30,10 +35,22 @@ function restartChangeKey(data: { pressure?: { band?: unknown } | null }): unkno
   return { ...rest, band: pressure?.band ?? null };
 }
 
-export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: number) => void) {
+export function createNeedsYouState(
+  sources: NeedsYouSources,
+  emit: (revision: number) => void,
+  readGaps: () => IssueStateGaps = () => NO_ISSUE_STATE_GAPS,
+) {
+  const gaps = (): Pick<NeedsYouFeeds, 'issueStateGaps'> => {
+    const issueStateGaps = readGaps();
+    return issueStateGaps.waiting.length + issueStateGaps.failed.length > 0 ? { issueStateGaps } : {};
+  };
   const watched = Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, { read: sources[name] }])) as Record<NeedsYouFeedName, { read: () => unknown }>;
-  const state = createWatchedReads('needs-you', { ...watched, backendRestart: { read: sources.backendRestart, changeKey: restartChangeKey } }, emit);
-  return { ...state, wake: (name: NeedsYouFeedName = 'pendingInput'): void => state.wake(name) };
+  const state = createWatchedReads('needs-you', { ...watched, backendRestart: { read: sources.backendRestart, changeKey: restartChangeKey } }, emit, gaps);
+  return {
+    ...state,
+    read: async (wanted?: number): Promise<NeedsYouFeeds> => ({ ...await state.read(wanted), ...gaps() }),
+    wake: (name: NeedsYouFeedName = 'pendingInput'): void => state.wake(name),
+  };
 }
 
 /** The routes are imported on first use: they import services that import this module's callers. */
@@ -63,7 +80,7 @@ const state = createNeedsYouState(defaultSources, (revision) => {
   } catch (error) {
     console.warn('[needs-you] change event not sent:', error instanceof Error ? error.message : error);
   }
-});
+}, () => issueStateGaps(listProjectsSync()));
 
 export const readNeedsYouFeeds = state.read;
 export const retainNeedsYouWatch = state.retain;

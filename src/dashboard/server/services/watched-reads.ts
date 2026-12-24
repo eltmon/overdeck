@@ -61,6 +61,8 @@ export function createWatchedReads<Name extends string>(
   label: string,
   sources: Record<Name, WatchedSource>,
   emit: (revision: number) => void,
+  /** Sent beside the answers by the caller. It is compared at every check, so it must be cheap; `{}` when there is nothing. */
+  alongside: () => object = () => ({}),
 ) {
   const names = Object.keys(sources) as Name[];
   const slots = Object.fromEntries(names.map((name) => [name, {}])) as Record<Name, Slot>;
@@ -73,6 +75,7 @@ export function createWatchedReads<Name extends string>(
   let checkTimer: ReturnType<typeof setInterval> | null = null;
   let watchers = 0;
   const woken = new Set<Name>();
+  let alongsideKey = '{}';
 
   const changed = (): void => {
     revision += 1;
@@ -126,6 +129,9 @@ export function createWatchedReads<Name extends string>(
 
   /** The periodic check: a source still being read is left alone. */
   const check = (): void => {
+    const key = JSON.stringify(alongside());
+    if (key !== alongsideKey) changed();
+    alongsideKey = key;
     for (const name of names) if (!slots[name].running && isDue(name)) void refresh(name);
   };
 

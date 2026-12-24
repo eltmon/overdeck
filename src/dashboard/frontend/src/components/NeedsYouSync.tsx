@@ -10,7 +10,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { AGENT_QUESTIONS_QUERY_KEY } from '../lib/agentQuestions';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../lib/backendRestartRecovery';
 import { BUDGET_HOLDS_QUERY_KEY } from '../lib/budgetHolds';
-import { useNeedsYouPush } from '../lib/needsYouPush';
+import { type IssueStateGaps, NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../lib/needsYouPush';
 import { useDashboardStore } from '../lib/store';
 import { USAGE_LIMIT_HOLD_QUERY_KEY } from '../lib/usageLimitHold';
 import { useWatchedAnswers, type WatchedBody } from '../lib/useWatchedAnswers';
@@ -36,7 +36,7 @@ const FEEDS: Record<string, { queryKey: readonly string[]; pick: (body: unknown)
   fleet: { queryKey: ['fleet-needs-you'], pick: whole, rows: false },
 };
 
-function applyFeeds(client: QueryClient, { feeds }: WatchedBody): void {
+function applyFeeds(client: QueryClient, { feeds, issueStateGaps }: WatchedBody & { issueStateGaps?: Partial<IssueStateGaps> }): void {
   for (const [name, feed] of Object.entries(FEEDS)) {
     if (!(name in feeds)) continue;
     const data = feed.pick(feeds[name]);
@@ -45,6 +45,8 @@ function applyFeeds(client: QueryClient, { feeds }: WatchedBody): void {
     void client.cancelQueries({ queryKey: feed.queryKey, exact: true });
     client.setQueryData(feed.queryKey, data);
   }
+  // PAN-7255: the projects whose issue states the server does not know yet; none when it names none.
+  useNeedsYouPush.setState({ gaps: { ...NO_ISSUE_STATE_GAPS, ...issueStateGaps } });
 }
 
 export function NeedsYouSync() {

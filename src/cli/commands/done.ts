@@ -31,6 +31,7 @@ import { cleanupWorkflowLabels } from '../../core/state-mapping.js';
 import { getForgeAdapter, type CreateReviewArtifactResult, type ForgeAdapter } from '../../lib/forge.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
 import { extractNumber, resolveIssueId } from '../../lib/issue-id.js';
+import { issueReferenceLine } from '../../lib/issue-pr-reference.js';
 import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
 import { buildMergeSetForIssue } from '../../lib/merge-set.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
@@ -237,7 +238,7 @@ async function refuseIfIssueClosed(issueId: string): Promise<string | null> {
  * `issueRef` replaces the repo-relative `#<n>` (PAN-6944: a member PR links the canonical tracker URL).
  */
 async function buildPrBody(issueId: string, workspacePath: string, issueRef?: string): Promise<string> {
-  const lines = [`**Issue:** ${issueRef ?? `#${extractNumber(issueId) ?? issueId}`}`, ''];
+  const lines = [issueRef ? `**Issue:** ${issueRef}` : issueReferenceLine(issueId), ''];
   try {
     const { readWorkspacePlanSync } = await import('../../lib/xbrief/io.js');
     const items = readWorkspacePlanSync(workspacePath)?.plan.items ?? [];
