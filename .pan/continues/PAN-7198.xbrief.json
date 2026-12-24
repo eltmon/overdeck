@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7198",
   "created": "2026-12-24T04:12:19.655Z",
-  "updated": "2026-12-24T04:33:45.232Z",
+  "updated": "2026-12-24T04:34:22.680Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,134 @@
     "issue-header-stage.ac2": {
       "status": "completed",
       "doneAt": "2026-12-24T04:33:45.232Z"
+    },
+    "viewer-theme": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-theme.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-theme.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-theme.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-theme.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-theme.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-live-status": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-live-status.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-live-status.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-live-status.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-live-status.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-live-status.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-map": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-map.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-map.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-map.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-map.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-readiness": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-readiness.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-readiness.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-readiness.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-readiness.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-readiness.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-rich-text": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-rich-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-rich-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-rich-text.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-rich-text.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-inspection-policy": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-inspection-policy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-inspection-policy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "viewer-inspection-policy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:34:22.679Z"
     }
   }
 }
