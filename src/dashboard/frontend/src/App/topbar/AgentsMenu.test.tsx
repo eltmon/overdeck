@@ -165,16 +165,16 @@ describe('AgentsMenu', () => {
     if (rows.length === 0) expect(menu).toHaveTextContent('Nothing is running.');
   });
 
-  it('shows title, project · role · model and age, newest first', () => {
+  it('shows title, project · role · model, rate and age, newest first', () => {
     setWorking([agentRow('agent-pan-2', 'PAN-2'), CONVERSATION_ROW, agentRow('agent-pan-1', 'PAN-1')]);
     renderMenu();
     fireEvent.click(screen.getByTestId('agents-menu-trigger'));
 
     const rows = screen.getAllByTestId('agents-menu-row');
     expect(rows.map((row) => row.textContent)).toEqual([
-      'Fort 3D pop-in fixesconversation · claude-fable-5-26m ago',
-      'PAN-1 — First issueoverdeck · building · claude-opus-5-512m ago',
-      'PAN-2 — Second issueoverdeck · building · gpt-6.141m ago',
+      'Fort 3D pop-in fixesconversation · claude-fable-5-2—6m ago',
+      'PAN-1 — First issueoverdeck · building · claude-opus-5-5—12m ago',
+      'PAN-2 — Second issueoverdeck · building · gpt-6.1—41m ago',
     ]);
   });
 
@@ -426,6 +426,40 @@ describe('AgentsMenu', () => {
       act(() => trigger().focus());
       expect(card()).toBeNull();
     });
+  });
+
+  it('shows the larger graph, the rate, and a rate for each row in the menu (PAN-7208)', () => {
+    setWorking([
+      { ...CONVERSATION_ROW, sessionId: 'conv-20260718-aa01', harness: 'codex' },
+      { ...agentRow('agent-pan-1', 'PAN-1'), sessionId: 'agent-pan-1', harness: 'claude-code' },
+      { ...agentRow('agent-pan-2', 'PAN-2'), sessionId: 'agent-pan-2', harness: 'kimi-code' },
+    ]);
+    renderMenu();
+    act(() => setTokenRate(47_000, { sessions: [{ sessionId: 'conv-20260718-aa01', output: 4_720 }] }));
+    fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+
+    const menu = within(screen.getByTestId('agents-menu'));
+    expect(menu.getByTestId('token-rate-graph')).toHaveAttribute('width', '96');
+    expect(menu.getByTestId('token-rate-graph')).toHaveAttribute('height', '24');
+    expect(menu.getByTestId('agents-menu-rate')).toHaveTextContent('47k/min');
+    // No breakpoint hides them in the menu.
+    expect(menu.getByTestId('agents-menu-rate').parentElement!.outerHTML).not.toMatch(/max-(sm|md|lg|xl):/);
+
+    const rates = menu.getAllByTestId('agents-menu-row-rate');
+    expect(rates.map((rate) => rate.textContent)).toEqual(['4.7k/min', '0/min', '—']);
+    expect(rates[1]).not.toHaveAttribute('title');
+    expect(rates[2]).toHaveAttribute('title', 'Kimi Code does not report its tokens while it runs.');
+  });
+
+  it('shows no graph and no rates in the menu when the Appearance switch is off (PAN-7208)', () => {
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ tokenRate: false }));
+    setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+    renderMenu();
+    fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+    const menu = within(screen.getByTestId('agents-menu'));
+    expect(menu.queryByTestId('token-rate-graph')).toBeNull();
+    expect(menu.queryByTestId('agents-menu-rate')).toBeNull();
+    expect(menu.queryByTestId('agents-menu-row-rate')).toBeNull();
   });
 
   it('shows no token rate and opens no stream when the Appearance switch is off (PAN-7208)', () => {

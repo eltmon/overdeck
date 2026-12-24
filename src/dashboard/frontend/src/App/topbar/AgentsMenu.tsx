@@ -31,7 +31,7 @@ import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownPro
 import { triggerEmergencyStop } from '../../components/EmergencyStopOverlay';
 import { triggerShutdownDialog } from '../../components/ShutdownDialog';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../components/shared/ContextMenu';
-import { formatTokenRate, rowReporting, tokenRateView, useTokenRate, type TokenRateView } from '../../lib/tokenRate';
+import { formatTokenRate, rowRate, rowReporting, tokenRateView, useTokenRate, type TokenRateState, type TokenRateView } from '../../lib/tokenRate';
 import { Tooltip, TooltipProvider } from '../../components/shared/Tooltip';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { useUIPreferences } from '../../hooks/useUIPreferences';
@@ -175,15 +175,28 @@ export function AgentsMenu() {
         </TooltipProvider>
       ) : trigger}
       {open && (
-        <AgentsMenuPopover rows={working.rows} count={count} onClose={() => setOpen(false)} triggerRef={triggerRef} />
+        <AgentsMenuPopover
+          rows={working.rows}
+          count={count}
+          tokenRate={prefs.tokenRate ? { state: tokenRate, view } : null}
+          onClose={() => setOpen(false)}
+          triggerRef={triggerRef}
+        />
       )}
     </div>
   );
 }
 
-function AgentsMenuPopover({ rows, count, onClose, triggerRef }: {
+function RowRate({ state, row }: { state: TokenRateState; row: WorkingRow }) {
+  const { text, title } = rowRate(state, row);
+  return <span data-testid="agents-menu-row-rate" title={title} className="block tabular-nums">{text}</span>;
+}
+
+function AgentsMenuPopover({ rows, count, tokenRate, onClose, triggerRef }: {
   rows: WorkingRow[];
   count: number;
+  /** Null while the Appearance switch is off (PAN-7208). */
+  tokenRate: { state: TokenRateState; view: TokenRateView } | null;
   onClose: () => void;
   triggerRef: RefObject<HTMLButtonElement | null>;
 }) {
@@ -238,7 +251,15 @@ function AgentsMenuPopover({ rows, count, onClose, triggerRef }: {
       returnFocusRef={triggerRef}
       className="absolute right-0 top-full z-50 mt-1.5 w-[340px]"
     >
-      <div className="eyebrow px-2 pb-1 pt-1.5">Working now</div>
+      <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-1.5">
+        <span className="eyebrow">Working now</span>
+        {tokenRate && (
+          <span className="inline-flex items-center gap-2 text-[11.5px] tabular-nums text-muted-foreground">
+            <TokenRateGraph view={tokenRate.view} width={96} height={24} />
+            <span data-testid="agents-menu-rate">{rateText(tokenRate.view)}</span>
+          </span>
+        )}
+      </div>
       {menuRows.length === 0 ? (
         <div className="px-3 py-1.5 text-xs text-muted-foreground">Nothing is running.</div>
       ) : (
@@ -256,7 +277,8 @@ function AgentsMenuPopover({ rows, count, onClose, triggerRef }: {
               <span className="block truncate font-medium">{title}</span>
               {subLine && <span className="block truncate text-[11.5px] text-muted-foreground">{subLine}</span>}
             </span>
-            <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+            <span className="ml-auto shrink-0 text-right text-[11px] text-muted-foreground">
+              {tokenRate && <RowRate state={tokenRate.state} row={row} />}
               {activityAt ? relativeTime(activityAt, now) : ''}
             </span>
           </MenuItemButton>
