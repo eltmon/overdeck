@@ -1562,6 +1562,17 @@ and the activity feed names the workspace that was kept, and why.
 | Swarm slot clean-up (`deacon-swarm-gc.ts`) | no, the merged slot branch decides | yes |
 | An operator's reset, cancel, `pan wipe`, `pan workspace destroy` | no | no: it is asked for |
 
+**Deleted without a question**, because it can be made again or nobody can tell:
+
+- `node_modules/` and the build and cache folders (`dist/`, `build/`, `target/`,
+  `.venv/`, `.next/`, …), whatever they hold;
+- every other gitignored file that the list below does not name: logs, uploads,
+  generated code. Most workspaces hold some, so keeping them all would keep nearly
+  every folder;
+- the pipeline's own records and the files Overdeck wrote and nobody changed;
+- the Docker volumes of the workspace's stack, together with the folder: the data
+  of a database that runs in a container is not checked.
+
 Before the reaper removes a folder it runs `checkWorkspaceUncommittedWork`
 (`src/lib/workspaces/uncommitted-work.ts`) and keeps the folder, the branches
 and the volumes on any doubt. Besides `git status` entries, it keeps the
@@ -1571,8 +1582,10 @@ workspace for what `git status` cannot show (PAN-5990, PAN-6006):
   (`unheld-commits.ts`). In a polyrepo wrapper, every commit, merge commit and
   stash entry may touch only `.gitignore` and pipeline records; a merge commit
   is judged by its diff against its first parent.
-- A known-precious gitignored file: `.env*`, a database dump, anything under
-  `.tmp/` (`ignored-work.ts`). A gitignored `.devcontainer/` is inspected too.
+- A gitignored file that nothing rebuilds (`PRECIOUS_NAMES` in
+  `ignored-work.ts`): `.env*` and `.envrc`, a database, a dump or a database's
+  data folder, a key, a secrets or credentials file, local configuration
+  (`*.local.*`), Terraform state, and anything under `.tmp/`. A gitignored `.devcontainer/` is inspected too.
 - A git checkout inside a gitignored folder (`vendor/x/`,
   `.claude/worktrees/x/`). The walk skips `node_modules/` and build and cache
   output and is bounded at 20,000 folders and 16 levels; past a bound the

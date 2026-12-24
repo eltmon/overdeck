@@ -53,6 +53,7 @@ const { finishStrike } = await import('../../src/lib/cloister/strike-completion.
 const { detachAndRemoveSlotWorkspace, runSwarmGitCommand } = await import('../../src/lib/cloister/deacon-swarm-gc.js');
 const { cleanupClosedIssueWorkspaces } = await import('../../src/lib/workspaces/closed-issue-workspaces.js');
 const { clearIssueClosedCache, confirmClosedForRemoval, isTrackerIssueClosed, readLiveTrackerIssueState } = await import('../../src/lib/cloister/issue-closed.js');
+const { workLostByRemoval } = await import('../../src/lib/workspaces/removal-guard.js');
 const { defaultHygieneRunner } = await import('../../src/lib/hygiene.js');
 const { _resetGitHubIssueWriteForTests } = await import('../../src/lib/tracker/github-issue-write.js');
 
@@ -96,7 +97,7 @@ beforeEach(() => {
   git(root, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
   git(root, 'init', '-q', '-b', 'main', project);
   git(project, 'remote', 'add', 'origin', join(root, 'origin.git'));
-  writeFileSync(join(project, '.gitignore'), 'workspaces/\n.env\n');
+  writeFileSync(join(project, '.gitignore'), 'workspaces/\n.env\nvendor/\n');
   commit(project, 'a.txt');
   git(project, 'push', '-q', 'origin', 'main');
   Object.assign(fake, { github: { state: 'CLOSED', title: 'An unrelated issue' }, linear: null, feed: [] });
@@ -129,6 +130,43 @@ describe('unsaved work is never deleted by itself (PAN-7304)', () => {
     expect(git(project, 'branch', '--list', 'feature/lin-1')).toContain('feature/lin-1');
     expect(git(project, 'ls-remote', 'origin', 'refs/heads/feature/lin-1')).not.toBe('');
     expect(fake.feed).toEqual([expect.stringContaining(`Overdeck kept the workspace of LIN-1 (${ws()})`)]);
+  });
+
+  it.each([
+    ['a worktree in an ignored folder', 'vendor/deep/tree', true],
+    ['a worktree in a folder that is not ignored', 'plain/tree', true],
+    ['a clone in a folder that is not ignored', 'src/clone', false],
+  ])('keeps a workspace that holds %s with a new file in it', async (_what, folder, linked) => {
+    landed(worktree('', 'feature/lin-1'), 'feature/lin-1');
+    const nested = join(ws(), folder);
+    if (linked) git(ws(), 'worktree', 'add', '-q', '-b', 'side', nested, 'main');
+    else git(ws(), 'clone', '-q', join(root, 'origin.git'), nested);
+    writeFileSync(join(nested, 'new.txt'), 'new\n');
+    expect(await teardown()).toContain('teardown:work-kept');
+    expect(existsSync(join(nested, 'new.txt'))).toBe(true);
+  });
+
+  it.each([
+    'data/app.sqlite3', 'data/app.db-wal', 'warehouse.duckdb', 'dump.sql.gz', 'data/pg/PG_VERSION', 'data/mysql/ibdata1', 'data/mongo/WiredTiger', 'redis/dump.rdb',
+    'server.pem', 'keys/id_ed25519', 'secrets.json', 'config/service-account.json', 'config.local.yaml', '.envrc', 'infra/terraform.tfstate',
+  ])('keeps a workspace with the ignored file %s', async (name) => {
+    writeFileSync(join(project, '.gitignore'), 'workspaces/\n*\n!.gitignore\n!*.txt\n');
+    git(project, 'commit', '-qam', 'ignore');
+    git(project, 'push', '-q', 'origin', 'main');
+    landed(worktree('', 'feature/lin-1'), 'feature/lin-1');
+    mkdirSync(join(ws(), name, '..'), { recursive: true });
+    writeFileSync(join(ws(), name), 'x\n');
+    expect(await workLostByRemoval(ws(), 'LIN-1', 'merged')).toContain(name);
+  });
+
+  it.each(['app.log', 'lib/index.js', 'tsconfig.tsbuildinfo', '.devcontainer/devcontainer.json', 'node_modules/pkg/key.pem', '.claude/settings.local.json'])('does not keep it for %s', async (name) => {
+    writeFileSync(join(project, '.gitignore'), 'workspaces/\n*\n!.gitignore\n!*.txt\n');
+    git(project, 'commit', '-qam', 'ignore');
+    git(project, 'push', '-q', 'origin', 'main');
+    landed(worktree('', 'feature/lin-1'), 'feature/lin-1');
+    mkdirSync(join(ws(), name, '..'), { recursive: true });
+    writeFileSync(join(ws(), name), 'x\n');
+    expect(await workLostByRemoval(ws(), 'LIN-1', 'merged')).toBeNull();
   });
 
   it('close-out removes a workspace whose work is saved, and an explicit wipe removes any', async () => {
