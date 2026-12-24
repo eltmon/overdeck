@@ -63,6 +63,15 @@ describe('GET /api/conversations/:name/outline', () => {
     const next = await get(`/api/conversations/c1/outline?after=${last}`);
     expect(next.body['rows']).toMatchObject([{ messageId: 'u3', kind: 'typed' }]);
     expect(next.body['transcript']).toBe(first.body['transcript']);
+
+    // Rewritten in place: the same file, but other rows.
+    writeFileSync(transcript.path, prompt(4, 'new'));
+    const rewritten = await get('/api/conversations/c1/outline');
+    expect(rewritten.body['transcript']).not.toBe(first.body['transcript']);
+    expect(rewritten.body['rows']).toMatchObject([{ messageId: 'u4' }]);
+
+    rmSync(transcript.path);
+    expect((await get('/api/conversations/c1/outline')).body).toEqual({ supported: true, transcript: null, complete: true, rows: [] });
   });
 
   it('marks the first message of a handoff, and only that one', async () => {
