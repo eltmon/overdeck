@@ -1,11 +1,12 @@
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { loadConfigSync } from '../config-yaml/load.js';
 import { getOverdeckHome, packageRoot } from '../paths.js';
 import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { verificationWorkerDir } from './early-review-admission.js';
 import { lastPipelineEntry } from './pipeline-journal.js';
 import { primaryShaFromAnchor } from './verified-head.js';
 import { classifyWorkspaceVerificationHead, isSameVerificationHead } from './verification-head.js';
@@ -49,15 +50,6 @@ const POLL_MS = 250;
 const MAX_RUN_MS = 65 * 60 * 1000;
 const WORKER_EXIT_POLL_MS = 50;
 const WORKER_EXIT_GRACE_MS = 1_000;
-
-function safeIssueId(issueId: string): string {
-  return issueId.toLowerCase().replace(/[^a-z0-9-]/g, '-');
-}
-
-/** Outside every workspace: what an agent cannot write from its worktree. */
-export function verificationWorkerDir(issueId: string): string {
-  return join(getOverdeckHome(), 'verification-workers', safeIssueId(issueId));
-}
 
 function statePath(issueId: string): string {
   return join(verificationWorkerDir(issueId), 'state.json');
@@ -149,7 +141,7 @@ export function listAdoptableVerificationWorkers(logPrefix: string): WorkerState
     } catch {
       continue;
     }
-    if (typeof issueId !== 'string' || safeIssueId(issueId) !== entry) continue;
+    if (typeof issueId !== 'string' || basename(verificationWorkerDir(issueId)) !== entry) continue;
     const state = readVerificationWorkerState(issueId);
     if (!state || state.logPrefix !== logPrefix) continue;
     const finished = existsSync(state.resultPath);
@@ -186,7 +178,7 @@ export function listActiveVerificationWorkers(): WorkerState[] {
     } catch {
       continue;
     }
-    if (typeof issueId !== 'string' || safeIssueId(issueId) !== entry) continue;
+    if (typeof issueId !== 'string' || basename(verificationWorkerDir(issueId)) !== entry) continue;
     if (!isVerificationWorkerActive(issueId)) continue;
     const state = readVerificationWorkerState(issueId);
     if (state) active.push(state);
@@ -235,12 +227,6 @@ export function markVerificationWorkerReviewable(issueId: string, runId: string)
   } catch (err) {
     console.warn(`[verification-supervisor] ${issueId}: could not signal that the review may start:`, err);
   }
-}
-
-/** PAN-7335: the answer of the workspace's newest verification run; null while it runs. */
-export function verificationResultFor(issueId: string, workspacePath: string): VerificationRunnerOutcome | null {
-  const state = readVerificationWorkerState(issueId);
-  return state?.workspacePath === workspacePath ? readResult(state.resultPath) : null;
 }
 
 /**

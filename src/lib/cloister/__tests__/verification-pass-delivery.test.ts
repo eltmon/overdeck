@@ -56,7 +56,7 @@ describe('deliverVerificationPass', () => {
 
     await deliverVerificationPass('PAN-1', undefined, 'request-review');
 
-    expect(mocks.messageAgent.mock.calls[0][1]).toContain('VERIFICATION PASSED for PAN-1. The review convoy');
+    expect(mocks.messageAgent.mock.calls[0][1]).toContain('VERIFICATION PASSED for PAN-1. Its review is');
   });
 
   it('never surfaces needs-you when there is no agent to tell', async () => {

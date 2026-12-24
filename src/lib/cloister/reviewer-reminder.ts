@@ -38,7 +38,7 @@ export interface ReviewerReminderDeps {
   transcriptActivityMs: (agentId: string) => Promise<number | null>;
   currentRunId: (issueId: string, workspace: string) => Promise<string | null>;
   isPaused: (issueId: string) => boolean;
-  send: (agentId: string, message: string) => Promise<unknown>;
+  send: (agentId: string, message: string) => Promise<{ ok: boolean; failure?: string }>;
 }
 
 const defaultDeps: ReviewerReminderDeps = {
@@ -53,7 +53,7 @@ const defaultDeps: ReviewerReminderDeps = {
     return head8 === 'unknown' ? null : `agent-${issueId.toLowerCase()}-review-${head8}`;
   },
   isPaused: (issueId) => getIssuePause(issueId).status !== 'unpaused',
-  send: (agentId, message) => deliverAgentMessage(agentId, message, 'reviewer-reminder'),
+  send: (agentId, message) => deliverAgentMessage(agentId, message, 'deacon-lite:remindReviewersWithoutVerdict'),
 };
 
 function lanesStillOwe(entries: readonly PipelineJournalEntry[], workspace: string, parentId: string, runId: string): boolean {
@@ -107,6 +107,7 @@ async function remindOne(state: AgentState, now: number, deps: ReviewerReminderD
 
   const idleMinutes = Math.round((now - active) / 60_000);
   appendPipelineEntry(workspace, { type: 'review.reminded', issueId, source: 'deacon-lite', data: { runId, reviewer: id, idleMinutes } });
-  await deps.send(id, reminder(issueId, runId, idleMinutes));
+  const sent = await deps.send(id, reminder(issueId, runId, idleMinutes));
+  if (!sent.ok) return `remindReviewersWithoutVerdict: could not remind ${id}: ${sent.failure ?? 'no reason given'}`;
   return `remindReviewersWithoutVerdict: reminded ${id} after ${idleMinutes} min without a verdict`;
 }

@@ -214,7 +214,8 @@ describe('request review pipeline', () => {
         onVerificationFailed: step('failed'), onVerificationError: step('error'), onVerificationDeferred: step('deferred'),
         onError: (error) => { order.push(`threw ${String(error)}`); },
       });
-      await vi.waitFor(() => expect(pipeline.isInFlight('PAN-7335')).toBe(false));
+      for (let turn = 0; pipeline.isInFlight('PAN-7335') && turn < 100; turn += 1) await Promise.resolve();
+      expect(pipeline.isInFlight('PAN-7335')).toBe(false);
       return order;
     }
     const signalled = (outcome: object) => async (signal: () => void) => { signal(); await Promise.resolve(); return outcome; };

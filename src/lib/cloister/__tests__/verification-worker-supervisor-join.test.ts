@@ -66,6 +66,7 @@ vi.mock('../verification-worker-launcher.js', () => ({
   },
 }));
 
+import { verificationResultFor } from '../early-review-admission.js';
 import { createRequestReviewPipeline, registerRequestReviewStarter } from '../request-review-pipeline.js';
 import { adoptSurvivingVerificationWorkers } from '../verification-boot-adoption.js';
 import { confirmResumedDispatch } from '../verification-resume-dispatch.js';
@@ -76,7 +77,6 @@ import {
   markVerificationWorkerReviewable,
   readVerificationWorkerState,
   runSupervisedVerification,
-  verificationResultFor,
 } from '../verification-worker-supervisor.js';
 
 /**

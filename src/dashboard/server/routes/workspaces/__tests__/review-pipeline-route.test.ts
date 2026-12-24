@@ -887,7 +887,7 @@ describe('startRequestReviewPipeline — resumed by boot adoption (PAN-4622)', (
   // PAN-7335
   it('starts the reviewer while verification runs, once, and holds its verdict until the pass', async () => {
     execFileSync('git', ['checkout', '--', 'package.json'], { cwd: dirtyWorkspace, stdio: 'ignore' });
-    const { admitVerdict } = await import('../../../../../lib/cloister/early-review.js');
+    const { admitVerdict } = await import('../../../../../lib/cloister/early-review-admission.js');
     let pass!: () => void;
     routeMocks.runVerificationForIssue.mockImplementation((...args: unknown[]) => Effect.promise(async () => {
       (args[4] as { onQuickChecksPassed: () => void }).onQuickChecksPassed();
@@ -896,13 +896,13 @@ describe('startRequestReviewPipeline — resumed by boot adoption (PAN-4622)', (
     }));
 
     expect(await startRequestReviewPipeline('PAN-7335', { source: 'pan-done' })).toEqual({ started: true });
-    await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce());
+    await eventually(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce());
     expect(routeMocks.pushLocalReviewBranches.mock.invocationCallOrder[0]).toBeLessThan(routeMocks.spawnReviewRoleForIssue.mock.invocationCallOrder[0]!);
     expect(requestReviewPipeline.isInFlight('PAN-7335')).toBe(true);
     expect(admitVerdict('PAN-7335', 'agent-pan-7335-review-head0001')).toBe('hold');
 
     pass();
-    await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-7335')).toBe(false));
+    await eventually(() => expect(requestReviewPipeline.isInFlight('PAN-7335')).toBe(false));
     expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce();
     expect(routeMocks.clearVerificationDispatchOwed).toHaveBeenLastCalledWith('PAN-7335');
   });

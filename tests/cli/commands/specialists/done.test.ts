@@ -46,7 +46,7 @@ const {
   mockHoldReviewVerdict: vi.fn(),
 }));
 
-vi.mock('../../../../src/lib/cloister/early-review.js', () => ({ admitVerdict: mockAdmitVerdict }));
+vi.mock('../../../../src/lib/cloister/early-review-admission.js', () => ({ admitVerdict: mockAdmitVerdict }));
 vi.mock('../../../../src/lib/cloister/held-review-verdict.js', () => ({ holdReviewVerdict: mockHoldReviewVerdict }));
 
 // PAN-6464: this suite records `passed` as an agent on a GitHub feature PR

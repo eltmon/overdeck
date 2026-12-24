@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 
-import { admitVerdict, readEarlyReview, settleEarlyReview, startEarlyReview, stopEarlyReview, type EarlyReviewDeps } from '../early-review.js';
+import { admitVerdict, readEarlyReview, verificationWorkerDir } from '../early-review-admission.js';
+import { settleEarlyReview, startEarlyReview, stopEarlyReview, type EarlyReviewDeps } from '../early-review.js';
 import { holdReviewVerdict, pendingHeldVerdict, recordHeldVerdict } from '../held-review-verdict.js';
 import { appendPipelineEntry, lastPipelineEntry, pipelineRunInFlight, readPipelineJournal } from '../pipeline-journal.js';
-import { verificationWorkerDir } from '../verification-worker-supervisor.js';
 
 const ISSUE = 'PAN-7311';
 const RUN = 'agent-pan-7311-review-84d383df';
@@ -175,6 +175,13 @@ describe('when verification ends', () => {
     reviewer = { alive: false, reason: 'no-session' };
     expect(await settle()).toBe(true);
     expect(recordHeld).toHaveBeenCalledWith(expect.objectContaining({ runId: RUN, issueId: ISSUE }));
+  });
+
+  it('does not keep the door closed while the verdict is being recorded', async () => {
+    await start();
+    holdReviewVerdict(workspace, ISSUE, { status: 'blocked', runId: RUN, callerId: null });
+    recordHeld.mockReturnValue(new Promise(() => {}));
+    expect(await settle()).toBe(true);
   });
 
   it('stops the reviewer of a commit that failed, and no other', async () => {

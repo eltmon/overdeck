@@ -475,7 +475,7 @@ async function recordVerdict(
     // PAN-7335: the reviewer may have finished before the verification of its commit was decided.
     // The verdict waits, not the reviewer. Asked again after it is saved: a pass in between had nothing to record yet.
     if (caller.kind === 'agent' && !strike) {
-      const { admitVerdict } = await import('../../../lib/cloister/early-review.js');
+      const { admitVerdict } = await import('../../../lib/cloister/early-review-admission.js');
       let admission = admitVerdict(normalizedIssueId, runId);
       if (admission === 'hold') {
         const { holdReviewVerdict } = await import('../../../lib/cloister/held-review-verdict.js');

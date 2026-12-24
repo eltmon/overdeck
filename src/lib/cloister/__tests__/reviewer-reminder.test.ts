@@ -40,7 +40,7 @@ beforeEach(() => {
   workspace = mkdtempSync(join(tmpdir(), 'reviewer-reminder-'));
   mkdirSync(join(workspace, '.overdeck'));
   pane = 'idle';
-  send = vi.fn(async () => undefined);
+  send = vi.fn(async () => ({ ok: true }));
   reviewer = { id: REVIEWER, issueId: 'PAN-7177', role: 'review', workspace, reviewRunId: RUN, reviewDispatchedAt: DISPATCHED } as Partial<AgentState>;
   journal();
 });
@@ -86,6 +86,11 @@ describe('remindReviewersWithoutVerdict (PAN-7335)', () => {
     journal({ at: at('13:40:00.000'), type: 'operator.decision-requested', data: { questionId: 'od-1', agentId: REVIEWER, question: 'Which?', options: ['A', 'B'] } });
     expect(await remind(10)).toEqual([]);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('says when the reminder could not be sent', async () => {
+    send.mockResolvedValue({ ok: false, failure: 'pane is gone' });
+    expect(await remind(10)).toEqual([`remindReviewersWithoutVerdict: could not remind ${REVIEWER}: pane is gone`]);
   });
 
   it('reminds a convoy parent only when every lane has reported', async () => {

@@ -9,7 +9,7 @@
  * A verdict still counts only for a commit whose verification passed. The merge
  * gate checks approval, CI and mergeability, not verification, so the verdict
  * itself has to wait: `pan admin specialists done review` asks
- * {@link admitVerdict}, and a verdict that is early is saved
+ * `admitVerdict` (`early-review-admission.ts`), and a verdict that is early is saved
  * (`held-review-verdict.ts`) and recorded when verification passes. The answer
  * comes from the worker's result under `<OVERDECK_HOME>/verification-workers`,
  * never from the workspace journal, which the work agent can write.
@@ -18,26 +18,13 @@
  * the durable "already started for this head": a restarted dashboard or a
  * retried verification does not start a second reviewer over a running one.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
+import { readEarlyReview, writeEarlyReview, type EarlyReview } from './early-review-admission.js';
 import { pendingHeldVerdict, recordHeldVerdict } from './held-review-verdict.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 import { deriveReviewRunHead8 } from './review-run-head.js';
-import { clearVerificationDispatchOwed, verificationResultFor, verificationWorkerDir } from './verification-worker-supervisor.js';
-
-export interface EarlyReview {
-  issueId: string;
-  workspacePath: string;
-  /** The heads the reviewer reads; a composite anchor with several repositories. */
-  head: HeadAnchor;
-  runId: string;
-  startedAt: string;
-  /** The reviewer could not be started; the review starts after verification, as without an early start. */
-  startFailed?: true;
-}
+import { clearVerificationDispatchOwed } from './verification-worker-supervisor.js';
 
 export interface EarlyReviewDeps {
   isAlive: (agentId: string) => Promise<LivenessVerdict>;
@@ -54,27 +41,6 @@ const defaultDeps: EarlyReviewDeps = {
   recordHeld: recordHeldVerdict,
   stopReviewers: async (issueId) => (await import('./review-agent.js')).killAllReviewerSessions(undefined, issueId),
 };
-
-const earlyReviewPath = (issueId: string): string => join(verificationWorkerDir(issueId), 'early-review.json');
-
-export function readEarlyReview(issueId: string): EarlyReview | null {
-  try {
-    const parsed = JSON.parse(readFileSync(earlyReviewPath(issueId), 'utf8')) as Partial<EarlyReview>;
-    return typeof parsed.runId === 'string' && typeof parsed.head === 'string' && typeof parsed.workspacePath === 'string' && typeof parsed.startedAt === 'string'
-      ? parsed as EarlyReview
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeEarlyReview(early: EarlyReview): void {
-  const path = earlyReviewPath(early.issueId);
-  mkdirSync(verificationWorkerDir(early.issueId), { recursive: true });
-  const temp = `${path}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(early, null, 2)}\n`);
-  renameSync(temp, path);
-}
 
 /** The early review of the workspace's current head, or null. */
 export async function earlyReviewAtHead(issueId: string, workspacePath: string, overrides: Partial<EarlyReviewDeps> = {}): Promise<EarlyReview | null> {
@@ -148,7 +114,8 @@ export async function settleEarlyReview(issueId: string, workspacePath: string, 
   const state = await stateOf(early, deps);
   if (state === 'dead' || state === 'answered-before') return false;
   clearVerificationDispatchOwed(issueId);
-  if (state === 'held') await deps.recordHeld(early);
+  // Not awaited: the door takes no new request for the issue while this runs, and the author may push a fix at once.
+  if (state === 'held') void deps.recordHeld(early);
   return true;
 }
 
@@ -160,20 +127,4 @@ export async function stopEarlyReview(issueId: string, workspacePath: string, ov
   const { killed, failed } = await deps.stopReviewers(issueId);
   if (killed.length > 0) console.log(`[early-review] ${issueId}: verification failed, stopped ${killed.join(', ')}`);
   if (failed.length > 0) console.warn(`[early-review] ${issueId}: verification failed, but ${failed.join(', ')} could not be stopped; its verdict is refused`);
-}
-
-/**
- * Whether a reviewer's verdict may be recorded: `hold` until its commit's
- * verification is decided, `refuse` when that failed. A review that started
- * after verification has no early start, so it is recorded.
- */
-export function admitVerdict(issueId: string, runId: string | undefined): 'record' | 'hold' | 'refuse' {
-  const early = readEarlyReview(issueId);
-  if (!early || early.runId !== runId) return 'record';
-  switch (verificationResultFor(issueId, early.workspacePath)?.outcome) {
-    case 'passed':
-    case 'skipped': return 'record';
-    case 'failed': return 'refuse';
-    default: return 'hold';
-  }
 }
