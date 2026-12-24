@@ -35,6 +35,7 @@ import { listConversationCommits, listLocalShas } from './conversation-change-co
 import { readRepoHeadFast, readRepoState } from './conversation-change-repo-state.js';
 import { listUncommittedFiles } from './conversation-change-uncommitted.js';
 import { conversationTurnEvidence } from './conversation-turn-evidence.js';
+import { messagesInTimeOrder } from './conversation-turn-index.js';
 import {
   lookupConversation,
   repoRootForDir,
@@ -225,9 +226,8 @@ async function fullResult(
     commits,
     totals: totalsOf(commits, uncommitted),
   };
-  const turnOrder = [...(parsed?.messages ?? [])]
+  const turnOrder = (parsed ? messagesInTimeOrder(parsed.messages) : [])
     .filter((m) => m.role === 'assistant')
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
     .map((m) => m.id);
   const entry: CacheEntry = { ...stamp, head, snapshots, at: now, body, toolOutputOnly, turnOrder };
   remember(conv.name, entry);
