@@ -205,7 +205,7 @@ export function getResourceAllocatedIssues(withScan = false) {
     // Read before the list: a project that is ready here has its scanned rows in the list.
     const scan = withScan ? getResourceScan() : null;
     const issues = yield* Effect.tryPromise({
-      try: async () => sanitizeResourceAllocatedIssues(await getCachedResourceAllocatedIssues()),
+      try: async () => sanitizeResourceAllocatedIssues(await getCachedResourceAllocatedIssues(withScan)),
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
     return jsonResponse(scan ? { issues, scan } : issues);
