@@ -4,6 +4,7 @@ import { Circle, CheckCircle2, Clock, List, GitFork, ListTodo, RefreshCw, Loader
 import { PlanMapViewer } from './xbrief/PlanMapViewer.js';
 import type { XBriefItem, XBriefDocument } from './xbrief/types.js';
 import { taskStatusBucket } from '../lib/taskStatus';
+import { usePlanQuery } from './xbrief/usePlanQuery.js';
 import { LoadingBoundary } from './primitives/LoadingBoundary';
 
 interface TaskTask {
@@ -53,15 +54,7 @@ export function TasksPanel({ issueId }: TasksPanelProps) {
   });
 
   // Fetch the xBRIEF plan (also used to check if plan exists)
-  const { data: planDoc } = useQuery<XBriefDocument | null>({
-    queryKey: ['plan', issueId],
-    queryFn: async () => {
-      const res = await fetch(`/api/workspaces/${issueId}/plan`);
-      if (!res.ok) return null;
-      return res.json();
-    },
-    staleTime: 60_000,
-  });
+  const { data: planDoc } = usePlanQuery(issueId);
   const planHasItems = planDoc != null && (planDoc.plan?.items?.length ?? 0) > 0;
 
   const openTasks = tasksData?.tasks?.filter(t => taskStatusBucket(t.status) !== 'done') || [];

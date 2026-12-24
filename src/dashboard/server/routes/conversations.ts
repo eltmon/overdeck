@@ -1,5 +1,4 @@
 import { detachConversation } from '../../../lib/overdeck/conversation-detach.js';
-import { lookupConversation } from '../../../lib/overdeck/conversation-diffs.js';
 import { conversationSubagentInputRoutes } from './conversation-subagent-input.js';
 import { conversationDiffRoutes } from './conversation-diffs.js';
 import { conversationSkillRoutes } from './conversation-skills.js';
@@ -20,11 +19,8 @@ import { isolatedCallerOf, stripPendingQuestionForIsolated } from '../isolated-a
 import { authorizeControlAck } from './self-or-internal.js';
 import * as self from './conversations.js';
 import { crossSiteWriteRefusal } from '../linked-conversation-proxy.js';
-import { messageCallerForRequest } from '../message-caller.js';
-import { composerCommandAuthorizerForRequest } from '../composer-command-authorization.js';
 import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
-import { withConversationMessageReceipt } from '../services/conversation-message-receipts.js';
-import { resurfaceIdleSettleAfterMessage } from '../services/conversation-idle-resurface.js';
+import { conversationNameFromKey, conversationReadDependencies, sendConversationMessageAs } from '../services/conversation-message-door.js';
 import {
   backfillConversationModels,
   conversationRuntimeRootPids,
@@ -36,10 +32,8 @@ import {
   handleConversationSwitchModel,
   piConversationSystemPromptFiles,
   resolveAllowedHarness,
-  shouldReportUnresolvedLiveSession,
   spawnConversationSession,
   stopConversationRuntime,
-  tmuxSessionExists,
   waitForConversationRuntimeReady,
   waitForTmuxSession,
 } from '../../../lib/overdeck/conversation-runtime.js';
@@ -96,7 +90,6 @@ import { handleConversationPaneChoiceAnswer } from '../../../lib/overdeck/conver
 import {
   handleConversationImageDelete,
   handleConversationImageUploadFile,
-  handleConversationMessage,
 } from '../../../lib/overdeck/conversation-message.js';
 import { readAttachmentUploadRequest } from './attachment-upload.js';
 import {
@@ -140,7 +133,6 @@ import {
   exactPaneTarget,
   findManagedServerPid,
 } from '../../../lib/tmux.js';
-import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
 import { deliverAgentMessage, writeChannelsBridgeMcpConfig, dismissDevChannelsDialog, clearReadySignal } from '../../../lib/agents.js';
 import { markRespawnPending } from '../services/pending-respawn.js';
 import {
@@ -191,19 +183,7 @@ function getHeader(
   if (Array.isArray(value)) return value[0];
   return value;
 }
-export const conversationReadDependencies = {
-  resolveSessionFile,
-  tmuxSessionExists,
-  listSessionNames: async () => {
-    const live = await listLiveConversationSessions();
-    return live === null ? null : [...live];
-  },
-  shouldReportUnresolvedLiveSession,
-};
-const conversationMessageDependencies = {
-  resolveSessionFile,
-  generateAiTitle: (name: string, message: string) => generateAiTitle(name, message, conversationReadDependencies),
-};
+export { conversationReadDependencies };
 function conversationReadJson(response: { body: unknown; status?: number }): ReturnType<typeof jsonResponse> {
   return jsonResponse(response.body, response.status === undefined ? undefined : { status: response.status });
 }
@@ -347,9 +327,6 @@ const postConversationRoute = HttpRouter.add(
  * judge by, falling back to `key` unchanged so an unknown identifier still
  * reaches the handler and gets its own 404.
  */
-function conversationNameFromKey(key: string): string {
-  return lookupConversation(key)?.name ?? key;
-}
 //
 // Stop the agent for a conversation: kill the tmux session and mark the
 // conversation ended. The conversation row is preserved — it stays in the list
@@ -610,34 +587,9 @@ const postConversationMessageRoute = HttpRouter.add(
     if (!originCheck.ok) {
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
-    const from = messageCallerForRequest(request); // PAN-6286
-    if (!from.ok) return from.response;
     const params = yield* HttpRouter.params;
     const body = yield* readJsonBody;
-    return yield* Effect.promise(async () => {
-      try {
-        const name = conversationNameFromKey(params['name'] ?? '');
-        return await withConversationMessageReceipt(name, body, async (deliveryGate) => {
-          // PAN-6231: composer commands run only for the sender this request's credential permits.
-          const authorizeComposerCommand = composerCommandAuthorizerForRequest(request);
-          const response = await handleConversationMessage(name, body, { ...conversationMessageDependencies, deliveryGate, authorizeComposerCommand, sender: from.caller.sender });
-          resurfaceIdleSettleAfterMessage(name, response.status); // PAN-5611 FR-1
-          return response;
-        });
-      } catch (error: unknown) {
-        const msg = error instanceof Error ? error.message : String(error);
-        // Include the stack so failures are diagnosable after the fact (PAN-1552).
-        console.error('[conversations] send message failed:', error instanceof Error ? (error.stack ?? msg) : msg);
-        if (error instanceof Error && error.name === 'MessageDeliveryFailed') {
-          return jsonResponse({
-            error: 'Delivery could not be confirmed. Check the conversation before sending again.',
-            deliveryUnknown: true,
-            details: msg,
-          }, { status: 504 });
-        }
-        return jsonResponse({ error: 'Delivery could not be confirmed', deliveryUnknown: true }, { status: 500 });
-      }
-    });
+    return yield* Effect.promise(() => sendConversationMessageAs(resolveRequestCredential(request), params['name'] ?? '', body));
   }),
 );
 //

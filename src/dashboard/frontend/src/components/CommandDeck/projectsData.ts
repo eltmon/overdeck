@@ -8,6 +8,7 @@ import { compareIssueIds, projectDeckKey } from '@overdeck/contracts';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
+import type { ProjectScanGap } from './projectScan';
 import type { ProjectFeature } from './ProjectTree/ProjectNode';
 
 /** Sentinel deck key for the "No project" bucket — conversations/terminals not
@@ -164,6 +165,12 @@ export interface ProjectData {
   gitlabRepo?: string | null;
   /** PAN-5161: the projects.yaml `owner` label for registered projects. */
   owner?: string | null;
+  /**
+   * PAN-7251: set while `features` may miss issues, so "none" must not be shown.
+   * `waiting`: the server has not scanned the project since its start. `failed`:
+   * its scans failed so far. Absent: scanned, or a server that does not say.
+   */
+  scan?: ProjectScanGap;
   features: ProjectFeature[];
 }
 
@@ -306,18 +313,25 @@ async function readMembershipError(
   return message;
 }
 
+interface ResourceScanBody {
+  projects: Record<string, { state: 'waiting' | 'failed' | 'ready' }>;
+}
+
 export async function fetchProjects(): Promise<ProjectData[]> {
   // PAN-3527: bounded like every other deck fetch. A request hung against a
   // restarting server would otherwise pin the query in its first load, and
   // every later poll or invalidation joins the hung promise.
   const [issuesRes, registeredRes] = await Promise.all([
-    fetchWithTimeout('/api/issues/resource-allocated'),
+    fetchWithTimeout('/api/issues/resource-allocated?scan=1'),
     fetchWithTimeout('/api/registered-projects'),
   ]);
   if (!issuesRes.ok) throw new Error('Failed to fetch resource-allocated issues');
   if (!registeredRes.ok) throw new Error('Failed to fetch registered projects');
 
-  const issues = await issuesRes.json() as ProjectFeature[];
+  // PAN-7251: a server without the scan state answers the plain list.
+  const body = await issuesRes.json() as ProjectFeature[] | { issues: ProjectFeature[]; scan?: ResourceScanBody };
+  const issues = Array.isArray(body) ? body : body.issues;
+  const scans = Array.isArray(body) ? undefined : body.scan?.projects;
   const registered = await registeredRes.json() as RegisteredProjectLite[];
 
   // Start with projects that have qualifying issues
@@ -327,7 +341,9 @@ export async function fetchProjects(): Promise<ProjectData[]> {
   for (const proj of registered) {
     const name = projectDeckKey(proj);
     const existing = projectMap.get(name);
-    const repos = { githubRepo: proj.githubRepo ?? null, gitlabRepo: proj.gitlabRepo ?? null, owner: proj.owner ?? null };
+    const state = scans?.[proj.key]?.state;
+    const scan = state === 'waiting' || state === 'failed' ? { scan: state } : {};
+    const repos = { githubRepo: proj.githubRepo ?? null, gitlabRepo: proj.gitlabRepo ?? null, owner: proj.owner ?? null, ...scan };
     projectMap.set(name, existing
       ? { ...existing, key: proj.key, path: proj.path, ...repos }
       : { key: proj.key, name, path: proj.path, ...repos, features: [] });

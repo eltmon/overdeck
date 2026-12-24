@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { boxesPerRow, layoutDagRows, ROW_BOX_HEIGHT, type DagLevel, type DagRowsLayout, type DagRowsEdge } from '../dagRows';
+import { largePlan } from './dagPlans';
 
 const edge = (from: string, to: string): DagRowsEdge => ({ from, to });
 const names = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix}${i}`);
@@ -44,6 +45,7 @@ function expectSound(layout: DagRowsLayout<DagRowsEdge>, width: number) {
   }
 }
 
+const large = largePlan();
 const cases: Array<{ name: string; levels: DagLevel[]; edges: DagRowsEdge[] }> = [
   { name: 'one box', levels: [{ ids: ['a'] }], edges: [] },
   { name: 'a chain of nine', levels: names('n', 9).map((id) => ({ ids: [id] })), edges: names('n', 8).map((id, i) => edge(id, `n${i + 1}`)) },
@@ -53,6 +55,7 @@ const cases: Array<{ name: string; levels: DagLevel[]; edges: DagRowsEdge[] }> =
     levels: [{ ids: ['a', 'b'] }, { ids: ['f', 'm0', 'm1', 'm2'], group: 'z', pinned: true }, { ids: ['c', 'd'] }],
     edges: [edge('a', 'f'), edge('b', 'f'), edge('f', 'c'), edge('f', 'd'), edge('a', 'd')],
   },
+  { name: '56 items with 120 links', levels: large.levels.map((ids) => ({ ids })), edges: large.edges },
 ];
 
 describe('layoutDagRows', () => {

@@ -6,7 +6,6 @@
  */
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { waitForDelayedBanner } from './fixtures/delayed-banner.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
 const project = { key: 'overdeck', name: 'Overdeck', path: '/workspaces/overdeck' };
@@ -57,7 +56,7 @@ async function mock(page: Page, registry: unknown[]) {
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [project] }));
   await page.route(/\/api\/workspace-registry(\?.*)?$/, (route) => route.fulfill({ json: { workspaces: registry } }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: issues }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: issues }));
   await page.route('**/api/pipeline/membership?*', (route) => route.fulfill({ json: { status: 'ok' } }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: conversations }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
@@ -160,9 +159,6 @@ test('every line drags both ways, survives a reload, and never takes the convers
       await expect(page.getByTestId('sidebar-all-workspaces')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('issues-section-count')).toHaveText('40');
       await expect(row(page, 1)).toBeAttached();
-      // The last line keeps a share of the column, not pixels: a banner that comes after the drag takes
-      // that share of its 35 px from the list.
-      await waitForDelayedBanner(page);
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(300);
     };

@@ -89,6 +89,22 @@ describe('SocketGenerationTracker (PAN-5767)', () => {
     expect(wake).toHaveBeenCalledTimes(1)
   })
 
+  it('says whether a socket is open, and tells a send once when it closes (PAN-7164)', () => {
+    const tracker = new SocketGenerationTracker()
+    expect(tracker.isOpen).toBe(false)
+    tracker.onConnect()
+    expect(tracker.isOpen).toBe(true)
+    const closed = vi.fn()
+    const answered = vi.fn()
+    tracker.onNextClose(closed)
+    tracker.onNextClose(answered)()
+    tracker.onDisconnect()
+    tracker.onConnect()
+    tracker.onDisconnect()
+    expect(closed).toHaveBeenCalledTimes(1)
+    expect(answered).not.toHaveBeenCalled()
+  })
+
   it('a cancelled waiter is not woken (PAN-6645)', () => {
     const tracker = new SocketGenerationTracker()
     const wake = vi.fn()

@@ -3,7 +3,7 @@ import { access, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import type { ConversationResponse, WorkLogEntry } from '@overdeck/contracts';
+import type { ChatMessage, ConversationResponse, WorkLogEntry } from '@overdeck/contracts';
 import type { RecordLocation } from '../../services/conversation/types.js';
 import { resolveToolBodyEntry, selectHistoryPageBefore, toolBodyQuery } from '../../services/conversation/codex-transcript-ranges.js';
 import { Effect, Option } from 'effect';
@@ -25,6 +25,7 @@ import { readPageParams, selectInitialWindow, transcriptIdOf } from '../../servi
 import {
   listAgentTranscriptCandidates,
 } from '../../../../lib/agents/transcript-resolver.js';
+import { withMessageKinds } from '../../../../lib/overdeck/message-kinds.js';
 import { isExternalAgentId, readExternalRegistration } from '../../../../lib/agents/external-registry.js';
 import { checkTranscriptPath } from '../../../../lib/agents/external-paths.js';
 import { resolveFolderGit } from '../../../../lib/git/folder-git.js';
@@ -36,6 +37,7 @@ import {
 } from '../../services/agent-subagents.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
+import { NOT_INDEXED, outlineAfterParam, readTranscriptOutline } from '../conversation-outline.js';
 import {
   execAsync,
   getAgentWorkspace,
@@ -170,6 +172,21 @@ function missingTranscript(id: string, checked: string[]): AgentConversationResu
   return { status: 404, body: { error: `No transcript found for ${id}.`, checked } };
 }
 
+/** The agent's transcript file: the first candidate that exists, and the paths that were looked at. */
+async function selectAgentTranscript(id: string, workspace: string | null) {
+  const candidates = await listAgentTranscriptCandidates(id, workspace ?? '');
+  const checked = candidates.map(({ path }) => path);
+  for (const candidate of candidates) {
+    if (!(await pathExists(candidate.path))) continue;
+    if (!isExternalAgentId(id)) return { selected: candidate, checked };
+    // Another tool wrote this path: re-check it before reading (a regular
+    // file under the transcript roots; never a FIFO, never a symlink escape).
+    const safe = await checkTranscriptPath(candidate.path);
+    return { selected: safe.ok ? { ...candidate, path: safe.path } : null, checked };
+  }
+  return { selected: null, checked };
+}
+
 /**
  * Resolve and parse an agent's conversation JSONL file.
  * Exported for unit testing — the Effect route layer is not directly unit-testable.
@@ -191,20 +208,8 @@ export async function buildAgentConversationResult(
       if (isExternalAgentId(id)) return { status: 404, body: { error: `No subagent ${opts.subagentId} found for ${id}.`, checked: [] } };
       return await buildAgentSubagentResult(id, workspace ?? '', opts.subagentId);
     }
-    const candidates = await listAgentTranscriptCandidates(id, workspace ?? '');
-    const checked = candidates.map(({ path }) => path);
-    let selected: (typeof candidates)[number] | null = null;
-    for (const candidate of candidates) {
-      if (await pathExists(candidate.path)) { selected = candidate; break; }
-    }
+    const { selected, checked } = await selectAgentTranscript(id, workspace);
     if (!selected) return missingTranscript(id, checked);
-    if (isExternalAgentId(id)) {
-      // Another tool wrote this path: re-check it before reading (a regular
-      // file under the transcript roots; never a FIFO, never a symlink escape).
-      const safe = await checkTranscriptPath(selected.path);
-      if (!safe.ok) return missingTranscript(id, checked);
-      selected = { ...selected, path: safe.path };
-    }
 
     const rawResult = selected.kind === 'claude' ? withOpenToolCalls(await readCachedClaudeTranscript(selected.path))
       : selected.kind === 'pi' ? await parsePiConversationMessages(selected.path)
@@ -289,16 +294,34 @@ export async function buildAgentConversationWindowResult(
   const subagentId = query.get('subagentId');
   const result = await buildAgentConversationResult(id, subagentId === null ? {} : { subagentId });
   if (result.status !== 200) return result;
+  // PAN-7204: a subagent's rows get no kind, like in the live stream.
+  const withKinds = <T extends { messages: readonly ChatMessage[] }>(rows: T): T =>
+    subagentId === null ? { ...rows, messages: withMessageKinds(id, rows.messages) } : rows;
   if (page) {
     const input = { ...result.body, historyStartOffset: result.historyStartOffset, historyFormat: result.historyFormat };
     const transcript = await transcriptIdAt(result.transcriptPath);
-    return { status: 200, body: await selectHistoryPageBefore(input, result.transcriptPath, page.before, page.limit, transcript) };
+    return { status: 200, body: withKinds(await selectHistoryPageBefore(input, result.transcriptPath, page.before, page.limit, transcript, { pageMaxBytes: page.maxBytes })) };
   }
   if (query.get('window') === 'initial') {
     const input = { ...result.body, historyStartOffset: result.historyStartOffset, historyFormat: result.historyFormat };
-    return { status: 200, body: { ...result.body, ...selectInitialWindow(input, await transcriptIdAt(result.transcriptPath)) } };
+    return { status: 200, body: { ...result.body, ...withKinds(selectInitialWindow(input, await transcriptIdAt(result.transcriptPath))) } };
   }
   return { status: 200, body: result.body };
+}
+
+/** PAN-7204: the outline of an agent session, as `GET /api/conversations/:name/outline` answers it. */
+export async function buildAgentOutlineResult(id: string, url: string): Promise<{ status: number; body: unknown }> {
+  const after = outlineAfterParam(url);
+  if (after === null) return { status: 400, body: { error: 'after must be a position' } };
+  try {
+    const { selected, checked } = await selectAgentTranscript(id, await agentWorkspaceFor(id));
+    if (!selected) return missingTranscript(id, checked);
+    if (selected.kind !== 'claude') return { status: 200, body: NOT_INDEXED };
+    return { status: 200, body: await readTranscriptOutline(selected.path, after, { session: id, isHandoff: false }) };
+  } catch (err) {
+    console.error('[conversation] outline failed for', id, err);
+    return { status: 500, body: { error: `Failed to load the outline for ${id}.` } };
+  }
 }
 
 /** PAN-4558: the full, unprojected work entry behind an omitted tool body. */
@@ -337,6 +360,17 @@ export const getAgentConversationRoute = HttpRouter.add(
       const result = await buildAgentConversationWindowResult(id, query);
       return jsonResponse(result.body, { status: result.status });
     });
+  })),
+);
+
+export const getAgentConversationOutlineRoute = HttpRouter.add(
+  'GET',
+  '/api/agents/:id/conversation/outline',
+  httpHandler(Effect.gen(function* () {
+    const params = yield* HttpRouter.params;
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const { status, body } = yield* Effect.promise(() => buildAgentOutlineResult(params['id'] ?? '', request.url));
+    return jsonResponse(body, { status });
   })),
 );
 

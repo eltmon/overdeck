@@ -9,7 +9,7 @@
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { readRepoState } from '../overdeck/conversation-change-repo-state.js';
+import { readRepoState, readRepoStateAtOnce } from '../overdeck/conversation-change-repo-state.js';
 
 /** Above this many changed files a checkpoint is taken without asking. */
 export const STAMPED_FILES_MAX = 2_000;
@@ -29,9 +29,12 @@ function changedPaths(status: string): string[] {
   return paths;
 }
 
-/** The state of the working tree at `toplevel` now, or null when it cannot be told: then take the checkpoint. */
-export async function workingTreeStamp(toplevel: string): Promise<string | null> {
-  const { head, status } = await readRepoState(toplevel, { notBefore: Date.now() });
+/**
+ * The state of the working tree at `toplevel` now, or null when it cannot be told: then take the checkpoint.
+ * `atOnce` when somebody waits for the answer; otherwise the `git status` takes its turn behind the background limit.
+ */
+export async function workingTreeStamp(toplevel: string, { atOnce = false }: { atOnce?: boolean } = {}): Promise<string | null> {
+  const { head, status } = await (atOnce ? readRepoStateAtOnce(toplevel) : readRepoState(toplevel, { notBefore: Date.now() }));
   // A failed status reads as no HEAD. U+FFFD stands for bytes that are not UTF-8, so the file cannot be found by that name.
   if (!head || status.includes('\uFFFD')) return null;
   const paths = changedPaths(status);

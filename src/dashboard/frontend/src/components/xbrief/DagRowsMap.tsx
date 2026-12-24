@@ -2,6 +2,9 @@
  * PAN-6396: the wrapped top-to-bottom view of `DagRenderer` (its `rows` prop).
  * Boxes are the caller's HTML at real pixel size, so text never scales; the
  * lines are one SVG behind them. `dagRows.ts` places everything.
+ *
+ * The plan viewer draws this in a shadow root, which the module CSS does not
+ * reach. Its own rules use `data-component` and `data-tone` (PAN-7200).
  */
 import { useId, useState, type ReactNode } from 'react';
 import { layoutDagRows, type DagLevel, type DagRowsEdge } from './dagRows';
@@ -40,7 +43,7 @@ export function DagRowsMap({ edges, view }: { edges: readonly DagRowsEdge[]; vie
         <defs>
           {(['quiet', 'strong'] as const).map((tone) => (
             <marker key={tone} id={`${markerId}-${tone}`} viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-              <path className={styles[tone]} d="M1 1 6 4 1 7" />
+              <path className={styles[tone]} data-tone={tone} d="M1 1 6 4 1 7" />
             </marker>
           ))}
         </defs>
@@ -51,6 +54,7 @@ export function DagRowsMap({ edges, view }: { edges: readonly DagRowsEdge[]; vie
               key={`${edge.from}->${edge.to}`}
               d={d}
               className={styles[tone]}
+              data-tone={tone}
               strokeDasharray={edge.soft ? '4 4' : undefined}
               markerEnd={`url(#${markerId}-${tone})`}
               data-edge={`${edge.from}->${edge.to}`}

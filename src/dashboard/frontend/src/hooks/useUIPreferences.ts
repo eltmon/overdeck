@@ -6,10 +6,13 @@ const CHANGE_EVENT = 'overdeck:ui-prefs-changed';
 export interface UIPreferences {
   /** Shimmer animation on "READY TO MERGE" badges. Default: true */
   readyToMergeShimmer: boolean;
+  /** Token graph and tokens per minute in the top bar, its menu and on the phone (PAN-7208). Default: true */
+  tokenRate: boolean;
 }
 
 const DEFAULTS: UIPreferences = {
   readyToMergeShimmer: true,
+  tokenRate: true,
 };
 
 function load(): UIPreferences {

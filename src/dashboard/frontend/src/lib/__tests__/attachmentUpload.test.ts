@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UploadError, uploadAttachmentOnce } from '../attachmentUpload';
+import { UPLOAD_START_MS, UploadError, uploadAttachmentOnce } from '../attachmentUpload';
+import { pausePolls } from '../pollPause';
 import { installRequestFailureObserver, reportRequestFailure } from '../requestFailures';
 import { FakeUploadXhr } from '../../test-utils/fakeUploadXhr';
 
@@ -7,6 +8,9 @@ vi.mock('../requestFailures', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../requestFailures')>();
   return { ...actual, reportRequestFailure: vi.fn(actual.reportRequestFailure) };
 });
+
+const resumePolls = vi.fn();
+vi.mock('../pollPause', () => ({ pausePolls: vi.fn(() => resumePolls) }));
 
 const file = new File(['png-bytes'], 'shot.png', { type: 'image/png' });
 
@@ -25,6 +29,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   FakeUploadXhr.instances = [];
   vi.mocked(reportRequestFailure).mockClear();
+  vi.mocked(pausePolls).mockClear();
+  resumePolls.mockClear();
   vi.stubGlobal('XMLHttpRequest', FakeUploadXhr);
 });
 
@@ -45,6 +51,27 @@ describe('uploadAttachmentOnce in the browser', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(state.path).toBe('/tmp/shot.png');
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('makes the polls step aside only while no bytes move (PAN-7164)', async () => {
+    const moving = start();
+    moving.xhr.progress(10, 100);
+    await vi.advanceTimersByTimeAsync(UPLOAD_START_MS);
+    expect(pausePolls).not.toHaveBeenCalled();
+
+    const waiting = start();
+    await vi.advanceTimersByTimeAsync(UPLOAD_START_MS);
+    expect(pausePolls).toHaveBeenCalledTimes(1);
+    expect(resumePolls).not.toHaveBeenCalled();
+    waiting.xhr.progress(10, 100);
+    expect(resumePolls).toHaveBeenCalled();
+
+    const failing = start();
+    await vi.advanceTimersByTimeAsync(UPLOAD_START_MS);
+    resumePolls.mockClear();
+    failing.xhr.fail();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resumePolls).toHaveBeenCalled();
   });
 
   it('stalls at 15,000 ms without progress, not at 14,999 ms, and aborts the request', async () => {

@@ -22,8 +22,10 @@
  * `x-overdeck-sender` header is never read: a caller can set it.
  */
 import type { HttpServerRequest } from 'effect/unstable/http';
+import { DASHBOARD_RESUME_NOTE } from '@overdeck/contracts';
 
 import { scopeSatisfies } from '../../lib/access-tokens.js';
+import { originOfSender, runWithMessageOrigin, type MessageOriginInfo } from '../../lib/agents/message-origin.js';
 import { senderFromEnv, tokensFromLaunchMetadata } from '../../lib/terminal-backends/prompt-guard.js';
 import type { PromptSender } from '../../lib/terminal-backends/types.js';
 import { getAgentState } from '../../lib/agents/agent-state-read.js';
@@ -95,4 +97,23 @@ export function messageCallerForRequest(
 ): { ok: true; caller: MessageCaller } | { ok: false; response: ReturnType<typeof jsonResponse> } {
   const result = messageCallerFromCredential(resolveRequestCredential(request));
   return result.ok ? result : { ok: false, response: jsonResponse(result.body, { status: result.status }) };
+}
+
+/**
+ * PAN-7204: for a route that resumes or restarts an agent with an optional
+ * `message`. `resumeAgent` and `restartAgent` deliver that text without its
+ * sender, so `run` gives what they deliver the origin of the request's sender.
+ * Without a message, or with the text of a Resume button, it is Overdeck's own.
+ */
+export function messageOriginForRequest(
+  request: HttpServerRequest.HttpServerRequest,
+  message: string | undefined,
+): { ok: true; run: <T>(deliver: () => Promise<T>) => Promise<T> } | { ok: false; response: ReturnType<typeof jsonResponse> } {
+  let origin: MessageOriginInfo = { origin: 'system', senderId: null };
+  if (message && message !== DASHBOARD_RESUME_NOTE) {
+    const from = messageCallerForRequest(request);
+    if (!from.ok) return from;
+    origin = { origin: originOfSender(from.caller.sender), senderId: from.caller.sender.id };
+  }
+  return { ok: true, run: (deliver) => runWithMessageOrigin(origin, deliver) };
 }

@@ -105,6 +105,7 @@ colleague.
 | **Copy link** | ⋯ → Copy link copies the `overdeck.localhost/conv/<id>` URL; ⋯ → Open in new window opens the conversation in its own window |
 | **Context window meter** | See how much of the window is used, your cue that a handoff is coming |
 | **Bookmarks** | Hover a message and click the bookmark icon below its role icon, or press `Ctrl Alt B`; reopen the list from the header's **Bookmarks** button |
+| **Message bars** | Point at a small line at the left edge of a conversation to see which message it is, and click it to go there; `Ctrl Alt K` and `Ctrl Alt J` go to the previous and next message |
 | **Citations** | Select text in a reply (or your own message), click **Cite** (or press `C`), add an optional comment, and it goes out with your next prompt |
 
 ### Organizing successors
@@ -975,7 +976,8 @@ opens a popover to rename or remove the bookmark.
 The header's **Bookmarks** button shows how many bookmarks the conversation
 has and opens the list; `Ctrl Alt Shift B` / `⌃⌥⇧B` shows or hides it. The
 list shows each bookmark's label and time; clicking a label scrolls the
-timeline to that message and outlines it briefly. Embedded conversation
+timeline to that message and outlines it briefly. A bookmark also has a line
+in its own color among the [message bars](#message-bars). Embedded conversation
 panels (the Flywheel page, workspace view, Agents directory) show the same
 bar once a bookmark exists, so a bookmark set there can be reopened without
 switching to the full conversation view. With no bookmarks yet, the open
@@ -990,6 +992,54 @@ list shows "This message is not in the loaded transcript." A transcript
 Overdeck keeps no conversation record for, such as a work agent's session
 in the issue drawer, shows no bookmark controls. The phone app reads
 bookmarks but cannot add, rename or remove them.
+
+## Message bars
+
+A column of small lines at the left edge of a conversation shows where its
+messages are. Each line stands for one message, and the lines of the part on
+screen are darker. The lines lie in the empty margin, so the text never moves.
+
+<ThemedImage
+  light="/images/dashboard/conversation-message-bars-light.png"
+  dark="/images/dashboard/conversation-message-bars-dark.png"
+  alt="A conversation with message bars at its left edge, and the preview of one message beside its bar"
+/>
+
+A line is stronger the more likely it is that you look for its message:
+
+- **Long and dark:** a message a person typed, in the message box, on a phone or
+  in the terminal.
+- **Shorter and paler:** a message from another agent or conversation. A review
+  agent's findings count as one.
+- **Shortest:** the first message of a handoff, and a compaction.
+
+A bookmark has its own color, at the length of its message. Timers, system
+notifications and Overdeck's own notices have no line, because they'd hide the
+messages you look for.
+
+Point at a line to see the message, the last answer of its turn and the time.
+For an agent's message it also names the sender. Click the line to go there. If
+that part of the conversation isn't loaded yet, Overdeck loads it first. The
+arrows above and below the lines go to the previous and next message. They step
+over the typed messages only when the conversation has any, and over every line
+otherwise. `Ctrl Alt K` / `⌃⌥K` and `Ctrl Alt J` / `⌃⌥J` do the same from the
+message box. When a line has the focus, Up, Down, Home and End move between the
+lines, and Enter goes to the message.
+
+A long conversation can have more messages than there is room for. Neighbors then
+share a line, and the preview says how many more there are. A typed message always
+wins its shared line, and a bookmark on a shared line shows as a small dot.
+
+Overdeck records who sent a message when it delivers it. For messages from before
+this version, and for text typed straight into a terminal, it judges by the text.
+In doubt a message looks like one from another agent, without a name.
+
+For Claude Code conversations the lines cover the whole conversation, however
+long it is. For other agents they cover the messages that are loaded, and a
+dashed line at the top says that older messages are not listed yet. The column is
+hidden when the conversation has fewer than three lines, when the panel is
+narrower than 848 pixels or lower than 240, and in the phone app. The two
+shortcuts still work in a narrow panel.
 
 ## Scheduled runs
 

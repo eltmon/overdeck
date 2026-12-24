@@ -1,0 +1,270 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T07:47:44Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7243: Issue page: the Tasks tab crashes the dashboard when an issue has tasks but its plan cannot be read",
+    "updated": "2026-12-24T07:48:10.407Z"
+  },
+  "plan": {
+    "id": "pan-7243",
+    "title": "Issue page: the Tasks tab crashes the dashboard when an issue has tasks but its plan cannot be read",
+    "status": "running",
+    "uid": "55f90ed9-39e6-4d1c-9284-f4593ed04a9b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-24T07:47:44Z",
+    "updated": "2026-12-24T07:48:10.407Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7243",
+        "label": "PAN-7243",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "Four components share the query key ['plan', issueId] but cache different values for a missing plan. The issue page header caches {}, TasksPanel treats {} as a plan, and reading doc.plan.items throws and takes the dashboard down.",
+      "Proposal": "One hook, usePlanQuery, owns the key and its fetch: 404 is null, other failures throw. TasksPanel, StatusNarrative, HappenedFeed and PlanMapViewer all use it. Tests mount the readers together in the order that crashes today.",
+      "NonGoals": "- No server change: why the tasks and plan routes can disagree is not investigated here.\n- No change to useWorkspacePlanQuery, useWorkspacePlanFileQuery or their keys.\n- No new polling.\n- No handling for a 200 answer without a plan; the route never sends one.\n- No change to the Download button's own fetch in TasksPanel."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Put the shared query in a new hook file, components/xbrief/usePlanQuery.ts, and keep the key.",
+        "rationale": "About 20 test files replace ZoneCOverviewTabs/queries wholesale, so a hook there would be missing in them."
+      },
+      {
+        "summary": "Move PlanMapViewer to the hook too, although the issue names only three components.",
+        "rationale": "It reads the same cache entry with a fourth rule for a missing plan (it throws), so leaving it out would keep the mismatch."
+      },
+      {
+        "summary": "A 404 returns null; any other HTTP failure throws.",
+        "rationale": "The issue asks for null for a missing plan. Throwing on other errors keeps an already loaded plan when a refetch fails, and matches useWorkspacePlanQuery."
+      },
+      {
+        "summary": "Use one staleTime of 60 s for every reader.",
+        "rationale": "Two of the four readers use 60 s already, and PlanMapViewer refreshes by invalidation."
+      },
+      {
+        "summary": "Do not merge the hook with useWorkspacePlanQuery.",
+        "rationale": "That query polls every 30 s and has its own key and invalidation, so merging would add requests to the issue page."
+      }
+    ],
+    "items": [
+      {
+        "id": "shared-plan-hook",
+        "title": "Read the plan through one hook in the Tasks tab, status sentence and Happened feed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:47:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/usePlanQuery.ts",
+            "src/dashboard/frontend/src/components/TasksPanel.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/HappenedFeed.tsx",
+            "src/dashboard/frontend/src/components/TasksPanel.sharedPlan.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/TasksPanel.sharedPlan.test.tsx src/components/TasksDialog.test.tsx src/components/issue-view/TasksSections.test.tsx src/components/Stage/cockpit/HappenedFeed.test.tsx src/components/Stage/cockpit/StatusNarrative.render.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "TasksPanel.sharedPlan.test.tsx passes with 3 tests, and the 4 existing test files pass unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7243.md, which has the full hook and test text. Create components/xbrief/usePlanQuery.ts (key ['plan', issueId], 404 returns null, any other HTTP failure throws, staleTime 60 s, plain useQuery). Replace the inline plan queries in TasksPanel.tsx, StatusNarrative.tsx and HappenedFeed.tsx with it. Add TasksPanel.sharedPlan.test.tsx and list it in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "shared-plan-hook.ac1",
+            "title": "Given the plan request answers 404 and StatusNarrative read it first, when TasksPanel mounts, then it renders the task title and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-plan-hook.ac2",
+            "title": "Given the plan request answers 404 and HappenedFeed read it first, when TasksPanel mounts, then it renders the task title and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-plan-hook.ac3",
+            "title": "Given the plan request answers 500 and StatusNarrative read it first, when TasksPanel mounts, then it renders the task title and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-plan-hook.ac4",
+            "title": "usePlanQuery returns null data for a 404, and TasksPanel.tsx, StatusNarrative.tsx and HappenedFeed.tsx contain no queryFn for the ['plan', issueId] key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-plan-hook.ac5",
+            "title": "scripts/frontend-test-subset.txt contains src/components/TasksPanel.sharedPlan.test.tsx, so CI covers the regression",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-map-shared-hook",
+        "title": "Read the plan through the shared hook in the plan map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:47:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/PlanMapViewer.tsx",
+            "src/dashboard/frontend/src/components/xbrief/PlanMapViewer.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/PlanMapViewer.test.tsx",
+            "grep -rn \"queryKey: \\['plan'\" src/dashboard/frontend/src",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "PlanMapViewer.test.tsx passes with 2 tests",
+            "grep prints exactly 4 lines: usePlanQuery.ts, PlanMapViewer.tsx (invalidateQueries), IssuePlanDocument.tsx (invalidateQueries), IssuePlanDocument.test.tsx (fixture)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7243.md, which has the full test text. Replace the inline useQuery in PlanMapViewer.tsx with usePlanQuery, keep its invalidateQueries effect and its isError || !doc?.plan branch, and correct the header comment. Add PlanMapViewer.test.tsx and list it in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "plan-map-shared-hook.ac1",
+            "title": "Given the plan request answers 404, when PlanMapViewer mounts, then it renders 'No plan to map yet.' and the ['plan', issueId] cache entry contains null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-map-shared-hook.ac2",
+            "title": "Given the plan request returns a plan, when PlanMapViewer mounts, then it renders the title of each plan item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-map-shared-hook.ac3",
+            "title": "A grep for queryKey: ['plan' under src/dashboard/frontend/src shows usePlanQuery.ts as the only file that pairs that key with a fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the shared plan hook and record the fix in the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:47:44Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-7243.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7243.md, which has the exact text. Add the usePlanQuery bullet to docs/ISSUE-VIEW.md after the bullet that starts with TasksPanel, TasksRail, and TasksTab, and create changelog.d/pan-7243.md with one entry under the Fixed heading."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "docs/ISSUE-VIEW.md contains a bullet that names the four readers, usePlanQuery and the ['plan', issueId] key, and says the entry holds null when an issue has no plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "changelog.d/pan-7243.md contains one bullet under #### Fixed that says the Tasks tab lists the tasks when the plan cannot be read, with a link to #7243",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-plan-hook",
+        "to": "plan-map-shared-hook",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-24-PAN-7243-issue-page-the-tasks-tab-crashes-the-dashboard-when-an-issue-has-tasks-but-its-plan-cannot-be-read.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
