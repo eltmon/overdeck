@@ -36,7 +36,7 @@ import { editGitConfig } from './config-in-place.js';
 
 const execFileAsync = promisify(execFile);
 
-export type ExcludeOwner = 'deft' | 'sageox' | 'sync' | 'isolation' | 'review';
+export type ExcludeOwner = 'deft' | 'sageox' | 'sync' | 'isolation' | 'review' | 'plan';
 
 export interface ExcludeTarget {
   scope: 'worktree' | 'common';

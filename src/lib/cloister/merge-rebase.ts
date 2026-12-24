@@ -20,6 +20,7 @@ import { withDeftInstallLifted } from '../deft/lift.js';
 import { moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree, type WorkspaceRepository } from '../git/private-worktree.js';
 import type { GitEnvFor } from '../git/trusted-git-env.js';
 import { commitPendingIssueArtifacts } from '../overdeck/plan-artifact-commit.js';
+import { issuePushPolicy } from '../projects/push-policy.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -127,6 +128,11 @@ async function rebaseHeadAndPush(
     console.log(`${logPrefix} Fetching origin/${baseBranch}...`);
     const target = await tree.fetch(baseBranch, { timeoutMs: 120_000 });
     const behind = parseInt((await execFileAsync('git', ['rev-list', '--count', `${head}..${target}`], inTree)).stdout.trim(), 10);
+    // PAN-7128: Overdeck never rebases or pushes an operator-push branch; the operator brings it up to date.
+    if (issuePushPolicy(issueId) === 'operator') {
+      if (behind === 0) return { success: true, skipped: true, newHead: head };
+      return { success: false, reason: `${featureBranch} is ${behind} commit(s) behind origin/${baseBranch}. Rebase it and push it, then merge again.` };
+    }
     if (behind === 0) {
       console.log(`${logPrefix} Already up-to-date with origin/${baseBranch}`);
       // An approved head is already pushed; otherwise push the cleanup commit the caller may have made.

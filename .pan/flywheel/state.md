@@ -1317,3 +1317,9 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **`/proc/pressure/io` is false on this machine:** about 40 % while `total` stays at 24. Use cpu and memory.
 - **Unstable test on main (PAN-7174):** `pan-7110-conversation-thread.spec.ts:91`, a race between hover and row movement. Rerun the failed job when it is the only failure.
 - **Performance sweep (operator, 2026-12-23):** PAN-5972 with PAN-6176 (started programs), PAN-7176 (server processor, reads, database), PAN-7177 (browser tab), PAN-7178 (lint guards, hooks, temporary folders). One owner for each area.
+
+## 2026-12-24 03:45 UTC — deadline: agents' scratch folders
+
+- **Before 19:45 local time on 2026-12-24 (2026-12-25 00:45 UTC)** PR #7196 must be merged AND live. Until then the 14-day sweep (`src/lib/cloister/agent-tmp-sweep.ts`) does not recognize live agents under `~/.overdeck/tmp/claude-<uid>/s/` and would delete their folders (PAN-7190). Fallback: pause the Deacon; the sweep does not run while it is paused.
+- Two answers are open with the operator: delete about 43 GB of old release-check folders (first table in the PAN-7178 comment 8019315464), and the size rule for scratch folders (proposed: over 500 MB after 3 idle days, the rest after 14). Delete nothing before the answer.
+- PR #7180 (PAN-7164, sending goes first) is a draft on purpose until its author's 300-run experiment shows whether `pan-7160-attachment-upload.spec.ts:221` hangs because of the test or the read gate.

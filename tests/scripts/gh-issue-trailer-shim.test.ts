@@ -13,9 +13,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const SHIM = resolve(__dirname, '../../sync-sources/hooks/gh-issue-trailer-hook');
 
 /** Run `bash <scriptPath>` with `stdin`; a shim that exits before reading stdin makes the write EPIPE. */
-function runShim(scriptPath: string, stdin: string): Promise<{ stdout: string; code: number | null }> {
+function runShim(scriptPath: string, stdin: string, runId = 'RUN-1'): Promise<{ stdout: string; code: number | null }> {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn('bash', [scriptPath]);
+    const child = spawn('bash', [scriptPath], { env: { ...process.env, OVERDECK_FLYWHEEL_RUN_ID: runId } });
     let stdout = '';
     let code: number | null = null;
     let open = 2;
@@ -51,10 +51,20 @@ describe('gh-issue-trailer-hook shim (PAN-6079)', () => {
     expect(result.stdout).toBe('');
   });
 
-  it('runs the bundle when it is beside it', async () => {
-    await writeFile(join(dir, 'gh-issue-trailer-hook.js'), 'process.stdout.write("ran");\n');
-    const result = await runShim(join(dir, 'gh-issue-trailer-hook'), '{}');
+  // PAN-7178: this shim runs before every Bash call, so it starts node only when
+  // the bundle can add a trailer: a Flywheel run is set and the call names a gh issue.
+  it.each([
+    ['a gh issue command in a Flywheel run', 'gh issue create --title x', 'RUN-1', true],
+    ['another command in a Flywheel run', 'ls -la', 'RUN-1', false],
+    ['a gh issue command outside a Flywheel run', 'gh issue create --title x', '', false],
+  ])('decides whether to run the bundle for %s', async (_name, command, runId, runs) => {
+    await writeFile(
+      join(dir, 'gh-issue-trailer-hook.js'),
+      "process.stdout.write(JSON.parse(require('fs').readFileSync(0, 'utf8')).tool_input.command);\n",
+    );
+    const payload = JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
+    const result = await runShim(join(dir, 'gh-issue-trailer-hook'), payload, runId);
     expect(result.code).toBe(0);
-    expect(result.stdout).toBe('ran');
+    expect(result.stdout).toBe(runs ? command : '');
   });
 });

@@ -74,12 +74,14 @@ export const COUNTED_CHECK_CONCLUSIONS: ReadonlySet<string> = new Set(['FAILURE'
  * `test-e2e`) concludes FAILURE when the jobs it needs were cancelled, as a
  * cancelled or re-run workflow run does. That failure is no verdict on the code
  * when every same-prefix check that failed with it (`test-…`, `test (…)`,
- * `test / …`) ended without one.
+ * `test / …`) ended without one. A child may be an aggregate itself (PAN-7199:
+ * `test` needs `test-e2e`, which needs `test-e2e-shard (N/4)`).
  */
 export function failsOnlyOnUncountedChildren<T extends { name: string; conclusion: string }>(check: T, failures: readonly T[]): boolean {
   const prefixes = [`${check.name}-`, `${check.name} (`, `${check.name} / `];
   const children = failures.filter((other) => other !== check && prefixes.some((prefix) => other.name.startsWith(prefix)));
-  return children.length > 0 && children.every((child) => !COUNTED_CHECK_CONCLUSIONS.has(child.conclusion.toUpperCase()));
+  return children.length > 0 && children.every((child) => !COUNTED_CHECK_CONCLUSIONS.has(child.conclusion.toUpperCase())
+    || failsOnlyOnUncountedChildren(child, failures));
 }
 
 /** GitHub's and Go's zero times are not a start. */

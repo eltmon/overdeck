@@ -138,6 +138,59 @@ describe('turnWindows', () => {
       { anchorId: 'a3', assistantIds: ['a3'], firstActivityMs: 5_500, lastActivityMs: 6_500 },
     ]);
   });
+
+  /** The activity bounds as they were before PAN-7161: every turn read every work entry. */
+  function referenceBounds(parsed: ConversationDiffParseResult): Array<[string, number, number]> {
+    const time = (value: string | undefined) => (value && !Number.isNaN(Date.parse(value)) ? Date.parse(value) : null);
+    const sorted = [...parsed.messages].sort((x, y) => (time(x.createdAt) ?? 0) - (time(y.createdAt) ?? 0));
+    const bounds: Array<[string, number, number]> = [];
+    let start = Number.NEGATIVE_INFINITY;
+    let turn: typeof sorted = [];
+    const close = (end: number): void => {
+      const works = parsed.workLog.map((entry) => time(entry.createdAt)).filter((at): at is number => at !== null && at >= start && at < end);
+      const created = turn.map((m) => time(m.createdAt)).filter((at): at is number => at !== null);
+      const completed = turn.map((m) => time(m.completedAt)).filter((at): at is number => at !== null);
+      if (turn.length > 0 && created.length + works.length > 0) {
+        bounds.push([turn.at(-1)!.id, Math.min(...created, ...works), Math.max(...created, ...completed, ...works)]);
+      }
+      turn = [];
+    };
+    for (const m of sorted) {
+      if (m.role === 'user') { close(time(m.createdAt) ?? 0); start = time(m.createdAt) ?? 0; } else turn.push(m);
+    }
+    close(Number.POSITIVE_INFINITY);
+    return bounds;
+  }
+
+  it('gives the bounds of the old code on generated conversations (PAN-7161)', () => {
+    // A fixed generator, so a failure repeats. Few distinct times give many ties; some dates are invalid.
+    let state = 7161;
+    const random = (n: number) => (state = (state * 48_271) % 2_147_483_647) % n;
+    const date = () => (random(10) === 0 ? 'not-a-date' : iso(random(20) * 1_000));
+    for (let round = 0; round < 300; round++) {
+      const parsed = parse(
+        Array.from({ length: random(12) }, (_, i) => ({ ...message(random(3) === 0 ? 'user' : 'assistant', `m${i}`, 0), createdAt: date(), completedAt: date() })),
+        Array.from({ length: random(12) }, (_, i) => ({ ...work(`w${i}`, 0), createdAt: date() })),
+      );
+      expect(turnWindows(parsed).map((w) => [w.anchorId, w.firstActivityMs, w.lastActivityMs])).toEqual(referenceBounds(parsed));
+    }
+  });
+
+  it('parses the date of a work entry once, however many turns there are', () => {
+    const turns = 100;
+    const works = 500;
+    const parsed = parse(
+      Array.from({ length: turns * 2 }, (_, i) => message(i % 2 === 0 ? 'user' : 'assistant', `m${i}`, i * 1_000)),
+      Array.from({ length: works }, (_, i) => work(`w${i}`, i * 400)),
+    );
+    turnWindows(parsed);
+    const spy = vi.spyOn(Date, 'parse');
+    turnWindows(parsed);
+    const again = spy.mock.calls.length;
+    spy.mockRestore();
+    // Only the messages' own dates: the work log is not read again.
+    expect(again).toBeLessThanOrEqual(turns * 2 * 2);
+  });
 });
 
 describe('pairTurnSnapshots', () => {

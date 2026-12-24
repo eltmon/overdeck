@@ -22,6 +22,7 @@ cd "$(dirname "$0")/.."
 
 BASELINE="scripts/source-introspection-baseline.txt"
 
+# One perl reads every file (PAN-7178): one perl per file started 5,800 processes.
 scan_current() {
   {
     if [[ -d tests ]]; then
@@ -30,11 +31,14 @@ scan_current() {
     if [[ -d src ]]; then
       find src -type f \( -path '*/__tests__/*.ts' -o -path '*/__tests__/*.tsx' -o -name '*.test.ts' -o -name '*.test.tsx' \)
     fi
-  } | sort -u | while IFS= read -r path; do
-    count=$(
-      perl -0ne '
+  } | sort -u | tr '\n' '\0' | xargs -0 -r perl -e '
+      local $/;
+      foreach my $path (@ARGV) {
+        open(my $fh, "<", $path) or die "$path: $!\n";
+        my $source = <$fh>;
+        close($fh);
+        next unless defined $source;
         my $count = 0;
-        my $source = $_;
         while ($source =~ /\b(?:[A-Za-z_\$][A-Za-z0-9_\$]*\.)?readFile(?:Sync)?\s*\(/g) {
           my $start = pos($source);
           my $i = $start;
@@ -70,13 +74,9 @@ scan_current() {
             ++$count;
           }
         }
-        print $count;
-      ' "$path"
-    )
-    if (( count > 0 )); then
-      printf '%s %s\n' "$count" "$path"
-    fi
-  done | sort -k2
+        print "$count $path\n" if $count > 0;
+      }
+    ' | sort -k2
 }
 
 if [[ "$MODE" == "regen" ]]; then

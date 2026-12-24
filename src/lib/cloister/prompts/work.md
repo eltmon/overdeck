@@ -19,6 +19,7 @@ optional:
   - RECORD_CONTEXT
   - TESTS_ON_CI
   - USES_VITEST
+  - OPERATOR_PUSH
 ---
 # Working on Issue: {{ISSUE_ID}}
 
@@ -165,7 +166,12 @@ Specialist agents have left feedback that you MUST address:
 
 {{PENDING_FEEDBACK}}
 
+{{^OPERATOR_PUSH}}
 **After addressing ALL feedback:** commit your fixes, then invoke the `/rebase-and-submit` skill — it will run `pan review request {{ISSUE_ID}} -m "Addressed feedback: <summary>"` for you (the correct re-review entry point; `pan done` is only for the first submission).
+{{/OPERATOR_PUSH}}
+{{#OPERATOR_PUSH}}
+**After addressing ALL feedback:** commit your fixes locally (this project sets `push_policy: operator`, so never push), then run `pan done {{ISSUE_ID}} -c "Addressed feedback: <summary>"` again. That opens a new push wait; the review starts again once the operator pushes.
+{{/OPERATOR_PUSH}}
 
 `pan review request` returns as soon as the request is accepted — verification runs afterwards, on the server. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals. Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, keep working and reconcile the failure.
 
@@ -235,6 +241,7 @@ completion — one item per commit keeps that trailer unambiguous.
    ACs. Before committing, check `git status`: every staged file must be required
    by this item's description or ACs. Anything else: unstage it, or if genuinely needed, name
    the extra file and why in the commit body.
+{{^OPERATOR_PUSH}}
 5. Immediately run {{#LOCAL}}`pan task push {{ISSUE_ID}}` (it pushes the issue branch of every repository in
    the workspace, and works for ssh remotes that the agent sandbox cannot reach with `git push`){{/LOCAL}}{{^LOCAL}}`git push -u origin "$(git branch --show-current)"`{{/LOCAL}}. Every completed
    item commit must exist on origin before you complete its status. This managed-work invariant
@@ -244,14 +251,34 @@ completion — one item per commit keeps that trailer unambiguous.
    records them all with one continue commit, or nothing if any id lacks its line. Do
    not push again just for this call; your next item's push carries it. It takes no
    extra flags; say why in the commit body.
+{{/OPERATOR_PUSH}}
+{{#OPERATOR_PUSH}}
+5. Do NOT push. This project sets `push_policy: operator`: only the operator pushes this
+   branch or opens its pull request, and `pan task push`, `git push` and `gh pr create` refuse.
+   Your commit stays local on `{{BRANCH_NAME}}`.
+6. `pan task done {{ISSUE_ID}} <item-id> <item-id>.ac1 <item-id>.ac2 ...`: one call closes
+   the item and every AC. It verifies each id's trailer on the local commit of the issue
+   branch and records them all outside the repository, or nothing if any id lacks its
+   line; each row prints `done, not pushed`.
+{{/OPERATOR_PUSH}}
 7. `metadata.requiresInspection` on an item is a subscription signal for a standing
    tier-supervisor; it asks nothing of you. Continue to the next item.
 
+**Research and decision items.** An item whose kind is `research` or `decision` makes no
+commit: close it and its ACs with `pan task done {{ISSUE_ID}} <item-id> <item-id>.ac1 ... --evidence <path to the document>`
+or `--result "<what was decided>"`. The kind comes from the approved plan; any other item needs its commit.
+
+{{^OPERATOR_PUSH}}
 If an item's commit is already pushed without its AC lines, make one `git commit --allow-empty`
 whose body lists `Item: <item-id>.acN` for each AC, push once, then close the ACs with one
 `pan task done` call.
 
 Every machine follows the push step above.
+{{/OPERATOR_PUSH}}
+{{#OPERATOR_PUSH}}
+If an item's commit lacks its AC lines, make one local `git commit --allow-empty` whose body
+lists `Item: <item-id>.acN` for each AC, then close the ACs with one `pan task done` call.
+{{/OPERATOR_PUSH}}
 {{#REMOTE}}
 Remote agents still follow their final completion contract (last push plus the
 `REMOTE_DONE` sentinel) after all items complete.
@@ -317,7 +344,12 @@ writes.
 
 1. **Touched tests pass** - Run the tests for the files you changed or whose subjects you changed ({{#USES_VITEST}}`npx vitest run <test files you changed or whose subjects you changed>`{{/USES_VITEST}}{{^USES_VITEST}}the project's test runner, scoped to those test files or packages{{/USES_VITEST}}). {{#TESTS_ON_CI}}Do NOT run the full suite on the host — it runs on CI after `pan done`, and a red CI test job comes back to you as `VERIFICATION FAILED … Failed check: test`.{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}Do NOT run the full suite yourself — `pan done` runs it as the verification gate's test step, and a failure comes back to you as `VERIFICATION FAILED`.{{/TESTS_ON_CI}}
 2. **All changes committed** - `git status` shows "nothing to commit, working tree clean"
+{{^OPERATOR_PUSH}}
 3. **Pushed to remote** - {{#LOCAL}}`pan task push {{ISSUE_ID}}`{{/LOCAL}}{{^LOCAL}}`git push -u origin $(git branch --show-current)`{{/LOCAL}}
+{{/OPERATOR_PUSH}}
+{{#OPERATOR_PUSH}}
+3. **Committed locally, not pushed** - `push_policy: operator`: `pan done` records the commits for the operator to push
+{{/OPERATOR_PUSH}}
 
 {{#LOCAL}}
 **Completion summary rules (-c text and any end-of-work report):** lead with anomalies,
@@ -330,20 +362,37 @@ reporting failure. If there are genuinely no anomalies, say "No deviations." fir
 ```bash
 {{#USES_VITEST}}npx vitest run <changed test files>              # Run only the tests you touched{{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>   # Run only the tests you touched{{/USES_VITEST}}
 git add -A && git commit -m "feat: description"  # Commit ALL changes
+{{^OPERATOR_PUSH}}
 pan task push {{ISSUE_ID}}                       # Push the issue branch (works for ssh remotes)
+{{/OPERATOR_PUSH}}
 git status                                       # Must show "nothing to commit"
+{{^OPERATOR_PUSH}}
 pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — creates GitHub PR
+{{/OPERATOR_PUSH}}
+{{#OPERATOR_PUSH}}
+pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — waits for the operator's push
+{{/OPERATOR_PUSH}}
 ```
 
 **IMPORTANT:** `pan done` MUST be executed as a Bash command (via the Bash tool). Do NOT type it at the Claude Code interactive prompt — it will not work correctly.
 
+{{^OPERATOR_PUSH}}
 **`pan done` creates a GitHub PR automatically.** The review and test specialists run against this PR. When both pass, the human clicks MERGE in the dashboard, which rebases the feature branch onto main and merges via `gh pr merge --squash`.
+{{/OPERATOR_PUSH}}
+{{#OPERATOR_PUSH}}
+**`pan done` does not push or open a pull request here.** It runs the completion checks, then records "ready, waiting for your push" with your branch and commits. The operator pushes (often one squashed commit) and opens the pull request; Overdeck then aligns your workspace with the pushed commit and starts verification and review.
+{{/OPERATOR_PUSH}}
 
 **After `pan done`, you remain on standby.** Your tmux session stays alive and the human can send you UAT tweaks via `pan tell {{ISSUE_ID}} "message"` at any time before merge. You do NOT need to be "resumed" — `pan tell` auto-wakes you. If review fails, feedback is delivered the same way.
 
+{{^OPERATOR_PUSH}}
 **If you push commits AFTER review already passed:** the approval covers only the commit it was given for, so the new head needs a new review. Commit everything, push, then run `pan review request {{ISSUE_ID}} -m "<what changed>"`. Do not wait for the pipeline to notice the push. If you made no new commits, do not request another review.
 
 **If you push commits while review is BLOCKED:** the pipeline detects the new HEAD within a couple of patrol cycles and re-dispatches review automatically. Never wait for a "new run ID" — if your rework is complete and pushed and no review starts, invoke `/rebase-and-submit` (`pan review request {{ISSUE_ID}} -m "Addressed feedback: <summary>"`).
+{{/OPERATOR_PUSH}}
+{{#OPERATOR_PUSH}}
+**After review feedback:** commit the fixes locally and run `pan done {{ISSUE_ID}}` again. It opens a new push wait; the operator pushes and review runs on the new head. Never run `pan review request` yourself here.
+{{/OPERATOR_PUSH}}
 
 **If the latest feedback says "CODE APPROVED — YOUR WORK IS COMPLETE": STOP.** Do NOT make further changes. Do NOT run `pan done` again. The pipeline handles testing and merge automatically.
 

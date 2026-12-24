@@ -276,7 +276,7 @@ Give each case an explicit per-test timeout (`it(name, { timeout: 20_000 },
 fn)`).
 
 CI runs a slow file only when a workflow step names it: today
-`tests/integration/anywhere/two-machine-ac1.slow.test.ts` in the `test-e2e`
+`tests/integration/anywhere/two-machine-ac1.slow.test.ts` in the `test-e2e-anywhere`
 job, and every file in `tests/e2e/browser/` in the `test-browser` job. No
 other slow file runs in CI.
 
@@ -627,7 +627,7 @@ A fix adds no new `timeout:` value; removing one is fine.
 A root Vitest file that starts a Vite dev server or launches Chromium goes in
 `tests/e2e/browser/<name>.slow.test.ts`. The default run and the CI shards never collect it.
 
-The `test-browser` CI job builds, installs Chromium through root `playwright`, and runs
+The `test-browser` CI job restores the shared build, installs Chromium through root `playwright`, and runs
 `npm run test:e2e:browser` (one file at a time). The `test` check fails when it fails.
 
 The test shards install no browser, so a browser spec left outside that folder fails CI.
@@ -643,8 +643,8 @@ PAN-6513, which is why PAN-4732 quarantined it.
 
 ### Frontend Playwright specs in CI (PAN-6567)
 
-The `test-e2e` job installs Chromium and checks that it launches headless.
-It installs system dependencies only if that check fails, then checks again.
+Each `test-e2e-shard` job installs Chromium (cached by Playwright version) and
+checks that it launches headless. It installs system dependencies only if that check fails, then checks again.
 This keeps slow Ubuntu mirrors out of the usual browser setup.
 
 CI runs `npm run test:playwright` in `src/dashboard/frontend`, which now runs
@@ -657,6 +657,15 @@ one that is not on line 1, fails the run loudly instead of silently dropping
 a spec. Run a single spec by hand with `npx playwright test tests/<file>.spec.ts`
 (works for opted-out specs too). `node scripts/run-playwright-ci.mjs --dry-run`
 prints the current selection as JSON without starting Playwright.
+
+CI runs the selection in four `test-e2e-shard (N/4)` jobs, each with its own
+dashboard server and `~/.overdeck` (PAN-7199). `--shard <i>/<n>` picks one
+group of whole spec files. The runner balances the groups by the seconds in
+`scripts/playwright-ci-durations.json`, longest spec first. A spec without a
+measurement weighs the mean, so a new spec needs no entry. When the shards
+drift apart, refresh the file from the job logs of a few green runs with
+`node scripts/ci/playwright-durations.mjs <log>...`. The check `test-e2e` is
+green only when every shard and `test-e2e-anywhere` succeeded.
 
 **Local runs join the gate queue (PAN-7024).** Run Playwright from
 `src/dashboard/frontend` — a run from the repo root does not load this
