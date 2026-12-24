@@ -18,7 +18,7 @@
  * that pins git to the recorded worktree (PAN-6850).
  */
 import { execFile } from 'node:child_process';
-import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -184,7 +184,13 @@ export async function buildWipCommit(cwd: string, vaultId = 'snapshot'): Promise
   try {
     const tempIndex = join(dir, 'index');
     try {
+      // PAN-7383: git rereads a file that is not older than its index, so the copy needs the original's time.
+      // Read it before the copy (a later rewrite would give old content a newer time), and round it down
+      // to a second (utimes rounds, and an exact time can end up later than the original).
+      const info = await stat(indexPath);
       await copyFile(indexPath, tempIndex);
+      const second = Math.floor(info.mtimeMs / 1000);
+      await utimes(tempIndex, second, second);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }

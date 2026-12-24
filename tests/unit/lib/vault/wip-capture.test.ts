@@ -181,14 +181,47 @@ describe('captureWip', () => {
     const indexPath = resolve(repo, git(repo, 'rev-parse', '--git-path', 'index').trim());
     const statusBefore = status();
     const indexBefore = sha256(indexPath);
+    const indexTimeBefore = statSync(indexPath).mtimeMs;
     const refsBefore = git(repo, 'for-each-ref');
     expect((await capture()).status).toBe('captured');
     expect(sha256(indexPath)).toBe(indexBefore);
+    expect(statSync(indexPath).mtimeMs).toBe(indexTimeBefore);
     expect(status()).toBe(statusBefore);
     expect(git(repo, 'stash', 'list')).toBe('');
     expect(git(repo, 'for-each-ref', 'refs/overdeck/')).toBe('');
     expect(git(repo, 'for-each-ref')).toBe(refsBefore);
   }, 30_000);
+
+  it('holds an edit of the same size made in the second in which the index was written (PAN-7383)', async () => {
+    // Every time is set here, so the result does not depend on how fast the test runs.
+    git(repo, 'config', 'core.trustctime', 'false');
+    const file = join(repo, 'mod.txt');
+    const second = 1_700_000_000;
+    writeFileSync(file, 'aaa\n');
+    utimesSync(file, second, second);
+    git(repo, 'add', 'mod.txt');
+    git(repo, 'commit', '-q', '-m', 'aaa');
+    utimesSync(join(repo, '.git', 'index'), second + 0.7, second + 0.7);
+    writeFileSync(file, 'bbb\n');
+    utimesSync(file, second, second);
+
+    const commit = await buildWipCommit(repo);
+
+    const content = git(repo, 'show', `${commit!.wip}:mod.txt`);
+    await commit!.cleanup();
+    expect(content).toBe('bbb\n');
+  });
+
+  it('builds from an empty index when the folder has none (PAN-7383)', async () => {
+    writeFileSync(join(repo, 'untracked.txt'), 'kept\n');
+    rmSync(join(repo, '.git', 'index'));
+
+    const commit = await buildWipCommit(repo);
+
+    const files = git(repo, 'ls-tree', '-r', '--name-only', commit!.wip).trim().split('\n');
+    await commit!.cleanup();
+    expect(files).toEqual(['.gitignore', 'del.txt', 'mod.txt', 'untracked.txt']);
+  });
 
   it('skips a snapshot holding a secret and writes no object', async () => {
     makeDirty();
