@@ -17,10 +17,14 @@
  * Async process execution only: the dashboard server calls this.
  */
 
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
 import { backgroundExecFile } from '../background-exec.js';
 import { gitEnvForFolder } from '../git/folder-git.js';
 import { readHeadFs } from '../git/git-dir-fs.js';
 
+const execFileAsync = promisify(execFile);
 
 export interface RepoState {
   /** Full HEAD sha, '' when the repository has no commits. */
@@ -42,10 +46,10 @@ interface Entry {
 
 const entries = new Map<string, Entry>();
 
-async function git(repoRoot: string, args: string[]): Promise<string | null> {
+async function git(repoRoot: string, args: string[], atOnce: boolean): Promise<string | null> {
   try {
     const env = await gitEnvForFolder(repoRoot);
-    const { stdout } = await backgroundExecFile('git', ['-C', repoRoot, ...args], {
+    const { stdout } = await (atOnce ? execFileAsync : backgroundExecFile)('git', ['-C', repoRoot, ...args], {
       // Without this `git status` takes the worktree's index.lock for a moment, and an agent's commit then fails.
       env: { ...(env ?? process.env), GIT_OPTIONAL_LOCKS: '0' },
       timeout: 60_000,
@@ -85,8 +89,8 @@ export function parsePorcelainV2BranchStatus(raw: string): PorcelainV2BranchStat
   return { head, branch, status: fields.slice(start).join('\0'), ahead };
 }
 
-async function readState(repoRoot: string): Promise<RepoState> {
-  const raw = await git(repoRoot, ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty']);
+async function readState(repoRoot: string, atOnce = false): Promise<RepoState> {
+  const raw = await git(repoRoot, ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty'], atOnce);
   return raw === null ? { head: '', branch: null, status: '' } : parsePorcelainV2BranchStatus(raw);
 }
 
@@ -113,6 +117,14 @@ export async function readRepoState(repoRoot: string, opts?: { notBefore?: numbe
     if (oldest !== undefined) entries.delete(oldest);
   }
   return entry.state;
+}
+
+/**
+ * The state now, for a caller somebody waits for: a message to an agent, the start of a turn. It neither waits
+ * behind the background limit (PAN-6176) nor joins a shared read that does.
+ */
+export function readRepoStateAtOnce(repoRoot: string): Promise<RepoState> {
+  return readState(repoRoot, true);
 }
 
 export function __resetRepoStateForTests(): void {

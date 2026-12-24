@@ -11,10 +11,11 @@ import { recordSelfWrite } from '../explorer/code/self-write-registry';
 import { codeSaveQueue } from '../explorer/code/useCodePaneSave';
 import { ensureEditRoot } from '../explorer/edit/edit-workspace-switch';
 import { beginEdit, explorerErrorCode, explorerErrorMessage, parseRootId, writeFile } from '../explorer/explorer-rpc';
-import { DocumentViewer, type PlanCopy } from './document/DocumentViewer.jsx';
+import { DocumentViewer, type PlanCopy, type PlanPlace } from './document/DocumentViewer.jsx';
 import { PlanFrame } from './document/PlanFrame';
 import { hasPlanDraft, usePlanDrafts } from './planDrafts';
 import { PLAN_CHANGED_MESSAGE, planText } from './planText';
+import { windowPlace } from './planWindow';
 
 const EDIT_WORKSPACE_DIFFERS =
   'The edit workspace has a different version of this file. Export a copy to preserve your draft.';
@@ -30,6 +31,8 @@ export interface PlanPaneProps {
   onCreated?: () => void;
   /** The file's root is gone: its edits can be exported or discarded, not saved. */
   exportOnly?: boolean;
+  /** Moves the tab to its own window, which opens at this place. */
+  onOpenWindow?: (place: PlanPlace) => void;
 }
 
 interface Loaded {
@@ -40,7 +43,7 @@ interface Loaded {
   frame: number;
 }
 
-export default function PlanPane({ rootId, path, plan, text, writable, onCreated, exportOnly = false }: PlanPaneProps) {
+export default function PlanPane({ rootId, path, plan, text, writable, onCreated, exportOnly = false, onOpenWindow }: PlanPaneProps) {
   const key = draftKey(rootId, path);
   const name = path.slice(path.lastIndexOf('/') + 1);
   const draft = usePlanDrafts((s) => s.drafts[key]);
@@ -149,6 +152,8 @@ export default function PlanPane({ rootId, path, plan, text, writable, onCreated
         readOnly={!writable}
         onSave={writable && !exportOnly ? save : undefined}
         onDraft={onDraft}
+        place={windowPlace()}
+        onOpenWindow={onOpenWindow}
       />
     </PlanFrame>
   );

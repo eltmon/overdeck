@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import type { ProjectConfig } from '../../projects.js';
 
 const mocks = vi.hoisted(() => ({
@@ -79,6 +80,8 @@ describe('PR listing repository (PAN-6813)', () => {
     try {
       mocks.runGh.mockReturnValueOnce(new Promise(() => {}));
       const callers = [read(), read()];
+      // The checkout's config file is read first, on the real clock.
+      await eventually(() => expect(mocks.runGh).toHaveBeenCalled(), { advanceFakeTimers: false });
       await vi.advanceTimersByTimeAsync(PR_LISTING_LIMIT_MS);
       await expect(Promise.all(callers)).resolves.toEqual([null, null]);
       expect(mocks.runGh).toHaveBeenCalledTimes(1);

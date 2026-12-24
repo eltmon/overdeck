@@ -11,7 +11,7 @@ function isEditable(target: EventTarget | undefined): boolean {
  * The document viewer's home in the dashboard: a shadow root that keeps the
  * viewer's rules local. Its colors and type follow the dashboard's theme and mode
  * through `dashboard-theme.css` (PAN-7198). `overlay` covers the window as a
- * dialog; without it the frame fills its parent, and so does the dependency map.
+ * dialog; without it the frame fills its parent.
  */
 export function PlanFrame({ label, overlay = false, children }: { label: string; overlay?: boolean; children: ReactNode }) {
   const host = useRef<HTMLDivElement>(null);
@@ -42,7 +42,7 @@ export function PlanFrame({ label, overlay = false, children }: { label: string;
           <>
             <style>{css}</style>
             <style>{theme}</style>
-            <div id="app" data-fit={overlay ? undefined : 'pane'}>{children}</div>
+            <div id="app">{children}</div>
           </>,
           root,
         )}
