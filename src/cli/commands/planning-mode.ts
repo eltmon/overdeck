@@ -1,11 +1,14 @@
 import chalk from 'chalk';
 
-export type PlanningMode = 'interactive' | 'auto' | 'skip';
+/** `inline` (PAN-7326) is the small path: the work agent writes and finalizes its own short plan. */
+export type PlanningMode = 'interactive' | 'auto' | 'skip' | 'inline';
 
-const PLANNING_MODES: readonly PlanningMode[] = ['interactive', 'auto', 'skip'] as const;
+/** What `planning.default_mode` accepts: `inline` is never a standing default. */
+const CONFIG_MODES: readonly PlanningMode[] = ['interactive', 'auto', 'skip'];
+const PLANNING_MODES: readonly PlanningMode[] = [...CONFIG_MODES, 'inline'];
 
-function isPlanningMode(value: unknown): value is PlanningMode {
-  return typeof value === 'string' && (PLANNING_MODES as readonly string[]).includes(value);
+function isOneOf(modes: readonly PlanningMode[], value: string): value is PlanningMode {
+  return (modes as readonly string[]).includes(value);
 }
 
 export interface ResolvePlanningModeInput {
@@ -19,6 +22,8 @@ export interface ResolvePlanningModeInput {
 
 export interface ResolvePlanningModeResult {
   mode: PlanningMode;
+  /** True when `--plan` or the legacy `--auto` chose the mode. */
+  explicit: boolean;
   warnings: string[];
 }
 
@@ -31,7 +36,7 @@ export interface ResolvePlanningModeResult {
  *   3. config.planning.default_mode (validated).
  *   4. Shipped default → 'auto'.
  *
- * Throws an Error naming the invalid source and the three valid values.
+ * Throws an Error naming the invalid source and the values that source accepts.
  */
 export function resolvePlanningMode({
   planFlag,
@@ -41,7 +46,7 @@ export function resolvePlanningMode({
   const warnings: string[] = [];
 
   if (planFlag !== undefined) {
-    if (!isPlanningMode(planFlag)) {
+    if (!isOneOf(PLANNING_MODES, planFlag)) {
       throw new Error(
         `Invalid --plan value: ${planFlag}. Expected one of: ${PLANNING_MODES.join(', ')}.`,
       );
@@ -55,24 +60,24 @@ export function resolvePlanningMode({
       );
     }
 
-    return { mode: planFlag, warnings };
+    return { mode: planFlag, explicit: true, warnings };
   }
 
   if (legacyAuto) {
     warnings.push(
       chalk.yellow('Warning: --auto is deprecated; use --plan skip instead.'),
     );
-    return { mode: 'skip', warnings };
+    return { mode: 'skip', explicit: true, warnings };
   }
 
   if (configDefault !== undefined) {
-    if (!isPlanningMode(configDefault)) {
+    if (!isOneOf(CONFIG_MODES, configDefault)) {
       throw new Error(
-        `Invalid planning.default_mode config value: ${configDefault}. Expected one of: ${PLANNING_MODES.join(', ')}.`,
+        `Invalid planning.default_mode config value: ${configDefault}. Expected one of: ${CONFIG_MODES.join(', ')}.`,
       );
     }
-    return { mode: configDefault, warnings };
+    return { mode: configDefault, explicit: false, warnings };
   }
 
-  return { mode: 'auto', warnings };
+  return { mode: 'auto', explicit: false, warnings };
 }
