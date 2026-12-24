@@ -29,6 +29,7 @@ describe('page status (PAN-7177)', () => {
     diskAlert: 10, ttsControl: 10, notificationPause: 15, strandedSessions: 60, deaconPause: 30, linearMcpAuth: 30, codexAuth: 60, deftIssues: 30,
     cliproxy: 60, syncStatus: 60, trackerStatus: 60, harnessAutoUpdate: 60, deployStaleness: 60, workspaceRegistry: 60,
     conversations: 10, scheduledMessages: 10, systemHealth: 15, machines: 30, githubApp: 60, conversationSearch: 60, mergeTrain: 60,
+    deckProjects: 30, sessionTrees: 30, flywheelStatus: 30, workspaceStacks: 30,
   };
 
   it.each(PAGE_STATUS_NAMES)('checks %s no more often than its page polled', async (name) => {

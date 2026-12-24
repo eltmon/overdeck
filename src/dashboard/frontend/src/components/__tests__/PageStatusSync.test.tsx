@@ -16,6 +16,7 @@ import { useConversationSearchStatus } from '../../hooks/useConversationSearchSt
 import { useLinearMcpAuthStatus } from '../../hooks/useLinearMcpAuthStatus';
 import { useOverdeckBusy } from '../../hooks/useOverdeckBusy';
 import { unavailableSystemHealthSnapshot, useSystemHealth } from '../../hooks/useSystemHealth';
+import { useFlywheelRunning } from '../../lib/flywheelApi';
 import { useConnectionState } from '../../lib/connectionState';
 import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { isNotificationsPausedNow, refreshNotificationPause, useNotificationPauseStore, useNotificationPauseSync } from '../../lib/notificationPause';
@@ -26,6 +27,7 @@ import { useDecisions } from '../../lib/useDecisions';
 import { setTabHidden } from '../../test-utils/tabVisibility';
 import { useScheduledMessages } from '../chat/scheduledMessages';
 import { DEACON_PAUSE_QUERY_KEY, useDeaconPause } from '../DeaconPauseToggle';
+import { useDeckProjectList } from '../frame/ProjectPickerList';
 import { useWorkspacesSectionRows } from '../frame/useWorkspacesSectionRows';
 import { NeedsYouSync } from '../NeedsYouSync';
 import { PageStatusSync } from '../PageStatusSync';
@@ -243,9 +245,11 @@ describe('PageStatusSync (PAN-7177)', () => {
     ['githubApp', '/api/github/app', useDecisions],
     ['conversationSearch', '/api/settings/conversation-search/status', useConversationSearchStatus],
     ['systemHealth', '/api/system/health', useSystemHealth],
+    ['flywheelStatus', '/api/flywheel/status', useFlywheelRunning],
+    ['deckProjects', '/api/issues/resource-allocated', useDeckProjectList],
   ] as const)('reads %s only when the server names it (PAN-7355)', async (name, path, useReader) => {
     ages[name] = 3_600_000;
-    OWN[path] = name === 'systemHealth' ? HEALTH : {};
+    OWN[path] = name === 'systemHealth' ? HEALTH : name === 'deckProjects' ? [] : {};
     await open();
     const { unmount } = renderHook(() => useReader(), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
     await wait(1_000);
@@ -257,6 +261,30 @@ describe('PageStatusSync (PAN-7177)', () => {
     delete OWN[path];
     expect(sent(path)).toBe(1);
     unmount();
+  });
+
+  it('reads the workspace of an issue whose stack changed, at once and after 35 s, and no other one (PAN-7355)', async () => {
+    shared.workspaceStacks = { 'PAN-1': 'healthy', 'PAN-2': 'healthy', 'PAN-3': 'healthy' };
+    readNow();
+    await open();
+    const reads = Object.fromEntries(['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4'].map((issueId) => [issueId, vi.fn(async () => ({}))]));
+    const stops = Object.entries(reads).map(([issueId, queryFn]) => new QueryObserver(client, { queryKey: ['workspace', issueId], queryFn }).subscribe(() => {}));
+    const counts = () => { const now = Object.values(reads).map((read) => read.mock.calls.length); for (const read of Object.values(reads)) read.mockClear(); return now; };
+    await wait(1_000);
+    // The first answer only says how things stand.
+    expect(counts()).toEqual([1, 1, 1, 1]);
+
+    shared.workspaceStacks = { 'PAN-1': 'healthy', 'PAN-2': 'starting', 'PAN-4': 'starting' };
+    changed(7, ['workspaceStacks']);
+    await wait(1_000);
+    expect(counts()).toEqual([0, 1, 1, 1]);
+    await wait(33_000);
+    expect(counts()).toEqual([0, 0, 0, 0]);
+    await wait(2_000);
+    expect(counts()).toEqual([0, 1, 1, 1]);
+    await wait(120_000);
+    expect(counts()).toEqual([0, 0, 0, 0]);
+    for (const stop of stops) stop();
   });
 
   it('gives the stamps of the scheduled messages to the queue on screen (PAN-7355)', async () => {

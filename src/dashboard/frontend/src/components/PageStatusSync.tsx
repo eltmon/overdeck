@@ -19,15 +19,17 @@
  * only when it was read later than what the page holds: right after a click on
  * Mute, an older shared answer must not turn the sound back on.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { WS_METHODS } from '@overdeck/contracts';
 import type { Stream } from 'effect';
 import { useConnectionState } from '../lib/connectionState';
 import { DISK_ALERT_QUERY_KEY } from '../lib/diskAlert';
+import { FLYWHEEL_STATUS_QUERY_KEY } from '../lib/flywheelApi';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../lib/harnessAutoUpdate';
 import { applyWatchedNotificationPause } from '../lib/notificationPause';
 import { usePageStatusPush } from '../lib/pageStatusPush';
+import { refetchWhenShown } from '../lib/refetchWhenShown';
 import { useTabVisible } from '../lib/tabVisible';
 import { useWatchedAnswers, type WatchedBody } from '../lib/useWatchedAnswers';
 import { getTransport, type PanRpcProtocolClient } from '../lib/wsTransport';
@@ -64,6 +66,9 @@ const OWN_ROUTE_KEYS: Record<string, readonly string[]> = {
   githubApp: GITHUB_APP_QUERY_KEY,
   conversationSearch: ['conversation-search-status'],
   mergeTrain: ['uat-generations'],
+  deckProjects: ['command-deck-projects'],
+  sessionTrees: ['session-trees'],
+  flywheelStatus: FLYWHEEL_STATUS_QUERY_KEY,
 };
 
 interface StatusChange {
@@ -111,8 +116,33 @@ function applySpeaking(client: QueryClient, speaking: boolean): void {
   client.setQueryData(TTS_CONTROL_QUERY_KEY, { ...held.data, speaking }, { updatedAt: held.dataUpdatedAt });
 }
 
+/** The server's workspace route keeps a probe of the app this long, so a read right after a change can still show the old one. */
+const STACK_PROBE_KEPT_MS = 35_000;
+
+/** Reads the workspace of each issue whose stack changed, now and once more after the server's probe is new. */
+function useStackChanges(client: QueryClient): (stacks: Readonly<Record<string, string>>) => void {
+  const last = useRef<Readonly<Record<string, string>> | null>(null);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const running = timers.current;
+    return () => { for (const timer of running) clearTimeout(timer); };
+  }, []);
+  return (stacks) => {
+    const before = last.current;
+    last.current = stacks;
+    if (!before) return;
+    const changed = Object.keys({ ...before, ...stacks }).filter((issueId) => before[issueId] !== stacks[issueId]);
+    if (changed.length === 0) return;
+    const read = () => { for (const issueId of changed) refetchWhenShown(client, { queryKey: ['workspace', issueId] }); };
+    read();
+    const timer = setTimeout(() => { timers.current.delete(timer); read(); }, STACK_PROBE_KEPT_MS);
+    timers.current.add(timer);
+  };
+}
+
 export function PageStatusSync() {
   const client = useQueryClient();
+  const applyStacks = useStackChanges(client);
   const visible = useTabVisible();
   const streamLive = useConnectionState((state) => state.streamLive);
   const [revision, setRevision] = useState<number | null>(null);
@@ -120,7 +150,10 @@ export function PageStatusSync() {
     path: '/api/page-status',
     queryKey: PAGE_STATUS_QUERY_KEY,
     revision,
-    apply: (body, askedAt) => applyStatus(client, body, askedAt),
+    apply: (body, askedAt) => {
+      applyStatus(client, body, askedAt);
+      if ('workspaceStacks' in body.feeds) applyStacks(body.feeds.workspaceStacks as Record<string, string>);
+    },
     paused: !visible,
   });
   // The phone app can be newer than its server, and a server that does not know the method ends every

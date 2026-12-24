@@ -52,6 +52,7 @@ import { buildLintSessionNode } from './command-deck-lint-node.js';
 import { getBackendPanesForIssue } from '../services/backend-inventory.js';
 import { getDerivedIssueState } from '../services/derived-issue-state.js';
 import { createLastGoodReader } from '../services/last-good-read.js';
+import { readAllSessionTrees, type SessionTreeReadContext } from '../services/session-trees-read.js';
 import { getShipLog } from '../../../lib/cloister/ship-log.js';
 import { deriveSessionPresence } from '../services/session-presence.js';
 import { getAgentRuntimeState, getAgentState } from '../../../lib/agents.js';
@@ -105,12 +106,6 @@ function sanitizeDisplayTitle(title: string): string {
     .replace(/<!--\s*overdeck:[\s\S]*?-->/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-interface ActivityContext {
-  tmuxSessionNames?: Set<string>;
-  issueTitles?: ReadonlyMap<string, string>;
-  agentSnapshotsById?: ReadonlyMap<string, AgentSnapshot>;
 }
 
 const LEGACY_SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -486,7 +481,7 @@ const readSessionTree = createLastGoodReader<ProjectSessionTree | null>('session
 /** PAN-7164: one project's tree, or its last good one marked `stale`; never waits for a project that hangs. */
 export async function readProjectTree(
   projectKey: string,
-  context: () => Promise<ActivityContext>,
+  context: () => Promise<SessionTreeReadContext>,
   load: typeof fetchProjectSessionTree = fetchProjectSessionTree,
 ): Promise<ProjectSessionTree | null> {
   const { value, stale } = await readSessionTree(projectKey, async () => load(projectKey, await context()));
@@ -543,7 +538,7 @@ async function buildIssueTitleMap(): Promise<ReadonlyMap<string, string>> {
 
 export async function fetchProjectSessionTree(
   projectKey: string,
-  sharedContext?: ActivityContext,
+  sharedContext?: SessionTreeReadContext,
 ): Promise<ProjectSessionTree | null> {
   const projects = listProjectsSync();
   const project = projects.find(p =>
@@ -642,6 +637,9 @@ export async function fetchProjectSessionTree(
 
 // ─── Route: GET /api/session-trees ────────────────────────────────────────────
 
+export const allSessionTrees = (projectKeys: readonly string[], agents: readonly AgentSnapshot[]): Promise<ProjectSessionTree[]> =>
+  readAllSessionTrees(projectKeys, agents, { readTree: readProjectTree, issueTitles: buildIssueTitleMap });
+
 const getAllSessionTreesRoute = HttpRouter.add(
   'GET',
   '/api/session-trees',
@@ -651,27 +649,8 @@ const getAllSessionTreesRoute = HttpRouter.add(
     const projectsParam = url.searchParams.get('projects') ?? '';
     const projectKeys = projectsParam.split(',').filter(Boolean);
     const readModel = yield* ReadModelService;
-    const snapshot = yield* readModel.getSnapshot;
-    const agentSnapshotsById = new Map(snapshot.agents.map((agent) => [agent.id, agent]));
-
-    if (projectKeys.length === 0) {
-      return jsonResponse({ trees: [] });
-    }
-
-    // Read once per request, inside each project's time limit.
-    let shared: Promise<ActivityContext> | undefined;
-    const sharedContext = () => (shared ??= (async () => {
-      const sessionNames = await Effect.runPromise(listSessionNames()).catch(() => [] as string[]);
-      return {
-        tmuxSessionNames: new Set(sessionNames.filter(s => s.trim())),
-        issueTitles: await buildIssueTitleMap(),
-        agentSnapshotsById,
-      };
-    })());
-    const results = yield* Effect.promise(() => Promise.all(projectKeys.map(async (projectKey) =>
-      await readProjectTree(projectKey, sharedContext) ?? { projectKey, features: [] })));
-
-    return jsonResponse({ trees: results });
+    const { agents } = yield* readModel.getSnapshot;
+    return jsonResponse({ trees: yield* Effect.promise(() => allSessionTrees(projectKeys, agents)) });
   })),
 );
 

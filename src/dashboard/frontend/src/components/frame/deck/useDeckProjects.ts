@@ -7,10 +7,12 @@
  * `useSessionTreeSubscription` patches that entry with live deltas.
  */
 
-import { useMemo, useRef } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProjectSessionTree, SessionNode } from '@overdeck/contracts';
 import { fetchProjects, type ProjectData } from '../../CommandDeck/projectsData';
+import { usePageStatusPolling } from '../../../lib/pageStatusPush';
+import { startVisiblePoll } from '../../../lib/visiblePoll';
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode';
 
 export async function fetchAllSessionTrees(projectKeys: string[]): Promise<ProjectSessionTree[]> {
@@ -44,16 +46,40 @@ export interface DeckProjects {
   sessionTreesLoaded: boolean;
 }
 
+/** The sidebar's durations move on this often. */
+const DURATION_TICK_MS = 30_000;
+
+/**
+ * The trees with the durations of `now`. The server gives a duration as of its read, and announces no change for it
+ * (PAN-7355). An ended session keeps the one it has, and so does a session whose duration is not known (0 or null).
+ */
+export function withCurrentDurations(trees: ProjectSessionTree[], now: number): ProjectSessionTree[] {
+  return trees.map((tree) => ({
+    ...tree,
+    features: tree.features.map((feature) => ({
+      ...feature,
+      sessions: feature.sessions.map((session) => {
+        const seconds = Math.floor((now - Date.parse(session.startedAt)) / 1000);
+        return session.duration && !session.endedAt && seconds > session.duration ? { ...session, duration: seconds } : session;
+      }),
+    })),
+  }));
+}
+
 /**
  * `poll: false` reads the shared entries without a refresh interval of its own:
  * the sidebar's observer already refreshes them on every page (PAN-6396).
  */
 export function useDeckProjects({ poll = true }: { poll?: boolean } = {}): DeckProjects {
+  const queryClient = useQueryClient();
+  const projectPolling = usePageStatusPolling('deckProjects', 30_000);
+  const treePolling = usePageStatusPolling('sessionTrees', 30_000);
   const { data: projects = [], isLoading, isFetched } = useQuery({
     queryKey: ['command-deck-projects'],
     queryFn: fetchProjects,
     // PAN-7251: after a server start the projects are scanned one by one, so ask more often until all were.
-    refetchInterval: poll ? (query) => (query.state.data?.some((project) => project.scan === 'waiting') ? 5_000 : 30_000) : false,
+    ...projectPolling,
+    refetchInterval: poll ? (query) => (query.state.data?.some((project) => project.scan === 'waiting') ? 5_000 : projectPolling.refetchInterval) : false,
   });
 
   // ── Session Tree (PAN-821) ───────────────────────────────────────────────────
@@ -65,9 +91,20 @@ export function useDeckProjects({ poll = true }: { poll?: boolean } = {}): DeckP
     queryKey: sessionTreesQueryKey(projectNamesKey),
     queryFn: () => fetchAllSessionTrees(projects.map(p => p.name)),
     enabled: projects.length > 0,
-    refetchInterval: poll ? 30_000 : false,
+    ...treePolling,
+    refetchInterval: poll ? treePolling.refetchInterval : false,
     placeholderData: keepPreviousData,
   });
+  // Not beside a poll: each write to the cache starts its interval again, so the poll would never run.
+  const countsOn = poll && treePolling.refetchInterval === false;
+  useEffect(() => {
+    if (!countsOn) return;
+    return startVisiblePoll(() => {
+      const queryKey = sessionTreesQueryKey(projectNamesKey);
+      const held = queryClient.getQueryState<ProjectSessionTree[]>(queryKey);
+      if (held?.data) queryClient.setQueryData(queryKey, withCurrentDurations(held.data, Date.now()), { updatedAt: held.dataUpdatedAt });
+    }, DURATION_TICK_MS);
+  }, [countsOn, projectNamesKey, queryClient]);
   const sessionTrees = sessionTreeData ?? EMPTY_TREES;
   // PAN-7164: a tree marked stale with no date has not been read yet, so its features' missing sessions say nothing.
   const sessionTreesRead = sessionTreeData !== undefined && !sessionTreeData.some((tree) => tree.stale?.since === null);

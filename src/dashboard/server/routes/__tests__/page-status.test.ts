@@ -10,7 +10,7 @@ const ALL = {
   unanswered: [...PAGE_STATUS_NAMES],
 };
 /** The ones whose own routes ask for one of these scopes; the rest are for the operator. */
-const STATE = ['diskAlert', 'notificationPause', 'harnessAutoUpdate', 'githubApp'];
+const STATE = ['diskAlert', 'notificationPause', 'harnessAutoUpdate', 'githubApp', 'flywheelStatus'];
 const CONVERSATIONS = ['conversations', 'scheduledMessages'];
 
 describe('pageStatusFor', () => {
