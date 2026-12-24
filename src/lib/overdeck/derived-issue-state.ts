@@ -79,7 +79,7 @@ import { isPaneStateLive } from '@overdeck/contracts';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
 import { loadOperatorPushFacts, visibleOperatorPush } from './derived-operator-push.js';
-import { listPromotedSpecIssues, specExistsFor, specExistsInWorkspace } from './derived-spec-exists.js';
+import { listSpecIssues, specExistsFor, specExistsInWorkspace } from './derived-spec-exists.js';
 
 export { specExistsFor };
 import { checksState, type CheckRow, type HeadRuns } from '../ci/checks-rule.js';
@@ -871,7 +871,7 @@ export async function loadIssueStatesForProject(
   const [panes, parkedText, promotedSpecIssues, workspaceDirs] = await Promise.all([
     deps.panes ? Promise.resolve(deps.panes) : listPanesWithBackend(now),
     readFile(join(panDir, 'parked.md'), 'utf-8').catch(() => ''),
-    listPromotedSpecIssues(projectPath),
+    listSpecIssues(projectPath),
     readdir(join(projectPath, 'workspaces')).then((entries) => new Set(entries), () => new Set<string>()),
   ]);
   const panesByIssue = new Map<string, BackendPane[]>();
@@ -940,7 +940,7 @@ export async function loadIssueStatesForProject(
     const workspaceDirName = `feature-${issueId.toLowerCase()}`;
     const hasWorkspaceDir = workspaceDirs.has(workspaceDirName);
     const specExists = promotedSpecIssues.has(issueId)
-      || (hasWorkspaceDir && specExistsInWorkspace(join(projectPath, 'workspaces', workspaceDirName), issueId));
+      || (hasWorkspaceDir && await specExistsInWorkspace(join(projectPath, 'workspaces', workspaceDirName), issueId));
     const facts: IssueStateFacts = {
       issueId,
       issueOpen: issue ? issue.open : null,
