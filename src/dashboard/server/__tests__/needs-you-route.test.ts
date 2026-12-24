@@ -33,7 +33,7 @@ describe('localNeedsYou (PAN-4944)', () => {
   });
 
   it('names the projects whose issues are not known yet, and nothing once all are (PAN-7255)', async () => {
-    expect(await localNeedsYou(deps({ issueStateGaps: () => ({ waiting: ['overdeck'], failed: ['b'] }) }))).toMatchObject({ issuesPending: ['overdeck'], issuesFailed: ['b'] });
+    expect(await localNeedsYou(deps({ issueStateGaps: () => ({ waiting: [{ key: 'overdeck', name: 'Overdeck' }], failed: [{ key: 'b', name: 'B' }] }) }))).toMatchObject({ issuesPending: ['overdeck'], issuesFailed: ['b'] });
     const complete = await localNeedsYou(deps({ issueStateGaps: () => ({ waiting: [], failed: [] }) }));
     expect(complete).not.toHaveProperty('issuesPending');
     expect(complete).not.toHaveProperty('issuesFailed');

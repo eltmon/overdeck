@@ -22,9 +22,10 @@ function card(key: string): SimpleNeedsYouCard {
 
 describe('SimpleNeedsYouSection', () => {
   it('does not say that nothing needs you while that is not known yet (PAN-7255)', () => {
-    useNeedsYouPush.setState({ gaps: { waiting: ['a', 'b'], failed: [] } });
+    useNeedsYouPush.setState({ gaps: { waiting: ['a', 'b', 'c', 'd', 'e'].map((key) => ({ key, name: key.toUpperCase() })), failed: [{ key: 'x', name: 'X' }] } });
     render(<SimpleNeedsYouSection cards={[]} onOpenIssue={vi.fn()} />);
-    expect(screen.getByText('Not known yet: the issues of 2 projects are still being read.')).toBeInTheDocument();
+    expect(screen.getByTestId('needs-you-gap')).toHaveTextContent('Not complete: still reading A, B, C and 2 more; could not read X.');
+    expect(screen.getByText('Nothing known needs you right now.')).toBeInTheDocument();
     expect(screen.queryByText(SIMPLE_STRINGS.home.nothingNeedsYou)).toBeNull();
     useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
   });

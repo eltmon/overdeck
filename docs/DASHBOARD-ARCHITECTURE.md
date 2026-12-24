@@ -272,10 +272,10 @@ give both times.
 far failed) or known. A project's states go out before it counts as known. `GET /api/needs-you` names the gaps
 as `issuesPending` and `issuesFailed`, `list_pending_input` passes both on, and `GET /api/needs-you/feeds` has
 `issueStateGaps`. A change in them raises the revision, so `needs_you.changed` brings it to every page; there is
-no event of its own, because an open page of an older build cannot decode a new one. While a project waits, the
-top bar and both Home pages show no zero. A project that fails on every try (no git repository, for example)
-must not hide the count for good, so the count stays and a line names the projects that could not be read.
-Project Home shows "–" for either. The phone page lists only questions and approvals, which do not depend on
+no event of its own, because an open page of an older build cannot decode a new one. The pages always show the
+number that is known, as "3+" while a project is missing, and name the project in the tooltip and beside the list
+(`needsYouCount`, `needsYouGapLine`): one project that cannot be reached never hides the number of the others. A
+project without any answer for 60 s (`ISSUE_STATES_WAIT_MS`) counts as failed. The phone page lists only questions and approvals, which do not depend on
 issue states.
 
 **Home composer** (PAN-4280, PAN-6032): `components/home/HomeComposer.tsx`,

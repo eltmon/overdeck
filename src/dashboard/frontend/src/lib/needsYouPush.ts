@@ -9,8 +9,8 @@
 import type { ProjectScanGap } from '../components/CommandDeck/projectScan';
 import { create } from 'zustand';
 
-/** PAN-7255: keys of projects whose issue states the server does not know since its start. */
-export interface IssueStateGaps { waiting: readonly string[]; failed: readonly string[] }
+/** PAN-7255: projects whose issue states the server does not know since its start. */
+export interface IssueStateGaps { waiting: ReadonlyArray<{ key: string; name: string }>; failed: ReadonlyArray<{ key: string; name: string }> }
 export const NO_ISSUE_STATE_GAPS: IssueStateGaps = { waiting: [], failed: [] };
 
 export const useNeedsYouPush = create<{ pushed: boolean; gaps: IssueStateGaps }>(() => ({ pushed: false, gaps: NO_ISSUE_STATE_GAPS }));
@@ -19,23 +19,28 @@ export const useNeedsYouGaps = (): IssueStateGaps => useNeedsYouPush((state) => 
 
 /** Why one project's "Needs you" may miss issues, or undefined when it is complete. */
 export function useProjectNeedsYouGap(projectKey: string | undefined): ProjectScanGap | undefined {
-  return useNeedsYouPush(({ gaps }) => (projectKey === undefined ? undefined
-    : gaps.waiting.includes(projectKey) ? 'waiting' : gaps.failed.includes(projectKey) ? 'failed' : undefined));
+  const has = (list: IssueStateGaps['waiting']): boolean => list.some(({ key }) => key === projectKey);
+  return useNeedsYouPush(({ gaps }) => (has(gaps.waiting) ? 'waiting' : has(gaps.failed) ? 'failed' : undefined));
 }
 
-/**
- * The words for a "Needs you" list that may miss issues; null when it is complete.
- * Only a `waiting` project makes the count unknown: one that fails on every try
- * would otherwise hide the count forever, so it is named beside it instead.
- */
-export function needsYouGapLine({ waiting, failed }: IssueStateGaps, some: boolean): string | null {
-  const projects = (count: number) => `${count} project${count === 1 ? '' : 's'}`;
-  const unread = failed.length > 0 ? `The issues of ${projects(failed.length)} could not be read.` : null;
-  if (waiting.length > 0) {
-    const line = some ? `More may follow: ${projects(waiting.length)} still being read.` : `Not known yet: the issues of ${projects(waiting.length)} are still being read.`;
-    return unread ? `${line} ${unread}` : line;
-  }
-  return unread && !some ? `Nothing known needs you right now. ${unread}` : unread;
+/** What is known, always shown at once: "3+" while a project is missing, since there can only be more. */
+export function needsYouCount(known: number, gaps: IssueStateGaps): number | string {
+  return gaps.waiting.length + gaps.failed.length > 0 ? `${known}+` : known;
+}
+
+const NAMES_SHOWN = 3;
+function names(projects: IssueStateGaps['waiting']): string {
+  const shown = projects.slice(0, NAMES_SHOWN).map(({ name }) => name);
+  return projects.length > NAMES_SHOWN ? `${shown.join(', ')} and ${projects.length - NAMES_SHOWN} more` : shown.join(', ');
+}
+
+/** Says that the number is not complete, and why, by project name; null when it is complete. */
+export function needsYouGapLine({ waiting, failed }: IssueStateGaps): string | null {
+  const parts = [
+    ...(waiting.length > 0 ? [`still reading ${names(waiting)}`] : []),
+    ...(failed.length > 0 ? [`could not read ${names(failed)}`] : []),
+  ];
+  return parts.length > 0 ? `Not complete: ${parts.join('; ')}.` : null;
 }
 
 /** The polling options of one feed's query; `intervalMs` applies while the feeds are not pushed. */

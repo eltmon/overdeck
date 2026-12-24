@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import { needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
+import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { openActivityFeed } from '../../lib/activityFeedRoute';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -86,8 +86,7 @@ export function NeedsYouIndicator() {
 
   const count = items.length;
   const gaps = useNeedsYouGaps();
-  const unknown = count === 0 && gaps.waiting.length > 0;
-  const gapLine = needsYouGapLine(gaps, count > 0);
+  const gapLine = needsYouGapLine(gaps);
   const tone = count > 0
     ? 'badge-border-state-needs-you badge-bg-state-needs-you'
     : 'border-border bg-card';
@@ -99,7 +98,8 @@ export function NeedsYouIndicator() {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={unknown ? 'What needs you is not known yet' : `${count} thing${count === 1 ? '' : 's'} need you`}
+        aria-label={`${count} thing${count === 1 ? '' : 's'} need you${gapLine ? `. ${gapLine}` : ''}`}
+        title={gapLine ?? undefined}
         data-testid="flywheel-needs-you-indicator"
         onClick={() => setOpen((value) => !value)}
         className={`inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent ${tone}`}
@@ -109,7 +109,7 @@ export function NeedsYouIndicator() {
           aria-hidden="true"
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${count > 0 ? 'bg-state-needs-you' : 'bg-state-waiting'}`}
         />
-        <span className="max-sm:hidden">Needs you · </span>{unknown ? '…' : count}
+        <span className="max-sm:hidden">Needs you · </span>{needsYouCount(count, gaps)}
       </button>
       {open && (
         <MenuSurface
@@ -123,8 +123,8 @@ export function NeedsYouIndicator() {
           {gapLine && (
             <div className="px-3 py-1.5 text-xs text-muted-foreground" data-testid="needs-you-pending">{gapLine}</div>
           )}
-          {count === 0 ? !gapLine && (
-            <div className="px-3 py-1.5 text-xs text-muted-foreground">Nothing needs you right now.</div>
+          {count === 0 ? (
+            <div className="px-3 py-1.5 text-xs text-muted-foreground">{gapLine ? 'Nothing known needs you right now.' : 'Nothing needs you right now.'}</div>
           ) : (
             groups.map((group) => (
               <div key={group.name} role="group" aria-label={group.name} data-testid="needs-you-group">

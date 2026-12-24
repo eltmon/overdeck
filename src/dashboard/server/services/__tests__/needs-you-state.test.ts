@@ -1,5 +1,6 @@
 /** PAN-7177: one check for all tabs, and an event whenever any of the nine feeds changes. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IssueStateGaps } from '../issue-states-known.js';
 import {
   CHECK_INTERVAL_MS, createNeedsYouState, EMIT_DELAY_MS, NEEDS_YOU_FEEDS, type NeedsYouFeedName, READ_WAIT_MS, SOURCE_LIMIT_MS, WAKE_DELAY_MS,
 } from '../needs-you-state.js';
@@ -44,21 +45,22 @@ describe('needs-you state (PAN-7177)', () => {
   });
 
   it('names the projects without issue states, and sends an event when that changes (PAN-7255)', async () => {
-    let gaps = { waiting: ['a', 'b'], failed: [] as string[] };
+    const [a, b] = [{ key: 'a', name: 'A' }, { key: 'b', name: 'B' }];
+    let gaps: IssueStateGaps = { waiting: [a, b], failed: [] };
     const { reads } = setup();
     const emit = vi.fn();
     const state = createNeedsYouState(reads, emit, () => gaps);
     state.retain();
-    expect((await state.read()).issueStateGaps).toEqual({ waiting: ['a', 'b'], failed: [] });
+    expect((await state.read()).issueStateGaps).toEqual({ waiting: [a, b], failed: [] });
     await nextCheck();
     emit.mockClear();
     await nextCheck();
     expect(emit).not.toHaveBeenCalled();
 
-    gaps = { waiting: [], failed: ['b'] };
+    gaps = { waiting: [], failed: [b] };
     await nextCheck();
     expect(emit).toHaveBeenCalledTimes(1);
-    expect((await state.read(emit.mock.calls[0]![0] as number)).issueStateGaps).toEqual({ waiting: [], failed: ['b'] });
+    expect((await state.read(emit.mock.calls[0]![0] as number)).issueStateGaps).toEqual({ waiting: [], failed: [b] });
     emit.mockClear();
 
     gaps = { waiting: [], failed: [] };

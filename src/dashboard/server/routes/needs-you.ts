@@ -129,8 +129,8 @@ export async function localNeedsYou(
     .sort((a, b) => (a.issueId < b.issueId ? -1 : a.issueId > b.issueId ? 1 : 0));
 
   return { conversations: feed.conversations, agents, issues,
-    ...(gaps.waiting.length > 0 ? { issuesPending: gaps.waiting } : {}),
-    ...(gaps.failed.length > 0 ? { issuesFailed: gaps.failed } : {}) };
+    ...(gaps.waiting.length > 0 ? { issuesPending: gaps.waiting.map(({ key }) => key) } : {}),
+    ...(gaps.failed.length > 0 ? { issuesFailed: gaps.failed.map(({ key }) => key) } : {}) };
 }
 
 export async function handleLocalNeedsYou(deps: LocalNeedsYouDeps): Promise<ReturnType<typeof jsonResponse>> {

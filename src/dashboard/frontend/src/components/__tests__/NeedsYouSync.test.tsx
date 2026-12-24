@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionState } from '../../lib/connectionState';
-import { useNeedsYouPush } from '../../lib/needsYouPush';
+import { type IssueStateGaps, useNeedsYouPush } from '../../lib/needsYouPush';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../lib/queryClientOptions';
 import { useDashboardStore } from '../../lib/store';
 import { useDecisions } from '../../lib/useDecisions';
@@ -33,7 +33,7 @@ const QUESTION = {
 let supported = true;
 let unanswered: string[] = [];
 let answerRevision = 1;
-let issueStateGaps: { waiting: string[]; failed: string[] } | undefined;
+let issueStateGaps: IssueStateGaps | undefined;
 /** Set to hold the next combined answer back until it is called. */
 let release: (() => void) | null = null;
 let holdNext = false;
@@ -106,9 +106,9 @@ describe('NeedsYouSync (PAN-7177)', () => {
   });
 
   it('keeps which projects are not known yet, until an answer without them (PAN-7255)', async () => {
-    issueStateGaps = { waiting: ['overdeck'], failed: ['b'] };
+    issueStateGaps = { waiting: [{ key: 'overdeck', name: 'Overdeck' }], failed: [{ key: 'b', name: 'B' }] };
     await open();
-    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: ['overdeck'], failed: ['b'] });
+    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: [{ key: 'overdeck', name: 'Overdeck' }], failed: [{ key: 'b', name: 'B' }] });
     issueStateGaps = undefined;
     answerRevision = 9;
     await changed(9);

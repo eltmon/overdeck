@@ -569,7 +569,10 @@ describe('IssueDataService.backfillIssue (PAN-3659)', () => {
   it('a project is known only after its states went out, and a failing one is listed as failed until a retry works (PAN-7255)', async () => {
     resetIssueStatesKnownForTests();
     const projects = ['a', 'b'].map((key) => ({ key, config: { path: `/repos/${key}` } }));
-    const gaps = () => issueStateGaps(projects);
+    const gaps = () => {
+      const { waiting, failed } = issueStateGaps(projects);
+      return { waiting: waiting.map(({ key }) => key), failed: failed.map(({ key }) => key) };
+    };
     mockResolveProjectFromIssueSync.mockImplementation(((id: string) => id.startsWith('A-')
       ? { projectKey: 'a', projectPath: '/repos/a' } : { projectKey: 'b', projectPath: '/repos/b' }) as never);
     const svc = new IssueDataService({ get: () => null, set: () => undefined } as never);

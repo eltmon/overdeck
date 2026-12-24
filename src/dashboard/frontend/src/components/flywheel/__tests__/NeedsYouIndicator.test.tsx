@@ -53,30 +53,24 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     expect(trigger).toHaveAttribute('aria-label', `${n} thing${n === 1 ? '' : 's'} need you`);
   });
 
-  it('shows no zero while the issues of a project are not known yet (PAN-7255)', () => {
-    useNeedsYouPush.setState({ gaps: { waiting: ['dfai'], failed: [] } });
-    const { unmount } = renderIndicator([]);
+  it.each([
+    ['is still being read', { waiting: [{ key: 'dfai', name: 'DFAI' }], failed: [] }, 'Not complete: still reading DFAI.'],
+    ['could not be read', { waiting: [], failed: [{ key: 'dfai', name: 'DFAI' }] }, 'Not complete: could not read DFAI.'],
+  ])('one project that %s never hides the number of the others, and is named (PAN-7255)', (_case, gaps, line) => {
+    useNeedsYouPush.setState({ gaps });
+    const { unmount } = renderIndicator([item('issue:PAN-1'), item('issue:PAN-2')]);
     const trigger = screen.getByTestId('flywheel-needs-you-indicator');
-    expect(trigger).toHaveTextContent('Needs you · …');
-    expect(trigger).toHaveAttribute('aria-label', 'What needs you is not known yet');
+    expect(trigger).toHaveTextContent('Needs you · 2+');
+    expect(trigger).toHaveAttribute('title', line);
+    expect(trigger).toHaveAttribute('aria-label', `2 things need you. ${line}`);
     fireEvent.click(trigger);
-    expect(screen.getByTestId('needs-you-pending')).toHaveTextContent('Not known yet: the issues of 1 project are still being read.');
-    expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
+    expect(screen.getByTestId('needs-you-pending')).toHaveTextContent(line);
     unmount();
 
-    renderIndicator([item('issue:PAN-1')]);
-    expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 1');
-    fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
-    expect(screen.getByTestId('needs-you-pending')).toHaveTextContent('More may follow');
-  });
-
-  it('keeps the count when a project fails on every try, and says that it could not be read (PAN-7255)', () => {
-    useNeedsYouPush.setState({ gaps: { waiting: [], failed: ['dfai'] } });
     renderIndicator([]);
-    const trigger = screen.getByTestId('flywheel-needs-you-indicator');
-    expect(trigger).toHaveTextContent('Needs you · 0');
-    fireEvent.click(trigger);
-    expect(screen.getByTestId('needs-you-pending')).toHaveTextContent('Nothing known needs you right now. The issues of 1 project could not be read.');
+    expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 0+');
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
+    expect(screen.getByText('Nothing known needs you right now.')).toBeInTheDocument();
     expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
   });
 

@@ -11,7 +11,7 @@
  * the top bar's selectors (PAN-5292), so they agree.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useNeedsYouGaps } from '../lib/needsYouPush';
+import { needsYouCount, useNeedsYouGaps } from '../lib/needsYouPush';
 import { fetchProjects } from '../components/CommandDeck/projectsData';
 import { usePlannedBacklogVisibility } from '../hooks/usePlannedBacklogVisibility';
 import { useDashboardStore, selectLatestMemoryFailure } from '../lib/store';
@@ -97,7 +97,7 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
   const freeGb = setup.report?.memory?.availableGb;
 
   const statusItems: StatusLineItem[] = [
-    { id: 'needs-you', count: needsItems.length === 0 && needsYouGaps.waiting.length > 0 ? '…' : needsItems.length, label: 'need you', target: 'home-needs', tone: 'needs-you' },
+    { id: 'needs-you', count: needsYouCount(needsItems.length, needsYouGaps), label: 'need you', target: 'home-needs', tone: 'needs-you' },
     { id: 'working', count: agentsWorking.count, label: 'agents working', target: 'home-working', tone: 'live' },
     { id: 'paused', count: pauses.length, label: 'paused', target: 'home-working' },
     { id: 'ready', count: buckets.ready.length, label: 'ready to merge', target: 'home-ready' },

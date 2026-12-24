@@ -97,14 +97,15 @@ const zeroMuted = (count: number): ValueColor => (count > 0 ? 'text-foreground' 
 
 function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['needsYouGap']): Omit<FactProps, 'label' | 'onClick'> {
   const elsewhere = `${outside} outside this project`
-  if (here.length === 0 && gap) return { value: '–', word: 'need you', caption: gap === 'waiting' ? 'not known yet' : 'could not be read', color: 'text-muted-foreground' }
+  // PAN-7255: what is known shows at once; "+" says that there may be more.
+  const missing = gap && (gap === 'waiting' ? 'not complete, still being read' : 'not complete, could not be read')
   if (here.length === 0) {
-    return { value: 0, word: 'need you', caption: outside > 0 ? elsewhere : 'nothing waiting', color: 'text-muted-foreground' }
+    return { value: missing ? '0+' : 0, word: 'need you', caption: missing ?? (outside > 0 ? elsewhere : 'nothing waiting'), color: 'text-muted-foreground' }
   }
   const { ask } = here[0]!
   return {
-    value: here.length,
-    word: here.length === 1 ? 'needs you' : 'need you',
+    value: missing ? `${here.length}+` : here.length,
+    word: here.length === 1 && !missing ? 'needs you' : 'need you',
     caption: outside > 0 ? `and ${elsewhere}` : ask,
     detail: outside > 0 ? `${ask}, and ${elsewhere}` : ask,
     dotClass: 'bg-state-needs-you',

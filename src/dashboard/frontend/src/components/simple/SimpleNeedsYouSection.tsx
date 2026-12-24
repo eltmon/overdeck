@@ -12,7 +12,7 @@ import { NeedsYouRow } from '../home/sheet/NeedsYouRow';
 const S = SIMPLE_STRINGS.home;
 
 export function SimpleNeedsYouSection({ cards, onOpenIssue }: { cards: SimpleNeedsYouCard[]; onOpenIssue: (issueId: string) => void }) {
-  const gaps = useNeedsYouGaps();
+  const gapLine = needsYouGapLine(useNeedsYouGaps());
   return (
     <HomeSection
       id="home-needs"
@@ -20,8 +20,9 @@ export function SimpleNeedsYouSection({ cards, onOpenIssue }: { cards: SimpleNee
       count={cards.length > 0 ? cards.length : undefined}
       subtitle={cards.length > 0 ? S.needsYouSub : undefined}
     >
+      {gapLine && <div className="px-4 pt-3 text-xs text-muted-foreground" data-testid="needs-you-gap">{gapLine}</div>}
       {cards.length === 0 ? (
-        <div className="px-4 py-3.5 text-[13px] text-muted-foreground">{needsYouGapLine(gaps, false) ?? S.nothingNeedsYou}</div>
+        <div className="px-4 py-3.5 text-[13px] text-muted-foreground">{gapLine ? 'Nothing known needs you right now.' : S.nothingNeedsYou}</div>
       ) : (
         cards.map((card) => <NeedsYouRow key={card.item.key} card={card} variant="simple" onOpenIssue={onOpenIssue} />)
       )}
