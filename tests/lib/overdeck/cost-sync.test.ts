@@ -8,6 +8,8 @@ import {
   insertCostEvent,
   getTodayCost,
   getTodayCostSummary,
+  TODAY_TOP_AGENTS_SQL,
+  TODAY_TOP_ISSUES_SQL,
   getCostsByIssue,
   getCostsByIssueFullScan,
   COST_ISSUE_ROLLUP_READ_SQL,
@@ -143,6 +145,66 @@ describe('getTodayCostSummary (PAN-4052)', () => {
     }
     const summary = getTodayCostSummary(new Date('2026-06-25T20:00:00.000Z'), 2);
     expect(summary.topAgents.map((a) => a.agentId)).toEqual(['agent-4', 'agent-3']);
+  });
+
+  /** The same summary added up in JavaScript from every row, with no index involved. */
+  function summaryFromFullScan(now: Date, limit = 10) {
+    const day = now.toISOString().slice(0, 10);
+    const rows = (getOverdeckDatabase().prepare('SELECT ts, agent_id, issue_id, cost FROM cost_events NOT INDEXED').all() as Array<{
+      ts: number; agent_id: string | null; issue_id: string | null; cost: number;
+    }>).filter((row) => new Date(row.ts).toISOString().slice(0, 10) >= day);
+    const top = (key: (row: (typeof rows)[number]) => string | null | undefined) => {
+      const sums = new Map<string, number>();
+      for (const row of rows) {
+        const id = key(row);
+        if (id) sums.set(id, (sums.get(id) ?? 0) + row.cost);
+      }
+      return [...sums].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1)).slice(0, limit);
+    };
+    return {
+      dailyTotal: rows.reduce((sum, row) => sum + row.cost, 0),
+      topAgents: top((row) => row.agent_id).map(([agentId, cost]) => ({ agentId, cost })),
+      topIssues: top((row) => row.issue_id?.toUpperCase()).map(([issueId, cost]) => ({ issueId, cost })),
+    };
+  }
+
+  it('equals a full scan across a day change, with late rows and equal costs (PAN-7176)', () => {
+    const rows: Array<[ts: string, cost: number, agentId?: string, issueId?: string]> = [
+      ['2026-06-24T00:00:00.000Z', 4, 'agent-a', 'PAN-1'],
+      ['2026-06-24T23:59:59.999Z', 8, 'agent-b', 'pan-2'],
+      ['2026-06-25T00:00:00.000Z', 2, 'agent-c', 'PAN-2'],
+      ['2026-06-25T00:00:00.001Z', 1, 'agent-a', 'pan-2'],
+      ['2026-06-25T10:00:00.000Z', 1, 'agent-a', 'PAN-1'],
+      ['2026-06-25T10:00:01.000Z', 16, undefined, 'PAN-4'],
+      ['2026-06-25T10:00:02.000Z', 32, 'agent-d', undefined],
+      ['2026-06-25T10:00:03.000Z', 64, '', ''],
+      // Written last, but for the day before.
+      ['2026-06-24T12:00:00.000Z', 128, 'agent-c', 'PAN-3'],
+    ];
+    rows.forEach(([ts, cost, agentId, issueId], i) =>
+      insertCostEvent(costEvent({ ts, cost, agentId, issueId, requestId: `scan-${i}` })));
+
+    for (const now of ['2026-06-24T23:59:59.999Z', '2026-06-25T00:00:00.000Z', '2026-06-25T20:00:00.000Z', '2026-06-26T00:00:00.000Z']) {
+      expect(getTodayCostSummary(new Date(now)), now).toEqual(summaryFromFullScan(new Date(now)));
+      expect(getTodayCostSummary(new Date(now), 2), `${now}, limit 2`).toEqual(summaryFromFullScan(new Date(now), 2));
+    }
+    // agent-a and agent-c cost the same on the 25th.
+    expect(getTodayCostSummary(new Date('2026-06-25T20:00:00.000Z')).topAgents).toEqual([
+      { agentId: 'agent-d', cost: 32 }, { agentId: 'agent-a', cost: 2 }, { agentId: 'agent-c', cost: 2 },
+    ]);
+  });
+
+  it('is empty for an empty table (PAN-7176)', () => {
+    expect(getTodayCostSummary(new Date('2026-06-25T20:00:00.000Z'))).toEqual({ dailyTotal: 0, topAgents: [], topIssues: [] });
+  });
+
+  it.each([
+    ['agents', TODAY_TOP_AGENTS_SQL],
+    ['issues', TODAY_TOP_ISSUES_SQL],
+  ])('reads only the rows of the day for the top %s (PAN-7176)', (_name, sql) => {
+    const plan = (getOverdeckDatabase().prepare(`EXPLAIN QUERY PLAN ${sql}`).all(0, 10) as Array<{ detail: string }>)
+      .map((step) => step.detail);
+    expect(plan[0]).toBe('SEARCH cost_events USING INDEX cost_ts_idx (ts>?)');
   });
 });
 

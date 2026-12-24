@@ -1,9 +1,19 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import { findDraftPrd, findDraftPrdSync, findPrdAnywhere } from '../prd-locations.js';
+const listed = vi.hoisted(() => ({ async: [] as string[], sync: [] as string[] }));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, readdir: (dir: string) => { listed.async.push(dir); return actual.readdir(dir); } };
+});
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return { ...actual, readdirSync: (dir: string) => { listed.sync.push(dir); return actual.readdirSync(dir); } };
+});
+
+import { createDraftPrdFinder, findDraftPrd, findDraftPrdSync, findPrdAnywhere } from '../prd-locations.js';
 import { getDraftsDir } from '../pan-dir/index.js';
 
 let projectRoot: string;
@@ -104,6 +114,61 @@ describe('findDraftPrd', () => {
 
     const location = await findDraftPrd(projectRoot, 'PAN-2858', workspacePath);
     expect(location?.path).toBe(wsDraft);
+  });
+});
+
+describe('createDraftPrdFinder', () => {
+  const writeDraft = (root: string, name: string): string => {
+    const dir = getDraftsDir(root);
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, name);
+    writeFileSync(path, 'prd\n', 'utf-8');
+    return path;
+  };
+  const makeWorkspace = (issueId: string): string => {
+    const path = join(projectRoot, 'workspaces', `feature-${issueId.toLowerCase()}`);
+    mkdirSync(path, { recursive: true });
+    return path;
+  };
+
+  it('resolves the same draft as findDraftPrd in every case', async () => {
+    writeDraft(projectRoot, 'pan-1.md');
+    writeDraft(projectRoot, 'PAN-2.md');
+    writeDraft(projectRoot, 'pan-3.md');
+    writeDraft(projectRoot, 'PAN-3.md');
+    writeDraft(projectRoot, 'pan-4.md');
+    const workspace4 = makeWorkspace('PAN-4');
+    writeDraft(workspace4, 'PAN-4.md');
+    const workspace1 = makeWorkspace('PAN-1');
+    const missing = join(projectRoot, 'workspaces', 'feature-pan-2');
+    const find = createDraftPrdFinder();
+
+    for (const [issueId, workspace] of [
+      ['PAN-1', workspace1], ['PAN-2', missing], ['PAN-3', null], ['PAN-4', workspace4], ['PAN-5', missing],
+    ] as const) {
+      const expected = await findDraftPrd(projectRoot, issueId, workspace);
+      expect(await find(projectRoot, issueId, workspace), issueId).toEqual(expected);
+    }
+    expect((await find(projectRoot, 'PAN-4', workspace4))?.path).toBe(join(getDraftsDir(workspace4), 'PAN-4.md'));
+  });
+
+  it('lists each folder once for 300 issues, and never synchronously', async () => {
+    writeDraft(projectRoot, 'pan-7.md');
+    makeWorkspace('PAN-7');
+    listed.async.length = 0;
+    listed.sync.length = 0;
+
+    const find = createDraftPrdFinder();
+    const found = await Promise.all(Array.from({ length: 300 }, (_, i) =>
+      find(projectRoot, `PAN-${i}`, join(projectRoot, 'workspaces', `feature-pan-${i}`))));
+
+    expect(found.filter(Boolean)).toHaveLength(1);
+    expect(listed.sync).toEqual([]);
+    expect(listed.async.sort()).toEqual([
+      getDraftsDir(projectRoot),
+      join(projectRoot, 'workspaces'),
+      getDraftsDir(join(projectRoot, 'workspaces', 'feature-pan-7')),
+    ].sort());
   });
 });
 
