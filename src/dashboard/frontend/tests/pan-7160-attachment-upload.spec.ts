@@ -231,7 +231,7 @@ test('Home: a failed upload can be left out of the first message', async ({ page
   expect(harness.creates[0]).toMatchObject({ message: 'start without it' });
   expect(harness.creates[0]).not.toHaveProperty('attachments');
   // The send opens the new conversation. Ending here, in the middle of that page change, left the page
-  // unable to answer `afterEach` in 3 of about 200 CI runs, and `unrouteAll` has no time limit.
+  // unable to answer `afterEach` in about 1 of 100 CI runs, and `unrouteAll` has no time limit.
   await page.waitForURL(`**/conv/${CONVERSATION.name}`, { waitUntil: 'domcontentloaded' });
 });
 
