@@ -48,6 +48,8 @@ import {
   withoutInlineTag,
   type InlineFacts,
 } from '../inline-plan.js';
+import { writeSequenceMd } from '../../backlog/sequence-io.js';
+import { SEQUENCE_VERSION, type SequenceNode } from '../../backlog/types.js';
 import { synthesizeMinimalXBrief, writeAutoStartXBrief } from '../../xbrief/auto-synthesize.js';
 import type { XBriefDocument } from '../../xbrief/types.js';
 
@@ -113,6 +115,25 @@ describe('gatherInlineFacts', () => {
   it('reads no labels for an automatic start of an unlisted issue', async () => {
     expect(await gather(false)).toMatchObject({ size: null, labels: 'not-read' });
     expect(world.labelReads).toBe(0);
+  });
+
+  it('reads size and planning from the backlog, and labels only for an XS issue', async () => {
+    const node = (issue: string, rank: number, change: Partial<SequenceNode>): SequenceNode => ({
+      issue, rank, size: 'XS', importance: 'high', score: 50, condition: 'ok', dependsOn: [], zones: [], why: 'w', gate: 'auto', planning: 'auto', ...change,
+    });
+    writeSequenceMd(root, {
+      version: SEQUENCE_VERSION, project: 'demo', generatedAt: '2026-12-24T00:00:00.000Z', model: 'm', pass: 'creation', openCount: 3, zones: [], edges: [],
+      nodes: [node('PAN-9', 1, {}), node('PAN-10', 2, { size: 'S' }), node('PAN-11', 3, { planning: 'interactive' })],
+    }, { operatorEdit: true });
+    const facts = (issueId: string) => gatherInlineFacts({ issueId, projectRoot: root, explicit: false, remote: false, swarmActive: false });
+
+    for (const id of ['PAN-10', 'PAN-11']) expect(decideInlinePlanning(await facts(id)).use).toBe(false);
+    expect(world.labelReads).toBe(0);
+
+    const xs = await facts('pan-9');
+    expect(xs).toMatchObject({ size: 'XS', backlogPlanning: 'auto', labels: [] });
+    expect(decideInlinePlanning(xs)).toEqual({ use: true, reason: 'backlog size XS' });
+    expect(world.labelReads).toBe(1);
   });
 
   it('counts unreadable labels and an unreadable membership record against the small path', async () => {
