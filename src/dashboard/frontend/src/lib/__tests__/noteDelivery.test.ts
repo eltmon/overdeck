@@ -8,6 +8,7 @@ const { toast, openConversationBeside } = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast }));
 vi.mock('../../components/Stage/openConversationInDeck', () => ({ openConversationBeside }));
 vi.mock('../wsTransport', () => ({
+  messageSocketAllowed: () => false,
   dashboardMutationJsonHeaders: vi.fn().mockResolvedValue({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 't' }),
 }));
 

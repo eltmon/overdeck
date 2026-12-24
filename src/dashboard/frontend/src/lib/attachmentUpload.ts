@@ -13,9 +13,12 @@ import { bucketRequestStatus, type TelemetryRequestStatus } from '@overdeck/cont
 import { attachmentEndpoint } from './attachmentEndpoint';
 import { inferAttachmentMime, type AttachmentKind } from './attachmentTypes';
 import { isNativeShell } from './nativeShell';
+import { pausePolls } from './pollPause';
 import { reportRequestFailure } from './requestFailures';
 
 export const UPLOAD_STALL_MS = 15_000;
+/** PAN-7164: no bytes sent by then means the upload has no connection; this tab's polls give up theirs. */
+export const UPLOAD_START_MS = 1_000;
 
 export type UploadFailureKind = 'stalled' | 'connection' | 'http' | 'response' | 'cancelled' | 'too-large';
 
@@ -90,10 +93,17 @@ export async function uploadAttachmentOnce(
   const aborted = new Promise<never>((_, reject) => {
     attempt.signal.addEventListener('abort', () => reject(attempt.signal.reason), { once: true });
   });
+  let resumePolls: (() => void) | undefined;
+  const noStart = setTimeout(() => { resumePolls = pausePolls(); }, UPLOAD_START_MS);
+  const started = () => {
+    clearTimeout(noStart);
+    resumePolls?.();
+  };
   let best = 0;
   const onBytes: OnBytes = (sent, total) => {
     if (attempt.signal.aborted || sent <= best) return;
     best = sent;
+    started();
     arm();
     if (total > 0) onProgress(Math.min(100, Math.floor((sent / total) * 100)));
   };
@@ -121,6 +131,7 @@ export async function uploadAttachmentOnce(
     }
     throw new UploadError('cancelled', 'The upload was cancelled');
   } finally {
+    started();
     clearTimeout(timer);
     signal.removeEventListener('abort', cancel);
   }
