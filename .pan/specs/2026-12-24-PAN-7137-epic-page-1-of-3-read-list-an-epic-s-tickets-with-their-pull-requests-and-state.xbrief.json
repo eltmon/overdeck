@@ -4,17 +4,17 @@
     "created": "2026-12-24T07:59:25.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7137: Epic page 1 of 3, Read: list an epic's tickets with their pull requests and state",
-    "updated": "2026-12-24T07:59:34.548Z"
+    "updated": "2026-12-24T08:00:01.937Z"
   },
   "plan": {
     "id": "pan-7137",
     "title": "Epic page 1 of 3, Read: list an epic's tickets with their pull requests and state",
-    "status": "proposed",
+    "status": "running",
     "uid": "2b356998-c6f1-4d3e-958e-6ea65dcd7cea",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T07:59:25.000Z",
-    "updated": "2026-12-24T07:59:34.548Z",
+    "updated": "2026-12-24T08:00:01.937Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7137",
@@ -1041,5 +1041,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
