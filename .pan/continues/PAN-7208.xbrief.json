@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7208",
   "created": "2026-12-24T05:46:45.624Z",
-  "updated": "2026-12-24T06:10:28.682Z",
+  "updated": "2026-12-24T06:10:29.860Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -181,6 +181,11 @@
     "appearance-setting.ac3": {
       "status": "completed",
       "doneAt": "2026-12-24T06:10:28.682Z"
+    },
+    "hover-card": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7208",
+      "claimedAt": "2026-12-24T06:10:29.860Z"
     }
   }
 }
