@@ -5,7 +5,7 @@ description: >
   planning agent. The workspace copy lives in the runtime dir `.overdeck/`; finalize
   reads it and promotes the canonical spec to `.pan/specs/` in the project repo. Use when the work is well-understood
   and the agent can author the plan from the issue body and codebase alone.
-  Also use when you ARE the work agent and need to self-plan before implementing.
+  Also use when you ARE the work agent on the small path (`pan start --plan inline`) and plan before implementing.
   Covers the full xBRIEF v0.8 schema, continue.json format, task sizing rules,
   and the `pan plan finalize` handoff command.
 triggers:
@@ -30,7 +30,7 @@ allowed-tools:
 Use this skill when you want to author an xBRIEF plan directly, bypassing the interactive planning agent. This is appropriate when:
 
 - The work is well-scoped and doesn't need a Q&A discovery session
-- You are a work agent that received an issue without a pre-existing plan
+- You are a work agent on the small path (`pan start <id> --plan inline`), whose spec is still provisional; any other work agent asks for re-planning, because `pan plan finalize` refuses it
 - The issue is small enough that a full planning session would cost more than the work itself
 - You need to rewrite or patch a broken xBRIEF before continuing work
 
@@ -134,7 +134,7 @@ The file goes at `.overdeck/spec.vbrief.json` in the workspace root and MUST con
 | `plan.narratives.NonGoals` | Required narrative. List everything discovery established as out of scope (`"none"` if genuinely nothing); review enforces these as must-not constraints. |
 | `items[].metadata.files_scope` | Required `string[]` of files/globs this item is expected to touch. Use concrete paths or narrow globs, not broad repo-wide patterns. An extensionless file (`Makefile`, `Dockerfile`, a hook script) is written by its plain path, never a glob like `./Makefile*`: a glob hides overlaps between items and skips the freshness check. A directory is always rejected. For a new extensionless file with no well-known name, write `path/new-hook*` (or `./new-hook*` at the repo root). |
 | `items[].metadata.files_scope_confidence` | Required confidence in `files_scope`: `"high"`, `"medium"`, or `"low"`. |
-| `items[].metadata.verify_commands` | Required for slot-eligible items. List commands that verify this item before slot merge, e.g. `["npx vitest run tests/unit/foo.test.ts", "npm run lint:changed"]`. Never list the full lint (`npm run lint`), and list the full type-check only on an item that changes exported types or signatures that later items consume; the full gates run once before `pan done`. |
+| `items[].metadata.verify_commands` | Required for slot-eligible items. List commands that verify this item before slot merge, e.g. `["npx vitest run tests/unit/foo.test.ts"]`. Never list the full lint or a changed-file lint; the work agent lints once before `pan done`. One narrow guard for the files the item edits, such as `npm run lint:docs`, is fine. List the full type-check only on an item that changes exported types or signatures that later items consume; the full gates run once before `pan done`. |
 | `items[].metadata.expected_outputs` | Required for slot-eligible items. List the observable evidence expected from `verify_commands`, e.g. `["foo.test.ts passes"]`. |
 | `items[].metadata.readiness` | Required static parallel-safety classification: `"ready"` when the item can run in its own slot after DAG blockers complete, `"sequential"` only when it must remain serialized after prerequisites, and `"needs_refinement"` when it must be split or clarified. Incoming `blocks` edges do not imply `"sequential"`; edges control dispatch order. |
 | `items[].metadata.traces` | Optional `string[]` of PRD requirement IDs (`FR-1`, `NFR-2`) this item satisfies. |
@@ -209,21 +209,20 @@ This atomically:
 
 ## Task sizing rules
 
-Default to **many small xBRIEF tasks** over a few large ones. A well-sized task:
+Estimate the changed lines of code, tests and docs together (not the files under `.pan/`), then choose the number of items:
 
-- Has one focused change (if you need "and" in the title, it's two xBRIEF tasks)
-- Is independently reviewable from its diff alone
-- Leaves the tree in a working state if merged alone
-- Has a testable acceptance criterion
+| Expected changed lines | Items |
+|---|---|
+| under 300 | 1 to 3 |
+| 300 to 899 | 3 to 5 |
+| 900 and more | 5 to 8; above 8, split into sibling issues or give the reason in the PRD |
 
-**Heuristics:**
-- One renamed command = one task
-- One moved file = one task (unless mechanically identical batch → sub-items under one task)
-- One new API endpoint = one task
-- One schema migration = one task
-- One doc update = one task (or one per logical cluster, not "update all docs")
+**Start with one item and split only for a reason.** Every item costs a commit, a push and a test run. Split off a part when at least one of these is true:
+- It can be reverted on its own and leaves the tree working.
+- It can be built at the same time as another item, because they touch different files.
+- Later items build on it, and a wrong choice in it would mean redoing them.
 
-When in doubt, split. Too-small xBRIEF tasks: mild overhead. Too-large xBRIEF tasks: reviewers can't reason about them and agents deliver partial results.
+**Do not split** by phase of the PRD, by file, by command or by layer. Mechanically identical changes (ten renames, ten provider flips) are one item. A test and the docs of a change belong to the item that makes the change. Two parts that cannot be reverted separately are one item.
 
 ---
 

@@ -158,7 +158,7 @@ describe('member attach preflight', () => {
     const result = await attachIssueMember('SVC-42', 'deploy');
     expect(result.members.map((m) => [m.key, m.state])).toEqual([['service', 'ready'], ['deploy', 'ready']]);
     expect(JSON.parse(readFileSync(specPath, 'utf-8')).plan.status).toBe('draft');
-    expect(result.steps.join('\n')).toMatch(/run pan plan finalize again/);
+    expect(result.steps.join('\n')).toMatch(/must be finalized again/);
     expect(readIssueMembersSync('SVC-42')!.members.map((m) => m.key)).toEqual(['service', 'deploy']);
   }, 60_000);
 });

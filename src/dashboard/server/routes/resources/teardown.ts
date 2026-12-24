@@ -5,6 +5,7 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { emitActivityEntry, type EmitActivityOptions } from '../../../../lib/activity-logger.js';
+import { readVolumeUse, settleStackVolumes, type DockerRun } from '../../../../lib/workspace-manager/kept-volumes.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { httpHandler } from '../http-handler.js';
@@ -145,6 +146,7 @@ export function postStackTeardownEffect(
         removedContainers: result.containers.length,
         removedNetworks: result.networks.length,
         removedVolumes: result.volumes.length,
+        keptVolumes: result.kept,
       }),
     });
 
@@ -157,6 +159,7 @@ export function postStackTeardownEffect(
       removedContainers: result.containers,
       removedNetworks: result.networks,
       removedVolumes: result.volumes,
+      keptVolumes: result.kept,
     });
   });
 }
@@ -176,10 +179,13 @@ function runDockerStackTeardown(stack: ResourceStack): Effect.Effect<{
   containers: string[];
   networks: string[];
   volumes: string[];
+  kept: string[];
 }, unknown, never> {
   return Effect.tryPromise({
     try: async () => {
       const containers = stack.services.map((service) => service.id).filter(Boolean);
+      const run: DockerRun = async (args) => String((await dockerTeardownExec('docker', args, { encoding: 'utf-8', timeout: 30000, maxBuffer: 32 * 1024 * 1024 })).stdout ?? '');
+      const before = await readVolumeUse(run).catch(() => null);
       for (const container of containers) {
         if (!isDockerIdentifier(container)) throw new Error(`Invalid container ID: ${container}`);
         await dockerTeardownExec('docker', ['stop', '--time', '30', container], { encoding: 'utf-8', timeout: 35000 });
@@ -199,18 +205,9 @@ function runDockerStackTeardown(stack: ResourceStack): Effect.Effect<{
         await dockerTeardownExec('docker', ['network', 'rm', network], { encoding: 'utf-8', timeout: 10000 });
       }
 
-      const volumeResult = await dockerTeardownExec(
-        'docker',
-        ['volume', 'ls', '--filter', `label=com.docker.compose.project=${stack.composeProject}`, '--format', '{{.Name}}'],
-        { encoding: 'utf-8', timeout: 10000 },
-      );
-      const volumes = lines(volumeResult.stdout);
-      for (const volume of volumes) {
-        if (!isDockerIdentifier(volume)) throw new Error(`Invalid volume name: ${volume}`);
-        await dockerTeardownExec('docker', ['volume', 'rm', volume], { encoding: 'utf-8', timeout: 10000 });
-      }
-
-      return { containers, networks, volumes };
+      // PAN-7308: the dialog asks for the name of the stack, not for its database, so that one stays for 7 days.
+      const { removed: volumes, kept } = await settleStackVolumes(stack.composeProject, before, { run });
+      return { containers, networks, volumes, kept: kept.map((volume) => volume.volume) };
     },
     catch: (error) => error,
   });

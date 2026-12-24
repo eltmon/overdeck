@@ -189,6 +189,10 @@ per request — a stdio server serves one caller for its whole life.
   CLI calls `maybeForwardIsolatedVerb` (`src/cli/isolated-forward.ts`) before parsing. It never forwards a help
   request (`--help` or `-h` before any `--`, `isHelpRequest`): Commander prints the help locally, so no verb row
   lists `help` (PAN-6197). A row's `allowedTargetPositional` (the `tell` target) must pass `isolatedTargetAllowed`.
+- **Plan finalize (PAN-7326).** `pan plan finalize` is forwarded for `plan` and `work`. The job has the dashboard's
+  rights, so the server's 403 for a work agent's token does not apply to it; the command itself holds a work agent to
+  one finalize of its own provisional spec, by the `OVERDECK_AGENT_ID` the job gets from the token (`selfJobEnv`). It
+  refuses a swarm slot, whose role is also `work`. Its staged-file check runs git through `hostGitEnv`.
 - **Branch push (PAN-6131).** `pan task push <issue>` (`src/cli/commands/task-push.ts`, rules in
   `src/lib/work/branch-push.ts`) is a forwarded `work`/`strike` verb with no flags but `--json`, so the host
   pushes over ssh and the key never enters the sandbox. The workspace comes from the job's cwd

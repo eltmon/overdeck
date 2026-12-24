@@ -27,10 +27,20 @@ Start an issue with `pan start <id>`. When the issue has no plan yet, `pan start
 ```bash
 pan start <id> --plan interactive   # Full interview before work starts
 pan start <id> --plan auto          # Non-interactive planning, no questions
+pan start <id> --plan inline        # One session writes a short plan and builds it
 pan start <id> --plan skip          # Skip planning; synthesize a minimal xBRIEF
 ```
 
-Which mode runs when you omit `--plan` follows a fixed order: the `--plan` flag, then the deprecated `--auto` flag (treated as `skip`), then the `planning.default_mode` config key, then the shipped default, `auto`.
+Which mode runs when you omit `--plan` follows a fixed order: the `--plan` flag, then the deprecated `--auto` flag (treated as `skip`), then the `planning.default_mode` config key, then the shipped default, `auto`. `planning.default_mode` accepts `interactive`, `auto` and `skip`, not `inline`.
+
+When the result is `auto` and you gave no flag, `pan start` picks `inline` for an issue whose [backlog](/features/flywheel) size is `XS` and whose backlog planning is `auto`. This is the small path: the work agent starts at once, writes and finalizes its own plan, then builds it in the same session. `pan start` prints which way it took and why:
+
+```text
+Small path for PAN-123: one session plans and builds (backlog size XS).
+A planner plans PAN-124 first: its backlog size is M, not XS.
+```
+
+Pass `--plan auto` to use a planner for any issue. The small path never runs for an issue with the label `architecture`, `substrate-improvement` or `security`, an issue whose labels cannot be read, a remote start, an active swarm, a Deft issue, an issue that spans projects, or a project with `push_policy: operator`. There `--plan inline` exits 1 and names the reason. See [Plan a small issue in the work session](/features/planning#plan-a-small-issue-in-the-work-session).
 
 Planning runs only when the issue has no plan yet. Once a plan exists, `--plan` is ignored and the work agent starts directly. With `auto` or `interactive`, `pan start` never stops at Planned: the work agent starts on its own as soon as planning finalizes.
 

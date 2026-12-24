@@ -143,11 +143,11 @@ describe('cleanupWorkspaceForIssue workspace removal (PAN-5959)', () => {
     expect(mocks.archiveWorkspace).not.toHaveBeenCalled();
   });
 
-  it('wipes the stack volumes, since the workspace and branch go too', async () => {
+  it('wipes the caches of the stack, since the workspace and branch go too', async () => {
     stubExec({ listed: '' });
 
     await cleanup();
 
-    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-999959', { wipeVolumes: true });
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-999959', { wipeVolumes: 'caches' });
   });
 });

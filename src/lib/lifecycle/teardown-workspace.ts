@@ -35,6 +35,8 @@ import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.j
 import { revokeAgentMcpTokensForIssue } from '../mcp/agent-token.js';
 import { toFeatureIdent } from '../workspace-config.js';
 import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
+import type { StopWorkspaceDockerOptions } from '../workspace-manager/docker.js';
+import type { DockerCleanupResult } from '../workspace-manager/types.js';
 import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
 
 const execAsync = promisify(exec);
@@ -166,15 +168,23 @@ async function killTmuxSessionsImpl(issueLower: string): Promise<StepResult> {
   return stepSkipped(step, ['No tmux sessions or Herdr panes found']);
 }
 
+/** PAN-7308: what `pan close` says about a database that outlives the workspace. */
+async function keptVolumeLines(kept: DockerCleanupResult['keptVolumes']): Promise<string[]> {
+  return kept?.length ? (await import('../workspace-manager/kept-volumes.js')).describeKeptVolumes(kept) : [];
+}
+
+type VolumeFate = Pick<StopWorkspaceDockerOptions, 'wipeVolumes' | 'closeOut'>;
+
 /**
  * Stop Docker containers for the workspace.
  */
 function stopDocker(
   workspacePath: string,
   issueLower: string,
+  volumes: VolumeFate,
 ): Effect.Effect<StepResult> {
   return Effect.tryPromise({
-    try: () => stopDockerImpl(workspacePath, issueLower),
+    try: () => stopDockerImpl(workspacePath, issueLower, volumes),
     catch: (err) => err,
   }).pipe(
     Effect.catch(() =>
@@ -186,13 +196,14 @@ function stopDocker(
 async function stopDockerImpl(
   workspacePath: string,
   issueLower: string,
+  volumes: VolumeFate,
 ): Promise<StepResult> {
   const step = 'teardown:docker';
   try {
     const { stopWorkspaceDocker } = await import('../workspace-manager.js');
-    // Only reached when the workspace is being deleted, so its volumes go too (PAN-5956).
-    await stopWorkspaceDocker(workspacePath, issueLower, { wipeVolumes: true });
-    return stepOk(step, ['Stopped Docker containers']);
+    // Only reached when the workspace is being deleted.
+    const { keptVolumes } = await stopWorkspaceDocker(workspacePath, issueLower, volumes);
+    return stepOk(step, ['Stopped Docker containers', ...await keptVolumeLines(keptVolumes)]);
   } catch {
     return stepSkipped(step, ['Docker cleanup skipped (not running or failed)']);
   }
@@ -202,13 +213,13 @@ async function stopDockerImpl(
  * Tear down an issue's Docker stack and networks by compose project name when
  * the workspace directory no longer exists (PAN-3900).
  */
-function teardownDockerByName(issueLower: string): Effect.Effect<StepResult> {
+function teardownDockerByName(issueLower: string, volumes: VolumeFate): Effect.Effect<StepResult> {
   return Effect.promise(async () => {
     try {
       const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
-      // Only reached when the workspace is being deleted, so its volumes go too (PAN-5959).
-      const result = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: true });
-      return stepOk('teardown:docker', result.steps);
+      // Only reached when the workspace is being deleted.
+      const result = await teardownWorkspaceDockerByName(issueLower, volumes);
+      return stepOk('teardown:docker', [...result.steps, ...await keptVolumeLines(result.keptVolumes)]);
     } catch {
       return stepSkipped('teardown:docker', ['Docker teardown by name skipped (not running or failed)']);
     }
@@ -778,6 +789,8 @@ export function teardownWorkspace(
     const workspacePath = findWorkspacePath(ctx.projectPath, issueLower);
     let shouldDeleteWorkspace = opts.deleteWorkspace !== false; // default true
     let membersKept = false;
+    // PAN-7308: a deep-wipe is asked for by name; anything else keeps a database for 7 days from now.
+    const volumes: VolumeFate = opts.discardWork ? { wipeVolumes: 'all' } : { wipeVolumes: 'caches', closeOut: true };
     const results: StepResult[] = [];
 
     // 1. Kill tmux sessions
@@ -820,7 +833,7 @@ export function teardownWorkspace(
 
       // 5. Stop Docker containers (only if deleting workspace)
       if (shouldDeleteWorkspace && !opts.skipDocker) {
-        results.push(yield* stopDocker(workspacePath, issueLower));
+        results.push(yield* stopDocker(workspacePath, issueLower, volumes));
       }
 
       // 5b. Kill orphaned host processes (Vite, node) that survive Docker teardown
@@ -874,7 +887,7 @@ export function teardownWorkspace(
       // PAN-3900: the directory can be gone (removed out of band) while its
       // Docker stack and compose networks remain. Tear them down by name.
       if (shouldDeleteWorkspace && !opts.skipDocker) {
-        results.push(yield* teardownDockerByName(issueLower));
+        results.push(yield* teardownDockerByName(issueLower, volumes));
       }
     }
 

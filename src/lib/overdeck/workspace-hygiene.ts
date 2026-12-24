@@ -89,8 +89,9 @@ export async function cleanupWorkspaceForIssue(rawId: string, eventStore: EventS
   // bridge network, and nothing reaches it by path afterwards.
   try {
     const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
-    // The operator's cleanup deletes the workspace and branch, so the volumes go too (PAN-5959).
-    const teardown = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: true });
+    // The operator's cleanup deletes the workspace and branch, so the caches go too (PAN-5959);
+    // the button does not say what is in a database, so that one stays for 7 days (PAN-7308).
+    const teardown = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: 'caches' });
     cleanupLog.push(...teardown.steps);
   } catch (error) {
     cleanupLog.push(`Docker teardown attempted (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`);

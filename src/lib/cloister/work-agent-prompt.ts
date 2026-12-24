@@ -7,6 +7,7 @@ import { buildDeftWorkAgentPrompt } from '../deft/kickoff.js';
 import { extractTeamPrefix, findProjectByPath, findProjectByTeam } from '../projects.js';
 import { resolveVerificationTestsMode } from './verification-tests-mode.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
+import { inlinePlanPending } from '../planning/inline-plan.js';
 import { getReadableWorkspacePanPaths, readWorkspaceContext, readFeedback, writeWorkspaceContext, resolvePlanningDraftPath } from '../pan-dir/index.js';
 import { findPlanSync, readWorkspacePlanSync, readPlanSync, readWorkspacePlan } from '../xbrief/io.js';
 import { createActiveSlice, getDispatchableItems } from '../xbrief/dag.js';
@@ -90,6 +91,8 @@ export async function buildWorkAgentPrompt(ctx: WorkAgentPromptContext): Promise
       USES_VITEST: usesVitest(ctx.workspacePath) || (ctx.projectRoot ? usesVitest(ctx.projectRoot) : false),
       // PAN-7128: push_policy: operator — commit locally, never push, finish with pan done.
       OPERATOR_PUSH: issuePushPolicy(issueId) === 'operator',
+      // PAN-7326: the small path — this agent plans the issue itself until its plan is finalized.
+      INLINE_PLAN: ctx.env === 'LOCAL' && await inlinePlanPending(ctx.workspacePath),
     },
   }));
 }

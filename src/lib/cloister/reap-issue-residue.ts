@@ -152,7 +152,7 @@ export async function reapIssueResidue(
   if (runTeardown) {
     didWork = true;
     try {
-      const teardownResult = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: reapDisk });
+      const teardownResult = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: reapDisk && 'caches' });
       if (teardownResult.networkRemoved) {
         actions.push(`removed Docker stack for feature-${issueLower}${reapDisk ? '' : ' (volumes kept)'}`);
       } else {

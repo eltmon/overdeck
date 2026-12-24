@@ -319,7 +319,7 @@ describe('postMergeLifecycle — release trigger does not block cleanup', () => 
     expect(mockKillSession).toHaveBeenCalledWith(`strike-${ISSUE_ID.toLowerCase()}`);
     expect(mockCreateResetMarker).toHaveBeenCalled();
     await vi.waitFor(() =>
-      expect(mockTeardownWorkspaceDockerByNamePromise).toHaveBeenCalledWith(ISSUE_ID.toLowerCase(), { wipeVolumes: true }),
+      expect(mockTeardownWorkspaceDockerByNamePromise).toHaveBeenCalledWith(ISSUE_ID.toLowerCase(), { wipeVolumes: 'caches' }),
     );
 
     // Now let the release finish.
@@ -363,7 +363,7 @@ describe('postMergeLifecycle — release trigger does not block cleanup', () => 
       postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH),
     ).rejects.toThrow('tracker transition failed');
 
-    expect(mockTeardownWorkspaceDockerByNamePromise).toHaveBeenCalledWith(ISSUE_ID.toLowerCase(), { wipeVolumes: true });
+    expect(mockTeardownWorkspaceDockerByNamePromise).toHaveBeenCalledWith(ISSUE_ID.toLowerCase(), { wipeVolumes: 'caches' });
   });
 
   // PAN-5396: the merge is the fact; a failed tracker write must not keep the agent alive.
@@ -487,7 +487,7 @@ describe('postMergeLifecycle — release trigger does not block cleanup', () => 
     try {
       await expect(postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH)).resolves.toBeUndefined();
 
-      expect(mockTeardownWorkspaceDockerByNamePromise).toHaveBeenCalledWith(ISSUE_ID.toLowerCase(), { wipeVolumes: true });
+      expect(mockTeardownWorkspaceDockerByNamePromise).toHaveBeenCalledWith(ISSUE_ID.toLowerCase(), { wipeVolumes: 'caches' });
       expect(mockEnqueueMergedDockerCleanup).toHaveBeenCalledWith(ISSUE_ID, { mergeVerified: true });
       expect(mockSetAgentPaused).toHaveBeenCalled();
       expect(mockCreateResetMarker).toHaveBeenCalled();
