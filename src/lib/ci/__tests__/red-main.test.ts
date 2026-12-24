@@ -1,0 +1,108 @@
+import { describe, expect, it, vi } from 'vitest';
+import { failedTestsInLog, nearnessOf, readFailedTests, readMainCiState, readMergesSince, repairsMain, type MainRun, type RedMain } from '../red-main.js';
+
+const run = (id: number, conclusion: string | null, extra: Partial<MainRun> = {}): MainRun =>
+  ({ id, head_sha: `sha${id}`, status: conclusion === null ? 'in_progress' : 'completed', conclusion, run_attempt: 1, html_url: `u/${id}`, updated_at: '2026-12-24T05:00:00Z', ...extra });
+const read = (runs: MainRun[], attempts: Record<string, string> = {}) => readMainCiState('o/r', 'main', async (path) => {
+  const attempt = /runs\/(\d+)\/attempts\/(\d+)$/.exec(path);
+  return attempt ? { conclusion: attempts[`${attempt[1]}/${attempt[2]}`] ?? null } : { workflow_runs: runs };
+});
+
+describe('readMainCiState (PAN-7272)', () => {
+  it('is red at the first failure, and names the last green commit', async () => {
+    expect((await read([run(3, null), run(2, 'failure'), run(1, 'success')])).verdict)
+      .toEqual({ kind: 'red', sha: 'sha2', runId: 2, url: 'u/2', attempt: 1, rechecking: false, lastGreenSha: 'sha1' });
+  });
+
+  it('never takes a cancelled run for red', async () => {
+    expect((await read([run(3, 'cancelled'), run(2, 'cancelled'), run(1, 'success')])).verdict).toEqual({ kind: 'green', sha: 'sha1' });
+  });
+
+  it('stays red while the failed jobs run again: GitHub clears the conclusion of the run', async () => {
+    expect((await read([run(2, null, { run_attempt: 2 }), run(1, 'success')], { '2/1': 'failure' })).verdict).toMatchObject({ kind: 'red', runId: 2, attempt: 1, rechecking: true });
+  });
+
+  it('stays red when that second attempt was cancelled', async () => {
+    expect((await read([run(2, 'cancelled', { run_attempt: 2 }), run(1, 'success')], { '2/1': 'failure' })).verdict).toMatchObject({ kind: 'red', runId: 2, rechecking: false });
+  });
+
+  it('is green again after a green second attempt, and names that run as recovered', async () => {
+    const state = await read([run(2, 'success', { run_attempt: 2 }), run(1, 'success')]);
+    expect(state.verdict).toEqual({ kind: 'green', sha: 'sha2' });
+    expect(state.recovered.map((r) => r.id)).toEqual([2]);
+  });
+
+  it('is unknown, never red, when no run has decided', async () => {
+    expect((await read([run(2, null), run(1, 'cancelled')])).verdict).toEqual({ kind: 'unknown' });
+  });
+
+  it('goes back to the first of several red runs for the last green commit', async () => {
+    expect((await read([run(4, 'failure'), run(3, 'failure'), run(2, 'cancelled'), run(1, 'success')])).verdict).toMatchObject({ runId: 4, lastGreenSha: 'sha1' });
+  });
+});
+
+const PLAYWRIGHT = [
+  '2026-12-24T04:51:45.0045479Z   \u001b[31m✘\u001b[39m   86 tests/pan-7160-attachment-upload.spec.ts:221:1 › Home: a failed upload can be left out (2.1m)',
+  '2026-12-24T04:52:01.0454758Z   1) tests/pan-7160-attachment-upload.spec.ts:221:1 › Home: a failed upload can be left out ─────',
+  '2026-12-24T04:52:02.0454758Z   1) tests/pan-7160-attachment-upload.spec.ts:221:1 › Home: a failed upload can be left out',
+  '2026-12-24T04:52:01.0470098Z   1 failed',
+].join('\n');
+
+describe('failedTestsInLog (PAN-7272)', () => {
+  it('reads a Playwright failure once', () => {
+    expect(failedTestsInLog(PLAYWRIGHT)).toEqual([{ file: 'tests/pan-7160-attachment-upload.spec.ts', name: 'Home: a failed upload can be left out' }]);
+  });
+  it('reads a Vitest failure with its project name', () => {
+    expect(failedTestsInLog('2026-12-24T04:52:01.0Z  \u001b[41m FAIL \u001b[49m |root| src/lib/__tests__/a.test.ts > group > case')).toEqual([{ file: 'src/lib/__tests__/a.test.ts', name: 'group > case' }]);
+  });
+  it('finds none in a failed build', () => expect(failedTestsInLog('error TS2322: Type\nProcess completed with exit code 1')).toEqual([]));
+});
+
+describe('readFailedTests (PAN-7272)', () => {
+  it('names the test of the failed shard, without the job that only sums up', async () => {
+    const jobs = [{ id: 1, name: 'test-e2e-shard (1/4)', conclusion: 'failure' }, { id: 2, name: 'test-e2e', conclusion: 'failure' }, { id: 3, name: 'build', conclusion: 'success' }];
+    const readLog = vi.fn(async (path: string) => (path.includes('/1/') ? PLAYWRIGHT : 'test-e2e-shard: failure'));
+    expect(await readFailedTests('o/r', 9, 1, async () => ({ jobs }), readLog)).toEqual([
+      { job: 'test-e2e-shard (1/4)', file: 'tests/pan-7160-attachment-upload.spec.ts', name: 'Home: a failed upload can be left out' },
+    ]);
+  });
+  it('names the job when its log cannot be read', async () => {
+    expect(await readFailedTests('o/r', 9, 1, async () => ({ jobs: [{ id: 1, name: 'build (22)', conclusion: 'failure' }] }), async () => { throw new Error('404'); }))
+      .toEqual([{ job: 'build (22)', file: null, name: null }]);
+  });
+});
+
+describe('nearnessOf (PAN-7272)', () => {
+  const e2e = [{ job: 'e2e', file: 'tests/pan-7160-attachment-upload.spec.ts', name: 'x' }];
+  const unit = [{ job: 'unit', file: 'src/lib/ci/__tests__/checks.test.ts', name: 'x' }];
+  it.each([
+    ['the failed test itself', ['src/dashboard/frontend/tests/pan-7160-attachment-upload.spec.ts'], 'PAN-1: x', e2e, 2],
+    ['the issue the test is named after', ['src/a.ts'], 'PAN-7160: x', e2e, 1],
+    ['the source of the test', ['src/other/checks.ts'], 'PAN-1: x', unit, 1],
+    ['a file beside the source', ['src/lib/ci/other.ts'], 'PAN-1: x', unit, 1],
+    ['something else', ['src/lib/cloister/other.ts'], 'PAN-716: x', [...e2e, ...unit], 0],
+  ] as const)('%s', (_name, files, title, tests, near) => expect(nearnessOf(files, title, tests)).toBe(near));
+});
+
+describe('readMergesSince (PAN-7272)', () => {
+  const red: RedMain = { kind: 'red', sha: 'b', runId: 9, url: 'u', attempt: 1, rechecking: false, lastGreenSha: 'a' };
+  const api = async (path: string) => {
+    if (path.includes('/compare/')) return { commits: [
+      { sha: '1', commit: { message: 'PAN-1: oldest (#11)\n\nbody' } }, { sha: '2', commit: { message: 'PAN-2: near (#12)' } },
+      { sha: '3', commit: { message: 'chore(workspace): flywheel state' } }, { sha: '4', commit: { message: 'PAN-4: newest (#14)' } },
+    ] };
+    if (path.includes('/files')) return [{ filename: path.includes('/12/') ? 'src/lib/ci/x.ts' : 'README.md' }];
+    return [{ commit: { message: 'a\n\nOverdeck-Conversation: conv-old' } }, { commit: { message: 'b\n\nOverdeck-Conversation: conv-new' } }];
+  };
+  it('lists merges only, the near one on top, then the newest', async () => {
+    const merges = await readMergesSince('o/r', red, [{ job: 'u', file: 'src/lib/ci/__tests__/y.test.ts', name: '' }], api);
+    expect(merges.map((merge) => merge.number)).toEqual([12, 14, 11]);
+    expect(merges[0]).toMatchObject({ nearness: 1, conversations: ['conv-new', 'conv-old'] });
+  });
+});
+
+describe('repairsMain (PAN-7272)', () => {
+  it.each([['Repairs main', true], ['this repairs main.', true], ['Fixes https://github.com/o/r/actions/runs/51509915801', true], ['run 515099158012', false], ['main repairs', false], ['', false]])('%s: %s', (text, answer) => {
+    expect(repairsMain(text, { runId: 51509915801 })).toBe(answer);
+  });
+});
