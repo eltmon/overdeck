@@ -5107,6 +5107,11 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   branches and the default branch. The feature-branch map also lists nested
   names (`feature/a/b`), whose folders are not watched, so it asks again after
   60 s; the other two ask again after an hour.
+- **Checkpoints on activity** (PAN-5972): `startCheckpointCaptureOnActivity`
+  compares `workingTreeStamp` (`src/lib/checkpoint/working-tree-stamp.ts`, one
+  `git status` and the times of the files it lists) with the agent's last
+  checkpoint and takes none when they match. A checkpoint, its listing and its
+  diff start about 15 processes.
 - **Timers** (PAN-5972): a poller that needs only tmux session names uses
   `readTmuxSessions`, not the runtime census, which starts `ps` and
   `list-panes`. The Docker collector polls every 10 s
