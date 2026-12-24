@@ -46,7 +46,7 @@ import { sendNowQueued } from '../../lib/composerSendNow';
 import { openImageLightbox, useImageLightboxStore } from './ImageLightbox';
 import { ComposerAttachmentStrip } from './ComposerAttachmentStrip';
 import { ComposerUploadNotice } from './ComposerUploadNotice';
-import { cancelUploadWait, keepUnsentText, uploadsBeforeSend } from './uploadsBeforeSend';
+import { cancelUploadWait, keepUnsentText, textInBox, uploadsBeforeSend } from './uploadsBeforeSend';
 import { useComposerAttachments } from './useComposerAttachments';
 import { usePendingComposerCommand } from './usePendingComposerCommand';
 import { isPortableComposerCommand } from '../../lib/composerCommandText';
@@ -375,10 +375,9 @@ function ComposerFooterInput({
       if (directMessageText !== undefined) messageText = keepUnsentText(submitConversationName, messageText);
       if ((await uploadsBeforeSend(submitConversationName)) === 'blocked') return;
       if (useConversationRewindStore.getState().rewinding[submitConversationName]) return;
-      // Send what the box holds: typing was locked, but voice text can have joined it.
-      if (submitConversationName === currentConversationNameRef.current) {
-        editorRef.current?.read(() => { messageText = $getRoot().getTextContent().trim(); });
-      }
+      // Send what the box holds, also in a composer mounted since: clearSentText empties
+      // that same box, and text can have joined it (voice) although typing was locked.
+      messageText = textInBox(submitConversationName) || messageText;
     }
     const uploadedAttachments = getConversationAttachments(submitConversationName).filter((attachment) => attachment.serverPath);
     // After a wait this pane may show another conversation, or be gone.

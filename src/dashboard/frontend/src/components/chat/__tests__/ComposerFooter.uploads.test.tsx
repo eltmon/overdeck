@@ -8,6 +8,7 @@ import { loadDraft } from '../../../lib/composerDraft';
 import { getComposerRestoreTarget, getConversationAttachments, resetComposerStore } from '../../../lib/composerStore';
 import { FakeUploadXhr } from '../../../test-utils/fakeUploadXhr';
 import { ComposerFooter } from '../ComposerFooter';
+import { EditFromHereDialog } from '../EditFromHereDialog';
 import { cancelUploadWait, UPLOAD_FAILED_TOAST } from '../uploadsBeforeSend';
 
 const { toastError, voice } = vi.hoisted(() => ({
@@ -216,6 +217,48 @@ describe('leaving the conversation during the wait', () => {
   });
 });
 
+describe('text that reaches the box during the wait', () => {
+  it.each([['the same composer', false], ['a composer mounted since', true]])(
+    'Edit from here ends the wait and keeps the restored prompt in %s', async (_label, remount) => {
+      vi.mocked(fetch).mockImplementation(async (input) => (String(input).includes('/rewind/options')
+        ? Response.json({
+            conversation: { ok: true }, files: { available: true, headMoved: false },
+            restore: { prompt: 'rewound prompt', attachments: [] }, lastRowId: 'r1',
+          })
+        : Response.json({ filesRestored: false })));
+      const { unmount } = render(<ComposerFooter conversation={conversationA} />);
+      const xhr = await attach();
+      await write('conv-a', 'hello');
+      await pressEnter();
+      if (remount) {
+        unmount();
+        render(<ComposerFooter conversation={conversationA} />);
+      }
+      await act(async () => { render(<EditFromHereDialog conversationName="conv-a" messageId="u1" onClose={vi.fn()} />); });
+      await act(async () => { fireEvent.click(screen.getByTestId('edit-from-here-keep')); });
+      expect(locked()).toBe(false);
+
+      await upload(xhr);
+      expect(posts()).toEqual([]);
+      expect(editorText()).toContain('hello');
+      expect(editorText()).toContain('rewound prompt');
+      expect(getConversationAttachments('conv-a')).toHaveLength(1);
+    });
+
+  it('is sent, not lost, when it was added to a composer mounted since', async () => {
+    const { unmount } = render(<ComposerFooter conversation={conversationA} />);
+    const xhr = await attach();
+    await write('conv-a', 'hello');
+    await pressEnter();
+    unmount();
+    render(<ComposerFooter conversation={conversationA} />);
+    await write('conv-a', 'hello\nadded');
+    await upload(xhr);
+    await waitFor(() => expect(posts()).toEqual([['/api/conversations/conv-a/message', '@/tmp/notes.md\nhello\nadded']]));
+    await waitFor(() => expect(editorText()).toBe(''));
+  });
+});
+
 describe('what does not wait', () => {
   it('sends a /pan command at once while an upload runs, and with a failed card', async () => {
     render(<ComposerFooter conversation={conversationA} />);
@@ -261,7 +304,7 @@ describe('voice text', () => {
     await act(async () => voice.onSendDirect!('spoken'));
     expect(editorText()).toBe('typedspoken'); // two paragraphs
     await upload(xhr);
-    await waitFor(() => expect(posts()).toEqual([['/api/conversations/conv-a/message', '@/tmp/notes.md\ntyped\n\nspoken']]));
+    await waitFor(() => expect(posts()).toEqual([['/api/conversations/conv-a/message', '@/tmp/notes.md\ntyped\nspoken']]));
   });
 
   it('joins the message that already waits', async () => {

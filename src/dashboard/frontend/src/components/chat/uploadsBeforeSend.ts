@@ -54,13 +54,20 @@ export async function uploadsBeforeSend(key: string): Promise<'send' | 'blocked'
 }
 
 /**
+ * The text of the conversation's message box, wherever it is mounted now, else
+ * its saved draft. One line per paragraph, as `setText` writes it.
+ */
+export function textInBox(conversationName: string): string {
+  return (getComposerRestoreTarget(conversationName)?.getText() ?? loadDraft(conversationName)).trim();
+}
+
+/**
  * Voice text is not in the editor: add it there first, so a failed upload cannot
  * lose it. Returns what the message box now holds.
  */
 export function keepUnsentText(conversationName: string, text: string): string {
   const target = getComposerRestoreTarget(conversationName);
-  const before = (target ? target.getText() : loadDraft(conversationName)).trim();
-  const next = [before, text].filter(Boolean).join('\n');
+  const next = [textInBox(conversationName), text].filter(Boolean).join('\n');
   if (target) target.setText(next);
   else saveDraft(conversationName, next);
   return next;
