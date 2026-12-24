@@ -1,11 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Network } from 'lucide-react';
 import { DagRenderer, layoutDag } from '../DagRenderer.tsx';
 import { Data, Fold } from './Details.jsx';
+import { fitScale, SUBTITLE } from './mapView.js';
+
+// Room in the map's box for its border and a scrollbar.
+const EDGE = 18;
 
 /** The map page: the work items and the `blocks` links between them, then every relationship as a list. */
 export function DependencyMap({ items, edges, current, zoom, direction, onOpen, stateOf, pen, target }) {
-  const root = useRef(null);
+  const root = useRef(null),
+    graph = useRef(null);
+  const [box, measure] = useState({ width: 0, height: 0 });
   const dag = items.map((v, i) => ({
     id: v.id ?? '@' + i,
     title: v.title,
@@ -16,6 +22,18 @@ export function DependencyMap({ items, edges, current, zoom, direction, onOpen, 
   const blocks = edges.filter(
     (e) => e.type === 'blocks' && dag.some((n) => n.id === e.to) && dag.some((n) => n.id === e.from),
   );
+  const layout = layoutDag(dag, blocks, direction);
+  const measured = box.width > 0 && box.height > 0;
+  const scale = zoom !== 'fit' ? zoom : measured ? fitScale(layout, box) : 1;
+  useLayoutEffect(() => {
+    const el = graph.current;
+    // The outer size does not depend on the content, so a scrollbar never starts a resize loop.
+    const read = () => measure({ width: el.offsetWidth - EDGE, height: el.offsetHeight - EDGE });
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   useEffect(() => {
     const nodes = Array.from(root.current.querySelectorAll('[data-node-id]'));
     const paths = Array.from(root.current.querySelectorAll('.diagram .stroke-muted-foreground path'));
@@ -63,21 +81,21 @@ export function DependencyMap({ items, edges, current, zoom, direction, onOpen, 
         rect.y - box.y + rect.height / 2 - box.height / 2,
       );
     }
-  }, [items, edges, current, zoom, direction]);
+  }, [items, edges, current, scale, direction]);
   return (
     <div className="mapwrap" ref={root}>
       <h1>Dependency map</h1>
       <p>
         {items.length} work items · {blocks.length} blocking relationships. Select a node to open its work item.
       </p>
-      <div className="graph">
-        <div className="diagram" style={{ width: Math.max(450, layoutDag(dag, blocks, direction).width * zoom) }}>
+      <div className="graph" ref={graph}>
+        <div className="diagram" style={{ width: layout.width * scale }}>
           <DagRenderer
             nodes={dag}
             edges={blocks}
             showLegend={false}
             direction={direction}
-            subtitleSize={11}
+            subtitleSize={SUBTITLE}
             onNodeClick={onOpen}
           />
         </div>

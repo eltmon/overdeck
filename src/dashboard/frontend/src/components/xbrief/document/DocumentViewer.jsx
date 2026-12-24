@@ -66,7 +66,7 @@ export function DocumentViewer({
     [filter, filterBy] = useState(''),
     [config, edit] = useState(null),
     [drawer, menu] = useState(false),
-    [zoom, scale] = useState(1),
+    [zoom, scale] = useState('fit'),
     [direction, turn] = useState(readDirection),
     [undo, setUndo] = useState([]);
   const [opened, setOpened] = useState(copy ? copy.name : null);
@@ -812,7 +812,12 @@ export function DocumentViewer({
               </div>
             )}
             {page === 'map' && (
-              <select aria-label="Zoom" value={zoom} onChange={(e) => scale(+e.target.value)}>
+              <select
+                aria-label="Zoom"
+                value={zoom}
+                onChange={(e) => scale(e.target.value === 'fit' ? 'fit' : +e.target.value)}
+              >
+                <option value="fit">Fit</option>
                 {[0.22, 0.4, 0.72, 1, 1.35].map((z) => (
                   <option key={z} value={z}>
                     {Math.round(z * 100)}%

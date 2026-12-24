@@ -5,6 +5,7 @@ import overdeckText from '../../../../../../../packages/xbrief/test/overdeck.xbr
 import { parse } from '../../../../../../../packages/xbrief/model.mjs';
 import { DocumentViewer } from './DocumentViewer.jsx';
 import { human } from './fields.js';
+import { fitScale } from './mapView.js';
 
 type Json = Record<string, any>;
 const plan = (over: Json = {}, info: Json = {}): Json => ({
@@ -240,6 +241,27 @@ describe('the dependency map', () => {
     expect(screen.getByRole('button', { name: 'Top to bottom' })).toHaveAttribute('aria-pressed', 'true');
     click('Left to right');
     expect(corner('b')[0]).toBeGreaterThan(corner('a')[0]! + 176);
+  });
+
+  it('fits the whole map, but never below readable text or above 135%', () => {
+    const box = { width: 1100, height: 880 };
+    expect(fitScale({ width: 212, height: 90 }, box)).toBe(1.35);
+    expect(fitScale({ width: 1000, height: 100 }, box)).toBeCloseTo(1.1);
+    expect(fitScale({ width: 100, height: 800 }, box)).toBeCloseTo(1.1);
+    expect(fitScale({ width: 2434, height: 190 }, box)).toBe(1);
+    expect(fitScale({ width: 212, height: 1090 }, box)).toBe(1);
+  });
+
+  it('starts at Fit, and the percentages follow it', () => {
+    showMap();
+    const zoom = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Zoom' });
+    expect(zoom).toHaveValue('fit');
+    expect([...zoom.options].map((option) => option.textContent)).toEqual(['Fit', '22%', '40%', '72%', '100%', '135%']);
+    const width = () => document.querySelector<HTMLElement>('.diagram')!.style.width;
+    fireEvent.change(zoom, { target: { value: '0.4' } });
+    expect(parseFloat(width())).toBeCloseTo(414 * 0.4);
+    fireEvent.change(zoom, { target: { value: 'fit' } });
+    expect(width()).toBe('414px');
   });
 
   it('shows only an id that fits its box', () => {

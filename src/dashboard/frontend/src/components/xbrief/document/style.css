@@ -755,12 +755,15 @@ dd {
   margin: 1px 0;
   font-weight: 500;
 }
-.mapwrap {
-  width: 100%;
-  padding: 16px 35px 40px;
+.body.mapping {
+  display: flex;
 }
-.diagram {
-  margin: 20px 0 50px;
+.mapwrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 16px 35px 10px;
 }
 dialog {
   border: 0;
@@ -945,9 +948,6 @@ dialog input {
   .paper {
     padding-bottom: 32px;
   }
-  .mapwrap {
-    overflow: visible;
-  }
   .snapshot {
     display: none;
   }
@@ -1080,11 +1080,12 @@ dialog input {
   background: var(--nav);
   border: 1px solid var(--border);
   border-radius: 9px;
-  height: clamp(370px, calc(100dvh - 335px), 850px);
+  flex: 1 1 320px;
+  min-height: 320px;
   overflow: auto;
 }
 .diagram {
-  margin: 0;
+  margin: 0 auto;
   position: relative;
 }
 .diagram svg {
@@ -1132,7 +1133,7 @@ dialog input {
   outline: 0;
 }
 .mapwrap .fold {
-  margin-top: 15px;
+  margin-top: 12px;
 }
 .mapwrap .context {
   border-bottom: 1px solid var(--border);
@@ -1148,9 +1149,6 @@ dialog input {
     padding-left: 0;
     margin-top: 10px;
     font-size: 13px;
-  }
-  .mapwrap {
-    overflow: hidden;
   }
   aside .mobileDetail {
     margin: 0;
