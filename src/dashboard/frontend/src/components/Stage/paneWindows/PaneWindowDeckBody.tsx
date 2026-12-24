@@ -109,6 +109,7 @@ function HomeBody({ target, api }: { target: Target; api: StageApi }) {
       onOpenWiki={(wiki) => api.openPane(wikiPaneSpec(wiki))}
       agentDataPending={!sessionTreesLoaded}
       scan={selectedProjectData?.scan}
+      keptAt={selectedProjectData?.keptAt}
       api={api}
     />
   )

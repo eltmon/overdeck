@@ -72,6 +72,8 @@ export interface ProjectHomeProps {
   agentDataPending?: boolean
   /** PAN-7251: `features` may miss issues; see `ProjectData.scan`. */
   scan?: 'waiting' | 'failed'
+  /** With `scan`: when the rows from before the server's start were read. */
+  keptAt?: string
   api: StageApi
 }
 
@@ -126,6 +128,7 @@ export function ProjectHome({
   onOpenWiki,
   agentDataPending = false,
   scan,
+  keptAt,
   api,
 }: ProjectHomeProps) {
   const needsYouRef = useRef<HTMLElement>(null)
@@ -233,6 +236,7 @@ export function ProjectHome({
                 count: reviewEntries.length,
                 prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),
                 scan,
+                keptAt,
               }}
               changes={changes}
               spend={spend.data ?? null}
@@ -274,6 +278,7 @@ export function ProjectHome({
               issuePrefixes={issuePrefixes}
               agentsPending={agentDataPending}
               scan={scan}
+              keptAt={keptAt}
               onStartIssue={projectKey ? () => openStartIssueDialog({ projectKey }) : undefined}
             />
           )}

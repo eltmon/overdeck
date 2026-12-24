@@ -445,6 +445,16 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       expect(pipelineRowStatus(groupPipelineEntries([planned])[0].entries[0], false)).toMatchObject({ headline: 'Planning', rest: ': in a conversation' });
     });
 
+    it('never calls a row from before the start stalled, unattended or waiting for a decision (PAN-7251)', () => {
+      const old = started(400, { kept: true, hasPrd: true, pipelineBucket: 'planned_backlog' });
+      expect(laneOf(old)).toBe('building');
+      expect(pipelineRowStatus(old, false)).toEqual({ tone: 'wait', headline: 'Building', rest: ': being checked' });
+      expect(isNeedsYouFeature(old.feature, old.derived)).toBe(false);
+      expect(laneByIssue(groupPipelineEntries([old])).get('PAN-1')).toBe('unchecked');
+      // A live agent confirms it at once.
+      expect(pipelineRowStatus({ ...old, derived: derivedState('working', { agentLive: true }) }, false)).toMatchObject({ tone: 'live', rest: ': sonnet-5' });
+    });
+
     it('uses the same words in the tooltip and for the backlog, and names no ended model once stalled', () => {
       const recent = started(1);
       expect(sublineFor(recent)).toBe('started, but no agent is working on it');

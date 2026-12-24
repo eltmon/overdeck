@@ -118,6 +118,7 @@ export function isNeedsYouFeature(feature: ProjectFeature, derived: DerivedIssue
   if (derived?.attention === 'awaiting-push') return true; // PAN-7128
   if (derived?.state === 'ready') return true;
   if (feature.sessions?.some(session => session.type === 'planning' && session.awaitingInput)) return true;
+  if (feature.kept) return false; // PAN-7251: no decision follows from an old row.
   // The membership resolver distinguishes a real planned backlog from terminal
   // PRD residue and active work whose workspace continue state is unavailable.
   return isPlanApprovalPending(feature);
@@ -281,6 +282,7 @@ export function sublineFor(entry: BucketedFeature, options: LaneOptions = {}): s
   if (derived?.state === 'merged') return 'merged';
   const pendingStart = pendingWorkStartText(derived);
   if (pendingStart) return pendingStart;
+  if (isUnchecked(entry)) return 'in progress before the server started; being checked';
   if (phase === 'work' && !options.agentsPending && isUnattendedWork(entry)) return 'started, but no agent is working on it';
   if (phase === 'work') return progress ?? 'writing code';
   if (phase === 'plan') return 'planning what to build';
@@ -393,6 +395,11 @@ function isAttended({ feature, derived }: BucketedFeature): boolean {
     || (feature.resourceDetails?.conversations ?? []).some(conversation => conversation.status === 'active');
 }
 
+/** PAN-7251: a row from before the server's start that nothing live confirms yet. It makes no claim about now. */
+function isUnchecked(entry: BucketedFeature): boolean {
+  return entry.feature.kept === true && !isAttended(entry);
+}
+
 const UNATTENDED_STALLED_MS = 24 * 60 * 60 * 1000;
 
 /** PAN-7280: started, but nobody works on it now. */
@@ -431,7 +438,7 @@ export interface LaneOptions { agentsPending?: boolean }
  */
 export function homeLaneFor(entry: BucketedFeature, options: LaneOptions = {}): PipelineLaneKey | null {
   if (entry.phase === 'parent') return 'parents';
-  const stalled = !options.agentsPending && (entry.phase === 'stalled' || (isStalledFeature(entry.feature) && !isAttended(entry)) || isUnattendedTooLong(entry));
+  const stalled = !options.agentsPending && !entry.feature.kept && (entry.phase === 'stalled' || (isStalledFeature(entry.feature) && !isAttended(entry)) || isUnattendedTooLong(entry));
   const parent = isQuietParent(entry.feature);
   if (stalled && !parent) return 'stalled';
   if (entry.derived?.state === 'ready') return 'ready';
@@ -463,10 +470,11 @@ export function groupPipelineEntries(entries: readonly BucketedFeature[], option
 
 /** PAN-6396: upper-cased issue id to the lane it shows in. */
 /** PAN-7280: `unattended` is a Building row nobody works on, so no text calls it "being built". */
-export function laneByIssue(groups: readonly PipelineGroup[], options: LaneOptions = {}): Map<string, PipelineLaneKey | 'unattended'> {
+export function laneByIssue(groups: readonly PipelineGroup[], options: LaneOptions = {}): Map<string, PipelineLaneKey | 'unattended' | 'unchecked'> {
   return new Map(groups.flatMap((group) => group.entries.map((entry) => [
     entry.feature.issueId.toUpperCase(),
-    group.key === 'building' && !options.agentsPending && isUnattendedWork(entry) ? 'unattended' : group.key,
+    group.key === 'building' && isUnchecked(entry) ? 'unchecked'
+      : group.key === 'building' && !options.agentsPending && isUnattendedWork(entry) ? 'unattended' : group.key,
   ] as const)));
 }
 
@@ -545,12 +553,14 @@ export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): s
   // PAN-7280: an ended session's model would read as if it still worked.
   // The pages pass a stalled entry with phase `stalled`, not `work`.
   if (!options.agentsPending && (lane === 'building' || lane === 'stalled') && !hasLiveAgent(feature)) {
+    if (isUnchecked(entry)) return 'being checked';
     if (!isAttended(entry)) return lane === 'building' ? 'no agent working' : noAgent;
     if (derived?.agentLive !== true) return 'in a conversation';
   }
 
   const sessions = (feature.sessions ?? []).filter(isAgentSession);
   const session = sessions.find(s => s.presence === 'active') ?? sessions[0];
+  if (isUnchecked(entry)) return 'being checked';
   if (!session) return noAgent;
   const model = PLACEHOLDER_MODELS.has(session.model) ? sessionRoleLabel(session.type) : compactModelName(session.model);
   const totals = feature.taskTotals;
@@ -580,7 +590,7 @@ function toneForTag(key: HomeStageTag['key']): RowTone {
 export function pipelineRowStatus(entry: BucketedFeature, needsYou: boolean, options: LaneOptions = {}): RowStatus {
   const tag = homeStageTag(entry, needsYou, options);
   // PAN-7280: the dot of live work needs somebody at work.
-  const unattended = tag.key === 'building' && !options.agentsPending && isUnattendedWork(entry);
+  const unattended = (tag.key === 'building' && !options.agentsPending && isUnattendedWork(entry)) || (isUnchecked(entry) && !entry.derived);
   const headline = tag.label.charAt(0).toUpperCase() + tag.label.slice(1);
   return { tone: unattended ? 'wait' : toneForTag(tag.key), headline, rest: `: ${homeWhoFor(entry, options)}` };
 }

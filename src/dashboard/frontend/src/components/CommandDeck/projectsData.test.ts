@@ -226,11 +226,12 @@ describe('fetchProjects (PAN-3527)', () => {
     const registered = ['a', 'b', 'c', 'd'].map((key) => ({ key, name: key, path: `/${key}` }));
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => Response.json(input === '/api/registered-projects' ? registered : {
       issues: [{ issueId: 'A-1', projectName: 'a', title: 'x' }],
-      scan: { complete: false, projects: { a: { state: 'waiting' }, b: { state: 'failed' }, c: { state: 'ready' } } },
+      scan: { complete: false, projects: { a: { state: 'waiting', keptAt: '2026-12-24T11:12:00.000Z' }, b: { state: 'failed' }, c: { state: 'ready' } } },
     }));
 
     const projects = await fetchProjects();
     expect(projects.map((project) => [project.key, project.scan, project.features.length]))
       .toEqual([['a', 'waiting', 1], ['b', 'failed', 0], ['c', undefined, 0], ['d', undefined, 0]]);
+    expect(projects.map((project) => project.keptAt)).toEqual(['2026-12-24T11:12:00.000Z', undefined, undefined, undefined]);
   });
 });

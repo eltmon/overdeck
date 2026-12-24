@@ -339,6 +339,7 @@ export function CommandDeck({
                   onNewConversation={(projectKey, message) => createInDeck(projectKey, undefined, message)}
                   agentDataPending={!sessionTreesLoaded}
                   scan={selectedProjectData?.scan}
+                  keptAt={selectedProjectData?.keptAt}
                   api={api}
                 />
               )}

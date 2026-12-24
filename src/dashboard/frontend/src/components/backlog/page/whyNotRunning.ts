@@ -27,6 +27,7 @@ const LANE_SENTENCE: Record<string, string> = {
   ready: 'It is built and approved. It waits to be merged.',
   stalled: 'It was started, but no agent is working on it. It still holds its code area.',
   unattended: 'It was started, but no agent is working on it. It still holds its code area.',
+  unchecked: 'It was in progress before the server started. The server is checking whether it still is.',
   parents: 'It is a parent ticket. Its child issues carry the work.',
 };
 

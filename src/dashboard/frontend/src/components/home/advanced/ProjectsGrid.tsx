@@ -40,7 +40,7 @@ export function ProjectsGrid({
       title={project.path}
       className="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 text-left text-[13px] font-medium text-foreground shadow-card transition-colors hover:bg-accent"
     >
-      <RowDot tone={active > 0 ? 'live' : 'waiting'} />
+      <RowDot tone={active > 0 && !project.keptAt ? 'live' : 'waiting'} />
       <span className="min-w-0 flex-1 truncate">{project.name}</span>
       {active > 0 && <span data-testid="home-project-active-count" className="text-xs tabular-nums text-muted-foreground">{active}</span>}
     </button>

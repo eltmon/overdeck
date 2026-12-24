@@ -32,7 +32,7 @@ export type ProjectBacklogState = 'loading' | 'error' | 'none' | 'ready';
 
 /** Where an issue in flight stands, by the lane it shows in. */
 const LANE_WORDS: Record<string, string> = {
-  building: 'being built now', review: 'in review', ready: 'ready to merge', stalled: STALLED, unattended: UNATTENDED, parents: 'a parent ticket',
+  building: 'being built now', review: 'in review', ready: 'ready to merge', stalled: STALLED, unattended: UNATTENDED, unchecked: 'being checked after the restart', parents: 'a parent ticket',
 };
 /** The same for an issue in flight that shows in no lane, from its derived state. */
 const STATE_WORDS: Record<string, string> = {
