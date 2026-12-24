@@ -45,7 +45,7 @@ predecessor lands.
 | # | Issue | What | Status |
 |---|---|---|---|
 | 1 | [PAN-2373](https://github.com/eltmon/overdeck/issues/2373) | Flake policy: CI `retry: 1` + audited quarantine list + non-blocking flake lane + verification-runner integration | **PRD written — on main** |
-| 2 | [PAN-2371](https://github.com/eltmon/overdeck/issues/2371) | Fix conversation-supervisor-uat flake (readiness wait before `#create` click); leaves quarantine when green 20× | **PRD written — on main** |
+| 2 | [PAN-2371](https://github.com/eltmon/overdeck/issues/2371) | Fix conversation-supervisor-uat flake; repaired and moved to the gating `test-browser` job by [PAN-7315](https://github.com/eltmon/overdeck/issues/7315) | **Done** |
 | 3 | [PAN-2336](https://github.com/eltmon/overdeck/issues/2336) | beads DB setup race in CI (`table not found: issues`) — deterministic schema init | **PRD written — on main** |
 
 ## Phase 1 — verification-to-merge convergence (absorbs closed umbrella PAN-2198)
