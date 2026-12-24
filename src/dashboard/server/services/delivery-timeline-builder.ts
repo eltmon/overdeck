@@ -21,11 +21,12 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { listAgentStatesAsync, type AgentState } from '../../../lib/agents/agent-state-read.js';
 import { listAgentTranscriptCandidates } from '../../../lib/agents/transcript-resolver.js';
 import { journalIntervals, splitSteps, type Interval, type StepSources } from '../../../lib/cloister/delivery-timeline-steps.js';
 import { hasDeliveryTimeline, recordDeliveryTimeline, type DeliveryTimelineRow } from '../../../lib/cloister/delivery-timelines.js';
-import { readGateLog, type GateLogEntry } from '../../../lib/cloister/gate-admission-log.js';
+import { pruneGateLog, readGateLog, type GateLogEntry } from '../../../lib/cloister/gate-admission-log.js';
 import { tryReadPipelineJournal } from '../../../lib/cloister/pipeline-journal.js';
 import { hasTranscriptReader, type TranscriptActivity, type TranscriptActivityQuery } from '../../../lib/cloister/transcript-activity.js';
 import { isAgentConversationName } from '../../../lib/overdeck/conversations.js';
@@ -37,7 +38,7 @@ import { workspacePathForIssue } from '../../../lib/workspace/stack-idle-config.
 import { getEventStore } from '../event-store.js';
 import { runDashboardDbJob } from './dashboard-db-task.js';
 import { findMergedPullRequest, readCiIntervals, type MergedPullRequest } from './delivery-timeline-github.js';
-import type { BuildOutcome, MergeRef } from './delivery-timeline-recorder.js';
+import { mergeRefOf, startDeliveryTimelineRecorder, type BuildOutcome, type MergeRef } from './delivery-timeline-recorder.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 /** `events` keeps this long. */
@@ -278,4 +279,24 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
     steps,
   });
   return recorded ? 'recorded' : 'skipped';
+}
+
+/** The merges of the last 7 days that have no timeline yet. */
+function listPastMerges(): MergeRef[] {
+  return getEventStore()
+    .queryByTypeSince('pipeline.journal', Date.now() - EVENTS_KEPT_MS, {
+      limit: 5_000, payloadEquals: { path: '$.entry.type', value: 'merge.completed' },
+    })
+    .flatMap((event) => {
+      const entry = (event.payload as { entry?: Parameters<typeof mergeRefOf>[0] } | undefined)?.entry;
+      const merge = entry ? mergeRefOf(entry) : null;
+      return merge && !hasDeliveryTimeline(merge.issueId, merge.at) ? [merge] : [];
+    });
+}
+
+/** Called once when the dashboard listens. A peer dashboard records nothing: the primary one does. */
+export async function startDeliveryTimelines(isPeer: boolean = isPeerDashboardProcess()): Promise<void> {
+  if (isPeer) return;
+  await pruneGateLog(gateLogRoot(), Date.now());
+  startDeliveryTimelineRecorder({ build: (merge) => buildDeliveryTimeline(merge), pastMerges: listPastMerges });
 }

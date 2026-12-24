@@ -1,11 +1,29 @@
 /** PAN-7338: one merge becomes one row: where it starts, who built it, whose gates count and what is unknown. */
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DELIVERY_STEPS } from '@overdeck/contracts';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  queryByTypeSince: vi.fn(),
+  hasDeliveryTimeline: vi.fn(),
+  startDeliveryTimelineRecorder: vi.fn(),
+}));
+vi.mock('../../event-store.js', () => ({ getEventStore: () => ({ queryByTypeSince: mocks.queryByTypeSince }) }));
+vi.mock('../../../../lib/cloister/delivery-timelines.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../lib/cloister/delivery-timelines.js')>(),
+  hasDeliveryTimeline: mocks.hasDeliveryTimeline,
+}));
+vi.mock('../delivery-timeline-recorder.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../delivery-timeline-recorder.js')>(),
+  startDeliveryTimelineRecorder: mocks.startDeliveryTimelineRecorder,
+}));
 
 import type { DeliveryTimelineRow } from '../../../../lib/cloister/delivery-timelines.js';
 import type { TranscriptActivity } from '../../../../lib/cloister/transcript-activity.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
-import { buildDeliveryTimeline, type DeliveryTimelineDeps } from '../delivery-timeline-builder.js';
+import { buildDeliveryTimeline, startDeliveryTimelines, type DeliveryTimelineDeps } from '../delivery-timeline-builder.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -204,5 +222,50 @@ describe('buildDeliveryTimeline', () => {
         expect(nullSteps(row)).toEqual(['gateRunning', 'gateWaiting']);
       }
     });
+  });
+});
+
+describe('startDeliveryTimelines', () => {
+  let home: string;
+  let logs: string;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers({ toFake: ['Date'], now: MERGED });
+    home = mkdtempSync(join(tmpdir(), 'delivery-timelines-'));
+    vi.stubEnv('OVERDECK_HOME', home);
+    logs = join(home, 'verification-workers', 'admission');
+    mkdirSync(logs, { recursive: true });
+    for (const daysAgo of [32, 1]) writeFileSync(logFile(daysAgo), '');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const logFile = (daysAgo: number) => join(logs, `gate-log-${iso(MERGED - daysAgo * 24 * HOUR).slice(0, 10)}.jsonl`);
+
+  it('gives the recorder the merges without a row', async () => {
+    const event = (issueId: string, data?: Record<string, unknown>) =>
+      ({ payload: { issueId, entry: { type: 'merge.completed', issueId, at: iso(T0), data } } });
+    mocks.queryByTypeSince.mockReturnValue([event('PAN-1', { sourceBranch: 'feature/pan-1-b' }), event('PAN-2'), event('PAN-3')]);
+    mocks.hasDeliveryTimeline.mockImplementation((issueId: string) => issueId === 'PAN-2');
+
+    await startDeliveryTimelines(false);
+
+    const { pastMerges } = mocks.startDeliveryTimelineRecorder.mock.calls[0]![0];
+    expect(pastMerges()).toEqual([{ issueId: 'PAN-1', at: T0, branch: 'feature/pan-1-b' }, { issueId: 'PAN-3', at: T0, branch: null }]);
+  });
+
+  it('removes old gate log files and keeps newer ones', async () => {
+    await startDeliveryTimelines(false);
+    expect([existsSync(logFile(32)), existsSync(logFile(1))]).toEqual([false, true]);
+  });
+
+  it('does nothing on a peer dashboard', async () => {
+    await startDeliveryTimelines(true);
+    expect(mocks.startDeliveryTimelineRecorder).not.toHaveBeenCalled();
+    expect(mocks.queryByTypeSince).not.toHaveBeenCalled();
+    expect(existsSync(logFile(32))).toBe(true);
   });
 });
