@@ -6,7 +6,7 @@
  * page watches (`retain`), every source is read again after its own `everyMs`.
  * When an answer differs, the revision goes up and `emit` runs. The page then
  * reads the set's route with that revision and gets what the check already
- * computed. A read without a revision, or with one from before this server run,
+ * computed. A read without a revision, with one from before this server run, or while no page watches,
  * reads the sources again, except one that was read within its own `everyMs`.
  *
  * Sources are independent. One that fails or hangs never delays another source's
@@ -40,6 +40,8 @@ export const CHECK_INTERVAL_MS = 5_000;
 export const WAKE_DELAY_MS = 500;
 export const READ_WAIT_MS = 3_000;
 export const SOURCE_LIMIT_MS = 20_000;
+/** After `touch`, the least time between two reads of a source. */
+export const TOUCHED_EVERY_MS = 10_000;
 /** Changes that land together go out as one event. */
 export const EMIT_DELAY_MS = 50;
 
@@ -48,6 +50,8 @@ interface Slot {
   answer?: { data: unknown; key: string; readAt: number; changedAt: number };
   /** When the last read began. */
   readAt?: number;
+  /** Something it shows changed since that read began. */
+  touched?: boolean;
   running?: Promise<void>;
   /** The read that starts when `running` ends: its callers asked after `running` began. */
   next?: Promise<void>;
@@ -107,14 +111,18 @@ export function createWatchedReads<Name extends string>(
       return slot.next;
     }
     slot.readAt = Date.now();
+    slot.touched = false;
     const running = load(name).then(() => { if (slot.running === running) slot.running = undefined; });
     slot.running = running;
     return running;
   };
 
   /** Its own `everyMs` has passed since the last read. A check comes a little early or late, so half of one counts. */
-  const isDue = (name: Name): boolean =>
-    Date.now() - (slots[name].readAt ?? 0) >= (sources[name].everyMs ?? 0) - CHECK_INTERVAL_MS / 2;
+  const isDue = (name: Name): boolean => {
+    const { readAt = 0, touched } = slots[name];
+    const everyMs = sources[name].everyMs ?? 0;
+    return Date.now() - readAt >= (touched ? Math.min(everyMs, TOUCHED_EVERY_MS) : everyMs) - CHECK_INTERVAL_MS / 2;
+  };
 
   /** The periodic check: a source still being read is left alone. */
   const check = (): void => {
@@ -137,7 +145,8 @@ export function createWatchedReads<Name extends string>(
   return {
     /** Every feed's answer: the checked ones when they are at least as new as `wanted`, else read again now. */
     async read(wanted?: number): Promise<WatchedAnswers<Name>> {
-      if (wanted !== undefined && wanted > startRevision && revision >= wanted) return snapshot();
+      // Without a watcher nothing was checked lately, whatever the number.
+      if (watchers > 0 && wanted !== undefined && wanted > startRevision && revision >= wanted) return snapshot();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, READ_WAIT_MS); });
       await Promise.race([Promise.all(names.filter((name) => isDue(name) || !slots[name].answer).map(refresh)), limit]);
@@ -158,6 +167,12 @@ export function createWatchedReads<Name extends string>(
         checkTimer = null;
       };
     },
+    /** Something that this feed shows changed: read it at the next check, but at most every `TOUCHED_EVERY_MS`. */
+    touch(name: Name): void {
+      slots[name].touched = true;
+    },
+    /** The number of the last change. */
+    revision: (): number => revision,
     /** This feed may have changed: check it soon, when a page is watching. The regular check finds a change without it. */
     wake(name: Name): void {
       if (watchers === 0) return;

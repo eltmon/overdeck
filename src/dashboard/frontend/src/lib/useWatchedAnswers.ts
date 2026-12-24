@@ -4,7 +4,7 @@
  * answers.
  *
  * It reads `path` when the event stream goes live (so also after every
- * reconnect), when the set's change event names a newer revision, when the tab
+ * reconnect), when the server names a newer revision, when the tab
  * is shown, and every 60 s in a visible tab in case an event was lost. Returns
  * the last answer while it is current, else null: then the set's readers poll.
  */
@@ -25,13 +25,15 @@ export interface WatchedBody {
 /** The last revision this page asked for, per set. A read for any other reason asks for new answers. */
 const askedRevisions = new Map<string, number | null>();
 
-export function useWatchedAnswers({ path, queryKey, revision, apply }: {
+export function useWatchedAnswers({ path, queryKey, revision, apply, paused = false }: {
   path: string;
   queryKey: readonly string[];
-  /** The one that the last change event named; null before the first. */
+  /** The last one that the server named; null before the first. */
   revision: number | null;
   /** Writes the answers into their readers' caches. `askedAt` is when the request began. */
   apply: (body: WatchedBody, askedAt: number) => void;
+  /** Read nothing for now. The last answer stays; the end of the pause reads again. */
+  paused?: boolean;
 }): WatchedBody | null {
   const client = useQueryClient();
   const streamLive = useConnectionState((state) => state.streamLive);
@@ -50,7 +52,7 @@ export function useWatchedAnswers({ path, queryKey, revision, apply }: {
       askedRevisions.set(path, revision);
       return body;
     },
-    enabled: streamLive,
+    enabled: streamLive && !paused,
     refetchInterval: WATCHED_SAFETY_READ_MS,
     staleTime: 0,
     retry: false,
@@ -58,7 +60,7 @@ export function useWatchedAnswers({ path, queryKey, revision, apply }: {
   const answered = data?.revision ?? 0;
   useEffect(() => {
     // Runs after each answer too: an event during the first read cannot restart that read, whose answer may be older.
-    if (revision !== null && revision > answered) void client.invalidateQueries({ queryKey, exact: true });
-  }, [client, queryKey, revision, answered]);
+    if (!paused && revision !== null && revision > answered) void client.invalidateQueries({ queryKey, exact: true });
+  }, [client, queryKey, revision, answered, paused]);
   return streamLive && status === 'success' ? data : null;
 }

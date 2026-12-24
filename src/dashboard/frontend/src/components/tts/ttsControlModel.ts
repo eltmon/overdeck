@@ -229,6 +229,7 @@ export function useTtsControl(menuOpen = false): UseTtsControlResult {
       if (current.state.data?.speaking || Date.now() < burstUntilRef.current) return ACTIVE_POLL_MS;
       return pushed && !menuOpen ? false : IDLE_POLL_MS;
     },
+    refetchOnWindowFocus: !pushed,
   });
 
   // A new announcement reached the store: refetch now and poll fast for a few seconds (D7).

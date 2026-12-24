@@ -166,18 +166,6 @@ export const NeedsYouChangedEvent = Schema.Struct({
 export type NeedsYouChangedEvent = typeof NeedsYouChangedEvent.Type
 
 /**
- * One of the small status answers that every page shows changed (PAN-7177). The
- * page reads `GET /api/page-status?revision=N` for them. Emitted in memory only.
- */
-export const PageStatusChangedEvent = Schema.Struct({
-  type: Schema.Literal("page_status.changed"),
-  sequence: SequenceNumber,
-  timestamp: Schema.String,
-  payload: Schema.Struct({ revision: Schema.Number }),
-})
-export type PageStatusChangedEvent = typeof PageStatusChangedEvent.Type
-
-/**
  * One pull request or one branch's CI changed in the GitHub state store
  * (PAN-6698). The payload is the complete view of that key. Emitted in memory
  * only: the store is rebuilt from GitHub after a restart, so the events are
@@ -1727,7 +1715,6 @@ export const DomainEvent = Schema.Union([
   RestartGateChangedEvent,
   GitHubQuotaChangedEvent,
   NeedsYouChangedEvent,
-  PageStatusChangedEvent,
   GitHubPrStateChangedEvent,
   GitHubCiStateChangedEvent,
   PlanUsageChangedEvent,

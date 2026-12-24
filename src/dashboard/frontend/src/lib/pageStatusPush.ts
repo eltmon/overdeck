@@ -5,7 +5,9 @@
  * readers' own query key, so no reader polls. The set is empty while the event
  * stream is down, after a failed read, and against an older server without
  * `GET /api/page-status`; it lacks a status that the server cannot read just now
- * or that this caller may not read. Each reader then polls its own route.
+ * or that this caller may not read. Each reader then polls its own route. A
+ * hidden tab keeps the set, although nothing is pushed to it: its polls rest
+ * anyway, and it reads all of them in one request when it is shown.
  */
 import { create } from 'zustand';
 

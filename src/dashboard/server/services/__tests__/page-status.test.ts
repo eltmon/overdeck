@@ -21,14 +21,13 @@ describe('page status (PAN-7177)', () => {
     const emit = vi.fn();
     const source: WatchedSource = { ...pageStatusSources[name], read };
     const state = createWatchedReads('test', { status: source }, emit);
-    state.retain();
-    return { read, emit, state };
+    return { read, emit, state, release: state.retain() };
   }
 
-  /** Seconds between two polls of a page before PAN-7177, while all was well. */
+  /** Seconds between two polls of a page before PAN-7177, while all was well. The three dear ones are read less often now. */
   const PAGE_POLLED_EVERY: Record<(typeof PAGE_STATUS_NAMES)[number], number> = {
-    diskAlert: 10, ttsControl: 10, notificationPause: 15, strandedSessions: 15, deaconPause: 30, linearMcpAuth: 30, codexAuth: 30, deftIssues: 30,
-    cliproxy: 60, syncStatus: 60, trackerStatus: 60, harnessAutoUpdate: 60, deployStaleness: 60, workspaceRegistry: 10,
+    diskAlert: 10, ttsControl: 10, notificationPause: 15, strandedSessions: 60, deaconPause: 30, linearMcpAuth: 30, codexAuth: 60, deftIssues: 30,
+    cliproxy: 60, syncStatus: 60, trackerStatus: 60, harnessAutoUpdate: 60, deployStaleness: 60, workspaceRegistry: 60,
   };
 
   it.each(PAGE_STATUS_NAMES)('checks %s no more often than its page polled', async (name) => {
@@ -43,7 +42,7 @@ describe('page status (PAN-7177)', () => {
   it('does not check a status that fails more often, either', async () => {
     const { read } = watch('codexAuth', () => { throw new Error('busy'); });
     await minutes(5);
-    expect(read.mock.calls.length).toBeLessThanOrEqual(11);
+    expect(read.mock.calls.length).toBeLessThanOrEqual(6);
   });
 
   it.each([
@@ -97,7 +96,34 @@ describe('page status (PAN-7177)', () => {
     expect(unchanged.feeds).toEqual({});
     expect(unchanged.ages.status).toBeGreaterThanOrEqual(2 * 60_000);
     rows = ['a', 'b'];
-    await vi.advanceTimersByTimeAsync(10_000 + CHECK_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(60_000 + CHECK_INTERVAL_MS);
     expect((await state.read()).ages.status).toBeLessThanOrEqual(10_000);
+  });
+
+  it('reads the workspace list soon after an event that can change it, but at most every 10 s', async () => {
+    const { read, state } = watch('workspaceRegistry', () => ['a']);
+    await minutes(1);
+    read.mockClear();
+    state.touch('status');
+    await vi.advanceTimersByTimeAsync(2 * CHECK_INTERVAL_MS);
+    expect(read).toHaveBeenCalledTimes(1);
+    read.mockClear();
+    for (let second = 0; second < 60; second += 1) {
+      state.touch('status');
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(read.mock.calls.length).toBeLessThanOrEqual(6);
+  });
+
+  it('reads nothing while no page watches, and everything again for the next one', async () => {
+    const { read, state, release } = watch('deaconPause', () => ({ paused: false }));
+    await minutes(1);
+    const { revision } = await state.read();
+    release();
+    read.mockClear();
+    await minutes(60);
+    expect(read).not.toHaveBeenCalled();
+    await state.read(revision);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });

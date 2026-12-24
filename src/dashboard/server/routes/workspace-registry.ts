@@ -46,6 +46,7 @@ import { readCurrentStatus, readRecentObservations } from '../../../lib/memory/r
 import { readIssueMembersSync, type IssueMembers } from '../../../lib/workspace-manager/issue-members.js';
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { cachedIssueTitle } from '../services/cached-issue-title.js';
+import { wakePageStatus } from '../services/page-status-wake.js';
 
 /**
  * PAN-3917 FR-6: the pipeline badge is the derived issue state, not five
@@ -448,6 +449,7 @@ const postWorkspaceRegistryCreateRoute = HttpRouter.add(
         .then((result) => ({ ok: true as const, ...result }))
         .catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) })));
     if (!created.ok) return jsonResponse({ error: created.error }, { status: 409 });
+    wakePageStatus('workspaceRegistry');
     return jsonResponse({ id: created.id }, { status: 201 });
   })),
 );
@@ -475,6 +477,7 @@ const postWorkspaceRegistryRelocateRoute = HttpRouter.add(
         .catch((err: unknown) => (err instanceof Error ? err.message : String(err))),
     );
     if (failure) return jsonResponse({ error: failure }, { status: 409 });
+    wakePageStatus('workspaceRegistry');
     return jsonResponse({ ok: true });
   })),
 );
@@ -873,6 +876,7 @@ const postWorkspaceRegistryArchiveRoute = HttpRouter.add(
     if (body === undefined) return jsonResponse({ error: 'Malformed JSON body' }, { status: 400 });
     if (body.archived === false) unarchiveWorkspace(id);
     else yield* Effect.promise(() => archiveWorkspace(id));
+    wakePageStatus('workspaceRegistry');
     const row = getWorkspaceById(id) ?? workspace;
     return jsonResponse(toListRow(row, null, yield* Effect.promise(() => pipelineBadgeFor(row))));
   })),
@@ -891,6 +895,7 @@ const postWorkspaceRegistryFavoriteRoute = HttpRouter.add(
     const body = (yield* readJsonBody) as { favorite?: unknown } | undefined;
     if (body === undefined) return jsonResponse({ error: 'Malformed JSON body' }, { status: 400 });
     setWorkspaceFavorite(id, body.favorite !== false);
+    wakePageStatus('workspaceRegistry');
     const row = getWorkspaceById(id) ?? workspace;
     return jsonResponse(toListRow(row, null, yield* Effect.promise(() => pipelineBadgeFor(row))));
   })),

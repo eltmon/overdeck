@@ -13,8 +13,9 @@ export interface CodexAuthStatus {
 }
 
 /**
- * PAN-5633: poll every 30 s. The server caches its live-session scan for 15 s,
- * so the banner appears within about 45 s of a failed turn.
+ * PAN-5633: the server checks every 60 s and pushes a change (PAN-7177), and
+ * caches its live-session scan for 15 s, so the banner appears within about 75 s
+ * of a failed turn. Without the push, the page polls every 30 s.
  */
 export const CODEX_AUTH_REFETCH_MS = 30_000;
 export const CODEX_AUTH_STALE_MS = 15_000;

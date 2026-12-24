@@ -181,8 +181,8 @@ export function formatPausedUntil(until: string, now: Date = new Date()): string
 
 /**
  * Mount once per app shell (D-11): reads now, on window focus and on visibilitychange to visible, and,
- * while the server does not push the pause (PAN-7177), every 15 s (every 60 s while hidden). Never
- * subscribes to the store.
+ * unless the server pushes the pause (PAN-7177), every 15 s; every 60 s while hidden. Never subscribes
+ * to the store.
  */
 export function useNotificationPauseSync(): void {
   useEffect(() => {
@@ -190,7 +190,8 @@ export function useNotificationPauseSync(): void {
     // The clock, not a count of ticks: Chrome runs the timers of a hidden tab only once a minute.
     let lastReadAt = Date.now();
     const interval = setInterval(() => {
-      if (isPageStatusPushed('notificationPause')) return;
+      // The server pushes nothing to a hidden tab, whose desktop notifications still obey a pause.
+      if (document.visibilityState !== 'hidden' && isPageStatusPushed('notificationPause')) return;
       const elapsed = Date.now() - lastReadAt;
       if (document.visibilityState === 'hidden' && elapsed < NOTIFICATION_PAUSE_HIDDEN_POLL_MS - NOTIFICATION_PAUSE_POLL_MS / 2) return;
       lastReadAt = Date.now();

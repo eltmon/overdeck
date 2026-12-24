@@ -7,9 +7,13 @@
  * is separate from `needs-you-state.ts` on purpose: some of these sources are
  * slow, and one that does not answer must never bring back the needs-you polls.
  *
- * `everyMs` is the interval the page polled at while all was well, so the server
- * never works harder for one visible page than it did. A page that polled faster
- * during a problem (a blocked sign-in, CLIProxy down) still does so itself. `changeKey` leaves out what moves on every
+ * The server checks only while a visible page holds `pan.subscribePageStatus`.
+ * `everyMs` is at least the interval the page polled at while all was well. The
+ * three dear ones are read once a minute (58 to 85 ms of the main thread each,
+ * measured 2026-12-24), and the workspace list also after an event that can
+ * change it. All of them together cost about 0.3 s a minute; the budget is 0.5 s
+ * (PAN-7176). A page that polled faster during a problem (a blocked sign-in,
+ * CLIProxy down) still does so itself. `changeKey` leaves out what moves on every
  * read. A view that shows such a number keeps its own poll while it is open.
  */
 import { Effect } from 'effect';
@@ -59,27 +63,43 @@ export const pageStatusSources: Record<PageStatusName, WatchedSource> = {
   diskAlert: { everyMs: 10_000, changeKey: diskAlertChangeKey, read: async () => (await import('./disk-alert-service.js')).getDiskAlertSnapshot() },
   ttsControl: { everyMs: 10_000, changeKey: ttsControlChangeKey, read: async () => (await import('../routes/tts.js')).getTtsControlState() },
   notificationPause: { everyMs: 15_000, read: async () => (await import('../../../lib/notifications/pause.js')).readNotificationPause() },
-  strandedSessions: { everyMs: 15_000, changeKey: withoutCheckedAt, read: async () => (await import('./claude-account-sessions.js')).listStrandedSessions() },
+  strandedSessions: { everyMs: 60_000, changeKey: withoutCheckedAt, read: async () => (await import('./claude-account-sessions.js')).listStrandedSessions() },
   deaconPause: { everyMs: 30_000, read: async () => ({ paused: (await import('../../../lib/overdeck/control-settings.js')).isDeaconGloballyPaused() }) },
   linearMcpAuth: { everyMs: 30_000, read: async () => (await import('../routes/linear-mcp-auth.js')).linearMcpAuthStatus() },
-  codexAuth: { everyMs: 30_000, read: async () => Effect.runPromise((await import('../routes/codex-auth.js')).codexAuthStatus) },
+  codexAuth: { everyMs: 60_000, read: async () => Effect.runPromise((await import('../routes/codex-auth.js')).codexAuthStatus) },
   deftIssues: { everyMs: 30_000, read: async () => (await import('../routes/deft.js')).deftIssueList() },
   cliproxy: { everyMs: 60_000, changeKey: withoutCheckedAt, read: async () => (await import('../routes/cliproxy.js')).refreshStatus() },
   syncStatus: { everyMs: 60_000, read: async () => (await import('./sync-auto-service.js')).getSyncStatus() },
   trackerStatus: { everyMs: 60_000, read: async () => (await import('../routes/misc/trackers.js')).trackerStatus() },
   harnessAutoUpdate: { everyMs: 60_000, read: async () => (await import('./harness-auto-update-service.js')).getHarnessAutoUpdateSnapshot() },
   deployStaleness: { everyMs: 60_000, read: async () => (await import('./system-health-service.js')).getDeployStaleness() },
-  workspaceRegistry: { everyMs: 10_000, large: true, read: async () => (await import('../routes/workspace-registry.js')).workspaceRegistryList() },
+  workspaceRegistry: { everyMs: 60_000, large: true, read: async () => (await import('../routes/workspace-registry.js')).workspaceRegistryList() },
 };
 
-const state = createWatchedReads('page-status', pageStatusSources, (revision) => {
-  try {
-    getEventStore().emitOnly({ type: 'page_status.changed', timestamp: new Date().toISOString(), payload: { revision } });
-  } catch (error) {
-    console.warn('[page-status] change event not sent:', error instanceof Error ? error.message : error);
-  }
-});
+/** What can change a row of the workspace list: a workspace, or the state its badge shows (branch, PR, agent). */
+const WORKSPACE_LIST_EVENTS: ReadonlySet<string> = new Set([
+  'issue_state.changed', 'workspace.created', 'workspace.wipe_started', 'workspace.destroyed', 'workspace.deleted', 'workspace.aborted',
+]);
+
+const listeners = new Set<(revision: number) => void>();
+const state = createWatchedReads('page-status', pageStatusSources, (revision) => { for (const listener of listeners) listener(revision); });
 setPageStatusWake(state.wake);
+let hearsEvents = false;
+
+/** Check the answers until the returned release is called. `listener` gets the current revision, then each new one. */
+export function subscribePageStatus(listener: (revision: number) => void): () => void {
+  if (!hearsEvents) {
+    hearsEvents = true;
+    // Kept for good: a change while no page is visible must be read when one is again.
+    getEventStore().subscribe((event) => { if (WORKSPACE_LIST_EVENTS.has(event.type)) state.touch('workspaceRegistry'); });
+  }
+  listeners.add(listener);
+  const release = state.retain();
+  listener(state.revision());
+  return () => {
+    listeners.delete(listener);
+    release();
+  };
+}
 
 export const readPageStatus = state.read;
-export const retainPageStatusWatch = state.retain;

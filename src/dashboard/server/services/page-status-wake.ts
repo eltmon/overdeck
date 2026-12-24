@@ -5,7 +5,7 @@
  */
 
 /** The statuses that a route here writes. */
-type WrittenStatus = 'ttsControl' | 'notificationPause' | 'deaconPause';
+type WrittenStatus = 'ttsControl' | 'notificationPause' | 'deaconPause' | 'workspaceRegistry';
 
 let wake: ((name: WrittenStatus) => void) | null = null;
 

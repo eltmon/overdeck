@@ -2,6 +2,14 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** The open `pan.subscribePageStatus` streams: the server checks only while there is one. */
+const streams = vi.hoisted(() => new Set<(value: { revision: number }) => void>());
+vi.mock('../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
+  getTransport: () => ({ subscribe: (_connect: unknown, listener: (value: { revision: number }) => void) => { streams.add(listener); return () => { streams.delete(listener); }; } }),
+}));
+
 import { useCodexAuthStatus } from '../../hooks/useCodexAuthStatus';
 import { useLinearMcpAuthStatus } from '../../hooks/useLinearMcpAuthStatus';
 import { useConnectionState } from '../../lib/connectionState';
@@ -57,7 +65,7 @@ function Page() {
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const sent = (path: string) => fetchMock.mock.calls.filter(([url]) => String(url).split('?')[0] === path).length;
 const toOwnRoutes = () => Object.keys(OWN).filter((path) => sent(path) > 0);
-const changed = (revision: number) => act(() => { useDashboardStore.setState({ pageStatusRevision: revision }); });
+const changed = (revision: number) => act(() => { for (const listener of streams) listener({ revision }); });
 /** The server has just read every answer again. */
 const readNow = () => { ages = Object.fromEntries([...Object.keys(shared).map((name) => [name, 0]), ['workspaceRegistry', ages.workspaceRegistry ?? 3_600_000]]); };
 
@@ -78,7 +86,7 @@ describe('PageStatusSync (PAN-7177)', () => {
     ages = {};
     shared = Object.fromEntries(Object.entries(NAMES).map(([path, name]) => [name, OWN[path]]));
     readNow();
-    useDashboardStore.setState({ pageStatusRevision: null, needsYouRevision: null });
+    useDashboardStore.setState({ needsYouRevision: null });
     useNotificationPauseStore.setState({ status: null });
   });
   afterEach(() => {
@@ -89,20 +97,38 @@ describe('PageStatusSync (PAN-7177)', () => {
     vi.useRealTimers();
   });
 
-  it('sends one read a minute for all of them, and none in a hidden tab', async () => {
+  it('sends one read a minute for all of them', async () => {
     await open();
     await wait(120_000);
     expect(sent(COMBINED)).toBe(2);
     expect(toOwnRoutes()).toEqual([]);
-    act(() => setTabHidden(true));
-    fetchMock.mockClear();
-    await wait(300_000);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(streams.size).toBe(1);
   });
 
-  it('shows a change as soon as the server announces it, a pause in a hidden tab too', async () => {
+  it('lets the server rest while the tab is hidden, still obeys a pause there, and reads once when it is shown', async () => {
     await open();
     act(() => setTabHidden(true));
+    expect(streams.size).toBe(0);
+    OWN['/api/notifications/pause'] = { paused: true, until: null };
+    await wait(300_000);
+    OWN['/api/notifications/pause'] = { paused: false, until: null };
+    expect(toOwnRoutes()).toEqual(['/api/notifications/pause']);
+    expect(sent('/api/notifications/pause')).toBeLessThanOrEqual(5);
+    expect(sent(COMBINED)).toBe(0);
+    expect(isNotificationsPausedNow()).toBe(true);
+
+    fetchMock.mockClear();
+    shared = { ...shared, deaconPause: { paused: true } };
+    act(() => setTabHidden(false));
+    await wait(1_000);
+    expect(sent(COMBINED)).toBe(1);
+    expect(toOwnRoutes().filter((path) => path !== '/api/notifications/pause')).toEqual([]);
+    expect(client.getQueryData(DEACON_PAUSE_QUERY_KEY)).toEqual({ paused: true });
+    expect(streams.size).toBe(1);
+  });
+
+  it('shows a change as soon as the server announces it', async () => {
+    await open();
     shared = { ...shared, deaconPause: { paused: true }, notificationPause: { paused: true, until: null } };
     await wait(5_000);
     changed(7);
@@ -195,6 +221,7 @@ describe('PageStatusSync (PAN-7177)', () => {
     supported = hasRoute;
     await open(live);
     expect(usePageStatusPush.getState().pushed.size).toBe(0);
+    expect(streams.size).toBe(0);
     await wait(61_000);
     expect(toOwnRoutes()).toEqual(Object.keys(OWN));
   });

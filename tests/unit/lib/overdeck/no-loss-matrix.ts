@@ -1307,6 +1307,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'pan.subscribeFlywheelStatus',    kind: 'rpc', disposition: 'READ',        door: 'SettingsResolver.getFlywheelRuntime (live)' },
   { surface: 'pan.subscribeUiCommands',        kind: 'rpc', disposition: 'OUT_OF_SCOPE', door: 'UI command channel (PAN-5349): transient open-path commands, never stored' },
   { surface: 'pan.subscribeTokenRate',         kind: 'rpc', disposition: 'READ',        door: 'token-rate service (PAN-7208): cost_events by minute, held in memory only' },
+  { surface: 'pan.subscribePageStatus',         kind: 'rpc', disposition: 'READ',        door: 'page-status.subscribePageStatus: the revision of the small status answers, while a visible page holds it (PAN-7177)' },
 
   // Snapshot / replay — ObservabilityRpcGroup
   { surface: 'pan.getSnapshot',                kind: 'rpc', disposition: 'READ',        door: 'Observability.getSnapshot' },

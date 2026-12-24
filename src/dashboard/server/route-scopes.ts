@@ -603,6 +603,8 @@ export const RPC_METHOD_SCOPES: Readonly<Record<string, AccessTokenScope>> = {
   'pan.subscribeUiCommands': 'read:events',
   // PAN-7208: every client that can open the event stream can call this; a refused call would end all its streams.
   'pan.subscribeTokenRate': 'read:events',
+  // PAN-7177: the scope of `GET /api/page-status`, which a page reads before it calls this.
+  'pan.subscribePageStatus': 'read:state',
 };
 export const WS_RPC_UPGRADE_SCOPES: ReadonlyArray<AccessTokenScope> = ['read:events', 'read:conversations'];
 
