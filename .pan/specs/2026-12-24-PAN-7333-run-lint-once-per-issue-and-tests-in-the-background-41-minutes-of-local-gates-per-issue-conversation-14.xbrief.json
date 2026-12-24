@@ -4,17 +4,17 @@
     "created": "2026-12-24T14:32:01.501Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7333: Run lint once per issue and tests in the background: 41 minutes of local gates per issue (conversation: 14)",
-    "updated": "2026-12-24T14:32:06.442Z"
+    "updated": "2026-12-24T14:32:31.552Z"
   },
   "plan": {
     "id": "pan-7333",
     "title": "Run lint once per issue and tests in the background: 41 minutes of local gates per issue (conversation: 14)",
-    "status": "proposed",
+    "status": "running",
     "uid": "eae7c1f8-0b12-4184-a7bb-53f77fa95c60",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T14:32:01.501Z",
-    "updated": "2026-12-24T14:32:06.442Z",
+    "updated": "2026-12-24T14:32:31.552Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7333",
@@ -288,5 +288,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
