@@ -24,6 +24,7 @@
  */
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { BACKEND_RECONNECTED_EVENT } from './backendConnectionEvents';
+import { refetchWhenShown } from './refetchWhenShown';
 
 export const RECOVERY_RETRY_ATTEMPTS = 5;
 export const RECOVERY_RETRY_BASE_DELAY_MS = 1_000;
@@ -45,11 +46,11 @@ export function recoveryRetryDelayMs(failureCount: number): number {
 
 /**
  * Cancel any in-flight fetch (it may be hung against the dead server) and
- * refetch every recovering query.
+ * refetch every recovering query; a hidden tab does so when it is shown.
  */
 export async function refetchRecoveringQueries(queryClient: QueryClient): Promise<void> {
   await Promise.all(RECOVERING_QUERY_KEYS.map((queryKey) => queryClient.cancelQueries({ queryKey })));
-  await Promise.all(RECOVERING_QUERY_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  for (const queryKey of RECOVERING_QUERY_KEYS) refetchWhenShown(queryClient, { queryKey });
 }
 
 /**

@@ -38,7 +38,9 @@ import {
 import { syncWalFromAllProjects } from '../../../lib/costs/sync-wal.js';
 import { readComputeCostSnapshot } from '../../../lib/costs/compute-cost.js';
 import { buildCostSummary } from '../services/cost-summary.js';
+import { createListDelta, LIST_MARK_HEADER } from '../services/list-delta.js';
 import { httpHandler } from './http-handler.js';
+import { getHeaderFromMap, type HeaderMap } from './origin-validation.js';
 // PAN-1938: overdeck read door — CostResolver replaces direct DB calls for read endpoints.
 // CostWriter is deferred until CostArchiveLive is wired (write endpoints stay on legacy path).
 import { CostDoorLive, CostResolver, CostWriter } from '../../../lib/overdeck/cost.js';
@@ -67,14 +69,24 @@ const getCostsSummaryRoute = HttpRouter.add(
 
 // ─── Route: GET /api/costs/by-issue ──────────────────────────────────────────
 
+const costsByIssueSince = createListDelta('issueId');
+
 const getCostsByIssueRoute = HttpRouter.add(
   'GET',
   '/api/costs/by-issue',
-  httpHandler(Effect.tryPromise({
-    try: async () => {
-      return jsonResponse(await getCostsByIssueSnapshot());
-    },
-    catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    return yield* Effect.tryPromise({
+      try: async () => {
+        const snapshot = await getCostsByIssueSnapshot();
+        // PAN-7177: a page that sends the mark of the list it holds gets only the issues that changed since.
+        const mark = getHeaderFromMap(request.headers as HeaderMap, LIST_MARK_HEADER);
+        if (!mark) return jsonResponse(snapshot);
+        const answer = costsByIssueSince(snapshot.issues as readonly Record<string, unknown>[], mark);
+        return jsonResponse(answer.delta ?? snapshot, answer.mark ? { headers: { [LIST_MARK_HEADER]: answer.mark } } : undefined);
+      },
+      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
+    });
   })),
 );
 

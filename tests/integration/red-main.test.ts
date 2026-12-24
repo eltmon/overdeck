@@ -195,8 +195,9 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     _resetRedMainForTests();
     await look();
 
-    expect(entries()).toHaveLength(2);
-    expect(entries()[1]!.message).toContain('failed again, so it is no flaky test');
+    // PAN-7331: the later entry replaced the first, and still stands after the restart, which wrote it once more.
+    expect(entries()).toHaveLength(3);
+    expect(pinned().map((row) => row.message)).toEqual([expect.stringContaining('failed again, so it is no flaky test')]);
     expect(github.calls).toEqual(['POST repos/acme/service/actions/runs/77/rerun-failed-jobs']);
     expect(github.issues).toEqual([]);
     await eventually(() => expect(messages.sent).toHaveLength(4));
@@ -245,8 +246,8 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     _resetRedMainForTests();
     await look();
     expect(github.calls.filter((call) => call.startsWith('POST'))).toHaveLength(1);
-    expect(entries()).toHaveLength(2);
-    expect(entries()[1]!.message).toContain('the second check was cancelled before it finished');
+    expect(entries()).toHaveLength(3);
+    expect(pinned().map((row) => row.message)).toEqual([expect.stringContaining('the second check was cancelled before it finished')]);
   });
 
   it('merges the repair by itself with the merge train on, and nothing else (PAN-7272)', async () => {

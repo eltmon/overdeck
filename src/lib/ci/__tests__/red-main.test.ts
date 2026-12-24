@@ -11,7 +11,7 @@ const read = (runs: MainRun[], attempts: Record<string, string> = {}) => readMai
 describe('readMainCiState (PAN-7272)', () => {
   it('is red at the first failure, and names the last green commit', async () => {
     expect((await read([run(3, null), run(2, 'failure'), run(1, 'success')])).verdict)
-      .toEqual({ kind: 'red', sha: 'sha2', runId: 2, url: 'u/2', attempt: 1, again: false, runAttempt: 1, newerRun: true, rechecking: false, lastGreenSha: 'sha1' });
+      .toEqual({ kind: 'red', sha: 'sha2', runId: 2, url: 'u/2', attempt: 1, again: false, runAttempt: 1, newerRun: true, rechecking: false, lastGreenSha: 'sha1', since: null, quiet: false });
   });
 
   it.each([['cancelled', false], [null, true]])('tells a newer run that ended (%s) from one that will give a verdict', async (conclusion, newerRun) => {
@@ -51,6 +51,44 @@ describe('readMainCiState (PAN-7272)', () => {
 
   it('is unknown, never red, when no run has decided', async () => {
     expect((await read([run(2, null), run(1, 'cancelled')])).verdict).toEqual({ kind: 'unknown' });
+  });
+
+  it('is red since the first failure after the last green commit', async () => {
+    const at = (day: number) => ({ created_at: `2026-12-0${day}T08:00:00Z` });
+    expect((await read([run(4, 'failure', at(4)), run(3, 'cancelled', at(3)), run(2, 'failure', at(2)), run(1, 'success', at(1)), run(0, 'failure', at(1))])).verdict)
+      .toMatchObject({ runId: 4, since: '2026-12-02T08:00:00Z' });
+  });
+
+  it('names the older red runs, so that their entries can go', async () => {
+    expect((await read([run(4, 'failure'), run(3, 'failure'), run(1, 'success')])).settled).toEqual([3]);
+  });
+
+  describe('a branch nobody works on (PAN-7331)', () => {
+    const now = Date.parse('2026-12-24T12:00:00Z');
+    const quiet = async (pushed: string | undefined, prs: () => unknown, extra: MainRun[] = []) => {
+      const api = vi.fn(async (path: string) => (path.includes('/pulls?') ? prs() : { workflow_runs: [...extra, run(2, 'failure', { created_at: pushed, updated_at: '2026-12-24T11:00:00Z' }), run(1, 'success')] }));
+      const { verdict } = await readMainCiState('o/r', 'main', api, now);
+      return { quiet: verdict.kind === 'red' && verdict.quiet, since: verdict.kind === 'red' && verdict.since, reads: api.mock.calls.length };
+    };
+
+    it('is quiet a week after the last push and the last new pull request, although a re-run is recent', async () => {
+      expect(await quiet('2026-12-06T08:00:00Z', () => [{ created_at: '2026-12-01T08:00:00Z' }])).toEqual({ quiet: true, since: '2026-12-06T08:00:00Z', reads: 2 });
+      expect(await quiet('2026-12-06T08:00:00Z', () => [])).toMatchObject({ quiet: true });
+    });
+
+    it('wakes when somebody merges or opens a pull request', async () => {
+      expect(await quiet('2026-12-06T08:00:00Z', () => [{ created_at: '2026-12-24T11:59:00Z' }])).toMatchObject({ quiet: false });
+      expect(await quiet('2026-12-06T08:00:00Z', () => [], [run(3, null, { created_at: '2026-12-24T11:59:00Z' })])).toMatchObject({ quiet: false });
+    });
+
+    it('asks for no pull request while the last push is recent', async () => {
+      expect(await quiet('2026-12-20T08:00:00Z', () => [])).toMatchObject({ quiet: false, reads: 1 });
+    });
+
+    it('counts as active when it cannot be told', async () => {
+      expect(await quiet('2026-12-06T08:00:00Z', () => { throw new Error('502'); })).toMatchObject({ quiet: false });
+      expect(await quiet(undefined, () => [])).toMatchObject({ quiet: false });
+    });
   });
 
   it('goes back to the first of several red runs for the last green commit', async () => {
