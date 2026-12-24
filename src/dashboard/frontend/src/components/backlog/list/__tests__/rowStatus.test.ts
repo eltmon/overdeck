@@ -13,8 +13,8 @@ function input(facts: Partial<PickupFacts>, extra: Partial<Omit<BacklogStatusInp
 
 describe('BACKLOG_GROUPS', () => {
   it('lists the six groups in pickup order', () => {
-    expect(BACKLOG_GROUPS.map((g) => g.key)).toEqual(['next', 'queued', 'waiting', 'notReleased', 'needsPlan', 'held']);
-    expect(BACKLOG_GROUPS.map((g) => g.label)).toEqual(['Starts next', 'Queued', 'Waiting', 'Not released', 'Needs a plan', 'Held']);
+    expect(BACKLOG_GROUPS.map((g) => g.key)).toEqual(['next', 'waiting', 'queued', 'notReleased', 'needsPlan', 'held']);
+    expect(BACKLOG_GROUPS.map((g) => g.label)).toEqual(['Starts next', 'Waiting', 'Queued', 'Not released', 'Needs a plan', 'Held']);
   });
 });
 
@@ -61,21 +61,31 @@ describe('backlogRowStatus: one case per Status rules row', () => {
     });
   });
 
-  it('rule 8: blocked-by → Waiting for the first blocker', () => {
-    expect(backlogRowStatus(input({}, { wait: { kind: 'blocked-by', blockers: ['PAN-12', 'PAN-13'] } }))).toEqual({
-      group: 'waiting', status: { tone: 'wait', headline: 'Waiting for PAN-12', rest: '' },
+  const words: Record<string, string> = { 'PAN-7': 'being built now', 'PAN-8': 'next in line', 'PAN-9': 'stalled', 'PAN-12': 'in review' };
+  const wordsFor = (issueId: string) => words[issueId] ?? null;
+
+  it('rule 8: blocked-by → Waiting for the first blocker, where it stands, and how many more', () => {
+    expect(backlogRowStatus(input({}, { wordsFor, wait: { kind: 'blocked-by', blockers: ['PAN-12', 'PAN-13'] } }))).toEqual({
+      group: 'waiting', status: { tone: 'wait', headline: 'Waiting for PAN-12', rest: ': in review, and 1 more' },
     });
+    expect(backlogRowStatus(input({}, { wait: { kind: 'blocked-by', blockers: ['PAN-12'] } })).status.rest).toBe('');
   });
 
-  it('rule 8: zone-busy → Waiting with the holder and zone', () => {
-    expect(backlogRowStatus(input({}, { wait: { kind: 'zone-busy', zone: 'frontend', holder: 'PAN-7' } }))).toEqual({
-      group: 'waiting', status: { tone: 'wait', headline: 'Waiting', rest: ': PAN-7 is working in frontend' },
-    });
+  it('rule 8: a parked blocker is named first and needs the operator', () => {
+    const wait = { kind: 'blocked-by' as const, blockers: ['PAN-12', 'PAN-13'], stalled: [{ issue: 'PAN-13', state: 'parked' as const }] };
+    expect(backlogRowStatus(input({}, { wordsFor, wait })).status).toEqual({ tone: 'need', headline: 'Waiting for PAN-13', rest: ': parked, and 1 more' });
   });
 
-  it('rule 8: no-slot → Waiting for a free agent slot', () => {
-    expect(backlogRowStatus(input({}, { wait: { kind: 'no-slot' } }))).toEqual({
-      group: 'waiting', status: { tone: 'wait', headline: 'Waiting', rest: ' for a free agent slot' },
+  it('rule 8: zone-busy → Waiting, in the words of where the holder stands', () => {
+    const rest = (holder: string) => backlogRowStatus(input({}, { wordsFor, wait: { kind: 'zone-busy', zone: 'fe', zoneTitle: 'Frontend', holder } })).status;
+    expect(rest('PAN-7')).toEqual({ tone: 'wait', headline: 'Waiting', rest: ': PAN-7 is working in Frontend' });
+    expect(rest('PAN-8').rest).toBe(': PAN-8 goes first in Frontend');
+    expect(rest('PAN-9').rest).toBe(': PAN-9 holds Frontend, stalled');
+  });
+
+  it("rule 8: held by its order book's own rule → Queued", () => {
+    expect(backlogRowStatus(input({}, { activeBookName: 'December', bookHeld: true }))).toEqual({
+      group: 'queued', status: { tone: 'wait', headline: 'Queued', rest: ': its turn in order book December has not come' },
     });
   });
 

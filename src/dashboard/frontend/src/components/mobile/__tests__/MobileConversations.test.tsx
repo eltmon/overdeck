@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MobileConversations } from '../MobileConversations';
 
 vi.mock('../../chat/ConversationPanel', () => ({
@@ -65,6 +65,19 @@ describe('MobileConversations', () => {
     expect(titles).toEqual(['Newest', 'Middle', 'Oldest']);
     expect(screen.queryByText('Archived')).not.toBeInTheDocument();
     expect(screen.getByText('PAN-2355')).toBeInTheDocument();
+  });
+
+  it('shows the unread mark on a closed project group, and on the row when the group is open (PAN-7135)', async () => {
+    stubFetch([
+      row(1, 'New answer', '2026-11-01T00:00:00.000Z', { unread: true }),
+      row(2, 'Read', '2026-10-31T00:00:00.000Z', { unread: false }),
+    ]);
+    renderWithQuery(<MobileConversations conversationId={null} onOpen={() => {}} onBack={() => {}} />);
+    const header = await screen.findByRole('button', { name: /Unread conversation inside.*No project/ });
+    fireEvent.click(header);
+    expect(within(header).queryByTestId('unread-inside-mark')).toBeNull();
+    expect(screen.getByRole('treeitem', { name: /Unread\..*New answer/ })).toBeInTheDocument();
+    expect(screen.getAllByTestId('unread-mark')).toHaveLength(1);
   });
 
   it('opens a row by id', async () => {

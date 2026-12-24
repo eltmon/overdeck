@@ -30,6 +30,8 @@ import { MobileConversationThreads } from './MobileConversationThreads';
 import { MobileTokenRate } from './MobileTokenRate';
 import { useThreadOpenState } from '../CommandDeck/useThreadOpenState';
 import { useArchivedChildren } from '../CommandDeck/useArchivedChildren';
+import { showsUnread } from '../CommandDeck/conversation-tree';
+import { UnreadMark } from '../CommandDeck/UnreadMark';
 
 type ConversationRow = Conversation & { archivedAt?: string | null };
 
@@ -132,6 +134,7 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
                   aria-hidden
                   className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${isOpen ? 'rotate-90' : ''}`}
                 />
+                {!isOpen && group.rows.some(showsUnread) && <UnreadMark inside />}
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{group.label}</span>
                 <span className={MOBILE_ROW_AGE_CLASS}>{group.rows.length}</span>
               </button>

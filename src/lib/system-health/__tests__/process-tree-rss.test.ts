@@ -73,6 +73,27 @@ describe('readProcessTreeRssBytes (PAN-5248)', () => {
     await expect(readProcessTreeRssBytes(999, reader, 'linux')).resolves.toBeNull();
   });
 
+  it('reads only the tree when the kernel lists children, and scans all processes when it does not (PAN-7218)', async () => {
+    const procs = {
+      1: { ppid: 0, rssKb: 9_000 },
+      100: { ppid: 1, rssKb: 1_000 },
+      101: { ppid: 100, rssKb: 2_000 },
+      102: { ppid: 101, rssKb: 3_000 },
+      200: { ppid: 1, rssKb: 50_000 },
+    };
+    const children: Record<number, number[]> = { 100: [101], 101: [102] };
+    const reader = fakeReader(procs);
+    const listPids = vi.spyOn(reader, 'listPids');
+    const withLists = { ...reader, listPids, listChildren: async (pid: number) => children[pid] ?? [] };
+    await expect(readProcessTreeRssBytes(100, withLists, 'linux')).resolves.toBe(6_000 * 1024);
+    expect(listPids).not.toHaveBeenCalled();
+    expect(reader.statusReads).toEqual([100, 101, 102]);
+
+    const withoutLists = { ...reader, listPids, listChildren: async () => null };
+    await expect(readProcessTreeRssBytes(100, withoutLists, 'linux')).resolves.toBe(6_000 * 1024);
+    expect(listPids).toHaveBeenCalledTimes(1);
+  });
+
   it('returns null off Linux without reading /proc', async () => {
     const reader = fakeReader({ 100: { ppid: 1, rssKb: 1_000 } });
     const listPids = vi.spyOn(reader, 'listPids');

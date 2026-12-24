@@ -8,6 +8,7 @@ import {
   type IssueCostBreakdown,
   bucketFeaturePhase,
   groupPipelineEntries,
+  laneByIssue,
 } from './pipeline-helpers';
 import { PipelineSection } from './PipelineSection';
 import { workLink } from '../../lib/work/workRoute';
@@ -174,8 +175,8 @@ export function ProjectOverview({
     return { feature, derived, phase: bucketFeaturePhase(feature, derived) };
   });
   const groups = groupPipelineEntries(bucketedFeatures, { agentsPending });
-  const laneIssueIds = new Set(groups.flatMap((group) => group.entries.map((entry) => entry.feature.issueId.toUpperCase())));
-  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, laneIssueIds });
+  const laneOf = laneByIssue(groups);
+  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, laneIssueIds: new Set(laneOf.keys()), laneOf });
 
   const onRowAction = (row: BacklogRow, action: RowAction) => {
     if (action === 'start') openStartIssueDialog({ projectKey, query: row.issueId });

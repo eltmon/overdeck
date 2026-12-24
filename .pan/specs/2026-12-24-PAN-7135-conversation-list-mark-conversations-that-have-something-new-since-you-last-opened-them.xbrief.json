@@ -1,0 +1,908 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T03:56:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7135: Conversation list: mark conversations that have something new since you last opened them",
+    "updated": "2026-12-24T03:57:56.762Z"
+  },
+  "plan": {
+    "id": "pan-7135",
+    "title": "Conversation list: mark conversations that have something new since you last opened them",
+    "status": "running",
+    "uid": "b6aa5d54-e4de-4973-ba9c-6e7fe1c8bca5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-24T03:56:00Z",
+    "updated": "2026-12-24T03:57:56.762Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7135",
+        "label": "PAN-7135",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7110",
+        "label": "PAN-7110 (prerequisite, merged)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversations",
+      "mobile"
+    ],
+    "metadata": {
+      "sizeJustification": "One small mark needs one stored read time, one derived time, one route and one row change, and none of them shows or proves anything without the others. About half of the files are tests, docs and one-line rows in contract lists that a new route must add. A server-only first issue would ship state that nobody can see.",
+      "canonicalFilename": "2026-12-24-PAN-7135-conversation-list-mark-conversations-that-have-something-new-since-you-last-opened-them.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "When an agent finishes or asks something while the operator reads another conversation, nothing in the list shows that the conversation has something new.",
+      "Proposal": "Store only when each conversation was last in view (read_at, marked_unread and a one-time baseline). Derive the newest finished turn from the transcript and compare the two when the list is served. The open panel reports read and seen; the server writes only when there is news. The shared row draws a square dot and a strong title, folded groups show the dot, and the row menu can mark a conversation read or unread.",
+      "NonGoals": "- No setting, feature flag or environment variable\n- No count, page-title badge, sound, push message, filter or sort by unread\n- No mark on lanes, archived conversations, linked machines' rows or vault copies\n- No mark on other surfaces: issue pages, Workspaces, Agents page, command palette\n- No change to Needs you: its section, status words, counts and push\n- No bulk mark for several selected conversations, and no row menu on the phone\n- No mark for a session that crashed mid-turn, or for a turn the operator stopped\n- No mark for a Pi, Prime Agent or Kimi turn that ended on a provider error, because those harnesses retry\n- No read state shared between machines\n- No stored 'turn ended' status, and no fake or placeholder list data in the browser test"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Store the time you last looked and derive finished turns from transcripts, instead of storing an unread flag when a turn ends.",
+        "rationale": "It works for every harness and across dashboard restarts, follows the rule that Overdeck stores no state it can derive, and keeps an open conversation at one write per turn."
+      },
+      {
+        "summary": "A question counts only while it waits. One answered from the Needs-you list leaves no mark.",
+        "rationale": "Answering it means the operator has seen it, and the turn that follows marks the conversation again when it ends."
+      },
+      {
+        "summary": "A question that still waits when it is reported costs one extra database write besides the one for its finished turn.",
+        "rationale": "The read state must reach the second browser, and the write is bounded by the question, not by streaming."
+      },
+      {
+        "summary": "Marking a conversation unread while it is open keeps the mark until you open it again or return to the window.",
+        "rationale": "Otherwise the menu item would do nothing on the open conversation. Mail apps behave the same way."
+      },
+      {
+        "summary": "Folded Snoozed and Settled sections and closed project groups on the phone also show the dot.",
+        "rationale": "The phone starts with every project closed, so without it the phone would show no mark."
+      },
+      {
+        "summary": "In the Ledger look the title does not get bolder than 500; the dot carries the mark.",
+        "rationale": "The style guide caps Ledger list weights at 500, and the issue says that the mark must not depend on weight."
+      },
+      {
+        "summary": "Reading needs no minimum time, and a focused window counts even if nobody sits in front of it.",
+        "rationale": "The issue defines read as open in a visible, focused window."
+      },
+      {
+        "summary": "The report route needs the approve scope.",
+        "rationale": "Pipeline agents must not clear the operator's marks, and phones already hold this scope."
+      },
+      {
+        "summary": "One issue instead of sibling issues.",
+        "rationale": "The server half shows nothing by itself; see sizeJustification."
+      }
+    ],
+    "items": [
+      {
+        "id": "turn-end-reader",
+        "title": "Read when a transcript's newest turn finished",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:56:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7135",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/transcript-turn-end.ts",
+            "src/lib/agents/__tests__/transcript-turn-end.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/transcript-turn-end.test.ts"
+          ],
+          "expected_outputs": [
+            "transcript-turn-end.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "read-state-store",
+            "list-unread"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. Add newestTurnEndSince and the pure turnEndOfLine with the per-kind table for all seven transcript kinds, the mtime gate, the per-path cache that scans only added bytes, the 256 KiB then 4 MiB first scan, and the marker check before JSON.parse. Async file calls only."
+        },
+        "items": [
+          {
+            "id": "turn-end-reader.ac1",
+            "title": "Given one record per row of the WI-1 table, then turnEndOfLine returns its time, and returns null for a tool_use record, a sidechain record, 'No response requested.', turn_aborted, a cancelled ACP turn, and a Pi or Kimi error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-reader.ac2",
+            "title": "Given a finished turn followed by a new prompt and a running turn, then newestTurnEndSince returns the time of the finished turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-reader.ac3",
+            "title": "Given a file whose mtime is not after sinceMs, then the function returns null and opens no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-reader.ac4",
+            "title": "Given a file that grew by 1 KB after a scan, then the next call reads only the added bytes, and a file that shrank or was replaced is scanned again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-end-reader.ac5",
+            "title": "Given a cut first line or an incomplete last line, then the scan skips it, and the turn end that the completed line records is returned by the next call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "read-state-store",
+        "title": "Store the read time and decide what is unread",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:56:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7135",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/conversation-read-state-schema.ts",
+            "src/lib/overdeck/conversation-read-state.ts",
+            "src/lib/overdeck/__tests__/conversation-read-state.test.ts",
+            "src/lib/overdeck/infra.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-read-state.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-read-state.test.ts passes",
+            "lint-file-size.sh exits 0 with infra.ts at 1000 lines or fewer",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "list-unread",
+            "read-state-route",
+            "view-reports"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Add read_at, marked_unread and the one-time baseline through a leaf schema module and one loop line in infra.ts, add both columns to the init migration, and add conversation-read-state.ts with canBeUnread, listReadMarks, unreadFields, transcriptNewsAt, conversationNewsAt and applyReadAction. Use the guarded UPDATE statements exactly as written."
+        },
+        "items": [
+          {
+            "id": "read-state-store.ac1",
+            "title": "Given a database without the columns that holds conversations with finished turns, when it opens, then every conversation reads as not unread, and a second open preserves the stored baseline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-state-store.ac2",
+            "title": "Given a turn that finished after the read time, then unreadFields returns unread true, and applyReadAction 'read' stores the arrival time and returns unread false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-state-store.ac3",
+            "title": "Given an AFTER UPDATE trigger that counts writes to read_at and marked_unread, when two 'read' and three 'seen' reports arrive for one finished turn, then the trigger records exactly one write, and reports without news record none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-state-store.ac4",
+            "title": "Given a conversation marked unread, then 'seen' preserves the mark and 'read' clears it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-state-store.ac5",
+            "title": "Given a turn that finished after receivedAtMs, then 'seen' writes nothing and the conversation still returns unread true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-unread",
+        "title": "Serve unread in the conversation list and the single read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:56:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7135",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-list.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/lib/overdeck/linked-conversations-merge.ts",
+            "src/lib/overdeck/__tests__/conversation-list-unread.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-types.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-list-unread.test.ts src/lib/overdeck/__tests__/conversation-list-stale-while-revalidate.test.ts src/lib/overdeck/__tests__/conversation-list-triage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7",
+            "FR-8",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Compute newsAtMs for each row during enrichment, read the read marks again in withCurrentRows so a fresh write wins over a stale snapshot, set unread and markedUnread, and add the same fields to getConversationRead. Lanes, linked rows, vault copies and archived rows spread READ_FIELDS."
+        },
+        "items": [
+          {
+            "id": "list-unread.ac1",
+            "title": "Given a local conversation whose transcript records a finished turn after its read time, then GET /api/conversations and GET /api/conversations/:id both return unread true, whether its session is live or ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-unread.ac2",
+            "title": "Given a snapshot built before a 'read' report, when the list is served from that snapshot, then the row returns unread false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-unread.ac3",
+            "title": "Given a turn that is still running and no earlier unseen turn, then the row returns unread false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-unread.ac4",
+            "title": "Given a pending AskUserQuestion, a pending plan or an approval wait after the read time, then the row returns unread true with pendingInputCount and pendingInputKinds the same as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-unread.ac5",
+            "title": "Given a lane, a critic, a linked row and a vault copy with newer turns, then each returns unread false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "read-state-route",
+        "title": "Accept read, seen and unread reports",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:56:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7135",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversation-read-state.ts",
+            "src/dashboard/server/routes/__tests__/conversation-read-state-route.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/route-scopes-phone.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/routes/__tests__/conversation-read-state-route.test.ts src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/route-scopes-phone.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts"
+          ],
+          "expected_outputs": [
+            "build:contracts exits 0",
+            "all six named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-7",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Add POST /api/conversations/:name/read-state in a new route module that takes the arrival time before it reads the body, mount it in server.ts, and add the route-scopes row with scope approve plus the telemetry, TELEMETRY.md, no-loss matrix and phone surface rows."
+        },
+        "items": [
+          {
+            "id": "read-state-route.ac1",
+            "title": "Given an unread conversation, when 'read' is posted, then the route returns 200 with unread false, and 'unread' returns 200 with unread true and markedUnread true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-state-route.ac2",
+            "title": "An unknown action returns 400, an unknown conversation returns 404, and a foreign origin returns 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-state-route.ac3",
+            "title": "requiredScopeFor returns approve for the route, which PHONE_TOKEN_SCOPES satisfies and the work, review and flywheel agent scopes do not; the test covers each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-state-route.ac4",
+            "title": "Given a turn that finishes after the request arrived but before the handler reads the transcript, then the route returns unread true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "row-mark",
+        "title": "Draw the mark on an unread row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:56:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7135",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRowContent.unread.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ConversationRowContent.unread.test.tsx"
+          ],
+          "expected_outputs": [
+            "ConversationRowContent.unread.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Draw the 6 px square dot with hidden 'Unread.' text before the title and set the title weight to var(--thread-strong-weight, 500), for member and branch rows at list and phone density. Lane, archived and read rows keep their exact markup."
+        },
+        "items": [
+          {
+            "id": "row-mark.ac1",
+            "title": "Given an unread member or side branch, at list and at phone density, then the row renders the mark before the title and its text contains 'Unread'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-mark.ac2",
+            "title": "Given a lane or an archived row whose data says unread, or any read row, then the component renders no mark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-mark.ac3",
+            "title": "While the rename input replaces the title, the row renders no mark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "folded-dot",
+        "title": "Show a dot on a folded group with an unread conversation inside",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:56:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7135",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-tree.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-thread.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-thread.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.unread.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/conversation-thread.test.ts src/components/CommandDeck/__tests__/ConversationList.unread.test.tsx"
+          ],
+          "expected_outputs": [
+            "both named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Add groupHasUnread and the primitive ThreadRow field unreadInside, draw the dot with 'Unread conversation inside' on a closed member that is not unread itself, on folded Snoozed and Settled headers, and on a closed project group of the phone list."
+        },
+        "items": [
+          {
+            "id": "folded-dot.ac1",
+            "title": "Given a closed member that hides an unread successor, then its row renders the dot with the text 'Unread conversation inside' and no strong title; when it opens, the dot moves to the successor's row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folded-dot.ac2",
+            "title": "Given a closed member whose only hidden news is on lanes, or on the selected row that stays visible, then unreadInside is false and the row shows no inside dot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folded-dot.ac3",
+            "title": "Given a folded Snoozed or Settled section that contains an unread conversation, then its header renders the dot, and the unfolded header renders none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folded-dot.ac4",
+            "title": "Given a closed project group on the phone with an unread conversation, then its header renders the dot, and the open group renders none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "view-reports",
+        "title": "Report what is in view and hide its mark",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:56:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7135",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/conversationReadReports.ts",
+            "src/dashboard/frontend/src/lib/conversationReadReports.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/conversationReadReports.test.tsx src/components/chat/__tests__/ConversationPanel.test.tsx",
+            "bash scripts/lint-file-size.sh",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "lint-file-size.sh exits 0 with ConversationPanel.tsx at 1000 lines or fewer",
+            "reactCompilerCoverage.ts --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "row-menu",
+            "browser-proof"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. Add the viewed store, withViewedRead, sendReadAction and useConversationReadReports, call the hook once in ConversationPanel, and mask viewed rows in ConversationList. The hook holds no React state. In view means intersecting, document visible, and window focused; the phone app needs no window focus."
+        },
+        "items": [
+          {
+            "id": "view-reports.ac1",
+            "title": "Given a panel that comes into view in a focused window, then the hook sends one 'read'; a hidden document, an unfocused window or a panel that does not intersect sends none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-reports.ac2",
+            "title": "When the panel unmounts, the document hides or another window takes focus, the hook sends one 'seen'; when focus moves into an iframe of the same page, it sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-reports.ac3",
+            "title": "Given a viewed conversation whose row turns unread, then the hook sends one 'seen' and the list renders no mark; given one that is marked unread, the list renders the mark and the hook sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-reports.ac4",
+            "title": "Given a row whose cached state changes, then sendReadAction cancels the running list read and updates the cached row before the post; given no change, it cancels nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-reports.ac5",
+            "title": "Agent sessions, linked rows and vault copies send no report, and after a 403 the hook sends nothing more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "row-menu",
+        "title": "Add Mark as unread and Mark as read to the row menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:56:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7135",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/useConversationMutations.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowMenu.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRowMenu.unread.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ConversationRowMenu.unread.test.tsx"
+          ],
+          "expected_outputs": [
+            "ConversationRowMenu.unread.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8. Add the setUnread mutation on top of sendReadAction and one menu item before Add to favorites for local rows that are not lanes or critics, successors and side branches included."
+        },
+        "items": [
+          {
+            "id": "row-menu.ac1",
+            "title": "Given a read row, then its menu shows 'Mark as unread' and not 'Mark as read'; choosing it posts 'unread' and the row shows the mark at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-menu.ac2",
+            "title": "Given an unread row, then its menu shows 'Mark as read' and not 'Mark as unread'; choosing it posts 'read' and the mark is removed when the click is handled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-menu.ac3",
+            "title": "Lanes, critics, linked rows and vault copies render neither item, and a nested successor renders one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-menu.ac4",
+            "title": "When the post fails, the mutation shows an error toast and the list refetches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-proof",
+        "title": "Prove the mark in two browsers against the built dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:56:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7135",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7135-unread-mark.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7135-unread-mark.spec.ts --workers=1"
+          ],
+          "expected_outputs": [
+            "build exits 0",
+            "pan-7135-unread-mark.spec.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9. Start an isolated dashboard with a throwaway home, seed two conversations with real transcripts, count read-state writes with a SQLite trigger, and drive two separate browser contexts. The list response is never faked. Compare screenshots of the marked row with mockup column B."
+        },
+        "items": [
+          {
+            "id": "browser-proof.ac1",
+            "title": "Given the first start on seeded conversations with old finished turns, then neither browser shows a mark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac2",
+            "title": "When a turn finishes in a conversation that is not open, then both browsers show the mark, and a running turn alone shows none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac3",
+            "title": "When browser 1 opens the conversation, then the mark goes in browser 1 at once and in browser 2 at its next poll, and the trigger table contains one row for that turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac4",
+            "title": "Given two more turns that finish while the conversation is open, then browser 1 shows no mark and the trigger table contains at most one more row per turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac5",
+            "title": "When Mark as unread and then Mark as read are chosen in browser 1, then browser 2 shows and then removes the mark, and a reload preserves the state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe the unread mark for users and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:56:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7135",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "configuration/phone.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "design/style-guide/STYLE-GUIDE.md",
+            "sync-sources/dev-skills/pan-style-guide/SKILL.md",
+            "changelog.d/pan-7135.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-10. Describe what sets and clears the mark, the two menu items, folded groups, lanes, linked machines and the delay for users; the columns, baseline, derived news time and write rule for developers; and the dot, weight and hidden text in the style guide. Add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/conversations.mdx contains what sets the mark, what clears it, both menu items, and the statement that lanes, archived and linked conversations have none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/phone.mdx contains the mark, the dot on a closed project, and that opening a conversation on the phone clears the mark in every browser",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains read_at, marked_unread, the baseline setting, the three actions and the one-write rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "The style guide entry 'Conversation Tree (both themes)' contains the 6 px dot, its color token, the weight in both looks and the hidden text, and changelog.d/pan-7135.md contains one bullet under New",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "turn-end-reader",
+        "to": "read-state-store",
+        "type": "blocks"
+      },
+      {
+        "from": "read-state-store",
+        "to": "list-unread",
+        "type": "blocks"
+      },
+      {
+        "from": "read-state-store",
+        "to": "read-state-route",
+        "type": "blocks"
+      },
+      {
+        "from": "list-unread",
+        "to": "row-mark",
+        "type": "blocks"
+      },
+      {
+        "from": "row-mark",
+        "to": "folded-dot",
+        "type": "blocks"
+      },
+      {
+        "from": "read-state-route",
+        "to": "view-reports",
+        "type": "blocks"
+      },
+      {
+        "from": "folded-dot",
+        "to": "view-reports",
+        "type": "blocks"
+      },
+      {
+        "from": "view-reports",
+        "to": "row-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "row-menu",
+        "to": "browser-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

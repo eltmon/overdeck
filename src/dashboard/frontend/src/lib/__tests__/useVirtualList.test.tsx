@@ -101,6 +101,12 @@ describe('useVirtualList (PAN-6446)', () => {
       );
     }
 
+    it('leaves the content above the list in view when it attaches', () => {
+      const scrollTo = vi.spyOn(HTMLElement.prototype, 'scrollTo');
+      render(<NestedHarness />);
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
     it('reads offsets from the list top and writes them back in the ancestor\'s coordinates', () => {
       vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200 + 200 * 50);
       vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(800);

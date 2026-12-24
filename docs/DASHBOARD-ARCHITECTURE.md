@@ -2639,6 +2639,26 @@ the conversation that launched it. The children are read only when the viewer op
 list row shape, oldest first, or 404 for an unknown name. `useArchivedChildren` runs one query per
 open line, keyed by name and count. Linked and vault rows have no archived line.
 
+**Unread mark (PAN-7135).** Only the looking is stored: `conversations.read_at` (epoch ms, null until
+news was first seen), `conversations.marked_unread` (the operator's own mark), and one baseline, the
+`app_settings` row `conversations.read_baseline_at`, inserted once when a database first opens with this
+schema so that everything older counts as read. The read time is the latest of `read_at`, `created_at`
+and the baseline. News is derived on each read: the newest finished turn in the transcript
+(`newestTurnEndSince`, `src/lib/agents/transcript-turn-end.ts`, which opens no file that was not written
+since the read time and afterwards reads only added bytes), a pending AskUserQuestion or plan, and an
+approval wait. `src/lib/overdeck/conversation-read-state.ts` holds the one rule; `withCurrentRows`
+applies it with the read time of now, so a fresh write wins over an older list snapshot. Lanes, critics,
+archived, linked and vault rows are never unread.
+
+`POST /api/conversations/:name/read-state` (scope `approve`; `applyReadAction`,
+`conversation-read-actions.ts`) takes one of three actions: `read` (the panel came into view, or **Mark as
+read**), `seen` (it left view, or got news while in view) and `unread` (**Mark as unread**). Only a
+person reads, so `link-fence.ts` refuses the route for an agent of a linked machine. Only `read`
+clears `marked_unread`. The one-write rule: `read_at` moves only when news lies between the read time and
+the arrival of the report, and the `UPDATE` repeats that condition, so any number of viewers cause one
+write per finished turn. `useConversationReadReports` (`lib/conversationReadReports.ts`) sends the
+reports from `ConversationPanel`; the list hides the mark of a conversation in view.
+
 **Reasons.** `live-model.ts` classifies each row on the client from the entry plus real-time store
 facts: the issue's derived state, the agent snapshot's pending inputs, and the runtime snapshot.
 The first match wins. "Issue agent" means `kind: 'agent'`, an issue, and role `work` or `strike`.
@@ -4943,7 +4963,8 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   indexed again. One step reads at most 64 MiB (more only for one longer line), in the
   `parse` worker lane. `GET /api/conversations/:name/outline?after=<position>` runs one
   step and returns the user side's messages and the compactions after that position; ask
-  again while `complete` is false. A `pan tell` from another agent still counts as
+  again while `complete` is false. `transcript` changes when the file is indexed again:
+  then drop the rows and ask without `after`. A `pan tell` from another agent still counts as
   `typed`, and other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the
   rows change.
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
