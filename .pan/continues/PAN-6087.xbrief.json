@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6087",
   "created": "2026-12-24T04:15:44.645Z",
-  "updated": "2026-12-24T04:23:37.010Z",
+  "updated": "2026-12-24T04:23:38.969Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "origin-internal-token.ac3": {
       "status": "completed",
       "doneAt": "2026-12-24T04:23:37.010Z"
+    },
+    "cli-route-tests": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6087",
+      "claimedAt": "2026-12-24T04:23:38.969Z"
     }
   }
 }
