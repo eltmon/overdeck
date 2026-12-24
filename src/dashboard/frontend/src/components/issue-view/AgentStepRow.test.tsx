@@ -29,6 +29,8 @@ vi.mock('lucide-react', async (importOriginal) => {
 });
 
 let runtimeById: Record<string, Partial<AgentRuntimeSnapshot>> = {};
+/** PAN-7177: whether each cost read was one at rest. */
+let costReads: Array<boolean | undefined> = [];
 let costSessions: Array<{ sessionId: string; cost: number; tokenCount?: number }> = [];
 
 vi.mock('../../lib/store', () => ({
@@ -74,7 +76,10 @@ vi.mock('../shared/ModelPicker/ModelPicker', () => ({
 }));
 
 vi.mock('../CommandDeck/ZoneCOverviewTabs/queries', () => ({
-  useIssueCostsQuery: () => ({ data: { sessions: costSessions } }),
+  useIssueCostsQuery: (_issueId: string, options: { resting?: boolean }) => {
+    costReads.push(options.resting);
+    return { data: { sessions: costSessions } };
+  },
   useWorkspaceQuery: () => ({ data: null }),
 }));
 
@@ -513,5 +518,13 @@ describe('AgentStepRow usage-limit mark', () => {
     } finally {
       publishUsageLimitHold({ entries: [], run: null, autoResumeEnabled: true });
     }
+  });
+});
+
+describe('AgentStepRow cost reads (PAN-7177)', () => {
+  it.each([['active', false], ['idle', false], ['suspended', false], ['ended', true]] as const)('reads the cost of an %s session at rest: %s', (presence, resting) => {
+    costReads = [];
+    render(<AgentStepRow session={makeSession({ presence })} issueId="PAN-821" density="rail" />);
+    expect(new Set(costReads)).toEqual(new Set([resting]));
   });
 });
