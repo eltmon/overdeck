@@ -9,7 +9,6 @@ import { resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from 
 import { isOverdeckOwnedOnlyStatus, parsePorcelainStatusPaths } from '../state-plane.js';
 import { readWorkspacePlan } from '../xbrief/io.js';
 import { subItemsOf, type XBriefDocument } from '../xbrief/types.js';
-import { runContractGateCheck } from './contract-gates.js';
 import { runTestRequirementCheck } from './test-requirement-gate.js';
 
 const execAsync = promisify(exec);
@@ -98,7 +97,8 @@ async function checkUncommittedChanges(workspacePath: string, roots: readonly Tr
 }
 
 /**
- * Run the `pan done` preflight checks and return every failure line (empty when clean). `gitRoots`:
+ * Run the cheap `pan done` checks and return every failure line (empty when clean). The contract checks
+ * are not among them: they judge the branch after its update from the target (PAN-7390). `gitRoots`:
  * the workspace's repository roots with their trusted git environments (PAN-6702), resolved here
  * when the caller has none.
  */
@@ -109,12 +109,9 @@ export async function runPreflightChecks(
   gitRoots?: readonly TrustedWorkspaceRepoRoot[],
 ): Promise<string[]> {
   const roots = gitRoots ?? await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
-  const failures = [
+  return [
     ...await checkIncompletePlanItems(workspacePath, issueId),
     ...await checkUncommittedChanges(workspacePath, roots),
     ...await Effect.runPromise(runTestRequirementCheck(workspacePath, issueId, testWaived, roots)),
   ];
-  // PAN-6299: contract gates judge the committed tree, so they run only once the cheaper checks pass.
-  if (failures.length > 0) return failures;
-  return runContractGateCheck(roots, issueId);
 }

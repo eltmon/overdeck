@@ -164,6 +164,22 @@ describe('recordTestWaiver', () => {
     expect(state?.decisions[0].summary).toBe('Test gate waived: covered by existing test at abc123');
     rmSync(workspace, { recursive: true, force: true });
   });
+
+  it('changes nothing when the same waiver is given again, and records another reason (PAN-7390)', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'pan-done-waiver-'));
+    const workspacePath = join(workspace, 'feature-pan-1501');
+    mkdirSync(workspacePath, { recursive: true });
+    await execFileAsync('git', ['init', '-b', 'main'], { cwd: workspacePath });
+
+    await recordTestWaiver(workspacePath, 'covered at abc123', []);
+    const first = readContinueState(workspacePath, 'PAN-1501');
+    await recordTestWaiver(workspacePath, 'covered at abc123', []);
+    expect(readContinueState(workspacePath, 'PAN-1501')).toEqual(first);
+
+    await recordTestWaiver(workspacePath, 'covered at def456', []);
+    expect(readContinueState(workspacePath, 'PAN-1501')?.decisions).toHaveLength(2);
+    rmSync(workspace, { recursive: true, force: true });
+  });
 });
 
 describe('commitPendingIssueArtifacts (PAN-4225)', () => {

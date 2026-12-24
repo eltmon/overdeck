@@ -3,7 +3,7 @@
  *
  * When the project sets `push_policy: operator`, only the operator pushes the
  * issue's branch and opens its pull request. After the usual preflight checks,
- * `pan done` therefore does not rebase, push, open a pull request, change the
+ * `pan done` therefore does not update the branch, push, open a pull request, change the
  * tracker or start review. It records the branch and commits of each
  * repository that has work the target branch lacks in an
  * `operator.push-requested` journal entry (the push wait) and tells the

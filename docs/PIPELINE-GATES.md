@@ -3192,10 +3192,28 @@ matches inside one path segment, `**` across segments, `?` one character, and
 a pattern ending in `/**` also matches the directory itself. Braces are not
 expanded — list `.ts` and `.tsx` separately, or use `dir/**`.
 
-`pan done`'s preflight (`src/lib/work/contract-gates.ts`,
-`runContractGateCheck`) runs this check last, only once the open-items,
-uncommitted-changes and test-requirement checks have produced no failure
-lines, and only for the rows whose paths the branch's changed files match
+`pan done` works in this order (PAN-7390):
+
+1. It fetches each repository's target branch and tries the merge with
+   `git merge-tree` in a private tree (`probeTargetConflicts`). A conflict outside
+   `.pan/` and `.planning/` stops it: it names every such file, no check runs and
+   the workspace is unchanged.
+2. It runs the cheap checks: open plan items, uncommitted changes and the test
+   requirement (`runPreflightChecks`).
+3. It commits the pending plan files and merges the target into the branch in the
+   workspace (`updateBranches`).
+4. It runs the contract checks on that tree (`runContractGateCheck`,
+   `src/lib/work/contract-gates.ts`). When the merge changed a lockfile, it
+   installs the dependencies first; a failed install only warns.
+5. It pushes exactly the commit it checked (`pushBranches`), then opens the pull
+   request. It refuses a commit made in the workspace meanwhile.
+
+The target can move while the checks run. `pan done` does not merge it in again,
+because that would void them; the review's conflict gate handles a conflict that
+appears then. `--force` skips steps 1, 2 and 4. For an operator-push issue, only
+the cheap checks and the contract checks run, on the tree as committed.
+
+Only the rows whose paths the branch's changed files match run
 (`git diff --name-only --no-renames origin/<targetBranch>...HEAD` per repo
 root). A matching refusal means no PR is opened and no review is requested,
 so no verification attempt is spent.
@@ -3211,9 +3229,9 @@ execution timeout per row. Because a row can wait on that queue, a `pan done`
 run as a self job (the MCP `done` tool or a forwarded verb) gets the 24-hour
 long-running job timeout instead of the ordinary 15 minutes.
 
-The check runs on the tree as committed, before `pan done` rebases onto the
-target branch and pushes; a contract that only breaks after the rebase is
-left to CI.
+After a refusal the branch in the workspace already contains the target, and
+nothing was pushed. The agent commits the fix and runs `pan done` again;
+`pan task push` works too, because the update is a merge.
 
 The overdeck repo's twelve current rows:
 

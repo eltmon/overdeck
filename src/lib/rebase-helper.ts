@@ -1,7 +1,7 @@
 /**
  * Update-from-target and push helper for `pan done`.
  *
- * `updateBranches` merges each repository's target branch into its feature branch and pushes nothing.
+ * `probeTargetConflicts` says which repositories would conflict, and changes nothing. `updateBranches` merges each repository's target branch into its feature branch and pushes nothing.
  * `pushBranches` pushes exactly the commits it returned. They are separate, so `pan done` can check the
  * updated tree before anything reaches origin (PAN-7390).
  *
@@ -40,7 +40,7 @@ import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { memberWorkspaceRoot, type MergeSet, type MergeSetRepoState } from './merge-set.js';
 import { mergeInPrivateWorktree, moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree, type WorkspaceRepository } from './git/private-worktree.js';
-import { trustedGitEnv, workspaceRootGitEnv } from './git/trusted-git-env.js';
+import { trustedGitEnv, workspaceRootGitEnv, type TrustedWorkspaceRepoRoot } from './git/trusted-git-env.js';
 import { PROJECT_LEVEL_PAN_PATHS } from './pan-dir/types.js';
 import { isAdoptedMember } from './workspace-manager/issue-members.js';
 import { operatorPushRefusal } from './projects/push-policy.js';
@@ -78,6 +78,33 @@ export interface RebaseAllResult {
 export interface RebaseHelperDeps {
   /** The git dir of the checkout at `dir`, found from the registered checkout; throws when there is none. */
   resolveGitDir?: (dir: string, sourceRepoPath: string) => Promise<string>;
+}
+
+/** Overdeck resolves a conflict in these itself. The quote is git's, around an unusual name. */
+const isPlanningFile = (file: string): boolean => /^"?\.(?:pan|planning)\//.test(file);
+
+/** A repository whose branch conflicts with its target outside the planning files. */
+export interface TargetConflict {
+  repoKey: string;
+  dir: string;
+  targetBranch: string;
+  files: string[];
+}
+
+/**
+ * The repositories whose branch conflicts with its freshly fetched target. Changes no workspace. A
+ * repository it cannot tell for is left out: `updateBranches` stops on a conflict itself.
+ */
+export async function probeTargetConflicts(issueId: string, roots: readonly TrustedWorkspaceRepoRoot[]): Promise<TargetConflict[]> {
+  const { probeBranchConflictPaths } = await import('./cloister/conflict-gate.js');
+  const conflicts: TargetConflict[] = [];
+  for (const { repoKey, dir, targetBranch, layout, gitEnv } of roots) {
+    if (layout === 'members' && isAdoptedMember(issueId, repoKey)) continue;
+    const { paths } = await probeBranchConflictPaths(issueId, dir, targetBranch, { resolveGitEnv: async () => gitEnv });
+    const files = paths.filter((file) => !isPlanningFile(file));
+    if (files.length > 0) conflicts.push({ repoKey, dir, targetBranch, files });
+  }
+  return conflicts;
 }
 
 /**
@@ -214,7 +241,7 @@ const updateOneRepo: RepoStep = async (workspace, { sourceBranch, targetBranch }
       if (merge.kind === 'up-to-date') return { outcome: 'already-current', head };
       if (merge.kind === 'failed') {
         if (merge.files.length === 0) return { outcome: 'error', message: `Merge failed: ${merge.stderr.trim()}` };
-        const conflictFiles = merge.files.filter((file) => !file.startsWith('.pan/') && !file.startsWith('.planning/'));
+        const conflictFiles = merge.files.filter((file) => !isPlanningFile(file));
         if (conflictFiles.length > 0) return { outcome: 'conflict', message: `Merge conflicts: ${conflictFiles.join(', ')}`, conflictFiles };
         await resolvePlanningConflicts(git, merge.files, message);
       }

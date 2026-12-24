@@ -1,9 +1,9 @@
 // Contract-gate table parsing, path matching and the pre-push runner for `pan done`
-// (PAN-6299). A failing, invalid or unreachable row refuses `pan done` before it
-// rebases, pushes, opens a PR or requests review, so no verification attempt is
-// spent; rows run through runQualityGates and its admission queue, exactly like
-// any other local gate. See docs/PIPELINE-GATES.md, "Contract gates in pan done",
-// once that section exists.
+// (PAN-6299). The rows run on the branch after its update from the target, so on the
+// tree that is pushed (PAN-7390). A failing, invalid or unreachable row refuses
+// `pan done` before it pushes, opens a PR or requests review, so no verification
+// attempt is spent; rows run through runQualityGates and its admission queue, exactly
+// like any other local gate. See docs/PIPELINE-GATES.md, "Contract gates in pan done".
 
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

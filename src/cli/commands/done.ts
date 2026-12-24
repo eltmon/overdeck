@@ -10,10 +10,10 @@
  * `pan task`. A dashboard that cannot be reached prints a hint and exits 0;
  * the GitHub webhook starts the same pipeline when it sees the PR.
  *
- * The pre-flight checks that survive are the ones git and the plan can answer:
- * a clean working tree, a branch that is pushed and ahead of its target, and
- * an xBRIEF whose checklist is complete (item status comes from the continue
- * file through `readWorkspacePlan`).
+ * The order (PAN-7390): look for a conflict with the target, run the checks git
+ * and the plan can answer (a clean working tree, a complete xBRIEF checklist,
+ * tests where the issue asks for them), commit the pending plan files, merge the
+ * target in, run the contract checks on that tree, and push exactly that commit.
  */
 
 import { execFile } from 'child_process';
@@ -33,15 +33,16 @@ import { runGh } from '../../lib/github-quota/run-gh.js';
 import { extractNumber, resolveIssueId } from '../../lib/issue-id.js';
 import { issueReferenceLine } from '../../lib/issue-pr-reference.js';
 import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
-import { buildMergeSetForIssue, type MergeSet } from '../../lib/merge-set.js';
-import type { RebaseResult } from '../../lib/rebase-helper.js';
+import { buildMergeSetForIssue } from '../../lib/merge-set.js';
+import type { RebaseResult, TargetConflict } from '../../lib/rebase-helper.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../../lib/git/trusted-git-env.js';
 import { resolveProjectReposForIssue } from '../../lib/project-repos.js';
-import { resolveProjectFromIssueSync } from '../../lib/projects.js';
+import { getProjectSync, resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { readOverdeckEnvText } from '../../lib/env-loader.js';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
-import { hasRegisteredMembers } from '../../lib/workspace-manager/issue-members.js';
+import { hasRegisteredMembers, requireMemberConfig } from '../../lib/workspace-manager/issue-members.js';
+import { CONTRACT_GATES_FILE, runContractGateCheck } from '../../lib/work/contract-gates.js';
 import { runPreflightChecks } from '../../lib/work/done-preflight.js';
 import { updateContinueState } from '../../lib/xbrief/continue-state.js';
 import { commitPendingIssueArtifacts, commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
@@ -324,7 +325,7 @@ export async function openOrUpdatePullRequests(
   return opened;
 }
 
-/** The test-gate waiver is a decision on the issue's continue file, not a record. */
+/** The test-gate waiver is a decision on the issue's continue file, not a record. Repeating the same one changes nothing. */
 export async function recordTestWaiver(
   workspacePath: string,
   reason: string,
@@ -333,13 +334,12 @@ export async function recordTestWaiver(
   const issueId = workspacePath.match(/feature-([a-z]+-\d+)$/i)?.[1]?.toUpperCase();
   if (!issueId) return;
   const planHome = resolvePlanHome(workspacePath);
-  updateContinueState(planHome, issueId, (state) => ({
-    ...state,
-    decisions: [
-      ...state.decisions,
-      { id: 'D-test-waived', summary: `Test gate waived: ${reason}`, recordedAt: new Date().toISOString() },
-    ],
-  }));
+  const summary = `Test gate waived: ${reason}`;
+  updateContinueState(planHome, issueId, (state) => (
+    state.decisions.some((decision) => decision.id === 'D-test-waived' && decision.summary === summary)
+      ? state
+      : { ...state, decisions: [...state.decisions, { id: 'D-test-waived', summary, recordedAt: new Date().toISOString() }] }
+  ));
   // PAN-7128: an operator-push issue keeps the decision in its local plan store; nothing is committed.
   if (hasLocalPlan(issueId)) return;
   // PAN-6702: a polyrepo wrapper plan home keeps the decision uncommitted; no git runs there.
@@ -392,17 +392,35 @@ export function augmentCommentWithWaiver(comment: string | undefined, waiverReas
   return comment ? `${comment}\n\n${waiverText}` : waiverText;
 }
 
-/** Say why the update from the target branch stopped, and for a conflict how to resolve it. */
-function printUpdateFailure(issueId: string, mergeSet: MergeSet, failure: RebaseResult): void {
-  if (!failure.conflictFiles?.length) {
-    console.error(chalk.red(`\n${failure.message ?? 'Unknown update error'}\n`));
-    return;
+/** Name the files that conflict with the target and how to resolve them. `keyed`: the workspace has several repositories. */
+function printConflict(issueId: string, { repoKey, dir, targetBranch, files }: TargetConflict, keyed: boolean, note: string): void {
+  console.error(chalk.red(`\n✖ ${issueId} conflicts with origin/${targetBranch}. ${note}`));
+  for (const file of files) console.error(chalk.red(`  - ${keyed ? `${repoKey}/` : ''}${file}`));
+  console.error(`  Run git merge origin/${targetBranch} in ${dir}, resolve the files, commit, then run pan done ${issueId} again.\n`);
+}
+
+function printContractFailures(issueId: string, failures: readonly string[], next: string): void {
+  console.error(chalk.red(`\n✖ Contract checks failed for ${issueId}:\n`));
+  for (const line of failures) console.error(line);
+  console.error(`\n  ${next}\n`);
+}
+
+/**
+ * PAN-7390: a tree with a changed lockfile can need packages the workspace lacks, which would look like red
+ * tests. A failed install only warns.
+ */
+async function installForContractChecks(
+  updates: readonly RebaseResult[],
+  roots: readonly TrustedWorkspaceRepoRoot[],
+  projectKey: string,
+): Promise<void> {
+  for (const root of roots) {
+    const changed = updates.some((update) => update.repoKey === root.repoKey && update.lockfileChanged);
+    if (!changed || !existsSync(join(root.dir, CONTRACT_GATES_FILE))) continue;
+    const { installWorkspaceDependencies } = await import('../../lib/cloister/verification-member.js');
+    const config = root.layout === 'members' ? requireMemberConfig(root.repoKey) : getProjectSync(projectKey);
+    await installWorkspaceDependencies(root.dir, config, 'pan done', { keepLockfile: true });
   }
-  const target = mergeSet.repos.find((repo) => repo.repoKey === failure.repoKey)?.targetBranch;
-  const prefix = mergeSet.repos.length > 1 ? `${failure.repoKey}/` : '';
-  console.error(chalk.red(`\n✖ ${issueId} conflicts with origin/${target}. No contract check ran.`));
-  for (const file of failure.conflictFiles) console.error(chalk.red(`  - ${prefix}${file}`));
-  console.error(chalk.dim(`  Run git merge origin/${target} in ${failure.dir}, resolve the files, commit, then run pan done ${issueId} again.\n`));
 }
 
 // ─── The verb ────────────────────────────────────────────────────────────────
@@ -475,7 +493,18 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     return exitCli(1);
   }
 
+  const operatorPushes = issuePushPolicy(issueId) === 'operator';
   if (!options.force) {
+    // PAN-7390: a conflict voids every check, so look for one first. Only the operator updates an operator-push branch.
+    if (!operatorPushes) {
+      const { probeTargetConflicts } = await import('../../lib/rebase-helper.js');
+      const conflicts = await probeTargetConflicts(issueId, gitRoots);
+      for (const conflict of conflicts) {
+        printConflict(issueId, conflict, gitRoots.length > 1, 'No contract check ran, and the workspace is unchanged.');
+      }
+      if (conflicts.length > 0) return exitCli(1);
+    }
+
     const failures = await runPreflightChecks(workspacePath, issueId, options.testWaived, gitRoots);
     if (failures.length > 0) {
       console.error(chalk.red(`\n✖ Work completion checks failed for ${issueId}:\n`));
@@ -499,7 +528,12 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
   }
 
   // PAN-7128: only the operator pushes this branch; record what waits for the push and stop.
-  if (issuePushPolicy(issueId) === 'operator') {
+  if (operatorPushes) {
+    const failures = options.force ? [] : await runContractGateCheck(gitRoots, issueId);
+    if (failures.length > 0) {
+      printContractFailures(issueId, failures, `Commit the fix, then run pan done ${issueId} again.`);
+      return exitCli(1);
+    }
     return exitCli(await finishForOperatorPush(issueId, workspacePath, gitRoots, options.comment, { startReview: startReviewPipeline }));
   }
 
@@ -508,26 +542,48 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
   try {
     await commitPendingIssueArtifacts(workspacePath, issueId, gitRoots);
 
-    // Step 1: merge the target branch into the feature branch and push. `pan done` is one
-    // command for the agent; the fetch, merge and push it used to do by hand live here.
+    // Step 1: merge the target branch into the feature branch, check that tree, and push it.
+    // The commit made above is in it: nothing `pan done` commits comes after the checks.
     const mergeSet = buildMergeSetForIssue(issueId);
-    if (mergeSet && mergeSet.repos.length > 0) {
-      const { pushBranches, updateBranches } = await import('../../lib/rebase-helper.js');
+    const { pushBranches, updateBranches } = await import('../../lib/rebase-helper.js');
+    let updates: RebaseResult[] = [];
+    if (mergeSet) {
       spinner.text = 'Updating the branch from its target...';
       const update = await updateBranches(workspacePath, mergeSet);
-      if (update.firstFailure) {
-        spinner.fail(`Updating the branch failed in ${update.firstFailure.repoKey}`);
-        printUpdateFailure(issueId, mergeSet, update.firstFailure);
+      updates = update.results;
+      const failure = update.firstFailure;
+      if (failure) {
+        spinner.fail(`Updating the branch failed in ${failure.repoKey}`);
+        const root = gitRoots.find(({ repoKey }) => repoKey === failure.repoKey);
+        // The probe can miss a conflict: the target moved since, or git could not tell.
+        if (root && failure.conflictFiles) {
+          printConflict(issueId, { ...root, files: failure.conflictFiles }, gitRoots.length > 1, 'No contract check ran.');
+        } else console.error(chalk.red(`\n${failure.message ?? 'Unknown update error'}\n`));
         return exitCli(1);
       }
+    }
+
+    if (!options.force) {
+      // The install and the checks print their own lines.
+      spinner.stop();
+      await installForContractChecks(updates, gitRoots, resolved!.projectKey);
+      const failures = await runContractGateCheck(gitRoots, issueId);
+      if (failures.length > 0) {
+        printContractFailures(issueId, failures, `The branch was updated in the workspace and nothing was pushed. Commit the fix, then run pan done ${issueId} again.`);
+        return exitCli(1);
+      }
+      spinner.start();
+    }
+
+    if (mergeSet) {
       spinner.text = 'Pushing...';
-      const push = await pushBranches(workspacePath, mergeSet, update.results);
-      if (push.firstFailure) {
-        spinner.fail(`Push failed in ${push.firstFailure.repoKey}`);
-        console.error(chalk.red(`\n${push.firstFailure.message}\n`));
+      const { firstFailure } = await pushBranches(workspacePath, mergeSet, updates);
+      if (firstFailure) {
+        spinner.fail(`Push failed in ${firstFailure.repoKey}`);
+        console.error(chalk.red(`\n${firstFailure.message}\n`));
         return exitCli(1);
       }
-      const updated = update.results.filter((r) => r.outcome === 'updated').length;
+      const updated = updates.filter(({ outcome }) => outcome === 'updated').length;
       console.log(updated > 0
         ? chalk.green(`  ✓ Updated ${updated} repo(s) with the target branch and pushed`)
         : chalk.dim('  Branch already current with target, pushed any local commits'));
