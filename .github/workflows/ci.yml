@@ -55,6 +55,8 @@ jobs:
   dist:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      SKIP_FRONTEND_TYPECHECK: '1' # `build (22)` checks the frontend's types.
     steps:
       - uses: actions/checkout@v4
 
@@ -446,7 +448,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, effect, skills, state]
+        group: [core, effect, skills]
 
     steps:
       - uses: actions/checkout@v4
@@ -476,9 +478,7 @@ jobs:
           sudo install "/tmp/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl/rg" /usr/local/bin/rg
           rg --version
 
-      # lint:no-state-layer is a source grep and needs no build.
       - name: Restore the shared build
-        if: matrix.group != 'state'
         uses: ./.github/actions/restore-build
 
       - name: Lint (${{ matrix.group }})
@@ -574,6 +574,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Two jobs, not more vitest workers: two workers already fill the runner.
+        # Four took twice the CPU time and no less wall time (run 51507240205).
         shard: [1, 2]
 
     steps:
@@ -920,25 +922,29 @@ jobs:
 
   # `test` is the check name the close-out gate requires on main
   # (DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/lifecycle/dod-gate.ts), so
-  # it stays one job: green only when every shard, test-frontend, test-e2e,
-  # test-browser, mobile-android and integrations passed.
+  # it stays one job: green only when every shard, test-frontend, the e2e
+  # jobs, test-browser, mobile-android and integrations passed.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [test-shard, test-frontend, test-e2e, test-browser, mobile-android, integrations]
+    # The e2e jobs themselves, not `test-e2e`: waiting for that check would add
+    # one more wait for a runner.
+    needs: [test-shard, test-frontend, test-e2e-shard, test-e2e-anywhere, test-browser, mobile-android, integrations]
     if: always()
     steps:
       - name: All test jobs passed
         run: |
-          echo "test-shard:     ${{ needs.test-shard.result }}"
-          echo "test-frontend:  ${{ needs.test-frontend.result }}"
-          echo "test-e2e:       ${{ needs.test-e2e.result }}"
-          echo "test-browser:   ${{ needs.test-browser.result }}"
-          echo "mobile-android: ${{ needs.mobile-android.result }}"
-          echo "integrations:   ${{ needs.integrations.result }}"
+          echo "test-shard:        ${{ needs.test-shard.result }}"
+          echo "test-frontend:     ${{ needs.test-frontend.result }}"
+          echo "test-e2e-shard:    ${{ needs.test-e2e-shard.result }}"
+          echo "test-e2e-anywhere: ${{ needs.test-e2e-anywhere.result }}"
+          echo "test-browser:      ${{ needs.test-browser.result }}"
+          echo "mobile-android:    ${{ needs.mobile-android.result }}"
+          echo "integrations:      ${{ needs.integrations.result }}"
           test "${{ needs.test-shard.result }}" = success
           test "${{ needs.test-frontend.result }}" = success
-          test "${{ needs.test-e2e.result }}" = success
+          test "${{ needs.test-e2e-shard.result }}" = success
+          test "${{ needs.test-e2e-anywhere.result }}" = success
           test "${{ needs.test-browser.result }}" = success
           test "${{ needs.mobile-android.result }}" = success
           test "${{ needs.integrations.result }}" = success

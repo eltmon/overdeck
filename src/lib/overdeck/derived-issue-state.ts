@@ -80,7 +80,7 @@ import { isPaneStateLive } from '@overdeck/contracts';
 import { hasEpicLabel } from '../backlog/pickup.js';
 import { loadOperatorPushFacts, visibleOperatorPush } from './derived-operator-push.js';
 import { derivePlanFact, planEvidenceFor, readRecordedPlans, type PlanEvidence, type RecordedPlanLookup } from './derived-plan-fact.js';
-import { listPromotedSpecIssues, specExistsFor, specExistsInWorkspace } from './derived-spec-exists.js';
+import { listSpecIssues, specExistsFor, specExistsInWorkspace } from './derived-spec-exists.js';
 
 export { specExistsFor };
 import { checksState, type CheckRow, type HeadRuns } from '../ci/checks-rule.js';
@@ -97,6 +97,7 @@ import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { deriveWorkStart, readWorkStartFacts, type WorkStartFacts } from './work-start-state.js';
 import { externalReviewCheckout, type ExternalReviewCheckout } from '../workspace-manager/issue-members.js';
 import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.js';
+import { backgroundExecFile } from '../background-exec.js';
 import { readFeatureBranchesCached } from './feature-branch-cache.js';
 import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab, readRepoMergeRequests } from './gitlab-mr-listing.js';
 import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
@@ -400,7 +401,7 @@ function qualifiesForOutsidePrCheck(issueId: string, pr: LoadedPr | null | undef
 }
 
 async function gitWorktreeList(projectPath: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', ['worktree', 'list', '--porcelain'], { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
+  const { stdout } = await backgroundExecFile('git', ['worktree', 'list', '--porcelain'], { cwd: projectPath, timeout: 15_000 });
   return stdout;
 }
 
@@ -890,7 +891,7 @@ export async function loadIssueStatesForProject(
   const [panes, parkedText, promotedSpecIssues, workspaceDirs] = await Promise.all([
     deps.panes ? Promise.resolve(deps.panes) : listPanesWithBackend(now),
     readFile(join(panDir, 'parked.md'), 'utf-8').catch(() => ''),
-    listPromotedSpecIssues(projectPath),
+    listSpecIssues(projectPath),
     readdir(join(projectPath, 'workspaces')).then((entries) => new Set(entries), () => new Set<string>()),
   ]);
   const panesByIssue = new Map<string, BackendPane[]>();
@@ -962,7 +963,7 @@ export async function loadIssueStatesForProject(
     const workspaceDirName = `feature-${issueId.toLowerCase()}`;
     const hasWorkspaceDir = workspaceDirs.has(workspaceDirName);
     const specExists = promotedSpecIssues.has(issueId)
-      || (hasWorkspaceDir && specExistsInWorkspace(join(projectPath, 'workspaces', workspaceDirName), issueId));
+      || (hasWorkspaceDir && await specExistsInWorkspace(join(projectPath, 'workspaces', workspaceDirName), issueId));
     const planEvidence = await planEvidenceFor(issueId, projectPath, {
       specExists, hasWorkspaceDir, pastPlanning: isPastPlanning({ pr, panes: issuePanes, branch, issue }),
     }, recordedPlans);

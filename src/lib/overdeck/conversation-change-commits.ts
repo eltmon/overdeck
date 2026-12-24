@@ -14,11 +14,10 @@
  * commit is local. `hasUpstream` means the shas set is meaningful. Async
  * `execFile` only: the dashboard server calls this.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import type { ChangeCommit, WorkLogEntry } from '@overdeck/contracts';
 
+import { backgroundExecFile } from '../background-exec.js';
 import { gitEnvForFolder } from '../git/folder-git.js';
 import { listAttributedCommits, listCommitFilesBatch } from '../git/attributed-commits.js';
 import { readGitRemoteState, resolveGitCommonDir, type GitRemoteState } from '../git/git-dir-fs.js';
@@ -27,7 +26,6 @@ import type { ConversationDiffParseResult } from './conversation-diffs.js';
 import { timeOf, turnIdAt } from './conversation-turn-index.js';
 import { conversationWork } from '../conversation-work.js';
 
-const execFileAsync = promisify(execFile);
 
 /**
  * PAN-5812 FR-5 caches. Local shas depend on the upstream as well as `HEAD`,
@@ -63,9 +61,9 @@ export function __resetCommitLookupCachesForTests(): void {
 
 async function git(repoRoot: string, args: string[]): Promise<string> {
   const env = await gitEnvForFolder(repoRoot);
-  const { stdout } = await execFileAsync('git', ['-C', repoRoot, ...args], {
+  const { stdout } = await backgroundExecFile('git', ['-C', repoRoot, ...args], {
     ...(env ? { env } : {}),
-    encoding: 'utf8',
+    timeout: 60_000,
     maxBuffer: 16 * 1024 * 1024,
   });
   return stdout;
