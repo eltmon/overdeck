@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7338",
   "created": "2026-12-24T14:43:06.778Z",
-  "updated": "2026-12-24T14:45:30.205Z",
+  "updated": "2026-12-24T14:45:30.741Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "gate-log.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T14:45:30.204Z"
+    },
+    "timeline-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T14:45:30.740Z"
     }
   }
 }
