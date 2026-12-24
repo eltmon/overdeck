@@ -195,11 +195,16 @@ async function writeRecord(kept: KeptVolume): Promise<KeptVolume> {
 
 // ─── A stack goes ────────────────────────────────────────────────────────────
 
+/** Where the project of an issue is, or null when none is registered here. */
+export type ProjectPath = (issueId: string) => Promise<string | null>;
+const defaultProjectPath: ProjectPath = async (issueId) => (await import('../overdeck/issue-projects.js')).resolveProjectForIssue(issueId)?.path ?? null;
+
 export interface SettleOptions {
   /** A close-out: the 7 days start now, also for a volume that an earlier clean-up kept. */
   closeOut?: boolean;
   run?: DockerRun;
   now?: number;
+  projectPath?: ProjectPath;
 }
 
 /**
@@ -217,6 +222,9 @@ export async function settleStackVolumes(project: string, before: DockerVolumeUs
     return { steps: [unread], kept, removed, unread };
   }
 
+  const issueId = FEATURE.exec(project)?.[2]?.toUpperCase() ?? null;
+  // A failed look says nothing; the hourly one asks again.
+  const noProject = issueId !== null && await (options.projectPath ?? defaultProjectPath)(issueId).then((path) => path === null, () => false);
   for (const plan of planStackVolumes(project, before.containers, before.volumes)) {
     if (plan.action === 'leave') {
       steps.push(`Left volume ${plan.name}: another stack may use it`);
@@ -230,8 +238,7 @@ export async function settleStackVolumes(project: string, before: DockerVolumeUs
       }
     } else {
       const record: KeptVolume = {
-        volume: plan.name, project, issueId: FEATURE.exec(project)?.[2]?.toUpperCase() ?? null, what: plan.what,
-        keptAt: new Date(options.now ?? Date.now()).toISOString(),
+        volume: plan.name, project, issueId, what: plan.what, keptAt: new Date(options.now ?? Date.now()).toISOString(), ...(noProject ? { noProject } : {}),
       };
       try {
         const noted = await noteKeptVolume(record, options.closeOut === true);
@@ -247,16 +254,16 @@ export async function settleStackVolumes(project: string, before: DockerVolumeUs
 
 const firstLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split('\n')[0]!;
 
-/** Bytes per volume. Docker measures each one, so this can take a while; an empty map when it does not answer. */
-export async function readVolumeSizes(run: DockerRun = dockerRun(60_000)): Promise<Map<string, number>> {
+/** Bytes per volume, null for one whose size Docker does not know. Docker measures each one, so this can take a while; null when it does not answer. */
+export async function readVolumeSizes(run: DockerRun = dockerRun(60_000)): Promise<Map<string, number | null> | null> {
   try {
-    const { Volumes = [] } = JSON.parse(await run(['system', 'df', '-v', '--format', '{{json .}}'])) as { Volumes?: Array<{ Name?: string; Size?: string }> };
-    return new Map(Volumes.flatMap(({ Name, Size }) => {
+    const { Volumes } = JSON.parse(await run(['system', 'df', '-v', '--format', '{{json .}}'])) as { Volumes?: Array<{ Name?: string; Size?: string }> | null };
+    return new Map((Volumes ?? []).flatMap(({ Name, Size }) => {
       const bytes = parseDockerSize(Size ?? '');
-      return Name && Number.isFinite(bytes) ? [[Name, bytes] as const] : [];
+      return Name ? [[Name, Number.isFinite(bytes) ? bytes : null] as const] : [];
     }));
   } catch {
-    return new Map();
+    return null;
   }
 }
 
@@ -265,8 +272,8 @@ export async function describeKeptVolumes(kept: readonly KeptVolume[] | undefine
   if (!kept || kept.length === 0) return [];
   const sizes = await readVolumeSizes(run);
   return kept.map((one) => {
-    const bytes = sizes.get(one.volume);
-    const size = bytes === undefined ? 'size unknown' : bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${(bytes / 1e6).toFixed(1)} MB`;
+    const bytes = sizes?.get(one.volume) ?? null;
+    const size = bytes === null ? 'size unknown' : bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${(bytes / 1e6).toFixed(1)} MB`;
     return `The ${one.what} in Docker volume ${one.volume} (${size}) stays ${untilText(one)}${keptUntil(one) ? ', then Overdeck removes it' : ''}. The Resources page can remove it now`;
   });
 }
@@ -278,7 +285,7 @@ export interface ExpiryDeps {
   now: () => number;
   /** The tracker that holds the ticket, asked now. Throws without a clear answer. */
   liveState: (issueId: string) => Promise<'open' | 'closed'>;
-  projectPath: (issueId: string) => Promise<string | null>;
+  projectPath: ProjectPath;
   announce: AnnounceRemoval;
 }
 
@@ -286,7 +293,7 @@ const defaultExpiryDeps: ExpiryDeps = {
   run: defaultRun,
   now: () => Date.now(),
   liveState: async (issueId) => (await import('../cloister/issue-closed.js')).readLiveTrackerIssueState(issueId),
-  projectPath: async (issueId) => (await import('../overdeck/issue-projects.js')).resolveProjectForIssue(issueId)?.path ?? null,
+  projectPath: defaultProjectPath,
   announce: defaultAnnounce,
 };
 
@@ -321,8 +328,10 @@ export async function removeExpiredVolumes(overrides: Partial<ExpiryDeps> = {}):
     }
     // Without its issue and project nobody can say whether it is still needed, so it shows no date either.
     if (kept.issueId && (kept.noProject ?? false) !== !project) {
-      await writeRecord({ ...kept, noProject: !project }).catch(() => undefined);
-      if (project) actions.push(`volume ${kept.volume} has its date again: its project is known`);
+      // It said "until somebody removes it" until now, so it gets a date that lies ahead, and 7 full days.
+      await writeRecord({ ...kept, noProject: !project, ...(project ? { keptAt: new Date(deps.now()).toISOString() } : {}) }).catch(() => undefined);
+      if (project) actions.push(`volume ${kept.volume} has a date again: its project is known`);
+      continue;
     }
     if (!kept.issueId || !project || deps.now() < Date.parse(kept.keptAt) + KEEP_MS) continue;
     // A slot is finished when it is merged, while its issue goes on.

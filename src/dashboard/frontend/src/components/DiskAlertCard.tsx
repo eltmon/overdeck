@@ -54,7 +54,7 @@ export function DiskAlertCard({ decision }: { decision: Decision }) {
             {snapshot.holders.holders.map((holder) => (
               <li key={holder.label} className={styles.holderRow}>
                 <span>{holder.label}</span>
-                <span className={styles.mono}>{formatGib(holder.bytes)}</span>
+                <span className={styles.mono}>{holder.bytes === null ? 'size unknown' : formatGib(holder.bytes)}</span>
               </li>
             ))}
           </ul>
