@@ -156,6 +156,17 @@ describe('lintPlanQuality dispatch metadata', () => {
     ]));
   });
 
+  it('allows files_scope [] for a decision item but not for a backend item (PAN-7128)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ id: 'decide', metadata: { files_scope: [], kind: 'decision' } }),
+      item({ id: 'build', metadata: { files_scope: [], kind: 'backend' } }),
+      item({ id: 'unset', metadata: { files_scope: undefined, kind: 'research' } }),
+    ]));
+
+    const missing = issues.filter(issue => issue.rule === 'files-scope-missing').map(issue => issue.itemId);
+    expect(missing).toEqual(['build', 'unset']);
+  });
+
   it('errors on broad files_scope declarations', () => {
     const issues = lintPlanQuality(doc([
       item({ metadata: { files_scope: ['src/**', 'src', '*.ts'] } }),

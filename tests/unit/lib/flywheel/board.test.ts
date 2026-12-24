@@ -75,6 +75,7 @@ describe('activity labels (FR-5)', () => {
       'workspace.adopted', 'workspace.adoption-failed', 'workspace.synced-to-pr-head',
       'members.adopted',
       'operator.decision-requested', 'operator.decision-answered', 'operator.decision-withdrawn',
+      'operator.push-requested', 'operator.push-observed',
       'stack.reclaimed', 'stack.restored', 'stack.evicted',
       'close-out.completed', 'close-out.deploy-observed',
       'reopen.reset',

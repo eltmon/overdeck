@@ -10,6 +10,15 @@ Agents use the smallest loop: `pan task next`, `pan task claim <item-id>`, imple
 
 `pan task done` takes several ids at once, for example `pan task done <issue> <item-id> <item-id>.ac1 <item-id>.ac2`; it records all of them with one continue commit, or none of them if any id lacks its own `Item: <id>` line.
 
+### Closing without a pushed commit (PAN-7128)
+
+Two cases close an item without a pushed commit, and both record `evidence` on the item's continue entry (`ContinueItemState.evidence`); an ordinary close writes no `evidence` key.
+
+- **Commitless items.** An item whose `metadata.kind` is `research` or `decision` (its ACs inherit the kind) closes with `pan task done ... --evidence <path>` (`{ kind: 'file', path }`, an existing non-empty file stored by absolute path) or `--result "<text>"` (`{ kind: 'result', text }`). The kind is read from the approved plan, never the workspace copy: the local plan store's spec, else the spec at the plan-integrity reference commit (`readApprovedPlan`). If neither can be read, the close is refused.
+- **Operator-push issues.** When the project sets `push_policy: operator`, the trailer commit may be local: HEAD must be on the issue branch, and the item records `{ kind: 'commit', sha, repoRoot, pushed: false }`. An id already completed with evidence succeeds again unchanged, because the operator's squash removes its commit.
+
+**The local plan store.** For an operator-push issue, item status and the approved plan live in `<OVERDECK_HOME>/local-plans/<ISSUE>/` (`continue.xbrief.json`, `spec.xbrief.json`), outside every repository, so a squash, `reset --hard`, rebase or `git clean` cannot reopen an item. `continueStatePath()` returns the store's file whenever the store directory exists for the issue, and plan lookup falls back to the store's spec after the workspace and main checkout. The store is created at finalize, or at the first `pan task` or `pan done` after the setting is turned on (copying the tracked continue file), and is removed by a wipe, reset or cancel that deletes the issue's branches.
+
 ### Issues that span registered projects (PAN-6944)
 
 An issue can deliver changes in more than one registered project: its home and one or more members. The host membership record (`~/.overdeck/issue-members/`) is the only source of membership. It is written only when a member project is attached to the issue. Plan text never attaches a project.
@@ -372,7 +381,7 @@ The xBRIEF spec supports arbitrary `metadata` on items and child items. Overdeck
 | Field | Location | Description |
 |-------|----------|-------------|
 | `metadata.difficulty` | items | `trivial`, `simple`, `medium`, `complex`, `expert` — used for model routing |
-| `metadata.kind` | items | Routing category: `docs`, `api`, `backend`, `frontend`, `infra`, `test`, `refactor`, `design`, or `spike` |
+| `metadata.kind` | items | Routing category: `docs`, `api`, `backend`, `frontend`, `infra`, `test`, `refactor`, `design`, `spike`, `research`, or `decision` (the last two make no commit and may have `files_scope: []`) |
 | `metadata.issueLabel` | items | Issue ID for task filtering (e.g., `"pan-436"`) |
 | `metadata.files_scope` | items | Concrete files or narrow globs the item may modify |
 | `metadata.files_scope_confidence` | items | `high`, `medium`, or `low` confidence in `files_scope` |

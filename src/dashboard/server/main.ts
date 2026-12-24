@@ -74,7 +74,7 @@ import { clearQueryExpansionCache } from '../../lib/memory/query-expansion.js';
 import { cleanupClosedIssueAgentDirectories } from '../../lib/agent-directory-cleanup.js';
 import { startAutoMergeExecutor, stopAutoMergeExecutor } from './services/auto-merge-executor.js';
 import { startConflictRepairPatrol, stopConflictRepairPatrol } from './services/conflict-repair-patrol.js';
-import { startBlockerWakePatrol, stopBlockerWakePatrol } from './services/blocker-wake-patrol.js';
+import { startPipelinePatrols, stopPipelinePatrols } from './services/pipeline-patrols.js';
 import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
@@ -760,7 +760,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopTtsPlayback();
   stopAutoMergeExecutor();
   stopConflictRepairPatrol();
-  stopBlockerWakePatrol();
+  stopPipelinePatrols();
   stopOutOfBandMergePatrol();
   stopScheduledMessagePatrol();
   stopEventLoopMonitor();
@@ -916,14 +916,8 @@ if (startConflictRepairPatrol()) {
   console.log('[overdeck] Conflict-repair patrol SKIPPED (OVERDECK_DISABLE_CONFLICT_REPAIR=1)');
 }
 
-// PAN-4451: wakes a work agent whose declared blockers (`pan task block --on`) all merged.
-if (startBlockerWakePatrol()) {
-  console.log('[overdeck] Blocker-wake patrol started');
-} else if (isPeerDashboard) {
-  console.log('[overdeck] Blocker-wake patrol SKIPPED — peer dashboard spawns nothing');
-} else {
-  console.log('[overdeck] Blocker-wake patrol SKIPPED (OVERDECK_DISABLE_BLOCKER_WAKE=1)');
-}
+// PAN-4451 blocker wake and PAN-7128 operator push (services/pipeline-patrols.ts).
+startPipelinePatrols(isPeerDashboard);
 
 // PAN-5967: runs the post-merge lifecycle for non-GitHub-tracked issues merged outside Overdeck.
 if (startOutOfBandMergePatrol()) {

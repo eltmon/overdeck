@@ -48,7 +48,9 @@ export type PendingInputKind =
   /** PAN-6057 — a plan window at or above usage.warn_percent; nothing waits on it. */
   | 'planUsageAlert'
   /** PAN-6517 — a hard budget refused a work launch; an operator resumes it. */
-  | 'budgetHold';
+  | 'budgetHold'
+  /** PAN-7128 — push_policy is operator and the work waits for the operator's push. */
+  | 'awaitingPush';
 
 /** Short label for a single kind (used in tooltips, joined by comma). */
 export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
@@ -76,6 +78,7 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   connectorConnected: 'Bot connected',
   planUsageAlert: 'Plan near its usage limit',
   budgetHold: 'Budget paused',
+  awaitingPush: 'Waiting for your push',
 };
 
 /** PAN-4371 — replaces "Answer the agent" when Jev read the turn end with confidence. */
