@@ -11,7 +11,7 @@
  *     npx playwright test tests/pan-7160-attachment-upload.spec.ts -g png
  */
 import path from 'node:path';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Request, type Route } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 
@@ -218,6 +218,30 @@ test('a lost connection is retried once the server answers again', async ({ page
   expect(harness.uploads).toBe(2);
 });
 
+/**
+ * The send opens the new conversation. A test that ended in the middle of that page change left the page
+ * unable to answer `afterEach` in about 1 of 100 CI runs, and `unrouteAll` has no time limit. What the page
+ * did then is not known, so a page change that does not finish fails here and says what was seen: a page
+ * whose main thread is stuck starts no requests, and an operator would meet that freeze too.
+ */
+async function expectConversationOpens(page: Page): Promise<void> {
+  let documents = 0;
+  let others = 0;
+  const count = (request: Request) => { if (request.isNavigationRequest()) documents += 1; else others += 1; };
+  page.on('request', count);
+  try {
+    await page.waitForURL(`**/conv/${CONVERSATION.name}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  } catch (cause) {
+    throw new Error(
+      `Home did not open the new conversation within 30 s. Meanwhile the page asked for ${documents} document(s) and started `
+      + `${others} other request(s). No other requests points to a frozen page, a real bug; some point to a page change that never finished.`,
+      { cause },
+    );
+  } finally {
+    page.off('request', count);
+  }
+}
+
 test('Home: a failed upload can be left out of the first message', async ({ page }) => {
   const harness = await setUp(page);
   await page.clock.install();
@@ -230,9 +254,7 @@ test('Home: a failed upload can be left out of the first message', async ({ page
   await expect.poll(() => harness.creates.length).toBe(1);
   expect(harness.creates[0]).toMatchObject({ message: 'start without it' });
   expect(harness.creates[0]).not.toHaveProperty('attachments');
-  // The send opens the new conversation. Ending here, in the middle of that page change, left the page
-  // unable to answer `afterEach` in about 1 of 100 CI runs, and `unrouteAll` has no time limit.
-  await page.waitForURL(`**/conv/${CONVERSATION.name}`, { waitUntil: 'domcontentloaded' });
+  await expectConversationOpens(page);
 });
 
 /** Sends a 4 MB file through a slow network to the real server, so the browser reports real progress. */
