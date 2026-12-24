@@ -104,7 +104,7 @@ test('a picture opens from the sign and from a preview, and the arrow keys move 
     const base = `/api/conversations/${conversation.name}/tool-body`;
     const lightbox = page.getByTestId('image-lightbox');
     const previews = page.getByTestId('tool-picture-previews');
-    const decodedWidth = () => lightbox.getByRole('img').evaluate((img) => (img as HTMLImageElement).naturalWidth);
+    const decodedWidth = () => lightbox.locator('img').evaluate((img) => (img as HTMLImageElement).naturalWidth);
 
     // The sign of a closed row: no request before the click, and the row stays closed.
     const sign = page.getByRole('button', { name: 'View picture', exact: true });
