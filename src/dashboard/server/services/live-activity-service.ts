@@ -2,38 +2,51 @@
  * PAN-4839: this machine's counts for the phone's Live Activity, and the
  * sender that reports them to the overdeck.ai directory.
  *
- * `needsYou` is the size of this machine's Needs-You feed (the conversations
- * with an open blocking surface plus the agents with pending input), the same
- * rows the phone's Needs-you list shows. `running` counts the agents in the
+ * `needsYou` is the size of the one Needs you list as a phone may read it
+ * (PAN-7283), so it is the number above this machine's rows in the phone's list.
+ * What waits on a linked machine is not counted: that machine reports it (D-8),
+ * and the phone lists it under its own heading. `running` counts the agents in the
  * dashboard pill's running set, so the phone and the desktop agree (D-7).
- * Fleet rows of linked machines are not counted (D-8).
  *
  * The sender runs whenever a phone record exists and the directory is online,
  * independent of the `push` config (D-9). Primary dashboard only: a peer would
  * report the same counts twice.
  */
-import type { LiveActivityCounts } from '@overdeck/contracts';
+import { countNeedsYou, isOnOtherMachine, type LiveActivityCounts, type NeedsYouListItem } from '@overdeck/contracts';
 
-import { listActiveRecordsOfKind } from '../../../lib/access-tokens.js';
+import { listActiveRecordsOfKind, PHONE_TOKEN_SCOPES } from '../../../lib/access-tokens.js';
 import { createLiveActivitySender, type LiveActivitySender } from '../../../lib/push/live-activity-sender.js';
 import { type AgentPendingRow, readAgentSnapshots } from './agent-snapshots-access.js';
 import { currentDirectoryClient } from './directory-client.js';
-import { buildNeedsYou, type NeedsYouFeed } from './needs-you-feed.js';
+import { needsYouReader } from './needs-you-access.js';
+import { readNeedsYouList } from './needs-you-list.js';
+import { needsYouRevision } from './needs-you-state.js';
 
 /** The dashboard pill's running set (AgentPillPopoverRow.tsx:3), so phone and desktop agree (D-7). */
 export const RUNNING_AGENT_STATUSES: ReadonlySet<string> = new Set(['running', 'active', 'starting', 'thinking', 'working']);
 
 export interface LiveActivityCountsDeps {
-  needsYou: () => Promise<NeedsYouFeed>;
+  needsYou: () => Promise<readonly NeedsYouListItem[]>;
   agents: () => Promise<ReadonlyArray<AgentPendingRow>>;
 }
 
-const defaultCountsDeps: LiveActivityCountsDeps = { needsYou: () => buildNeedsYou(), agents: readAgentSnapshots };
+const STARTING_S = 120;
+
+const defaultCountsDeps: LiveActivityCountsDeps = {
+  // With the current revision: while a page watches, its check has just read the feeds.
+  needsYou: async () => {
+    const { items, missing } = await readNeedsYouList(needsYouReader({ kind: 'phone', viaChannel: true, scopes: PHONE_TOKEN_SCOPES }), needsYouRevision(), 'background');
+    // Right after a start some sources have not answered; the sender then waits for its next tick. Later, what is known is sent.
+    if (missing.length > 0 && process.uptime() < STARTING_S) throw new Error(`still reading ${missing.join(', ')}`);
+    return items;
+  },
+  agents: readAgentSnapshots,
+};
 
 export async function readLiveActivityCounts(deps: LiveActivityCountsDeps = defaultCountsDeps): Promise<LiveActivityCounts> {
-  const [feed, agents] = await Promise.all([deps.needsYou(), deps.agents()]);
+  const [items, agents] = await Promise.all([deps.needsYou(), deps.agents()]);
   return {
-    needsYou: feed.conversations.length + feed.agents.length,
+    needsYou: countNeedsYou(items.filter((item) => !isOnOtherMachine(item))),
     running: agents.filter((agent) => agent.status !== undefined && RUNNING_AGENT_STATUSES.has(agent.status)).length,
   };
 }

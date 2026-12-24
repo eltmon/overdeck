@@ -10,10 +10,10 @@
  * request, an agent's question asked in passing and a linked machine's row stand for nothing but
  * themselves.
  */
-import type { FeedEntryRow, FeedFamily, FeedIssueRow, FeedRow } from './activity-feed';
+import { type FeedEntryRow, type FeedFamily, type FeedIssueRow, feedQuestionText, type FeedRow } from './activity-feed';
 import type { DerivedIssueState } from './derived-issue-state';
 import { type FlywheelLastTick, needsYouItemKey, parseNeedsYouTarget, splitNeedsYouItems } from './flywheel-derived';
-import { type IssueTitles, type NeedsYouDecision, questionIssueIds } from './needs-you-decisions';
+import { isBlockingDecision, type IssueTitles, type NeedsYouDecision, questionIssueIds } from './needs-you-decisions';
 import { describePendingInput, formatIssueRef, type PendingInputSubject } from './needs-you-input';
 
 // ─── The Flywheel's rows ─────────────────────────────────────────────────────
@@ -181,13 +181,19 @@ function subjectAsk(subject: PendingInputSubject, resolution: NeedsYouResolution
     ?? describePendingInput(subject.kinds);
 }
 
+/** "2 questions" when more than one agent or conversation waits at one item, else null. */
+export function severalWaiting(subjects: readonly PendingInputSubject[] | undefined): string | null {
+  if (!subjects || subjects.length < 2) return null;
+  return `${subjects.length} ${subjects.every((subject) => subject.pendingAskUserQuestion) ? 'questions' : 'requests'}`;
+}
+
 /** The ask of everyone who waits at one item. Several say so first, so that nobody waits unseen. */
 function subjectsAsk(subjects: readonly PendingInputSubject[], resolution: NeedsYouResolution): Pick<NeedsYouListItem, 'ask' | 'since'> {
   const [first] = subjects;
   if (!first) return { ask: DEFAULT_ISSUE_ASK };
   const ask = subjectAsk(first, resolution);
-  const word = subjects.every((subject) => openParts(subject, resolution).question) ? 'questions' : 'requests';
-  return { ask: subjects.length > 1 ? `${subjects.length} ${word}. First: ${ask}` : ask, ...(first.since ? { since: first.since } : {}) };
+  const several = severalWaiting(subjects);
+  return { ask: several ? `${several}. First: ${ask}` : ask, ...(first.since ? { since: first.since } : {}) };
 }
 
 function decisionAsk(decision: NeedsYouDecision): string {
@@ -333,6 +339,26 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
   return sorted([...items.values()]);
 }
 
+/** The Activity row tells only what these subjects ask: their permission request, or their question. */
+function isAskItself(row: FeedIssueRow, subjects: readonly PendingInputSubject[]): boolean {
+  if (row.alertId) return row.alertId.startsWith('permission-request:');
+  return row.stage === 'needs-you'
+    && subjects.some((subject) => subject.pendingAskUserQuestion?.questions?.some(({ question }) => feedQuestionText(question) === row.summary));
+}
+
+/** What the Activity row says besides what the item itself asks: a start that failed, a review that reached nobody. */
+export function otherReason(item: Pick<NeedsYouListItem, 'row' | 'subjects'>): string | null {
+  return item.row && !isAskItself(item.row, item.subjects ?? []) ? item.row.summary : null;
+}
+
+/** The item once nobody waits at it any more. The question was one thing; another reason on the same issue still stands. */
+export function withoutSubjects(item: NeedsYouListItem): NeedsYouListItem[] {
+  const ask = otherReason(item);
+  if (!item.row || ask === null) return [];
+  const { subjects: _, ...rest } = item;
+  return [{ ...rest, kind: 'issue', ask, since: item.row.at }];
+}
+
 /** The list without what this tab answered or dismissed. It never adds an item. */
 export function openNeedsYouItems(items: readonly NeedsYouListItem[], resolution: NeedsYouResolution): NeedsYouListItem[] {
   return sorted(items.flatMap((item): NeedsYouListItem[] => {
@@ -342,10 +368,43 @@ export function openNeedsYouItems(items: readonly NeedsYouListItem[], resolution
       const { since: _, ...rest } = item;
       return [{ ...rest, ...subjectsAsk(subjects, resolution), subjects }];
     }
-    // The answered question was one thing; a failure of the same issue is still another.
-    const { row } = item;
-    if (!row || row.stage === 'needs-you') return [];
-    const { subjects: __, ...rest } = item;
-    return [{ ...rest, kind: 'issue', ask: row.summary, since: row.at }];
+    return withoutSubjects(item);
   }));
+}
+
+/**
+ * What this tab closed without an answer and still waits: the part of the list that a dismissal alone
+ * took out. The issue's other reason stays with the list itself.
+ */
+export function dismissedNeedsYouItems(items: readonly NeedsYouListItem[], resolution: NeedsYouResolution): NeedsYouListItem[] {
+  const answeredOnly = { ...resolution, dismissedSubjectIds: NOTHING_RESOLVED.dismissedSubjectIds, dismissedPlanSubjectIds: NOTHING_RESOLVED.dismissedPlanSubjectIds };
+  return items.flatMap((item) => {
+    const subjects = item.subjects?.filter((subject) => !isSubjectUnresolved(subject, resolution) && isSubjectUnresolved(subject, answeredOnly)) ?? [];
+    if (subjects.length === 0) return [];
+    const { row: _, ...rest } = item;
+    return [{ ...rest, ...subjectsAsk(subjects, answeredOnly), subjects }];
+  });
+}
+
+/**
+ * The number that every surface shows: what has to be answered. Two agents that ask about one issue
+ * are one entry with two rows, and count as two.
+ */
+export function countNeedsYou(items: readonly Pick<NeedsYouListItem, 'subjects'>[]): number {
+  return items.reduce((count, item) => count + (item.subjects?.length ?? 1), 0);
+}
+
+/** True for what waits on a linked machine. The phone groups these, and each machine counts only its own (PAN-4839 D-8). */
+export function isOnOtherMachine(item: NeedsYouListItem): boolean {
+  return item.decision?.remote === true || item.decision?.unreachableMachine !== undefined;
+}
+
+/** True when an agent has stopped until this is answered. */
+export function isBlockingItem(item: NeedsYouListItem): boolean {
+  return item.subjects?.some((subject) => isBlockingDecision(subject.kinds)) ?? item.decision?.blocking ?? false;
+}
+
+/** What halts an agent comes first, for a list that is read from the top; each part keeps its order. */
+export function blockingFirst<T extends NeedsYouListItem>(items: readonly T[]): T[] {
+  return [...items.filter(isBlockingItem), ...items.filter((item) => !isBlockingItem(item))];
 }

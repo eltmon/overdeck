@@ -149,13 +149,19 @@ export function createWatchedReads<Name extends string>(
   });
 
   return {
-    /** Every feed's answer: the checked ones when they are at least as new as `wanted`, else read again now. */
-    async read(wanted?: number): Promise<WatchedAnswers<Name>> {
+    /**
+     * Every feed's answer: the checked ones when they are at least as new as `wanted`, else read again now.
+     * `restMs` is for a reader that asks regularly without a page: an answer younger than that is good enough,
+     * and a source that failed rests as long.
+     */
+    async read(wanted?: number, restMs?: (name: Name) => number): Promise<WatchedAnswers<Name>> {
       // Without a watcher nothing was checked lately, whatever the number.
       if (watchers > 0 && wanted !== undefined && wanted > startRevision && revision >= wanted) return snapshot();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, READ_WAIT_MS); });
-      await Promise.race([Promise.all(names.filter((name) => isDue(name) || !slots[name].answer).map(refresh)), limit]);
+      await Promise.race([Promise.all(names.filter((name) => (restMs
+        ? Date.now() - (slots[name].readAt ?? 0) >= restMs(name)
+        : isDue(name) || !slots[name].answer)).map(refresh)), limit]);
       clearTimeout(timer);
       return snapshot();
     },

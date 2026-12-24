@@ -123,7 +123,7 @@ describe('NeedsYouSync (PAN-7177)', () => {
   it('sends one safety read a minute, where the feeds sent 12 each', async () => {
     await open();
     await wait(60_000);
-    expect(toCombined()).toEqual([COMBINED]);
+    expect(toCombined()).toEqual([`${COMBINED}?list=1`]);
     expect(toOwnRoutes()).toEqual([]);
   });
 
@@ -132,7 +132,7 @@ describe('NeedsYouSync (PAN-7177)', () => {
     requests = [SECRET];
     changed(7);
     await wait(100);
-    expect(toCombined()).toEqual([`${COMBINED}?revision=7`]);
+    expect(toCombined()).toEqual([`${COMBINED}?list=1&revision=7`]);
     expect(shown).toContain('req-1');
   });
 
