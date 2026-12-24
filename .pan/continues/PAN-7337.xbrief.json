@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7337",
   "created": "2026-12-24T16:01:36.115Z",
-  "updated": "2026-12-24T16:06:48.657Z",
+  "updated": "2026-12-24T16:06:52.521Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "related-command.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T16:06:48.657Z"
+    },
+    "done-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7337",
+      "claimedAt": "2026-12-24T16:06:52.521Z"
     }
   }
 }
