@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7338",
   "created": "2026-12-24T14:43:06.778Z",
-  "updated": "2026-12-24T15:10:35.968Z",
+  "updated": "2026-12-24T15:10:36.702Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -262,6 +262,11 @@
     "steps-by-week.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T15:10:35.968Z"
+    },
+    "steps-of-one-issue": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T15:10:36.702Z"
     }
   }
 }
