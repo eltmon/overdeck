@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EXTRA_PLACE_AFTER_MS, installReadGate, MAX_OPEN_READS, READ_LIMIT_MS, type ReadGateTarget } from '../readGate';
+import { installReadGate, MAX_OPEN_POLLS, MAX_OPEN_READS, READ_LIMIT_MS, type ReadGateTarget } from '../readGate';
 
 interface Sent { url: string; method: string; signal: AbortSignal | null; answer: (body?: string) => void; fail: (error: unknown) => void }
 
@@ -68,17 +68,17 @@ describe('readGate', () => {
 
   it('opens the next read when one answers, fails, or is given up after its limit', async () => {
     const { target, sent, urls } = tab();
-    const reads = Array.from({ length: 7 }, (_, poll) => quiet(target.fetch(`/api/poll/${poll}`)));
+    const reads = Array.from({ length: 8 }, (_, poll) => quiet(target.fetch(`/api/poll/${poll}`)));
     await settle();
     sent[0]!.answer();
     sent[1]!.fail(new TypeError('Failed to fetch'));
     await settle();
-    expect(urls()).toHaveLength(6);
+    expect(urls()).toHaveLength(7);
     await expect(reads[1]).rejects.toThrow('Failed to fetch');
 
     await vi.advanceTimersByTimeAsync(READ_LIMIT_MS);
     await expect(reads[2]).rejects.toMatchObject({ name: 'TimeoutError' });
-    expect(urls()).toHaveLength(7);
+    expect(urls()).toHaveLength(8);
   });
 
   it('never opens the same read twice; the waiting callers share one new read', async () => {
@@ -154,19 +154,19 @@ describe('readGate', () => {
     for (let second = 0; second < 150; second += 1) {
       await vi.advanceTimersByTimeAsync(1_000);
       most = Math.max(most, openNow());
-      if (second === 2) expect(openNow()).toBe(MAX_OPEN_READS);
     }
-    expect(most).toBe(MAX_OPEN_READS + 1); // of the browser's six
+    expect(most).toBe(MAX_OPEN_READS); // of the browser's six
   });
 
-  it('goes on beside a paused tab that never gives its four places back', async () => {
+  it('opens new reads beside a paused tab that never gives the places of its polls back', async () => {
     const locks = lockManager();
-    const hold = (place: number) => quiet(locks.request(`overdeck-read-${place}`, {}, () => new Promise(() => {})) as Promise<unknown>);
-    for (let place = 0; place < MAX_OPEN_READS; place += 1) hold(place);
+    for (let place = 0; place < MAX_OPEN_POLLS; place += 1) {
+      quiet(locks.request(`overdeck-read-${place}`, {}, () => new Promise(() => {})) as Promise<unknown>);
+    }
     await settle();
     const { target, sent, urls } = tab('http:', locks);
-    const reads = Array.from({ length: 3 }, (_, poll) => quiet(target.fetch(`/api/poll/${poll}`)));
-    await vi.advanceTimersByTimeAsync(EXTRA_PLACE_AFTER_MS);
+    const reads = Array.from({ length: 3 }, (_, n) => quiet(target.fetch(`/api/new/${n}`)));
+    await settle();
     for (let done = 0; done < 3; done += 1) {
       expect(urls()).toHaveLength(done + 1);
       sent[done]!.answer(`answer ${done}`);
@@ -177,7 +177,7 @@ describe('readGate', () => {
 
   it('gives up a read that gets no place, and sends nothing for it', async () => {
     const locks = lockManager();
-    for (let place = 0; place <= MAX_OPEN_READS; place += 1) {
+    for (let place = 0; place < MAX_OPEN_READS; place += 1) {
       quiet(locks.request(`overdeck-read-${place}`, {}, () => new Promise(() => {})) as Promise<unknown>);
     }
     await settle();
@@ -190,7 +190,7 @@ describe('readGate', () => {
 
   it('keeps one place for a new read while polls hang', async () => {
     const { target, sent, urls } = tab();
-    const polls = ['/api/a', '/api/b', '/api/c', '/api/d'];
+    const polls = ['/api/a', '/api/b', '/api/c', '/api/d', '/api/e'];
     for (const url of polls) quiet(target.fetch(url));
     await settle();
     for (const request of [...sent]) request.answer();
@@ -198,7 +198,7 @@ describe('readGate', () => {
 
     for (const url of polls) quiet(target.fetch(url)); // the next round, which hangs
     await settle();
-    expect(urls()).toHaveLength(4 + MAX_OPEN_READS - 1);
+    expect(urls()).toHaveLength(polls.length + MAX_OPEN_POLLS);
     quiet(target.fetch('/api/conversations/new-one/messages'));
     await settle();
     expect(urls().at(-1)).toBe('/api/conversations/new-one/messages');
