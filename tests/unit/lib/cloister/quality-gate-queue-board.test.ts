@@ -427,12 +427,14 @@ describe('short gates under CPU pressure (PAN-7382)', () => {
   })
 
   it('makes a short gate wait for memory above the soft reserve', async () => {
-    const q = pressuredQueue({ availableGiB: 8.5 })
-    await q.add('short-1', {}, SHORT)
+    // The soft reserve is 8 GiB. The head needs 1 GiB and would fit; the short gate behind it needs 2 GiB.
+    const q = pressuredQueue({ availableGiB: 9.5, deps: { readIsShort: async (key) => key === 'key-2' } })
+    await q.add('long-1', {}, 1)
+    const short = await q.add('short-1', {}, 2)
     await q.round(4)
     expect(q.admitted).toEqual([])
-    expect(q.waiters[0]!.reasons.at(-1)).toMatchObject({ kind: 'memory' })
-    q.state.availableGiB = 9
+    expect(short.reasons.at(-1)).toMatchObject({ kind: 'memory' })
+    q.state.availableGiB = 10
     await q.round(4)
     expect(q.admitted).toEqual(['short-1'])
   })

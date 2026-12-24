@@ -1889,6 +1889,25 @@ describe('CPU pressure (PAN-5520, PAN-7382)', () => {
     await (await driveUntilResolved(promise)).release()
   })
 
+  it('learns from recorded runs that a gate is short, and forgets it after a long run', async () => {
+    const rootDir = home()
+    let clock = 1
+    const run = async (ranMs: number): Promise<boolean> => {
+      const handle = await driveUntilResolved(acquireQualityGateAdmission(
+        { ...request, footprintKey: 'vitest:.:named' },
+        cpuDeps(rootDir, () => clock),
+      ))
+      const { short } = JSON.parse(readFileSync(join(rootDir, 'owner.json'), 'utf8'))
+      clock += ranMs
+      await handle.recordPeak(1024 ** 3)
+      await handle.release()
+      return short === true
+    }
+    const wasShort: boolean[] = []
+    for (const ranMs of [7_000, 7_000, 7_000, 30_000, 7_000]) wasShort.push(await run(ranMs))
+    expect(wasShort).toEqual([false, false, false, true, false])
+  })
+
   describe('settings from config', () => {
     beforeEach(() => {
       configMocks.loadGlobalConfigNoMigration.mockReset()
