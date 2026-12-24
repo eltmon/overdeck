@@ -28,6 +28,8 @@ export interface TicketSearchPage {
 export interface TicketSourceCallOptions {
   /** Milliseconds this call may take; each exec inside uses it as its own timeout (NFR-1). */
   timeoutMs: number;
+  /** GitLab: do not read commit messages (PAN-7137 D-14). */
+  skipCommitReads?: boolean;
 }
 
 export interface TicketWorkSource {
@@ -42,6 +44,10 @@ export interface TicketWorkSource {
     opts: TicketSourceCallOptions,
   ): Promise<Map<string, TicketCandidatePr[]>>;
   remoteBranches(opts: TicketSourceCallOptions): Promise<string[]>;
+  /** The checkout this source reads. */
+  repoPath?: string;
+  /** Present when the forge can look for several keys in one search. */
+  joinedSearch?: { maxKeys: number; search(keys: readonly string[], opts: TicketSourceCallOptions): Promise<TicketSearchPage> };
 }
 
 export interface TicketPrMatch {
