@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import { compressAssets } from './compressAssets';
 import { reactCompilerOptions } from './reactCompiler';
 import { resolveDevUiHost } from '../../lib/dev-ui-host';
 import pdfjsPkg from 'pdfjs-dist/package.json' with { type: 'json' };
@@ -134,7 +135,7 @@ const profileOverrides = {
 } as const;
 
 export default defineConfig(async ({ command, mode }) => ({
-  plugins: [react({ compiler: reactCompilerOptions }), panDevFullReloadOnSignal()],
+  plugins: [react({ compiler: reactCompilerOptions }), panDevFullReloadOnSignal(), ...(mode === 'profile' ? [] : [compressAssets()])],
   define: {
     __OVERDECK_FRONTEND_BUILD_COMMIT__: JSON.stringify(await resolveFrontendBuildCommit(command)),
   },
