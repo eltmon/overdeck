@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7326",
   "created": "2026-12-24T13:48:36.900Z",
-  "updated": "2026-12-24T14:04:24.328Z",
+  "updated": "2026-12-24T14:05:50.886Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -224,9 +224,30 @@
       "doneAt": "2026-12-24T14:04:23.588Z"
     },
     "finalize-cli": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7326",
-      "claimedAt": "2026-12-24T14:04:24.328Z"
+      "claimedAt": "2026-12-24T14:04:24.328Z",
+      "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "finalize-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "finalize-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "finalize-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "finalize-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "finalize-cli.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:05:50.885Z"
     }
   }
 }
