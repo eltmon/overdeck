@@ -1972,7 +1972,8 @@ reads agent cost only when a live agent pane exists, for the history's cost-per-
 with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
 missing or older than 15 s (`RESOURCES_STALE_AFTER_MS`) awaits one full build (shared with any build in
 flight) and then answers; a failed build serves the previous snapshot. Every `GET /api/resources`
-caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`).
+caller counts as a viewer, except `GET /api/resources?view=containers` (PAN-7176): it answers
+`{ containers }` from the Docker collector's cache and never builds the snapshot.
 `loadClosedIssueIds()` in `reclaim.ts` reads IssueDataService's derived-state cache first, then a 60 s
 per-issue cache, and sends the rest in one `loadIssueStatesForIssues()` batch, never one
 `getDerivedIssueState()` per issue; a full build calls it once, and the disk collector reads closed

@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { isAgentPane, paneAgentKey } from '@overdeck/contracts';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { getRunawaySnapshot } from '../../../../lib/cloister/runaway-process-patrol.js';
@@ -369,6 +369,18 @@ export function getResourcesSnapshotEffect(): Effect.Effect<ReturnType<typeof js
   );
 }
 
+/**
+ * PAN-7176: `?view=containers` answers `{ containers }` from the Docker
+ * collector's cache. The issue list needs nothing else, so it is no viewer: it
+ * neither builds the snapshot nor keeps the 3 s cadence going.
+ */
+export function getResourcesResponseEffect(view: string | null): ReturnType<typeof getResourcesSnapshotEffect> {
+  if (view === 'containers') {
+    return Effect.sync(() => jsonResponse({ containers: enrichContainersWithLimits(getCurrentDockerStats()) }));
+  }
+  return getResourcesSnapshotEffect();
+}
+
 function resourcesViewerActive(nowMs = Date.now()): boolean {
   return isResourcesViewerActive(RESOURCES_VIEWER_TTL_MS, nowMs);
 }
@@ -480,5 +492,8 @@ export function resetResourcesSnapshotForTests(): void {
 export const getResourcesRoute = HttpRouter.add(
   'GET',
   '/api/resources',
-  httpHandler(getResourcesSnapshotEffect()),
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    return yield* getResourcesResponseEffect(new URL(request.url, 'http://localhost').searchParams.get('view'));
+  })),
 );
