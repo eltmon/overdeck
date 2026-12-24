@@ -94,3 +94,20 @@ export interface EpicReadError {
   /** 502 only: the last good answer, with `stale: true`. */
   lastGood?: EpicReadResponse
 }
+
+/** PAN-7138: what the operator stored for an epic. */
+export type EpicItemKind = "kept" | "pull-request" | "wait" | "optional" | "replaced" | "confirmed" | "not-this-ticket"
+export type EpicWaitUntil = "merged" | "deployed"
+
+/** One stored row. `subject` and `target` are ticket keys or PR refs (`host/owner/repo#12`, GitLab `host/group/project!12`). */
+export interface EpicItem {
+  id: number
+  epicKey: string
+  kind: EpicItemKind
+  subject: string
+  target: string | null
+  until: EpicWaitUntil | null
+  /** When the operator said "It's deployed", ISO. */
+  confirmedAt: string | null
+  createdAt: string
+}
