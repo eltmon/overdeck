@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7333",
   "created": "2026-12-24T14:35:40.956Z",
-  "updated": "2026-12-24T14:38:26.278Z",
+  "updated": "2026-12-24T14:38:34.596Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "work-gates.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T14:38:26.277Z"
+    },
+    "plan-size": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7333",
+      "claimedAt": "2026-12-24T14:38:34.596Z"
     }
   }
 }
