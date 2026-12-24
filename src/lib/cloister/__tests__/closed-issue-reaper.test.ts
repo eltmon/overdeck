@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
   getPrFacts: vi.fn(),
   isIssueClosed: vi.fn(),
+  stopAnswer: vi.fn(),
   listRunningAgents: vi.fn(),
   listProjectsSync: vi.fn(),
   listLiveAgentIds: vi.fn(),
@@ -59,8 +60,10 @@ vi.mock('../../terminal-backends/inventory.js', () => ({
   listLiveAgentIds: mocks.listLiveAgentIds,
 }));
 
-vi.mock('../issue-closed.js', () => ({
-  isIssueClosed: mocks.isIssueClosed,
+// closed-issue-stop.test.ts has the live question and the notice (PAN-7311).
+vi.mock('../closed-issue-stop.js', () => ({
+  issueClosedNow: mocks.isIssueClosed,
+  stopAnswer: mocks.stopAnswer,
 }));
 
 vi.mock('../reap-issue-residue.js', () => ({
@@ -81,6 +84,7 @@ vi.mock('../pr-facts.js', () => ({
 
 import {
   clearReapedResidueMemo,
+  handleIssueStatusChangedClosed,
   REAPED_RESIDUE_RECHECK_MS,
   reconcileClosedIssueAgents,
 } from '../closed-issue-reaper.js';
@@ -101,6 +105,7 @@ describe('reconcileClosedIssueAgents', () => {
     mocks.reapIssueResidue.mockResolvedValue([]);
     mocks.resolveProjectForIssue.mockReturnValue(null);
     mocks.stopAgent.mockReturnValue(Effect.succeed(undefined));
+    mocks.stopAnswer.mockResolvedValue('stop');
     mocks.isIssueClosed.mockResolvedValue(false);
     mocks.collectClosedIssueResidueSnapshot.mockResolvedValue({ docker: null, sessionNames: new Set<string>() });
     mocks.issueDockerResidue.mockReturnValue(null);
@@ -120,6 +125,41 @@ describe('reconcileClosedIssueAgents', () => {
     rmSync(overdeckHome, { recursive: true, force: true });
     delete process.env.OVERDECK_HOME;
     delete process.env.OVERDECK_NO_RESUME;
+  });
+
+  it.each([
+    ['patrol', () => reconcileClosedIssueAgents()],
+    ['closed event', () => handleIssueStatusChangedClosed('PAN-1613')],
+  ])('keeps everything of the issue while one of its agents was only told, and goes on at a later look: %s (PAN-7311)', async (_name, run) => {
+    const project = join(overdeckHome, 'project');
+    mkdirSync(join(project, 'workspaces', 'feature-pan-1613'), { recursive: true });
+    mocks.listRunningAgents.mockReturnValue(Effect.succeed([
+      { id: 'agent-pan-1613', issueId: 'PAN-1613', role: 'work', status: 'running' },
+      { id: 'agent-pan-1613-test', issueId: 'PAN-1613', role: 'test', status: 'running' },
+    ]));
+    mocks.listProjectsSync.mockReturnValue([{ key: 'p', config: { path: project } }]);
+    mocks.resolveProjectForIssue.mockReturnValue({ path: project });
+    mocks.isIssueClosed.mockResolvedValue(true);
+    mocks.stopAnswer.mockImplementation(async (id: string) => (id === 'agent-pan-1613' ? 'later' : 'stop'));
+
+    await run();
+    expect(mocks.stopAgent.mock.calls).toEqual([['agent-pan-1613-test']]);
+    expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
+
+    mocks.stopAnswer.mockResolvedValue('stop');
+    await reconcileClosedIssueAgents();
+    expect(mocks.stopAgent).toHaveBeenCalledWith('agent-pan-1613');
+    expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
+  });
+
+  it('never stops a conversation of the issue, and still clears the rest (PAN-7311)', async () => {
+    mocks.listRunningAgents.mockReturnValue(Effect.succeed([{ id: 'conv-1613', issueId: 'PAN-1613', role: 'conversation', status: 'running' }]));
+    mocks.resolveProjectForIssue.mockReturnValue({ path: join(overdeckHome, 'project') });
+    mocks.isIssueClosed.mockResolvedValue(true);
+    mocks.stopAnswer.mockResolvedValue('never');
+    await reconcileClosedIssueAgents();
+    expect(mocks.stopAgent).not.toHaveBeenCalled();
+    expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
   });
 
   it('stops running agents whose parent issue is closed', async () => {
@@ -180,6 +220,7 @@ describe('reconcileClosedIssueAgents', () => {
     vi.clearAllMocks();
     mocks.listLiveAgentIds.mockResolvedValue(new Set<string>());
     mocks.stopAgent.mockReturnValue(Effect.succeed(undefined));
+    mocks.stopAnswer.mockResolvedValue('stop');
     mocks.isIssueClosed.mockResolvedValue(true);
 
     await expect(reconcileClosedIssueAgents()).resolves.toEqual([]);
