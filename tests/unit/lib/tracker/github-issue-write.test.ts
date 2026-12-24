@@ -44,6 +44,8 @@ vi.mock('../../../../src/lib/activity-logger.js', async (original) => ({
 vi.mock('../../../../src/lib/lifecycle/teardown-workspace.js', async (original) => ({
   ...(await original<object>()), teardownWorkspace: () => Effect.sync(() => { fake.writes.push('teardown'); return []; }),
 }));
+// PAN-7304: close-out also asks the tracker for the ticket; tests/integration/workspace-removal.test.ts has that part.
+vi.mock('../../../../src/lib/cloister/issue-closed.js', async (original) => ({ ...(await original<object>()), readLiveTrackerIssueState: async () => 'open' }));
 vi.mock('../../../../src/lib/workspace-manager/issue-members.js', async (original) => ({ ...(await original<object>()), adoptedMemberKeys: () => fake.adopted }));
 
 import { applyIssueParkedLabel } from '../../../../src/lib/backlog/label-ops.js';

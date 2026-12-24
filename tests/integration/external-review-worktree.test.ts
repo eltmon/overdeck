@@ -27,6 +27,10 @@ type Project = {
 
 const state = vi.hoisted(() => ({ projects: {} as Record<string, Project> }));
 
+// PAN-7304: asked once more right before the deletion.
+vi.mock('../../src/lib/cloister/issue-closed.js', async (original) => ({
+  ...(await original<object>()), confirmClosedForRemoval: async () => null,
+}));
 vi.mock('../../src/lib/projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/projects.js')>()),
   getIssuePrefix: (config: Project) => config.issue_prefix,
@@ -499,6 +503,12 @@ describe('close-out and the reapers', () => {
 
     await git(clone(), 'worktree', 'add', '-q', '-b', 'feature/svc-42', pipeline, 'origin/main');
     await commit(pipeline, 'plan.json');
+    // PAN-7304: nobody pushed that commit, and the merged pull request does not hold it.
+    const kept = await Effect.runPromise(teardownWorkspace(ctx, { deleteWorkspace: true, deleteBranches: true }));
+    expect(kept.find((step) => step.step === 'teardown:work-kept')?.details?.[0]).toContain('that were never pushed');
+    expect(existsSync(pipeline)).toBe(true);
+
+    await git(pipeline, 'push', '-q', 'origin', 'feature/svc-42');
     await Effect.runPromise(teardownWorkspace(ctx, { deleteWorkspace: true, deleteBranches: true }));
     await reapIssueResidue(clone(), ISSUE);
 

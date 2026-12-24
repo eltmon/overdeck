@@ -54,7 +54,7 @@ export async function closeOutWarnings(ctx: LifecycleContext, issueClosed = fals
       const lost: string[] = [];
       for (const path of await deps.deletedRepositories(ctx)) {
         const reasons = [await uncommittedReason(path, deps.git), await unpushedReason(path, deps.git)].filter((reason) => reason !== null);
-        lost.push(...reasons.map((reason) => `the workspace ${path}, which close-out deletes, has ${reason}`));
+        lost.push(...reasons.map((reason) => `the workspace ${path} has ${reason}; close-out keeps a workspace with unsaved work`));
       }
       return lost;
     }),
