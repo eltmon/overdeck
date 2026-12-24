@@ -52,6 +52,7 @@ describe('AgentQuestionCard', () => {
 
   it('asks for a second click on a careful question', async () => {
     wrap(<AgentQuestionCard question={question({ careful: true })} />);
+    expect(screen.getByTestId('agent-question-card')).toHaveTextContent('Answer this one yourself');
     await openCard();
     await userEvent.click(screen.getAllByTestId('agent-question-choice')[0]);
     expect(posts).toEqual([]);
@@ -84,6 +85,8 @@ describe('AgentQuestionCard', () => {
     await openCard();
     expect(screen.getByRole('status')).toHaveTextContent('Sent: Wait.');
     expect(screen.queryByTestId('agent-question-choice')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(posts[0]?.url).toBe('/api/questions/q-00000001/dismiss'));
   });
 
   it('shows an ended conversation as such and lets the operator dismiss the question', async () => {
@@ -102,7 +105,7 @@ describe('Accept all recommendations', () => {
 
   it('lists what it will send, without the careful question, then sends exactly that', async () => {
     wrap(<AcceptRecommendations questions={[question(), second, careful]} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Accept all recommendations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Accept 2 recommendations' }));
     const list = screen.getByTestId('accept-recommendations-list');
     expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Merge PAN-12 before the release?Merge now', 'Close PAN-13?Wait']);
     expect(posts).toEqual([]);

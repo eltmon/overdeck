@@ -1,6 +1,6 @@
 /**
  * PAN-7201: a question the Flywheel asked, answered from its Needs-you card on the Flywheel page
- * and at phone width, with "Accept all recommendations" and the screenshots of the card.
+ * and at phone width, with "Accept 2 recommendations" and the screenshots of the card.
  *
  * On CI the page comes from an isolated dashboard (`npm run build` first). With
  * `PAN_7201_BASE_URL` set, it comes from that address instead, for example a Vite dev server.
@@ -103,7 +103,9 @@ for (const dark of [false, true]) {
     const choices = card(page, 'q-0000000a').getByTestId('agent-question-choice');
     await expect(choices.first()).toContainText('Close it');
     await expect(choices.first()).toContainText('Recommended');
-    await page.getByTestId('flywheel-needs-you').screenshot({ path: path.join(SHOT_DIR, `flywheel-one-${theme}.png`) });
+    // The arrow of an open card points straight down: a quarter turn.
+    await expect(card(page, 'q-0000000a').locator('svg').first()).toHaveCSS('transform', 'matrix(0, 1, -1, 0, 0, 0)');
+    await page.getByTestId('flywheel-needs-you').screenshot({ path: path.join(SHOT_DIR, `flywheel-one-${theme}.png`), animations: 'disabled' });
     await choices.first().click();
     await expect(card(page, 'q-0000000a').getByRole('status')).toContainText('Sent: Close it');
     expect(answers).toEqual(['q-0000000a: Close it']);
@@ -113,12 +115,13 @@ for (const dark of [false, true]) {
   test(`three questions and Accept all, ${theme}`, async ({ browser }) => {
     const { page, answers } = await open(browser, '/flywheel', { questions: THREE(), dark });
     const block = page.getByTestId('flywheel-needs-you');
-    await block.getByRole('button', { name: 'Accept all recommendations' }).click();
+    await block.getByRole('button', { name: 'Accept 2 recommendations' }).click();
     const list = block.getByTestId('accept-recommendations-list');
     await expect(list.getByRole('listitem')).toHaveCount(2);
     await expect(list).not.toContainText('Delete the 14');
+    await expect(card(page, 'q-0000000c')).toContainText('Answer this one yourself');
     await card(page, 'q-0000000c').getByRole('button', { name: /Delete the 14/ }).click();
-    await block.screenshot({ path: path.join(SHOT_DIR, `flywheel-three-${theme}.png`) });
+    await block.screenshot({ path: path.join(SHOT_DIR, `flywheel-three-${theme}.png`), animations: 'disabled' });
     await list.getByRole('button', { name: 'Send 2 answers' }).click();
     await expect(card(page, 'q-0000000b')).toContainText('Sent');
     expect(answers).toEqual(['q-0000000a: Close it', 'q-0000000b: Merge now']);
@@ -136,7 +139,7 @@ test('the card at phone width', async ({ browser }) => {
     expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: path.join(SHOT_DIR, 'phone-three-light.png') });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'phone-three-light.png'), animations: 'disabled' });
   await choice.tap();
   await expect(first).toContainText('Sent');
   expect(answers).toEqual(['q-0000000a: Close it']);

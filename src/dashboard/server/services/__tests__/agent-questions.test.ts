@@ -34,6 +34,7 @@ let facts: AskerFacts | null;
 let delivery: () => Promise<QuestionDelivery>;
 let sent: string[];
 let landed: boolean;
+let now: number;
 
 beforeEach(async () => {
   oldHome = process.env.OVERDECK_HOME;
@@ -44,6 +45,7 @@ beforeEach(async () => {
   delivery = async () => ({ ok: true, receipt: RECEIPT });
   sent = [];
   landed = false;
+  now = T0;
 });
 
 afterEach(async () => {
@@ -57,7 +59,7 @@ async function service() {
   const { makeAgentQuestionService } = await import('../agent-questions.js');
   let n = 0;
   return makeAgentQuestionService({
-    now: () => T0,
+    now: () => now,
     newId: () => `q-0000000${++n}`,
     asker: async () => facts,
     deliver: async (_asker, message) => { sent.push(message); return delivery(); },
@@ -171,8 +173,13 @@ describe('answering', () => {
     await (await service()).ask(FLYWHEEL, QUESTION);
     const { claimAgentQuestion } = await import('../../../../lib/overdeck/agent-question-records.js');
     claimAgentQuestion('q-00000001', 'Wait', T0);
-    const { questions } = (await (await service()).list(ROOT)).body as unknown as Listed;
-    expect(questions).toMatchObject([{ status: 'open', lastError: expect.stringContaining('restarted') }]);
+    const restarted = await service();
+    const status = async () => ((await restarted.list(ROOT)).body as unknown as Listed).questions[0];
+    // During a reload the other dashboard may still be sending it.
+    now = T0 + 60_000;
+    expect(await status()).toMatchObject({ status: 'sending' });
+    now = T0 + 4 * 60_000;
+    expect(await status()).toMatchObject({ status: 'open', lastError: expect.stringContaining('restarted') });
   });
 });
 
@@ -195,5 +202,21 @@ describe('closing without an answer', () => {
     expect(sent).toEqual([]);
     expect(s.dismiss(ROOT, 'q-00000001')).toMatchObject({ status: 200, body: { status: 'dismissed' } });
     expect(((await s.list(ROOT)).body as unknown as Listed).questions).toEqual([]);
+  });
+});
+
+describe('answerLanded', () => {
+  const asker = { kind: 'conversation', id: 'flywheel' } as const;
+  const probe = (shownIn: string) => vi.fn(async (_workspace: string, sessionId: string) => ({ matchedUserRecord: sessionId === shownIn, realAssistantTurnCount: 0, compactBoundaryCount: 0 }));
+
+  it('looks in the session the conversation moved to', async () => {
+    const { answerLanded } = await import('../agent-questions.js');
+    const moved = probe('new');
+    expect(await answerLanded(RECEIPT, 'm', asker, { probe: moved, currentSession: () => 'new' })).toBe(true);
+    expect(moved).toHaveBeenLastCalledWith('/w', 'new', 0, 'm');
+    expect(await answerLanded(RECEIPT, 'm', asker, { probe: probe('nowhere'), currentSession: () => 'new' })).toBe(false);
+    const same = probe('nowhere');
+    expect(await answerLanded(RECEIPT, 'm', asker, { probe: same, currentSession: () => 's' })).toBe(false);
+    expect(same).toHaveBeenCalledTimes(1);
   });
 });

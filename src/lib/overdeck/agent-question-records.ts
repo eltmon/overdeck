@@ -198,11 +198,11 @@ export function endAgentQuestion(id: string, status: 'resolved' | 'dismissed', n
 }
 
 /**
- * Questions left in `sending` by a dashboard that stopped during a delivery.
- * Nobody knows whether the agent got the answer, so they open again and say so.
+ * Reopens the questions left in `sending` by a dashboard that stopped during a
+ * delivery: answered before `beforeMs` and not in `except`. Nobody knows
+ * whether the agent got the answer, so they open again and say so.
  */
-export function reopenInterruptedAgentQuestions(error: string): number {
-  return database().prepare(
-    "UPDATE agent_questions SET status = 'open', answer = NULL, answered_at = NULL, last_error = ? WHERE status = 'sending'",
-  ).run(error).changes;
+export function reopenInterruptedAgentQuestions(beforeMs: number, except: ReadonlySet<string>, error: string): void {
+  const rows = database().prepare("SELECT id FROM agent_questions WHERE status = 'sending' AND answered_at < ?").all<{ id: string }>(beforeMs);
+  for (const { id } of rows) if (!except.has(id)) reopenAgentQuestion(id, error);
 }

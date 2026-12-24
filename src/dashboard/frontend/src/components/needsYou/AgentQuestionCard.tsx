@@ -58,10 +58,15 @@ export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
   }
   if (question.status !== 'open') {
     return (
-      <p role="status" className="text-[12.5px] text-body-foreground">
-        <span className="font-medium text-foreground">{question.status === 'sent' ? 'Sent' : 'Sending'}</span>
-        {`: ${question.answer ?? ''}. This card goes away when the agent has read it.`}
-      </p>
+      <div className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
+        <p role="status" className="text-body-foreground">
+          <span className="font-medium text-foreground">{question.status === 'sent' ? 'Sent' : 'Sending'}</span>
+          {`: ${question.answer ?? ''}. This card goes away when the agent has read it.`}
+        </p>
+        {/* The transcript may never show the answer, for example after /clear, so the card needs a way out. */}
+        {question.status === 'sent' ? <RowButton variant="quiet" onClick={() => void post('dismiss')} disabled={busy !== null}>Dismiss</RowButton> : null}
+        {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+      </div>
     );
   }
 
@@ -159,6 +164,8 @@ export function AgentQuestionCard({ question, className }: { question: AgentQues
           <span className="block break-words text-[13px] font-medium text-foreground">{question.title}</span>
           <span className="mt-0.5 block break-words text-[11.5px] text-muted-foreground">
             {[state, question.askerLabel, `asked ${formatRelativeTime(question.askedAt, now)}`].filter(Boolean).join(' · ')}
+            {/* Why "Accept recommendations" leaves this one out. */}
+            {question.careful && state === null ? <span className="block text-foreground">Answer this one yourself: it deletes, publishes or costs money.</span> : null}
           </span>
         </span>
         <ChevronRight aria-hidden="true" className={cn('mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
@@ -183,7 +190,7 @@ function AcceptButton({ questions, className }: { questions: readonly AgentQuest
     if (acceptable.length === 0) return null;
     return (
       <div className={cn(TOUCH_BUTTONS, className)}>
-        <RowButton testId="accept-recommendations" onClick={() => setListed(acceptable)}>Accept all recommendations</RowButton>
+        <RowButton testId="accept-recommendations" onClick={() => setListed(acceptable)}>{`Accept ${acceptable.length} recommendations`}</RowButton>
       </div>
     );
   }

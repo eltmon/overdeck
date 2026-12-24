@@ -52,6 +52,8 @@ import { selfCallerFromCredential } from '../self-caller.js';
 
 export const QUESTION_LIMITS = { title: 120, context: 600, label: 80, effect: 240, link: 500, answer: 2000, openPerAsker: 20 } as const;
 /** How long an ended question's id is still reported, so an older mention of it is not shown as open. */
+/** Longer than any delivery takes. */
+const DELIVERY_OVERDUE_MS = 3 * 60 * 1000;
 const ENDED_IDS_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface QuestionResult {
@@ -80,7 +82,7 @@ export interface AgentQuestionDeps {
   asker(asker: QuestionAsker): Promise<AskerFacts | null>;
   deliver(asker: QuestionAsker, message: string): Promise<QuestionDelivery>;
   /** True when the asker's transcript shows `message` after the receipt's offset. */
-  landed(receipt: AgentQuestionReceipt, message: string): Promise<boolean>;
+  landed(receipt: AgentQuestionReceipt, message: string, asker: QuestionAsker): Promise<boolean>;
 }
 
 const refuse = (status: number, code: string, error: string): QuestionResult => ({ status, body: { error, code } });
@@ -154,12 +156,14 @@ function parseAsk(body: Record<string, unknown>): ParsedAsk | string {
 }
 
 export function makeAgentQuestionService(deps: AgentQuestionDeps) {
-  let recovered = false;
-  /** Once per process: a delivery cut off by a dashboard stop left its question in `sending`. */
-  function recoverOnce(): void {
-    if (recovered) return;
-    reopenInterruptedAgentQuestions('Overdeck restarted while it sent your answer. Check the conversation, then answer again if it is not there.');
-    recovered = true;
+  /** The questions this process is delivering an answer to right now. */
+  const delivering = new Set<string>();
+  /**
+   * A dashboard that stopped during a delivery left its question in `sending`. During a reload two
+   * dashboards run, so only a delivery that is long overdue and is not ours counts as cut off.
+   */
+  function reopenCutOff(): void {
+    reopenInterruptedAgentQuestions(deps.now() - DELIVERY_OVERDUE_MS, delivering, 'Overdeck restarted while it sent your answer. Check the conversation, then answer again if it is not there.');
   }
 
   /** Who the credential asks for: its own agent, or for the internal token the agent in `from`. */
@@ -178,7 +182,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
   const isResult = (value: QuestionAsker | QuestionResult): value is QuestionResult => 'status' in value;
 
   async function ask(credential: DashboardCredential | null, body: Record<string, unknown>): Promise<QuestionResult> {
-    recoverOnce();
+    reopenCutOff();
     const asker = askerOf(credential, body['from']);
     if (isResult(asker)) return asker;
     const parsed = parseAsk(body);
@@ -197,12 +201,12 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
   /** `sent` → `received` once the transcript shows the answer. */
   async function settleSent(question: AgentQuestionRecord): Promise<boolean> {
     if (question.status !== 'sent' || question.receipt === null || question.answer === null) return false;
-    const landed = await deps.landed(question.receipt, answerMessage(question, question.answer)).catch(() => false);
+    const landed = await deps.landed(question.receipt, answerMessage(question, question.answer), { kind: question.askerKind, id: question.askerId }).catch(() => false);
     return landed && markAgentQuestionReceived(question.id, deps.now());
   }
 
   async function list(credential: DashboardCredential | null): Promise<QuestionResult> {
-    recoverOnce();
+    reopenCutOff();
     // An agent sees only what it asked itself; its token must not read other agents' questions.
     const self = credential?.kind === 'token' && credential.agentId !== undefined ? askerOf(credential, null) : null;
     if (self !== null && isResult(self)) return self;
@@ -239,7 +243,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
 
   async function answer(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): Promise<QuestionResult> {
     if (!isOperatorCredential(credential)) return NOT_OPERATOR;
-    recoverOnce();
+    reopenCutOff();
     const question = getAgentQuestion(id);
     if (question === null) return UNKNOWN;
     const picked = text(body['answer'], QUESTION_LIMITS.answer);
@@ -253,12 +257,14 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
     if (!claimAgentQuestion(id, picked, deps.now())) {
       return refuse(409, 'already-answered', 'This question was already answered or closed. Your answer was not sent.');
     }
+    delivering.add(id);
     let delivery: QuestionDelivery;
     try {
       delivery = await deps.deliver(asker, answerMessage(question, picked));
     } catch (error) {
       delivery = { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
+    delivering.delete(id);
     if (!delivery.ok) {
       reopenAgentQuestion(id, delivery.error);
       return refuse(502, 'delivery-failed', delivery.error);
@@ -270,7 +276,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
 
   /** The agent closes its own question, for example because the answer came in the chat. */
   function resolve(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): QuestionResult {
-    recoverOnce();
+    reopenCutOff();
     const asker = askerOf(credential, body['from']);
     if (isResult(asker)) return asker;
     const question = getAgentQuestion(id);
@@ -280,7 +286,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
 
   function dismiss(credential: DashboardCredential | null, id: string): QuestionResult {
     if (!isOperatorCredential(credential)) return NOT_OPERATOR;
-    recoverOnce();
+    reopenCutOff();
     const question = getAgentQuestion(id);
     return question === null ? UNKNOWN : end(question, 'dismissed');
   }
@@ -332,6 +338,25 @@ async function liveDeliver(asker: QuestionAsker, message: string): Promise<Quest
   return { ok: false, error: responseError(response) };
 }
 
+/**
+ * True when the transcript shows the answer: the one it was sent to, or the conversation's current one
+ * when a compaction or a rollover moved the conversation to a new session.
+ */
+export async function answerLanded(
+  receipt: AgentQuestionReceipt,
+  message: string,
+  asker: QuestionAsker,
+  deps: { probe: typeof probeTranscriptSince; currentSession: (name: string) => string | null } = {
+    probe: probeTranscriptSince,
+    currentSession: (name) => getConversationByName(name)?.claudeSessionId ?? null,
+  },
+): Promise<boolean> {
+  if ((await deps.probe(receipt.workspace, receipt.sessionId, receipt.fromByteOffset, message)).matchedUserRecord) return true;
+  const current = asker.kind === 'conversation' ? deps.currentSession(asker.id) : null;
+  if (current === null || current === receipt.sessionId) return false;
+  return (await deps.probe(receipt.workspace, current, 0, message)).matchedUserRecord;
+}
+
 /** The `error` of a JSON answer built by `jsonResponse`. Exported for its test. */
 export function responseError(response: { status: number; body: unknown }): string {
   const bytes = (response.body as { body?: unknown } | null)?.body;
@@ -347,5 +372,5 @@ export const agentQuestions: AgentQuestionService = makeAgentQuestionService({
   newId: () => `q-${randomBytes(4).toString('hex')}`,
   asker: liveAsker,
   deliver: liveDeliver,
-  landed: async (receipt, message) => (await probeTranscriptSince(receipt.workspace, receipt.sessionId, receipt.fromByteOffset, message)).matchedUserRecord,
+  landed: answerLanded,
 });

@@ -96,7 +96,7 @@ export function orderedChoices(question: Pick<AgentQuestion, 'choices' | 'recomm
 }
 
 /**
- * The questions "Accept all recommendations" would answer, or none: it needs
+ * The questions "Accept … recommendations" would answer, or none: it needs
  * more than one, and a recommendation for each. Careful questions and those of
  * an ended conversation are never part of it.
  */
