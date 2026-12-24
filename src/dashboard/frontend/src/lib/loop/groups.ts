@@ -17,7 +17,7 @@ import {
 } from '../pipeline-state';
 import type { NeedsYouItem } from '../selectors/needsYou';
 import type { SimpleIssueDerivation } from '../simple/derive';
-import { coveredIssueIds, issueIdOfItem } from '../simple/needsYouCards';
+import { coveredIssueIds, issueIdOfItem, standsForIssue } from '../simple/needsYouCards';
 
 export type LoopIssueGroup = 'needs' | 'progress' | 'todo' | 'backlog';
 
@@ -70,7 +70,7 @@ export function groupLoopIssues(input: {
   const covered = coveredIssueIds(input.needsItems);
   const itemByIssueId = new Map<string, NeedsYouItem>();
   for (const item of input.needsItems) {
-    if (item.kind === 'flywheel') continue;
+    if (!standsForIssue(item)) continue;
     const id = issueIdOfItem(item);
     if (id && !itemByIssueId.has(id)) itemByIssueId.set(id, item);
   }

@@ -49,6 +49,8 @@ export type PendingInputKind =
   | 'planUsageAlert'
   /** PAN-6517 — a hard budget refused a work launch; an operator resumes it. */
   | 'budgetHold'
+  /** PAN-7201 — an agent asked something and carried on. */
+  | 'agentQuestion'
   /** PAN-7128 — push_policy is operator and the work waits for the operator's push. */
   | 'awaitingPush';
 
@@ -78,6 +80,7 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   connectorConnected: 'Bot connected',
   planUsageAlert: 'Plan near its usage limit',
   budgetHold: 'Budget paused',
+  agentQuestion: 'Question',
   awaitingPush: 'Waiting for your push',
 };
 

@@ -1,5 +1,5 @@
 /**
- * NeedsYouSync (PAN-7177) — keeps the nine feeds behind "Needs you" current
+ * NeedsYouSync (PAN-7177) — keeps the feeds behind "Needs you" current
  * without polling them. Mounted once per page, beside the app. Renders nothing.
  *
  * It reads `GET /api/needs-you/feeds` when the event stream goes live (so also
@@ -10,6 +10,7 @@
 import { useEffect } from 'react';
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchWithTimeout } from '../lib/apiFetch';
+import { AGENT_QUESTIONS_QUERY_KEY } from '../lib/agentQuestions';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../lib/backendRestartRecovery';
 import { BUDGET_HOLDS_QUERY_KEY } from '../lib/budgetHolds';
 import { useConnectionState } from '../lib/connectionState';
@@ -29,6 +30,7 @@ const whole = (body: unknown): unknown => body;
 const FEEDS: Record<string, { queryKey: readonly string[]; pick: (body: unknown) => unknown; rows: boolean }> = {
   pendingInput: { queryKey: ['conv-ask-user-question'], pick: whole, rows: true },
   agentRequests: { queryKey: ['agent-requests'], pick: rowsIn('requests'), rows: true },
+  questions: { queryKey: AGENT_QUESTIONS_QUERY_KEY, pick: whole, rows: false },
   mcpSignIns: { queryKey: MCP_OAUTH_APPROVALS_QUERY_KEY, pick: rowsIn('approvals'), rows: true },
   connectorRequests: { queryKey: BOTS_ACCESS_REQUESTS_QUERY_KEY, pick: rowsIn('requests'), rows: true },
   connectorNotices: { queryKey: BOTS_CONNECTOR_NOTICES_QUERY_KEY, pick: rowsIn('notices'), rows: true },
