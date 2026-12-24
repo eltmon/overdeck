@@ -7,6 +7,7 @@ import { Effect, Exit, Layer, Scope } from 'effect';
 import { HttpRouter, HttpServer, HttpServerResponse } from 'effect/unstable/http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import { holdRequestsUntilServed } from '../server-bind.js';
 import { recordStartRequests, startRequestRouteLayer } from '../start-request-log.js';
 
@@ -76,7 +77,7 @@ async function bindServer() {
     /** The server listens; resolves when the window is over and the lines are there. */
     endWindow: async () => {
       markListening();
-      await vi.waitFor(() => expect(lines.length).toBeGreaterThan(0));
+      await eventually(() => expect(lines.length).toBeGreaterThan(0));
     },
     close: () => {
       server.closeAllConnections();
@@ -128,7 +129,7 @@ describe('start request log (PAN-7369)', () => {
     started = await bindServer();
     const { heldCount } = started;
     const early = started.ask('/api/agents/agent-pan-1/has-session', PAGE);
-    await vi.waitFor(() => expect(heldCount()).toBe(1));
+    await eventually(() => expect(heldCount()).toBe(1));
     await started.serve();
     await early;
     await started.endWindow();
