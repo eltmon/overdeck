@@ -6,7 +6,7 @@ import { Issue, Agent, STATUS_LABELS } from '../../../types';
 import { getFriendlyModelName } from '../../../lib/dashboard-utils';
 import { deriveIssueActionPhase, type PipelinePhase } from '../../../lib/issueActions';
 import { derivePipelineState } from '../../../lib/issuePipelineState';
-import { phaseRailState } from '../../../lib/simple/phases';
+import { phaseRailState, planSkippedReason } from '../../../lib/simple/phases';
 import { PhaseDots } from '../../issue-detail/PhaseDots';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
 import { useConvoDock } from '../../../lib/convoDock';
@@ -612,7 +612,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
     derived,
     panes,
     issueCanonicalState: canonical,
-  }));
+  }), derived?.plan);
   const isPipelineStuck = issueActionPhase === 'STUCK';
   const pinActionRow = isRunning || issueActionPhase === 'STUCK' || issueActionPhase === 'INPUT' || issueActionPhase === 'READY_TO_MERGE';
   const showActions = pinActionRow || !canHover || actionRowMounted || actionOpenSignal > 0;
@@ -810,7 +810,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
 
         {/* Foot */}
         <div className="flex items-center gap-2 pt-2 mt-2" style={{ borderTop: '1px solid var(--border)' }}>
-          <PhaseDots rail={phaseRail} className="mr-0.5" />
+          <PhaseDots rail={phaseRail} skippedReason={planSkippedReason(derived?.plan)} className="mr-0.5" />
           <div className="flex flex-col min-w-0 gap-0.5 flex-1">
             {activeAgent ? (
               <>
