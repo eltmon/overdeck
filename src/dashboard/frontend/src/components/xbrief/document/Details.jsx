@@ -1,6 +1,13 @@
-import { CheckCircle2, ChevronDown, CircleDashed, CircleDot } from 'lucide-react';
+import { CheckCircle2, ChevronDown, CircleAlert, CircleDashed, CircleDot, CircleSlash } from 'lucide-react';
 import { human, nested } from './fields.js';
-const iconFor = { completed: CheckCircle2, running: CircleDot };
+const iconFor = {
+  completed: CheckCircle2,
+  running: CircleDot,
+  in_progress: CircleDot,
+  blocked: CircleAlert,
+  failed: CircleAlert,
+  cancelled: CircleSlash,
+};
 export function Mark({ s }) {
   const I = iconFor[s] || CircleDashed;
   return <I className={'mark ' + s} />;

@@ -66,6 +66,7 @@ src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts
 src/components/CommandDeck/SessionView/SessionPanel.test.tsx
 src/components/CommandDeck/UatEnvironmentPanel.test.tsx
 src/components/CommandDeck/ZoneCOverviewTabs/__tests__/MarkdownTab.test.tsx
+src/components/CommandDeck/ZoneCOverviewTabs/__tests__/workspacePlanFileQuery.test.tsx
 src/components/CommandDeck/__tests__/CommandDeck.render-count.test.tsx
 src/components/CommandDeck/__tests__/ConversationActionMenu.addSkills.test.tsx
 src/components/CommandDeck/__tests__/ConversationDetailsCard.test.tsx
@@ -1142,7 +1143,12 @@ src/lib/uiCommands/revealBrowserTab.test.ts
 src/components/Settings/sections/JiraConnection.test.tsx
 src/components/explorer/code/__tests__/CodePane.xbrief.test.tsx
 src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx
+src/components/xbrief/IssueNoPlan.test.tsx
+src/components/xbrief/IssuePlanDocument.test.tsx
+src/components/xbrief/IssuePlanPanel.test.tsx
 src/components/xbrief/XBriefFile.test.tsx
 src/components/xbrief/document/DocumentViewer.test.tsx
+src/components/xbrief/document/readiness.test.ts
+src/components/xbrief/planRichText.test.tsx
 src/components/xbrief/usePlanVerdict.test.tsx
 src/lib/conversationReadReports.test.tsx

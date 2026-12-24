@@ -318,6 +318,7 @@
 }
 
 .featurePipe i.pipeDone { background: color-mix(in srgb, var(--foreground) 22%, transparent); }
+.featurePipe i.pipeSkipped { background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
 .featurePipe i.pipeWorking { background: var(--info); }
 .featurePipe i.pipePaused { background: var(--warning); }
 .featurePipe i.pipeError { background: var(--destructive); }
