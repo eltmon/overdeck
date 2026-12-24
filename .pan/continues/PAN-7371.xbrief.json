@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7371",
   "created": "2026-12-24T17:20:38.005Z",
-  "updated": "2026-12-24T17:47:51.425Z",
+  "updated": "2026-12-24T17:47:53.188Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "build-gate.ac3": {
       "status": "completed",
       "doneAt": "2026-12-24T17:47:51.424Z"
+    },
+    "panel-states": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7371",
+      "claimedAt": "2026-12-24T17:47:53.188Z"
     }
   }
 }
