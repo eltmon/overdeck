@@ -22,10 +22,14 @@ const epic: EpicReadResponse = {
   readAt: '2026-12-24T10:00:00.000Z', stale: false,
 };
 
-async function call(readEpic: EpicsRouteDeps['readEpic'], path: string, credential: DashboardCredential = operator) {
+const call = (readEpic: EpicsRouteDeps['readEpic'], path: string, credential?: DashboardCredential) => callWith({ readEpic }, path, credential);
+
+async function callWith(over: Partial<EpicsRouteDeps>, path: string, credential: DashboardCredential = operator) {
   const deps: EpicsRouteDeps = {
     credential: (request) => JSON.parse(request.headers[CREDENTIAL_HEADER] as string) as DashboardCredential,
-    readEpic,
+    readEpic: async () => { throw new Error('not expected'); },
+    listEpics: () => { throw new Error('not expected'); },
+    ...over,
   };
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { headers: { [CREDENTIAL_HEADER]: JSON.stringify(credential) } }));
   const response = await Effect.runPromise(
@@ -40,6 +44,19 @@ async function call(readEpic: EpicsRouteDeps['readEpic'], path: string, credenti
 }
 
 const answering = (result: EpicReadResult) => vi.fn(async (_key: string, _options?: { refresh?: boolean }) => result);
+
+describe('GET /api/epics (PAN-7138)', () => {
+  it('answers the kept epics', async () => {
+    expect(await callWith({ listEpics: () => ({ epics: [] }) }, '/api/epics')).toEqual({ status: 200, body: { epics: [] } });
+    expect(requiredScopeFor('GET', '/api/epics')).toBe('read:state');
+  });
+
+  it('refuses an isolated agent token with 403 and never lists', async () => {
+    const listEpics = vi.fn();
+    expect(await callWith({ listEpics }, '/api/epics', isolated)).toEqual({ status: 403, body: { error: 'an isolated agent cannot read an epic' } });
+    expect(listEpics).not.toHaveBeenCalled();
+  });
+});
 
 describe('GET /api/epics/:key (PAN-7137)', () => {
   it('answers 200 with the reader\'s epic', async () => {

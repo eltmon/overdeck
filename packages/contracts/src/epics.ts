@@ -1,4 +1,4 @@
-/** PAN-7137: GET /api/epics/:key, an epic's tickets with their state and pull requests. */
+/** GET /api/epics/:key, an epic's tickets with their state and pull requests (PAN-7137), and what the operator stored for it (PAN-7138). */
 import type { PrReviewState } from "./derived-issue-state"
 
 export type EpicTracker = "jira" | "linear" | "github" | "rally" | "gitlab"
@@ -177,3 +177,23 @@ export interface EpicAttachedPullRequest {
   state: EpicTicketStateName
   stateText: string
 }
+
+/** One kept epic in GET /api/epics. */
+export interface EpicSummary {
+  key: string
+  /** The `kept` row. */
+  id: number
+  /** Null until the first read after a restart, like the fields down to `readAt`. */
+  title: string | null
+  url: string | null
+  tracker: EpicTracker | null
+  finished: boolean | null
+  counts: EpicCounts | null
+  needed: EpicCounts | null
+  signal: EpicSignal | null
+  ticketKeys: string[] | null
+  readAt: string | null
+  waits: EpicWait[]
+}
+
+export interface EpicListResponse { epics: EpicSummary[] }

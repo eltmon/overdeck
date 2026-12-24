@@ -520,6 +520,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/issues/:id/members',                         kind: 'http', disposition: 'READ',        door: 'resolveIssueMembers + getMergeSet (PAN-6944)' },
   { surface: 'POST /api/issues/:id/members',                        kind: 'http', disposition: 'WRITE',       door: 'attachIssueMembers (PAN-6944)' },
   { surface: 'GET /api/tickets/:key/work',                          kind: 'http', disposition: 'READ',        door: 'findTicketWork (PAN-6984)' },
+  { surface: 'GET /api/epics',                                      kind: 'http', disposition: 'READ',        door: 'epicReader.list (PAN-7138)' },
   { surface: 'GET /api/epics/:key',                                 kind: 'http', disposition: 'READ',        door: 'readEpic (PAN-7137)' },
   { surface: 'GET /api/issues/resource-allocated',                  kind: 'http', disposition: 'READ',        door: 'IssuesResolver.list({resourceAllocated:true})' },
   { surface: 'GET /api/pipeline/membership',                        kind: 'http', disposition: 'READ',        door: 'PipelineMembershipService.getCached()' },

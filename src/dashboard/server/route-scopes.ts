@@ -45,6 +45,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/issues/:id/members', scope: 'operate' },
   // PAN-6984: a ticket key's PRs and branches across registered projects (read-only forge search).
   { method: 'GET', path: '/api/tickets/:key/work', scope: 'read:state' },
+  // PAN-7138: the epics the operator keeps; the route refuses isolated agent tokens.
+  { method: 'GET', path: '/api/epics', scope: 'read:state' },
   // PAN-7137: an epic's tickets with their state and pull requests; the route refuses isolated agent tokens.
   { method: 'GET', path: '/api/epics/:key', scope: 'read:state' },
   // PAN-6515 D-7: the Work UI's acceptance results (structured, already-redacted receipts).

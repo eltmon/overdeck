@@ -389,6 +389,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/costs/request-digest",
   "/api/costs/summary",
   "/api/disk-alert",
+  "/api/epics",
   "/api/epics/:key",
   "/api/explorer/download",
   "/api/explorer/edit-workspaces/:workspaceId",

@@ -54,13 +54,14 @@ function setup(type: TrackerType = 'jira', over: Partial<EpicReadDeps> = {}) {
     isOwnSearchResult: vi.fn<EpicReadDeps['isOwnSearchResult']>(async () => false),
     listAnswers: vi.fn<EpicReadDeps['listAnswers']>(() => []),
     listEpicItems: vi.fn<EpicReadDeps['listEpicItems']>(() => []),
+    listKept: vi.fn<EpicReadDeps['listKept']>(() => []),
     deployProofs: { peek: vi.fn(() => 'not-deployed' as const) },
     ticketNamedBy: vi.fn<EpicReadDeps['ticketNamedBy']>(() => null),
     readConfirmed: vi.fn<EpicReadDeps['readConfirmed']>(async (ref) => countingPr(ref.number)),
     ...over,
   } satisfies Partial<EpicReadDeps>;
-  const { read, candidates } = createEpicReader(deps);
-  return { read, candidates, getIssue, getChildIssues, createTracker, deps };
+  const { read, list, candidates } = createEpicReader(deps);
+  return { read, list, candidates, getIssue, getChildIssues, createTracker, deps };
 }
 
 function epicOf(result: EpicReadResult): EpicReadResponse {
@@ -317,6 +318,93 @@ describe('createEpicReader: what the operator stored', () => {
     getIssue.mockReturnValue(Effect.succeed(issue('ABC-1')));
     await read('ABC-1', { refresh: true });
     expect([...finishedEpicKeys()]).toEqual([]);
+  });
+});
+
+describe('createEpicReader: the list of kept epics', () => {
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  const kept = (epicKey: string, id: number) => item('kept', epicKey, { epicKey, id });
+  const MINUTE = 60_000;
+
+  it('answers at once with the waits and no facts, starts one read without a search, and then has the facts', async () => {
+    const { list, getIssue, deps } = setup();
+    deps.listKept.mockReturnValue([kept('ABC-1', 900)]);
+    deps.readCounting.mockImplementation(async (key) => ({ pullRequests: key === 'ABC-3' ? [countingPr(9)] : [], incomplete: false, sources: [] }));
+    deps.listEpicItems.mockReturnValue([item('wait', ref(8), { target: ref(9), until: 'merged', snapshot: stored() })]);
+
+    const [first] = list().epics;
+    expect(first).toMatchObject({ key: 'ABC-1', id: 900, title: null, counts: null, ticketKeys: null, signal: null, readAt: null, waits: [{ statusText: 'Still open', ticket: null }] });
+    list();
+    await settle();
+
+    expect(list().epics[0]).toMatchObject({
+      title: 'The epic', tracker: 'jira', finished: false, counts: { total: 2 }, needed: { total: 2 }, signal: { name: 'in-progress' },
+      ticketKeys: ['ABC-2', 'ABC-3'], readAt: '2026-12-24T10:00:00.000Z', waits: [{ ticket: 'ABC-3' }],
+    });
+    expect(getIssue).toHaveBeenCalledTimes(1);
+    expect(deps.buildSources).not.toHaveBeenCalled();
+  });
+
+  it('reads again after 15 minutes, and after a failure only after 60 seconds, with the last facts meanwhile', async () => {
+    const { list, getIssue, deps } = setup();
+    deps.listKept.mockReturnValue([kept('ABC-1', 900)]);
+    const readsAfter = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      list();
+      await settle();
+      return getIssue.mock.calls.length;
+    };
+    expect(await readsAfter(0)).toBe(1);
+    expect(await readsAfter(15 * MINUTE - 1)).toBe(1);
+    getIssue.mockReturnValueOnce(failing('down'));
+    expect(await readsAfter(1)).toBe(2);
+    expect(await readsAfter(MINUTE - 1)).toBe(2);
+    expect(list().epics[0]).toMatchObject({ title: 'The epic', readAt: '2026-12-24T10:00:00.000Z' });
+    expect(await readsAfter(1)).toBe(3);
+    expect(list().epics[0]!.readAt).toBe('2026-12-24T10:16:00.000Z');
+    expect(await readsAfter(MINUTE)).toBe(3);
+  });
+
+  it('waits 60 seconds also for a key that no project owns, and forgets an epic that is no longer kept', async () => {
+    const { list, read, deps } = setup();
+    const listProjects = vi.spyOn(deps, 'listProjects');
+    const other = createEpicReader({ ...deps, listProjects });
+    deps.listKept.mockReturnValue([kept('NONE-1', 901)]);
+    for (let i = 0; i < 3; i += 1) { other.list(); await settle(); }
+    expect(listProjects).toHaveBeenCalledTimes(1);
+    expect(other.list().epics[0]).toMatchObject({ key: 'NONE-1', title: null });
+
+    await read('ABC-1');
+    deps.listKept.mockReturnValue([kept('ABC-1', 900)]);
+    expect(list().epics[0]!.title).toBe('The epic');
+    deps.listKept.mockReturnValue([]);
+    expect(list()).toEqual({ epics: [] });
+    deps.listKept.mockReturnValue([kept('ABC-1', 902)]);
+    expect(list().epics[0]).toMatchObject({ id: 902, title: null });
+  });
+
+  it('reads two epics at a time', async () => {
+    const { list, getIssue, deps } = setup();
+    getIssue.mockImplementation((key) => Effect.succeed(issue(key)).pipe(Effect.delay('1 second')));
+    deps.listKept.mockReturnValue(['ABC-1', 'ABC-20', 'ABC-30'].map((key, index) => kept(key, index)));
+    list();
+    await settle();
+    expect(getIssue).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(getIssue).toHaveBeenCalledTimes(3);
+  });
+
+  it('a page read during a background read starts the search itself', async () => {
+    const { list, read, getIssue, deps } = setup();
+    getIssue.mockImplementation((key) => Effect.succeed(issue(key)).pipe(Effect.delay('1 second')));
+    deps.listKept.mockReturnValue([kept('ABC-1', 900)]);
+    list();
+    await settle();
+    const page = read('ABC-1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(epicOf(await page).key).toBe('ABC-1');
+    expect(getIssue).toHaveBeenCalledTimes(1);
+    expect(deps.buildSources).toHaveBeenCalledTimes(1);
   });
 });
 
