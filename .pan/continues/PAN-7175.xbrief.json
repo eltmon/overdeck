@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7175",
   "created": "2026-12-24T06:37:58.769Z",
-  "updated": "2026-12-24T06:40:00.979Z",
+  "updated": "2026-12-24T06:40:45.020Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,22 @@
       "doneAt": "2026-12-24T06:40:00.127Z"
     },
     "freeze-old-list": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7175",
-      "claimedAt": "2026-12-24T06:40:00.979Z"
+      "claimedAt": "2026-12-24T06:40:00.979Z",
+      "doneAt": "2026-12-24T06:40:45.019Z"
+    },
+    "freeze-old-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:40:45.019Z"
+    },
+    "freeze-old-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:40:45.019Z"
+    },
+    "freeze-old-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:40:45.019Z"
     }
   }
 }
