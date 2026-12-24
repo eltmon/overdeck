@@ -54,23 +54,7 @@ export interface ConnectorRequestRow {
 }
 
 /** PAN-5686: one row of `GET /api/connectors/access-requests`; `code` is the SAS the bot shows. */
-export interface ConnectorAccessRequestRow {
-  id: string;
-  name: string;
-  platform: ConnectPlatformId;
-  scopes: string[];
-  code: string;
-  createdAt: string;
-  expiresAt: string;
-}
-
-export interface ConnectorNoticeRow {
-  id: string;
-  connectorId: string;
-  name: string;
-  scopes: string[];
-  pairedAt: string;
-}
+export type { ConnectorAccessRequestRow, ConnectorNoticeRow } from '@overdeck/contracts';
 
 /** Decision 11: "Read" + optional "Tell" / "Operate" / "Approve", joined by " + ". */
 export function connectorAccessLabel(scopes: readonly string[]): string {

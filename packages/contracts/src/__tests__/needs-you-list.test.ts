@@ -1,0 +1,130 @@
+/** PAN-7283: the one Needs you list — what is in it, what stands for what, and what a tab may take out. */
+import { describe, expect, it } from 'vitest';
+import type { FeedEntryRow, FeedIssueRow } from '../activity-feed';
+import { type AgentQuestion, feedDecisions, type NeedsYouDecision, subjectDecision, subjectsBesideHold } from '../needs-you-decisions';
+import type { PendingInputSubject } from '../needs-you-input';
+import { buildNeedsYouList, flywheelNeedsYouRows, type NeedsYouListSources, type NeedsYouResolution, openNeedsYouItems } from '../needs-you-list';
+
+const PROJECTS: Record<string, string> = { PAN: 'overdeck' };
+const list = (overrides: Partial<NeedsYouListSources> = {}) => buildNeedsYouList({
+  subjects: [],
+  decisions: [],
+  derived: {},
+  flywheelRows: [],
+  titles: new Map([['PAN-1', 'Export pipeline']]),
+  projectOf: { issue: (id) => PROJECTS[id.split('-')[0]!], conversation: (name) => (name === 'chat' ? 'krux' : undefined) },
+  ...overrides,
+});
+const keys = (items: readonly { key: string }[]) => items.map((item) => item.key);
+
+const issueRow = (issueId: string, extra: Partial<FeedIssueRow> = {}) => ({
+  kind: 'issue', key: `issue:${issueId}`, issueId, projectKey: null, title: null, stage: 'could-not-start', summary: 'The work agent could not start.',
+  at: '2026-12-24T02:00:00.000Z', trail: [], needsYou: true, prNumber: null, retry: 'agent-start', link: null, ...extra,
+}) as FeedIssueRow;
+const entry = (id: string, family: FeedEntryRow['family'] = 'other', message = 'Something waits. Look at it.') =>
+  ({ kind: 'entry', key: `entry:${id}`, family, source: 's', level: 'warning', message, details: null, at: '2026-12-24T03:00:00.000Z', since: '', needsYou: true, link: null }) as FeedEntryRow;
+const decision = (id: string, extra: Partial<NeedsYouDecision> = {}): NeedsYouDecision => ({ id, source: 'agent', label: id, kinds: [], since: '', blocking: false, ...extra });
+const asks = (agentId: string, issueId?: string, extra: Partial<PendingInputSubject> = {}): PendingInputSubject => ({
+  agentId, source: 'agent', kinds: ['askUserQuestion'], permissionRequestIds: [], since: '', ...(issueId ? { issueId } : {}),
+  pendingAskUserQuestion: { toolUseId: `tu-${agentId}`, questions: [{ question: `${agentId}?` }] } as unknown as PendingInputSubject['pendingAskUserQuestion'],
+  ...extra,
+});
+const resolved = (overrides: Partial<NeedsYouResolution> = {}): NeedsYouResolution => ({
+  answeredToolUseIds: new Set(), dismissedSubjectIds: new Set(), resolvedPlanToolUseIds: new Set(), dismissedPlanSubjectIds: new Set(), ...overrides,
+});
+
+describe('buildNeedsYouList: the Activity rows that need a person', () => {
+  it('lists an issue row and a system row with their text, and leaves out rows that need nobody', () => {
+    const items = list({ feedRows: [issueRow('PAN-1'), issueRow('PAN-2', { needsYou: false }), entry('memory-governor:x', 'memory', 'Only 1 GB is free.'), entry('note:1')] });
+    expect(items).toEqual([
+      expect.objectContaining({ key: 'issue:PAN-1', kind: 'issue', title: 'PAN-1 — Export pipeline', ask: 'The work agent could not start.', projectKey: 'overdeck', row: expect.objectContaining({ retry: 'agent-start' }) }),
+      expect.objectContaining({ key: 'entry:memory-governor:x', kind: 'system', title: 'Memory is critical', ask: 'Only 1 GB is free.' }),
+      expect.objectContaining({ key: 'entry:note:1', kind: 'system', title: 'Something waits', ask: 'Look at it.' }),
+    ]);
+  });
+
+  it('counts an issue once when its derived state and its row both need a person', () => {
+    const items = list({ derived: { 'PAN-1': { attention: 'needs-you' }, 'PAN-3': { attention: 'stuck' } }, feedRows: [issueRow('PAN-1')] });
+    expect(keys(items)).toEqual(['issue:PAN-1']);
+    expect(items[0]!.ask).toBe('The work agent could not start.');
+  });
+
+  it.each([
+    ['a waiting agent', { subjects: [asks('agent-pan-1', 'pan-1')] }, 'issue:PAN-1'],
+    ['a budget hold', { decisions: [decision('budget-hold:1', { issueId: 'PAN-1' })] }, 'decision:budget-hold:1'],
+  ])('lets %s stand for its issue, and keeps what the row offers on that item', (_name, sources, key) => {
+    const items = list({ ...sources, derived: { 'PAN-1': { attention: 'needs-you' } }, feedRows: [issueRow('PAN-1')] });
+    expect(keys(items)).toEqual([key]);
+    expect(items[0]!.row?.retry).toBe('agent-start');
+  });
+
+  it.each([
+    ["a linked machine's decision", decision('@env/a', { issueId: 'PAN-1', remote: true })],
+    ['a question asked in passing', decision('q-1', { agentQuestion: { id: 'q-1', askerKind: 'agent', issueId: 'PAN-1', title: 'Restart?', context: 'c' } as AgentQuestion })],
+  ])('never lets %s stand for the issue', (_name, one) => {
+    expect(keys(list({ decisions: [one], feedRows: [issueRow('PAN-1')] })).sort()).toEqual([`decision:${one.id}`, 'issue:PAN-1']);
+  });
+
+  it('keeps an issue row beside a Flywheel request about the issue, but not a bare placeholder', () => {
+    const flywheelRows = flywheelNeedsYouRows({ needsYou: 'PAN-1 needs a scope decision', needsYouItems: undefined });
+    expect(keys(list({ flywheelRows, derived: { 'PAN-1': { attention: 'needs-you' } } }))).toEqual(['flywheel:pan-1 needs a scope decision']);
+    expect(list({ flywheelRows, feedRows: [issueRow('PAN-1')] })).toHaveLength(2);
+  });
+
+  it('drops a system row that a decision or a waiting agent already shows', () => {
+    const feedRows = [entry('disk-alert:/', 'disk'), entry('connector-access-request:r1'), entry('connector-access-request:r2'), entry('permission-request:p1'), entry('permission-request:p2')];
+    const items = list({
+      feedRows,
+      subjects: [asks('agent-1')],
+      permissions: [{ requestId: 'p1', agentId: 'agent-1' }, { requestId: 'p2', agentId: 'conv-9' }],
+      decisions: [decision('disk-alert', { diskAlert: { level: 'critical' } as never }), decision('connector-request:r1', { connectorRequest: { id: 'r1' } as never })],
+    });
+    expect(keys(items).filter((key) => key.startsWith('entry:'))).toEqual(['entry:connector-access-request:r2', 'entry:permission-request:p2']);
+    expect(list({ feedRows })).toHaveLength(5);
+  });
+});
+
+describe('buildNeedsYouList: who waits', () => {
+  it('has one item for two agents that ask about one issue, and says that there are two', () => {
+    const [item, ...rest] = list({ subjects: [asks('a', 'PAN-1', { since: '2026-12-24T01:00:00Z' }), asks('b', 'PAN-1')] });
+    expect(rest).toEqual([]);
+    expect(item).toMatchObject({ key: 'issue:PAN-1', ask: '2 questions. First: a?', since: '2026-12-24T01:00:00Z' });
+    expect(item!.subjects!.map((subject) => subject.agentId)).toEqual(['a', 'b']);
+  });
+
+  it('lets the usage-limit hold stand for the sessions it holds, except for a question of their own', () => {
+    const hold = { entries: [{ id: 'held', since: '' }, { id: 'held-asks', since: '' }], run: null } as never;
+    const menu = asks('held', undefined, { kinds: ['usageLimit'], pendingAskUserQuestion: undefined });
+    const both = asks('held-asks', undefined, { kinds: ['askUserQuestion', 'usageLimit'] });
+    const items = list({ subjects: subjectsBesideHold([menu, both], hold), decisions: feedDecisions({ usageLimitHold: hold }, new Map()) });
+    expect(keys(items)).toEqual(['agent:held-asks', 'decision:usage-limit-hold']);
+  });
+
+  it('never lists a decision again that a waiting agent already is', () => {
+    const subject = asks('agent-pan-1', 'PAN-1');
+    expect(keys(list({ subjects: [subject], decisions: [subjectDecision(subject)] }))).toEqual(['issue:PAN-1']);
+  });
+});
+
+describe('openNeedsYouItems: what this tab answered or dismissed', () => {
+  const two = () => list({ subjects: [asks('a', 'PAN-1'), asks('b', 'PAN-1')] });
+
+  it('shows the second question at once when the first is answered, and nothing when both are', () => {
+    const left = openNeedsYouItems(two(), resolved({ answeredToolUseIds: new Set(['tu-a']) }));
+    expect(left).toHaveLength(1);
+    expect(left[0]).toMatchObject({ ask: 'b?', subjects: [expect.objectContaining({ agentId: 'b' })] });
+    expect(openNeedsYouItems(two(), resolved({ answeredToolUseIds: new Set(['tu-a']), dismissedSubjectIds: new Set(['b']) }))).toEqual([]);
+  });
+
+  it('keeps the failure of the same issue when its question is answered, and not the question itself', () => {
+    const answered = resolved({ answeredToolUseIds: new Set(['tu-a']) });
+    const withRow = (row: FeedIssueRow) => openNeedsYouItems(list({ subjects: [asks('a', 'PAN-1')], feedRows: [row] }), answered);
+    expect(withRow(issueRow('PAN-1'))).toEqual([expect.objectContaining({ key: 'issue:PAN-1', kind: 'issue', ask: 'The work agent could not start.' })]);
+    expect(withRow(issueRow('PAN-1', { stage: 'needs-you', summary: 'a?' }))).toEqual([]);
+  });
+
+  it('never adds an item', () => {
+    const all = list({ subjects: [asks('a')], feedRows: [issueRow('PAN-1'), entry('note:1')] });
+    expect(keys(openNeedsYouItems(all, resolved()))).toEqual(keys(all));
+  });
+});

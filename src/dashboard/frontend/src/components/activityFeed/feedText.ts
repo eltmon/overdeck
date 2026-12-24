@@ -1,5 +1,7 @@
 /** Text and time helpers of the Activity feed rows (PAN-6732). Pure. */
-import type { FeedEntryRow, FeedFamily, FeedGroupRow, FeedSystemRow } from '@overdeck/contracts';
+import { splitActivityMessage as splitMessage, type FeedEntryRow, type FeedFamily, type FeedGroupRow, type FeedSystemRow } from '@overdeck/contracts';
+
+export { splitMessage };
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -39,14 +41,6 @@ export type FeedSection = 'Last hour' | 'Earlier today' | 'Before today';
 export function feedSection(iso: string, now: Date): FeedSection {
   if (now.getTime() - Date.parse(iso) < 60 * MINUTE) return 'Last hour';
   return sameLocalDay(iso, now) ? 'Earlier today' : 'Before today';
-}
-
-/** An Activity message as a row title and the rest of its text. */
-export function splitMessage(message: string): { title: string; rest: string } {
-  const text = message.trim().replace(/^\[[\w-]+\]\s*/, '');
-  const end = /[.!?]\s+(?=[A-Z0-9"“])/.exec(text);
-  const title = end ? text.slice(0, end.index + 1) : text;
-  return { title: title.replace(/\.$/, ''), rest: end ? text.slice(end.index + end[0].length) : '' };
 }
 
 export function groupTitle(group: FeedGroupRow): string {

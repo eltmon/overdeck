@@ -106,22 +106,7 @@ export function isMcpOAuthLevel(value: unknown): value is McpOAuthLevel {
 }
 
 /** Mirrors `PendingApprovalView` in src/lib/mcp/oauth-service.ts. */
-export interface McpSignInApproval {
-  id: string;
-  clientId: string;
-  clientName: string;
-  redirectHost: string;
-  requestedLevel: string;
-  createdAt: string;
-  expiresAt: string;
-  /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
-  sharedAddress: boolean;
-  /** PAN-6231: how the sign-in reached the dashboard (`null` = a local request), and the caller's IP. */
-  ingress: 'funnel' | 'relay' | 'gateway' | null;
-  clientIp: string;
-  /** PAN-6283: the server proved the caller is on this machine. */
-  fromThisMachine: boolean;
-}
+export type { McpSignInApproval } from '@overdeck/contracts';
 
 /** Mirrors `SignInView` in src/lib/mcp/oauth-service.ts. */
 export interface McpSignIn {

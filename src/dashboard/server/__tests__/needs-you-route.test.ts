@@ -102,6 +102,20 @@ describe('localNeedsYou (PAN-4944)', () => {
     expect(agent?.pendingInputKinds).toContain('exitPlanMode');
   });
 
+  it('adds the one list as text and ids, never what a waiting tool call would run (PAN-7283)', async () => {
+    const list = async () => ({
+      missing: ['flywheel'],
+      items: [{
+        key: 'issue:PAN-1', kind: 'pending-input' as const, title: 'PAN-1', ask: 'Run it?', issueId: 'PAN-1',
+        subjects: [{ agentId: 'agent-pan-1', source: 'agent' as const, kinds: [], permissionRequestIds: [], since: '', permissionCommand: 'export TOKEN=secret' }],
+      }],
+    });
+    const result = await localNeedsYou(deps({ list }));
+    expect(result.items).toEqual([{ key: 'issue:PAN-1', kind: 'pending-input', title: 'PAN-1', ask: 'Run it?', issueId: 'PAN-1', waiting: ['agent-pan-1'] }]);
+    expect(result.itemsMissing).toEqual(['flywheel']);
+    expect(JSON.stringify(result.items)).not.toContain('secret');
+  });
+
   it('adds an agent present only in channelPermissionRequests', async () => {
     const result = await localNeedsYou(deps({
       build: async () => feed({ agents: [] }),

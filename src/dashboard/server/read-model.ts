@@ -28,7 +28,7 @@ import type { AgentSnapshot, AgentStatus, Role, AgentResolution, AgentRuntimeSna
 import { AgentsResolver, type Agent as OverdeckAgent } from '../../lib/overdeck/agents.js';
 import { foldRuntimeSeed, RUNTIME_SEED_EVENT_TYPES } from './services/runtime-seed.js';
 import { projectIssueForList } from './services/issue-list-projection.js';
-import { setAgentSnapshotsSource } from './services/agent-snapshots-access.js';
+import { setAgentSnapshotsSource, setAgentWaitFactsSource } from './services/agent-snapshots-access.js';
 
 // ─── Exported async helpers (used by bootstrap Effect + tests) ───────────────
 
@@ -828,6 +828,7 @@ export const ReadModelServiceLive = Layer.effect(
     });
 
     setAgentSnapshotsSource(() => Effect.runPromise(getAgentSnapshots)); // PAN-4651 fleet Needs-You; PAN-6439 in-memory
+    setAgentWaitFactsSource(() => ({ agents: readServedAgents(), permissions: Object.values(state.channelPermissionRequestsById ?? {}) }));
     return {
       getSnapshot,
       getChannelPermissionRequest,
