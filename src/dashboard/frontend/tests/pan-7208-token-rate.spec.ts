@@ -6,7 +6,7 @@
  * Runs against an isolated dashboard with its own temp `OVERDECK_HOME`;
  * `npm run build` first. The rate comes from real `cost_events` rows through the
  * real stream; only the conversation list is routed, so that a realistic number
- * of agents is at work. The four theme screenshots go to docs/screenshots/pan-7208.
+ * of agents is at work. The six theme screenshots go to docs/screenshots/pan-7208.
  */
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -72,7 +72,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
-interface Look { design: 'ledger' | 'broadsheet'; mode: 'light' | 'dark' }
+interface Look { design: 'ledger' | 'broadsheet' | 'blueprint'; mode: 'light' | 'dark' }
 
 /** Opens the dashboard and waits until the first snapshot has arrived. */
 async function open(page: Page, look: Look = { design: 'broadsheet', mode: 'dark' }): Promise<void> {
@@ -246,16 +246,17 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
   });
 }
 
-for (const design of ['ledger', 'broadsheet'] as const) {
+for (const design of ['ledger', 'broadsheet', 'blueprint'] as const) {
   for (const mode of ['light', 'dark'] as const) {
     test(`the line is in the running blue in ${design}, ${mode}`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await open(page, { design, mode });
       await expect(page.locator('html')).toHaveAttribute('data-theme', design);
       // The dot has the fill shade of the same state, `--state-live`; a thin line takes the text shade.
+      // On the top bar that is `--chrome-live-foreground`: the same color, except on Blueprint's navy bar.
       const [line, runningBlue] = await graph(page).evaluate((svg) => {
         const probe = document.createElement('span');
-        probe.style.color = 'var(--state-live-foreground)';
+        probe.style.color = 'var(--chrome-live-foreground)';
         document.body.append(probe);
         const expected = getComputedStyle(probe).color;
         probe.remove();

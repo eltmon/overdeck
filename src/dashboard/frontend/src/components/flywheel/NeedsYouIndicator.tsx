@@ -98,7 +98,7 @@ export function NeedsYouIndicator() {
         aria-label={`${count} thing${count === 1 ? '' : 's'} need you`}
         data-testid="flywheel-needs-you-indicator"
         onClick={() => setOpen((value) => !value)}
-        className={`inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent ${tone}`}
+        className={`chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent ${tone}`}
       >
         <span
           data-testid="needs-you-dot"

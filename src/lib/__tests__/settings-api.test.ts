@@ -827,14 +827,14 @@ describe('saveSettingsApi', () => {
     expect(written).toContain('PAN-123');
   });
 
-  it('saveDesignLanguage persists a valid ui.theme value (PAN-3410)', async () => {
+  it.each(['ledger', 'blueprint'] as const)('saveDesignLanguage persists ui.theme %s (PAN-3410, PAN-7134)', async (theme) => {
     const { saveDesignLanguage } = await import('../settings-api.js');
 
-    await saveDesignLanguage('ledger');
+    await saveDesignLanguage(theme);
 
     const written = String(mockWriteFile.mock.calls[0]?.[1]);
     expect(written).toContain('ui:');
-    expect(written).toContain('theme: ledger');
+    expect(written).toContain(`theme: ${theme}`);
   });
 
   it('the general saveSettingsApi never honors a caller-supplied ui.theme — only saveDesignLanguage may write it (PAN-3410 review finding, cycle 8)', async () => {
@@ -1325,7 +1325,7 @@ describe('validateSettingsApi', () => {
 
     const result = validateSettingsApi({ ...validSettings, ui: { theme: 'neon' as never } });
     expect(result.valid).toBe(false);
-    expect(result.errors).toContain('ui.theme must be ledger or broadsheet');
+    expect(result.errors).toContain('ui.theme must be one of broadsheet, ledger, blueprint');
   });
 
   it('rejects PUT /api/settings attempting to change ui.theme away from the current on-disk value instead of silently discarding it (PAN-3410 review finding, cycle 9)', async () => {
