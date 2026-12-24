@@ -1379,3 +1379,6 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - 2026-12-24 12:16: the operator keeps the restart notices in the top bar (PAN-7212): #7270 goes in, #7262 is closed.
 - Learning: a browser check on the live dashboard must open issues by link, never by typing into the search. At 12:15 two typed ids became real conversations (PAN-7374).
 - Rule since 11:30: every issue gets its xBRIEF plan before code, also in a conversation; one issue, one plan, one pull request.
+
+- 2026-12-24 13:50: 0.101.0 is published. All six packages are latest on npm (xbrief through its trusted publisher for the first time), the GitHub release is out, a clean install starts and prints 0.101.0. From the tag (12:30) it took 80 minutes.
+- Learning: the queue for local checks paused up to 10 minutes under outside CPU load; `quality_gate_cpu_bypass_minutes` is 2 on this machine since 13:16 (backup config.yaml.bak-20261224-cpu-bypass). Lasting fix: PAN-7382. PAN-7390: pan done looks for conflicts too late.

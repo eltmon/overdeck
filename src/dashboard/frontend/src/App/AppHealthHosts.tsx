@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
-import { ConnectionNotice, NOTICE_BUTTON, useConnectionStatus } from '../components/ConnectionStatus';
+import { ConnectionNotice, NOTICE_BUTTON, useConnectionStatus, useShownConnection } from '../components/ConnectionStatus';
 import { useNewBuild } from '../components/NewBuildBanner';
 import { useIsShutDown } from '../components/ShutdownBanner';
 import { SystemHealthPill, type TopBarSignal } from '../components/SystemHealthPill';
@@ -120,6 +120,11 @@ export function TopBarHealth({ children }: { children?: ReactNode }) {
   const shutDown = useIsShutDown();
   const status = useConnectionStatus(dashboardLifecycle);
   const connection = shutDown ? null : status;
+  const shownPhase = connection?.phase ?? null;
+  useEffect(() => {
+    useShownConnection.setState({ phase: shownPhase });
+    return () => useShownConnection.setState({ phase: null });
+  }, [shownPhase]);
   const build = useNewBuild();
   const signal: TopBarSignal | null = connection
     ?? (build && { phase: 'new-build', words: 'New version', sentence: build.sentence });

@@ -84,7 +84,7 @@ import {
 } from '../services/derived-issue-state.js';
 import { readProjectGitHubRows } from '../../../lib/overdeck/project-pr-listing.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
-import { automaticMergeEligibility, automaticMergeGate } from '../services/merge-set-gate.js';
+import { automaticMergeEligibility, automaticMergeGate, type AutomaticMergeOptions } from '../services/merge-set-gate.js';
 import { orderPolyrepoQueue } from '../services/polyrepo-queue.js';
 import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-exclusion.js';
 import { deftAutoMergeHold } from '../../../lib/deft/policy.js';
@@ -599,6 +599,9 @@ export async function postMergeTrainConfigPayload(payload: unknown): Promise<{ s
   return { status: 200, body: getMergeTrainConfigPayload() };
 }
 
+/** `checks` is absent for a merge set, which is judged only once every member is green. */
+type ScheduleGate = MergeReadiness & { facts: Pick<PrFacts, 'url' | 'headSha' | 'headBranch'> & Partial<Pick<PrFacts, 'checks'>> };
+
 export interface AutoMergeScheduleDeps {
   now?: () => Date;
   isRequireUatBeforeMerge?: () => boolean;
@@ -606,12 +609,12 @@ export interface AutoMergeScheduleDeps {
   isTrainOn?: (issueId: string) => boolean;
   /** PAN-4753: dropped from a batch for a failed combined CI. */
   droppedFromBatch?: (issueId: string) => boolean;
-  isEligible?: (issueId: string, options?: { preferBranch?: string }) => Promise<AutoMergeEligibility>;
+  isEligible?: (issueId: string, options?: AutomaticMergeOptions) => Promise<AutoMergeEligibility>;
   /** The one merge gate (#4040); `automaticMergeGate` (the merge-set gate for a polyrepo issue, PAN-6070) by default. */
-  mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<MergeReadiness & { facts: Pick<PrFacts, 'url' | 'headSha' | 'headBranch'> }>;
+  mergeGate?: (issueId: string, options?: AutomaticMergeOptions) => Promise<ScheduleGate>;
   resolveProject?: (issueId: string) => ResolvedProject | null;
   schedule?: (input: ScheduleAutoMergeInput) => ScheduleAutoMergeResult;
-  announce?: (issueId: string, entry: PendingAutoMerge) => void;
+  announce?: (issueId: string, entry: PendingAutoMerge, checksRun?: boolean) => void;
   getProjectAutoMergeDefault?: (issueId: string) => ProjectAutoMergeDefault;
   /** The issue's tracker labels; defaults to the dashboard's cached tracker row. */
   getIssueLabels?: (issueId: string) => readonly string[];
@@ -631,11 +634,12 @@ export interface AutoMergeCancelDeps {
   removeQueued?: (issueId: string) => number;
 }
 
-function announceAutoMergeScheduled(issueId: string, entry: PendingAutoMerge): void {
+function announceAutoMergeScheduled(issueId: string, entry: PendingAutoMerge, checksRun = false): void {
+  const when = checksRun ? 'once its checks are green, in 5 minutes at the earliest' : 'in 5 minutes';
   emitActivityTts({
     utterance: entry.kind === 'strike'
-      ? `${issueId} strike approved; merging in 5 minutes ahead of the queue; pan merge cancel ${issueId} to abort`
-      : `${issueId} auto-merging in 5 minutes; pan merge cancel ${issueId} to abort`,
+      ? `${issueId} strike approved; merging ${when} ahead of the queue; pan merge cancel ${issueId} to abort`
+      : `${issueId} auto-merging ${when}; pan merge cancel ${issueId} to abort`,
     priority: 1,
     issueId,
     source: 'dashboard',
@@ -658,6 +662,8 @@ function announceAutoMergeCancelled(issueId: string): void {
  * (#4040): approved (a forge review or a trusted verdict marker), green checks,
  * and `mergeable` on the PR the gate links to the issue (FR-9). PAN-6070: for a
  * polyrepo issue it is the merge-set gate, and the row carries the merge-set head.
+ * PAN-7368: for one PR, checks that still run do not stand in the way; the
+ * executor merges only once the whole gate passes.
  */
 export async function postAutoMergeSchedulePayload(payload: unknown, deps: AutoMergeScheduleDeps = {}) {
   if (!isJsonObject(payload)) {
@@ -682,8 +688,11 @@ export async function postAutoMergeSchedulePayload(payload: unknown, deps: AutoM
   if (hold) return { status: 412, body: { error: hold } };
 
   // #3983: the automatic path needs an approval bound to the PR head.
-  const gate = await (deps.mergeGate ?? automaticMergeGate)(issueId, branchOptions);
-  if (!gate.ready) {
+  // PAN-7368: the window to cancel starts at the approval, while checks run. A PR without any check may never get one.
+  const options = { ...branchOptions, whileChecksRun: true };
+  const gate: ScheduleGate = await (deps.mergeGate ?? automaticMergeGate)(issueId, options);
+  const waiting = gate.waiting === true && gate.facts.checks !== 'none';
+  if (!gate.ready && !waiting) {
     return { status: 422, body: { error: `${issueId} is not ready to merge: ${gate.reason ?? 'the merge gate refused it'}` } };
   }
   // With no open strike PR the lookup falls back to the feature PR; never schedule that as a strike.
@@ -691,7 +700,7 @@ export async function postAutoMergeSchedulePayload(payload: unknown, deps: AutoM
     return { status: 422, body: { error: `${issueId} has no open strike PR: the open PR is on ${gate.facts.headBranch ?? 'no branch'}` } };
   }
 
-  const eligibility = await (deps.isEligible ?? automaticMergeEligibility)(issueId, branchOptions);
+  const eligibility = await (deps.isEligible ?? automaticMergeEligibility)(issueId, options);
   if (!eligibility.eligible) {
     return { status: 422, body: { error: eligibility.reason } };
   }
@@ -721,7 +730,7 @@ export async function postAutoMergeSchedulePayload(payload: unknown, deps: AutoM
     ...(gate.facts.headSha ? { headSha: gate.facts.headSha } : {}),
     kind,
   });
-  if (result.created) (deps.announce ?? announceAutoMergeScheduled)(issueId, result.entry);
+  if (result.created) (deps.announce ?? announceAutoMergeScheduled)(issueId, result.entry, waiting);
   return { status: 200, body: result.entry };
 }
 

@@ -95,6 +95,8 @@ export interface PrFacts {
    * #3983) before it judges approval.
    */
   approvedAtHead?: boolean;
+  /** PAN-7368: since when a GitHub review approves this head without a gap; unset for a marker and on GitLab. */
+  approvedAt?: string;
   changesRequested: boolean;
   /** null when the forge has not computed mergeability yet. */
   mergeable: boolean | null;
@@ -749,6 +751,13 @@ export type {
 export { defaultReadGitHubReviews, forgeApprovalAtHead, readForgeApprovalAtHead };
 
 /**
+ * PAN-7368: while checks run, one reviews read answers for one read of the PR,
+ * which `getPrFacts` keeps for 60 s: a merge can wait half an hour for its
+ * checks, and is looked at every 30 s. A PR that could merge is always read anew.
+ */
+const reviewsWhileChecksRun = new WeakMap<PrFacts, Promise<ForgeApprovalRead>>();
+
+/**
  * #3983: the facts with a GitHub review approving the exact head folded into
  * `approvedAtHead`, for the merge gate. A marker naming the head already set
  * it, so the reviews are read only when it is not proven yet, no rework is
@@ -763,15 +772,33 @@ export async function withForgeApprovalAtHead(
   facts: PrFacts,
   readReviews?: ReadGitHubReviews,
   overdeckLogins?: () => Promise<readonly string[]>,
+  /** PAN-7368: also read them for a PR that lacks only what the forge has not finished. */
+  options: { whileChecksRun?: boolean } = {},
 ): Promise<PrFacts> {
   if (
-    facts.forge !== 'github' || facts.approvedAtHead === true || facts.changesRequested
-    || !facts.open || facts.draft || !checksPass(facts) || facts.mergeable !== true
+    facts.forge !== 'github' || facts.approvedAtHead === true || facts.changesRequested || !facts.open || facts.draft
+    || !((checksPass(facts) && facts.mergeable === true) || (options.whileChecksRun === true && forgeUnfinished(facts)))
   ) {
     return facts;
   }
-  const proven = await forgeApprovalAtHead(facts, readReviews, overdeckLogins);
-  return proven === true ? { ...facts, approvedAtHead: true } : facts;
+  const couldMerge = checksPass(facts) && facts.mergeable === true;
+  const known = couldMerge ? undefined : reviewsWhileChecksRun.get(facts);
+  const reading = known ?? readForgeApprovalAtHead(facts, readReviews, overdeckLogins);
+  if (!couldMerge) reviewsWhileChecksRun.set(facts, reading);
+  const read = await reading;
+  if (read.kind === 'approved') return { ...facts, approvedAtHead: true, ...(read.at ? { approvedAt: read.at } : {}) };
+  // The reviews were read and none stands. An unread or moved head stays unset: unknown.
+  return read.kind === 'not-approved' ? { ...facts, approvedAtHead: false } : facts;
+}
+
+/**
+ * PAN-7238, PAN-7368: nothing speaks against the PR, but the forge has not
+ * finished with this head: its checks run or have not started, or its
+ * mergeability is not computed yet.
+ */
+export function forgeUnfinished(facts: Partial<Pick<PrFacts, 'error' | 'open' | 'draft' | 'changesRequested' | 'checks' | 'mergeable'>>): boolean {
+  if (facts.error || facts.open !== true || facts.draft || facts.changesRequested || facts.mergeable === false) return false;
+  return facts.checks === 'pending' || facts.checks === 'none' || (facts.checks === 'green' && facts.mergeable === null);
 }
 
 /** PAN-5876: the readiness reason for CI still running on the head; the merge queue waits on it. */
@@ -781,6 +808,8 @@ export interface MergeReadiness {
   ready: boolean;
   /** Present when `ready` is false: the single reason that blocks the merge. */
   reason?: string;
+  /** PAN-7368: not ready, and only because the forge has not finished: the approval stands at the head and nothing speaks against the PR. */
+  waiting?: true;
 }
 
 /**
@@ -819,6 +848,13 @@ export interface MergeReadinessPolicy {
  * them. One reason is returned, in the order an operator would want to see it.
  */
 export function evaluateMergeReadiness(facts: PrFacts, policy: MergeReadinessPolicy = {}): MergeReadiness {
+  const readiness = mergeReadiness(facts, policy);
+  const waiting = !readiness.ready && policy.requireApprovalAtHead === true && approvalProvenAtHead(facts) && forgeUnfinished(facts)
+    && !(policy.uatRequired && facts.uatVerdict?.status === 'failed');
+  return waiting ? { ...readiness, waiting: true } : readiness;
+}
+
+function mergeReadiness(facts: PrFacts, policy: MergeReadinessPolicy): MergeReadiness {
   const head = facts.headSha ?? 'unknown';
   if (facts.error) return { ready: false, reason: facts.error };
   if (!facts.exists) return { ready: false, reason: 'no pull request for this issue' };
