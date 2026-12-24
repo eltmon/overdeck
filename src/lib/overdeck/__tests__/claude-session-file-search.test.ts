@@ -4,10 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const reads = vi.hoisted(() => ({ dirs: [] as string[] }));
+const reads = vi.hoisted(() => ({ dirs: [] as string[], afterRead: null as ((dir: string) => void) | null }));
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, readdir: (dir: string) => { reads.dirs.push(dir); return actual.readdir(dir); } };
+  return { ...actual, readdir: async (dir: string) => {
+    reads.dirs.push(dir);
+    const names = await actual.readdir(dir);
+    reads.afterRead?.(dir);
+    return names;
+  } };
 });
 
 let home: string;
@@ -32,6 +37,7 @@ beforeEach(async () => {
   vi.resetModules();
   find = (await import('../claude-session-file-search.js')).findClaudeSessionFileById;
   reads.dirs.length = 0;
+  reads.afterRead = null;
 });
 
 afterEach(() => {
@@ -71,11 +77,53 @@ describe('findClaudeSessionFileById', () => {
     expect(await find('late')).toBe(late);
   });
 
-  it('finds a new transcript of an id nobody asked for before', async () => {
+  it('finds a transcript created right after a listing', async () => {
     expect(await find('other')).toBeNull();
-    vi.advanceTimersByTime(2_000);
     const fresh = write('-a', 'fresh');
     expect(await find('fresh')).toBe(fresh);
+  });
+
+  it('finds a transcript created while a listing runs, after its folder was read', async () => {
+    let asked: Promise<string | null> | null = null;
+    let path = '';
+    reads.afterRead = (dir) => {
+      if (asked || dir !== join(root, '-a')) return;
+      path = write('-a', 'during');
+      asked = find('during');
+    };
+    expect(await find('other')).toBeNull();
+    expect(asked).not.toBeNull();
+    expect(await asked).toBe(path);
+    expect(reads.dirs).toHaveLength(2 * ONE_LISTING);
+  });
+
+  it('finds a transcript that just moved to another project dir', async () => {
+    const before = write('-a', 'moving');
+    expect(await find('moving')).toBe(before);
+    rmSync(before);
+    const after = write('-c', 'moving');
+    expect(await find('moving')).toBe(after);
+  });
+
+  it('reads the projects of the current home, also while another listing runs', async () => {
+    const first = find('other');
+    const second = mkdtempSync(join(tmpdir(), 'pan-7176-session-files-second-'));
+    try {
+      process.env.HOME = second;
+      root = join(second, '.claude', 'projects');
+      const there = write('-z', 'there');
+      expect(await find('there')).toBe(there);
+      expect(await first).toBeNull();
+    } finally {
+      rmSync(second, { recursive: true, force: true });
+    }
+  });
+
+  it('lists again after a listing that failed', async () => {
+    rmSync(root, { recursive: true });
+    expect(await find('a')).toBeNull();
+    const later = write('-a', 'b');
+    expect(await find('b')).toBe(later);
   });
 
   it('skips a dangling link for a real file, and keeps a link without one as a miss', async () => {
@@ -85,8 +133,9 @@ describe('findClaudeSessionFileById', () => {
 
     expect(await find('moved')).toBe(moved);
     expect(await find('dangling')).toBeNull();
+    reads.dirs.length = 0;
     vi.advanceTimersByTime(30_000);
     expect(await find('dangling')).toBeNull();
-    expect(reads.dirs).toHaveLength(ONE_LISTING);
+    expect(reads.dirs).toEqual([]);
   });
 });
