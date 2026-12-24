@@ -4300,6 +4300,11 @@ root renders so App's first tab is already `usage`.
   "today" is exact there too; a line without a parseable `ts` lands in
   hour -1, which every period counts. It does not
   de-duplicate request ids. Building `usageRouteLayer` starts the first scan.
+  The rows are kept over a restart in `usage-ledger.json` beside the archive (PAN-7176), written after a full read
+  and every six hours. A start takes them over and reads only what was added since: 0.1 s instead of 5 s of CPU for
+  1 GB. They count only for the same file (inode), when it is not shorter than the kept offset, the 4 KB before
+  that offset are the same, and the time zone and the days to keep are. Otherwise, or with more than 16 MB unread,
+  the database worker reads every line (`rebuildUsageLedger`), never the main thread, unless the worker fails.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`

@@ -71,6 +71,7 @@ export type DashboardDbOperation =
   | 'removeConversationSearchFile'
   | 'listDeliveryCostRows'
   | 'readTokenRateRows'
+  | 'rebuildUsageLedger'
   | 'transcriptOutline';
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
@@ -350,7 +351,8 @@ export function workerLane(operation: DashboardDbOperation): WorkerLane {
   // PAN-7161: one outline step reads at most as much as one bounded parse.
   if (operation === 'parseTranscriptSnapshot' || operation === 'transcriptOutline') return 'parse';
   // PAN-6436: the UNKNOWN cost backfill writes in one BEGIN IMMEDIATE; keep it off the main thread.
-  if (operation === 'costReconcileSweep' || operation === 'reclassifyUnknownCostEvents') return 'long';
+  // PAN-7176: every line of the cost archive, 5 to 6 s.
+  if (operation === 'costReconcileSweep' || operation === 'reclassifyUnknownCostEvents' || operation === 'rebuildUsageLedger') return 'long';
   // PAN-5850: index-upgrade batches are bulk scans; keep them off the search lanes.
   if (operation === 'upgradeConversationSearchIndex') return 'long';
   // PAN-5447: palette chunk search. The vector scan cannot be stopped once
@@ -583,6 +585,10 @@ async function executeInline(
     case 'readTokenRateRows': {
       const { readTokenRateRows } = await import('../../../lib/overdeck/token-rate-rows.js');
       return readTokenRateRows(payload as Parameters<typeof readTokenRateRows>[0]);
+    }
+    case 'rebuildUsageLedger': {
+      const { createUsageLedger, usageLedgerKeptFile } = await import('./usage-ledger.js');
+      return createUsageLedger({ keptFile: usageLedgerKeptFile() }).catchUp();
     }
     case 'transcriptOutline': {
       const { transcriptOutlineJob } = await import('./conversation/transcript-index.js');
