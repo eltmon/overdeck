@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7369",
   "created": "2026-12-24T17:32:11.744Z",
-  "updated": "2026-12-24T18:34:21.339Z",
+  "updated": "2026-12-24T19:07:58.809Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T19:07Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-24T19:07:58.808Z"
+    }
+  ],
   "items": {
     "start-request-record": {
       "status": "completed",
@@ -139,5 +145,14 @@
       "status": "completed",
       "doneAt": "2026-12-24T18:34:21.339Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T19:07:58Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7369\n\nPull request: https://github.com/eltmon/overdeck/pull/7393 (head `488c868a`)\n\nSource: check_run:test-frontend (1/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (1/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159649974656/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51648652957/job/159649974656  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/lib/__tests__/issue-actions-surface-parity.test.tsx\u001b[2m > \u001b[22missue action cross-surface parity\u001b[2m > \u001b[22m'unplanned' state matches the 'board' oracle\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ Array(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"GET /api/settings/harness-policy?models=claude-fable-5-2%2Cclaude-fable-5-1%2Cclaude-sonnet-5-6%2Cclaude-sonnet-5-5%2Cclaude-sonnet-5%2Cclaude-sonnet-4-6%2Cclaude-opus-5-6%2Cclaude-opus-5-5%2Cclaude-opus-5%2Cclaude-opus-4-6%2Cclaude-haiku-5-5%2Cclaude-haiku-4-5-20251001\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/test-setup.ts:\u001b[2m46:20\u001b[22m\u001b[39m\n    \u001b[90m 44|\u001b[39m   if (globalThis.fetch === guardedFetch) globalThis.fetch = environmen…\n    \u001b[90m 45|\u001b[39m   guardedFetch \u001b[33m=\u001b[39m undefined\u001b[33m;\u001b[39m\n    \u001b[90m 46|\u001b[39m   \u001b[34mexpect\u001b[39m(requests)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                    \u001b[31m^\u001b[39m\n    \u001b[90m 47|\u001b[39m })\u001b[33m;\u001b[39m\n    \u001b[90m 48|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m474 passed\u001b[39m\u001b[22m\u001b[90m (475)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
