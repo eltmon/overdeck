@@ -1,4 +1,5 @@
 import type { Server as NodeServer } from 'node:http';
+import { dirname, resolve } from 'node:path';
 import { jsonResponse } from "./http-helpers.js";
 /**
  * Dashboard HTTP server — Effect-based with dual-runtime support (PAN-428 B5)
@@ -116,7 +117,7 @@ import { fleetWorkRouteLayer } from './routes/fleet-work.js'
 import { fleetProjectsRouteLayer } from './routes/fleet-projects.js'
 import { machinesProjectsRouteLayer } from './routes/machines-projects.js'
 import { fleetAwarenessRouteLayer } from './routes/fleet-awareness.js'
-import { staticFileResponse } from './static-file.js'
+import { keepFirstPageFiles, keptFileResponse, staticFileResponse } from './static-file.js'
 import { needsYouRouteLayer } from './routes/needs-you.js'
 import { pageStatusRouteLayer } from './routes/page-status.js'
 import { factoryResultsRouteLayer } from './routes/factory-results.js'
@@ -343,6 +344,7 @@ const HttpServerLive = Layer.unwrap(
       Effect.promise(() => import('@effect/platform-node/NodeHttpServer')),
       Effect.promise(() => import('node:http')),
     ]);
+    yield* Effect.promise(() => keepFirstPageFiles(resolveStaticRoot())); // PAN-7369
     const bind = retryDashboardBind(NodeHttpServer.make(() => {
       const nodeServer = NodeHttp.createServer();
       recordStartRequests(nodeServer); // PAN-7369: before the hold, which takes the next `request` listener for the app
@@ -383,6 +385,23 @@ const healthRouteLayer = HttpRouter.add(
 
 // ─── Static file route ────────────────────────────────────────────────────────
 
+/**
+ * Resolve static directory: OVERDECK_FRONTEND_DIR env var or default
+ * When running from source (Bun): import.meta.dir = src/dashboard/server → ../../.. = project root
+ * When running from bundle (Node): import.meta.url = dist/dashboard/server.js → ../.. = project root
+ * Fallback: CWD (works if started from project root)
+ */
+function resolveStaticRoot(): string {
+  const selfUrl = new URL(import.meta.url);
+  const selfPath = selfUrl.protocol === 'file:' ? dirname(selfUrl.pathname) : process.cwd();
+  // Detect if we're in dist/ (bundled) or src/ (source)
+  const inDist = selfPath.includes('/dist/');
+  const projectRoot = inDist
+    ? resolve(selfPath, '..', '..')  // dist/dashboard/ → project root
+    : resolve(selfPath, '..', '..', '..'); // src/dashboard/server/ → project root
+  return resolve(process.env['OVERDECK_FRONTEND_DIR'] ?? resolve(projectRoot, 'dist', 'dashboard', 'public'));
+}
+
 const staticRouteLayer = HttpRouter.add(
   'GET',
   '*',
@@ -405,26 +424,9 @@ const staticRouteLayer = HttpRouter.add(
     const useHttps = plainHttpNavigationGuard(request, url.value.pathname);
     if (useHttps) return useHttps;
 
-    const config = yield* ServerConfig;
     const fileSystem = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
-
-    // Resolve static directory: OVERDECK_FRONTEND_DIR env var or default
-    // When running from source (Bun): import.meta.dir = src/dashboard/server → ../../.. = project root
-    // When running from bundle (Node): import.meta.url = dist/dashboard/server.js → ../.. = project root
-    // Fallback: CWD (works if started from project root)
-    const selfUrl = new URL(import.meta.url);
-    const selfPath = selfUrl.protocol === 'file:' ? pathService.dirname(selfUrl.pathname) : process.cwd();
-    // Detect if we're in dist/ (bundled) or src/ (source)
-    const inDist = selfPath.includes('/dist/');
-    const projectRoot = inDist
-      ? pathService.resolve(selfPath, '..', '..')  // dist/dashboard/ → project root
-      : pathService.resolve(selfPath, '..', '..', '..'); // src/dashboard/server/ → project root
-    const staticDir =
-      process.env['OVERDECK_FRONTEND_DIR'] ??
-      pathService.resolve(projectRoot, 'dist', 'dashboard', 'public');
-
-    const staticRoot = pathService.resolve(staticDir);
+    const staticRoot = resolveStaticRoot();
     const urlPath = url.value.pathname === '/' ? '/index.html' : url.value.pathname;
     const rawRelative = urlPath.replace(/^[/\\]+/, '');
     const normalized = pathService.normalize(rawRelative).replace(/^[/\\]+/, '');
@@ -442,6 +444,9 @@ const staticRouteLayer = HttpRouter.add(
     if (!isWithinRoot(filePath)) {
       return HttpServerResponse.text('Invalid path', { status: 400 });
     }
+
+    const kept = keptFileResponse(normalized, request.headers['accept-encoding']);
+    if (kept) return kept;
 
     // If no extension, try appending /index.html (SPA routing)
     if (!pathService.extname(filePath)) {
