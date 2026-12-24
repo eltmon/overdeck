@@ -109,6 +109,30 @@ describe('notification pause (PAN-6264)', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+
+    it('reads on every tick of a hidden tab whose timers run once a minute (PAN-7177)', async () => {
+      const { useNotificationPauseSync } = await import('../notificationPause');
+      const { setTabHidden } = await import('../../test-utils/tabVisibility');
+      const fetchMock = vi.fn(async () => response({ paused: false, until: null }));
+      global.fetch = fetchMock as unknown as typeof fetch;
+      let tick = () => {};
+      const interval = vi.spyOn(globalThis, 'setInterval').mockImplementation(((run: () => void) => { tick = run; return 1; }) as unknown as typeof setInterval);
+
+      const { unmount } = renderHook(() => useNotificationPauseSync());
+      setTabHidden(true);
+      fetchMock.mockClear();
+      for (const minute of [1, 2, 3]) {
+        vi.setSystemTime(START + minute * 60_000);
+        tick();
+        expect(fetchMock).toHaveBeenCalledTimes(minute);
+      }
+      vi.setSystemTime(START + 3 * 60_000 + 15_000);
+      tick();
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      unmount();
+      interval.mockRestore();
+      setTabHidden(false);
+    });
   });
 
   describe('useNotificationPauseView', () => {
