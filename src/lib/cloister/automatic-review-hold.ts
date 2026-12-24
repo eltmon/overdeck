@@ -3,9 +3,9 @@
  * round by itself. The author's own `pan review request` or `pan done` still
  * does, and so do the operator's doors (the dashboard, unpause, a push).
  *
- * Nothing is stored: the last verdict in the pipeline journal and the review
- * reports say whether the loop stands still, and a request by a person or the
- * author since the reviewed commit was verified ends the hold. That request can
+ * The journal entry of the last verdict's delivery names the blockers that came
+ * back (`repeatedBlockers`). A request by a person or the author since the
+ * reviewed commit was verified ends the hold. That request can
  * be older than the verdict, when the author asked for the next commit while the
  * reviewer was still reading this one.
  *
@@ -14,9 +14,17 @@
  */
 import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 import type { RequestReviewSource } from './request-review-pipeline.js';
-import { assessReviewConvergence } from './review-rounds.js';
 
 const AUTOMATIC_SOURCES: ReadonlySet<string> = new Set<RequestReviewSource>(['webhook', 'deacon-lite', 'conflict-repair', 'merge-train', 'stale-approval']);
+
+const isReviewFeedback = (entry: PipelineJournalEntry): boolean =>
+  (entry.type === 'feedback.delivered' || entry.type === 'feedback.undelivered') && entry.data?.['kind'] === 'review';
+
+/** The headings of the blockers that came back, from the entry of a verdict's delivery. */
+export function repeatedBlockersOf(entry: PipelineJournalEntry | undefined): string[] {
+  const repeated = entry?.data?.['repeatedBlockers'];
+  return Array.isArray(repeated) ? repeated.filter((heading): heading is string => typeof heading === 'string') : [];
+}
 
 const headOf = (entry: PipelineJournalEntry): string => {
   const head = entry.data?.['head'] ?? entry.data?.['headSha'];
@@ -37,8 +45,7 @@ export function automaticReviewHold(issueId: string, workspacePath: string, sour
     .some((entry) => entry.type === 'review.requested' && !AUTOMATIC_SOURCES.has(entry.source ?? ''));
   if (asked) return null;
 
-  const runId = verdict.data?.['runId'];
-  const { repeated } = assessReviewConvergence(workspacePath, issueId, typeof runId === 'string' ? runId : undefined);
-  if (repeated.length === 0) return null;
-  return `The review of ${issueId.toUpperCase()} found the same blocker again (${repeated[0]!.heading}), so Overdeck starts no further round by itself. \`pan review request ${issueId.toUpperCase()}\` starts one.`;
+  const heading = repeatedBlockersOf(entries.slice(verdictAt + 1).findLast((entry) => isReviewFeedback(entry)))[0];
+  if (heading === undefined) return null;
+  return `The review of ${issueId.toUpperCase()} found the same blocker again (${heading}), so Overdeck starts no further round by itself. \`pan review request ${issueId.toUpperCase()}\` starts one.`;
 }

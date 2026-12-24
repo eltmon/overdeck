@@ -2940,16 +2940,18 @@ issue's failure never stops the rest.
 ## Review Convergence Gate (PAN-3151)
 
 A review loop does not converge when a blocker comes back that its author was
-told about before (PAN-7298). `assessReviewConvergence`
-(`src/lib/cloister/review-rounds.ts`) compares the blockers of the newest round
-with those of the earlier ones, read from the report files in `.pan/review/`:
+told about before (PAN-7298). `judgeReviewRound`
+(`src/lib/cloister/review-rounds.ts`) reads the blockers of the newest round from
+its report in `.pan/review/<runId>/` and compares them with those the pipeline
+journal says the author got: each `feedback.delivered` of a review lists its
+`blockers`.
 
 - **The same blocker** has the same category and names the same file; line
   numbers do not count, because a fix moves them. A blocker that names no file
   is compared by its heading.
-- **The author was told** when the pipeline journal has a `feedback.delivered`
-  for that earlier round. A round whose verdict reached nobody does not count.
-- **Only the rounds after the last approval** are judged, because blockers found
+- **A round whose verdict reached nobody** has no `feedback.delivered`, so it
+  does not count.
+- **Only the rounds after the last approval** count, because blockers found
   after one come from new code, such as a conflict repair (PAN-4993).
 - **Different blockers are progress**, whatever their number. "Prior blocker:
   fixed" is a note, not a blocker.
@@ -2959,16 +2961,18 @@ What happens when a loop does not converge:
 1. **The verdict goes to the author's conversation or the work agent, as
    always.** The message and the feedback file say that the same blocker came
    back, and that whoever disagrees with the reviewer should say why in a comment
-   on the pull request. The `feedback.delivered` entry names the blockers in
-   `repeatedBlockers`.
-2. **The Flywheel gets one line** per verdict, and the issue's history one entry
-   (`review-not-converging-notice.ts`).
+   on the pull request. `roles/review.md` tells the next reviewer to read and
+   answer it. A second review of the same commit has the run id of the first one,
+   so its verdict gets a delivery key of its own (`reviewRunFeedbackKey`).
+2. **The Flywheel gets one line** per verdict, from the deacon's undelivered
+   feedback routine (`repeated-blocker-notice.ts`). It reads `repeatedBlockers`
+   in the journal entry of the delivery.
 3. **Overdeck starts no further round by itself.** The review door refuses a
    request from the PR webhook, deacon-lite, conflict repair, the merge train or
    the stale-approval check (`automatic-review-hold.ts`, HTTP 409
    `not-converging`). `pan review request` and `pan done` start a round, and so
    do the dashboard, unpause and the operator's push; from then on automatic
-   requests work again. Nothing is stored for this.
+   requests work again.
 
 This mechanical gate is separate from reviewer judgment: `roles/review.md`
 requires checking prior fixes first and explaining newly discovered

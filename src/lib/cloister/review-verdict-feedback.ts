@@ -13,8 +13,8 @@
  * `feedback.undelivered` with its reason (PAN-6190).
  * A verdict is never held back (PAN-7298). When a blocker comes back that the
  * author was told about before, the message says so, the Flywheel gets one
- * line, and `automatic-review-hold.ts` stops the rounds Overdeck would start
- * by itself.
+ * line (undelivered-feedback-patrol.ts), and `automatic-review-hold.ts` stops the
+ * rounds Overdeck would start by itself.
  */
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
@@ -33,12 +33,12 @@ import {
   recordFeedbackSkipped,
   type recordFeedbackUndelivered,
   reviewFeedbackKey,
+  reviewRunFeedbackKey,
   verdictEpisodeIdentity,
 } from './feedback-delivery-record.js';
 import { findVerdictReport } from './review-verdict-report.js';
 import { getPrFacts } from './pr-facts.js';
-import { assessReviewConvergence, type RepeatedBlocker } from './review-rounds.js';
-import { tellFlywheelOfRepeatedBlocker } from './review-not-converging-notice.js';
+import { judgeReviewRound, type RepeatedBlocker } from './review-rounds.js';
 import { reportUndeliveredFeedback } from './undelivered-feedback.js';
 
 // PAN-1837: bounded same-key retries for ambiguous keyed deliveries. The
@@ -189,18 +189,22 @@ export async function deliverReviewVerdictFeedback(
   // round artifacts are the source for convergence. Nothing is read off a row.
   const facts = await getPrFacts(issueId);
 
-  // PAN-3151, PAN-7298: did a blocker come back that the author was told about? Judged from the rounds.
-  const { repeated } = assessReviewConvergence(workspacePath, issueId, opts.runId);
-  const repeatedNote = repeatedBlockerNote(issueId, repeated);
 
   // #4035: without a run id the identity is the head plus the review pass
   // episode, so a head that fails, passes, then fails again is told twice.
-  const deliveryIdentity = opts.runId
-    ? `run:${opts.runId}`
+  const dedupKey = opts.runId
+    ? reviewRunFeedbackKey(workspacePath, issueId, opts.runId)
     : facts.headSha
-      ? verdictEpisodeIdentity(`anchor:${facts.headSha}`, passingVerdictCount(workspacePath, 'review'))
+      ? reviewFeedbackKey(issueId, verdictEpisodeIdentity(`anchor:${facts.headSha}`, passingVerdictCount(workspacePath, 'review')))
       : undefined;
-  const dedupKey = deliveryIdentity ? reviewFeedbackKey(issueId, deliveryIdentity) : undefined;
+  // PAN-3151, PAN-7298: did a blocker come back that the author was told about?
+  const { blockers, repeated } = judgeReviewRound(workspacePath, opts.runId, dedupKey);
+  const repeatedNote = repeatedBlockerNote(issueId, repeated);
+  // What the next round is compared with, and what stops automatic rounds and tells the Flywheel.
+  const blockerData = {
+    ...(blockers.length > 0 ? { blockers } : {}),
+    ...(repeated.length > 0 ? { repeatedBlockers: repeated.map(({ heading }) => heading) } : {}),
+  };
   const synthesis = workspacePath && existsSync(workspacePath)
     ? await findLatestSynthesis(workspacePath)
     : null;
@@ -238,7 +242,7 @@ export async function deliverReviewVerdictFeedback(
     undeliveredReason = reason;
     return {
       issueId, kind: 'review', ...(dedupKey ? { dedupKey } : {}), reason, source: 'review-verdict-feedback',
-      ...(fileResult.filePath ? { details: { feedbackPath: fileResult.filePath } } : {}),
+      details: { ...(fileResult.filePath ? { feedbackPath: fileResult.filePath } : {}), ...blockerData },
     };
   };
   // PAN-7274: the entry alone. deacon-lite tells the Flywheel, then the operator, and clears the row.
@@ -249,7 +253,6 @@ export async function deliverReviewVerdictFeedback(
       console.warn(`[review-verdict-feedback] Could not report the undelivered feedback for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
-  if (repeated.length > 0) await tellFlywheelOfRepeatedBlocker(issueId, repeated, dedupKey);
   if (fileResult.success && fileResult.filePath) {
     if (dedupKey && feedbackAlreadyDelivered(workspacePath, dedupKey)) {
       // #4035: the journal records that this verdict's feedback already
@@ -330,7 +333,7 @@ export async function deliverReviewVerdictFeedback(
             if (dedupKey && !deliveryOutcome.deduplicated) {
               recordFeedbackDelivered(workspacePath, {
                 issueId, kind: 'review', dedupKey, agentId: target.agentId, source: 'review-verdict-feedback',
-                ...(repeated.length > 0 ? { details: { repeatedBlockers: repeated } } : {}),
+                details: blockerData,
               });
             }
             if (deliveryOutcome.deduplicated && dedupKey) {

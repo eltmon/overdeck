@@ -1,99 +1,63 @@
 /**
- * Review rounds read from their own artifacts (PAN-3917, FR-7).
+ * Is a review loop making progress? (PAN-3151, PAN-7298)
  *
- * Every review round leaves `.pan/review/<runId>/` with its report. A loop does
- * not converge when a blocker comes back that the author was told about in an
- * earlier round (PAN-7298): the same category at the same file. Different
- * blockers are progress, whatever their number, and so is a blocker whose
- * earlier verdict never reached the author. Whether it did is read from the
- * pipeline journal (`feedback.delivered` under the run's delivery key).
+ * It is not when a blocker comes back that the author was told about before:
+ * the same category at the same file. Different blockers are progress, whatever
+ * their number, and so is a blocker whose earlier verdict never reached the
+ * author. The blockers of the newest round come from its report in
+ * `.pan/review/<runId>/`; the ones the author was told about from the pipeline
+ * journal, where each `feedback.delivered` of a review names them.
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 
 import { Effect } from 'effect';
 
 import { saveAgentState, type AgentState } from '../agents/agent-state.js';
-import { PAN_DIRNAME, WORKSPACE_RUNTIME_DIRNAME } from '../pan-dir/types.js';
-import { isSameBlocker, type BlockingFinding } from '../review-findings.js';
-import { feedbackAlreadyDelivered, reviewFeedbackKey } from './feedback-delivery-record.js';
-import { blockingFindingsForRun } from './review-convergence.js';
-
-export interface ReviewRound {
-  runId: string;
-  findings: BlockingFinding[];
-}
-
-function reviewRootFor(workspacePath: string): string | null {
-  for (const root of [
-    join(workspacePath, PAN_DIRNAME, 'review'),
-    join(workspacePath, WORKSPACE_RUNTIME_DIRNAME, 'review'),
-  ]) {
-    if (existsSync(root)) return root;
-  }
-  return null;
-}
-
-/** Every review run directory in a workspace, oldest first. */
-function listReviewRunDirs(workspacePath: string): string[] {
-  const root = reviewRootFor(workspacePath);
-  if (!root) return [];
-  try {
-    return readdirSync(root)
-      .filter((name) => /^agent-.*-review-/.test(name))
-      .map((name) => ({ path: join(root, name), mtime: statSync(join(root, name)).mtime.getTime() }))
-      .sort((a, b) => a.mtime - b.mtime)
-      .map((entry) => entry.path);
-  } catch {
-    return [];
-  }
-}
-
-/**
- * The blockers of each completed review round, oldest first. Rounds with no readable report are skipped:
- * they carry no evidence either way.
- */
-function reviewCycleSeries(workspacePath: string): ReviewRound[] {
-  return listReviewRunDirs(workspacePath).flatMap((runDir) => {
-    const findings = blockingFindingsForRun(runDir);
-    return findings === null ? [] : [{ runId: basename(runDir), findings }];
-  });
-}
+import { PAN_DIRNAME } from '../pan-dir/types.js';
+import { isSameBlocker, parseBlockingFinding } from '../review-findings.js';
+import { readPipelineJournal } from './pipeline-journal.js';
+import { blockingFindingsForRun, findLatestReviewRunDir } from './review-convergence.js';
 
 /** A blocker of the newest round that the author was told about before. */
 export interface RepeatedBlocker {
   heading: string;
-  /** The earlier round, newest first, whose verdict reached the author. */
-  runId: string;
+  /** When the author was told. */
+  toldAt: string;
 }
 
-export interface ReviewConvergence {
-  converging: boolean;
+export interface ReviewRoundJudgement {
+  /** The headings of the round's blockers, for the journal entry of its delivery. */
+  blockers: string[];
   /** Empty while the loop converges. */
   repeated: RepeatedBlocker[];
 }
 
 /**
- * Is the review loop making progress? Only the rounds after the last approval are judged (PAN-4993):
- * blockers found after one come from new code. `runId` names the round whose verdict is judged; without
- * it, or when it left no report, that is the newest one.
+ * Judges the round `runId`, or the newest one without it. Only deliveries after the last approval count
+ * (PAN-4993): blockers found after one come from new code. `deliveryKey` is the key of this round's own
+ * verdict, which can be journaled already.
  */
-export function assessReviewConvergence(workspacePath: string | undefined, issueId: string, runId?: string): ReviewConvergence {
-  if (!workspacePath) return { converging: true, repeated: [] };
-  const all = reviewCycleSeries(workspacePath);
-  const named = runId ? all.findIndex((round) => round.runId === runId) : -1;
-  const rounds = named === -1 ? all : all.slice(0, named + 1);
-  const episode = rounds.slice(rounds.findLastIndex((round) => round.findings.length === 0) + 1);
-  const newest = episode.at(-1);
-  if (!newest || episode.length < 2) return { converging: true, repeated: [] };
+export function judgeReviewRound(workspacePath: string | undefined, runId?: string, deliveryKey?: string): ReviewRoundJudgement {
+  if (!workspacePath) return { blockers: [], repeated: [] };
+  const named = runId ? join(workspacePath, PAN_DIRNAME, 'review', runId) : null;
+  const runDir = named && existsSync(named) ? named : findLatestReviewRunDir(workspacePath);
+  const findings = (runDir && blockingFindingsForRun(runDir)) || [];
 
-  const told = episode.slice(0, -1).reverse()
-    .filter((round) => feedbackAlreadyDelivered(workspacePath, reviewFeedbackKey(issueId, `run:${round.runId}`)));
-  const repeated = newest.findings.flatMap((finding) => {
-    const before = told.find((round) => round.findings.some((earlier) => isSameBlocker(earlier, finding)));
-    return before ? [{ heading: finding.heading, runId: before.runId }] : [];
-  });
-  return { converging: repeated.length === 0, repeated };
+  const entries = readPipelineJournal(workspacePath);
+  const approvedAt = entries.findLastIndex((entry) => entry.type === 'review.verdict' && entry.data?.['verdict'] === 'APPROVED');
+  const told = entries.slice(approvedAt + 1).reverse()
+    .filter((entry) => entry.type === 'feedback.delivered' && entry.data?.['kind'] === 'review' && (!deliveryKey || entry.data['dedupKey'] !== deliveryKey))
+    .flatMap((entry) => (Array.isArray(entry.data?.['blockers']) ? entry.data['blockers'] : [])
+      .filter((heading): heading is string => typeof heading === 'string')
+      .map((heading) => ({ finding: parseBlockingFinding(heading), at: entry.at })));
+  return {
+    blockers: findings.map(({ heading }) => heading),
+    repeated: findings.flatMap((finding) => {
+      const before = told.find((earlier) => isSameBlocker(earlier.finding, finding));
+      return before ? [{ heading: finding.heading, toldAt: before.at }] : [];
+    }),
+  };
 }
 
 /**

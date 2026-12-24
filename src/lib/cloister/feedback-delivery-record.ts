@@ -66,6 +66,22 @@ export function reviewFeedbackKey(issueId: string, identity: string): string {
   return `review-feedback:${issueId.toLowerCase()}:${createHash('sha256').update(identity).digest('hex').slice(0, 16)}`;
 }
 
+/**
+ * The key of the verdict a review run just gave (PAN-7298). A run id names the commit, so a second review
+ * of the same commit, which an author asks for who disagrees, has the id of the first one. Its verdict is
+ * another one: each time the commit was verified again after a delivery, the key changes.
+ */
+export function reviewRunFeedbackKey(workspacePath: string | undefined, issueId: string, runId: string): string {
+  const first = reviewFeedbackKey(issueId, `run:${runId}`);
+  const entries = workspacePath ? readPipelineJournal(workspacePath) : [];
+  const deliveredAt = entries.findIndex((entry) => entry.type === 'feedback.delivered' && entry.data?.['dedupKey'] === first);
+  if (deliveredAt === -1) return first;
+  const head = /-review-([0-9a-f]{8})$/.exec(runId)?.[1];
+  const again = entries.slice(deliveredAt + 1).filter((entry) => entry.type === 'verification.passed'
+    && typeof entry.data?.['head'] === 'string' && head !== undefined && entry.data['head'].startsWith(head)).length;
+  return again === 0 ? first : reviewFeedbackKey(issueId, `run:${runId}|again:${again}`);
+}
+
 /** True when the journal already records a delivery under this key. */
 export function feedbackAlreadyDelivered(workspacePath: string | undefined, dedupKey: string): boolean {
   if (!workspacePath) return false;
