@@ -318,7 +318,9 @@ writes do not fail cleanup with `ENOTEMPTY`.
 
 `tests/global-setup.ts` points `TMPDIR` at the run's own `pan-test-root-*` folder (PAN-7192), so
 `os.tmpdir()`, `mktemp` and the programs a test starts all create their files there, and the run
-removes the folder when it ends. Still remove your own fixtures: they take space for the whole run,
+removes the folder when it ends. That makes temp paths 20 characters longer than `/tmp`: a unix
+socket path may have at most 107 characters, so give the fixture folder of a socket test a short
+name. A longer path is cut off without an error. Still remove your own fixtures: they take space for the whole run,
 and a run that is killed leaves its folder behind.
 
 Example: `tests/unit/lib/vault/two-machine.e2e.test.ts` (PAN-5783).

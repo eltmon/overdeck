@@ -157,5 +157,6 @@ for (const step of restSteps) {
   const hasHook = `pre${name}` in packageScripts || `post${name}` in packageScripts;
   const command = (!hasHook && packageScripts[name]) || step;
   const result = runCommand(command);
+  if (result.error) console.error(`lint-changed: cannot start "${command}": ${result.error.message}`);
   if (result.status !== 0) process.exit(result.status ?? 1);
 }

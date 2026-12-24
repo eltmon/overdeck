@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { TEAM_AUDIT_FILE } from '../../teams/team-audit.js';
+import { BUDGET_AUDIT_FILE } from '../budget-audit.js';
 import { rotateLogs } from '../log-rotation.js';
 
 let dir: string;
@@ -65,7 +67,7 @@ describe('rotateLogs (PAN-7193)', () => {
 
   it('leaves small logs, other files, folders and symlinks alone', async () => {
     writeFileSync(join(dir, 'small.log'), 'x'.repeat(100));
-    writeFileSync(join(dir, 'events.jsonl'), 'y'.repeat(101));
+    writeFileSync(join(dir, 'sendkeys.jsonl'), 'y'.repeat(101));
     writeFileSync(join(dir, 'notes.txt'), 'z'.repeat(500));
     writeFileSync(join(dir, 'census.log.1'), 'z'.repeat(500));
     mkdirSync(join(dir, 'folder.log'));
@@ -76,10 +78,21 @@ describe('rotateLogs (PAN-7193)', () => {
     expect(await run()).toHaveLength(1);
 
     expect(readdirSync(dir).sort()).toEqual([
-      'census.log.1', 'events.jsonl', 'events.jsonl.1', 'folder.log', 'link.log', 'notes.txt', 'small.log',
+      'census.log.1', 'folder.log', 'link.log', 'notes.txt', 'sendkeys.jsonl', 'sendkeys.jsonl.1', 'small.log',
     ]);
     expect(read('small.log')).toHaveLength(100);
     expect(readFileSync(outside, 'utf-8')).toHaveLength(500);
+  });
+
+  // Their history cannot be rebuilt, and the next `seq` is read from the file.
+  it.each([TEAM_AUDIT_FILE, BUDGET_AUDIT_FILE, 'some-new-record.jsonl'])('never rotates %s, whatever its size', async (name) => {
+    const lines = '{"seq":1}\n'.repeat(100);
+    writeFileSync(join(dir, name), lines);
+
+    expect(await run()).toEqual([]);
+
+    expect(readdirSync(dir)).toEqual([name]);
+    expect(read(name)).toBe(lines);
   });
 
   it('keeps the log and the previous copy when the copy cannot be made', async () => {

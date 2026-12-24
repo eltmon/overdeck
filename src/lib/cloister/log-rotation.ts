@@ -1,7 +1,13 @@
 /**
- * Keeps every log in `<OVERDECK_HOME>/logs` under a size limit (PAN-7193).
+ * Keeps the diagnostic logs in `<OVERDECK_HOME>/logs` under a size limit (PAN-7193).
  *
- * A `.log` or `.jsonl` file over {@link LOG_MAX_BYTES} is copied to
+ * Rotation loses old lines, so it must never touch a record. The audit logs in
+ * the same folder (`team-audit.jsonl`, `budget-audit.jsonl`) promise that no line
+ * is ever removed, and read their next `seq` from the file. A `.jsonl` file is
+ * therefore rotated only when {@link DIAGNOSTIC_JSONL} names it; a new one is
+ * left alone until someone decides that its old lines may go.
+ *
+ * A file over {@link LOG_MAX_BYTES} is copied to
  * `<name>.1`, which replaces the previous copy, and is then emptied in place.
  * It is not renamed: the dashboard, the webhook client and the speech server
  * keep their log open for as long as they run, and would go on writing to the
@@ -20,8 +26,11 @@ import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
 
 export const LOG_MAX_BYTES = 50 * 1024 * 1024;
 
-const LOG_NAME = /\.(log|jsonl)$/;
+/** `.jsonl` files that only help to find a fault: no code reads them back. */
+const DIAGNOSTIC_JSONL: ReadonlySet<string> = new Set(['handoffs.jsonl', 'sendkeys.jsonl']);
 const CHUNK_BYTES = 1024 * 1024;
+
+const isDiagnosticLog = (name: string): boolean => name.endsWith('.log') || DIAGNOSTIC_JSONL.has(name);
 
 export interface LogRotationOptions {
   dir?: string;
@@ -87,7 +96,7 @@ export async function rotateLogs(options: LogRotationOptions = {}): Promise<stri
 
   const actions: string[] = [];
   for (const entry of entries) {
-    if (!entry.isFile() || !LOG_NAME.test(entry.name)) continue; // a symlink is not a file here
+    if (!entry.isFile() || !isDiagnosticLog(entry.name)) continue; // a symlink is not a file here
     const file = join(dir, entry.name);
     let stats: Stats;
     try {
