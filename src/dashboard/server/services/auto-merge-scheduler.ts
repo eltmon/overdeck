@@ -613,7 +613,7 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
         // PAN-7368: a merge that waited its 60 minutes at this head waits for green, or it would start over again and again.
         if (waiting && latestOfPr?.status === 'blocked' && latestOfPr.headSha === gate.facts.headSha
           && latestOfPr.failureReason?.includes(CHECKS_WAIT_OVER)
-          && !approvedAfterScheduling(gate.facts.approvedAt, latestOfPr)) {
+          && !approvedAfterScheduling(gate.facts.approvedAt, latestOfPr, now())) {
           skip(gate.reason ?? 'checks still run');
           continue;
         }

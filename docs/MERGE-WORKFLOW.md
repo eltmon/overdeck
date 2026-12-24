@@ -795,13 +795,16 @@ runs, so an approved PR usually merges at the first tick after its last check.
   without a gap (`approvedAt`); a row older
   than that is blocked, and the scheduler arms a new one. A second approval
   changes nothing; one after a dismissal or a change request does. GitHub keeps
-  no time for a dismissal and a marker comment carries none, so there only the
+  no time for a dismissal, a marker comment carries none, and a time that is
+  still in the future is ignored, so there only the
   look on every tick applies.
 - **Rows inside their window are checked on every executor tick** too: a new
   head, a missing approval, red checks, a draft or a conflict ends the row at
   once. A failed read changes nothing before the row is due. Another head than
   the row's is believed only from an uncached read, because the merge door may
-  have pushed the row's head less than 60 s ago.
+  have pushed the row's head less than 60 s ago. The door's push also drops the
+  cached facts of the issue (`forgetPrFacts`, PAN-7389), because the eligibility
+  is asked first.
 - **A row blocked after 60 minutes of waiting** gets a successor at the same head
   while CI runs only for a newer approval. Otherwise it waits for green, or it
   would start over again and again. A row blocked for another reason, such as
