@@ -26,8 +26,10 @@
  * such limit.
  */
 
-export const MAX_OPEN_READS = 5;
-export const MAX_OPEN_POLLS = 4;
+// measurement branch only: 'old' is the rule of 023ec0a9
+const ARM = typeof localStorage === 'undefined' ? null : localStorage.getItem('measure:gate');
+export const MAX_OPEN_READS = ARM === 'old' ? 4 : 5;
+export const MAX_OPEN_POLLS = ARM === 'old' ? 3 : 4;
 export const READ_LIMIT_MS = 60_000;
 /** The probes that decide whether the server is reachable. Held up behind hung reads, they would call it down. */
 const UNGATED_PATHS: ReadonlySet<string> = new Set(['/api/health', '/api/version']);
@@ -112,7 +114,7 @@ export function installReadGate(
   target: ReadGateTarget = window,
   locks: LockManagerLike | undefined = typeof navigator === 'undefined' ? undefined : navigator.locks,
 ): (() => void) | null {
-  if (target.location.protocol !== 'http:') return null;
+  if (target.location.protocol !== 'http:' || ARM === 'off') return null;
   const innerFetch = target.fetch;
   const send: typeof fetch = (...args) => innerFetch.apply(target, args);
   const waiting: Read[] = [];

@@ -13,7 +13,7 @@
     "test": "vitest run --configLoader runner",
     "test:ui": "vitest --configLoader runner --ui",
     "test:watch": "vitest --configLoader runner",
-    "test:playwright": "node scripts/run-playwright-ci.mjs"
+    "test:playwright": "node scripts/measure-page-load.mjs"
   },
   "dependencies": {
     "@betteroffice/docx": "0.5.1",

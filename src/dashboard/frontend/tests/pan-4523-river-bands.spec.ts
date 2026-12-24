@@ -168,11 +168,26 @@ test.describe('PAN-4523 river bands', () => {
   test('shelf and Doldrums bands render disjoint with no overprinted text', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await context.newPage();
+    await page.addInitScript((arm) => localStorage.setItem('measure:gate', arm), process.env.MEASURE_ARM ?? 'new');
     await installFixtures(page);
+    const began = Date.now();
+    const at = new Map<unknown, number>();
+    const reads: string[] = [];
+    page.on('request', (request) => at.set(request, Date.now()));
+    const done = (request: import('@playwright/test').Request) => {
+      const url = new URL(request.url());
+      if (url.pathname.startsWith('/api/')) reads.push(`${url.pathname} ${at.get(request)! - began}+${Date.now() - at.get(request)!}`);
+    };
+    page.on('requestfinished', done);
+    page.on('requestfailed', done);
     await page.goto(`${dashboard.baseUrl}/god-view`);
 
     await expect(page.locator('[data-testid="confluence-river-canvas"]')).toBeVisible({ timeout: 20_000 });
-    await waitForSeededOrbs(page);
+    let landed = 'yes';
+    await waitForSeededOrbs(page).catch(() => { landed = 'NO'; });
+    const slow = reads.filter((read) => Number(read.split('+')[1]) > 700);
+    console.log(`MEASURE ${process.env.MEASURE_ARM} orbs=${landed} ms=${Date.now() - began} reads=${reads.length} parked=${reads.find((read) => read.startsWith('/api/parked')) ?? 'none'} SLOW ${slow.join(' | ')}`);
+    expect(landed).toBe('yes');
 
     // Let orbs ease into their shelf/Doldrums rows before screenshotting.
     await page.waitForTimeout(2_500);
