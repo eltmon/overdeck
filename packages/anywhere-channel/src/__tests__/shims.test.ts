@@ -4,7 +4,7 @@ import { type Duplex, duplexPair } from 'node:stream';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { channelPathFor, installChannelShims, type ShimLocation, type ShimMachine, type ShimTarget } from '../shims.js';
+import { channelPathFor, installChannelShims, type ChannelRequestInit, type ShimLocation, type ShimMachine, type ShimTarget } from '../shims.js';
 import { ChannelWebSocket } from '../ws-client.js';
 import { acceptFor } from '../ws-frames.js';
 
@@ -165,6 +165,19 @@ describe('installChannelShims', () => {
     expect(seen.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/);
     expect(seen.body.includes(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(true);
     expect(seen.body.toString('latin1')).toContain('filename="shot.png"');
+  });
+
+  it('reports upload progress to onUploadProgress in the fetch options (PAN-7160)', async () => {
+    const m = machine('env-a');
+    const { target } = page(() => m.machine);
+    const onUploadProgress = vi.fn();
+    const init: ChannelRequestInit = { method: 'POST', body: 'x'.repeat(200 * 1024), onUploadProgress };
+    const response = await target.fetch('/api/up', init);
+    expect(response.status).toBe(200);
+    expect(m.seen[0].body.byteLength).toBe(200 * 1024);
+    const [sent, total] = onUploadProgress.mock.lastCall as [number, number];
+    expect(sent).toBe(total);
+    expect(onUploadProgress.mock.calls.length).toBeGreaterThan(2);
   });
 
   it('resolves a 204 to a Response with a null body', async () => {
