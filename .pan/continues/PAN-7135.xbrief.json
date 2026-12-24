@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7135",
   "created": "2026-12-24T03:58:11.683Z",
-  "updated": "2026-12-24T04:21:53.795Z",
+  "updated": "2026-12-24T04:22:20.259Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,9 +128,10 @@
       "doneAt": "2026-12-24T04:20:27.821Z"
     },
     "folded-dot": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7135",
-      "claimedAt": "2026-12-24T04:20:29.557Z"
+      "claimedAt": "2026-12-24T04:20:29.557Z",
+      "doneAt": "2026-12-24T04:22:20.258Z"
     },
     "docs": {
       "status": "completed",
@@ -153,6 +154,22 @@
     "docs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T04:21:53.795Z"
+    },
+    "folded-dot.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:22:20.258Z"
+    },
+    "folded-dot.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:22:20.258Z"
+    },
+    "folded-dot.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:22:20.258Z"
+    },
+    "folded-dot.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:22:20.258Z"
     }
   }
 }
