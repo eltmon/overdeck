@@ -32,6 +32,8 @@ export interface WindowInput {
   workLog: readonly WorkLogEntry[];
   /** PAN-5211: byte offset of the oldest record in memory; > 0 means older history is only on disk. */
   historyStartOffset?: number;
+  /** PAN-7155: the parser that reads the older rows; Codex when absent. */
+  historyFormat?: 'claude';
 }
 
 export interface WindowedRows {

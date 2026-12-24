@@ -1,5 +1,6 @@
 /**
  * PAN-5211: read Codex transcript records by byte range instead of from the parse cache.
+ * PAN-7155: older pages and tool bodies of a bounded Claude conversation come through here too.
  *
  * The parse cache keeps every tool result bounded (`tool-result-bounds.ts`). Expanding a row reads its
  * output record straight from the transcript at the byte location the accumulator recorded, scrubs its
@@ -9,6 +10,8 @@ import { open, type FileHandle } from 'node:fs/promises';
 import { encodeTimelineCursor, type ChatMessage, type TimelineKey, type WorkLogEntry } from '@overdeck/contracts';
 import { createCodexConversationAccumulator, extractCodexToolOutput } from '../codex-conversation-parser.js';
 import { createTranscriptLineSplitter, pushTranscriptLine } from '../incremental-transcript-reader.js';
+import { findClaudeToolEntryFrom, readClaudeRowsInRange } from './claude-transcript-reader.js';
+import { lineStartAtOrAfter, previousLineStart } from './line-starts.js';
 import type { ParseResult, RecordLocation } from './types.js';
 import {
   boundToolResultText,
@@ -21,7 +24,6 @@ import {
 import { selectPageBefore, type WindowedRows, type WindowInput } from './window.js';
 
 const RANGE_READ_CHUNK_BYTES = 1024 * 1024;
-const LINE_SCAN_BLOCK_BYTES = 64 * 1024;
 
 async function readRange(file: string, location: RecordLocation): Promise<Buffer> {
   const handle = await open(file, 'r');
@@ -77,6 +79,7 @@ export interface ToolBodySource {
   readonly pendingToolUse?: ReadonlyMap<string, WorkLogEntry>;
   readonly toolResultLocations?: ParseResult['toolResultLocations'];
   readonly historyStartOffset?: ParseResult['historyStartOffset'];
+  readonly historyFormat?: ParseResult['historyFormat'];
 }
 
 /**
@@ -93,7 +96,9 @@ export async function resolveToolBodyEntry(
   if (entry) return withFullToolResult(sessionFile, parsed.toolResultLocations, entry);
   const historyStart = parsed.historyStartOffset ?? 0;
   if (sessionFile && historyStart > 0 && seq !== undefined && seq < historyStart) {
-    return findCodexToolEntryFrom(sessionFile, seq, toolUseId);
+    return parsed.historyFormat === 'claude'
+      ? findClaudeToolEntryFrom(sessionFile, seq, toolUseId)
+      : findCodexToolEntryFrom(sessionFile, seq, toolUseId);
   }
   return undefined;
 }
@@ -167,40 +172,11 @@ export interface DiskPageOptions {
   readonly windowTargetChars?: number;
 }
 
-export interface CodexRowsBefore {
+export interface RowsBefore {
   readonly messages: ChatMessage[];
   readonly workLog: WorkLogEntry[];
   /** Byte offset of the first record the range read. */
   readonly rangeStart: number;
-}
-
-/** The start of the first line that begins at or after `from` (the byte after a `\n`), or `end`. */
-async function lineStartAtOrAfter(handle: FileHandle, from: number, end: number): Promise<number> {
-  if (from <= 0) return 0;
-  const block = Buffer.alloc(LINE_SCAN_BLOCK_BYTES);
-  // A line starts at `from` when the byte before it is a newline.
-  for (let offset = from - 1; offset < end; offset += LINE_SCAN_BLOCK_BYTES) {
-    const { bytesRead } = await handle.read(block, 0, Math.min(LINE_SCAN_BLOCK_BYTES, end - offset), offset);
-    if (bytesRead === 0) break;
-    const newline = block.subarray(0, bytesRead).indexOf(10);
-    if (newline !== -1) return Math.min(end, offset + newline + 1);
-  }
-  return end;
-}
-
-/** The start of the line that ends just before the line start `lineStart`, scanning back in fixed blocks. */
-async function previousLineStart(handle: FileHandle, lineStart: number): Promise<number> {
-  if (lineStart <= 1) return 0;
-  const block = Buffer.alloc(LINE_SCAN_BLOCK_BYTES);
-  // Byte lineStart - 1 is the newline that ends the previous line; search before it.
-  for (let blockEnd = lineStart - 1; blockEnd > 0;) {
-    const blockStart = Math.max(0, blockEnd - LINE_SCAN_BLOCK_BYTES);
-    const { bytesRead } = await handle.read(block, 0, blockEnd - blockStart, blockStart);
-    const newline = block.subarray(0, bytesRead).lastIndexOf(10);
-    if (newline !== -1) return blockStart + newline + 1;
-    blockEnd = blockStart;
-  }
-  return 0;
 }
 
 /** Parse the records in `[start, end)` with a fresh located accumulator. */
@@ -232,12 +208,13 @@ async function parseRange(
  * PAN-5211 D12: rows from the records just before `beforeOffset`, read from disk. The range starts
  * `stepBytes` back and doubles, up to `maxBytes`, until it holds `minRows` rows or reaches byte 0.
  */
-export async function readCodexRowsBefore(
+export async function readRowsBefore(
   sessionFile: string,
   beforeOffset: number,
   minRows: number,
   options: DiskPageOptions = {},
-): Promise<CodexRowsBefore> {
+  format?: ParseResult['historyFormat'],
+): Promise<RowsBefore> {
   const step = options.stepBytes ?? OLDER_PAGE_READ_STEP_BYTES;
   const max = options.maxBytes ?? OLDER_PAGE_READ_MAX_BYTES;
   const handle = await open(sessionFile, 'r');
@@ -249,13 +226,15 @@ export async function readCodexRowsBefore(
         // and its range starts at that record, so the next page reads before it.
         return { messages: [], workLog: [], rangeStart: await previousLineStart(handle, beforeOffset) };
       }
-      const parsed = await parseRange(handle, sessionFile, scanStart, beforeOffset, options);
+      const parsed: WindowInput = format === 'claude'
+        ? await readClaudeRowsInRange(sessionFile, scanStart, beforeOffset)
+        : await parseRange(handle, sessionFile, scanStart, beforeOffset, options);
       // A range over the accumulator's retained cap drops its oldest rows; report where the kept rows begin,
       // so paging later reads the dropped ones.
       const rangeStart = parsed.historyStartOffset ?? scanStart;
       const rows = parsed.messages.length + parsed.workLog.length;
       if (rows >= minRows || rangeStart === 0 || span >= max) {
-        return { messages: parsed.messages, workLog: parsed.workLog, rangeStart };
+        return { messages: [...parsed.messages], workLog: [...parsed.workLog], rangeStart };
       }
     }
   } finally {
@@ -281,7 +260,7 @@ export async function selectHistoryPageBefore(
   if (page.messages.length + page.workLog.length > 0 || !sessionFile) {
     return { ...page, window: { ...page.window, hasOlder: true, bounded: true } };
   }
-  const older = await readCodexRowsBefore(sessionFile, Math.min(before[1], historyStart), limit, options);
+  const older = await readRowsBefore(sessionFile, Math.min(before[1], historyStart), limit, options, parsed.historyFormat);
   const selected = selectPageBefore(older, before, limit, transcript);
   // A disk-page call whose output lies after the range has no result here. Mark its body as omitted so
   // expanding it asks the server, which reads forward from the call's offset (`?seq=`) to its output.

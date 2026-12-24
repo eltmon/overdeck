@@ -15,7 +15,7 @@ import {
 } from '../../../../lib/agents.js';
 import { capturePane } from '../../../../lib/tmux.js';
 import { readAgentPaneText } from '../../../../lib/terminal-backends/agent-pane-io.js';
-import { parseEntireConversation } from '../../services/conversation-service.js';
+import { readCachedClaudeTranscript, withOpenToolCalls } from '../../services/conversation/claude-transcript-reader.js';
 import { parsePiConversationMessages } from '../../services/pi-conversation-parser.js';
 import { parseOhmypiConversationMessages } from '../../services/ohmypi-conversation-parser.js';
 import { parseCodexConversationMessages } from '../../services/codex-conversation-parser.js';
@@ -156,6 +156,7 @@ type AgentConversationResult =
     transcriptPath?: string;
     toolResultLocations?: ReadonlyMap<string, RecordLocation> | undefined;
     historyStartOffset?: number | undefined;
+    historyFormat?: 'claude' | undefined;
   }
   | { status: 400; body: { error: string } }
   | { status: 404; body: { error: string; checked: string[] } }
@@ -205,7 +206,7 @@ export async function buildAgentConversationResult(
       selected = { ...selected, path: safe.path };
     }
 
-    const rawResult = selected.kind === 'claude' ? await parseEntireConversation(selected.path)
+    const rawResult = selected.kind === 'claude' ? withOpenToolCalls(await readCachedClaudeTranscript(selected.path))
       : selected.kind === 'pi' ? await parsePiConversationMessages(selected.path)
       : selected.kind === 'ohmypi' ? await parseOhmypiConversationMessages(selected.path)
       : selected.kind === 'codex' ? await parseCodexConversationMessages(selected.path)
@@ -213,9 +214,9 @@ export async function buildAgentConversationResult(
       : await sharedTranscriptParser(selected.kind)(selected.path);
     // latestCompactSummary (PAN-4245) is server-internal title/About input, never an HTTP response field.
     // PAN-5211: toolResultLocations and historyStartOffset are server-internal too.
-    const { latestCompactSummary: _latestCompactSummary, toolResultLocations, historyStartOffset, ...parsed } =
+    const { latestCompactSummary: _latestCompactSummary, toolResultLocations, historyStartOffset, historyFormat, parsedFromOffset: _parsedFromOffset, ...parsed } =
       rawResult as typeof rawResult & { latestCompactSummary?: unknown };
-    const serverOnly = { transcriptPath: selected.path, toolResultLocations, historyStartOffset };
+    const serverOnly = { transcriptPath: selected.path, toolResultLocations, historyStartOffset, historyFormat };
     // PAN-4255: the composer effort chip compares what the transcript shows with what was launched.
     const state = isExternalAgentId(id) ? null : getAgentState(id);
     const resolution = state ? resolveRelaunchEffort(state) : null;
@@ -256,14 +257,14 @@ async function buildAgentSubagentResult(
     return { status: 404, body: { error: `No subagent ${subagentId} found for ${id}.`, checked: [] } };
   }
   const rawResult = resolved.kind === 'claude'
-    ? await parseEntireConversation(resolved.path)
+    ? withOpenToolCalls(await readCachedClaudeTranscript(resolved.path))
     : await parseCodexConversationMessages(resolved.path);
   // latestCompactSummary (PAN-4245) is server-internal title/About input, never an HTTP response field.
   // PAN-5211: toolResultLocations and historyStartOffset are server-internal too.
-  const { latestCompactSummary: _latestCompactSummary, toolResultLocations, historyStartOffset, ...result } =
+  const { latestCompactSummary: _latestCompactSummary, toolResultLocations, historyStartOffset, historyFormat, parsedFromOffset: _parsedFromOffset, ...result } =
     rawResult as typeof rawResult & { latestCompactSummary?: unknown };
   return {
-    status: 200, transcriptPath: resolved.path, toolResultLocations, historyStartOffset,
+    status: 200, transcriptPath: resolved.path, toolResultLocations, historyStartOffset, historyFormat,
     body: { ...result, streaming: false },
   };
 }
@@ -289,12 +290,12 @@ export async function buildAgentConversationWindowResult(
   const result = await buildAgentConversationResult(id, subagentId === null ? {} : { subagentId });
   if (result.status !== 200) return result;
   if (page) {
-    const input = { ...result.body, historyStartOffset: result.historyStartOffset };
+    const input = { ...result.body, historyStartOffset: result.historyStartOffset, historyFormat: result.historyFormat };
     const transcript = await transcriptIdAt(result.transcriptPath);
     return { status: 200, body: await selectHistoryPageBefore(input, result.transcriptPath, page.before, page.limit, transcript) };
   }
   if (query.get('window') === 'initial') {
-    const input = { ...result.body, historyStartOffset: result.historyStartOffset };
+    const input = { ...result.body, historyStartOffset: result.historyStartOffset, historyFormat: result.historyFormat };
     return { status: 200, body: { ...result.body, ...selectInitialWindow(input, await transcriptIdAt(result.transcriptPath)) } };
   }
   return { status: 200, body: result.body };
@@ -312,6 +313,7 @@ export async function buildAgentToolBodyResult(
     workLog: result.body.workLog,
     toolResultLocations: result.toolResultLocations,
     historyStartOffset: result.historyStartOffset,
+    historyFormat: result.historyFormat,
   }, toolUseId, opts.seq);
   return entry ? { status: 200, body: { entry } } : { status: 404, body: { error: 'Tool entry not found' } };
 }

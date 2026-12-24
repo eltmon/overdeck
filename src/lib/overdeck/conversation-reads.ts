@@ -54,9 +54,9 @@ import { getEventStore } from '../../dashboard/server/event-store.js';
 import {
   computeContextUsage,
   contextUsageFromParseResult,
-  parseConversationMessages,
+  parseEntireConversation,
   parseFromLastCompactBoundary,
-  type ParseState,
+  type ParseResult,
 } from '../../dashboard/server/services/conversation-service.js';
 import { resolveConversationGitInfo } from '../../dashboard/server/services/git-info.js';
 import { resolveConversationMessageLocator } from '../../dashboard/server/services/conversation-message-resolver.js';
@@ -64,6 +64,7 @@ import { isPiSessionFile, parsePiConversationMessages } from '../../dashboard/se
 import { isOhmypiSessionFile, parseOhmypiConversationMessages } from '../../dashboard/server/services/ohmypi-conversation-parser.js';
 import { parseCodexConversationMessages } from '../../dashboard/server/services/codex-conversation-parser.js';
 import { parseAcpConversationMessages } from '../../dashboard/server/services/acp-conversation-parser.js';
+import { readClaudeTranscript, withOpenToolCalls, type ClaudeTranscriptRead } from '../../dashboard/server/services/conversation/claude-transcript-reader.js';
 import { isCompacting } from '../../dashboard/server/services/conversation-compaction.js';
 import { listCodexSubagents, resolveCodexSubagentTranscript } from '../../dashboard/server/services/conversation/codex-subagents.js';
 import { listSubagentMetas, subagentTranscriptPath } from '../../dashboard/server/services/conversation/subagents.js';
@@ -105,7 +106,7 @@ export interface ConversationReadDependencies {
   shouldReportUnresolvedLiveSession(conv: Pick<Conversation, 'status' | 'harness'> | null | undefined): boolean;
 }
 
-export type ConversationMessagesParseResult = Awaited<ReturnType<typeof parseConversationMessages>>;
+export type ConversationMessagesParseResult = ParseResult;
 
 function result(body: unknown, status?: number): ConversationReadResult {
   return status === undefined ? { body } : { body, status };
@@ -252,7 +253,7 @@ const messagesCache = new Map<
     size: number;
     result: ConversationMessagesParseResult;
     byteOffset: number;
-    parseState: ParseState | undefined;
+    claudeRead?: ClaudeTranscriptRead;
   }
 >();
 
@@ -281,6 +282,7 @@ export async function getCachedMessages(
   }
 
   let parsed: ConversationMessagesParseResult;
+  let claudeRead: ClaudeTranscriptRead | undefined;
 
   if (isCodexSessionFile(sessionFile)) {
     parsed = await parseCodexConversationMessages(sessionFile);
@@ -298,69 +300,13 @@ export async function getCachedMessages(
     parsed = await parsePiConversationMessages(sessionFile);
   } else if (isSpecialist) {
     parsed = await parseFromLastCompactBoundary(sessionFile);
-  } else if (
-    cached &&
-    cached.parseState &&
-    cached.byteOffset <= fileStats.size &&
-    cached.size <= fileStats.size
-  ) {
-    const incremental = await parseConversationMessages(sessionFile, cached.byteOffset, cached.parseState);
-    if (incremental.byteOffset < cached.byteOffset) {
-      parsed = await parseConversationMessages(sessionFile, 0);
-    } else {
-      const cachedResult = cached.result;
-      const mergedFileEdits = new Map(cachedResult.fileEditsByAssistantId ?? []);
-      for (const [k, v] of incremental.fileEditsByAssistantId ?? []) {
-        const existing = mergedFileEdits.get(k);
-        mergedFileEdits.set(k, existing ? [...existing, ...v] : v);
-      }
-      parsed = {
-        messages: cachedResult.messages.concat(incremental.messages),
-        workLog: cachedResult.workLog.concat(incremental.workLog),
-        byteOffset: incremental.byteOffset,
-        streaming: incremental.streaming,
-        totalCost: cachedResult.totalCost + incremental.totalCost,
-        totalTokens: cachedResult.totalTokens + incremental.totalTokens,
-        latestAssistantUsage: incremental.latestAssistantUsage,
-        observedEffort: incremental.observedEffort,
-        contextBoundaryOffset: incremental.contextBoundaryOffset,
-        contextActiveBytes: incremental.contextActiveBytes,
-        pendingToolUse: incremental.pendingToolUse,
-        unresolvedResults: incremental.unresolvedResults,
-        lastSequence: incremental.lastSequence,
-        mtimeMs: incremental.mtimeMs,
-        proposedPlan: incremental.proposedPlan ?? cachedResult.proposedPlan,
-        compactBoundaries: (cachedResult.compactBoundaries ?? []).concat(incremental.compactBoundaries ?? []),
-        planToolUseIds: incremental.planToolUseIds,
-        permissionMode: incremental.permissionMode ?? cachedResult.permissionMode,
-        fileEditsByAssistantId: mergedFileEdits,
-        countedUsageIds: incremental.countedUsageIds,
-        latestCompactSummary: incremental.latestCompactSummary ?? cachedResult.latestCompactSummary,
-      };
-    }
   } else {
-    parsed = await parseConversationMessages(sessionFile, 0);
+    // PAN-7155: the end of a large transcript first, then only the bytes appended since.
+    claudeRead = await readClaudeTranscript(sessionFile, cached?.claudeRead);
+    parsed = withOpenToolCalls(claudeRead.result);
   }
 
-  messagesCache.set(cacheKey, {
-    mtimeMs: fileStats.mtimeMs,
-    size: fileStats.size,
-    result: parsed,
-    byteOffset: parsed.byteOffset,
-    parseState: {
-      pendingToolUse: parsed.pendingToolUse,
-      unresolvedResults: parsed.unresolvedResults,
-      lastSequence: parsed.lastSequence,
-      planToolUseIds: parsed.planToolUseIds,
-      proposedPlan: parsed.proposedPlan,
-      latestAssistantUsage: parsed.latestAssistantUsage,
-      observedEffort: parsed.observedEffort,
-      contextBoundaryOffset: parsed.contextBoundaryOffset,
-      permissionMode: parsed.permissionMode,
-      countedUsageIds: parsed.countedUsageIds,
-      latestCompactSummary: parsed.latestCompactSummary,
-    },
-  });
+  messagesCache.set(cacheKey, { mtimeMs: fileStats.mtimeMs, size: fileStats.size, result: parsed, byteOffset: parsed.byteOffset, claudeRead });
   if (messagesCache.size > MESSAGES_CACHE_MAX) {
     const firstKey = messagesCache.keys().next().value;
     if (firstKey !== undefined) messagesCache.delete(firstKey);
@@ -616,6 +562,12 @@ async function resolveConversationTranscript(
   return { kind: 'found', conv, parentSessionFile, sessionFile };
 }
 
+/** `?window=all` exports every row. A bounded Claude conversation is read whole for it, on request only. */
+async function allRows(sessionFile: string, parsed: ConversationMessagesParseResult) {
+  const { messages, workLog } = parsed.historyFormat === 'claude' ? await parseEntireConversation(sessionFile) : parsed;
+  return { messages, workLog };
+}
+
 export async function getConversationMessagesRead(
   name: string,
   deps: Pick<ConversationReadDependencies, 'resolveSessionFile' | 'shouldReportUnresolvedLiveSession'>,
@@ -648,7 +600,9 @@ export async function getConversationMessagesRead(
         const transcript = transcriptIdOf(await stat(sessionFile));
         return result(await selectHistoryPageBefore(parsed, sessionFile, options.before, options.limit, transcript));
       }
-      if (agentId === undefined && conv && !browseCopy && (parsed.totalCost > 0 || parsed.totalTokens > 0)) {
+      // PAN-7155: a read that began inside the file has partial totals, so they never replace the stored ones.
+      const partialTotals = (parsed.parsedFromOffset ?? 0) > 0;
+      if (agentId === undefined && conv && !browseCopy && !partialTotals && (parsed.totalCost > 0 || parsed.totalTokens > 0)) {
         updateConversationCost(conv.name, parsed.totalCost, parsed.totalTokens);
       }
 
@@ -660,7 +614,7 @@ export async function getConversationMessagesRead(
         : undefined;
 
       const rows = options.mode === 'all'
-        ? { messages: parsed.messages, workLog: parsed.workLog }
+        ? await allRows(sessionFile, parsed)
         : options.mode === 'latest'
           ? selectNewest(parsed, options.limit, transcriptIdOf(await stat(sessionFile)))
           : selectInitialWindow(parsed, transcriptIdOf(await stat(sessionFile)));
@@ -668,8 +622,8 @@ export async function getConversationMessagesRead(
       return result({
         ...rows,
         streaming: parsed.streaming,
-        totalCost: browseCopy ? 0 : parsed.totalCost,
-        totalTokens: browseCopy ? 0 : parsed.totalTokens,
+        totalCost: browseCopy ? 0 : partialTotals ? (agentId === undefined && conv?.totalCost) || 0 : parsed.totalCost,
+        totalTokens: browseCopy ? 0 : partialTotals ? (agentId === undefined && conv?.totalTokens) || 0 : parsed.totalTokens,
         proposedPlan: parsed.proposedPlan,
         compactBoundaries: (parsed.compactBoundaries?.length ?? 0) > 0 ? parsed.compactBoundaries : undefined,
         compacting: isCompacting(sessionFile) || undefined,

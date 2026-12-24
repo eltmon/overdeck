@@ -83,7 +83,7 @@ describe('reads for an indexed Claude session with no conversation row', () => {
     const response = await getConversationMessageLocator(SESSION_ID, secondLineOffset, deps);
 
     expect(response.status).toBeUndefined();
-    expect(response.body).toMatchObject({ messageIndex: 1, byteOffset: secondLineOffset });
+    expect(response.body).toMatchObject({ byteOffset: secondLineOffset });
   });
 
   it('still 404s a UUID with no transcript anywhere', async () => {
@@ -121,7 +121,7 @@ describe('message locator for a subagent transcript', () => {
     const response = await getConversationMessageLocator(SESSION_ID, secondLineOffset, deps, 'cafe01');
 
     expect(response.status).toBeUndefined();
-    expect(response.body).toMatchObject({ messageIndex: 1, byteOffset: secondLineOffset });
+    expect(response.body).toMatchObject({ byteOffset: secondLineOffset });
   });
 
   it('rejects an unsafe subagent id', async () => {

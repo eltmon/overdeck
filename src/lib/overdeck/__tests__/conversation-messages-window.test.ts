@@ -20,12 +20,17 @@ const parseConversationMessagesMock = vi.hoisted(() => vi.fn());
 vi.mock('../../../dashboard/server/event-store.js', () => ({
   getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
 }));
+vi.mock('../../../dashboard/server/services/conversation/claude-transcript-reader.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../dashboard/server/services/conversation/claude-transcript-reader.js')>()),
+  readClaudeTranscript: async (file: string) => ({ result: await parseConversationMessagesMock(file) }),
+  withOpenToolCalls: (result: unknown) => result,
+}));
 vi.mock('../../../dashboard/server/services/conversation-service.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../dashboard/server/services/conversation-service.js')>();
-  return { ...actual, parseConversationMessages: parseConversationMessagesMock };
+  return { ...actual };
 });
 
-const { createConversation } = await import('../conversations.js');
+const { createConversation, getConversationByName } = await import('../conversations.js');
 const { closeOverdeckDatabase } = await import('../infra.js');
 const { getConversationMessagesRead } = await import('../conversation-reads.js');
 const { subagentTranscriptPath } = await import('../../../dashboard/server/services/conversation/subagents.js');
@@ -89,6 +94,27 @@ afterAll(() => {
   closeOverdeckDatabase();
   delete process.env.OVERDECK_HOME;
   rmSync(TEST_HOME, { recursive: true, force: true });
+});
+
+describe('a Claude conversation read from the end of its file (PAN-7155)', () => {
+  it('never replaces stored totals with totals of the part it read, and exports every row on request', async () => {
+    const { name, sessionFile } = fixture(10);
+    const deps = depsFor(sessionFile);
+    await getConversationMessagesRead(name, deps);
+    expect(getConversationByName(name)?.totalCost).toBe(1.5);
+
+    writeFileSync(sessionFile, `${JSON.stringify({ type: 'user', uuid: 'on-disk', timestamp: at(0), message: { content: 'only on disk' } })}\n`);
+    parseConversationMessagesMock.mockImplementation(async () => ({
+      ...parseResult(10), totalCost: 0.2, totalTokens: 7, historyStartOffset: 500, historyFormat: 'claude', parsedFromOffset: 500,
+    }));
+    const body = (await getConversationMessagesRead(name, deps)).body as WindowBody;
+    expect(body.totalCost).toBe(1.5);
+    expect(body.window).toMatchObject({ hasOlder: true, bounded: true });
+    expect(getConversationByName(name)).toMatchObject({ totalCost: 1.5, totalTokens: 1000 });
+
+    const all = (await getConversationMessagesRead(name, deps, undefined, { mode: 'all' })).body as WindowBody;
+    expect(all.messages.map((m) => m.id)).toEqual(['on-disk']);
+  });
 });
 
 describe('getConversationMessagesRead windowing (PAN-4558)', () => {

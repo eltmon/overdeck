@@ -24,7 +24,7 @@ async function transcriptIdAt(sessionFile: string): Promise<string | undefined> 
   return stat(sessionFile).then(transcriptIdOf, () => undefined);
 }
 
-const claudeInitialSnapshot = sharedTranscriptParser('claude-initial');
+const claudeInitialSnapshot = sharedTranscriptParser('claude-window');
 
 /** PAN-6467: a first subagent listing slower than this is logged; a warm listing takes milliseconds, so it flags only a cold scan. */
 export const SLOW_SUBAGENT_LISTING_MS = 5_000;
@@ -55,7 +55,12 @@ export function streamClaudeTranscript(
         }
         const priorState = parseStateFromSnapshot(initial);
         const transcript = await transcriptIdAt(sessionFile);
-        const rows = { messages: initial.messages, workLog: [...initial.workLog, ...initial.pendingToolUse.values()] };
+        const rows = {
+          messages: initial.messages,
+          workLog: [...initial.workLog, ...initial.pendingToolUse.values()],
+          historyStartOffset: initial.historyStartOffset,
+          historyFormat: initial.historyFormat,
+        };
         const initialMetadata = {
           streaming: initial.streaming,
           proposedPlan: initial.proposedPlan,
