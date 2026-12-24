@@ -10,7 +10,7 @@
  * reported, and keep the injected `deps.readBranch` seam per-issue (and
  * git-free).
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -878,6 +878,28 @@ describe('batch door pre-indexing (PAN-6480)', () => {
     expect(states.get('PAN-8')?.state).toBe('planned');
     expect(states.get('PAN-9')?.state).toBe('planned');
     expect(states.get('PAN-10')?.state).toBe('backlog');
+  });
+
+  it('keeps a specs listing until the folder changes (PAN-7176)', async () => {
+    const specsDir = join(projectPath, 'workspaces', 'feature-pan-9', '.pan', 'specs');
+    mkdirSync(specsDir, { recursive: true });
+    const settled = new Date(Date.now() - 60_000);
+    utimesSync(specsDir, settled, settled);
+    const stateOf9 = async () => (await loadIssueStatesForProject(projectPath, ['PAN-9'], {
+      panes: [], issues: openIssues(['PAN-9']), listPullRequests: async () => [], readBranch: async () => null, isDeftPipeline: async () => false,
+    })).get('PAN-9')?.state;
+    const spec = join(specsDir, 'pan-9.xbrief.json');
+
+    expect(await stateOf9()).toBe('backlog');
+    // The old mtime put back: the folder looks unchanged, so nothing lists it again.
+    writeFileSync(spec, '{}\n', 'utf8');
+    utimesSync(specsDir, settled, settled);
+    expect(await stateOf9()).toBe('backlog');
+    // A real change is seen at once, and so is one right after it.
+    writeFileSync(join(specsDir, 'other.txt'), '', 'utf8');
+    expect(await stateOf9()).toBe('planned');
+    rmSync(spec);
+    expect(await stateOf9()).toBe('backlog');
   });
 
   it('derives parked only for the issue named in parked.md, equal to parkedListedIn', async () => {
