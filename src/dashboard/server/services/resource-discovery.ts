@@ -19,7 +19,7 @@ import {
   PAN_DIRNAME,
 } from '../../../lib/pan-dir/index.js';
 import { findSpecByIssue } from '../../../lib/pan-dir/specs.js';
-import { findDraftPrd } from '../../../lib/prd-locations.js';
+import { createDraftPrdFinder } from '../../../lib/prd-locations.js';
 import { listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from '../../../lib/projects.js';
 import { listWorkspaces } from '../../../lib/workspaces/resolver.js';
 import {
@@ -749,6 +749,7 @@ async function computeResourceAllocatedIssues(
     }
   }
 
+  const findDraftPrd = createDraftPrdFinder();
   await Promise.all([...issueMap.values()].map(async (issue) => {
     const project = resolveProjectRef(issue.issueId);
     if (!project) return;
