@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6087",
   "created": "2026-12-24T04:15:44.645Z",
-  "updated": "2026-12-24T05:52:36.713Z",
+  "updated": "2026-12-24T05:52:37.839Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "docs-origin.ac2": {
       "status": "completed",
       "doneAt": "2026-12-24T05:52:36.712Z"
+    },
+    "docs-handoff": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6087",
+      "claimedAt": "2026-12-24T05:52:37.839Z"
     }
   },
   "agentModel": "claude-sonnet-5-6"
