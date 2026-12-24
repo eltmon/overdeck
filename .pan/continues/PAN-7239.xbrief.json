@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7239",
   "created": "2026-12-24T06:44:25.258Z",
-  "updated": "2026-12-24T06:53:16.647Z",
+  "updated": "2026-12-24T06:53:20.879Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,7 +74,7 @@
     "regenerate-after-7219": {
       "status": "pending",
       "claimedBy": "agent-pan-7239",
-      "claimedAt": "2026-12-24T06:53:16.647Z"
+      "claimedAt": "2026-12-24T06:53:20.879Z"
     }
   }
 }
