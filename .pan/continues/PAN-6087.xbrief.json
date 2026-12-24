@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6087",
   "created": "2026-12-24T04:15:44.645Z",
-  "updated": "2026-12-24T05:46:25.033Z",
+  "updated": "2026-12-24T05:46:25.990Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,6 +54,11 @@
     "cli-route-tests.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T05:46:25.033Z"
+    },
+    "refuse-duplicate-handoff": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6087",
+      "claimedAt": "2026-12-24T05:46:25.990Z"
     }
   },
   "agentModel": "claude-sonnet-5-6"
