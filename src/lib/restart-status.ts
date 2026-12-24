@@ -77,6 +77,9 @@ async function releaseRestartEventsLock(): Promise<void> {
 export type RestartTrigger = 'pan reload' | 'pan restart' | 'watchdog';
 export type RestartPhase = 'stopping' | 'healthy' | 'failed';
 
+/** `reason` of a `pan reload --green` that stopped because it could not tell what to build (PAN-7173). */
+export const GREEN_TARGET_UNKNOWN_REASON = 'green-target-unknown';
+
 export interface RestartStatus {
   ts: string;
   trigger: RestartTrigger;

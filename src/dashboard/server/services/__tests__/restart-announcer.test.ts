@@ -154,6 +154,31 @@ describe('describeRestart', () => {
   });
 });
 
+describe('a --green that could not tell what to build (PAN-7173)', () => {
+  const failedReload: RestartStatus = {
+    ts: RESTART_TS,
+    trigger: 'pan reload',
+    success: false,
+    phase: 'failed',
+    error: 'the running dashboard did not report its build (3 tries, the last one: no answer within 8000ms)',
+    durationMs: 34_000,
+    attempts: 1,
+    initiator: 'conv-flywheel-orchestrator',
+  };
+
+  it('says that no green build was deployed when --green could not tell what to build', () => {
+    const entry = describeRestart({ ...failedReload, reason: 'green-target-unknown' });
+    expect(entry.message).toBe('No green build was deployed: pan reload --green by the flywheel orchestrator could not tell what to build');
+    expect(entry.audience).toBe('feed');
+    expect(entry.level).toBe('error');
+    expect(entry.details).toContain('no answer within 8000ms');
+  });
+
+  it('keeps the restart wording for any other failed reload', () => {
+    expect(describeRestart(failedReload).message).toBe('Dashboard restart via pan reload by the flywheel orchestrator failed');
+  });
+});
+
 describe('restart rows in the activity feed (PAN-6732 FR-10)', () => {
   function feedOf(entries: EmitActivityOptions[]) {
     const fold = createActivityFeedFold();

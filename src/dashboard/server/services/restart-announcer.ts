@@ -24,7 +24,7 @@ import {
   emitActivityEntry,
   type EmitActivityOptions,
 } from '../../../lib/activity-logger.js';
-import { readRestartStatus, writeRestartStatus, type RestartStatus } from '../../../lib/restart-status.js';
+import { GREEN_TARGET_UNKNOWN_REASON, readRestartStatus, writeRestartStatus, type RestartStatus } from '../../../lib/restart-status.js';
 import { getSetting, setSetting } from '../../../lib/overdeck/control-settings.js';
 import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
 import { isSupervisorUnitFailed, SUPERVISOR_UNIT_NAME } from '../../../lib/systemd.js';
@@ -141,6 +141,8 @@ export function describeRestart(
     };
   }
   const actor = describeInitiator(status.initiator, resolveConversation);
+  // PAN-7173: nothing was restarted, so "restart failed" would hide that a deploy is missing.
+  const greenTargetUnknown = !status.success && status.reason === GREEN_TARGET_UNKNOWN_REASON;
   return {
     ...(status.success ? { id: restartActivityId(status) } : {}),
     source: 'dashboard',
@@ -148,7 +150,9 @@ export function describeRestart(
     audience: 'feed',
     message: status.success
       ? `Dashboard restarted via ${status.trigger}${actor} (${seconds}s)`
-      : `Dashboard restart via ${status.trigger}${actor} failed`,
+      : greenTargetUnknown
+        ? `No green build was deployed: pan reload --green${actor} could not tell what to build`
+        : `Dashboard restart via ${status.trigger}${actor} failed`,
     details: status.error,
     issueId: status.issueId,
     link: initiatorLink(status.initiator, resolveConversation),
