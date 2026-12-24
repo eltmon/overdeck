@@ -22,7 +22,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 fail=0
 
@@ -175,9 +175,11 @@ update_tmux_probe_baseline() {
 
 check_all() {
   # The oracle module must exist and export the three entry points.
-  require_reference "$LIVENESS_MODULE" 'export async function isAlive' 'liveness module'
-  require_reference "$LIVENESS_MODULE" 'export function isIdle' 'liveness module'
-  require_reference "$LIVENESS_MODULE" 'export function idleAgeMs' 'liveness module'
+  local entry module=""
+  [[ ! -f "$LIVENESS_MODULE" ]] || module="$(< "$LIVENESS_MODULE")"
+  for entry in 'export async function isAlive' 'export function isIdle' 'export function idleAgeMs'; do
+    [[ "$module" == *"$entry"* ]] || require_reference "$LIVENESS_MODULE" "$entry" 'liveness module'
+  done
 
   # PAN-3926: no synchronous liveness door. A sync probe can only ask tmux
   # (Herdr answers over an async socket), so it reads every Herdr agent dead.

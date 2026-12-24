@@ -1173,7 +1173,8 @@ again. `DELETE …/team/dashboard-access/:tokenId` revokes at once (actor
 
 **Audit log.** `${OVERDECK_HOME}/logs/team-audit.jsonl`, written only through
 `appendTeamAudit` (`src/lib/teams/team-audit.ts`): append-only, one line per
-event, `seq` strictly increasing, no rotation, never rewritten. A line is
+event, `seq` strictly increasing, no rotation (the hourly log rotation,
+`src/lib/cloister/log-rotation.ts`, leaves it out), never rewritten. A line is
 `{ v: 1, seq, at, requestId?, actor, action, method?, path?, projectKey,
 issueId?, agentId?, tokenId?, outcome, status?, reason? }` with `outcome`
 `pending`, `allowed`, `denied` or `failed`. It never holds a token, a pairing
