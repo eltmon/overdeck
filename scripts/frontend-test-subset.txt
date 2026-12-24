@@ -1,5 +1,5 @@
-# Frontend Vitest files CI runs (npm run test:frontend-subset, PAN-4697).
-# One path per line, relative to src/dashboard/frontend. Keep the list sorted;
+# RETIRED (PAN-7175): nothing reads this file. Do not add lines: a new frontend test runs in CI
+# by itself. PAN-3532 deletes this file; until then it stays to avoid conflicts. Old header below:
 # add a new must-run frontend test on its own line in sorted position.
 # .gitattributes marks this file merge=union, so concurrent additions merge cleanly.
 # A union merge can leave lines unsorted or duplicated; the runner dedupes.
