@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T04:45:49.765Z",
+  "updated": "2026-12-24T04:54:40.655Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,9 +64,10 @@
       "doneAt": "2026-12-24T04:30:21.208Z"
     },
     "origin-recording": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7204",
-      "claimedAt": "2026-12-24T04:30:22.569Z"
+      "claimedAt": "2026-12-24T04:30:22.569Z",
+      "doneAt": "2026-12-24T04:54:40.654Z"
     },
     "outline-route": {
       "status": "blocked"
@@ -121,6 +122,26 @@
     "marks-logic.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T04:45:49.765Z"
+    },
+    "origin-recording.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:54:40.654Z"
+    },
+    "origin-recording.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:54:40.654Z"
+    },
+    "origin-recording.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:54:40.654Z"
+    },
+    "origin-recording.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:54:40.654Z"
+    },
+    "origin-recording.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:54:40.654Z"
     }
   }
 }
