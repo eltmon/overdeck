@@ -4625,7 +4625,8 @@ running is skipped and logged, never stacked.
    No clear answer stops nothing, and the activity feed says so after an hour. An
    agent with work in the last 10 minutes gets one line first, and the Flywheel
    one; it is stopped at a pass at least 2 minutes later, and until then the
-   panes, containers and files of the issue stay. A `conv-*` session is never
+   panes, containers and files of the issue stay. The same holds for a `pan spawn`
+   worker whose pane is working. A `conv-*` session is never
    stopped. In shadow mode the ticket stays open in the tracker, so this routine
    stops nothing there; close-out stops the agents itself.
    It runs beside the patrol as a single-flight pass started by each tick

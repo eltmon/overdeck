@@ -44,7 +44,27 @@ describe('issueClosedNow (PAN-7311)', () => {
     for (let minute = 0; minute < 60; minute += 1, now += MINUTE) await expect(issueClosedNow('PAN-1', d)).resolves.toBe(false);
     expect(d.announce).not.toHaveBeenCalled();
     await expect(issueClosedNow('PAN-1', d)).resolves.toBe(false);
-    expect(d.announce).toHaveBeenCalledWith('closed-issue-doubt:PAN-1', expect.stringMatching(/PAN-1 is closed, so its agents and containers keep running.*HTTP 502$/), 'PAN-1');
+    expect(d.announce).toHaveBeenCalledWith(expect.stringMatching(/^closed-issue-doubt:PAN-1:\d+$/), expect.stringMatching(/PAN-1 is closed, so its agents and containers keep running.*HTTP 502$/), 'PAN-1');
+  });
+
+  it('says it once per outage, and again in the next one', async () => {
+    const d = deps({ liveState: down() });
+    const outage = async () => { for (let minute = 0; minute < 70; minute += 5, now += 5 * MINUTE) await issueClosedNow('PAN-1', d); };
+    await outage();
+    expect(d.announce).toHaveBeenCalledTimes(1);
+    await issueClosedNow('PAN-1', deps());
+    await outage();
+    expect(d.announce).toHaveBeenCalledTimes(2);
+    expect(d.announce.mock.calls[0]![0]).not.toBe(d.announce.mock.calls[1]![0]);
+  });
+
+  it('does not count an hour across a time in which nothing called the issue closed', async () => {
+    const d = deps({ liveState: down() });
+    await issueClosedNow('PAN-1', d);
+    await issueClosedNow('PAN-1', deps({ maybeClosed: vi.fn(async () => false) }));
+    now += 61 * MINUTE;
+    await issueClosedNow('PAN-1', d);
+    expect(d.announce).not.toHaveBeenCalled();
   });
 
   it('counts the hour again after an answer', async () => {
@@ -79,11 +99,21 @@ describe('stopAnswer (PAN-7311)', () => {
   it('stops a session that cannot be reached after the same time', async () => {
     const d = deps({ idleMs: vi.fn(() => 0), tell: vi.fn(async () => { throw new Error('no pane'); }) });
     await expect(stopAnswer('agent-pan-1', 'PAN-1', d)).resolves.toBe('later');
+    expect(d.tell.mock.calls.at(-1)?.[1 as never]).toContain('It could not be told');
     now += 2 * MINUTE;
     await expect(stopAnswer('agent-pan-1', 'PAN-1', d)).resolves.toBe('stop');
   });
 
-  it('does not count a notice from an earlier close: the issue was reopened meanwhile', async () => {
+  it('tells again when the issue was reopened and closed again within minutes', async () => {
+    const d = deps({ idleMs: vi.fn(() => 0) });
+    await stopAnswer('agent-pan-1', 'PAN-1', d);
+    await issueClosedNow('PAN-1', deps({ liveState: vi.fn(async (): Promise<'open' | 'closed'> => 'open') }));
+    now += 5 * MINUTE;
+    await expect(stopAnswer('agent-pan-1', 'PAN-1', d)).resolves.toBe('later');
+    expect(d.tell).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not count a notice from an earlier close', async () => {
     const d = deps({ idleMs: vi.fn(() => 0) });
     await stopAnswer('agent-pan-1', 'PAN-1', d);
     now += 60 * MINUTE;

@@ -296,6 +296,17 @@ describe('only the tracker that holds the ticket closes it (PAN-7304)', () => {
     expect(await keep(ws())).toContain('.env');
   });
 
+  it.each(['-strike', '-slot-1'])('pan hygiene asks the same about a %s folder (PAN-7311)', async (suffix) => {
+    const keep = () => defaultHygieneRunner.keepWorkspace!(ws(suffix), project);
+    const branch = suffix === '-strike' ? 'strike/lin-1' : 'feature/lin-1-slot-1';
+    landed(worktree(suffix, branch), branch);
+    fake.github = { state: 'OPEN', title: 'x' };
+    expect(await keep()).not.toBeNull();
+    fake.github = { state: 'CLOSED', title: 'x' };
+    writeFileSync(join(ws(suffix), '.env'), 'KEY=1\n');
+    expect(await keep()).toContain('.env');
+  });
+
   it('a project with its issues on GitHub is cleaned up as before', async () => {
     landed(worktree('', 'feature/lin-1'), 'feature/lin-1');
     await reapIssueResidue(project, 'LIN-1');

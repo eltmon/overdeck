@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getPrFacts: vi.fn(),
   isIssueClosed: vi.fn(),
   stopAnswer: vi.fn(),
+  listLiveAgentPanes: vi.fn(),
   listRunningAgents: vi.fn(),
   listProjectsSync: vi.fn(),
   listLiveAgentIds: vi.fn(),
@@ -58,6 +59,7 @@ vi.mock('../../overdeck/issue-projects.js', () => ({
 // a tmux census — under Herdr there is no tmux session to list.
 vi.mock('../../terminal-backends/inventory.js', () => ({
   listLiveAgentIds: mocks.listLiveAgentIds,
+  listLiveAgentPanes: mocks.listLiveAgentPanes,
 }));
 
 // closed-issue-stop.test.ts has the live question and the notice (PAN-7311).
@@ -106,6 +108,7 @@ describe('reconcileClosedIssueAgents', () => {
     mocks.resolveProjectForIssue.mockReturnValue(null);
     mocks.stopAgent.mockReturnValue(Effect.succeed(undefined));
     mocks.stopAnswer.mockResolvedValue('stop');
+    mocks.listLiveAgentPanes.mockResolvedValue([]);
     mocks.isIssueClosed.mockResolvedValue(false);
     mocks.collectClosedIssueResidueSnapshot.mockResolvedValue({ docker: null, sessionNames: new Set<string>() });
     mocks.issueDockerResidue.mockReturnValue(null);
@@ -149,6 +152,27 @@ describe('reconcileClosedIssueAgents', () => {
     mocks.stopAnswer.mockResolvedValue('stop');
     await reconcileClosedIssueAgents();
     expect(mocks.stopAgent).toHaveBeenCalledWith('agent-pan-1613');
+    expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the panes of an issue while a worker without an agent record works, and closes them later (PAN-7311)', async () => {
+    mocks.listRunningAgents.mockReturnValue(Effect.succeed([{ id: 'agent-pan-1613', issueId: 'PAN-1613', role: 'work', status: 'running' }]));
+    mocks.resolveProjectForIssue.mockReturnValue({ path: join(overdeckHome, 'project') });
+    mocks.isIssueClosed.mockResolvedValue(true);
+    mocks.listLiveAgentPanes.mockResolvedValue([
+      { agentId: 'pan-1613-item-2', state: 'working' },
+      { agentId: 'pan-1613-item-1', state: 'idle' },
+      { agentId: 'pan-16130-item-1', state: 'working' },
+    ]);
+    mocks.stopAnswer.mockImplementation(async (id: string) => (id === 'pan-1613-item-2' ? 'later' : 'stop'));
+
+    await reconcileClosedIssueAgents();
+    expect(mocks.stopAgent.mock.calls).toEqual([['agent-pan-1613']]);
+    expect(mocks.stopAnswer.mock.calls.map(([id]) => id)).toEqual(['agent-pan-1613', 'pan-1613-item-2']);
+    expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
+
+    mocks.stopAnswer.mockResolvedValue('stop');
+    await reconcileClosedIssueAgents();
     expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
   });
 
@@ -221,6 +245,7 @@ describe('reconcileClosedIssueAgents', () => {
     mocks.listLiveAgentIds.mockResolvedValue(new Set<string>());
     mocks.stopAgent.mockReturnValue(Effect.succeed(undefined));
     mocks.stopAnswer.mockResolvedValue('stop');
+    mocks.listLiveAgentPanes.mockResolvedValue([]);
     mocks.isIssueClosed.mockResolvedValue(true);
 
     await expect(reconcileClosedIssueAgents()).resolves.toEqual([]);

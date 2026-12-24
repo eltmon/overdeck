@@ -13,6 +13,8 @@ import { PlanDialog } from './PlanDialog';
 // PAN-1048 — SpecialistAgent type retired; specialist-style indicators now
 // derive directly from role-tagged AgentSnapshots (review / test / ship).
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
+import { toast } from 'sonner';
+import { cleanupWorkspace } from '../lib/cleanupWorkspace';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { getIssueWorkAgentMap } from '../lib/workAgents';
 import { useBulkSelection } from '../hooks/useBulkSelection';
@@ -405,9 +407,9 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     // Cleanup workspace if requested
     if (options?.cleanupWorkspace) {
       try {
-        await fetch(`/api/issues/${issue.identifier}/cleanup-workspace`, { method: 'POST', headers: await dashboardMutationJsonHeaders(), });
+        await cleanupWorkspace(issue.identifier);
       } catch (e) {
-        console.error(`Failed to cleanup workspace for ${issue.identifier}:`, e);
+        toast.error(e instanceof Error ? e.message : `Failed to clean up the workspace of ${issue.identifier}`);
       }
     }
 

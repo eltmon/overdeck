@@ -52,34 +52,47 @@ const defaultDeps: ClosedIssueStopDeps = {
 };
 
 const openUntil = new Map<string, number>();
-const doubtSince = new Map<string, number>();
-const noticeAt = new Map<string, number>();
+const doubts = new Map<string, { since: number; said: boolean }>();
+const notices = new Map<string, { at: number; issueId: string }>();
+
+/** The issue is open: what was noted while it looked closed belongs to that close only. */
+function forgetClose(issueId: string): void {
+  doubts.delete(issueId);
+  for (const [agentId, notice] of notices) if (notice.issueId === issueId) notices.delete(agentId);
+}
 
 export function _resetClosedIssueStopForTests(): void {
   openUntil.clear();
-  doubtSince.clear();
-  noticeAt.clear();
+  doubts.clear();
+  notices.clear();
 }
 
 /** Whether the tracker that holds the ticket says "closed" now. Never throws. */
 export async function issueClosedNow(issueId: string, overrides: Partial<ClosedIssueStopDeps> = {}): Promise<boolean> {
   const deps = { ...defaultDeps, ...overrides };
   if (deps.now() < (openUntil.get(issueId) ?? 0)) return false;
-  if (!await deps.maybeClosed(issueId)) return false;
+  if (!await deps.maybeClosed(issueId)) {
+    forgetClose(issueId);
+    return false;
+  }
   let state: 'open' | 'closed';
   try {
     state = await deps.liveState(issueId);
   } catch (error) {
-    const since = doubtSince.get(issueId) ?? deps.now();
-    doubtSince.set(issueId, since);
-    if (deps.now() - since >= DOUBT_NOTICE_MS) {
+    const doubt = doubts.get(issueId) ?? { since: deps.now(), said: false };
+    doubts.set(issueId, doubt);
+    if (!doubt.said && deps.now() - doubt.since >= DOUBT_NOTICE_MS) {
+      doubt.said = true;
       const why = (error instanceof Error ? error.message : String(error)).split('\n')[0];
-      await deps.announce(`closed-issue-doubt:${issueId}`, `Overdeck does not know whether ${issueId} is closed, so its agents and containers keep running. The tracker has given no clear answer for an hour: ${why}`, issueId).catch(() => undefined);
+      await deps.announce(`closed-issue-doubt:${issueId}:${doubt.since}`, `Overdeck does not know whether ${issueId} is closed, so its agents and containers keep running. The tracker has given no clear answer for an hour: ${why}`, issueId).catch(() => undefined);
     }
     return false;
   }
-  doubtSince.delete(issueId);
-  if (state === 'open') openUntil.set(issueId, deps.now() + OPEN_RECHECK_MS);
+  doubts.delete(issueId);
+  if (state === 'open') {
+    forgetClose(issueId);
+    openUntil.set(issueId, deps.now() + OPEN_RECHECK_MS);
+  }
   return state === 'closed';
 }
 
@@ -87,23 +100,23 @@ export async function issueClosedNow(issueId: string, overrides: Partial<ClosedI
 export async function stopAnswer(agentId: string, issueId: string, overrides: Partial<ClosedIssueStopDeps> = {}): Promise<'stop' | 'later' | 'never'> {
   const deps = { ...defaultDeps, ...overrides };
   if (agentId.toLowerCase().startsWith('conv-')) return 'never';
-  const told = noticeAt.get(agentId);
-  // An older notice was for an earlier close: the issue was reopened meanwhile.
+  const told = notices.get(agentId)?.at;
+  // An older notice was for an earlier close.
   if (told !== undefined && deps.now() - told < RECENT_WORK_MS) {
     if (deps.now() - told < STOP_NOTICE_MS) return 'later';
-    noticeAt.delete(agentId);
+    notices.delete(agentId);
     return 'stop';
   }
   const idle = deps.idleMs(agentId);
   if (idle === null || idle >= RECENT_WORK_MS) return 'stop';
 
-  noticeAt.set(agentId, deps.now());
-  const lines: Array<[string, string]> = [
-    [agentId, `The tracker says that ${issueId} is closed, so Overdeck stops this agent in about ${STOP_NOTICE_MS / 60_000} minutes. Commit and push what you need now. If the issue should go on, reopen it in the tracker.`],
-    [FLYWHEEL_CONVERSATION_SESSION, `[Deacon] ${agentId} still worked on ${issueId}, which the tracker says is closed. It was told, and is stopped in about ${STOP_NOTICE_MS / 60_000} minutes unless the issue is reopened.`],
-  ];
-  for (const [session, message] of lines) {
-    await deps.tell(session, message).catch((error: unknown) => console.warn(`[deacon] could not tell ${session} about ${issueId}: ${error instanceof Error ? error.message : String(error)}`));
-  }
+  notices.set(agentId, { at: deps.now(), issueId });
+  const minutes = STOP_NOTICE_MS / 60_000;
+  const tell = (session: string, message: string) => deps.tell(session, message).then(() => true, (error: unknown) => {
+    console.warn(`[deacon] could not tell ${session} about ${issueId}: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  });
+  const reached = await tell(agentId, `The tracker says that ${issueId} is closed, so Overdeck stops this agent in about ${minutes} minutes. Commit and push what you need now. If the issue should go on, reopen it in the tracker.`);
+  await tell(FLYWHEEL_CONVERSATION_SESSION, `[Deacon] ${agentId} still worked on ${issueId}, which the tracker says is closed. It ${reached ? 'was told' : 'could not be told'}, and is stopped in about ${minutes} minutes unless the issue is reopened.`);
   return 'later';
 }
