@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7173",
   "created": "2026-12-24T04:00:56.102Z",
-  "updated": "2026-12-24T04:07:53.283Z",
+  "updated": "2026-12-24T04:07:57.999Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "green-says-why.ac3": {
       "status": "completed",
       "doneAt": "2026-12-24T04:07:53.282Z"
+    },
+    "feed-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7173",
+      "claimedAt": "2026-12-24T04:07:57.998Z"
     }
   }
 }
