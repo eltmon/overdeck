@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7208",
   "created": "2026-12-24T05:46:45.624Z",
-  "updated": "2026-12-24T06:11:57.313Z",
+  "updated": "2026-12-24T06:11:58.305Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -229,6 +229,11 @@
     "phone-line.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T06:11:57.312Z"
+    },
+    "menu-rates": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7208",
+      "claimedAt": "2026-12-24T06:11:58.305Z"
     }
   }
 }
