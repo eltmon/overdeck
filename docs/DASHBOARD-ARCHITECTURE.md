@@ -4931,8 +4931,11 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   a minute for each function and transcript, and never from a worker. Wrap a new step
   whose cost follows the length of a conversation with `conversationWork`
   (`src/lib/conversation-work.ts`). It covers the Claude, pi, ohmypi, kimi, muse and
-  prime-agent parsers, the window selection, the turn index, the edits and the turn
-  windows. The incremental Codex reader is not covered.
+  prime-agent parsers, the window selection and every step of a changes refresh. Not
+  covered: the ACP and Codex readers, discovered sessions, the activity summary and
+  attachments. `tests/unit/lib/overdeck/long-conversation-visits.test.ts` counts how often
+  one action reads the rows of a 20,000-message conversation; an action that starts to
+  read them more often fails there.
 - **Project lookup (PAN-7159).** `findContainingProject` indexes the canonical roots
   once per loaded projects.yaml (and again after 30 s) and walks up from the path,
   so a lookup does not compare the path with every project. The pull request sweep
