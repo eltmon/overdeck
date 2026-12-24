@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { $getRoot, type LexicalEditor } from 'lexical';
 import { SendHorizontal } from 'lucide-react';
-import { ComposerOutageLine } from './ComposerOutageLine';
 import { ComposerPromptEditor, loadDraft } from './ComposerPromptEditor';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import type { SubagentSummary } from './chat-types';
@@ -86,7 +85,6 @@ export function SubagentComposer({ conversation, subagent }: { conversation: Con
           <SendHorizontal size={16} />
         </button>
       </div>
-      <ComposerOutageLine effect="a message can't be sent now" />
     </div>
   );
 }

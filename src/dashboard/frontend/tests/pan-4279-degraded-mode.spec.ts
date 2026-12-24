@@ -27,10 +27,10 @@
 
 import { mkdirSync } from 'node:fs';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { connectionSign } from './fixtures/connection-sign.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
 const SHOT_DIR = 'test-results/pan-4279';
+const BANNER = '[data-component="degraded-mode-banner"]';
 const PIPELINE_VIEW = '[data-component="pipeline-view"]';
 const FIRST_LOAD = '[data-component="first-load-screen"]';
 
@@ -100,15 +100,11 @@ test('keeps cached pages visible and navigable while the server is stopped, then
 
     await dashboard.stop({ keepHome: true });
 
-    const unreachable = connectionSign(page, 'unreachable');
+    const unreachable = page.locator(`${BANNER}[data-phase="unreachable"]`);
     await expect(unreachable).toBeVisible({ timeout: 20_000 });
     await expect(unreachable).toContainText("Can't reach the Overdeck server — showing data from");
-    await unreachable.click();
-    const notice = page.getByTestId('connection-notice');
-    await expect(notice.getByRole('button', { name: 'Retry' })).toBeVisible();
-    await expect(notice.getByRole('button', { name: 'Force Restart' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(notice).toHaveCount(0);
+    await expect(unreachable.getByRole('button', { name: 'Retry' })).toBeVisible();
+    await expect(unreachable.getByRole('button', { name: 'Force Restart' })).toBeVisible();
     await expect(page.locator(PIPELINE_VIEW)).toBeVisible();
     expect(await isHiddenByAncestor(page, PIPELINE_VIEW)).toBe(false);
     await expect(page.locator(FIRST_LOAD)).toHaveCount(0);
@@ -125,7 +121,7 @@ test('keeps cached pages visible and navigable while the server is stopped, then
     await shootBanner(page, 'unreachable');
 
     await restartServer();
-    await expect(connectionSign(page, 'none')).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator(`${BANNER}:not([data-phase="live"])`)).toHaveCount(0, { timeout: 90_000 });
     await expect(page.locator(PIPELINE_VIEW)).toBeVisible();
   } finally {
     await context.close();
@@ -146,7 +142,7 @@ test('reports delayed live updates, never an unreachable server, while only the 
     });
     await page.goto(`${dashboard.baseUrl}/pipeline`, { waitUntil: 'domcontentloaded' });
 
-    const delayed = connectionSign(page, 'delayed');
+    const delayed = page.locator(`${BANNER}[data-phase="delayed"]`);
     await expect(delayed).toBeVisible({ timeout: 20_000 });
     await expect(delayed).toContainText('Live updates are delayed');
     await expect(page.locator(PIPELINE_VIEW)).toBeVisible();
@@ -237,7 +233,7 @@ test('holds a prompt submitted while the server is stopped and sends it once aft
     await expect(page.getByRole('status', { name: 'Loading conversation' })).toHaveCount(0, { timeout: 30_000 });
 
     await dashboard.stop({ keepHome: true });
-    await expect(connectionSign(page, 'unreachable')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(`${BANNER}[data-phase="unreachable"]`)).toBeVisible({ timeout: 20_000 });
 
     await editor.click();
     await page.keyboard.type('held ping');

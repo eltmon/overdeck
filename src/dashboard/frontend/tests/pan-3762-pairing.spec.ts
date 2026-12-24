@@ -20,11 +20,11 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type WebSocket as PageWebSocket } from '@playwright/test';
-import { connectionSign } from './fixtures/connection-sign.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
 const SHOT_DIR = 'test-results/pan-3762';
 const FIRST_LOAD = '[data-component="first-load-screen"]';
+const BANNER = '[data-component="degraded-mode-banner"]';
 
 let dashboard: IsolatedDashboard;
 let internalToken: string;
@@ -71,7 +71,7 @@ test('pairs a fresh browser, then revocation cuts it off', async ({ browser }) =
     expect((await exchange).status()).toBe(200);
     expect((await mint).status()).toBe(200);
     await expect(page.locator(FIRST_LOAD)).toHaveCount(0, { timeout: 30_000 });
-    await expect(connectionSign(page, 'unauthorized')).toHaveCount(0);
+    await expect(page.locator(`${BANNER}[data-phase="unauthorized"]`)).toHaveCount(0);
 
     expect(new URL(page.url()).hash).toBe('');
     const cookies = await context.cookies();

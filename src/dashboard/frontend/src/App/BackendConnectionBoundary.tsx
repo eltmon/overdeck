@@ -14,7 +14,7 @@ import { cancelFullQueryRefresh, requestFullQueryRefresh } from '../lib/fullQuer
 
 /**
  * Degraded mode (PAN-4279) never hides mounted content: the route views stay
- * visible and navigable on the last-known data while the top bar (`ConnectionStatus.tsx`)
+ * visible and navigable on the last-known data while `DegradedModeBanner`
  * reports the outage. The only full-page outage state is the first-load
  * screen, shown when the tab has nothing cached to render.
  */

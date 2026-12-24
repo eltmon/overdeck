@@ -247,33 +247,6 @@ describe('SystemHealthPill', () => {
     }
   });
 
-  it('keeps its words room at all times, and shows a signal in the place of the dot (PAN-7212)', () => {
-    setSnapshot('healthy');
-    const pill = (signal: React.ComponentProps<typeof SystemHealthPill>['signal']) => (
-      <QueryClientProvider client={newQueryClient()}>
-        <DialogProvider><SystemHealthPill signal={signal} notices={signal && <p>{signal.sentence}</p>} /></DialogProvider>
-      </QueryClientProvider>
-    );
-    const { rerender } = render(pill(null));
-    const slot = screen.getByTestId('topbar-signal-slot');
-    const room = slot.className;
-    expect(slot).toBeEmptyDOMElement();
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
-
-    rerender(pill({ phase: 'unreachable', words: 'Offline', sentence: "Can't reach the Overdeck server" }));
-    expect(screen.getByTestId('topbar-signal-slot').className).toBe(room);
-    expect(screen.getByTestId('topbar-signal-slot')).toHaveTextContent('Offline');
-    expect(screen.getByRole('status')).toHaveTextContent("Can't reach the Overdeck server");
-    expect(screen.queryByTestId('system-health-dot')).toBeNull();
-    expect(screen.getByTestId('system-health-pill')).toHaveAccessibleName("Can't reach the Overdeck server · Healthy · 41 GB available");
-
-    fireEvent.click(screen.getByText('Offline'));
-    expect(within(screen.getByRole('dialog')).getByText("Can't reach the Overdeck server")).toBeInTheDocument();
-
-    rerender(pill({ phase: 'new-build', words: 'New version', sentence: 'A newer Overdeck is running.' }));
-    expect(screen.getByTestId('system-health-dot')).toBeInTheDocument();
-  });
-
   it.each([
     ['loading', { data: undefined, isLoading: true, error: null }, 'Measuring system health…'],
     ['fetch error', { data: undefined, isLoading: false, error: new Error('boom') }, 'Health unavailable'],

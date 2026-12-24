@@ -18,7 +18,6 @@ import { isServerWriteBlocked } from '../../lib/connectionState';
 import { isNativeShell } from '../../lib/nativeShell';
 import type { LexicalEditor } from 'lexical';
 import { $createParagraphNode, $createTextNode, $getRoot } from 'lexical';
-import { ComposerOutageLine } from './ComposerOutageLine';
 import { ComposerPromptEditor, loadDraft } from './ComposerPromptEditor';
 import { skillContextForConversation } from './skillSlashCommands';
 import { useConversationChangesContext } from './conversationChanges/ConversationChangesScope';
@@ -772,7 +771,6 @@ function ComposerFooterInput({
           />
         )}
       </div>
-      <ComposerOutageLine effect="your message will wait" />
     </div>
   );
 }

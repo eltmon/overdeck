@@ -621,7 +621,7 @@ More ready signals (PAN-7031):
 - For a request that a `page.goto` or `page.reload` causes, use `nextLoadResponse` (same file): it ignores the old page's polls. `isGet(pathname)` matches a read. The app shell reads `/api/registered-projects` when it mounts, so that read proves the shell is up.
 - For a WebSocket frame, a worker, a report or any other event, log it with `createEventLog` and wait with `until` (`tests/fixtures/event-log.ts`). `recordFrames(page)` logs `/ws/rpc` frames; call it before `goto`.
 - For UI that a page timer removes, drive the page's clock: `page.clock.install()` before `goto`, then `page.clock.runFor(ms)`.
-- To compare positions, read them together with `boxesInOneFrame` (`tests/fixtures/one-frame-boxes.ts`). A notice above the top bar can still come between two `boundingBox()` calls and move everything below it. The connection state moves nothing (PAN-7212); wait for it with `connectionSign` (`tests/fixtures/connection-sign.ts`).
+- To compare positions, read them together with `boxesInOneFrame` (`tests/fixtures/one-frame-boxes.ts`). A spec that closes `/ws/rpc` gets the 35 px "Live updates are delayed" banner 3 s after load, which moves everything below it between two `boundingBox()` calls.
 - A seeded conversation with no transcript stays on "Discovering conversation"; seed a transcript and wait for its text.
 
 After a send, assert the answer's status with its body as the message (`expect(res.status(), await res.text()).toBe(201)`), so a refusal names itself.

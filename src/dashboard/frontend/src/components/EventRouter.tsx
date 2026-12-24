@@ -11,7 +11,7 @@
  *
  * Degraded mode (PAN-4279): EventRouter never shows a blocking overlay. It
  * feeds the connection store (`streamLive`, `serverReachable` via
- * `/api/health` probes, `lastLiveAt`) and the health dot in the top bar (`ConnectionStatus.tsx`) reports
+ * `/api/health` probes, `lastLiveAt`) and the one `DegradedModeBanner` reports
  * the outage. Bootstrap is bounded by `bootstrapTimeoutMs()` — `BOOTSTRAP_TIMEOUT_MS`
  * in the browser, `NATIVE_BOOTSTRAP_TIMEOUT_MS` in the phone app (PAN-6156
  * D-7: a 5+ MB snapshot over a relay can be slower than the browser's

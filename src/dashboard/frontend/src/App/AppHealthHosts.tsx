@@ -4,14 +4,12 @@
  * Each poll lives in its own component, so a poll result re-renders only that
  * leaf and never `DesktopApp`, `AppChrome` or the routed page beneath them.
  */
-import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
-import { ConnectionNotice, NOTICE_BUTTON, useConnectionStatus } from '../components/ConnectionStatus';
-import { useNewBuild } from '../components/NewBuildBanner';
-import { useIsShutDown } from '../components/ShutdownBanner';
-import { SystemHealthPill, type TopBarSignal } from '../components/SystemHealthPill';
+import { DegradedModeBanner } from '../components/DegradedModeBanner';
+import { HiddenWhenShutDown } from '../components/ShutdownBanner';
 import { useConnectionState } from '../lib/connectionState';
 import { requestSettingsSection } from '../lib/settingsSection';
 import { selectDashboardLifecycle, useDashboardStore } from '../lib/store';
@@ -56,13 +54,11 @@ export function BackendHealthPoller() {
 }
 
 /**
- * The health dot with the two notices that come and go by themselves (PAN-7212):
- * the connection (PAN-4279: restarting, unreachable, delayed live updates, then a
- * brief "Reconnected") and a newer build (PAN-5236). They live in the bar, where
- * the room is always there, so they never move the page. The connection is no
- * news once a safe shutdown completes (PAN-5342 D-12).
+ * Degraded mode (PAN-4279) — the one outage indicator: restarting, unreachable,
+ * delayed live updates, then a brief "Reconnected". Hidden once a safe shutdown
+ * completes, so the reconnect loop never shows (PAN-5342 D-12).
  */
-export function TopBarHealth({ children }: { children?: ReactNode }) {
+export function DegradedModeHost() {
   const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
 
   // Force Restart for the dashboard backend. Three-layer fallback chain:
@@ -116,36 +112,14 @@ export function TopBarHealth({ children }: { children?: ReactNode }) {
     },
   });
 
-  const shutDown = useIsShutDown();
-  const status = useConnectionStatus(dashboardLifecycle);
-  const connection = shutDown ? null : status;
-  const build = useNewBuild();
-  const signal: TopBarSignal | null = connection
-    ?? (build && { phase: 'new-build', words: 'New version', sentence: build.sentence });
-
   return (
-    <SystemHealthPill
-      signal={signal}
-      notices={(
-        <>
-          {connection && (
-            <ConnectionNotice
-              status={connection}
-              onRestartBackend={() => restartBackendMutation.mutate()}
-              isRestartBackendPending={restartBackendMutation.isPending}
-            />
-          )}
-          {build && (
-            <div data-testid="new-build-notice" title={build.title} className="mb-3 rounded-md border badge-bg-warning badge-border-warning p-2 text-xs text-warning-foreground">
-              <p>{build.sentence}</p>
-              <button type="button" onClick={build.onReload} className={`mt-2 ${NOTICE_BUTTON}`}>Reload</button>
-            </div>
-          )}
-        </>
-      )}
-    >
-      {children}
-    </SystemHealthPill>
+    <HiddenWhenShutDown>
+      <DegradedModeBanner
+        lifecycle={dashboardLifecycle}
+        onRestartBackend={() => restartBackendMutation.mutate()}
+        isRestartBackendPending={restartBackendMutation.isPending}
+      />
+    </HiddenWhenShutDown>
   );
 }
 

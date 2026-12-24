@@ -8,16 +8,11 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShutdownSnapshot } from '@overdeck/contracts';
 
-vi.mock('../components/SystemHealthPill', () => ({
-  SystemHealthPill: ({ signal, notices }: { signal: { phase: string; words: string } | null; notices: ReactNode }) => (
-    <div data-testid="pill" data-signal={signal?.phase ?? 'none'}>{notices}</div>
-  ),
-}));
+vi.mock('../components/DegradedModeBanner', () => ({ DegradedModeBanner: () => <span data-testid="mock-degraded" /> }));
 
-const { BackendHealthPoller, TopBarHealth } = await import('./AppHealthHosts');
+const { BackendHealthPoller, DegradedModeHost } = await import('./AppHealthHosts');
 const { useConnectionState } = await import('../lib/connectionState');
 const { useDashboardStore } = await import('../lib/store');
-const { useBuildDrift } = await import('../lib/buildDrift');
 const { createRenderCounter } = await import('../test-utils/renderCounter');
 
 let healthy = true;
@@ -93,7 +88,7 @@ describe('AppHealthHosts (PAN-6445)', () => {
     expect(useConnectionState.getState().serverReachable).toBe(true);
   });
 
-  it('reports an outage in the health dot, and stops once the shutdown is complete (PAN-5342 D-12)', () => {
+  it('hides the degraded-mode banner once the shutdown is complete (PAN-5342 D-12)', () => {
     const setShutdown = (phase: ShutdownSnapshot['phase'] | null) => act(() => {
       useDashboardStore.setState({
         shutdown: phase === null ? null : {
@@ -102,28 +97,14 @@ describe('AppHealthHosts (PAN-6445)', () => {
         },
       } as Parameters<typeof useDashboardStore.setState>[0]);
     });
+    setShutdown(null);
+    render(withClient(<DegradedModeHost />));
+    expect(screen.getByTestId('mock-degraded')).toBeInTheDocument();
+
     setShutdown('draining');
-    useConnectionState.setState({ serverReachable: false, hasSnapshot: true });
-    render(withClient(<TopBarHealth />));
-    expect(screen.getByTestId('pill')).toHaveAttribute('data-signal', 'unreachable');
-    expect(screen.getByRole('button', { name: 'Force Restart' })).toBeInTheDocument();
+    expect(screen.getByTestId('mock-degraded')).toBeInTheDocument();
 
     setShutdown('complete');
-    expect(screen.getByTestId('pill')).toHaveAttribute('data-signal', 'none');
-    expect(screen.queryByTestId('connection-notice')).toBeNull();
-  });
-
-  it('offers a newer build there too, after the connection', () => {
-    vi.stubGlobal('__OVERDECK_FRONTEND_BUILD_COMMIT__', 'aaa111');
-    useConnectionState.setState({ streamLive: true, sessionAuthFailed: false });
-    render(withClient(<TopBarHealth />));
-    act(() => { useBuildDrift.setState({ serverCommit: 'bbb222' }); });
-    expect(screen.getByTestId('pill')).toHaveAttribute('data-signal', 'new-build');
-    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
-
-    act(() => { useConnectionState.setState({ serverReachable: false }); });
-    expect(screen.getByTestId('pill')).toHaveAttribute('data-signal', 'unreachable');
-    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
-    act(() => { useBuildDrift.setState({ serverCommit: null }); });
+    expect(screen.queryByTestId('mock-degraded')).toBeNull();
   });
 });

@@ -18,7 +18,7 @@ import type {
   SystemHealthSnapshot,
 } from '@overdeck/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpCircle, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
@@ -33,16 +33,8 @@ import {
 } from '../lib/system-health-attention';
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
 import { useDashboardStore } from '../lib/store';
-import { ConnectionSign, type ShownConnectionPhase } from './ConnectionStatus';
 import { useConfirm } from './DialogProvider';
 import { SHUTDOWN_OPEN_EVENT } from './ShutdownDialog';
-
-/** What the bar says beside and in place of the dot (PAN-7212). */
-export interface TopBarSignal {
-  phase: ShownConnectionPhase | 'new-build';
-  words: string;
-  sentence: string;
-}
 
 const POPOVER_ID = 'system-health-popover';
 const POPOVER_TITLE_ID = 'system-health-popover-title';
@@ -245,15 +237,6 @@ function AttentionTargetActions({
   );
 }
 
-const SIGNAL_TEXT: Record<TopBarSignal['phase'], string> = {
-  unreachable: 'text-destructive',
-  unauthorized: 'text-destructive',
-  restarting: 'text-warning-foreground',
-  delayed: 'text-warning-foreground',
-  reconnected: 'text-muted-foreground',
-  'new-build': 'text-warning-foreground',
-};
-
 /** One labelled block inside the health-dot popover, after the System-health section. */
 export function HealthSection({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -264,13 +247,7 @@ export function HealthSection({ title, children }: { title: string; children: Re
   );
 }
 
-export function SystemHealthPill({ compact = false, signal = null, notices, children }: {
-  compact?: boolean;
-  signal?: TopBarSignal | null;
-  /** First in the popover: the sentence and the actions behind `signal`. */
-  notices?: ReactNode;
-  children?: ReactNode;
-}) {
+export function SystemHealthPill({ compact = false, children }: { compact?: boolean; children?: ReactNode }) {
   const { data, isLoading, error } = useSystemHealth();
   const [open, setOpen] = useState(false);
   const [highlightLeakedOnly, setHighlightLeakedOnly] = useState(false);
@@ -383,47 +360,29 @@ export function SystemHealthPill({ compact = false, signal = null, notices, chil
 
   const relayPresentation = data ? webhookRelayPresentation(data) : null;
 
-  const toggle = () => {
-    setHighlightLeakedOnly(false);
-    setOpen((value) => !value);
-  };
-  const label = signal ? `${signal.sentence} · ${copy}` : copy;
-
   return (
-    <div ref={wrapperRef} className="relative flex items-center max-sm:static">
-      {/* PAN-7212: this room is always kept, so no word moves its neighbours. The
-          button beside it says the same to a screen reader. */}
-      <div data-testid="topbar-signal-slot" className="flex w-24 justify-end max-xl:hidden">
-        {signal && (
-          <button type="button" tabIndex={-1} aria-hidden="true" onClick={toggle} title={signal.sentence}
-            className={`truncate text-[11px] font-medium ${SIGNAL_TEXT[signal.phase]}`}>
-            {signal.words}
-          </button>
-        )}
-      </div>
-      <span role="status" aria-live="polite" className="sr-only">{signal?.sentence}</span>
+    <div ref={wrapperRef} className="relative max-sm:static">
       <button
         ref={triggerRef}
         type="button"
-        onClick={toggle}
-        className="relative inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-accent"
-        data-signal={signal?.phase ?? 'none'}
+        onClick={() => {
+          setHighlightLeakedOnly(false);
+          setOpen((value) => !value);
+        }}
+        className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-accent"
         data-testid="system-health-pill"
-        aria-label={label}
-        title={errorMessage ? `${label} · ${errorMessage}` : label}
+        aria-label={copy}
+        title={errorMessage ? `${copy} · ${errorMessage}` : copy}
         aria-expanded={open}
         aria-controls={POPOVER_ID}
         aria-haspopup="dialog"
       >
-        {signal && signal.phase !== 'new-build' ? <ConnectionSign phase={signal.phase} /> : (
-          <span
-            data-testid="system-health-dot"
-            aria-hidden="true"
-            className={`h-[9px] w-[9px] rounded-full ${dotClass}${data?.state === 'critical' ? ' motion-safe:animate-pulse' : ''}`}
-          />
-        )}
-        {signal?.phase === 'new-build' && <ArrowUpCircle className="absolute right-0 top-0 h-3 w-3 text-warning-foreground" aria-hidden="true" />}
-        <span className="sr-only">{label}</span>
+        <span
+          data-testid="system-health-dot"
+          aria-hidden="true"
+          className={`h-[9px] w-[9px] rounded-full ${dotClass}${data?.state === 'critical' ? ' motion-safe:animate-pulse' : ''}`}
+        />
+        <span className="sr-only">{copy}</span>
       </button>
 
       {open && !compact && (
@@ -472,7 +431,6 @@ export function SystemHealthPill({ compact = false, signal = null, notices, chil
               <X aria-hidden="true" className="h-4 w-4" />
             </button>
           </div>
-          {notices}
 
           {data && relayPresentation && (
             <HealthDetails

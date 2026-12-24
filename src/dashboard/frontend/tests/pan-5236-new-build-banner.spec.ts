@@ -17,8 +17,6 @@ import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js
 
 const SHOT_DIR = 'test-results/pan-5236';
 const BANNER = '[data-component="new-build-banner"]';
-/** The app shell says it in the health dot's place (PAN-7212); `/m` and the pop-out keep the banner. */
-const SIGN = '[data-testid="system-health-pill"][data-signal="new-build"]';
 const DRIFT_COMMIT = '0'.repeat(40);
 const BANNER_TEXT = 'A newer Overdeck is running. Reload to update.';
 
@@ -65,7 +63,7 @@ test('matching commits: the main dashboard shows no banner', async ({ page }) =>
   // otherwise "no banner" can pass for free, before the check has even run.
   await healthChecked;
   await page.waitForTimeout(2_000);
-  await expect(page.locator(SIGN)).toHaveCount(0);
+  await expect(page.locator(BANNER)).toHaveCount(0);
 });
 
 // One page per test (never several pages streaming at once in the same
@@ -78,8 +76,8 @@ test('drift: the main dashboard shows the banner', async ({ browser }) => {
     const page = await context.newPage();
     await installDriftRoute(page);
     await page.goto(`${dashboard.baseUrl}/pipeline`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator(SIGN)).toBeVisible({ timeout: 60_000 });
-    await expect(page.locator(SIGN)).toContainText(BANNER_TEXT);
+    await expect(page.locator(BANNER)).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator(BANNER)).toContainText(BANNER_TEXT);
     await page.screenshot({ path: `${SHOT_DIR}/drift-main.png` });
   } finally {
     await closeContextQuietly(context);
@@ -126,21 +124,20 @@ test('reload keeps a seeded draft and hides the banner once the same server comm
     // masking exactly the regression this journey exists to catch.
     await page.evaluate(() => localStorage.setItem('conv-draft:pan-5236-probe', 'keep me'));
 
-    const sign = page.locator(SIGN);
-    await expect(sign).toBeVisible({ timeout: 60_000 });
-    await expect(sign).toContainText('Unsent drafts are kept.');
+    const banner = page.locator(BANNER);
+    await expect(banner).toBeVisible({ timeout: 60_000 });
+    await expect(banner).toContainText('Unsent drafts are kept.');
 
-    await sign.click();
     await Promise.all([
       page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-      page.getByTestId('new-build-notice').getByRole('button', { name: 'Reload' }).click(),
+      banner.getByRole('button', { name: 'Reload' }).click(),
     ]);
 
     const draft = await page.evaluate(() => localStorage.getItem('conv-draft:pan-5236-probe'));
     expect(draft).toBe('keep me');
     // Same drifted server commit as before the reload (D-4): stays hidden.
     await page.waitForTimeout(5_000);
-    await expect(page.locator(SIGN)).toHaveCount(0);
+    await expect(page.locator(BANNER)).toHaveCount(0);
   } finally {
     await closeContextQuietly(context);
   }
@@ -156,14 +153,14 @@ test('open across a deploy: the banner appears on a server restart, without a pa
     await page.waitForFunction(() => localStorage.getItem('pan-snapshot-cache-v1') !== null, undefined, { timeout: 60_000 });
     await healthChecked;
     await page.waitForTimeout(2_000);
-    await expect(page.locator(SIGN)).toHaveCount(0);
+    await expect(page.locator(BANNER)).toHaveCount(0);
 
     await installDriftRoute(page);
     await dashboard.stop({ keepHome: true });
     dashboard = await startIsolatedDashboard({ port: dashboard.port, home: dashboard.home });
 
-    await expect(page.locator(SIGN)).toBeVisible({ timeout: 90_000 });
-    await expect(page.locator(SIGN)).toContainText(BANNER_TEXT);
+    await expect(page.locator(BANNER)).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator(BANNER)).toContainText(BANNER_TEXT);
     await page.screenshot({ path: `${SHOT_DIR}/reconnect-drift.png` });
   } finally {
     await closeContextQuietly(context);
