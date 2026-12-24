@@ -240,12 +240,13 @@ export function useActivityQuery(issueId: string): UseQueryResult<ActivityRespon
 /** PAN-7177: how often a list row reads what cannot change by itself: an ended session's cost, a workspace without containers. */
 export const RESTING_ROW_REFETCH_MS = 300_000;
 
-/** `resting`: this reader's own session has ended, so it needs no fresh number. */
-export function useIssueCostsQuery(issueId: string, { resting = false }: { resting?: boolean } = {}): UseQueryResult<IssueCostData> {
+/** `read: false` shows what another reader on the page has loaded, and asks the server for nothing. */
+export function useIssueCostsQuery(issueId: string, { read = true }: { read?: boolean } = {}): UseQueryResult<IssueCostData> {
   return useQuery({
     queryKey: ['issueCosts', issueId],
     queryFn: () => fetchJson<IssueCostData>(`/api/issues/${issueId}/costs`),
-    refetchInterval: resting ? RESTING_ROW_REFETCH_MS : 30_000,
+    refetchInterval: 30_000,
+    enabled: read,
   });
 }
 

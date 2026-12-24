@@ -76,8 +76,8 @@ vi.mock('../shared/ModelPicker/ModelPicker', () => ({
 }));
 
 vi.mock('../CommandDeck/ZoneCOverviewTabs/queries', () => ({
-  useIssueCostsQuery: (_issueId: string, options: { resting?: boolean }) => {
-    costReads.push(options.resting);
+  useIssueCostsQuery: (_issueId: string, options: { read?: boolean }) => {
+    costReads.push(options.read);
     return { data: { sessions: costSessions } };
   },
   useWorkspaceQuery: () => ({ data: null }),
@@ -522,9 +522,9 @@ describe('AgentStepRow usage-limit mark', () => {
 });
 
 describe('AgentStepRow cost reads (PAN-7177)', () => {
-  it.each([['active', false], ['idle', false], ['suspended', false], ['ended', true]] as const)('reads the cost of an %s session at rest: %s', (presence, resting) => {
+  it.each(['active', 'idle', 'suspended', 'ended'] as const)('never asks the server for the cost of an %s session', (presence) => {
     costReads = [];
     render(<AgentStepRow session={makeSession({ presence })} issueId="PAN-821" density="rail" />);
-    expect(new Set(costReads)).toEqual(new Set([resting]));
+    expect(new Set(costReads)).toEqual(new Set([false]));
   });
 });
