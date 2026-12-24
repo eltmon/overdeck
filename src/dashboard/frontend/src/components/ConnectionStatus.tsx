@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
+import { create } from 'zustand';
 
 import { useConnectionPhase, useConnectionState, type ConnectionPhase } from '../lib/connectionState';
 
@@ -28,13 +29,26 @@ export interface DashboardLifecycleView {
   reason?: string | null;
 }
 
-const WORDS: Record<ShownConnectionPhase, string> = {
+export const CONNECTION_WORDS: Record<ShownConnectionPhase, string> = {
   delayed: 'Updates delayed',
   restarting: 'Restarting…',
   unreachable: 'Offline',
   unauthorized: 'Session refused',
   reconnected: 'Reconnected',
 };
+export const CONNECTION_TEXT: Record<ShownConnectionPhase, string> = {
+  unreachable: 'text-destructive',
+  unauthorized: 'text-destructive',
+  restarting: 'text-warning-foreground',
+  delayed: 'text-warning-foreground',
+  reconnected: 'text-muted-foreground',
+};
+
+/**
+ * What the top bar shows now, for its other parts. `TopBarHealth` alone runs
+ * `useConnectionStatus` and writes this, so the bar never says two things.
+ */
+export const useShownConnection = create<{ phase: ShownConnectionPhase | null }>(() => ({ phase: null }));
 
 /** `HH:MM` for the freshness stamp. */
 export function formatDataTime(at: number): string {
@@ -102,7 +116,7 @@ export function useConnectionStatus(lifecycle: DashboardLifecycleView): Connecti
     return () => clearTimeout(timer);
   }, [shown]);
 
-  return shown === null ? null : { phase: shown, words: WORDS[shown], sentence: sentenceFor(shown, lastLiveAt, lifecycle) };
+  return shown === null ? null : { phase: shown, words: CONNECTION_WORDS[shown], sentence: sentenceFor(shown, lastLiveAt, lifecycle) };
 }
 
 /** The sign that stands in the health dot's place. */
