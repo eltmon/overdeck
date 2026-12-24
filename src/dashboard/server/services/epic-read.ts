@@ -22,6 +22,7 @@ import type {
 } from '@overdeck/contracts';
 
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
+import { parseEpicKey, type EpicKey } from '../../../lib/epics/epic-key.js';
 import { epicCounts, epicTicketState } from '../../../lib/epics/epic-state.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
@@ -145,18 +146,6 @@ interface HeldEpic {
   failure?: TrackerFailure;
   states?: StatesRead;
   flight?: { refresh: boolean; result: Promise<EpicReadResult> };
-}
-
-interface EpicKey {
-  key: string;
-  prefix: string;
-}
-
-function parseEpicKey(text: string): EpicKey | null {
-  const ticket = parseTicketKey(text);
-  if (ticket) return ticket;
-  const issue = parseIssueId(text.trim());
-  return issue?.format === 'rally' ? { key: issue.raw.toUpperCase(), prefix: issue.prefix } : null;
 }
 
 type Settled<A> = { ok: true; value: A } | { ok: false; notFound: boolean; message: string };
