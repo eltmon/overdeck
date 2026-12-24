@@ -1086,8 +1086,8 @@ The search also stops while less than 30% of GitLab's budget is left, so that
 merges keep the rest. A large epic over many GitLab repositories can reach that
 limit; those repositories then show an error in `prSearch.errors`.
 
-**Holds.** Everything is held in memory, for at most 50 epics, and a restart
-drops it:
+**Holds.** Everything is held in memory, and a restart drops it. All but the
+branch hold is per epic, for at most 50 epics:
 
 | What | Held for |
 | --- | --- |
@@ -1095,9 +1095,11 @@ drops it:
 | Derived states and counting pull requests | 15 seconds |
 | One adopted pull request outside its repository's listing | 60 seconds |
 | The key search | 10 minutes, or until the epic gets a new child |
+| The branches of a repository, for the search | 5 minutes, one hold per checkout for all epics |
 
 `?refresh=1` skips the tracker, state and search holds. It joins a search that
-is already running.
+is already running. It does not skip the branch hold: "Try again" is for
+repositories that failed, and a failed branch read is not held.
 
 **Errors.** 400 for a malformed key. 404 when no project owns the key, or the
 tracker does not know the ticket. 502 when the tracker failed: the body has the

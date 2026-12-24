@@ -16,8 +16,9 @@
  * own repository and branch.
  *
  * Holds, per epic: the tracker read 60 s, or 15 s after a failure; the derived
- * states and counting pull requests 15 s; the key search 10 minutes. All reads
- * of one epic share one flight. A tracker failure answers 502 with the last
+ * states and counting pull requests 15 s; the key search 10 minutes. The search
+ * reads the branches of a repository once in 5 minutes for all epics, and
+ * `?refresh=1` does not skip that hold. All reads of one epic share one flight. A tracker failure answers 502 with the last
  * good answer, when there is one, marked stale.
  *
  * The list waits for nothing: it answers each kept epic's last summary, and
@@ -40,6 +41,7 @@ import { listAnswers, listEpicItems, listKeptEpics, type StoredEpicItem } from '
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
 import { buildTicketWorkSources } from '../../../lib/tickets/ticket-forge-sources.js';
+import { readHeldRemoteBranches } from '../../../lib/tickets/ticket-remote-branches.js';
 import { parseTicketKey } from '../../../lib/tickets/ticket-key.js';
 import {
   findTicketWorkForKeys, ticketHomeFor,
@@ -104,7 +106,7 @@ const liveDeps: EpicReadDeps = {
   gitHubRepos: parseGitHubRepos,
   loadStates: (keys, issues) => loadIssueStatesForIssues(keys, { issues, readStoredMergedPrs }),
   readCounting: (key, derived) => readCountingPullRequests(key, derived),
-  buildSources: () => buildTicketWorkSources(),
+  buildSources: () => buildTicketWorkSources({ remoteBranches: readHeldRemoteBranches }),
   findWork: (keys, searchDeps) => withGitHubCaller('ui', () => findTicketWorkForKeys(keys, searchDeps)),
   isOwnSearchResult,
   listAnswers,
