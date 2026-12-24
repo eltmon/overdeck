@@ -5,6 +5,8 @@
  * - `GET /api/github/pull-requests/:owner/:repo/:number[/wait]`
  * - `GET /api/github/pull-requests/by-issue/:issueId`
  * - `GET /api/github/ci/:owner/:repo[/wait]`
+ * - `GET /api/github/discussions/:owner/:repo/:number` (PAN-7309): the text of an issue or pull request, only from
+ *   accounts Overdeck trusts. A reviewer reads it instead of `gh`, whose shim refuses comments and issue text.
  *
  * Scope `read:state`. A wait blocks for at most one chunk (`timeoutMs`, 1 to
  * 50,000) and answers `done` with an outcome, or `pending` to be called again.
@@ -20,6 +22,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
+import { readGithubDiscussion } from '../../../lib/cloister/github-discussion.js';
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
 import { jsonResponse } from '../http-helpers.js';
 import { isolatedCallerOf } from '../isolated-agent-fence.js';
@@ -41,6 +44,7 @@ export interface GitHubStateRouteDeps {
   defaultBranch?: (repository: string) => string;
   /** PAN-7222: why no review of the PR can come, or null; `noReviewComing` by default. */
   noReviewComing?: (repository: string, number: number) => Promise<string | null>;
+  readDiscussion?: typeof readGithubDiscussion;
 }
 
 export interface GitHubStateRequest {
@@ -99,6 +103,19 @@ export async function handlePrState(request: GitHubStateRequest, deps: GitHubSta
     const pr = await (deps.source ?? githubStateSource()).readPr(target.key);
     return pr ? { status: 200, body: pr } : UNKNOWN_PR;
   });
+}
+
+/** A peer dashboard answers too: the read needs no webhooks. */
+export async function handleDiscussion(request: GitHubStateRequest, deps: GitHubStateRouteDeps = {}): Promise<SelfRouteResult> {
+  const target = await prKeyOf(request, deps);
+  if (!('key' in target)) return target;
+  if (target.key.host !== 'github.com') return bad('only github.com discussions can be read');
+  try {
+    const text = await (deps.readDiscussion ?? readGithubDiscussion)(target.key.repository, target.key.number);
+    return text === null ? { status: 404, body: { error: 'unknown-discussion' } } : { status: 200, body: { text } };
+  } catch (error) {
+    return { status: 503, body: { error: 'github-unavailable', message: error instanceof Error ? error.message : String(error) } };
+  }
 }
 
 export async function handlePrByIssue(request: GitHubStateRequest, deps: GitHubStateRouteDeps = {}): Promise<SelfRouteResult> {
@@ -224,6 +241,7 @@ export function makeGitHubStateRouteLayer(deps: GitHubStateRouteDeps = {}) {
     HttpRouter.add('GET', '/api/github/pull-requests/by-issue/:issueId', respond((request) => handlePrByIssue(request, deps))),
     HttpRouter.add('GET', '/api/github/pull-requests/:owner/:repo/:number', respond((request) => handlePrState(request, deps))),
     HttpRouter.add('GET', '/api/github/pull-requests/:owner/:repo/:number/wait', respond((request) => handlePrWait(request, deps))),
+    HttpRouter.add('GET', '/api/github/discussions/:owner/:repo/:number', respond((request) => handleDiscussion(request, deps))),
     HttpRouter.add('GET', '/api/github/ci/:owner/:repo', respond((request) => handleCiState(request, deps))),
     HttpRouter.add('GET', '/api/github/ci/:owner/:repo/wait', respond((request) => handleCiWait(request, deps))),
   );

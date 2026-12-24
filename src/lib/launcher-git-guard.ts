@@ -70,6 +70,7 @@ import { agentLedgerDir, type AgentLedgerOwner } from './github-quota/agent-ledg
 import { getGitHubQuotaDir } from './github-quota/ledger.js';
 import type { Role } from './agents/role.js';
 import { ghAliasDenyShimLines, ghApiMethodShimLines, ghDestructiveDenyShimLines, pushGuardShimLines } from './launcher-git-guard-destructive.js';
+import { ghReviewReadsShimLines } from './launcher-gh-review-reads.js';
 import { ghLedgerFieldsShimLines, ghRepeatLimitShimLines, ghSubcommandShimLines, ghWatchDenyShimLines } from './launcher-gh-shim-limits.js';
 import { memberGuardDispatchLines, memberGuardReadOnlyScopeLines, type GuardedRoot } from './launcher-git-guard-members.js';
 import { operatorPrShimLines, operatorPushLauncherLines, operatorPushShimLines } from './launcher-git-guard-operator-push.js';
@@ -757,7 +758,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     ]),
     'EOF',
     `chmod 0755 ${shellQuote(guardPath)}`,
-    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, operatorPrShimLines()),
+    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, operatorPrShimLines(), role === 'review'),
     prependPathLine(guardDir),
   ];
 }
@@ -860,6 +861,9 @@ function heredocShellQuote(value: string): string {
  * writes (`GRANT_LABEL_DENY_SH`) and exits 1 before counting; `OVERDECK_GH_METERED` does not skip that
  * check. It is a PATH shim: an absolute `/usr/bin/gh` bypasses it.
  *
+ * A reviewer's shim refuses reads of comments, reviews and issue text (PAN-7309,
+ * `launcher-gh-review-reads.ts`).
+ *
  * Every shim, an operator conversation's included, then refuses watch modes and
  * the same read within 30 s (PAN-6698, `launcher-gh-shim-limits.ts`).
  *
@@ -871,7 +875,7 @@ function heredocShellQuote(value: string): string {
  * cannot redirect agent counts. Emitted after the inherited
  * guard dirs are dropped from PATH, so "real gh" is never another agent's shim.
  */
-function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean, ledgerOwner: AgentLedgerOwner, refusalLines: readonly string[] = []): string[] {
+function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean, ledgerOwner: AgentLedgerOwner, refusalLines: readonly string[] = [], isReviewer = false): string[] {
   const ghPath = join(guardDir, 'gh');
   const ledgerDirs = [getGitHubQuotaDir(), agentLedgerDir(ledgerOwner)].map(heredocShellQuote);
   const agentArg = heredocShellQuote(agentId.replace(/["\\]/g, ''));
@@ -888,6 +892,8 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
     // Refuse before counting: a refused call never reached GitHub.
     ...refusalLines,
     ...ghApiMethodShimLines(),
+    // Before the other refusals: only this one speaks on stdout.
+    ...(isReviewer ? ghReviewReadsShimLines() : []),
     ...(denyGrantLabels ? [...ghAliasDenyShimLines(), ...grantLabelDenyShimLines()] : []),
     ...(denyDestructive ? ghDestructiveDenyShimLines() : []),
     ...ghWatchDenyShimLines(),

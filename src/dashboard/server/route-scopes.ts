@@ -234,6 +234,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/github/pull-requests/by-issue/:issueId', scope: 'read:state' },
   { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number', scope: 'read:state' },
   { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number/wait', scope: 'read:state' },
+  { method: 'GET', path: '/api/github/discussions/:owner/:repo/:number', scope: 'read:state' },
   { method: 'GET', path: '/api/github/ci/:owner/:repo', scope: 'read:state' },
   { method: 'GET', path: '/api/github/ci/:owner/:repo/wait', scope: 'read:state' },
   { method: 'GET', path: '/api/self/jobs/:id', scope: 'read:state' },

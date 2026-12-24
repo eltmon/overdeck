@@ -593,6 +593,35 @@ and `$2`. The parser follows `gh`: before the subcommand, any `--flag` or `-f` w
 GitHub branch protection holds for every client (`pan doctor` reports it). Nothing equivalent protects a grant label:
 an agent's `gh` runs with the operator's login, so GitHub records the operator as the one who set it.
 
+## What a reviewer cannot read with `gh` (PAN-7309)
+
+On a public repository anyone can write a comment, and a reviewer's verdict merges code. So the shim of an agent with
+the role `review` refuses reads that return such text (`src/lib/launcher-gh-review-reads.ts`) and names
+`pan review discussion <number>`. The dashboard serves that command (`GET /api/github/discussions/:owner/:repo/:number`,
+`src/lib/cloister/github-discussion.ts`) with the text of trusted accounts only, matched by login and account type:
+
+- Overdeck's own identities, which are the operator's account and the GitHub App's bot;
+- on a pull request that is not from a fork, the account that opened it;
+- CodeRabbit, for its reviews and review threads only.
+
+It says how many texts it left out. The title and text of an issue from any other account are left out too, also when
+the operator is its assignee, because its author can still edit it. The reviewer then judges by the plan's acceptance criteria.
+
+| Refused for a reviewer | Passes |
+| --- | --- |
+| `gh pr view --comments`; `--json` with `comments`, `reviews` or `latestReviews` | other `--json` fields, `gh pr checks`, `gh pr diff` |
+| `gh issue view` without `--json`; `gh issue` and `gh search` with `--json body` | `gh issue view <n> --json state,labels` |
+| `gh api` GET on comments, reviews, timelines, discussions, issues and event lists | pull requests, commits, checks, runs, files, an issue's labels and events |
+| `gh api graphql` with a `body…` field, or from a file it cannot read | queries without a `body…` field, mutations |
+| `gh status`, `gh project item-list` | |
+
+- **On stdout.** The refusal is printed there too and exits 1. Reviewers send stderr to `/dev/null`, and an empty
+  answer would read as "there are no comments".
+- **Overdeck's own calls pass** (`OVERDECK_GH_METERED=1`), because `pan admin specialists done review` runs in the
+  reviewer's shell and reads the pull request's comments.
+- **What stays open.** The routes listed above that no shim can close (`/usr/bin/gh`, `curl`). Titles in lists, and the
+  text of a pull request itself, which a stranger can write in a pull request from a fork. GitLab: its `glab` has no shim.
+
 ## The `gh` shim's polling limits (PAN-6698)
 
 Every managed session on this machine, isolated or not, runs `gh` through a shim in its guard directory

@@ -410,6 +410,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/github/app",
   "/api/github/ci/:owner/:repo",
   "/api/github/ci/:owner/:repo/wait",
+  "/api/github/discussions/:owner/:repo/:number",
   "/api/github/identities",
   "/api/github/pull-requests/:owner/:repo/:number",
   "/api/github/pull-requests/:owner/:repo/:number/wait",
