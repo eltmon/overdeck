@@ -58,7 +58,7 @@ async function takeDown(project = STACK, options: { closeOut?: boolean; now?: nu
   for (const [id, container] of docker.containers) if (container.project === project) docker.containers.delete(id);
   return settleStackVolumes(project, before, { run: docker.run, now: START, ...options });
 }
-const dates = async () => Object.fromEntries((await listKeptVolumes()).map((kept) => [kept.volume, keptUntil(kept).slice(0, 10)]));
+const dates = async () => Object.fromEntries((await listKeptVolumes()).map((kept) => [kept.volume, keptUntil(kept)?.slice(0, 10) ?? null]));
 
 describe('planStackVolumes (PAN-7308)', () => {
   const plan = (label: string, image: string | null, path = '/x') => planStackVolumes(STACK,
@@ -76,6 +76,9 @@ describe('planStackVolumes (PAN-7308)', () => {
     ['uploads', 'own-image:1', '/app/uploads', 'data'],
     ['something', 'own-image:1', '/app/x', 'data'],
     ['build-data', 'own-image:1', '/app/x', 'data'],
+    ['files', 'own-image:1', '/srv/build/files', 'data'],
+    ['media', 'own-image:1', '/app/dist/media', 'data'],
+    ['npm', 'verdaccio/verdaccio:6', '/verdaccio/storage', 'data'],
     ['pgdata', null, '', 'data'],
     ['something', null, '', 'data'],
   ])('keeps %s of %s at %s', (label, image, path, what) => {
@@ -87,6 +90,9 @@ describe('planStackVolumes (PAN-7308)', () => {
     ['deps', 'own-image:1', '/work/node_modules'],
     ['gradle-cache', 'own-image:1', '/home/dev/.gradle'],
     ['target', 'own-image:1', '/work/target'],
+    ['maven', 'own-image:1', '/home/dev/.m2/repository'],
+    ['crates', 'own-image:1', '/usr/local/.cargo/registry/'],
+    ['mods', 'own-image:1', '/go/pkg/mod'],
     ['node_modules', null, ''],
   ])('removes the cache %s of %s', (label, image, path) => {
     expect(plan(label, image, path)).toMatchObject({ action: 'remove' });
@@ -123,6 +129,32 @@ describe('a stack goes (PAN-7308)', () => {
     await takeDown(STACK, { now: START + 3 * DAY, closeOut: true });
     expect(await dates()).toEqual({ [pg]: '2027-01-03' });
     expect(docker.removed).toEqual([]);
+  });
+
+  it('the close-out changes the date only: what the merge saw in the volume stays', async () => {
+    const pg = docker.volume('store');
+    docker.containers.set('c1', { project: STACK, image: 'postgres:16', mounts: [[pg, '/var/lib/postgresql/data']] });
+    await takeDown();
+    const { kept } = await takeDown(STACK, { now: START + DAY, closeOut: true });
+    expect(kept).toMatchObject([{ what: 'Postgres data', keptAt: '2026-12-25T12:00:00.000Z' }]);
+  });
+
+  it('shows no date for a stack that names no issue, because the timer cannot ask about it', async () => {
+    docker.volume('pgdata', 'shop');
+    const { steps, kept } = await takeDown('shop');
+    expect(steps).toEqual(['Kept data in volume shop_pgdata until somebody removes it']);
+    expect(keptUntil(kept[0]!)).toBeNull();
+    expect((await describeKeptVolumes(kept, docker.run))[0]).toContain('stays until somebody removes it. The Resources page');
+  });
+
+  it('reads Docker once more when a container ends between the list and the question', async () => {
+    const pg = docker.volume('pgdata');
+    docker.containers.set('c1', { project: STACK, image: 'postgres:16', mounts: [[pg, '/x']] });
+    const run = vi.fn(docker.run).mockImplementationOnce(docker.run).mockRejectedValueOnce(new Error('No such container: c0'));
+    expect((await readVolumeUse(run)).containers).toHaveLength(1);
+    const down = vi.fn(async () => { throw new Error('down'); });
+    await expect(readVolumeUse(down)).rejects.toThrow('down');
+    expect(down).toHaveBeenCalledTimes(2);
   });
 
   it('removes nothing when Docker cannot be read', async () => {
@@ -191,6 +223,19 @@ describe('removeExpiredVolumes (PAN-7308)', () => {
     liveState.mockResolvedValue('open');
     await look(8);
     expect(docker.removed).toEqual([slot]);
+  });
+
+  it('takes the date away while the issue has no project here, and gives it back', async () => {
+    const without = (days: number) => removeExpiredVolumes({ announce, run: docker.run, now: () => START + days * DAY, liveState, projectPath: async () => null });
+    await without(1);
+    expect(await dates()).toEqual({ [pg]: null });
+    await without(60);
+    expect(docker.removed).toEqual([]);
+    expect(liveState).not.toHaveBeenCalled();
+    await look(2);
+    expect(await dates()).toEqual({ [pg]: '2026-12-31' });
+    await look(8);
+    expect(docker.removed).toEqual([pg]);
   });
 
   it('says in the feed when a kept volume goes before its date, and nothing about any other volume', async () => {

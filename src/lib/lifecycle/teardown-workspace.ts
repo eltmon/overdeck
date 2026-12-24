@@ -169,7 +169,8 @@ async function killTmuxSessionsImpl(issueLower: string): Promise<StepResult> {
 }
 
 /** PAN-7308: what `pan close` says about a database that outlives the workspace. */
-async function keptVolumeLines(kept: DockerCleanupResult['keptVolumes']): Promise<string[]> {
+async function keptVolumeLines({ keptVolumes: kept, volumesUnread }: Pick<DockerCleanupResult, 'keptVolumes' | 'volumesUnread'>): Promise<string[]> {
+  if (volumesUnread) return [volumesUnread];
   return kept?.length ? (await import('../workspace-manager/kept-volumes.js')).describeKeptVolumes(kept) : [];
 }
 
@@ -202,8 +203,8 @@ async function stopDockerImpl(
   try {
     const { stopWorkspaceDocker } = await import('../workspace-manager.js');
     // Only reached when the workspace is being deleted.
-    const { keptVolumes } = await stopWorkspaceDocker(workspacePath, issueLower, volumes);
-    return stepOk(step, ['Stopped Docker containers', ...await keptVolumeLines(keptVolumes)]);
+    const result = await stopWorkspaceDocker(workspacePath, issueLower, volumes);
+    return stepOk(step, ['Stopped Docker containers', ...await keptVolumeLines(result)]);
   } catch {
     return stepSkipped(step, ['Docker cleanup skipped (not running or failed)']);
   }
@@ -219,7 +220,7 @@ function teardownDockerByName(issueLower: string, volumes: VolumeFate): Effect.E
       const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
       // Only reached when the workspace is being deleted.
       const result = await teardownWorkspaceDockerByName(issueLower, volumes);
-      return stepOk('teardown:docker', [...result.steps, ...await keptVolumeLines(result.keptVolumes)]);
+      return stepOk('teardown:docker', [...result.steps, ...await keptVolumeLines({ keptVolumes: result.keptVolumes })]);
     } catch {
       return stepSkipped('teardown:docker', ['Docker teardown by name skipped (not running or failed)']);
     }

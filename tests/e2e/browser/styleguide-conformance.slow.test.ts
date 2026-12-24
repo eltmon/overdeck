@@ -308,7 +308,6 @@ async function newContext(options: { snapshotIssues?: unknown[]; issueReadDelayM
         byIssue: { 'PAN-1148': [{ ts: new Date().toISOString(), model: 'opus', provider: 'anthropic', cost: 1.25, tokens: 4200 }] },
         count: 1,
       });
-      if (path === '/api/costs/trends') return json({ trends: [{ totalCost: 1.25, totalTokens: 4200 }] });
       if (path === '/api/metrics/summary') return json({
         today: { totalCost: 1.25, agentCount: 1, activeCount: 1, stuckCount: 0, warningCount: 0 },
         topSpenders: { agents: [{ agentId: 'agent-pan-1148', cost: 1.25 }], issues: [{ issueId: 'PAN-1148', cost: 1.25 }] },
