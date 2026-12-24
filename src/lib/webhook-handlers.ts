@@ -413,6 +413,30 @@ export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
   }
 }
 
+/**
+ * PAN-7222: a pull request that is not on `feature/<issue>` is a follow-up of
+ * its issue, or it is told why nothing reviews it. One that ended lets the next
+ * follow-up start. Not awaited: the review starter can take a while. Never throws.
+ */
+async function routeOutsidePr(payload: WebhookPayload, pr: NonNullable<WebhookPayload['pull_request']>, repo: string, issueId: string | null): Promise<void> {
+  try {
+    if (pr.number == null) return;
+    const [{ followUpIssue, handleOutsidePr, startNextFollowUp }, { getRequestReviewStarter }] = await Promise.all([
+      import('./cloister/follow-up-pr.js'), import('./cloister/request-review-pipeline.js'),
+    ]);
+    const startReview = getRequestReviewStarter();
+    if (!startReview) return;
+    if (payload.action === 'closed') {
+      const ended = issueId ?? followUpIssue(pr.head.ref);
+      if (ended) await startNextFollowUp(repo, ended, pr.head.ref, { startReview });
+    } else if (!issueId && pr.draft !== true && ['opened', 'reopened', 'ready_for_review'].includes(payload.action ?? '')) {
+      await handleOutsidePr({ repo, number: pr.number, branch: pr.head.ref, ...(pr.head.sha ? { headSha: pr.head.sha } : {}) }, { startReview });
+    }
+  } catch (err: any) {
+    console.warn(`[webhook] Could not route PR ${repo}#${pr.number}: ${err?.message ?? err}`);
+  }
+}
+
 /** Handle a `pull_request` GitHub webhook payload. */
 export async function handlePullRequest(payload: WebhookPayload): Promise<void> {
   const tracked = isTrackedRepository(payload.repository?.full_name);
@@ -428,6 +452,7 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
   if (tracked && !issueId && issueIdFromBranch(pr.head.ref)) {
     console.log(`[webhook] PR ${repo}#${pr.number} ${payload.action ?? 'event'} ignored: its branch ${pr.head.ref} is in ${pr.head.repo?.full_name ?? 'a deleted fork'}, not ${repo}`);
   }
+  if (tracked && isOwnRepository(pr.head.repo, payload.repository)) void routeOutsidePr(payload, pr, repo, issueId);
   if (!tracked || !issueId) return;
   bumpIssuePrTabCacheGeneration(issueId);
 

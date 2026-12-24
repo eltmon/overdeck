@@ -351,6 +351,11 @@ export function handleForkPipelineFailure(name: string, err: unknown): void {
   markConversationEnded(name);
 }
 
+/** PAN-7222: a pull request on another branch gets no review, so every handoff names the rule. */
+export function withHandoffBranchRule(text: string): string {
+  return `${text}\n\n**Note from Overdeck:** if you open a pull request, use the branch \`feature/<issue>\` of an open issue (\`feature/pan-123\`), or \`feature/<issue>-<anything>\` for a follow-up of it. Overdeck does not review a pull request on any other branch.`;
+}
+
 /** PAN-4499 D7: the shared delivery tail for a fork's kickoff — a fresh fork or a kickoff door claim. */
 export async function deliverForkSeed(conv: Conversation, seed: string, caller: string): Promise<void> {
   let injection: 'submitted' | 'stranded';
@@ -398,8 +403,9 @@ export async function runForkPipeline(
     // PAN-4565: the source is a defaults donor only — never read its transcript.
     updateForkStatus(convName, 'spawning');
     await self.ensureForkSessionReady(conv, sessionId, false);
-    if (handoffFocus && !hold) return self.deliverForkSeed(conv, handoffFocus, 'fresh-start');
-    if (handoffFocus) holdKickoff(convName, handoffFocus);
+    const seed = handoffFocus && withHandoffBranchRule(handoffFocus);
+    if (seed && !hold) return self.deliverForkSeed(conv, seed, 'fresh-start');
+    if (seed) holdKickoff(convName, seed);
     markConversationActive(convName);
     updateForkStatus(convName, null);
     return;
@@ -517,6 +523,7 @@ export async function runForkPipeline(
     summary = await buildSummary();
   }
   updateConversationForkFallbackReason(convName, forkFallbackReason);
+  if (effectiveForkMode === 'handoff') summary = withHandoffBranchRule(summary);
   // An operator-provided title (--title / fork modal) is authoritative in every
   // mode and every fallback — re-deriving from the focus here silently
   // overwrote it once the session came up (PAN-3774).

@@ -18,12 +18,14 @@ export function isPrWaitCondition(value: unknown): value is PrWaitCondition {
 
 export type WaitReason =
   | 'checks-green' | 'checks-red' | 'closed-unmerged' | 'merged' | 'approved' | 'changes-requested'
-  | 'conflicting' | 'mergeable' | 'ci-success' | 'ci-failure' | 'ci-superseded';
+  | 'no-review-coming' | 'conflicting' | 'mergeable' | 'ci-success' | 'ci-failure' | 'ci-superseded';
 
 export interface WaitOutcome {
   /** `superseded` (CI only): the commit got no verdict of its own because a newer commit replaced its run. */
   outcome: 'success' | 'failure' | 'superseded';
   reason: WaitReason;
+  /** `no-review-coming` only (PAN-7222): why, and the commands that fix it. */
+  detail?: string;
   /** `superseded` only: the newer CI head to wait on instead. */
   supersededBy?: string;
 }
