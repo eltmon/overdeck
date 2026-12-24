@@ -1,0 +1,1047 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T04:05:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7200: xBRIEF viewer: open in its own window, follow dark mode, and show the dependency map from top to bottom",
+    "updated": "2026-12-24T04:11:08.633Z"
+  },
+  "plan": {
+    "id": "pan-7200",
+    "title": "xBRIEF viewer: open in its own window, follow dark mode, and show the dependency map from top to bottom",
+    "status": "proposed",
+    "uid": "34be6330-8ce7-491a-8bef-3d4fd77bc75e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T04:05:01Z",
+    "updated": "2026-12-24T04:11:08.633Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7200",
+        "label": "PAN-7200",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "xbrief",
+      "frontend"
+    ],
+    "metadata": {
+      "sizeJustification": "37 files, but one component: the xBRIEF viewer. The operator asked for the three changes as one issue. About a third of the files are tests, docs and screenshots, and most host files change by a few lines to pass one callback. The changes share DocumentViewer.jsx and style.css, so sibling issues would conflict with each other and with PAN-7134 and PAN-7198.",
+      "canonicalFilename": "2026-12-24-PAN-7200-xbrief-viewer-open-in-its-own-window-follow-dark-mode-and-show-the-dependency-map-from-top-to-bottom.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The xBRIEF viewer cannot be opened beside the dashboard, is white also when the dashboard is dark, and draws the dependency map from left to right in a box of fixed height, so most plans need sideways scrolling.",
+      "Proposal": "Add a top-bar button that opens the plan at the same page, item and zoom on /popout/pane; read all viewer colors from one palette file shared with PAN-7134 and follow the page or system mode; lay the map out from top to bottom by default, with a direction switch, a Fit zoom with an 11 px text floor, and a box that fills the free height.",
+      "NonGoals": "- The Blueprint theme for the dashboard itself (PAN-7134).\n- Showing the viewer inside the Plan tab, and removing the old view (PAN-7198).\n- Editing an issue's live plan.\n- A plan tab type in the deck, or Return to dashboard for a plan window with no tab.\n- Moving unsaved edits to the new window.\n- Keeping the npx map direction between runs.\n- Wrapping wide ranks, or another layout algorithm.\n- Status colors in the viewer's map.\n- A feature flag or a new config.yaml setting.\n- A changed look of the other places that use DagRenderer."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The viewer gets its own file themes/blueprint.css with PAN-7134's variable names and values, and the dashboard does not import it here.",
+        "rationale": "PAN-7134 plans exactly this path and these values. The viewer can read the same file as text, so there is one source whichever issue lands first."
+      },
+      {
+        "summary": "The light look moves to the mockup's light values too.",
+        "rationale": "They are close to today's and give slightly more contrast. Keeping the old ones would mean a second copy."
+      },
+      {
+        "summary": "A plan with no file tab opens through a plan parameter on /popout/pane, not through a new pane type.",
+        "rationale": "A pane type needs a deck, docking, adoption, icons and an address allowlist. Nobody asked for a plan tab."
+      },
+      {
+        "summary": "Unsaved edits refuse the new window, and the overlay closes after a window opens.",
+        "rationale": "This is today's rule for file tabs. Drafts are in memory and cannot cross windows."
+      },
+      {
+        "summary": "From full screen and the Plan tab the window shows the live plan read only; from Edit a copy it shows the copy editor.",
+        "rationale": "The window then shows what the user was looking at."
+      },
+      {
+        "summary": "Fit never goes below 100% because the smallest map text becomes 11 units, and it grows small maps up to 135%.",
+        "rationale": "The issue sets 11 px as the smallest text. 135% is the largest zoom offered today."
+      },
+      {
+        "summary": "The npx page keeps the map direction only while its address is in use.",
+        "rationale": "It gets a new port on every run, so localStorage starts empty. The README says so."
+      },
+      {
+        "summary": "The other two maps keep left to right.",
+        "rationale": "They sit in short, wide cards, where top to bottom would be cut off."
+      }
+    ],
+    "items": [
+      {
+        "id": "viewer-palette",
+        "title": "Read the viewer's colors from the shared palette file, in light and dark",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7200",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/themes/blueprint.css",
+            "src/dashboard/frontend/src/components/xbrief/document/style.css",
+            "src/dashboard/frontend/src/components/xbrief/document/PlanFrame.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/app.jsx",
+            "packages/xbrief/build.mjs",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFile.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/XBriefFile.test.tsx src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm --prefix packages/xbrief run build",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "XBriefFile.test.tsx passes with the mode-change test",
+            "packages/xbrief/dist/style.css contains the [data-theme=\"blueprint\"] block",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "npx-system-mode",
+            "map-direction",
+            "browser-proof"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 in .pan/drafts/PAN-7200.md. Create themes/blueprint.css with the WI-1 variables, replace every color in document/style.css by the WI-1 tables, set data-theme and the dark class on #app in PlanFrame from useTheme, and add the palette to the npx build. If PAN-7134 already added blueprint.css, use its file."
+        },
+        "items": [
+          {
+            "id": "viewer-palette.ac1",
+            "title": "Given an open plan, when the dashboard switches to dark and back, then #app in the viewer's shadow root receives and loses the class dark without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-palette.ac2",
+            "title": "grep -nE '#[0-9a-fA-F]{3,8}\\b' on document/style.css prints no line, and every color variable it uses is contained in both blocks of themes/blueprint.css",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-palette.ac3",
+            "title": "The built packages/xbrief/dist/style.css contains the palette blocks before the viewer's rules, and F/main.tsx still does not import blueprint.css unless PAN-7134 added that import",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "npx-system-mode",
+        "title": "Follow the system's light or dark setting on the npx page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/app.jsx",
+            "packages/xbrief/build.mjs",
+            "tests/e2e/browser/xbrief-viewer.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/xbrief-viewer.slow.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "xbrief-viewer.slow.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 in .pan/drafts/PAN-7200.md. In app.jsx toggle the dark class from matchMedia and listen for changes; add the color-scheme meta tag in build.mjs; start the browser test file that builds the package and serves a plan."
+        },
+        "items": [
+          {
+            "id": "npx-system-mode.ac1",
+            "title": "Given a browser with a dark system setting, when the npx page opens, then #app renders with background rgb(19, 35, 48)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npx-system-mode.ac2",
+            "title": "When the system setting changes to light while the page is open, then #app renders with background rgb(255, 255, 255) without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dag-direction",
+        "title": "Lay out the shared dependency map from top to bottom on request",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/DagRenderer.tsx",
+            "src/dashboard/frontend/src/components/xbrief/__tests__/DagRenderer.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/__tests__/DagRenderer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DagRenderer.test.tsx passes for both directions and all four plan shapes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 in .pan/drafts/PAN-7200.md. Add DagDirection, the direction argument of layoutDag and the direction and subtitleSize props of DagRenderer, both with today's behavior as default. Add the four plan shapes to the layout tests and the test file to the CI subset list."
+        },
+        "items": [
+          {
+            "id": "dag-direction.ac1",
+            "title": "Given one item, a chain of 9, a wide plan with 12 waiting items, and 56 items with 120 links, when each is laid out in both directions, then the test shows that every link points forward, no two 176 x 54 boxes overlap and every box is inside the returned width and height",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dag-direction.ac2",
+            "title": "layoutDag returns 212 x 890 for the chain of 9 in 'down', 2356 x 90 in 'right', and 2434 x 190 for the wide plan in 'down'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dag-direction.ac3",
+            "title": "A call without a direction returns the same positions and size as 'right', and DagRenderer without the new props renders the same SVG as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dag-direction.ac4",
+            "title": "scripts/frontend-test-subset.txt contains src/components/xbrief/__tests__/DagRenderer.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-map",
+        "title": "Move the map page out of DocumentViewer into DependencyMap.jsx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-7200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/DependencyMap.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DocumentViewer.test.tsx passes without a change to that file",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 in .pan/drafts/PAN-7200.md. Pure move of the highlight effect, the dag and blocks values and the mapwrap markup into document/DependencyMap.jsx. The effect finds its nodes from a ref on its own root element."
+        },
+        "items": [
+          {
+            "id": "extract-map.ac1",
+            "title": "Given the unchanged DocumentViewer.test.tsx, when it runs after the move, then every test in it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-map.ac2",
+            "title": "When a map box is hovered or focused, its links still receive the class lit and its neighbors the class near; Enter on a box opens its item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "map-direction",
+        "title": "Switch the map between top to bottom and left to right",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/mapView.js",
+            "src/dashboard/frontend/src/components/xbrief/document/DependencyMap.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/style.css",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DocumentViewer.test.tsx passes with the direction tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 in .pan/drafts/PAN-7200.md. Add mapView.js with readDirection and saveDirection, the two-button switch in the crumb bar, and pass direction and subtitleSize 11 to the map. Show an item's id in a box only when it has at most 13 characters."
+        },
+        "items": [
+          {
+            "id": "map-direction.ac1",
+            "title": "Given no stored choice, when the map opens, then the button Top to bottom shows aria-pressed true and linked boxes are laid out one above the other",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "map-direction.ac2",
+            "title": "When the user chooses Left to right and the viewer mounts again, then the map opens from left to right, read from localStorage key overdeck.xbrief.mapDirection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "map-direction.ac3",
+            "title": "When localStorage throws, the map falls back to top to bottom and the switch still works for this visit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "map-fit",
+        "title": "Fit the map to the free space, with text of at least 11 px",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/mapView.js",
+            "src/dashboard/frontend/src/components/xbrief/document/DependencyMap.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/style.css",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DocumentViewer.test.tsx passes with the fitScale and default-zoom tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 in .pan/drafts/PAN-7200.md. Add fitScale to mapView.js, make Fit the first and default zoom choice, measure the map's box with a ResizeObserver on its outer size, and replace the fixed height by a flex layout in wide and narrow viewers."
+        },
+        "items": [
+          {
+            "id": "map-fit.ac1",
+            "title": "fitScale returns 1.35 for a map much smaller than its box, 1.1 for one that needs 1.1, and 1 for one that is too wide or too tall",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "map-fit.ac2",
+            "title": "When the map opens, the zoom select shows Fit as its first and selected option, followed by the five percentages",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "map-fit.ac3",
+            "title": "style.css contains no fixed or viewport-based height for .graph, and the .graph rule applies flex: 1 1 320px with min-height 320px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-place",
+        "title": "Let the viewer open at a place and offer its own window",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7200",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.d.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/style.css",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DocumentViewer.test.tsx passes with the place, button and follow tests",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "plan-window",
+            "file-tab-window",
+            "copy-window",
+            "live-window"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7 in .pan/drafts/PAN-7200.md. Add the place and onOpenWindow props, the top-bar button, and following of the host's document in a read-only viewer. The viewer only reports; the host opens the window or refuses."
+        },
+        "items": [
+          {
+            "id": "viewer-place.ac1",
+            "title": "Given a place with an item path, page or zoom, when the viewer mounts, then it shows that page, item and zoom; an item that is not in the document falls back to the default page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-place.ac2",
+            "title": "When the user presses Open in its own window, then onOpenWindow receives the current page, path and zoom, and true when there are unsaved edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-place.ac3",
+            "title": "The viewer renders no window button when the host passes no onOpenWindow or while a copy opened with Open file is on screen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-place.ac4",
+            "title": "Given a read-only viewer on item 2, when the host passes a changed document, then the viewer shows the new values and stays on item 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-window",
+        "title": "Open a plan file in its own window from the overlay",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7200",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/planWindow.ts",
+            "src/dashboard/frontend/src/components/xbrief/planWindow.test.ts",
+            "src/dashboard/frontend/src/components/xbrief/PlanWindowPage.tsx",
+            "src/dashboard/frontend/src/App/StandalonePaneRoute.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandalonePaneRoute.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFile.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFile.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/planWindow.test.ts src/App/__tests__/StandalonePaneRoute.test.tsx src/components/xbrief/XBriefFile.test.tsx",
+            "npm run typecheck",
+            "npm run lint:circular",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "planWindow.test.ts, StandalonePaneRoute.test.tsx and XBriefFile.test.tsx pass",
+            "typecheck exits 0",
+            "lint:circular exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "file-tab-window",
+            "copy-window",
+            "live-window"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8 in .pan/drafts/PAN-7200.md. Add planWindow.ts (address codec, windowPlace, openPlanWindow) and PlanWindowPage.tsx, handle the plan parameter in StandalonePaneRoute before the tab logic, and connect XBriefFile."
+        },
+        "items": [
+          {
+            "id": "plan-window.ac1",
+            "title": "Given an open plan file without edits, when the user presses the button, then window.open receives a /popout/pane address with the plan and the place, and the overlay closes; when the browser blocks the window, the overlay stays and a message shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-window.ac2",
+            "title": "Given unsaved edits, when the user presses the button, then window.open is not called, a message names the file to save, and the edited text still shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-window.ac3",
+            "title": "Given /popout/pane?plan=<file>&place=<item 2>, when the route loads, then it renders that plan on item 2 with no close button and no window button, and sends no message on the pane-window link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-window.ac4",
+            "title": "decodeTarget and decodePlace reject a relative path, a path over 4096 characters, an issue id with a slash, an unknown view or page, and a path part such as __proto__; the route then shows This plan link is not valid.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "file-tab-window",
+        "title": "Open a file tab's plan in its own window at the same place",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/openPaneWindow.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts",
+            "src/dashboard/frontend/src/components/xbrief/PlanPane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/CodePane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePane.xbrief.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts src/components/explorer/code/__tests__/CodePane.xbrief.test.tsx",
+            "npm run lint:circular",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "openPaneWindow.test.ts and CodePane.xbrief.test.tsx pass",
+            "lint:circular exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9 in .pan/drafts/PAN-7200.md. Give openPaneWindow an optional place, pass onOpenWindow from CodePane through PlanPane, and start the plan at the window's place. The unsaved check and docking do not change."
+        },
+        "items": [
+          {
+            "id": "file-tab-window.ac1",
+            "title": "When the button is pressed in a file tab without edits, then window.open receives the tab's usual address plus the place parameter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-tab-window.ac2",
+            "title": "Given unsaved plan edits, when the button is pressed, then the existing Save ... before opening it in a new window message shows and no window opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-tab-window.ac3",
+            "title": "openPaneWindow without a place produces the same address and window size as before, and a file tab in its own window shows no window button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "copy-window",
+        "title": "Open Edit a copy in its own window",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/DashboardDocument.tsx",
+            "src/dashboard/frontend/src/components/xbrief/PlanWindowPage.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFullscreen.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFullscreen.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/XBriefFullscreen.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "XBriefFullscreen.test.tsx passes with the copy-window tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-10 in .pan/drafts/PAN-7200.md. Make onClose optional in DashboardDocument, add onMoved and the unsaved message, close full screen after the window opens, and render the copy editor in PlanWindowPage for view copy."
+        },
+        "items": [
+          {
+            "id": "copy-window.ac1",
+            "title": "Given Edit a copy without edits, when the button is pressed, then window.open receives view copy for that issue and full screen closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-window.ac2",
+            "title": "Given an edited copy, when the button is pressed, then no window opens, the message tells the user to export the copy or reset the draft, and the edit still shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-window",
+        "title": "Open an issue's live plan in its own window from full screen and the Plan tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/PlanWindowPage.tsx",
+            "src/dashboard/frontend/src/components/xbrief/planWindow.ts",
+            "src/dashboard/frontend/src/components/xbrief/planWindow.test.ts",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFullscreen.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFullscreen.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerSecondaryPanels.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/planWindow.test.ts src/components/xbrief/XBriefFullscreen.test.tsx src/components/drawer/IssueDrawer.test.tsx",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "planWindow.test.ts, XBriefFullscreen.test.tsx and IssueDrawer.test.tsx pass",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-11 in .pan/drafts/PAN-7200.md. Add livePlan, the read-only live view in PlanWindowPage, and the buttons in the full-screen header and DrawerPlanPanel. If PAN-7198 already put the viewer into the Plan tab, pass onOpenWindow there instead of adding a button."
+        },
+        "items": [
+          {
+            "id": "live-window.ac1",
+            "title": "Given a merged plan with in_progress and planned statuses on items and children, when livePlan converts it, then the package's validate() accepts the result and those items show running and pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-window.ac2",
+            "title": "When the button in the full-screen header or in the Plan tab is pressed, then window.open receives view live for that issue; from the DAG tab and the Plan tab the place is the map",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-window.ac3",
+            "title": "Given an issue without a plan, or a plan that validate() refuses, when the live window opens, then it shows a sentence with the reason instead of an empty or crashed page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-window.ac4",
+            "title": "The live window offers no editing control and shows a changed item status after the plan query refetches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-proof",
+        "title": "Prove contrast, both map directions and the window in a real browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/e2e/browser/xbrief-viewer.slow.test.ts",
+            "src/dashboard/frontend/tests/pan-7200-plan-window.spec.ts",
+            "src/dashboard/frontend/tests/pan-7058-xbrief-files.spec.ts",
+            "docs/design/pan-7200/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/xbrief-viewer.slow.test.ts",
+            "node scripts/gate-admitted.mjs chain:build -- npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7200-plan-window.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "xbrief-viewer.slow.test.ts passes in light and dark",
+            "pan-7200-plan-window.spec.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-12 in .pan/drafts/PAN-7200.md. Extend the npx browser test, add the dashboard window spec, correct the white-in-dark expectation in the PAN-7058 spec, and commit the four screenshots. Build only through the gate queue."
+        },
+        "items": [
+          {
+            "id": "browser-proof.ac1",
+            "title": "In light and dark, on the overview, decisions, an item, the map, the edit dialog and the review dialog, every visible text reaches a contrast of 4.5 to 1; a lower value fails the test and prints the text and both colors",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac2",
+            "title": "Given the 56-item plan at 1440 x 920 with Fit, the map scrolls and its smallest text renders at 11 px or more; given the 7-step test plan, the map box does not scroll sideways",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac3",
+            "title": "Given a plan file on item 2 and on the map at 72%, when the button is pressed, then a second browser window opens at the same page, item and zoom and the overlay is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac4",
+            "title": "When the theme button is pressed while a plan is open, then the viewer renders in the other mode without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac5",
+            "title": "docs/design/pan-7200 contains four screenshots, both directions in both modes, and the pull request shows them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe the window, dark mode and the map in the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7200",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/planning.mdx",
+            "packages/xbrief/README.md",
+            "changelog.d/pan-7200.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-13 in .pan/drafts/PAN-7200.md. Update the Plan viewer and Pane windows sections of the architecture page, the planning page, the package README, and add the changelog entry, as listed in WI-13."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md covers the shared palette file, how the mode reaches the shadow root, the plan address of /popout/pane and livePlan, and no longer contains the sentence that the palette stays its own in both color modes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/planning.mdx shows how to open a plan in its own window, what happens with unsaved edits, and how the map's direction and Fit work",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "packages/xbrief/README.md records that the page follows the system's light or dark setting and that the map direction is forgotten when the command runs again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-7200.md contains a New entry for the window and an Improved entry for dark mode and the map, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "viewer-palette",
+        "to": "npx-system-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-palette",
+        "to": "map-direction",
+        "type": "blocks"
+      },
+      {
+        "from": "dag-direction",
+        "to": "map-direction",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-map",
+        "to": "map-direction",
+        "type": "blocks"
+      },
+      {
+        "from": "map-direction",
+        "to": "map-fit",
+        "type": "blocks"
+      },
+      {
+        "from": "map-fit",
+        "to": "viewer-place",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-place",
+        "to": "plan-window",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-window",
+        "to": "file-tab-window",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-window",
+        "to": "copy-window",
+        "type": "blocks"
+      },
+      {
+        "from": "copy-window",
+        "to": "live-window",
+        "type": "blocks"
+      },
+      {
+        "from": "npx-system-mode",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "file-tab-window",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "live-window",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-proof",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
