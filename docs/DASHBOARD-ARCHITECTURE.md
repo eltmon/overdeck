@@ -4591,6 +4591,13 @@ messages cache (`peekCachedMessages`); a cold transcript is never parsed for
 this. Every other file gets `attribution: 'file'` with no line counts. The
 rule is decided from the data, never from the harness name.
 
+This runs on the main thread, so its work follows the size of the transcript and
+never edits times messages (PAN-7159). `conversation-turn-index.ts` sorts a parse
+result's messages once and finds the turn of an edit or commit by binary search.
+`conversation-change-uncommitted.ts` collects a parse result's edits once per
+folder mapping. Both are kept with the parse result and dropped with it, so a
+refresh reuses them for every conversation whose transcript did not change.
+
 The changes cache carries the turn-snapshot generation counter. A changes
 request waits for a pending end capture before reading that counter, so an end
 snapshot invalidates a result even when the transcript and `HEAD` are unchanged.
