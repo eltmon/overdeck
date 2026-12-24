@@ -80,6 +80,32 @@ describe('page status (PAN-7177)', () => {
     expect(emit).toHaveBeenCalledTimes(1);
   });
 
+  it('names the answers that changed together in one event, and names none when one of them came or went', async () => {
+    const answers: Record<string, string | null> = { a: '1', b: '1', c: null };
+    const read = (name: string) => () => { if (answers[name] === null) throw new Error('busy'); return answers[name]; };
+    const emit = vi.fn();
+    const state = createWatchedReads('test', { a: { read: read('a') }, b: { read: read('b') }, c: { read: read('c') } }, emit);
+    const change = async (next: Record<string, string | null>) => {
+      emit.mockClear();
+      Object.assign(answers, next);
+      await state.read();
+      await vi.advanceTimersByTimeAsync(EMIT_DELAY_MS);
+      return emit.mock.calls.map(([, changed]) => changed as unknown);
+    };
+    expect(await change({})).toEqual([undefined]);
+    expect(await change({ a: '2', b: '2' })).toEqual([['a', 'b']]);
+    expect(await change({ b: '3' })).toEqual([['b']]);
+    // `c` still fails and never had an answer: nothing came or went.
+    expect(await change({ a: '3', c: null })).toEqual([['a']]);
+    expect(await change({ a: '4', c: '1' })).toEqual([undefined]);
+    expect(await change({ a: '5', c: null })).toEqual([undefined]);
+    expect(await change({ a: '6' })).toEqual([['a']]);
+    emit.mockClear();
+    state.bump();
+    await vi.advanceTimersByTimeAsync(EMIT_DELAY_MS);
+    expect(emit.mock.calls).toEqual([[state.revision(), undefined]]);
+  });
+
   it('gives a shared answer with its age, so that a page keeps what it read later', async () => {
     const { state } = watch('deaconPause', () => ({ paused: false }));
     await state.read();

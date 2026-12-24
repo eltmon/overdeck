@@ -1,13 +1,14 @@
 /** PAN-7177: the small status answers are pushed, and an older shared answer never undoes what the page knows. */
 import { act, cleanup, render } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+interface Message { revision: number; changed?: string[] }
 /** The open `pan.subscribePageStatus` streams: the server checks only while there is one. */
-const streams = vi.hoisted(() => new Set<(value: { revision: number }) => void>());
+const streams = vi.hoisted(() => new Set<(value: Message) => void>());
 vi.mock('../../lib/wsTransport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
-  getTransport: () => ({ subscribe: (_connect: unknown, listener: (value: { revision: number }) => void) => { streams.add(listener); return () => { streams.delete(listener); }; } }),
+  getTransport: () => ({ subscribe: (_connect: unknown, listener: (value: Message) => void) => { streams.add(listener); return () => { streams.delete(listener); }; } }),
 }));
 
 import { useCodexAuthStatus } from '../../hooks/useCodexAuthStatus';
@@ -65,7 +66,7 @@ function Page() {
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const sent = (path: string) => fetchMock.mock.calls.filter(([url]) => String(url).split('?')[0] === path).length;
 const toOwnRoutes = () => Object.keys(OWN).filter((path) => sent(path) > 0);
-const changed = (revision: number) => act(() => { for (const listener of streams) listener({ revision }); });
+const changed = (revision: number, names?: string[]) => act(() => { for (const listener of streams) listener(names ? { revision, changed: names } : { revision }); });
 /** The server has just read every answer again. */
 const readNow = () => { ages = Object.fromEntries([...Object.keys(shared).map((name) => [name, 0]), ['workspaceRegistry', ages.workspaceRegistry ?? 3_600_000]]); };
 
@@ -191,6 +192,58 @@ describe('PageStatusSync (PAN-7177)', () => {
     ages.workspaceRegistry = 60_200;
     await wait(61_000);
     expect(sent('/api/workspace-registry')).toBe(1);
+  });
+
+  it('reads only the own route of a large answer that the server names (PAN-7355)', async () => {
+    await open();
+    await wait(5_000);
+    changed(7, ['workspaceRegistry']);
+    await wait(100);
+    expect(sent('/api/workspace-registry')).toBe(1);
+    expect(sent(COMBINED)).toBe(0);
+    changed(8, []);
+    await wait(100);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith(COMBINED))).toEqual([]);
+  });
+
+  it.each([
+    ['without names', undefined, 0],
+    ['with a small answer', ['deaconPause'], 0],
+    ['with a name it does not know', ['somethingNew'], 0],
+    ['with a small and a large answer', ['workspaceRegistry', 'deaconPause'], 1],
+  ])('reads the shared answers for a message %s', async (_case, names, listReads) => {
+    await open();
+    await wait(5_000);
+    changed(7, names);
+    await wait(100);
+    expect(sent(COMBINED)).toBe(1);
+    expect(sent('/api/workspace-registry')).toBe(listReads);
+  });
+
+  it('sends no request for a named answer that is not pushed to it', async () => {
+    delete ages.workspaceRegistry;
+    await open();
+    expect(usePageStatusPush.getState().pushed.has('workspaceRegistry')).toBe(false);
+    changed(7, ['workspaceRegistry']);
+    await wait(100);
+    expect(sent('/api/workspace-registry')).toBe(0);
+    expect(sent(COMBINED)).toBe(0);
+  });
+
+  it('reads again each query of a large answer that is older than a change it missed', async () => {
+    await open();
+    const reads = { old: vi.fn(async () => 'new'), current: vi.fn(async () => 'new') };
+    const observers = (['old', 'current'] as const).map((name) => {
+      const queryKey = ['workspace-registry', name];
+      client.setQueryData(queryKey, 'held', { updatedAt: name === 'old' ? Date.now() - 60_000 : Date.now() + 60_000 });
+      return new QueryObserver(client, { queryKey, queryFn: reads[name], staleTime: Infinity }).subscribe(() => {});
+    });
+    // The safety read finds a change of 30 s ago that no message named.
+    ages.workspaceRegistry = 30_000;
+    await wait(61_000);
+    expect(reads.old).toHaveBeenCalledTimes(1);
+    expect(reads.current).not.toHaveBeenCalled();
+    for (const unsubscribe of observers) unsubscribe();
   });
 
   it('polls only the status that the server leaves out, and never the needs-you feeds for it', async () => {

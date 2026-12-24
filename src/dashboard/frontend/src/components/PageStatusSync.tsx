@@ -9,6 +9,11 @@
  * left open in the background costs the server nothing, and it reads once when
  * the tab is shown.
  *
+ * The stream names what changed (PAN-7355). For a large answer the page reads only
+ * that answer's own route, and only when the page shows it. A small answer, a name
+ * this page does not know, and a message without names (an older server, or an
+ * answer that came or went) cause a read of `GET /api/page-status`.
+ *
  * The server says how old each answer is, and an answer goes into its reader's cache
  * only when it was read later than what the page holds: right after a click on
  * Mute, an older shared answer must not turn the sound back on.
@@ -44,25 +49,47 @@ const QUERY_KEYS: Record<string, readonly string[]> = {
   trackerStatus: ['tracker-status'],
   harnessAutoUpdate: HARNESS_AUTO_UPDATE_QUERY_KEY,
   deployStaleness: ['deploy-staleness'],
+};
+
+/** The large answers: each is read from its own route. A key can be the prefix of several queries. */
+const OWN_ROUTE_KEYS: Record<string, readonly string[]> = {
   workspaceRegistry: ['workspace-registry'],
 };
+
+interface StatusChange {
+  revision: number;
+  changed?: readonly string[];
+}
 
 function applyStatus(client: QueryClient, { feeds, ages = {} }: WatchedBody, askedAt: number): void {
   for (const [name, age] of Object.entries(ages)) {
     // The server read it at this time or later.
     const readAt = askedAt - age;
     if (name === 'notificationPause') applyWatchedNotificationPause(feeds[name], readAt);
+    const ownRouteKey = OWN_ROUTE_KEYS[name];
+    if (ownRouteKey) {
+      // Only the time of its last change is here. Read again what the page read before that.
+      void client.invalidateQueries({ queryKey: ownRouteKey, predicate: ({ state }) => state.dataUpdatedAt < readAt });
+      continue;
+    }
     const queryKey = QUERY_KEYS[name];
     const held = queryKey && client.getQueryState(queryKey);
-    if (!queryKey || (held?.dataUpdatedAt ?? 0) >= readAt) continue;
-    if (name in feeds) {
-      // The page is reading this one itself, for example after a click: that answer is the newer one.
-      if (held?.fetchStatus !== 'fetching') client.setQueryData(queryKey, feeds[name], { updatedAt: readAt });
-    } else {
-      // A large answer: only the time of its last change is here, and its own route has the rest.
-      void client.invalidateQueries({ queryKey, exact: true });
-    }
+    if (!queryKey || !(name in feeds) || (held?.dataUpdatedAt ?? 0) >= readAt) continue;
+    // The page is reading this one itself, for example after a click: that answer is the newer one.
+    if (held?.fetchStatus !== 'fetching') client.setQueryData(queryKey, feeds[name], { updatedAt: readAt });
   }
+}
+
+/** Read the own route of each large answer that changed. Returns whether the shared answers must be read too. */
+function readChanged(client: QueryClient, { changed }: StatusChange): boolean {
+  if (!changed) return true;
+  const { pushed } = usePageStatusPush.getState();
+  for (const name of changed) {
+    const queryKey = OWN_ROUTE_KEYS[name];
+    // The page polls an answer that is not pushed, or may not read it.
+    if (queryKey && pushed.has(name)) void client.invalidateQueries({ queryKey });
+  }
+  return changed.some((name) => !(name in OWN_ROUTE_KEYS));
 }
 
 export function PageStatusSync() {
@@ -83,10 +110,10 @@ export function PageStatusSync() {
   useEffect(() => {
     if (!watching) return;
     return getTransport().subscribe(
-      (rpc) => (rpc as PanRpcProtocolClient)[WS_METHODS.subscribePageStatus]({}) as unknown as Stream.Stream<{ revision: number }, Error, never>,
-      (change) => setRevision(change.revision),
+      (rpc) => (rpc as PanRpcProtocolClient)[WS_METHODS.subscribePageStatus]({}) as unknown as Stream.Stream<StatusChange, Error, never>,
+      (change) => { if (readChanged(client, change)) setRevision(change.revision); },
     );
-  }, [watching]);
+  }, [client, watching]);
   useEffect(() => {
     usePageStatusPush.setState({ pushed: new Set(Object.keys(answer?.ages ?? {})) });
     return () => usePageStatusPush.setState({ pushed: new Set() });

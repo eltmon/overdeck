@@ -81,13 +81,22 @@ const WORKSPACE_LIST_EVENTS: ReadonlySet<string> = new Set([
   'issue_state.changed', 'workspace.created', 'workspace.wipe_started', 'workspace.destroyed', 'workspace.deleted', 'workspace.aborted',
 ]);
 
-const listeners = new Set<(revision: number) => void>();
-const state = createWatchedReads('page-status', pageStatusSources, (revision) => { for (const listener of listeners) listener(revision); });
+/** One message of `pan.subscribePageStatus`. */
+export interface PageStatusChange {
+  revision: number;
+  /** The answers that changed. Absent: read all of them. */
+  changed?: readonly PageStatusName[];
+}
+
+const listeners = new Set<(change: PageStatusChange) => void>();
+const state = createWatchedReads('page-status', pageStatusSources, (revision, changed) => {
+  for (const listener of listeners) listener(changed ? { revision, changed } : { revision });
+});
 setPageStatusWake(state.wake);
 let hearsEvents = false;
 
-/** Check the answers until the returned release is called. `listener` gets the current revision, then each new one. */
-export function subscribePageStatus(listener: (revision: number) => void): () => void {
+/** Check the answers until the returned release is called. `listener` gets the current revision, then each change. */
+export function subscribePageStatus(listener: (change: PageStatusChange) => void): () => void {
   if (!hearsEvents) {
     hearsEvents = true;
     // Kept for good: a change while no page is visible must be read when one is again.
@@ -95,7 +104,7 @@ export function subscribePageStatus(listener: (revision: number) => void): () =>
   }
   listeners.add(listener);
   const release = state.retain();
-  listener(state.revision());
+  listener({ revision: state.revision() });
   return () => {
     listeners.delete(listener);
     release();
