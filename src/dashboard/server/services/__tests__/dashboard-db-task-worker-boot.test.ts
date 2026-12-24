@@ -41,7 +41,7 @@ describe('dashboard DB worker under a source run', () => {
     expect(Array.isArray(result)).toBe(true);
   }, 30_000);
 
-  // PAN-7176: these two go through the worker's own switch, not the Vitest inline path.
+  // PAN-7176: the next ones go through the worker's own switch, not the Vitest inline path.
   it('reads the cost archive in the real worker and leaves the rows in the kept file', async () => {
     const file = getEventsFilePath();
     mkdirSync(dirname(file), { recursive: true });
@@ -57,6 +57,12 @@ describe('dashboard DB worker under a source run', () => {
       rmSync(usageLedgerKeptFile(), { force: true });
       rmSync(file, { force: true });
     }
+  }, 30_000);
+
+  it('fills the day rollup in the real worker and reads the cost from it (PAN-7371)', async () => {
+    __testInternals.forceWorkerPath(true);
+    await expect(runDashboardDbJob('ensureCostIssueDayRollup')).resolves.toBe(true);
+    await expect(runDashboardDbJob('listDeliveryCostRows', { prefixes: ['PAN'], startMs: 0, endMs: Date.now() })).resolves.toEqual([]);
   }, 30_000);
 
   it('fails a job the worker does not know instead of answering that it is done', async () => {

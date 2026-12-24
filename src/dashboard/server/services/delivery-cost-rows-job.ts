@@ -45,11 +45,14 @@ function prefixClause(prefixes: readonly string[], column: string): string {
     : ` AND ${column} IS NOT NULL`;
 }
 
-/** The groups read from `cost_events`; takes a start, an end and the prefix values. */
+/**
+ * The groups read from `cost_events`; takes a start, an end and the prefix values. Issue ids without
+ * a digit are left out, as in the rollup, so the rows are the same with and without it.
+ */
 function rawRowsSql(prefixes: readonly string[]): string {
   return 'SELECT UPPER(issue_id) AS issueId, account_key AS accountKey, SUM(cost) AS cost, '
     + 'SUM(CASE WHEN COALESCE(cost, 0) = 0 THEN 1 ELSE 0 END) AS unpriced, MIN(ts) AS firstTs, MAX(ts) AS lastTs '
-    + `FROM cost_events WHERE ts >= ? AND ts <= ?${prefixClause(prefixes, 'UPPER(issue_id)')} GROUP BY UPPER(issue_id), account_key`;
+    + `FROM cost_events WHERE ts >= ? AND ts <= ? AND issue_id GLOB ${ROLLED_UP_ISSUE_GLOB}${prefixClause(prefixes, 'UPPER(issue_id)')} GROUP BY UPPER(issue_id), account_key`;
 }
 
 /**
@@ -59,7 +62,7 @@ function rawRowsSql(prefixes: readonly string[]): string {
  */
 function rollupRowsSql(prefixes: readonly string[]): string {
   return 'SELECT issueId, accountKey, SUM(cost) AS cost, SUM(unpriced) AS unpriced, MIN(firstTs) AS firstTs, MAX(lastTs) AS lastTs FROM ('
-    + `SELECT issueId, NULLIF(accountKey, '') AS accountKey, cost, unpriced, firstTs, lastTs FROM (${rawRowsSql(prefixes)}) WHERE issueId GLOB ${ROLLED_UP_ISSUE_GLOB} `
+    + `SELECT issueId, NULLIF(accountKey, '') AS accountKey, cost, unpriced, firstTs, lastTs FROM (${rawRowsSql(prefixes)}) `
     + "UNION ALL SELECT issue_key, NULLIF(account_key, ''), cost, unpriced, first_ts, last_ts "
     + `FROM cost_issue_day_rollup WHERE day > ? AND day <= ?${prefixClause(prefixes, 'issue_key')}`
     + ') GROUP BY issueId, accountKey';

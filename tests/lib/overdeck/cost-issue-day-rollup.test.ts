@@ -14,6 +14,7 @@ import {
   readCostIssueDayRollupSnapshot,
 } from '../../../src/lib/overdeck/cost-issue-day-rollup.js';
 import { insertCostEvent } from '../../../src/lib/overdeck/cost-sync.js';
+import { openOverdeckDatabaseForInsert } from '../../../src/lib/overdeck/insert-only-db.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../helpers/overdeck-test-db.js';
 
 const DAY = 86_400_000;
@@ -36,7 +37,7 @@ let requestSeq = 0;
 beforeEach(() => {
   odb = setupOverdeckTestDb();
   db = odb.raw();
-});
+}, 30_000); // the first call builds the template database, 5 s on a busy disk
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -195,6 +196,18 @@ describe('cost_issue_day_rollup: triggers', () => {
     expect(rollup()).toEqual(before);
     expect(insertCostEvent(event('writer-2', 0, D1 + 3 * DAY), db)).toBe(true);
     expectRollupIsFresh();
+  });
+
+  it('adds a row of the cost hook, which writes through its own insert-only connection', () => {
+    const hook = openOverdeckDatabaseForInsert(odb.dbPath)!;
+    try {
+      expect(insertCostEvent(event('hook-1', 32), hook)).toBe(true);
+      expect(insertCostEvent(event('hook-1', 32), hook)).toBe(false);
+    } finally {
+      hook.close();
+    }
+    expectRollupIsFresh();
+    expect(rollup().find((row) => row.issue_key === 'PAN-1' && row.account_key === 'api')?.cost).toBe(32.75);
   });
 
   it('follows an update of the cost, time, account and issue', () => {

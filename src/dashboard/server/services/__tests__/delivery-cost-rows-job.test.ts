@@ -67,6 +67,8 @@ describe('listDeliveryCostRowsJob with the day rollup (PAN-7371)', () => {
       insert.run(ts + 3, 'F29698', 1, 'api');
       insert.run(ts + 4, 'MIN-2', 2, 'api');
       insert.run(ts + 5, null, 4, 'api');
+      insert.run(ts + 6, 'CONVERSATIONS', 8, 'api');
+      insert.run(ts + 7, 'PAN-x', 8, 'api');
     }
   });
 

@@ -189,7 +189,7 @@ describe('GET /api/projects/:projectKey/delivery-metrics (PAN-6519)', () => {
       _resetDeliveryTimelineRecorderForTests();
       teardownOverdeckTestDb(odb);
     }
-  });
+  }, 30_000); // builds the template database, 5 s on a busy disk
 
   it('refuses an invalid window and an unknown project', async () => {
     const deps = readDeps();
