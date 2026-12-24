@@ -271,7 +271,7 @@ describe('groupPipelineEntries stalled bucket', () => {
 
   it('keeps a recently-active artifact-bearing feature out of stalled', () => {
     const feature = makeFeature({
-      taskTotals: { total: 4, closed: 2, inProgress: 0, lastUpdated: '2026-07-12T00:00:00Z' },
+      taskTotals: { total: 4, closed: 2, inProgress: 0, lastUpdated: new Date(Date.now() - DAYS / 2).toISOString() },
     });
     const groups = groupPipelineEntries([makeBucket(feature)]);
 
@@ -393,6 +393,56 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       const groups = groupPipelineEntries(entries, { agentsPending });
       expect(groups.flatMap(g => g.entries.map(e => `${g.key} ${e.feature.issueId}`)).sort()).toEqual(['building PAN-3', 'building PAN-4']);
     }
+  });
+
+  describe('a started issue nobody works on (PAN-7280)', () => {
+    const HOUR = 60 * 60 * 1000;
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-24T12:00:00Z'));
+    });
+    afterEach(() => vi.useRealTimers());
+    const started = (hoursAgo: number, over: Partial<ProjectFeature> = {}, derived: Partial<DerivedIssueState> = {}) => ({
+      feature: makeFeature({
+        agentStatus: null,
+        sessions: [{ type: 'work', presence: 'ended', model: 'claude-sonnet-5', endedAt: new Date(Date.now() - hoursAgo * HOUR).toISOString() } as any],
+        ...over,
+      }),
+      derived: derivedState('working', derived),
+      phase: 'work' as const,
+    });
+    const laneOf = (entry: ReturnType<typeof started>, options = {}) =>
+      groupPipelineEntries([entry], options).find(g => g.entries.length > 0)?.key;
+    const details = (over: object) => ({ resourceDetails: { prs: [], conversations: [], ...over } as any });
+
+    it('stays in Building for 24 hours and says that no agent works on it, then it is stalled', () => {
+      const recent = started(23.9);
+      expect(laneOf(recent)).toBe('building');
+      expect(pipelineRowStatus(recent, false)).toEqual({ tone: 'wait', headline: 'Building', rest: ': no agent working' });
+      expect(laneOf(started(24))).toBe('stalled');
+    });
+
+    it.each([
+      ['an agent', () => started(48, { agentStatus: 'idle' })],
+      ['a live pane', () => started(48, {}, { agentLive: true })],
+      ['a live conversation', () => started(48, details({ conversations: [{ id: 1, name: 'c', title: null, status: 'active' }] }))],
+      ['an open pull request', () => started(48, details({ prs: [{ number: 1, title: 't', state: 'OPEN', isDraft: false }] }))],
+    ])('stays in Building after 24 hours with %s', (_name, build) => {
+      const entry = build();
+      expect(laneOf(entry)).toBe('building');
+      expect(pipelineRowStatus(entry, false)).toMatchObject({ tone: 'live' });
+    });
+
+    it('does not count an ended conversation or a merged pull request', () => {
+      expect(laneOf(started(48, details({
+        conversations: [{ id: 1, name: 'c', title: null, status: 'ended' }], prs: [{ number: 1, title: 't', state: 'MERGED', isDraft: false }],
+      })))).toBe('stalled');
+    });
+
+    it('claims nothing while the agent data is loading', () => {
+      expect(laneOf(started(48), { agentsPending: true })).toBe('building');
+      expect(pipelineRowStatus(started(1), false, { agentsPending: true }).rest).not.toContain('no agent');
+    });
   });
 
   it('returns building, review and ready in order and omits backlog, queued and merged entries', () => {
@@ -703,7 +753,8 @@ describe('homeWhoFor (PAN-5294 G-D7)', () => {
   });
 
   it('says no agent when the issue has no sessions', () => {
-    expect(homeWhoFor({ feature: makeFeature(), derived: undefined, phase: 'work' })).toBe('no agent');
+    expect(homeWhoFor({ feature: makeFeature(), derived: undefined, phase: 'work' })).toBe('no agent working');
+    expect(homeWhoFor({ feature: makeFeature(), derived: undefined, phase: 'review' })).toBe('no agent');
   });
 
   it('who-cell-real-agent.ac1: never names the synthetic quality-gates lint row', () => {
@@ -717,8 +768,8 @@ describe('homeWhoFor (PAN-5294 G-D7)', () => {
       derived: undefined,
       phase: 'work',
     });
-    expect(ended).toBe('no agent');
-    expect(active).toBe('no agent');
+    expect(ended).toBe('no agent working');
+    expect(active).toBe('no agent working');
   });
 
   it('who-cell-real-agent.ac2: never names the legacy row or an ended placeholder specialist row', () => {
@@ -732,7 +783,7 @@ describe('homeWhoFor (PAN-5294 G-D7)', () => {
       derived: undefined,
       phase: 'review',
     });
-    expect(legacy).toBe('no agent');
+    expect(legacy).toBe('no agent working');
     expect(endedSpecialist).toBe('no agent');
   });
 
@@ -745,7 +796,7 @@ describe('homeWhoFor (PAN-5294 G-D7)', () => {
         ],
       }),
       derived: undefined,
-      phase: 'work',
+      phase: 'review',
     });
     expect(who).toBe('sonnet-4-6');
   });
