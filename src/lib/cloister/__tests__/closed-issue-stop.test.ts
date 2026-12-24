@@ -106,6 +106,14 @@ describe('stopAnswer (PAN-7311)', () => {
     await expect(stopAnswer('agent-pan-1', 'PAN-1', d)).resolves.toBe('stop');
   });
 
+  it('sends the line of a worker without an agent record to its pane', async () => {
+    const tellWorker = vi.fn(async (_message: string) => undefined);
+    const d = deps({ idleMs: vi.fn(() => 0), tellWorker });
+    await expect(stopAnswer('pan-1-a', 'PAN-1', d)).resolves.toBe('later');
+    expect(tellWorker.mock.calls[0]![0]).toContain('Commit and push what you need now');
+    expect(d.tell.mock.calls.map(([session, message]) => [session, message.includes('It was told')])).toEqual([['conv-flywheel', true]]);
+  });
+
   it('keeps the rest of the notice for one that became idle, and the answer "stop" until it is stopped', async () => {
     await stopAnswer('pan-1-a', 'PAN-1', deps({ idleMs: vi.fn(() => 0) }));
     now += MINUTE;

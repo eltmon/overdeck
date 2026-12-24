@@ -77,7 +77,7 @@ export async function cleanupWorkspaceForIssue(rawId: string, eventStore: EventS
   const folder = root ? join(root, 'workspaces', `feature-${id.toLowerCase()}`) : null;
   if (root && folder && existsSync(folder)) {
     const keep = await workLostByRemoval(folder, id, { projectPath: root }) ?? await confirmClosedForRemoval(id);
-    if (keep) return jsonResponse({ error: `Kept the workspace: ${keep}. To delete it anyway, run \`pan workspace destroy ${id}\`.` }, { status: 409 });
+    if (keep) return jsonResponse({ error: `Kept the workspace: ${keep}. To delete it anyway, run \`pan workspace destroy ${id}\`; if git no longer knows the folder, delete ${folder} yourself.` }, { status: 409 });
   }
   const cleanupLog: string[] = [];
 

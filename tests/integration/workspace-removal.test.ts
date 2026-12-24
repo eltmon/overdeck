@@ -187,7 +187,7 @@ describe('unsaved work is never deleted by itself (PAN-7304)', () => {
     writeFileSync(join(ws(), 'new.txt'), 'new\n');
     const answer = await cleanupWorkspaceForIssue('LIN-1', { append: () => Effect.void, appendAsync: () => Effect.void } as never);
     expect(answer.status).toBe(409);
-    expect(new TextDecoder().decode((answer.body as unknown as { body: Uint8Array }).body)).toMatch(/Kept the workspace: uncommitted changes in .*new\.txt.*pan workspace destroy LIN-1/);
+    expect(new TextDecoder().decode((answer.body as unknown as { body: Uint8Array }).body)).toMatch(/Kept the workspace: uncommitted changes in .*new\.txt.*pan workspace destroy LIN-1.*delete .*feature-lin-1 yourself/);
     expect(existsSync(join(ws(), 'new.txt'))).toBe(true);
   });
 

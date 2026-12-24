@@ -14,9 +14,14 @@
  * stops nothing there; close-out stops the agents itself. Everything here is kept
  * in memory: after a restart an agent is told again before it is stopped.
  */
+import { randomUUID } from 'node:crypto';
+
+import { Effect } from 'effect';
+
 import { emitActivityEntryOncePortable } from '../activity-logger.js';
 import { deliverAgentMessage } from '../agents/delivery.js';
 import { idleAgeMs } from '../agents/liveness.js';
+import { senderFromEnv } from '../terminal-backends/prompt-guard.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
 import { isIssueClosed, readLiveTrackerIssueState } from './issue-closed.js';
 
@@ -35,6 +40,8 @@ export interface ClosedIssueStopDeps {
   idleMs: (agentId: string) => number | null;
   /** Reaches a running session only; never resumes one. */
   tell: (session: string, message: string) => Promise<void>;
+  /** Set for a worker that has no agent record: its line goes to its Herdr pane. */
+  tellWorker?: (message: string) => Promise<void>;
   announce: (id: string, message: string, issueId: string) => Promise<unknown>;
   now: () => number;
 }
@@ -96,6 +103,13 @@ export async function issueClosedNow(issueId: string, overrides: Partial<ClosedI
   return state === 'closed';
 }
 
+/** `deliverAgentMessage` finds agents by their record; a `pan spawn` worker has only its pane. */
+export async function tellWorkerPane(paneId: string, message: string): Promise<void> {
+  const { herdrBackend } = await import('../terminal-backends/herdr.js');
+  const result = await Effect.runPromise(herdrBackend.prompt({ paneId }, message, { messageId: randomUUID(), sender: senderFromEnv() }));
+  if (!('delivered' in result)) throw new Error(result.reason);
+}
+
 /** The agent is stopped: one that starts under the same name gets its own notice. */
 export function forgetStopNotice(agentId: string): void {
   notices.delete(agentId);
@@ -119,11 +133,12 @@ export async function stopAnswer(agentId: string, issueId: string, overrides: Pa
 
   notices.set(agentId, { at: deps.now(), issueId });
   const minutes = STOP_NOTICE_MS / 60_000;
-  const tell = (session: string, message: string) => deps.tell(session, message).then(() => true, (error: unknown) => {
+  const tell = (session: string, message: string, send = deps.tell) => send(session, message).then(() => true, (error: unknown) => {
     console.warn(`[deacon] could not tell ${session} about ${issueId}: ${error instanceof Error ? error.message : String(error)}`);
     return false;
   });
-  const reached = await tell(agentId, `The tracker says that ${issueId} is closed, so Overdeck stops this agent in about ${minutes} minutes. Commit and push what you need now. If the issue should go on, reopen it in the tracker.`);
+  const reached = await tell(agentId, `The tracker says that ${issueId} is closed, so Overdeck stops this agent in about ${minutes} minutes. Commit and push what you need now. If the issue should go on, reopen it in the tracker.`,
+    deps.tellWorker && ((_session, message) => deps.tellWorker!(message)));
   await tell(FLYWHEEL_CONVERSATION_SESSION, `[Deacon] ${agentId} still worked on ${issueId}, which the tracker says is closed. It ${reached ? 'was told' : 'could not be told'}, and is stopped in about ${minutes} minutes unless the issue is reopened.`);
   return 'later';
 }

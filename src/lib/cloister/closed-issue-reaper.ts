@@ -8,7 +8,7 @@ import { AGENTS_DIR } from '../paths.js';
 import { listProjectsSync } from '../projects.js';
 import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
 import { listLiveAgentIds, listLiveAgentPanes } from '../terminal-backends/inventory.js';
-import { forgetStopNotice, issueClosedNow, stopAnswer } from './closed-issue-stop.js';
+import { forgetStopNotice, issueClosedNow, stopAnswer, tellWorkerPane } from './closed-issue-stop.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { reapIssueResidue, type ReapIssueResidueOptions } from './reap-issue-residue.js';
 import {
@@ -81,9 +81,13 @@ async function isClosedIssue(
 async function workerWasOnlyTold(issueId: string, spared: SparedIssues): Promise<boolean> {
   const prefix = `${issueId.toLowerCase()}-`;
   const workers = ((await listLiveAgentPanes()) ?? []).filter((pane) => pane.agentId.toLowerCase().startsWith(prefix));
-  for (const { agentId, state } of workers) {
+  for (const { agentId, paneId, state } of workers) {
     // One that was told and is idle now keeps the rest of its notice.
-    if (await stopAnswer(agentId, issueId, { idleMs: () => (state === 'working' ? 0 : null) }) === 'later') spared.add(issueId);
+    const answer = await stopAnswer(agentId, issueId, {
+      idleMs: () => (state === 'working' ? 0 : null),
+      tellWorker: (message) => tellWorkerPane(paneId, message),
+    });
+    if (answer === 'later') spared.add(issueId);
   }
   if (spared.has(issueId)) return true;
   for (const { agentId } of workers) forgetStopNotice(agentId);

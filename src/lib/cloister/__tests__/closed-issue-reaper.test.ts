@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   stopAnswer: vi.fn(),
   listLiveAgentPanes: vi.fn(),
   forgetStopNotice: vi.fn(),
+  tellWorkerPane: vi.fn(),
   listRunningAgents: vi.fn(),
   listProjectsSync: vi.fn(),
   listLiveAgentIds: vi.fn(),
@@ -68,6 +69,7 @@ vi.mock('../closed-issue-stop.js', () => ({
   issueClosedNow: mocks.isIssueClosed,
   stopAnswer: mocks.stopAnswer,
   forgetStopNotice: mocks.forgetStopNotice,
+  tellWorkerPane: mocks.tellWorkerPane,
 }));
 
 vi.mock('../reap-issue-residue.js', () => ({
@@ -177,6 +179,37 @@ describe('reconcileClosedIssueAgents', () => {
     mocks.stopAnswer.mockResolvedValue('stop');
     await reconcileClosedIssueAgents();
     expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
+  });
+
+  it('workers told at different passes do not renew each other\'s wait, with the real notices (PAN-7311)', async () => {
+    const real = await vi.importActual<typeof import('../closed-issue-stop.js')>('../closed-issue-stop.js');
+    real._resetClosedIssueStopForTests();
+    let now = 0;
+    const tell = vi.fn(async () => undefined);
+    mocks.stopAnswer.mockImplementation((id: string, issue: string, deps: object) => real.stopAnswer(id, issue, { ...deps, now: () => now, tell }));
+    mocks.forgetStopNotice.mockImplementation(real.forgetStopNotice);
+    mocks.tellWorkerPane.mockResolvedValue(undefined);
+    mocks.listRunningAgents.mockReturnValue(Effect.succeed([]));
+    mocks.listLiveAgentIds.mockResolvedValue(new Set(['strike-pan-1613']));
+    mocks.resolveProjectForIssue.mockReturnValue({ path: join(overdeckHome, 'project') });
+    mocks.isIssueClosed.mockResolvedValue(true);
+    const pane = (item: string, state: string) => ({ agentId: `pan-1613-${item}`, paneId: `w1:${item}`, state });
+    const passes = [
+      [pane('a', 'working'), pane('b', 'idle')],
+      [pane('a', 'idle'), pane('b', 'working')],
+      [pane('a', 'working'), pane('b', 'working')],
+      [pane('a', 'working'), pane('b', 'working')],
+    ];
+    const reaped: number[] = [];
+    for (const panes of passes) {
+      mocks.listLiveAgentPanes.mockResolvedValue(panes);
+      await reconcileClosedIssueAgents();
+      reaped.push(mocks.reapIssueResidue.mock.calls.length);
+      now += 60_500;
+    }
+    expect(reaped).toEqual([0, 0, 0, 1]);
+    expect(mocks.tellWorkerPane.mock.calls.map(([paneId]) => paneId)).toEqual(['w1:a', 'w1:b']);
+    expect(tell.mock.calls.map(([session]: string[]) => session)).toEqual(['conv-flywheel', 'conv-flywheel']);
   });
 
   it('never stops a conversation of the issue, and still clears the rest (PAN-7311)', async () => {
