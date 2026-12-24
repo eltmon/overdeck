@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7375",
   "created": "2026-12-24T17:57:42.795Z",
-  "updated": "2026-12-24T18:09:20.143Z",
+  "updated": "2026-12-24T18:09:21.668Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "picture-facts.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T18:09:20.142Z"
+    },
+    "note-filter": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7375",
+      "claimedAt": "2026-12-24T18:09:21.668Z"
     }
   }
 }
