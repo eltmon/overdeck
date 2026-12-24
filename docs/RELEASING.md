@@ -151,11 +151,10 @@ to pick up a new minimum.
 After npm lists the new version, run the advertised launch command with an empty cache and an empty global prefix. A global `@overdeck/core` on the release machine otherwise satisfies `npx` and hides a broken package:
 
 ```bash
-T=$(mktemp -d); cd "$T"
-npm_config_prefix="$T/prefix" npx --yes --cache "$T/cache" @overdeck/core@X.Y.Z --version
+node scripts/verify-clean-install.mjs X.Y.Z
 ```
 
-It must print `X.Y.Z`. v0.60.0–v0.62.0 failed this check with `Cannot read properties of null (reading 'edgesOut')`, because the runtime `dependencies` listed the test library `@effect/vitest`. If the check fails, ship a patch release the same day.
+It must print `✓ a clean install of @overdeck/core@X.Y.Z starts`. The script downloads about 2.2 GB into a temporary folder and removes that folder when it ends. Do not run the check by hand with `mktemp -d`: those folders stay on the disk (PAN-7178). v0.60.0–v0.62.0 failed this check with `Cannot read properties of null (reading 'edgesOut')`, because the runtime `dependencies` listed the test library `@effect/vitest`. If the check fails, ship a patch release the same day.
 
 ## Workflow behavior
 

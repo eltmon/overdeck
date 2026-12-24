@@ -142,20 +142,23 @@ export function buildVerificationPlaceholders(
 /**
  * Install dependencies and build workspace packages for a monorepo workspace. Failures only warn.
  * `keepLockfile` (PAN-7003): the folder is not Overdeck's, so the install may not write a lockfile there.
+ * Returns true when the install succeeded (PAN-6115: the `install` gate then skips the admission queue).
  */
 export async function installWorkspaceDependencies(
   workspacePath: string,
   projectConfig: ProjectConfig | null | undefined,
   logPrefix: string,
   options: { keepLockfile?: boolean } = {},
-): Promise<void> {
-  if (options.keepLockfile && !existsSync(join(workspacePath, 'package.json'))) return;
+): Promise<boolean> {
+  if (options.keepLockfile && !existsSync(join(workspacePath, 'package.json'))) return false;
   const packageManager = projectConfig?.package_manager || 'npm';
   const keepLockfile = packageManager === 'npm' ? ' --no-save' : ' --frozen-lockfile';
   const installCmd = `${packageManager} install${options.keepLockfile ? keepLockfile : ''}`;
+  let installed = false;
   try {
     console.log(`[${logPrefix}] Installing dependencies: ${installCmd}`);
     await execAsync(installCmd, { cwd: workspacePath, encoding: 'utf-8', timeout: 60000 });
+    installed = true;
   } catch (installErr) {
     console.warn(`[${logPrefix}] Dependency install warning: ${(installErr as Error).message}`);
   }
@@ -173,6 +176,7 @@ export async function installWorkspaceDependencies(
       }
     }
   }
+  return installed;
 }
 
 // ─── PAN-6944: members layout ────────────────────────────────────────────────
@@ -268,9 +272,8 @@ export async function verifyMember(
     testsOnCi = testsMode === 'ci';
     // PAN-6983: BRANCH_NAME is the member's own source branch (an adopted PR keeps its branch).
     const placeholders = { ...buildVerificationPlaceholders(root.dir, config, base), BRANCH_NAME: root.sourceBranch };
-    if (!ctx.workspaceInfo.isRemote && existsSync(join(root.dir, 'package.json'))) {
-      await installWorkspaceDependencies(root.dir, config, logPrefix);
-    }
+    const dependenciesInstalled = !ctx.workspaceInfo.isRemote && existsSync(join(root.dir, 'package.json'))
+      && await installWorkspaceDependencies(root.dir, config, logPrefix);
     const testSkipStart = Date.now();
     const testSkip = await evaluateTestSkipGate(ctx.workspacePath, [root], `${root.repoKey}@${head}`);
     if (testSkip.failed) {
@@ -285,6 +288,7 @@ export async function verifyMember(
         vmName: ctx.workspaceInfo.vmName,
         placeholders,
         workspaceEnv: loadWorkspaceEnvForProject(config, root.dir),
+        dependenciesInstalled,
         ...(ctx.onGateLog ? { onLog: ctx.onGateLog } : {}),
         ...(ctx.onAdmissionPhase ? { onAdmissionPhase: ctx.onAdmissionPhase } : {}),
       }));
