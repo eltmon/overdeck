@@ -36,6 +36,7 @@ import {
 } from '../../lib/browser/network/tunnel-protocol.js';
 import type { ChannelMarker } from './channel-peer.js';
 import { isPersonCredential } from './person-credential.js';
+import { guardSocket } from '../../lib/connection-guard.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket, type UpgradeAuthResult } from './ws-auth.js';
 import { dialAndPipe, fail, tunnelRefusedPorts } from './ws-browser-tunnel.js';
 import { rejectUpgradeJson } from './ws-forward.js';
@@ -103,6 +104,7 @@ async function handleUpgrade(request: IncomingMessage, socket: Socket, head: Buf
   }
   wss.handleUpgrade(request, socket, head, (ws) => {
     trackDeviceSocket(auth.credential, ws);
+    guardSocket(ws); // PAN-7249
     // The decision can change while a connection is open (config, managed policy).
     const recheck = setInterval(() => {
       void deps.decision().then(

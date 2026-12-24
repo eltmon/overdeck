@@ -38,6 +38,8 @@ import * as Semaphore from 'effect/Semaphore';
 import * as Stream from 'effect/Stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 
+import { guardSocket } from '../../connection-guard.js';
+
 export const DESKTOP_BROWSER_EVENTS_FD_ENV = 'OVERDECK_DESKTOP_BROWSER_EVENTS_FD';
 export const DESKTOP_BROWSER_COMMANDS_FD_ENV = 'OVERDECK_DESKTOP_BROWSER_COMMANDS_FD';
 /** How long `request(listCookies)` waits for the desktop's `cookieList`. */
@@ -302,6 +304,7 @@ export const makeDesktopBrowserChannel = (
         );
         // The relay serves one Playwright connection; a second would see the first's sessions.
         server.on('connection', (client: WebSocket) => {
+          guardSocket(client); // PAN-7249
           if (socket !== null) {
             client.close(1008, 'one connection per desktop tab');
             return;

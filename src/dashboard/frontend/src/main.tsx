@@ -24,6 +24,7 @@ import { ShareDialogHost } from './components/chat/sharing/ShareDialog';
 import { ProjectTeamDialogHost } from './components/project/team/projectTeamDialog';
 import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialogHost';
 import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
+import { AgentQuestionDialogHost } from './components/needsYou/AgentQuestionDialogHost';
 import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
@@ -102,6 +103,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ProjectTeamDialogHost />
           <AnywhereDialogHost />
           <AgentRequestDialogHost />
+          <AgentQuestionDialogHost />
           <RestartRecoveryDialogHost />
           <ExtensionDialogHost />
           <ImageLightboxHost />

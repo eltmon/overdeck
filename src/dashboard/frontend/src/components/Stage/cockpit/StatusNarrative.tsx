@@ -11,6 +11,8 @@ import {
   type IssueCheckRunsResponse,
 } from '../../CommandDeck/ZoneCOverviewTabs/queries'
 import { usePlanQuery } from '../../xbrief/usePlanQuery'
+import { isWaiting, questionIssueIds, useAgentQuestionFeed } from '../../../lib/agentQuestions'
+import { flywheelRowIssueIds, useFlywheelNeedsYouRows } from '../../../lib/selectors/needsYou'
 import { isClosedIssue } from '../../../lib/pipeline-state'
 import { taskStatusRollup } from '../../../lib/taskStatus'
 import { useDashboardStore, useDerivedIssueState } from '../../../lib/store'
@@ -46,8 +48,10 @@ export function deriveNarrative(args: {
   trackerClosed?: boolean
   /** PAN-7259: why automatic close-out leaves a merged issue open, and what to do. */
   closeOutHold?: { text: string; details: string | null }
+  /** The Flywheel or an agent asks the operator something about this issue; the question shows above (#5661). */
+  asked?: boolean
 }): NarrativeModel {
-  const { hasPlan, issue, ci, plan, workRunning, trackerClosed, closeOutHold } = args
+  const { hasPlan, issue, ci, plan, workRunning, trackerClosed, closeOutHold, asked = false } = args
   const summary = ci?.summary
   const ciFailing = Boolean(summary && (summary.failed || summary.cancelled))
   const progress = plan && plan.total > 0 ? `${plan.done} of ${plan.total} tasks done` : undefined
@@ -81,8 +85,8 @@ export function deriveNarrative(args: {
     if (closeOutHold) {
       return {
         headline: 'Merged, but the issue is not finished',
-        next: [closeOutHold.text, closeOutHold.details].filter(Boolean).join('. '),
-        needsYou: false,
+        next: `${[closeOutHold.text, closeOutHold.details].filter(Boolean).join('. ')}${asked ? ' A question is waiting for you.' : ''}`,
+        needsYou: asked,
       }
     }
     headline = 'Shipped — this change is on main'
@@ -130,10 +134,9 @@ export function deriveNarrative(args: {
     headline = 'Waiting to start'
     next = 'The plan is ready; work begins when it’s picked up.'
   }
-  if (!needsYou) next = `${next} Nothing needs you yet.`
-  return { headline, next, needsYou }
+  if (!needsYou) next = asked ? `${next} A question is waiting for you.` : `${next} Nothing needs you yet.`
+  return { headline, next, needsYou: needsYou || asked }
 }
-
 
 export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = false, part = 'headline' }: {
   issueId: string
@@ -159,8 +162,12 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
   // Read only for a merged issue that is still open; the history is newest first.
   const { entries } = useIssueTimeline(issue?.state === 'merged' && !trackerClosed ? issueId : null)
   const closeOutHold = entries.find((entry) => entry.id.startsWith(CLOSE_OUT_HOLD_ACTIVITY_PREFIX))
+  const id = issueId.toUpperCase()
+  const { questions } = useAgentQuestionFeed({ poll: false })
+  const flywheelRows = useFlywheelNeedsYouRows({ poll: false })
+  const asked = questions.some((question) => isWaiting(question) && questionIssueIds(question).includes(id)) || flywheelRows.some((flywheelRow) => flywheelRowIssueIds(flywheelRow).includes(id))
 
-  const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed, closeOutHold })
+  const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed, closeOutHold, asked })
 
   const nextLine = <span data-testid="status-narrative-next" className="mt-[2px] block text-[12px] text-muted-foreground">{model.next}</span>
   if (part === 'next') return nextLine

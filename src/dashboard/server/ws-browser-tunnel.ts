@@ -49,6 +49,7 @@ import { OPENAI_COMPATIBLE_PROXY_PORT } from '../../lib/openai-compatible-proxy.
 import type { ChannelMarker } from './channel-peer.js';
 import { refusedForwardPorts } from './forward-ports.js';
 import { AGENT_FENCED, AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
+import { guardSocket } from '../../lib/connection-guard.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket, type UpgradeAuthResult } from './ws-auth.js';
 import { rejectUpgradeJson } from './ws-forward.js';
 
@@ -248,6 +249,7 @@ async function handleTunnelUpgrade(request: IncomingMessage, socket: Socket, hea
   }
   wss.handleUpgrade(request, socket, head, (ws) => {
     trackDeviceSocket(auth.credential, ws);
+    guardSocket(ws); // PAN-7249
     serveTunnel(ws, deps);
   });
 }

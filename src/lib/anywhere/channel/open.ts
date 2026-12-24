@@ -19,6 +19,7 @@ import { ChannelOpenError, type InitiatorFinish, type InitiatorOptions, runIniti
 import { nodeCrypto } from '@overdeck/anywhere-channel/node';
 import { createWebSocketStream, WebSocket as WsClient } from 'ws';
 
+import { guardSocket } from '../../connection-guard.js';
 import { type ChannelSocket, createChannelSocket } from './channel-socket.js';
 
 export { ChannelOpenError, type ChannelOpenDetail, type ChannelOpenErrorCode, DEFAULT_OPEN_TIMEOUT_MS } from '@overdeck/anywhere-channel';
@@ -146,7 +147,9 @@ function connectTransport(url: TransportUrl, signal: AbortSignal): Promise<Duple
     });
     ws.once('open', () => {
       signal.removeEventListener('abort', onAbort);
-      resolve(createWebSocketStream(ws));
+      const stream = createWebSocketStream(ws);
+      guardSocket(stream); // PAN-7249
+      resolve(stream);
     });
   });
 }
