@@ -21,6 +21,7 @@ import { externalMergeRefusal } from '../workspace-manager/issue-members.js';
 import { getProjectAutoMergeDefault, projectAutoMergeDefault, shouldHoldForUat } from './auto-merge-policy.js';
 import { evaluateMergeReadiness, getPrFacts, withForgeApprovalAtHead, type MergeReadiness, type PrFacts, type ReadGitHubReviews } from './pr-facts.js';
 import { issueRunsTestsOnCi } from './verification-tests-mode.js';
+import { isRedMainRepair } from '../ci/red-main-repairs.js';
 import { BATCH_ROUTE_REASON, isHighPriorityMerge, issueDroppedFromBatch, issueTrainOn, mergeRouteFor } from './merge-route.js';
 
 /** #3983: a hung `gh issue view` must fail the read, not stall its caller. */
@@ -251,6 +252,7 @@ export async function isAutoMergeEligible(
     heldForUat: false,
     trainOn,
     highPriority,
+    repairsRedMain: isRedMainRepair(issueId),
     // The drop lookup reads stored generations; skip it when it cannot matter.
     droppedFromBatch: trainOn && !highPriority && (deps.droppedFromBatch ?? issueDroppedFromBatch)(issueId),
   });

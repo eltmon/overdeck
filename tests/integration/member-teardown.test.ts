@@ -37,6 +37,10 @@ const docker = vi.hoisted(() => ({
   stop: vi.fn(async () => ({ steps: [] as string[] })),
 }));
 
+// PAN-7304: asked once more right before the deletion.
+vi.mock('../../src/lib/cloister/issue-closed.js', async (original) => ({
+  ...(await original<object>()), confirmClosedForRemoval: async () => null,
+}));
 vi.mock('../../src/lib/projects.js', () => ({
   getIssuePrefix: (config: Project) => config.issue_prefix,
   getProjectSync: (key: string) => state.projects[key] ?? null,
@@ -365,7 +369,7 @@ describe('member teardown (PAN-6944 teardown-members)', () => {
     expect(existsSync(join(sibling, 'keep.txt'))).toBe(true);
     expect(existsSync(join(clone('deploy'), '.git'))).toBe(true);
     expect(existsSync(join(clone('service'), '.git'))).toBe(true);
-    expect(docker.teardownByName).toHaveBeenCalledWith('svc-42', { wipeVolumes: true });
+    expect(docker.teardownByName).toHaveBeenCalledWith('svc-42', { wipeVolumes: 'caches' });
 
     // The member identities and PR links outlive the teardown.
     expect(resolveIssueMembers(ISSUE)?.map((member) => [member.key, member.entry.repository, member.entry.targetBranch])).toEqual([

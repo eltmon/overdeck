@@ -34,7 +34,7 @@ describe('isHighPriorityMerge', () => {
 });
 
 describe('mergeRouteFor', () => {
-  const base = { heldForUat: false, trainOn: true, highPriority: false, droppedFromBatch: false };
+  const base = { heldForUat: false, trainOn: true, highPriority: false, repairsRedMain: false, droppedFromBatch: false };
 
   it('batches normal priority while the train is on', () => {
     expect(mergeRouteFor(base)).toBe('batch');
@@ -50,6 +50,11 @@ describe('mergeRouteFor', () => {
 
   it('merges a member dropped from a batch on its own', () => {
     expect(mergeRouteFor({ ...base, droppedFromBatch: true })).toBe('per-pr');
+  });
+
+  it('a repair of a red main merges on its own, but never past a UAT hold (PAN-7272)', () => {
+    expect(mergeRouteFor({ ...base, repairsRedMain: true })).toBe('per-pr');
+    expect(mergeRouteFor({ ...base, repairsRedMain: true, heldForUat: true })).toBe('batch');
   });
 
   it('keeps a UAT hold above priority and the train switch', () => {

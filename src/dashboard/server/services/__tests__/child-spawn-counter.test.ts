@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { BACKGROUND_STARTS_PER_TURN, backgroundExecFile } from '../../../../lib/background-exec.js';
+import { startSpawnHelper, stopSpawnHelper } from '../../../../lib/spawn-helper/client.js';
 import {
   _recordChildSpawnCallerForTests,
   _resetChildSpawnCounterForTests,
@@ -21,6 +22,7 @@ import {
   stopChildSpawnCounter,
   takeChildSpawnCallers,
   takeChildSpawnCounts,
+  takeHelperStarts,
 } from '../child-spawn-counter.js';
 
 const execFileAsync = promisify(execFile);
@@ -49,6 +51,26 @@ describe('classifyChildSpawn (ac1)', () => {
 });
 
 describe('the spawn counter (ac2)', () => {
+  it('counts what the spawn helper starts, with its caller, and once more by itself (PAN-7253)', async () => {
+    startSpawnHelper();
+    startChildSpawnCounter();
+    try {
+      await (async function readerOne() { await backgroundExecFile('git', ['--version']); })();
+      await (async function readerTwo() { await backgroundExecFile('git', ['--version']); })();
+      await spawnNode();
+      expect(takeChildSpawnCounts()).toEqual({ git: 2, gh: 0, glab: 0, other: 1 });
+      expect(takeHelperStarts()).toBe(2);
+      expect(takeHelperStarts()).toBe(0);
+      await (async function readerOne() { await execFileAsync('git', ['--version']); })();
+      expect(takeChildSpawnCallers().filter(({ caller }) => caller.startsWith('git'))).toEqual([
+        { caller: 'git readerOne', count: 2, viaHelper: 1 },
+        { caller: 'git readerTwo', count: 1, viaHelper: 1 },
+      ]);
+    } finally {
+      stopSpawnHelper();
+    }
+  });
+
   it('counts a spawn, hands the counts over once, then counts nothing after stop', async () => {
     startChildSpawnCounter();
     await spawnNode();

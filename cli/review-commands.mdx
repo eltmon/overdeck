@@ -16,6 +16,7 @@ pan review request <id> [-m <text>] [--workspace <path>] [--branch <name>]
 pan review restart <id> [--model <model>] [--role <role>]
 pan review abort <id>
 pan review waive-test-removal <id> --reason <text>
+pan review discussion <ref> [--repo <owner/name>]
 ```
 
 Review needs no separate "start" step. `pan done` requests review as its last
@@ -46,9 +47,10 @@ pan review request PAN-123 -m "Handled the null session case and added a test"
   one checked out there
 
 This calls `POST /api/review/:issueId/request`, the same call `pan done` makes.
-The dashboard first runs verification on the branch and dispatches review once
-the verified branch is pushed, so a successful request prints `Verification
-started for <id>; review will start automatically when it passes`.
+The dashboard starts verification on the branch and, once the target branch is
+synced and the quick checks have passed, the review beside it. A successful
+request prints `Verification started for <id>; review starts beside it, and its
+verdict counts when verification passes`.
 
 Depending on the issue's state, the request can instead:
 
@@ -57,8 +59,8 @@ Depending on the issue's state, the request can instead:
   workspace has uncommitted changes, or the workspace does not exist and there
   is no open `feature/<id>` PR to adopt;
 - answer that verification is already running
-  (`Verification already running for <id>; review will start automatically
-  when it passes`);
+  (`Verification already running for <id>; review starts beside it, and its
+  verdict counts when verification passes`);
 - refuse when the project is not in `projects.yaml`;
 - re-queue tests without a new review, if the PR is already approved at its
   newest commit but its checks are not green;
@@ -234,6 +236,28 @@ set it, the lane keeps its built-in default (`security` uses
 `workhorses.expensive`; `correctness`, `performance` and `requirements` use
 `workhorses.mid`). Set a lane's model to `parent` to make it use
 `roles.review.model`.
+
+## pan review discussion
+
+Print the text of a GitHub issue or pull request with its comments, reviews and
+review threads, but only what accounts Overdeck trusts wrote.
+
+```bash
+pan review discussion 123
+pan review discussion PAN-123
+pan review discussion https://github.com/owner/name/pull/123
+```
+
+**Options:**
+- `--repo <owner/name>`: the repository of a bare number; the default is the
+  checkout's `origin`
+
+Trusted are your own GitHub account, Overdeck's GitHub App, CodeRabbit's reviews
+and threads, and the author of a pull request that is not from a fork. The first
+line says how many texts were left out. Reviewers use this command because their
+`gh` refuses comments and issue text. It answers only for
+repositories of registered projects. The dashboard must be running; if the text
+cannot be read, the command says so and exits 1.
 
 ## Related Commands
 

@@ -13,6 +13,7 @@ import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isola
 import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 import { boxesInOneFrame } from './fixtures/one-frame-boxes.js';
 import { manyRows, threadArchivedRows, threadRows, THREAD_PROJECT, type ConversationPayload } from './fixtures/conversation-thread-rows.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const baseline = JSON.parse(readFileSync(new URL('../../../../docs/design/pan-7110/baseline.json', import.meta.url), 'utf8')) as {
   widths: { rowKinds: Record<string, string>; byColumnWidth: Record<string, Record<string, number>> };
@@ -31,6 +32,7 @@ async function routeReads(page: Page, rows: ConversationPayload[]) {
   const archivedReads: string[] = [];
   await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  await pollStatusRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [THREAD_PROJECT] }));
@@ -55,9 +57,6 @@ async function openDesktop(page: Page, rows: ConversationPayload[], height = 140
   const archivedReads = await routeReads(page, rows);
   await page.goto(`${dashboard.baseUrl}/command-deck/__all-projects__`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-component="conversation-list-rows"] [data-conversation-name]').first()).toBeVisible({ timeout: 30_000 });
-  // With `/ws/rpc` closed, the 35 px "Live updates are delayed" banner mounts 3 s after load and pushes
-  // every row down. A row hovered just before that is no longer under the mouse (PAN-7174).
-  await expect(page.locator('[data-component="degraded-mode-banner"][data-phase="delayed"]')).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
   return archivedReads;
 }

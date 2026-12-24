@@ -16,7 +16,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { Tab } from '../../components/Header';
-import { fetchConversations } from '../../components/CommandDeck/ConversationList';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import {
   ALL_PROJECTS_KEY,
   ALL_PROJECTS_LABEL,
@@ -33,7 +33,7 @@ import { projectCrumbLabel, TAB_TITLES } from '../appChromeLabels';
 import { CONVERSATIONS_SHARED_STALE_MS } from '../../lib/selectors/agentsWorking';
 
 // PAN-6977: hidden below md, where it had 0–35 px; the tab name gives way first, but never to nothing.
-const CRUMB_CLASS = 'flex min-w-0 shrink items-center gap-1.5 text-sm max-md:hidden';
+const CRUMB_CLASS = 'chrome-control flex min-w-0 shrink items-center gap-1.5 text-sm max-md:hidden';
 
 /** PAN-6385: the project label of the conversation in the active pane; undefined = not a resolvable conversation pane. */
 function useConversationCrumbProject(conversationId: string | undefined): string | undefined {

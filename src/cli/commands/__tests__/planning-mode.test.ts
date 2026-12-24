@@ -35,9 +35,26 @@ describe('resolvePlanningMode (PAN-2407)', () => {
     }
   });
 
+  it('accepts inline from --plan as an explicit choice (PAN-7326)', () => {
+    expect(resolvePlanningMode({ planFlag: 'inline' })).toEqual({ mode: 'inline', explicit: true, warnings: [] });
+  });
+
+  it('refuses inline as planning.default_mode and names the three modes it accepts (PAN-7326)', () => {
+    expect(() => resolvePlanningMode({ configDefault: 'inline' })).toThrow(
+      /Invalid planning\.default_mode config value: inline\. Expected one of: interactive, auto, skip\.$/,
+    );
+  });
+
+  it('marks only a flag as explicit (PAN-7326)', () => {
+    expect(resolvePlanningMode({})).toMatchObject({ mode: 'auto', explicit: false });
+    expect(resolvePlanningMode({ configDefault: 'auto' }).explicit).toBe(false);
+    expect(resolvePlanningMode({ planFlag: 'auto' }).explicit).toBe(true);
+    expect(resolvePlanningMode({ legacyAuto: true }).explicit).toBe(true);
+  });
+
   it('throws for an invalid --plan value, listing valid values', () => {
     expect(() => resolvePlanningMode({ planFlag: 'fast' })).toThrow(
-      /Invalid --plan value: fast.*interactive, auto, skip/,
+      /Invalid --plan value: fast.*interactive, auto, skip, inline/,
     );
   });
 

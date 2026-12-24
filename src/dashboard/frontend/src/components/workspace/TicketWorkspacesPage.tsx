@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { cn } from '../../lib/utils';
 import { useTicketTitle } from '../frame/TicketWorkspacesList';
 import { fetchWorkspaceRegistry } from '../frame/useWorkspacesSectionRows';
@@ -96,7 +97,7 @@ function CardRow({ row, filter, onSelect }: { row: WorkspaceRegistryRow; filter:
 export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: TicketWorkspacesPageProps) {
   const [tab, setTab] = useState<ListTab>('active');
   const [filter, setFilter] = useState('');
-  const { data, isPending, isError, error } = useQuery({ queryKey: ['workspace-registry'], queryFn: fetchWorkspaceRegistry, refetchInterval: 10000 });
+  const { data, isPending, isError, error } = useQuery({ queryKey: ['workspace-registry'], queryFn: fetchWorkspaceRegistry, ...usePageStatusPolling('workspaceRegistry', 10_000) });
   const groups = groupTicketWorkspaces(Array.isArray(data) ? data : []);
   const rows = tab === 'active' ? groups.active : groups.finished;
 

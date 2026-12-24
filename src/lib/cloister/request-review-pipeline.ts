@@ -4,7 +4,15 @@ import type { VerificationRunnerOutcome } from './verification-types.js';
 type MaybePromise = void | Promise<void>;
 
 export interface RequestReviewPipelineDeps {
-  verify: () => Promise<VerificationRunnerOutcome>;
+  /** Calls `quickChecksPassed` when only the slow gates are left, once per head it verifies. */
+  verify: (quickChecksPassed: () => void) => Promise<VerificationRunnerOutcome>;
+  /** PAN-7335: the review that runs beside verification (`early-review.ts`). Without it, review starts after a pass. */
+  earlyReview?: {
+    start: () => Promise<void>;
+    /** After a pass: true when this head already has its review. */
+    settle: () => Promise<boolean>;
+    stop: () => Promise<void>;
+  };
   /**
    * PAN-4622: a resumed request's dispatch-time check, run after a pass and
    * before the push. `false` stops here; the check journals why.
@@ -33,8 +41,14 @@ export function createRequestReviewPipeline(): RequestReviewPipeline {
   return {
     start(issueId, deps) {
       return guard.run(issueId, async () => {
-        const outcome = await deps.verify();
+        // One start after the other: a head that moved replaces the reviewer of the old one.
+        let starting: Promise<void> = Promise.resolve();
+        const outcome = await deps.verify(() => {
+          starting = starting.then(() => deps.earlyReview?.start());
+        });
+        await starting;
         if (outcome.outcome === 'failed') {
+          await deps.earlyReview?.stop();
           await deps.onVerificationFailed(outcome);
           return;
         }
@@ -47,6 +61,7 @@ export function createRequestReviewPipeline(): RequestReviewPipeline {
           return;
         }
 
+        if (outcome.outcome === 'passed' && await deps.earlyReview?.settle()) return;
         if (deps.confirmDispatch && !await deps.confirmDispatch()) return;
         await deps.pushBranch();
         await deps.dispatchReview();
@@ -68,7 +83,9 @@ export type StartRequestReviewOutcome =
   /** `external-worktree` (PAN-7003): the recorded worktree is gone or on another branch. */
   | { started: false; reason: 'dirty-workspace' | 'external-worktree'; error: string }
   /** PAN-7128: an operator-push issue whose push has not landed yet; `error` says what Overdeck waits for. */
-  | { started: false; reason: 'awaiting-push'; error: string };
+  | { started: false; reason: 'awaiting-push'; error: string }
+  /** PAN-7298: the review loop does not converge, and nobody asked for this round (`automatic-review-hold.ts`). */
+  | { started: false; reason: 'not-converging'; error: string };
 
 /** Who asked for the review — journalled as the `review.requested` source. */
 export type RequestReviewSource = 'pan-done' | 'pan-review-request' | 'pan-unpause' | 'webhook' | 'deacon-lite' | 'api' | 'conflict-repair' | 'verification-adoption' | 'remote-reap' | 'merge-train' | 'stale-approval' | 'operator-push';
@@ -119,6 +136,8 @@ export type GuardedReviewRequestOutcome =
   | { kind: 'dirty-workspace' | 'external-worktree'; error: string }
   /** PAN-7128: the operator has not pushed the branch yet. */
   | { kind: 'awaiting-push'; error: string }
+  /** PAN-7298: an automatic round of a loop that does not converge. */
+  | { kind: 'not-converging'; error: string }
   | { kind: 'no-project'; autoRequeueCount: number }
   | { kind: 'already-running' }
   /** PAN-4820: the issue runs on Deft's pipeline; Overdeck review is off. */

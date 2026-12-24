@@ -110,6 +110,22 @@ describe('verification runner plan-integrity check (PAN-1728)', () => {
     expect(journal.at(-1)).toMatchObject({ type: 'verification.failed', data: { failedCheck: 'plan-integrity' } });
   });
 
+  // PAN-7335: the review starts at this signal, beside the slow gates.
+  it('signals that only the slow gates are left, and never for a commit the quick checks refuse', async () => {
+    const onQuickChecksPassed = vi.fn(() => { expect(mockRunQualityGates).not.toHaveBeenCalled(); });
+    const run = () => runVerificationForIssueInProcess('PAN-1728', workspacePath, { isRemote: false }, 'test', { syncTargetBranch: false, skipPlanChecklist: true, onQuickChecksPassed });
+
+    mockPlanIntegrity.mockResolvedValueOnce({ failed: true, evidence: 'changed' });
+    await run();
+    mockTestSkip.mockResolvedValueOnce({ failed: true, evidence: 'it.only', waiverApplied: false });
+    await run();
+    expect(onQuickChecksPassed).not.toHaveBeenCalled();
+
+    await run();
+    expect(onQuickChecksPassed).toHaveBeenCalledTimes(1);
+    expect(mockRunQualityGates).toHaveBeenCalledTimes(1);
+  });
+
   it('records the plan-integrity evidence on its gate row in the verification artifact', async () => {
     mockPlanIntegrity.mockResolvedValue({ failed: true, evidence: 'item x.ac1: changed status' });
 

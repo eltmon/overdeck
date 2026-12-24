@@ -11,7 +11,7 @@ import { ResourcesGroup } from './ResourcesGroup';
 import { getUatStackSummary } from '../UatStackStatus';
 import { FeatureAppLink, FeatureUatChip } from './FeatureAppLink';
 import { UatStackTreeGroup } from './UatStackTreeGroup';
-import { useWorkspaceQuery } from '../ZoneCOverviewTabs/queries';
+import { RESTING_ROW_REFETCH_MS, useWorkspaceQuery } from '../ZoneCOverviewTabs/queries';
 import { createUatActionHandler } from './uat-action-handlers';
 import { ContextMenuRoot, ContextMenuTrigger } from '../../shared/ContextMenu';
 import {
@@ -527,7 +527,7 @@ function useUatTrainMembership(): Map<string, UatTrainBadgeInfo> {
   const { data } = useQuery({
     queryKey: ['uat-generations'],
     queryFn: async () => {
-      const res = await fetch('/api/merge-train/generations'); // PAN-1696: one entry per project; members are project-scoped and the badge keys by issue id, so flattening every chain is correct
+      const res = await fetch('/api/merge-train/generations?view=members'); // PAN-1696: one entry per project; members are project-scoped and the badge keys by issue id, so flattening every chain is correct
       if (!res.ok) return [];
       return ((await res.json()) as Array<{ generations?: Array<{ name: string; status: string; members?: Array<{ issueId: string; mergeOrder: number }> }> }>).flatMap((entry) => entry.generations ?? []);
     },
@@ -661,8 +661,12 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const shouldShowUatStack = expanded && isReady && Boolean(feature.resourceDetails?.hasWorkspace);
   // Any expanded row with a workspace queries (not just merge-ready), so
   // FeatureAppLink can render during work phase; collapsed rows never poll.
+  const hasContainers = (feature.resourceDetails?.dockerContainerCount ?? 0) > 0;
   const workspaceQuery = useWorkspaceQuery(feature.issueId, {
     enabled: expanded && Boolean(feature.resourceDetails?.hasWorkspace),
+    // Without a container there is no app link to keep current. The project list, read every 30 s, brings the
+    // container count, so this row reads at its normal pace again soon after a stack starts (PAN-7177).
+    refetchInterval: (query) => (hasContainers || query.state.data?.pendingOperation ? 30_000 : RESTING_ROW_REFETCH_MS),
   });
   const workspace = workspaceQuery.data;
   const stackPending = workspace?.pendingOperation?.status === 'running' && (

@@ -1,0 +1,133 @@
+/**
+ * PAN-7338: the queue that builds the delivery timeline of each merge in the
+ * background, one at a time.
+ *
+ * A new merge (`queueDeliveryTimeline`, from `refreshOnPipelineJournalEntry`)
+ * goes first and starts at once when nothing runs. Past merges, given at the
+ * start, run newest first, one start every 20 seconds, so a week of merges
+ * stays far below GitHub's hourly limit. A build that answers `retry` or fails
+ * is tried again after 30 minutes until its merge is 7 days old, when its
+ * events are gone.
+ *
+ * A leaf module: `issue-pr-refresh.ts` imports it, so it imports no builder.
+ */
+export interface MergeRef {
+  /** Upper-case issue id. */
+  issueId: string;
+  /** Time of the `merge.completed` journal entry, epoch ms. */
+  at: number;
+  /** The merged branch, when the entry names it. */
+  branch: string | null;
+}
+export type BuildOutcome = 'recorded' | 'skipped' | 'retry';
+
+export interface DeliveryTimelineRecorderDeps {
+  build(merge: MergeRef): Promise<BuildOutcome>;
+  /** Merges without a timeline from before the start. */
+  pastMerges(): MergeRef[];
+  now?: () => number;
+}
+
+const BACKFILL_SPACING_MS = 20_000;
+const RETRY_AFTER_MS = 30 * 60_000;
+const MAX_MERGE_AGE_MS = 7 * 24 * 60 * 60_000;
+
+/** Null until the recorder starts, and on a peer dashboard. */
+let enqueue: ((merge: MergeRef) => void) | null = null;
+
+export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps): void {
+  const now = deps.now ?? Date.now;
+  const fresh: MergeRef[] = [];
+  let past: MergeRef[] = [];
+  /** Merges that are queued, running or waiting for a retry. */
+  const known = new Set<string>();
+  let running = false;
+  let lastPastStart = -Infinity;
+  let spacingTimer: ReturnType<typeof setTimeout> | null = null;
+  const keyOf = (merge: MergeRef) => `${merge.issueId}:${merge.at}`;
+  const isYoung = (merge: MergeRef) => now() - merge.at < MAX_MERGE_AGE_MS;
+
+  const addPast = (merges: MergeRef[]): void => {
+    past = [...past, ...merges].sort((a, b) => b.at - a.at);
+  };
+
+  const run = async (merge: MergeRef): Promise<void> => {
+    running = true;
+    let outcome: BuildOutcome;
+    try {
+      outcome = await deps.build(merge);
+    } catch (error) {
+      console.warn(`[delivery-timelines] ${merge.issueId}: ${error instanceof Error ? error.message : String(error)}`);
+      outcome = 'retry';
+    }
+    running = false;
+    if (outcome === 'retry' && isYoung(merge)) {
+      setTimeout(() => {
+        if (isYoung(merge)) addPast([merge]);
+        else known.delete(keyOf(merge));
+        startNext();
+      }, RETRY_AFTER_MS).unref();
+    } else {
+      known.delete(keyOf(merge));
+    }
+    startNext();
+  };
+
+  const startNext = (): void => {
+    if (running) return;
+    const next = fresh.shift();
+    if (next) {
+      void run(next);
+      return;
+    }
+    if (past.length === 0 || spacingTimer) return;
+    const waitMs = lastPastStart + BACKFILL_SPACING_MS - now();
+    if (waitMs > 0) {
+      spacingTimer = setTimeout(() => {
+        spacingTimer = null;
+        startNext();
+      }, waitMs);
+      spacingTimer.unref();
+      return;
+    }
+    lastPastStart = now();
+    void run(past.shift()!);
+  };
+
+  const accept = (merge: MergeRef): boolean => {
+    const isNew = !known.has(keyOf(merge));
+    known.add(keyOf(merge));
+    return isNew;
+  };
+
+  enqueue = (merge) => {
+    if (!accept(merge)) return;
+    fresh.push(merge);
+    startNext();
+  };
+  try {
+    addPast(deps.pastMerges().filter(accept));
+  } catch (error) {
+    console.warn('[delivery-timelines] could not list past merges:', error);
+  }
+  startNext();
+}
+
+/** From `refreshOnPipelineJournalEntry`. Ignores other entries, and does nothing before the start. Never throws. */
+export function queueDeliveryTimeline(entry: { type: string; issueId: string; at?: string; data?: Record<string, unknown> }): void {
+  if (!enqueue || entry.type !== 'merge.completed') return;
+  const merge = mergeRefOf(entry);
+  if (merge) enqueue(merge);
+}
+
+/** The merge a `merge.completed` entry reports; null when it has no issue or no valid time. */
+export function mergeRefOf(entry: { issueId: string; at?: string; data?: Record<string, unknown> }): MergeRef | null {
+  const at = Date.parse(entry.at ?? '');
+  if (!entry.issueId || !Number.isFinite(at)) return null;
+  const branch = entry.data?.['sourceBranch'];
+  return { issueId: entry.issueId.toUpperCase(), at, branch: typeof branch === 'string' && branch !== '' ? branch : null };
+}
+
+export function _resetDeliveryTimelineRecorderForTests(): void {
+  enqueue = null;
+}

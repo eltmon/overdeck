@@ -24,6 +24,9 @@ const mocks = vi.hoisted(() => ({
 
 // PAN-7128: ordinary issues unless a test marks one operator-push.
 const pushPolicy = vi.hoisted(() => ({ refusal: null as string | null }));
+// PAN-7304: the reaper asks the tracker once more right before it deletes.
+vi.mock('../issue-closed.js', () => ({ confirmClosedForRemoval: vi.fn(async () => null) }));
+
 vi.mock('../../projects/push-policy.js', () => ({
   operatorPushRefusal: () => pushPolicy.refusal,
   issuePushPolicy: () => (pushPolicy.refusal ? 'operator' : 'agent'),
@@ -88,7 +91,8 @@ vi.mock('../../workspace-manager/docker.js', () => ({
   teardownWorkspaceDockerByName: mocks.teardownWorkspaceDockerByName,
 }));
 
-vi.mock('../../paths.js', () => ({
+vi.mock('../../paths.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../paths.js')>()),
   get AGENTS_DIR() {
     return mocks.agentsDir;
   },
@@ -237,13 +241,13 @@ describe('reapIssueResidue', () => {
     expect(first).toContain('removed Docker stack for feature-pan-2054');
   });
 
-  it('checks the merge first and wipes the stack volumes of a merged issue (PAN-5959)', async () => {
+  it('checks the merge first and wipes the caches of a merged issue (PAN-5959, PAN-7308)', async () => {
     mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['merged']);
 
     const actions = await reapIssueResidue(projectPath, 'PAN-2054');
 
     expect(mocks.verifyBranchMergedImpl).toHaveBeenCalledWith({ issueId: 'PAN-2054', projectPath }, { requireBranchCovered: true });
-    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: true });
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: 'caches' });
     expect(mocks.verifyBranchMergedImpl.mock.invocationCallOrder[0])
       .toBeLessThan(mocks.teardownWorkspaceDockerByName.mock.invocationCallOrder[0]);
     expect(actions.some((action) => action.includes('removed Docker stack for feature-pan-2054'))).toBe(true);
@@ -465,12 +469,12 @@ describe('reapIssueResidue', () => {
       expect(mocks.teardownWorkspaceDockerByName).not.toHaveBeenCalled();
     });
 
-    it('tears down when the snapshot shows only volumes and the merge is proven, keeping wipeVolumes true', async () => {
+    it('tears down when the snapshot shows only volumes and the merge is proven', async () => {
       const actions = await reapIssueResidue(projectPath, 'PAN-2054', {
         dockerResidue: { stack: false, volumes: true },
       });
 
-      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: true });
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: 'caches' });
       expect(actions.some((action) => action.includes('removed Docker stack for feature-pan-2054'))).toBe(true);
     });
 
@@ -486,11 +490,11 @@ describe('reapIssueResidue', () => {
 
     it('tears down unconditionally when dockerResidue is null or omitted', async () => {
       await reapIssueResidue(projectPath, 'PAN-2054');
-      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: true });
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: 'caches' });
 
       mocks.teardownWorkspaceDockerByName.mockClear();
       await reapIssueResidue(projectPath, 'PAN-2054', { dockerResidue: null });
-      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: true });
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: 'caches' });
     });
 
     it('returns no lines for a patrol-path call that did nothing', async () => {

@@ -1,6 +1,6 @@
 {
   "name": "@overdeck/core",
-  "version": "0.100.0",
+  "version": "0.101.0",
   "description": "Multi-agent orchestration for AI coding assistants (Claude Code, Codex, Cursor, Gemini CLI)",
   "publishConfig": {
     "access": "public"
@@ -120,7 +120,7 @@
     "build:dashboard:frontend:bundle": "npm --prefix ./src/dashboard/frontend run build:bundle",
     "build:dashboard:server": "npm run build:contracts && npm run build:timelapse && npm run build:dashboard:server:bundle",
     "build:dashboard:server:hot": "npm run build:contracts:incremental && npm run build:timelapse && npm run build:dashboard:server:bundle",
-    "build:dashboard:server:bundle": "npm --prefix ./src/dashboard/server run build && node scripts/fs-helper.mjs copy-ext .md src/lib/cloister/prompts dist/dashboard/prompts",
+    "build:dashboard:server:bundle": "npm --prefix ./src/dashboard/server run build && node scripts/fs-helper.mjs copy-ext .md src/lib/cloister/prompts dist/dashboard/prompts && node scripts/fs-helper.mjs copy-ext .mjs src/lib/spawn-helper dist/dashboard",
     "build:sidecar": "node scripts/build-moonshine-sidecars.js",
     "build:desktop": "cd apps/desktop && bun run build && bun run dist:linux && bun run dist:mac && bun run dist:win",
     "build:desktop:linux": "cd apps/desktop && bun run build && bun run dist:linux",
@@ -178,8 +178,9 @@
     "lint:browser-page-scripts": "node scripts/check-browser-page-scripts.mjs",
     "lint:ratchet-audit": "bash scripts/lint-ratchet-audit.sh",
     "pretest": "npm run build:contracts && npm run build:pi-extension && npm run build:ohmypi-extension && npm run build:timelapse && npm run build:cli",
-    "test": "vitest run --configLoader runner && npm run test:frontend-subset",
-    "test:frontend-subset": "node scripts/run-frontend-test-subset.mjs",
+    "test": "vitest run --configLoader runner && npm run test:frontend",
+    "test:frontend": "node scripts/run-frontend-tests.mjs",
+    "test:related": "node scripts/gate-admitted.mjs chain:test:related -- node scripts/test-related.mjs",
     "test:unit": "vitest run --configLoader runner tests/unit",
     "test:integration": "vitest run --configLoader runner tests/integration",
     "test:e2e": "vitest run --configLoader runner tests/e2e",

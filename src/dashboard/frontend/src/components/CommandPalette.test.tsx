@@ -886,7 +886,7 @@ describe('CommandPalette new-conversation-with-options action (PAN-4486)', () =>
   beforeEach(() => {
     vi.useFakeTimers();
     useDashboardStore.setState({ issuesRaw: [], agentsById: {} } as Parameters<typeof useDashboardStore.setState>[0]);
-    useNewConversationDialogStore.setState({ open: false, projectKey: undefined });
+    useNewConversationDialogStore.setState({ open: false, preset: {} });
   });
 
   afterEach(() => {
@@ -899,7 +899,7 @@ describe('CommandPalette new-conversation-with-options action (PAN-4486)', () =>
     fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'conversation with options' } });
     selectPaletteResult(getOptionByValue('new-conversation-with-options'));
 
-    expect(useNewConversationDialogStore.getState()).toMatchObject({ open: true, projectKey: undefined });
+    expect(useNewConversationDialogStore.getState()).toMatchObject({ open: true, preset: {} });
   });
 });
 

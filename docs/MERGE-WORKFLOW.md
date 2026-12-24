@@ -34,7 +34,8 @@ verdict, every time it's asked.
 > per-PR (see below), or it already has a `pending`/`merging` auto-merge row
 > (and is not held), the per-PR path merges it and no batch includes it. Held
 > features, normal-priority features while the merge train is on, Deft
-> human-merge features, a cancelled auto-merge, an auto-merge that failed at
+> human-merge features, a cancelled auto-merge of the open PR (PAN-7352: a
+> cancel holds its own PR, never a later one), an auto-merge that failed at
 > the current PR head, single-repo GitLab projects (PAN-6075), polyrepo
 > projects without `auto_merge_polyrepo: true`, and every feature while the
 > kill switch is set stay on the batch path.
@@ -87,7 +88,7 @@ the ready set. Features the train may merge with no click go to the
 **window lane**: its batches are named `uat/<prefix>-train-<codename>-<MMDD>`
 and merge on the window. Features only a human may merge go to the **UAT
 lane**: held for UAT by their own `hold-for-uat` label, a Deft
-`requireHumanMerge` hold, an auto-merge the operator cancelled, or an
+`requireHumanMerge` hold, a cancelled auto-merge of the open PR, or an
 auto-merge that failed at the PR's current head (`needsHumanMerge` in
 `src/dashboard/server/services/merge-train-batching.ts`). UAT-lane batches
 keep the plain `uat/<prefix>-<codename>-<MMDD>` names and today's semantics,
@@ -387,8 +388,10 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      the review) refuses with 409 and the remedy below, ends the run `failed`,
      pushes nothing and sends nothing to the work agent. A pushed branch that
      moved after the gate passed, or that cannot be fetched, refuses too.
-   - Merges a GitHub-clean PR directly when its head already contains the
-     required base and checks are complete.
+   - Merges a mergeable GitHub PR directly when its checks are complete, also
+     when GitHub calls it `unstable` or `blocked` (PAN-7238). It is not brought
+     up to date for that: its checks ran on an older `main`, and `main`'s own
+     run is the check of the two together.
    - Otherwise runs `rebaseFeatureBranch(workspacePath, featureBranch, baseBranch,
      issueId, { expectedHead })`
      ([`src/lib/cloister/merge-rebase.ts`](../src/lib/cloister/merge-rebase.ts))
@@ -727,20 +730,16 @@ the merge on:
   auto-merge cancel removes it, the waiting run is cleared too.
   A queue drop also journals `merge.failed` with the reason, unless the
   issue is already merged (PAN-5876). This also closes a `merge.attempted`
-  left open by a run that a dashboard restart killed. Before it drops an
-  entry whose only refusal is CI still running on the PR head (often a head
-  that a sync just pushed), the queue re-reads the merge gate, uncached,
-  every 10 seconds for up to 15 minutes. The entry holds no merge slot while
-  the queue waits, and another advance of the same project only removes its
-  completed entry. A failed forge read during the wait does not end it
-  (PAN-5915). A wait that runs out drops the entry with the 15-minute
-  bound in the reason, and names the read error if the last read failed.
+  left open by a run that a dashboard restart killed. An entry that waits
+  for CI is not dropped; see "Waiting for CI" below.
 - **The auto-merge executor, for an automatic merge.** The run is `queued`
   with the step it reached, never step `queued`. This applies to a retryable
   stop (a missing workspace, an unreadable start check, a verification
   `error`) and to a verification deferral. A deferred automatic merge also
   leaves the project merge queue. The queue would replay it as a plain,
   unpinned merge, and its row retries it with every check (#4066 review).
+  A merge that waits for the checks of a head the server pushed is such a
+  deferral; its row moves to that head (PAN-7238).
   The executor records each deferral as well as each retry. Its end-of-tick
   sweep (`settleEndedRuns`) ends the run once the row is no longer `pending`
   or `merging`. A blocked or failed row ends it `failed`. A cancel clears it,
@@ -767,7 +766,10 @@ prove approval at the head are read only for a green, mergeable PR.
 Merges are serialized per project. A Merge clicked while another merge holds
 the project's slot is queued, and when a merge finishes the queue advances
 (`advanceMergeQueue` in `routes/workspaces/merge-strike.ts`): it drops every
-entry that cannot start and triggers the first one that can. Only one walk
+entry that cannot start, lets every entry that waits for the forge keep its
+place, and triggers the first one that is ready. The queue is also walked at
+boot and every 30 seconds (`startMergeQueueTick`), so it goes on by itself
+after a restart. Only one walk
 runs per project: an advance that arrives during a walk only removes its
 completed entry, and the walk goes on with the queue (PAN-5916). Every entry
 passes the same gate as a direct Merge (every condition in Flow step 3) and
@@ -775,6 +777,117 @@ merges its feature PR (#4016). The queue once landed
 an entry's `strike/<issue>` branch instead whenever one existed, without that
 gate; strikes now open their own PR (PAN-3973), so the queue no longer looks
 for strike branches.
+
+### Waiting for CI (PAN-7238)
+
+A CI run takes longer than a merge, so a merge that waits for one never holds
+the project's slot.
+
+1. **The door starts a new CI run** when it brings a branch up to date and
+   pushes the result. It then carries the approval to the new head
+   (`cloister/merge-approval-carry.ts`: the same `git patch-id --stable` before
+   and after, the merge train's rule), gives the slot back, and ends with
+   outcome `queued`. It runs no local verification for that head, because CI
+   does. When the merge starts again it passes the whole gate at the new head.
+2. **A manual merge** keeps its place in the queue. The walk reads the gate of
+   each waiting entry again, uncached, 10 seconds after the last pass (times
+   the number of waiting entries), and starts the first ready entry, so one
+   behind it can merge first. When its CI is green it is again the first.
+3. **An automatic merge** has no queue entry. Its `pending_auto_merges` row
+   goes back to `pending`, bound to the pushed head, and the executor goes on
+   with the other due rows. It merges as soon as the gate passes, with no
+   second cooldown.
+4. **The wait ends** with a failing check (the entry is dropped, the row
+   blocked) or after 60 minutes at one head. A queue entry also ends after 10
+   minutes in which the checks do not start, the forge does not compute
+   mergeability, or no read succeeds. Each reason has its own clock, so the CI
+   run does not count against those 10 minutes. The reason names the bound. The
+   wait is counted across walks. A restart starts it again.
+5. **`pan merge`, `GET /api/merge-queue` and the board** say what it waits for,
+   for example "waits for 20 checks of #7227". `pan merge cancel <id>` and the
+   car's **Cancel** button end the wait.
+
+A merge still waits in place, up to 15 minutes in the slot, when the approval
+cannot be carried (the rebase changed the patch), for a strike, a GitLab project
+or a merge set, and when the next try could not simply land the pushed head:
+
+- no GitHub App covers the repository, or branch protection demands the newest
+  `main` (GitHub calls the pull request `behind`). That try would bring the
+  branch up to date again each time another merge moved `main`. For the same
+  reason one merge request gives its slot back only once;
+- `verification.acceptance.merge: enforce`: the evidence is judged at the
+  reviewed head, and no receipt names the pushed one.
+
+`pan merge cancel` cannot end a wait in place; it answers that the merge is in
+progress.
+
+## While main is red (PAN-7272)
+
+Two pull requests can each be green and red together. `main`'s own CI run is the
+check for that, so a red `main` stops the merges that Overdeck starts and names
+the ones that can be the cause.
+
+**Where Overdeck acts.** Overdeck writes to a repository or a tracker by itself
+only where it merges by itself anyway. `redMainRole` (`services/red-main.ts`)
+decides that for each project, from what the project says already; there is no
+setting for it:
+
+| Project | Red `main` |
+| --- | --- |
+| Overdeck merges by itself (GitHub, not polyrepo, not held for UAT, `OVERDECK_DISABLE_AUTO_MERGE` unset) and no tracker owns the ticket status (`status_owner: tracker`, PAN-7108) | Everything below |
+| Any other project with a GitHub repository | One activity entry with the merges since the last green commit, from the dashboard's own CI record and the local git log. No GitHub read, no write, no hold, no message |
+
+In a project of the first kind that names another tracker than GitHub, no
+flaky-test issue is opened; the activity feed names the test instead.
+
+1. **Red** is the newest push run of `ci.yml` that ended in failure
+   (`src/lib/ci/red-main.ts`). A cancelled run is no verdict. While the failed
+   jobs run again GitHub clears the conclusion of the run, so the attempt before
+   decides. A verdict that cannot be read holds nothing.
+2. **The names go out at the first red**, marked "being checked again": one
+   "Needs you" entry with the failed tests and the merges since the last green
+   commit. Merges that changed the failed test come first, then those that
+   changed files near it, then the newest. The author conversation of each merge
+   gets the same text.
+3. **One re-run.** `runRedMainTick` (`services/red-main.ts`, every 60 seconds)
+   lets GitHub run only the failed jobs again, once: the newest attempt number of
+   the run says that it was done. When it fails again, an entry that says it is no
+   flaky test replaces the first one. Nothing runs again while a newer run of `main` is unfinished:
+   all runs share one concurrency group, so a re-run would cancel the newer run
+   that waits, and that one holds the red commit too and gives the verdict. When
+   the re-run was cancelled and no newer run is left, or GitHub refused it three
+   times, a "Needs you" entry says that a person must start it. "Needs you" holds one
+   entry per red `main`: the newest is written first, then the others of this run
+   and of older red runs leave. After a restart the current one is written once
+   more. All leave when `main` is green.
+4. **Flaky tests.** When the re-run is green, each test that failed first gets an
+   issue "Flaky on main: …" with a count and the runs. It points at issues that
+   name the test file already. A closed one is opened again. A repository gets at
+   most three new ones in 24 hours; after that the activity feed names the test.
+   More than five failed tests in one run are reported as a broken run instead.
+5. **The hold.** `redMainHold` is asked by the auto-merge executor, the batch
+   auto-promote and a merge that an agent asks for. An automatic merge keeps its
+   row and its head. `pan merge` from an agent's session queues the merge and says
+   why it waits. Both go on by themselves when `main` is green.
+6. **What still merges.** A pull request that names the run (its number or URL) or
+   says "Repairs main" in its title or text, and every merge the operator starts:
+   the Merge button in the project tree, or `pan merge` from the operator's own
+   shell. A merge asked for with an API token counts as an agent's. A held car on
+   the merge train card offers only **Cancel**. The hold is a rule for the
+   pipeline, not an access check. With the merge train on, a repair leaves the
+   batch path: the patrol notes the open repairs at every look
+   (`src/lib/ci/red-main-repairs.ts`), and the merge route rule asks that note.
+   An operator's merge that waits in the queue loses its exemption when the
+   dashboard restarts; asking again merges it.
+7. **Quiet projects (PAN-7331).** When the newest run on the default branch was
+   pushed more than 7 days ago and no pull request was opened in that time, a red
+   `main` is nobody's news. Overdeck runs nothing again, holds nothing, messages
+   nobody and takes its entry out of "Needs you". The CI word on the project page
+   says "main red since <date> (<commit>)" in the muted colour, both of the first
+   red push after the last green one. The next push or new pull
+   request wakes the project at the next look. If GitHub does not answer the
+   question, the project counts as active. An old pull request that merges into a
+   quiet red `main` is not held; its merge is the push that wakes the project.
 
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
 
@@ -980,7 +1093,9 @@ review and verification run again.
 
 Three files are union-merged in `.gitattributes`:
 `.overdeck/context/codebase/concerns.md`, `.beads/issues.jsonl`, and
-`scripts/frontend-test-subset.txt` (the CI frontend test list, PAN-4697). When
+`scripts/frontend-test-subset.txt` (the old CI frontend test list, PAN-4697:
+retired by PAN-7175, read by nothing, and union-merged until PAN-3532 deletes it,
+so that open pull requests that still add a line merge). When
 two PRs append to them, git keeps both sides' lines, so the merge door's
 server rebase and a local `git merge` or `git merge-tree` report no conflict.
 Git does not dedupe, so a concerns.md merge can leave two
@@ -988,9 +1103,7 @@ Git does not dedupe, so a concerns.md merge can leave two
 `pan sync-main` merge into a branch created before the attribute landed
 (PAN-4614) can still conflict once. GitHub's own mergeable check may ignore
 the attribute and still report the PR conflicting; that path is tracked in
-PAN-4616. For the frontend test list this residual case needs two PRs that
-add tests sorting into the same gap; inserts into different gaps merge
-cleanly even without union. JSON state files under `.pan/` never get union.
+PAN-4616. JSON state files under `.pan/` never get union.
 
 Union is safe only for files with one independent entry per line. It is not safe for markdown
 with sections: git emits lines that both sides added (blank lines, `| --- |` table rows, repeated
@@ -1113,7 +1226,7 @@ A merged **strike** also cleans up after itself (PAN-3981). When the
 next to the handoff: it stops the `strike-<issue>` agent through the terminal
 backend (`stopAgent`, which closes the Herdr pane or kills the tmux session and
 writes `stopped`), removes the `feature-<issue>-strike` worktree unless it holds
-uncommitted changes to tracked files, and deletes the local `strike/<issue>`
+unsaved work ([Before a workspace is deleted](#before-a-workspace-is-deleted-pan-7304)), and deletes the local `strike/<issue>`
 branch only when its content is on `origin/main`. Strikes land by squash merge,
 which `git merge-base --is-ancestor` cannot see, so the merged check
 (`isStrikeBranchMerged`) also accepts a branch whose `git merge-tree` result
@@ -1183,9 +1296,15 @@ derived from the workspace and the pipeline journal (no workspace directory,
 and the journal's last close-out step after any later handoff or review
 step) instead of a tracker status, so an open ticket for a kept project is
 not read as unfinished work. It then
-archives the issue's Claude Code Flywheel handoff successors whose last turn ended
+archives the issue's finished Claude Code Flywheel handoff successors
 (successors on other harnesses are kept)
-(`close-out:archive-handoff-successor`). A `pan handoff --fresh` conversation has no
+(`close-out:archive-handoff-successor`). An ended turn is not enough (PAN-7259,
+`lifecycle/conversation-open-work.ts`): a successor is kept while a background
+command, a Monitor watch or a background agent of it runs, while a worktree it
+works in or created has uncommitted or unpushed work, while a pull request linked
+to it is open, or while the branch or folder of such a worktree names another
+issue that is not closed. The step names the reason. The conversation that
+started an archived one gets one message saying so. A `pan handoff --fresh` conversation has no
 parent or handoff document, so it counts as a Flywheel successor when the conversation
 that started it, followed back, is the Flywheel (PAN-6840); one with no recorded
 starter is kept. Close-out then removes their clean, pushed handoff
@@ -1297,10 +1416,12 @@ repository, must not come from a fork, must have merged into the target branch, 
 on `origin/<target>`: the proof the closed-issue reaper demands (PAN-5979). The newest PR that passes stands
 in for the missing one in rows 1, 2 and 4, and its merge commit feeds rows 6 and 8. The observed text says
 `PR #<n> (<branch>) closes <issue> by reference`; a refused PR is named with its reason in row 4. Unmerged
-work on the issue's own branch still makes row 4 miss, and row 5 does not read the closing PR. An issue with
+work on the issue's own branch still makes row 4 miss. Row 5 passes with a proven closing PR, because the
+post-merge step runs once, for the issue of the PR's own branch (PAN-7265). An issue with
 more than one required repository gets no such lookup, since one PR cannot prove every member landed. A
 lookup that fails twice, or fails on an unexpected error (PAN-6841), is a `MISS` on rows 1 and 2, never "no pull request found". Nothing outside close-out
-(the merge gate, the PR tab, the reaper, automatic close-out's merge read) uses the closing PR.
+(the merge gate, the PR tab, the reaper) uses the closing PR. Automatic close-out reads it too, to find such
+issues and to count its delay (PAN-7265).
 
 **Gathered tickets (PAN-7123, `src/lib/lifecycle/dod-gathered.ts`).** Adoption runs no Overdeck review, tests
 or verification, so an issue whose every member was adopted from an existing PR settles rows 1, 2 and 3 on
@@ -1379,7 +1500,10 @@ given and never materializes the rest of the config into the file. Four keys:
   closes an open GitHub issue labelled `verifying-on-main` once every
   Definition-of-Done row passes, with no `--accept-*` override. It skips an
   issue with the `parked` label or an operator-paused work agent, and reads
-  the pause again just before teardown (PAN-6809). A missed
+  the pause again just before teardown (PAN-6809). It also leaves an issue open
+  that a merged pull request did not finish: "Part of #n" alone, another open
+  pull request, or a pushed branch with unmerged commits (PAN-7259). `pan close`
+  prints the same reasons as warnings and goes on. A missed
   row leaves the issue open and posts one activity entry naming the row.
   PAN-3917 had removed automatic close-out; this restores it.
 - `auto_delay_minutes` — how long automatic close-out waits, in whole
@@ -1393,14 +1517,14 @@ given and never materializes the rest of the config into the file. Four keys:
 
 The PUT endpoint takes `{ key, value }`: a boolean for the first three keys
 and a whole number for `auto_delay_minutes`; any other value is HTTP 400.
-See routine 16 in [Deacon-lite](PIPELINE-GATES.md#deacon-lite-seventeen-routines)
+See routine 16 in [Deacon-lite](PIPELINE-GATES.md#deacon-lite-eighteen-routines)
 for how the routine picks issues and what it posts.
 
 DoD row 9 ("Close-out teardown verified") always reports `pass` — a workspace
 or branch kept on purpose is not a miss — but its `observed` text
 (`describeTeardownObserved` in `src/lib/lifecycle/dod.ts`) says what actually
-happened: `workspace kept (close_out.remove_workspace is off)` or `workspace
-removed`, and `feature branch kept (close_out.delete_feature_branch is off)`
+happened: `workspace kept (close_out.remove_workspace is off)`, `workspace kept
+because removing it would lose work` or `workspace removed`, and `feature branch kept (close_out.delete_feature_branch is off)`
 when that setting is off.
 
 The section also shows how many closed issues still have a workspace on disk
@@ -1422,6 +1546,78 @@ disk line and "Clean up now" are the backstop for when the reaper cannot run —
 for example while `deacon.globally_paused` is set (PAN-4210) or during a
 GitHub quota pause, either of which lets closed workspaces accumulate.
 
+#### Before a workspace is deleted (PAN-7304)
+
+Whatever deletes a workspace by itself asks two questions right before it
+(`src/lib/workspaces/removal-guard.ts`). A check that fails is a reason to keep,
+and the activity feed names the workspace that was kept, and why.
+
+1. **Is the ticket closed?** `confirmClosedForRemoval`
+   (`src/lib/cloister/issue-closed.ts`) reads the tracker that holds exactly this
+   ticket, past the cache and past Overdeck's own notes. In a project that names
+   Linear or Rally and has a `github_repo`, the state of GitHub issue `#<n>`
+   counts only when that issue is the ticket (PAN-7293). No clear answer means
+   "not closed". Close-out ends an open ticket, so it only needs an answer.
+2. **Would work be lost?** `workLostByRemoval` runs `checkWorkspaceUncommittedWork`
+   (below): changed and new files, precious ignored files, and commits. Without a
+   merge proof a commit must be on origin, or the merge must cover it; a local
+   branch does not count. `commitsLostByBranchRemoval` asks the same before
+   close-out deletes the feature branch.
+
+| Deletes | Closed? | Work? |
+| --- | --- | --- |
+| Closed-issue reaper (`reap-issue-residue.ts`) | yes | yes |
+| "Clean up now" (`cleanupClosedIssueWorkspaces`) | yes | yes |
+| `pan hygiene --fix-safe` | yes | yes |
+| Close-out, approve and close (`teardownWorkspace`) | an answer is enough | yes, also for the branches; close-out finishes and keeps the folder |
+| Clean-up of one workspace by hand (`cleanup-workspace`) | yes | yes; it answers with the reason |
+| "Reap workspace" (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes |
+| Strike completion and its fallback patrol | no, the merged strike branch decides | yes; a commit must be on some branch |
+| Swarm slot clean-up (`deacon-swarm-gc.ts`) | no, the merged slot branch decides | yes; a commit must be on some branch |
+| An operator's reset, cancel, `pan wipe`, `pan workspace destroy` | no | no: it is asked for |
+
+**Deleted without a question**, because it can be made again or nobody can tell:
+
+- `node_modules/` and the build and cache folders (`dist/`, `build/`, `target/`,
+  `.venv/`, `.next/`, …), whatever they hold;
+- every other gitignored file that the list below does not name: logs, uploads,
+  generated code. Most workspaces hold some, so keeping them all would keep nearly
+  every folder;
+- the pipeline's own records and the files Overdeck wrote and nobody changed;
+- the caches among the Docker volumes of the workspace's stack, and its anonymous
+  volumes.
+
+**Databases in containers (PAN-7308).** A clean-up that nobody asked for by name
+(merge, close-out, reaper, slot clean-up, `pan close`, the clean-up button, **Tear
+down** on the Resources page, `pan workspace reap --apply`, `pan workspace migrate`) keeps every other named volume for 7 days
+(`src/lib/workspace-manager/kept-volumes.ts`). The images and mount paths of the
+containers, read before the stack goes down, say what is in a volume. Only the
+volume's own name or the folder it is mounted on can say "cache" (`/app/dist/media`
+is none), and a word for data in either keeps it. What is not clearly a cache is
+kept, and so is everything when Docker cannot be read twice.
+
+- The date is a file per volume in `~/.overdeck/kept-volumes/`. A later clean-up
+  does not move it; a close-out starts the 7 days again. A volume without a
+  readable file stays. So does one whose stack names no issue, or whose issue has
+  no project here: it shows "until you remove it" instead of a date.
+- An hourly pass (`removeExpiredVolumes` in `hygiene-scheduler.ts`) removes what is
+  due. Right before that the tracker must say "closed", no workspace folder may be
+  back and no container may use the volume. If the issue is open, the folder is back
+  or a container uses the volume, the date is dropped and the volume stays. The
+  volume of a merged slot does not wait for its issue.
+- A volume that a container of another stack mounts, or whose name is not
+  `<project>_<volume>`, is never removed: another stack may use it.
+- `pan close` names the volumes, their size and the date. The Resources page lists
+  them with **Remove now** (`pan resources remove-kept-volume <target>`), and the
+  low-disk warning names them.
+- When a kept volume goes, on its date or earlier, the activity feed says which one
+  and why.
+- When the disk gets low, Overdeck prunes Docker's build cache by itself
+  (`disk-pressure-patrol.ts`), and no volume. The warning names the kept volumes, so
+  a person can remove one.
+- `pan workspace destroy`, `pan workspace rebuild --wipe-volumes` and a deep-wipe
+  delete every volume at once.
+
 Before the reaper removes a folder it runs `checkWorkspaceUncommittedWork`
 (`src/lib/workspaces/uncommitted-work.ts`) and keeps the folder, the branches
 and the volumes on any doubt. Besides `git status` entries, it keeps the
@@ -1431,8 +1627,10 @@ workspace for what `git status` cannot show (PAN-5990, PAN-6006):
   (`unheld-commits.ts`). In a polyrepo wrapper, every commit, merge commit and
   stash entry may touch only `.gitignore` and pipeline records; a merge commit
   is judged by its diff against its first parent.
-- A known-precious gitignored file: `.env*`, a database dump, anything under
-  `.tmp/` (`ignored-work.ts`). A gitignored `.devcontainer/` is inspected too.
+- A gitignored file that nothing rebuilds (`PRECIOUS_NAMES` in
+  `ignored-work.ts`): `.env*` and `.envrc`, a database, a dump or a database's
+  data folder, a key, a secrets or credentials file, local configuration
+  (`*.local.*`), Terraform state, and anything under `.tmp/`. A gitignored `.devcontainer/` is inspected too.
 - A git checkout inside a gitignored folder (`vendor/x/`,
   `.claude/worktrees/x/`). The walk skips `node_modules/` and build and cache
   output and is bounded at 20,000 folders and 16 levels; past a bound the

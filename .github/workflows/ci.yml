@@ -563,20 +563,20 @@ jobs:
 
   # Everything `test` ran after the root suite, in parallel with the shards,
   # split into jobs that run side by side (PAN-6765, PAN-7199): `test-frontend`
-  # runs the frontend subset from `npm test` in two shards, the first also the
-  # desktop suite and the benchmark; `test-e2e-anywhere` and `test-e2e-shard`
+  # runs every frontend test file in three shards, the first also the desktop
+  # suite and the benchmark; `test-e2e-anywhere` and `test-e2e-shard`
   # feed the `test-e2e` check below.
   test-frontend:
-    name: test-frontend (${{ matrix.shard }}/2)
+    name: test-frontend (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     needs: dist
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # Two jobs, not more vitest workers: two workers already fill the runner.
+        # Three jobs, not more vitest workers: two workers already fill the runner.
         # Four took twice the CPU time and no less wall time (run 51507240205).
-        shard: [1, 2]
+        shard: [1, 2, 3]
 
     steps:
       - uses: actions/checkout@v4
@@ -606,8 +606,8 @@ jobs:
       - name: Restore the shared build
         uses: ./.github/actions/restore-build
 
-      - name: Frontend test subset
-        run: npm run test:frontend-subset -- --shard=${{ matrix.shard }}/2
+      - name: Frontend tests
+        run: npm run test:frontend -- --shard=${{ matrix.shard }}/3
 
       # PAN-5702: the root vitest include skips apps/desktop, so run its suite here.
       - name: Desktop app tests
@@ -798,6 +798,10 @@ jobs:
           # Chrome and its libraries, so the browser alone is enough.
           echo "::warning::apt dependencies unavailable; installing Chromium without --with-deps"
           npx playwright install chromium
+
+      # conversation-supervisor-uat attaches to a real tmux session.
+      - name: Install tmux
+        run: command -v tmux || (sudo apt-get update && sudo apt-get install -y tmux)
 
       - name: Browser specs
         run: npm run test:e2e:browser

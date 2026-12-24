@@ -614,7 +614,8 @@ agents are running. iOS draws the card from an APNs push with no app code in
 between, so the push cannot be sealed the way needs-you notifications are.
 
 The flow: the primary dashboard's `live-activity-service.ts` reads this
-machine's counts every 5 s (the Needs-You feed, and agents in the dashboard
+machine's counts every 5 s (the one Needs you list as a phone may read it, without
+linked machines' items (PAN-7283), and agents in the dashboard
 pill's running set) and `src/lib/push/live-activity-sender.ts` sends
 `push-activity { to, needsYou, running }` to the directory for each paired
 phone, on a change at most every 15 s and otherwise every 5 minutes. The
@@ -1570,7 +1571,8 @@ same whole answer as a browser, `{ machines, unreachable }`; every other channel
 (a linked machine, a connector) is still refused.
 
 `GET /api/needs-you` (`read:conversations`, PAN-4944) serves this machine's feed to any
-token, with agent question and permission-request ids; `GET /api/machines/needs-you` stays
+token, with agent question and permission-request ids, and as `items` the one Needs you list for what
+that token may read (PAN-7283); `GET /api/machines/needs-you` stays
 machine-credential only and unchanged. A failed pending-input read (for example 503
 `liveness-unknown`) keeps the last successful conversation list, so a question does not
 leave the feed or change `needsYouHash` until a successful read drops it (PAN-5048).

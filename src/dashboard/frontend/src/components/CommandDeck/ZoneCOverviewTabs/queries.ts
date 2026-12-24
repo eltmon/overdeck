@@ -12,6 +12,7 @@ import {
   type UseQueryOptions,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import type { DocumentPlace } from '../../xbrief/ReadFromLine';
 import type { SettingsConfig } from '../../Settings/types';
 import type { XBriefDocument } from '../../xbrief/types';
 
@@ -113,8 +114,6 @@ export interface IssueCostData {
   inputTokens?: number;
   outputTokens?: number;
   sessions: SessionCost[];
-  /** PAN-6829: sessions (`conv-<name>`) of the conversations with cost on this issue. */
-  conversations?: string[];
   byModel: Record<string, { cost: number; tokens: number }>;
   byStage?: Record<string, { cost: number; tokens: number }>;
   /** PAN-6057: today's spend against cost_limits.per_issue_usd; null when that limit is unset. */
@@ -186,8 +185,8 @@ export interface WorkspacePlanFile {
   /** Live status by item and criterion ID. */
   statuses: Record<string, string>;
   criticalPath: string[];
-  /** The plan is only on the remote default branch, so it cannot be written here. */
-  originOnly?: true;
+  /** `origin`: the plan is only on the remote default branch, so it cannot be written here (PAN-7324). */
+  readFrom?: DocumentPlace;
 }
 
 /** `live` refreshes fast while an agent works. The key starts like `useWorkspacePlanQuery`'s, so one invalidation covers both. */
@@ -237,11 +236,16 @@ export function useActivityQuery(issueId: string): UseQueryResult<ActivityRespon
   });
 }
 
-export function useIssueCostsQuery(issueId: string): UseQueryResult<IssueCostData> {
+/** PAN-7177: how often a list row reads a workspace without containers, which does not change by itself. */
+export const RESTING_ROW_REFETCH_MS = 300_000;
+
+/** `read: false` shows what another reader on the page has loaded, and asks the server for nothing. */
+export function useIssueCostsQuery(issueId: string, { read = true }: { read?: boolean } = {}): UseQueryResult<IssueCostData> {
   return useQuery({
     queryKey: ['issueCosts', issueId],
     queryFn: () => fetchJson<IssueCostData>(`/api/issues/${issueId}/costs`),
     refetchInterval: 30_000,
+    enabled: read,
   });
 }
 

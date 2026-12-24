@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net';
 import { PassThrough } from 'node:stream';
 
 import { encodeDesktopBrowserLine, type DesktopBrowserCommand, type DesktopBrowserEvent } from '@overdeck/contracts';
@@ -20,6 +21,7 @@ import {
 interface Harness {
   readonly channel: DesktopBrowserChannelShape;
   readonly input: PassThrough;
+  readonly output: PassThrough;
   readonly commands: DesktopBrowserCommand[];
   readonly warnings: string[];
   readonly emit: (event: DesktopBrowserEvent) => void;
@@ -50,6 +52,7 @@ async function harness(): Promise<Harness> {
   const made: Harness = {
     channel,
     input,
+    output,
     commands,
     warnings,
     scope,
@@ -68,6 +71,18 @@ afterEach(async () => {
 });
 
 describe('desktop channel lines', () => {
+  it('survives an error on either pipe, and ends when the events pipe fails (PAN-7249)', async () => {
+    const { channel, input, output, emit } = await harness();
+    emit({ type: 'hello', version: 1 });
+    await turn();
+    const gone = Object.assign(new Error('write EPIPE'), { code: 'EPIPE', syscall: 'write' });
+    expect(() => output.emit('error', gone)).not.toThrow();
+    expect(channel.isConnected()).toBe(true);
+    expect(() => input.emit('error', gone)).not.toThrow();
+    await turn();
+    expect(channel.isConnected()).toBe(false);
+  });
+
   it('skips an invalid line, counts it, and keeps reading', async () => {
     const { channel, input, emit, warnings } = await harness();
     input.write('not json\n');
@@ -220,6 +235,26 @@ describe('desktop channel relay endpoint', () => {
     await Effect.runPromise(Scope.close(scope, Exit.void));
     await turn();
     expect(commands.at(-1)).toEqual({ type: 'release', tabId: 't1' });
+  });
+
+  it('survives a malformed frame (PAN-7249)', async () => {
+    const { channel, emit } = await harness();
+    emit({ type: 'attached', tabId: 't1' });
+    await turn();
+    const scope = await Effect.runPromise(Scope.make());
+    const url = await Effect.runPromise(channel.endpoint('t1').pipe(Scope.provide(scope)));
+    const socket = await connect(url);
+    const uncaught: Error[] = [];
+    const vitestListeners = process.listeners('uncaughtException');
+    process.removeAllListeners('uncaughtException');
+    process.on('uncaughtException', (error) => uncaught.push(error));
+    (socket as unknown as { _socket: Socket })._socket.write(Buffer.from([0xff, 0xff, 0xff, 0xff]));
+    await closed(socket);
+    await turn();
+    process.removeAllListeners('uncaughtException');
+    for (const listener of vitestListeners) process.on('uncaughtException', listener);
+    expect(uncaught).toEqual([]);
+    await Effect.runPromise(Scope.close(scope, Exit.void));
   });
 
   it('closes the endpoint socket when the tab detaches', async () => {

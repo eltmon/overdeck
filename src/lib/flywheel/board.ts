@@ -42,6 +42,9 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'verification.retry-refused': 'checks retry refused',
   'verification.refused': 'checks refused: not a worktree',
   'review.requested': 'review requested',
+  'review.started': 'review started beside the checks',
+  'review.verdict-held': 'review verdict waits for the checks',
+  'review.reminded': 'reviewer reminded',
   'review.dispatched': 'review started',
   'review.redispatched': 'review restarted',
   'review.halted': 'review halted',
@@ -510,7 +513,9 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
     return {
       kind: 'feedback-undelivered',
       severity: 'stuck',
-      text: /coderabbit/i.test(source) ? 'CodeRabbit feedback not delivered' : 'review feedback not delivered',
+      text: /coderabbit/i.test(source) ? 'CodeRabbit feedback not delivered'
+        : latest.data?.kind === 'uat' ? 'browser test feedback not delivered'
+          : latest.data?.kind === 'ci' ? 'CI failure not delivered' : 'review feedback not delivered',
     };
   }
   if (latest?.type === 'merge.failed') {

@@ -53,6 +53,29 @@ describe('MCP approval tools (PAN-4649 W-7)', () => {
     });
   });
 
+  it('list_pending_input names the projects whose issues are not known or could not be read (PAN-7255)', async () => {
+    const answer = async (json: Record<string, unknown>) => {
+      const client = await connectClient(fakeApi({
+        'GET /api/needs-you': { status: 200, json: { conversations: [], agents: [], issues: [], ...json } },
+        'GET /api/fleet/needs-you': { status: 200, json: { machines: [] } },
+      }), APPROVER);
+      return resultJson(await callTool(client, 'list_pending_input')) as { machines: unknown[] };
+    };
+    const local = { environmentId: null, label: 'this machine', conversations: [], agents: [], issues: [] };
+    expect((await answer({ issuesPending: ['a'], issuesFailed: ['b'] })).machines).toEqual([{ ...local, issuesPending: ['a'], issuesFailed: ['b'] }]);
+    expect((await answer({})).machines).toEqual([local]);
+  });
+
+  it('list_pending_input passes on the one Needs you list, and what it may miss (PAN-7283)', async () => {
+    const items = [{ key: 'issue:PAN-2', kind: 'issue', title: 'PAN-2', ask: 'The work agent could not start.' }];
+    const client = await connectClient(fakeApi({
+      'GET /api/needs-you': { status: 200, json: { conversations: [], agents: [], issues: [], items, itemsMissing: ['flywheel'] } },
+      'GET /api/fleet/needs-you': { status: 200, json: { machines: [] } },
+    }), APPROVER);
+    const { machines } = resultJson(await callTool(client, 'list_pending_input')) as { machines: unknown[] };
+    expect(machines).toEqual([expect.objectContaining({ items, itemsMissing: ['flywheel'] })]);
+  });
+
   it('list_pending_input keeps the local entry and sets fleetError on a fleet 503', async () => {
     const api = fakeApi({
       'GET /api/needs-you': { status: 200, json: { conversations: [], agents: [] } },

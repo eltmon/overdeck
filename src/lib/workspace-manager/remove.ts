@@ -57,8 +57,8 @@ export async function removeWorkspace(options: WorkspaceRemoveOptions): Promise<
   }
 
   // Stop Docker containers and clean up Docker-created files. The workspace is
-  // being deleted, so its volumes go too (PAN-5956).
-  const dockerResult = await stopWorkspaceDocker(workspacePath, featureName, { wipeVolumes: true });
+  // being deleted, so its volumes go too, unless the caller keeps the data (PAN-5956, PAN-7308).
+  const dockerResult = await stopWorkspaceDocker(workspacePath, featureName, { wipeVolumes: options.wipeVolumes ?? 'all' });
   result.steps.push(...dockerResult.steps);
 
   if (gate.kind === 'ready') {

@@ -267,7 +267,7 @@ export function StoppedAgentsBanner({ variant = 'banner' }: { variant?: 'banner'
           type="button"
           onClick={() => setPopoverOpen((o) => !o)}
           aria-expanded={popoverOpen}
-          className="inline-flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning-foreground transition-colors hover:bg-warning/20"
+          className="chrome-control inline-flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning-foreground transition-colors hover:bg-warning/20"
           data-testid="stopped-agents-pill"
         >
           <span className="h-1.5 w-1.5 rounded-full bg-warning" />

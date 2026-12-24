@@ -4,13 +4,16 @@
  *
  * Each async spawn (`execFile`, `exec`, `spawn`, `fork`) forks the dashboard
  * process and costs main-thread time, so the event-loop monitor reports how
- * many started in its window. Counted through the built-in `child_process`
- * diagnostics channel; `spawnSync`/`execSync` do not publish there, and server
+ * many started in its window. A program the spawn helper starts (PAN-7253) costs
+ * that time no more; it is counted with the others and once more by itself.
+ * Counted through the built-in `child_process` diagnostics channel and the helper's; `spawnSync`/`execSync` do not publish there, and server
  * code must not use them.
  */
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import type { ChildProcess } from 'node:child_process';
 import { basename } from 'node:path';
+
+import { HELPER_START_CHANNEL } from '../../../lib/spawn-helper/client.js';
 
 export type ChildSpawnSource = 'git' | 'gh' | 'glab' | 'other';
 export type ChildSpawnCounts = Record<ChildSpawnSource, number>;
@@ -63,8 +66,8 @@ export function classifyChildSpawn(
  * Effect.tryPromise's callbacks (verified with real spawn stacks, PAN-6174).
  */
 const PLUMBING_FRAMES = new Set([
-  'childSpawnListener', 'execFileAsync', 'execAsync', 'runGit', 'git', 'runDu',
-  'backgroundExecFile', 'backgroundGh', 'defaultExec', 'runGh', 'tmuxExecAsync', 'get', 'try', 'catch',
+  'childSpawnListener', 'helperStartListener', 'execFileAsync', 'execAsync', 'runGit', 'git', 'runDu',
+  'backgroundExecFile', 'execFileRead', 'execDirectly', 'backgroundGh', 'defaultExec', 'runGh', 'tmuxExecAsync', 'get', 'try', 'catch',
 ]);
 /** How many callers `/api/metrics/summary` names (PAN-5972: enough to account for nearly every spawn). */
 export const CHILD_SPAWN_CALLERS_PER_WINDOW = 60;
@@ -94,15 +97,27 @@ export function childSpawnCallerKey(spawnfile: string | null | undefined, spawna
 }
 
 let counts = emptyChildSpawnCounts();
-let callerCounts = new Map<string, number>();
+let callerCounts = new Map<string, { count: number; viaHelper: number }>();
 let listener: ((message: unknown) => void) | null = null;
+let helperStarts = 0;
 
-function recordCaller(key: string): void {
-  if (!callerCounts.has(key) && callerCounts.size >= MAX_TRACKED_CALLERS) {
-    callerCounts.set(OVERFLOW_CALLER, (callerCounts.get(OVERFLOW_CALLER) ?? 0) + 1);
-    return;
-  }
-  callerCounts.set(key, (callerCounts.get(key) ?? 0) + 1);
+/** The spawn helper's starts: file and arguments are known at once, and the caller is on the stack. */
+function helperStartListener(message: unknown): void {
+  const { file, args } = message as { file: string; args: readonly string[] };
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 16;
+  const stack = new Error().stack;
+  Error.stackTraceLimit = limit;
+  const argv = [file, ...args];
+  helperStarts += 1;
+  counts[classifyChildSpawn(file, argv)] += 1;
+  recordCaller(childSpawnCallerKey(file, argv, stack), 1);
+}
+
+function recordCaller(key: string, viaHelper = 0): void {
+  const tracked = callerCounts.has(key) || callerCounts.size < MAX_TRACKED_CALLERS ? key : OVERFLOW_CALLER;
+  const seen = callerCounts.get(tracked) ?? { count: 0, viaHelper: 0 };
+  callerCounts.set(tracked, { count: seen.count + 1, viaHelper: seen.viaHelper + viaHelper });
 }
 
 export function startChildSpawnCounter(): void {
@@ -125,11 +140,13 @@ export function startChildSpawnCounter(): void {
     });
   };
   subscribe('child_process', listener);
+  subscribe(HELPER_START_CHANNEL, helperStartListener);
 }
 
 export function stopChildSpawnCounter(): void {
   if (!listener) return;
   unsubscribe('child_process', listener);
+  unsubscribe(HELPER_START_CHANNEL, helperStartListener);
   listener = null;
 }
 
@@ -140,15 +157,23 @@ export function takeChildSpawnCounts(): ChildSpawnCounts {
   return taken;
 }
 
+/** How many of the counted starts the spawn helper made since the last take, then zero. */
+export function takeHelperStarts(): number {
+  const taken = helperStarts;
+  helperStarts = 0;
+  return taken;
+}
+
 export function formatChildSpawnCounts(c: ChildSpawnCounts): string {
   return `git=${c.git} gh=${c.gh} glab=${c.glab} other=${c.other}`;
 }
 
-export interface ChildSpawnCaller { caller: string; count: number }
+/** `viaHelper`: how many of `count` the spawn helper started (PAN-7253); absent when none. */
+export interface ChildSpawnCaller { caller: string; count: number; viaHelper?: number }
 
 /** The window's busiest callers (count descending, then name), then zero. */
 export function takeChildSpawnCallers(limit = CHILD_SPAWN_CALLERS_PER_WINDOW): ChildSpawnCaller[] {
-  const taken = [...callerCounts].map(([caller, count]) => ({ caller, count }))
+  const taken = [...callerCounts].map(([caller, { count, viaHelper }]) => ({ caller, count, ...(viaHelper > 0 ? { viaHelper } : {}) }))
     .sort((a, b) => b.count - a.count || a.caller.localeCompare(b.caller))
     .slice(0, limit);
   callerCounts = new Map();
@@ -168,4 +193,5 @@ export function _resetChildSpawnCounterForTests(): void {
   stopChildSpawnCounter();
   counts = emptyChildSpawnCounts();
   callerCounts = new Map();
+  helperStarts = 0;
 }

@@ -54,6 +54,10 @@ describe('role definitions', () => {
     expect(body).toContain('Item: <item-id>');
     expect(body).toContain('pan task push <ISSUE-ID>');
     expect(body).toContain('pan task done <ISSUE-ID> <item-id>');
+    expect(body).toContain('## Local gates: tests beside your work, lint once');
+    expect(body).toContain('Keep one background test run at a time');
+    expect(body).toContain('Rerun only the failing files once, in the foreground');
+    expect(body).not.toContain('Lint with the project\'s changed-file lint');
     expect(body).not.toContain('pan inspect');
     expect(body).not.toContain('--reason');
     expect(body).not.toContain('Jidoka');
@@ -63,6 +67,8 @@ describe('role definitions', () => {
     for (const phase of ['exploration', 'implementation', 'testing', 'documentation', 'review-response']) {
       expect(body.toLowerCase()).not.toContain(phase);
     }
+    // PAN-7337: pan done runs the related tests, so the once list names only the rest.
+    expect(body).toContain('Then run by hand only what it cannot find');
   });
 
   it.each(['flywheel', 'work', 'plan'] as const)(

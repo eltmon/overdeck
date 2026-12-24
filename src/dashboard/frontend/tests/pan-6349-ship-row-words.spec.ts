@@ -175,7 +175,7 @@ async function mockApi(page: Page) {
   await page.route('**/api/version**', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: 'test' }) });
   });
-  await page.route('**/api/merge-train/generations', async (route) => {
+  await page.route('**/api/merge-train/generations?view=members', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
   });
   await page.route('**/api/merge-train/queues', async (route) => {

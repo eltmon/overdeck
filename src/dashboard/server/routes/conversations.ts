@@ -63,6 +63,7 @@ import { readMessagesQuery } from '../services/conversation/window.js';
 import { withApprovalWait } from '../services/conversation-approval-wait.js';
 import { permissionAnswerPathOf } from '../permission-answer-path.js';
 import { guardSessionPermissionAnswer } from '../../../lib/overdeck/session-permission-guard.js';
+import { createListDelta, LIST_MARK_HEADER } from '../services/list-delta.js';
 import { getMergedConversationList } from '../services/conversation-list-merged.js';
 import {
   invalidateConversationFavoritesCache,
@@ -187,6 +188,9 @@ export { conversationReadDependencies };
 function conversationReadJson(response: { body: unknown; status?: number }): ReturnType<typeof jsonResponse> {
   return jsonResponse(response.body, response.status === undefined ? undefined : { status: response.status });
 }
+/** One for all pages: it holds one copy of the list. */
+const conversationListSince = createListDelta('name');
+
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const text = yield* request.text;
@@ -217,6 +221,13 @@ const getConversationsRoute = HttpRouter.add(
         const limit = limitParam ? Math.min(parseInt(limitParam, 10), 1000) : 500;
         const offset = offsetParam ? Math.max(parseInt(offsetParam, 10), 0) : 0;
         const enriched = await getMergedConversationList(limit, offset, url.searchParams);
+        // PAN-7177: a page that sends the mark of the list it holds gets only what changed since. The plain list only,
+        // and never for an isolated agent, whose rows differ.
+        const mark = getHeader(request, LIST_MARK_HEADER);
+        if (mark && url.search === '' && !stripPending) {
+          const answer = conversationListSince(enriched as readonly Record<string, unknown>[], mark);
+          return jsonResponse(answer.delta ?? enriched, answer.mark ? { headers: { [LIST_MARK_HEADER]: answer.mark } } : undefined);
+        }
         return jsonResponse(stripPendingQuestionForIsolated(enriched, stripPending));
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error);

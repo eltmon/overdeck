@@ -17,6 +17,8 @@ import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { useDashboardStore } from '../../../lib/store';
 import { targetHostLabel } from '../../../lib/needsYouTarget';
+import { AgentQuestionCard } from '../../needsYou/AgentQuestionCard';
+import { NeedsYouRowActions } from '../../needsYou/NeedsYouRowActions';
 import { HomeRow, RowDot, RowKind } from './HomeRow';
 import { RowButton } from './RowButton';
 import { TableRow } from './TableRow';
@@ -53,14 +55,19 @@ export function NeedsYouRow({
   };
 
   const issueId = derivation?.issue.identifier ?? item.issueId;
-  const title = derivation?.issue.title ?? card.title;
+  // The row shows the id on its own.
+  const title = derivation?.issue.title ?? (issueId && card.title.startsWith(`${issueId} — `) ? card.title.slice(issueId.length + 3) : card.title);
   const allow = allowOnceTarget(subject);
   const agent = derivation?.primaryAgent;
   const busy = actions.tell.isPending || actions.recover.isPending || actions.startWork.isPending || actions.allowOnce.isPending;
 
+  if (item.decision?.agentQuestion) {
+    return <AgentQuestionCard question={item.decision.agentQuestion} className="rounded-none border-0 border-b px-4 last:border-b-0" />;
+  }
+
   let word: string | undefined;
   let tone: 'needs-you' | 'stuck' = 'needs-you';
-  let body: string | undefined = item.ask;
+  let body: string | undefined = item.ask === title ? undefined : item.ask;
   let primary: ReactNode = null;
   let answer: ReactNode = null;
 
@@ -85,7 +92,8 @@ export function NeedsYouRow({
       if (trimmed && agentId && !actions.answer.isPending) actions.answer.mutate({ agentId, text: trimmed, isConversation });
     };
     word = 'Question';
-    body = subject?.pendingAskUserQuestion?.questions?.[0]?.question ?? derivation.display.sentence;
+    // Several agents that ask are named in the item's own text.
+    body = (item.subjects?.length ?? 0) > 1 ? item.ask : subject?.pendingAskUserQuestion?.questions?.[0]?.question ?? derivation.display.sentence;
     answer = (
       <div className="mt-2.5 flex max-w-[560px] gap-2 max-sm:flex-col">
         <input
@@ -134,6 +142,7 @@ export function NeedsYouRow({
   const rowActions = (
     <>
       {primary}
+      <NeedsYouRowActions item={item} />
       {item.target && (
         <a
           href={item.target}

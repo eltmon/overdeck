@@ -34,7 +34,7 @@ merge mechanics after a PR is chosen are in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.m
 
 ## The merge route rule
 
-`mergeRouteFor({ heldForUat, trainOn, highPriority, droppedFromBatch })`.
+`mergeRouteFor({ heldForUat, trainOn, highPriority, repairsRedMain, droppedFromBatch })`.
 First match wins:
 
 | # | Condition | Route |
@@ -42,8 +42,9 @@ First match wins:
 | 1 | Held for UAT (its label, else the project default, else global) | `batch`. A hold always wins; priority never bypasses it. |
 | 2 | The train is off for the issue's project (master switch, project override, or the project lacks batch CI) | `per-pr` |
 | 3 | High priority | `per-pr` |
-| 4 | Dropped from a batch because the combined CI failed | `per-pr` |
-| 5 | Otherwise (train on, normal priority) | `batch`; the batch window decides when it assembles |
+| 4 | Its open PR repairs a red `main` ([While main is red](MERGE-WORKFLOW.md#while-main-is-red-pan-7272)); a batch waits until `main` is green | `per-pr` |
+| 5 | Dropped from a batch because the combined CI failed | `per-pr` |
+| 6 | Otherwise (train on, normal priority) | `batch`; the batch window decides when it assembles |
 
 The schedule door's policy check (`autoMergePolicyRefusal`), auto-merge
 eligibility, `mergePathOwner` and the board all ask this one rule, so the
@@ -593,7 +594,11 @@ the issue title when the PR has none, and to the bare issue id when neither
 is known — pipeline PRs are opened titled with the bare issue id, so the
 board never shows it twice. A ready car the scheduler skipped
 carries "Not scheduled: <reason>" in its notes (PAN-4772); a project the pass
-skipped whole (PAN-5036) carries it in the card's `notices`.
+skipped whole (PAN-5036) carries it in the card's `notices`. While a cancel holds
+the open PR, the car or strike carries `autoMergeCancelled` (`by`, `at`), and the
+row shows it with **Schedule again** (PAN-7352). `by` is `cancelled_by`:
+`operator`, or the id that `pan merge cancel` sent in `x-overdeck-sender`
+(`auto-merge-canceller.ts`).
 
 A polyrepo car never reads `getPrFacts` (PAN-5641). That read finds one PR
 per issue through the project's `github_repo` or its GitLab members, so it

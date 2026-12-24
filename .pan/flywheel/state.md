@@ -1352,3 +1352,25 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - 03:16: #7257 (PAN-7212, quieter restart notices) merged although I had promised the operator to wait for a yes. Overdeck's auto-merge scheduler merges every approved, green pull request by itself. Learned: a pull request that waits for the operator must be a **draft** from the start; not running `pan merge` is no hold.
 - 02:52: the automatic close-out closed PAN-7176 after a "Part of" pull request and archived its working conversation (PAN-7259). Learned: when a conversation is missing from the pane list, look at once; reopen, unarchive, resume.
 - 03:14: build 74dc8bcca is live (#7233, #7240, #7250, #7245, #7239, #7242).
+
+## 2026-12-24, 05:07 local (night shift, continued)
+- Live: 04:19 build 10c8b2d4c (#7252 crash fix, #7241 bars, #7256, #7257 + #7264 notices, #7258); 04:52 build ddb98135f (#7224 clickable questions). Lined up: abb5dfdd6 (#7246 Blueprint, #7267 epic page 1, #7269 helper process).
+- **Two green pull requests were red together** (#7257 and #7242, top bar at 1280 px); main was red from 03:16 to 03:50. Learned: read the failed test on main before blaming the pull request; the forward fix was quicker than a revert, because a revert that removes tests needs the operator's waiver. PAN-7272: while main is red, only its repair merges, and the merges since the last green are named.
+- **Do not cancel CI runs without telling the owner**: one agent asked the operator a blocking question because of it, and its dialog lay over the dashboard for 17 minutes.
+- GitHub gives 20 runners at a time and one run needs 28 jobs. With more than about four active pull requests the queue there is the limit, not this machine (PSI under 5 %, over 30 GB free all night). Options for the operator: a bigger plan, or runners of our own with protection against outside code.
+- Real messages tested in a browser with one and four tabs: each arrived once, box empty after 41 to 60 ms. The POST fallback fired for nearly every message, because the server answers only after the delivery check (5 s); conv c39c changes that.
+- Program starts: the native spawn call costs 27 to 33 ms each in the live server (97 % of the time around starts); median 158 starts a minute at night. #7269 moves about three quarters of them to a small helper process. Measure again after it is live (conv faa4).
+- Idle tab: 93 requests a minute visible (was 235), 4 hidden (was 63). #7279 removes about 60 more.
+- Use `pan ask --title … --option "label :: consequence"` for real questions to the operator: it stands in the Needs-you list with buttons and covers nothing. `pan ask <issue>` opens a dialog over the page.
+- A review verdict does not reach a conversation that belongs to another issue (#7278 fixes it). Until it is live: after every review request, look for the verdict and pass it on.
+
+## 2026-12-24, 08:25 local (operator awake)
+- Operator: new product issues go through `pan start` with a plan and an agent, not through handoff conversations; make the pipeline faster instead of going around it (PAN-7326 measures where the time goes).
+- Operator: **0.101.0 waits for the issue page fix (PAN-7324).** The tag v0.101.0 (9cf74392b) was pushed and its release run cancelled before anything was published. TODO: when #PAN-7324's pull request 1 is live and checked, ask the operator again; then move the tag to the new commit (docs/RELEASING.md, retag) and complete the 0.101.0 changelog block. The @overdeck/xbrief trusted publisher is set; npm wants one publish through it by 2026-12-26.
+- The primary checkout's `main` has drifted since 2026-12-20 (167 ahead, 264 behind): PRDs of finished issues were not found. PAN-7324 point 5 repairs it.
+- `pan reload` starts the new build with the old pan's launch code; a new start setting is missing until one plain `pan restart` from the primary checkout.
+
+- 2026-12-24 09:14: PAN-7324 (#7327) is live. Checked in a browser on five issues (7198, 7201, 7311, 7138, 7326): plan, PRD, tasks and conversations are back.
+- 2026-12-24 09:15: PAN-7326 measured where the time goes (115 issues the normal way, 66 in conversations). The largest difference is local gates while building: 28 against 8 minutes (median), because the work role lints and tests after every plan item. Not GitHub's queue, as this loop had assumed: its longest wait is 5 to 7 minutes per run. Follow-ups: PAN-7333 to PAN-7338.
+- Learning: cancelling a CI run before a job has started leaves a pull request without a failed check, so GitHub calls it mergeable. Set it to draft until the run was started again.
+- 0.101.0 is not published. The operator has been asked again (q-66726ef1) and has not answered yet; only an explicit yes starts it.

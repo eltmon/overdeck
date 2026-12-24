@@ -11,6 +11,7 @@ import { invalidateRepoPullRequests } from '../../../lib/overdeck/derived-issue-
 import { gitHubListingPaths } from '../../../lib/overdeck/github-listing-repos.js';
 import { invalidateOpenPullRequestsSnapshot } from '../../../lib/pipeline-membership-gather.js';
 import { listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
+import { queueDeliveryTimeline } from './delivery-timeline-recorder.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { enqueueProjectResourceRefresh } from './project-resource-refresh-queue.js';
 
@@ -119,10 +120,12 @@ export function refreshDerivedStateOnJournalEntry(entry: { type: string; issueId
  * `pipeline.entry` handler (main.ts). One call there, so a test here pins
  * both (PAN-5766). It also records a review verdict as a delivery fact
  * (PAN-6519), the one server-side point every repository layout's verdict
- * reaches. Never throws.
+ * reaches, and queues the delivery timeline of a completed merge (PAN-7338).
+ * Never throws.
  */
 export function refreshOnPipelineJournalEntry(entry: { type: string; issueId: string; at?: string; data?: Record<string, unknown> }): void {
   invalidatePullRequestListingOnApproval(entry);
   refreshDerivedStateOnJournalEntry(entry);
   recordReviewVerdictFact(entry);
+  queueDeliveryTimeline(entry); // PAN-7338
 }

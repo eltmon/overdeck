@@ -315,6 +315,16 @@ describe('idle, manual refresh and emits', () => {
     expect(h.emitted.length).toBe(before);
   });
 
+  it('reads nothing again for a page that opens within 5 minutes of the last read, however many open (PAN-7177)', async () => {
+    const h = harness();
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(2 * MIN);
+    await Promise.all([1, 2, 3].map(() => refreshPlanUsage({ manual: true, minAgeMs: 5 * MIN })));
+    expect(h.fetchClaude).toHaveBeenCalledTimes(1);
+    await refreshPlanUsage({ manual: true });
+    expect(h.fetchClaude).toHaveBeenCalledTimes(2);
+  });
+
   it('emits only when the snapshot changed, and on every successful poll', async () => {
     const h = harness();
     startPlanUsageService(h.deps);

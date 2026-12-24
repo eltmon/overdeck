@@ -61,6 +61,13 @@ describe('pan pr wait (PAN-6698 WI-8)', () => {
     expect(out).toEqual([JSON.stringify(answer)]);
   });
 
+  it('prints why no review can come and how to fix it (PAN-7222)', async () => {
+    const { deps, out } = makeDeps([() => json({ status: 'done', outcome: 'failure', reason: 'no-review-coming', detail: 'PAN-7199 is closed. Reopen it.', pr: view('green') })]);
+    expect(await run('42', { until: 'review' }, deps)).toBe(1);
+    expect(out[0]).toContain('no-review-coming');
+    expect(out[0]).toContain('\nPAN-7199 is closed. Reopen it.');
+  });
+
   it('exits 2 when --timeout passes', async () => {
     const { deps } = makeDeps([() => json(pending('pending'))]);
     expect(await run('#42', { until: 'checks', timeout: '10s' }, deps)).toBe(2);

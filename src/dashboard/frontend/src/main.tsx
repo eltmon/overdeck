@@ -14,6 +14,7 @@ import { DEFAULT_QUERY_CLIENT_OPTIONS } from './lib/queryClientOptions';
 import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDialog';
 import { LinkIssueDialogHost } from './components/chat/LinkIssueDialog';
 import { NeedsYouSync } from './components/NeedsYouSync';
+import { PageStatusSync } from './components/PageStatusSync';
 import { SkillsPanelHost } from './components/skills/SkillsPanel';
 import { ConversationScheduleDialogHost } from './components/chat/ConversationScheduleDialog';
 import { PullHereDialogHost } from './components/chat/PullHereDialog';
@@ -24,6 +25,7 @@ import { ShareDialogHost } from './components/chat/sharing/ShareDialog';
 import { ProjectTeamDialogHost } from './components/project/team/projectTeamDialog';
 import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialogHost';
 import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
+import { AgentQuestionDialogHost } from './components/needsYou/AgentQuestionDialogHost';
 import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
@@ -33,6 +35,7 @@ import { startBootRequests } from './lib/bootRequests';
 import { normalizeCurrentRoute } from './App/routes';
 import { isMemberPage, MemberApp } from './components/team-member/MemberApp';
 import './index.css';
+import './themes/blueprint.css';
 
 // PAN-630 D-11: /team is a teammate's page (the shared queue, PAN-6520). It renders MemberApp, and none
 // of the operator boot work below runs there: a member credential reaches only the
@@ -89,6 +92,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <DialogProvider>
           <App />
           <NeedsYouSync />
+          <PageStatusSync />
           <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
           <LinkIssueDialogHost />
@@ -102,6 +106,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ProjectTeamDialogHost />
           <AnywhereDialogHost />
           <AgentRequestDialogHost />
+          <AgentQuestionDialogHost />
           <RestartRecoveryDialogHost />
           <ExtensionDialogHost />
           <ImageLightboxHost />

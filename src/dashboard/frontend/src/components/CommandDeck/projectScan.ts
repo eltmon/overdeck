@@ -6,3 +6,15 @@ export const SCAN_WORDS: Readonly<Record<ProjectScanGap, { short: string; line: 
   waiting: { short: 'loading', line: 'Loading issues. The server is still reading this project after its start.' },
   failed: { short: 'not known', line: 'The issues of this project could not be read. The server tries again every few minutes.' },
 };
+
+/** The time of a scan: `06:12`, with the date when it was on another day. */
+export function scanTime(iso: string, now = new Date()): string {
+  const at = new Date(iso);
+  const time = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
+}
+
+/** The mark on a list from before the server's start: "as of 06:12, being checked". */
+export function keptWords(scan: ProjectScanGap, keptAt: string): string {
+  return `as of ${scanTime(keptAt)}, ${scan === 'waiting' ? 'being checked' : 'could not be checked'}`;
+}

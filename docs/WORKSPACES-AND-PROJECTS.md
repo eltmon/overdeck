@@ -713,6 +713,21 @@ is the wrong tool for bounding that: it interrupts the effect and would kill the
 child the operator just asked for. If a template ever names a foreground
 process, the fix is a spawn-and-detach primitive in `src/lib/browser.ts`.
 
+## Which branch a pull request needs (PAN-7222)
+
+Overdeck finds the issue of a pull request through its branch:
+
+| Branch | What Overdeck does |
+| --- | --- |
+| `feature/<issue>` | The issue's own pull request: verified, reviewed and merged. |
+| `feature/<issue>-<anything>` | A follow-up of the open issue, also after its first pull request was merged. Reviewed in the worktree that holds the branch, and merged on the forge. |
+| Any other branch, from a worktree of this machine | Not reviewed. Overdeck says so at once, with the commands that fix it. |
+| Any other branch, from elsewhere | A person's pull request, left alone. |
+
+`-slot-<n>` and `-worker-<n>` after the issue are Overdeck's own names, not
+follow-ups. `pan handoff` tells every new conversation this rule. How it works:
+[A follow-up pull request](PIPELINE-GATES.md#a-follow-up-pull-request-pan-7222).
+
 ## An unfinished issue-worktree setup (PAN-4171)
 
 `createWorkspace` (`src/lib/workspace-manager/create.ts`) writes
@@ -972,6 +987,259 @@ this case is out of scope.
 membership change, and nothing is attached. #6979 builds the ticket page and
 gather dialog on top of this read.
 
+## Reading an epic (PAN-7137)
+
+`GET /api/epics/:key` (scope `read:state`) answers what is in an epic and
+where each ticket stands: every child ticket with its state, Overdeck's own
+pull requests for it, and other pull requests that name it. Any ticket key is
+accepted as the epic. The response types are in
+`packages/contracts/src/epics.ts`; the reader is
+`src/dashboard/server/services/epic-read.ts`. An isolated agent gets 403,
+whether or not isolation is switched on, because the answer spans every
+registered project. "Pull request" includes a GitLab merge request.
+
+**Children.** Only the tickets directly under the epic, open and closed:
+
+| Tracker | Where the children come from |
+| --- | --- |
+| Jira | The epic's children and an issue's subtasks. |
+| Linear | The issue's sub-issues, archived ones included, because Linear archives old finished issues by itself. |
+| GitHub | Native sub-issues, also from other repositories. When the issue body lists more issues than there are native ones (`- [ ] #12`), the body's list is used, so the list agrees with the epic counts. |
+| Rally | The stories and defects of a feature. A failed child query looks like an epic without children. |
+| GitLab | Not read: `children` is `"unsupported"`. |
+
+At most 100 children are answered. `childrenTruncated` says that there are
+more, or, for Jira at exactly 100, that there may be more. A GitHub child in a
+repository that no project registers keeps the key `owner/repo#12`.
+
+**Four lists.** A pull request is in exactly one list of a ticket:
+
+- `pullRequests`: on a repository and branch where Overdeck keeps the ticket's
+  work, adopted for the ticket, confirmed by the operator, or attached to the
+  epic and naming the ticket. Only these decide its state. `itemId` is the
+  stored row that made one count.
+- `found`: names the ticket's key in its branch or title, and has no answer
+  yet. **A found pull request changes no state and no count.**
+- `mentions`: names the key only in its body or in a commit message.
+- `leftOut`: the operator said that it does not belong to the ticket.
+
+An answer moves a pull request from `found` or `mentions` to `pullRequests` or
+`leftOut`. The row decides, not the search: a confirmed one counts right after
+a restart, and also when its title no longer names the key. Its checks and
+review come from its repository's listing, else from one read, held for 60
+seconds. When neither answers, its stored state is shown with `stale: true` and
+unknown checks. See [What an epic stores](#what-an-epic-stores-pan-7138).
+
+A pull request that only the search finds still counts when it is on the
+ticket's own repository, its head branch is exactly the ticket's own branch,
+and it is not from a fork. The cached listing holds only the newest closed
+pull requests, so an older merged one would otherwise look like a stranger.
+`spike/ABC-123-try` never counts.
+
+**The state.** `epicTicketState` (`src/lib/epics/epic-state.ts`) decides; the
+first row that matches wins. "Open" and "merged" mean counting pull requests.
+
+| # | State | When | Text |
+| --- | --- | --- | --- |
+| 1 | `finished` | The operator marked it as replaced by another ticket. | `Replaced by <key>` |
+| 2 | `unknown` | The tracker did not give the ticket's status. | `Status unknown: <tracker> did not answer` |
+| 3 | `finished` | The tracker says it is done, and no pull request is open. | `Finished`, or `Closed` when cancelled |
+| 4 | `blocked` | An open pull request waits for another one, and that wait is not done. | `Blocked` |
+| 5 | `needs-you` | An agent asks something. | `Needs you` |
+| 6 | `needs-you` | An open pull request's checks fail. | `Checks failing` |
+| 7 | `needs-you` | An open pull request has changes requested. | `Changes requested` |
+| 8 | `needs-you` | An open pull request is not a draft, is mergeable, has passing checks, and is approved on the forge or by Overdeck's merge gate. | `Ready to merge` |
+| 9 | `needs-you` | Overdeck waits for your push, or could not start the work. | `Waiting for your push`, `Work not started` |
+| 10 | `in-progress` | A live agent works on the ticket. | `Agent working` |
+| 11 | `in-progress` | A pull request is open. | `Checks running`, else `Pull request open` |
+| 12 | `merged-not-finished` | A pull request merged, and the tracker does not say done. | `Merged, <status>` |
+| 13 | `in-progress` | The tracker says the work started. | `<status> in <tracker>` |
+| 14 | `not-started` | None of these. | `Not started` |
+
+A closed pull request, and one that could not be read, match no row.
+What could not be read is `unknown`, never passing. The epic's own `finished`
+comes only from the tracker.
+
+**The search.** Pull requests that name a key are searched in every registered
+repository, in the background; the route never waits for it. `prSearch` tells
+how many repositories are done, which failed, and which keys cannot be
+searched: Rally tickets and GitHub issues of an unregistered repository. The
+keys are searched in rounds of 24, with the pacing of
+[Finding a ticket's work](#finding-a-tickets-work-pan-6984). A repository that
+fails or runs out of time keeps what it found, and the keys it did not reach
+come first in the next search.
+
+One GitHub query holds at most six keys. GitHub allows five `OR` operators,
+and answers a longer query with zero results and no error, which looks like
+"nothing found"; the source refuses such a query. GitLab is asked for one key
+at a time and its commit messages are not read, to stay inside its request
+limit, so a merge request that names a key only in a commit is not listed.
+The search also stops while less than 30% of GitLab's budget is left, so that
+merges keep the rest. A large epic over many GitLab repositories can reach that
+limit; those repositories then show an error in `prSearch.errors`.
+
+**Holds.** Everything is held in memory, for at most 50 epics, and a restart
+drops it:
+
+| What | Held for |
+| --- | --- |
+| The tracker read | 60 seconds, or 15 seconds after a failure |
+| Derived states and counting pull requests | 15 seconds |
+| One adopted pull request outside its repository's listing | 60 seconds |
+| The key search | 10 minutes, or until the epic gets a new child |
+
+`?refresh=1` skips the tracker, state and search holds. It joins a search that
+is already running.
+
+**Errors.** 400 for a malformed key. 404 when no project owns the key, or the
+tracker does not know the ticket. 502 when the tracker failed: the body has the
+tracker's message in `error` and, when there was an earlier answer, that answer
+in `lastGood`, with `stale: true` and the time of its tracker read in `readAt`.
+Rally cannot tell a missing ticket from a failed read, so it answers 502 for
+both.
+
+**It writes nothing**: no tracker status, membership record, database row or
+file. The operator's answers, attachments, waits and marks come from the table
+of the next section.
+
+**Known limit.** Until #7118 lands, a membership record holds one pull request
+per project, so a ticket's workspace page can show fewer pull requests than
+this answer.
+
+## What an epic stores (PAN-7138)
+
+The trackers and forges cannot say that a loose pull request belongs to an
+epic, that one pull request waits for another, that a ticket is optional or
+replaced, or whether a found pull request is real work. The operator says it,
+and Overdeck keeps it in the table `epic_items` of `overdeck.db`. Only
+`src/lib/overdeck/epic-items.ts` reads or writes that table.
+
+| Kind | `subject` | `target` | What it says |
+| --- | --- | --- | --- |
+| `kept` | the epic | | The epic is in the list of epics. |
+| `pull-request` | a pull request | | A loose pull request belongs to the epic. |
+| `wait` | a pull request | a pull request | The subject waits until the target is merged or deployed (`until`). |
+| `optional` | a ticket | | The epic does not need this ticket. |
+| `replaced` | a ticket | a ticket | The target replaces this ticket. |
+| `confirmed` | a ticket | a pull request | The found pull request is work for the ticket. |
+| `not-this-ticket` | a ticket | a pull request | It is not. |
+
+A ticket is stored by its key. A pull request is stored as
+`host/owner/repo#12` on GitHub and `host/group/project!12` on GitLab, in lower
+case. The mark names the forge, so the address can be rebuilt.
+
+- The same row twice answers the first one. A wait with another `until`
+  changes that row and clears its confirmation. A ticket has one `replaced`
+  mark; a new one takes its place.
+- **An answer belongs to the ticket and the pull request, not to the epic.**
+  Each epic with that ticket shows it, a new answer replaces the old one, also
+  from another epic, and it can be removed through any of them.
+- The first row of an epic, an answer included, also stores `kept`. After
+  `kept` is removed, a later row does not bring it back while the epic has
+  other rows.
+- An epic has at most 50 `pull-request` and `wait` rows.
+- The rows stay on this machine and are not shared, like the links between
+  conversations and pull requests.
+
+**In the epic read.** `kept` is the row that keeps the epic. An attached pull
+request that names a child in its title or branch counts under that child;
+every other one is in `attached`, with its own state. When its last read
+failed, the checks and review of an open one are unknown. The operator can
+answer `not-this-ticket` for an attached one that names a child; it then goes
+to `leftOut` of that child and stays attached. Optional and replaced
+tickets stay in `children` and in `counts`, and are left out of `needed`.
+`signal` is what the epic says first: `finished`, `needs-you`,
+`work-finished`, `blocked`, else `in-progress`.
+
+### The routes
+
+| Route | Scope | What it does |
+| --- | --- | --- |
+| `GET /api/epics` | `read:state` | The kept epics, newest first. |
+| `POST /api/epics/:key/items` | `operate` | Adds a row of the first five kinds. |
+| `POST /api/epics/:key/items/:id/deployed` | `operate` | "It's deployed"; `{ "undo": true }` takes it back. |
+| `POST /api/epics/:key/answers` | `operate` | `{ "confirm": [{ ticket, pr }], "notThisTicket": [...] }`, 1 to 500 pairs, all or none. |
+| `DELETE /api/epics/:key/items/:id` | `operate` | Removes a row. |
+
+An isolated agent gets 403 on all of them, whether or not isolation is
+switched on. A write also needs a trusted origin.
+
+`GET /api/epics` waits for no tracker, forge or git. After a restart an epic's
+title, counts and tickets are null until a background read has answered; its
+waits are complete at once. A background read runs when the last one is older
+than 15 minutes, or 60 seconds after a failed one, two at a time and without
+the key search.
+
+`POST …/items` takes two steps: with `dryRun: true` it checks everything and
+reads the pull request, and writes nothing. A pull request is an address,
+`owner/repo#12` on github.com, or `#12` in the project's own GitHub
+repository. A write that creates a row answers 201, everything else that
+succeeds 200. A refusal is `{ error, code }`:
+
+| Code | Status | When |
+| --- | --- | --- |
+| `invalid-body`, `invalid-epic`, `invalid-kind`, `invalid-item`, `invalid-answers` | 400 | The input is malformed. |
+| `itself` | 400 | A wait or a replacement names the same thing twice. |
+| `gitlab-not-registered` | 400 | The merge request is in no registered project. |
+| `not-a-deploy-wait` | 400 | The item does not wait for a deploy. |
+| `unknown-epic`, `unknown-item` | 404 | No project owns the epic's key; the epic has no such row. |
+| `unreadable` | 404 | The pull request does not exist, or Overdeck cannot read it. |
+| `limit` | 409 | The epic has 50 `pull-request` and `wait` rows. |
+| `loop` | 409 | The row would close a loop; the message names each step. |
+| `not-merged` | 409 | "It's deployed" for a pull request that is not merged yet. |
+| `search-not-finished` | 409 | The epic was not read since the server started, or its search still runs and has not found the pull request. |
+| `not-found` | 409 | The search ended and did not find the pull request for the ticket. |
+| `github-paused` | 503 | Overdeck has paused its GitHub reads to stay within the quota. |
+
+### Waits
+
+**A wait is a note. It never stops, delays or refuses a merge**, and no merge,
+review, pipeline or Flywheel code reads the table. A ticket is `blocked` while
+one of its open pull requests has a wait that is not done.
+
+| The target is | Until merged | Until deployed |
+| --- | --- | --- |
+| not read yet | `Not read yet` | `Not read yet` |
+| open | `Still open` | `Still open` |
+| closed | `Closed without merging` | `Closed without merging` |
+| merged | done, `Merged` | see below |
+
+A deploy is proven when the current deployment of every configured environment
+contains the merge commit (`releaseStatusForCommit`, with the release checks of
+the project):
+
+- `Deployed`: every environment contains it. The wait is done. This is final
+  until the server restarts, so a later rollback does not reopen the wait.
+- `Merged, not deployed yet`: at least one does not.
+- `Merged, checking the deploy`: the first check has not ended. The check runs
+  `git fetch` in the background, at most once a minute, and no read waits for
+  it.
+- `Merged, deploy not visible`: not on github.com, no registered project, no
+  release checks, or git could not tell.
+
+The operator can always say "It's deployed". That is about the pull request:
+it holds for every deploy wait of the epic for the same one, and the text is
+`Deployed, confirmed by you`.
+
+### How a followed pull request stays fresh
+
+The pull request of a `pull-request` row and the target of a `wait` row are
+read again by the pull-request sweep (`pull-request-sync-service.ts`, every 60
+seconds on a primary dashboard): an open one in every sweep, a closed one
+every 15 minutes, a merged one never again. Each is read at most once per
+sweep, however many rows name it, and not at all when the sweep already has it
+from a listing.
+
+- After a failed read the row keeps its last state with `stale: true`, until
+  the next good read. Three failures in a row pause its repository for 15
+  minutes. A GitHub quota pause skips the sweep and marks nothing.
+- A pull request that only finished epics name is not read. Overdeck knows
+  that an epic is finished once it has read it since the server started.
+- A merge request is read from the listing of its registered project, which
+  holds the open and the recently merged ones. A closed one drops out of it,
+  and its row becomes stale. The listing has no pipeline, so the checks of an
+  open one are always unknown.
+
 ## One ticket, many repos (PAN-6979)
 
 One ticket's work often already exists as pull requests opened by hand in
@@ -999,7 +1267,8 @@ member), Overdeck writes no status for that ticket on its own: not at
 adoption, not when a member PR merges, not when the last one merges, not in
 `pan done`, at an agent spawn or at close-out, and it posts no "Closed by
 Overdeck" comment. One predicate, `trackerOwnsTicketStatus` in
-`src/lib/tracker/ticket-status-owner.ts`, guards these writers:
+`src/lib/tracker/ticket-status-owner.ts` (it takes the tracker the project
+names, also when the code is on GitHub, PAN-7293), guards these writers:
 `IssueLifecycle.transitionTo` and `close`
 (`src/dashboard/server/services/issue-lifecycle.ts`), `closeIssue`
 (`src/lib/lifecycle/close-issue.ts`), the `pan done` tracker step and the
@@ -1874,8 +2143,9 @@ it off:
    own `issueId` (`isolated-agent-fence.ts`); this is why the route is
    operator only and fenced for every caller.
 7. `handoff-successors.ts`'s `listHandoffSuccessorNames` archives a handoff
-   successor whose `issue_id` names the issue at close-out, once the
-   issue's last turn has ended. Only handoff successors qualify.
+   successor whose `issue_id` names the issue at close-out, once it is
+   finished: its last turn ended and nothing of it is open (PAN-7259, see
+   [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)). Only handoff successors qualify.
 8. `resource-discovery.ts` counts a non-archived linked conversation as a
    resource of the issue on the Command Deck.
 9. `conversation-forks.ts` copies `issueId` into a summary fork or handoff

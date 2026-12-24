@@ -52,7 +52,7 @@ function show(planUsage = pooledClaude()) {
   return render(<QueryClientProvider client={client}><LimitsView hiddenProviders={[]} /></QueryClientProvider>);
 }
 
-const refreshCalls = () => fetchMock.mock.calls.filter(([url]) => url === '/api/plan-usage/refresh').length;
+const refreshCalls = () => fetchMock.mock.calls.filter(([url]) => url === '/api/plan-usage/refresh?opened=1').length;
 
 describe('LimitsView', () => {
   it('shows one card per window kind with capacity-weighted segments', () => {

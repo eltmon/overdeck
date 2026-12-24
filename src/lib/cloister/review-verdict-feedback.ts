@@ -11,8 +11,11 @@
  * delivery attempts consume the work agent's context window.
  * Every verdict that does not reach the agent is journaled as
  * `feedback.undelivered` with its reason (PAN-6190).
+ * A verdict is never held back (PAN-7298). When a blocker comes back that the
+ * author was told about before, the message says so, the Flywheel gets one
+ * line (undelivered-feedback-patrol.ts), and `automatic-review-hold.ts` stops the
+ * rounds Overdeck would start by itself.
  */
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -28,12 +31,15 @@ import {
   passingVerdictCount,
   recordFeedbackDelivered,
   recordFeedbackSkipped,
-  recordFeedbackUndelivered,
+  type recordFeedbackUndelivered,
+  reviewFeedbackKey,
+  reviewRunFeedbackKey,
   verdictEpisodeIdentity,
 } from './feedback-delivery-record.js';
 import { findVerdictReport } from './review-verdict-report.js';
 import { getPrFacts } from './pr-facts.js';
-import { assessReviewConvergence } from './review-rounds.js';
+import { judgeReviewRound, type RepeatedBlocker } from './review-rounds.js';
+import { reportUndeliveredFeedback } from './undelivered-feedback.js';
 
 // PAN-1837: bounded same-key retries for ambiguous keyed deliveries. The
 // common ambiguity source is a delivery racing an agent resume, which
@@ -63,9 +69,12 @@ export interface DeliverReviewVerdictFeedbackResult {
 }
 
 
-async function findLatestSynthesis(workspacePath: string): Promise<{ path: string; body: string } | null> {
+/** The report of the run whose verdict is delivered; the newest one when the caller names no run, or it left none. */
+async function findSynthesis(workspacePath: string, runId: string | undefined): Promise<{ path: string; body: string } | null> {
   const reviewRoot = join(workspacePath, PAN_DIRNAME, 'review');
   if (!existsSync(reviewRoot)) return null;
+  const own = runId ? findVerdictReport(join(reviewRoot, runId)) : null;
+  if (own) return { path: own.path, body: await readFile(own.path, 'utf-8') };
 
   let latest: { path: string; mtimeMs: number } | null = null;
   const entries = await readdir(reviewRoot, { withFileTypes: true });
@@ -89,18 +98,30 @@ function parseGitHubPrUrl(prUrl: string | undefined): { owner: string; repo: str
   return { owner: match[1]!, repo: match[2]!, number: match[3]! };
 }
 
+/** What the author reads when a blocker came back that they were told about, or nothing. */
+function repeatedBlockerNote(issueId: string, repeated: readonly RepeatedBlocker[], prUrl: string | undefined): string | undefined {
+  if (repeated.length === 0) return undefined;
+  const which = repeated.map(({ heading }) => `"${heading}"`).join(', ');
+  // Replies are read from GitHub only (`author-replies.ts`).
+  const disagree = prUrl?.includes('/-/merge_requests/')
+    ? 'ask the operator with `pan ask`: the next reviewer does not see comments on a merge request.'
+    : 'say why in a comment on the pull request, which the next reviewer reads.';
+  return `The same blocker came back after you were told about it: ${which}. If you disagree with the reviewer, ${disagree} Overdeck starts no further round by itself: run \`pan review request ${issueId}\` when you are ready.`;
+}
+
 function buildReviewFeedbackBody(opts: {
   issueId: string;
   verdict: ReviewVerdict;
   notes?: string;
   synthesisBody?: string;
   synthesisPath?: string;
+  repeatedNote?: string;
 }): string {
   const verdictLabel = opts.verdict === 'blocked' ? 'CHANGES REQUESTED' : 'FAILED';
   const synthesis = opts.synthesisBody?.trim() || opts.notes?.trim() || 'Review did not provide a synthesis summary.';
   const sourceLine = opts.synthesisPath ? `\n\nSource: ${opts.synthesisPath}` : '';
 
-  return `# Review ${verdictLabel} for ${opts.issueId}\n\n${synthesis}${sourceLine}\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n\`pan review request ${opts.issueId} -m "Fixed review issues"\``;
+  return `# Review ${verdictLabel} for ${opts.issueId}\n\n${synthesis}${sourceLine}${opts.repeatedNote ? `\n\n## The same blocker came back\n\n${opts.repeatedNote}` : ''}\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n\`pan review request ${opts.issueId} -m "Fixed review issues"\``;
 }
 
 // PAN-2518: the PR-comment POST is advisory — the review verdict is already
@@ -175,25 +196,24 @@ export async function deliverReviewVerdictFeedback(
   // round artifacts are the source for convergence. Nothing is read off a row.
   const facts = await getPrFacts(issueId);
 
-  // PAN-3151: is the review loop making progress? Judged from the rounds.
-  const convergence = assessReviewConvergence(workspacePath);
-  const isReviewNotConverging = !convergence.converging;
 
   // #4035: without a run id the identity is the head plus the review pass
   // episode, so a head that fails, passes, then fails again is told twice.
-  const deliveryIdentity = opts.runId
-    ? `run:${opts.runId}`
+  const dedupKey = opts.runId
+    ? reviewRunFeedbackKey(workspacePath, issueId, opts.runId)
     : facts.headSha
-      ? verdictEpisodeIdentity(`anchor:${facts.headSha}`, passingVerdictCount(workspacePath, 'review'))
+      ? reviewFeedbackKey(issueId, verdictEpisodeIdentity(`anchor:${facts.headSha}`, passingVerdictCount(workspacePath, 'review')))
       : undefined;
-  const dedupKey = deliveryIdentity
-    ? `review-feedback:${issueId.toLowerCase()}:${createHash('sha256')
-      .update(deliveryIdentity)
-      .digest('hex')
-      .slice(0, 16)}`
-    : undefined;
+  // PAN-3151, PAN-7298: did a blocker come back that the author was told about?
+  const { blockers, repeated } = judgeReviewRound(workspacePath, opts.runId, dedupKey);
+  const repeatedNote = repeatedBlockerNote(issueId, repeated, opts.prUrl ?? facts.url ?? undefined);
+  // What the next round is compared with, and what stops automatic rounds and tells the Flywheel.
+  const blockerData = {
+    ...(blockers.length > 0 ? { blockers } : {}),
+    ...(repeated.length > 0 ? { repeatedBlockers: repeated.map(({ heading }) => heading) } : {}),
+  };
   const synthesis = workspacePath && existsSync(workspacePath)
-    ? await findLatestSynthesis(workspacePath)
+    ? await findSynthesis(workspacePath, opts.runId)
     : null;
   const markdownBody = buildReviewFeedbackBody({
     issueId,
@@ -201,6 +221,7 @@ export async function deliverReviewVerdictFeedback(
     notes: opts.notes,
     synthesisBody: synthesis?.body,
     synthesisPath: synthesis?.path,
+    repeatedNote,
   });
 
   let prCommentPosted = false;
@@ -224,35 +245,23 @@ export async function deliverReviewVerdictFeedback(
   // Flywheel board shows "review feedback not delivered" instead of a verdict
   // with no visible delivery outcome.
   let undeliveredReason: string | undefined;
-  const recordUndelivered = (reason: string): void => {
+  const undelivered = (reason: string): Parameters<typeof recordFeedbackUndelivered>[1] => {
     undeliveredReason = reason;
+    return {
+      issueId, kind: 'review', ...(dedupKey ? { dedupKey } : {}), reason, source: 'review-verdict-feedback',
+      details: { ...(fileResult.filePath ? { feedbackPath: fileResult.filePath } : {}), ...blockerData },
+    };
+  };
+  // PAN-7274: the entry alone. deacon-lite tells the Flywheel, then the operator, and clears the row.
+  const reportUndelivered = async (reason: string): Promise<void> => {
     try {
-      recordFeedbackUndelivered(workspacePath, {
-        issueId, kind: 'review', ...(dedupKey ? { dedupKey } : {}), reason, source: 'review-verdict-feedback',
-        ...(fileResult.filePath ? { details: { feedbackPath: fileResult.filePath } } : {}),
-      });
+      await reportUndeliveredFeedback(workspacePath, undelivered(reason), { specialist: 'review-agent', slotItemId: opts.slotItemId });
     } catch (err) {
-      console.warn(`[review-verdict-feedback] Could not journal the undelivered feedback for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
+      console.warn(`[review-verdict-feedback] Could not report the undelivered feedback for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
   if (fileResult.success && fileResult.filePath) {
-    if (isReviewNotConverging) {
-      // PAN-3151: review loop not converging — suppress agent re-drive, surface needs-you instead
-      const countSeries = convergence.series || 'unknown';
-      const needsYouMessage = `Review loop not converging (cycle counts: ${countSeries}). ` +
-        `Consider decomposing the remaining work into sibling issues, or unstick to continue rework.`;
-      try {
-        await surfaceIssueFeedbackNeedsYou(issueId, needsYouMessage, {
-          specialist: 'review-agent',
-          feedbackPath: fileResult.filePath,
-          slotItemId: opts.slotItemId,
-        });
-      } catch (err) {
-        console.warn(`[review-verdict-feedback] Could not surface convergence gate for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
-      }
-      agentMessageSent = false;
-      recordUndelivered(needsYouMessage);
-    } else if (dedupKey && feedbackAlreadyDelivered(workspacePath, dedupKey)) {
+    if (dedupKey && feedbackAlreadyDelivered(workspacePath, dedupKey)) {
       // #4035: the journal records that this verdict's feedback already
       // reached the agent. Checked before a target is resolved (or revived)
       // and before any backend prompt, so it holds on Herdr, whose prompt
@@ -261,7 +270,7 @@ export async function deliverReviewVerdictFeedback(
       agentMessageSent = true;
       await noteSuppressedReviewDelivery(issueId, dedupKey, fileResult.filePath, workspacePath);
     } else {
-      const message = `SPECIALIST FEEDBACK: review-agent reported ${opts.verdict.toUpperCase()} for ${issueId}.\n\nMUST READ: ${fileResult.filePath}\n\nUse your Read tool to open this file, read every line, then fix ALL review findings. Do NOT stop at the prompt.`;
+      const message = `SPECIALIST FEEDBACK: review-agent reported ${opts.verdict.toUpperCase()} for ${issueId}.\n\nMUST READ: ${fileResult.filePath}\n\nUse your Read tool to open this file, read every line, then fix ALL review findings.${repeatedNote ? ` ${repeatedNote}` : ''} Do NOT stop at the prompt.`;
       try {
         // PAN-2209/PAN-2461: resolveIssueFeedbackTarget's built-in resurrection ladder
         // (unpause pipeline pauses, clear troubled gates, resume stopped agents) handles
@@ -325,19 +334,14 @@ export async function deliverReviewVerdictFeedback(
             if (!deliveryOutcome.delivered) {
               const reason = deliveryOutcome.reason ?? 'delivery was not accepted';
               console.warn(`[review-verdict-feedback] Could not message ${target.agentId}; feedback file remains available: ${reason}`);
-              recordUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
-              try {
-                await surfaceIssueFeedbackNeedsYou(issueId, `Feedback delivery to ${target.agentId} failed: ${reason}`, {
-                  specialist: 'review-agent',
-                  feedbackPath: fileResult.filePath,
-                  slotItemId: opts.slotItemId,
-                });
-              } catch { /* best-effort — the warn above still records the failure */ }
+              await reportUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
             } else {
             agentMessageSent = true;
-            if (dedupKey && !deliveryOutcome.deduplicated) {
+            // A send that looked lost and did arrive is `deduplicated` here, and not journaled yet.
+            if (dedupKey && !feedbackAlreadyDelivered(workspacePath, dedupKey)) {
               recordFeedbackDelivered(workspacePath, {
                 issueId, kind: 'review', dedupKey, agentId: target.agentId, source: 'review-verdict-feedback',
+                details: blockerData,
               });
             }
             if (deliveryOutcome.deduplicated && dedupKey) {
@@ -355,36 +359,20 @@ export async function deliverReviewVerdictFeedback(
             // the issue silently parking with an unread feedback file.
             const reason = err instanceof Error ? err.message : String(err);
             console.warn(`[review-verdict-feedback] Could not message ${target.agentId}; feedback file remains available: ${reason}`);
-            recordUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
-            try {
-              await surfaceIssueFeedbackNeedsYou(issueId, `Feedback delivery to ${target.agentId} failed: ${reason}`, {
-                specialist: 'review-agent',
-                feedbackPath: fileResult.filePath,
-                slotItemId: opts.slotItemId,
-              });
-            } catch { /* best-effort — the warn above still records the failure */ }
+            await reportUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
           }
         } else {
-          recordUndelivered(target.reason);
-          try {
-            await surfaceIssueFeedbackNeedsYou(issueId, target.reason, {
-              specialist: 'review-agent',
-              feedbackPath: fileResult.filePath,
-              slotItemId: opts.slotItemId,
-            });
-          } catch (err) {
-            console.warn(`[review-verdict-feedback] Could not mark ${issueId} as needing human attention; feedback file remains available: ${err instanceof Error ? err.message : String(err)}`);
-          }
+          await reportUndelivered(target.reason);
         }
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
         console.warn(`[review-verdict-feedback] Could not resolve a feedback target for ${issueId}; feedback file remains available: ${reason}`);
-        recordUndelivered(`Could not resolve a feedback target: ${reason}`);
+        await reportUndelivered(`Could not resolve a feedback target: ${reason}`);
       }
     }
   } else if (!fileResult.success) {
     console.error(`[review-verdict-feedback] Failed to write feedback file for ${issueId}: ${fileResult.error}`);
-    recordUndelivered(`Could not write the review feedback file: ${fileResult.error ?? 'unknown error'}`);
+    await reportUndelivered(`Could not write the review feedback file: ${fileResult.error ?? 'unknown error'}`);
   }
 
   return {

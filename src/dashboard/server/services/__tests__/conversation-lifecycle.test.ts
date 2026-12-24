@@ -1282,12 +1282,14 @@ describe('ConversationLifecycleService — pollConversations on a Herdr host (PA
   });
 
   it('keeps an active conversation whose Herdr agent is idle, and resurrects an ended one', async () => {
+    // One timestamp for every read of the row: resurrection compares `endedAt` between two reads.
+    const endedAt = secondsAgo(200);
     mockListConversations.mockReturnValue([
       { name: 'live', tmuxSession: 'conv-live', status: 'active', cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300) },
-      { name: 'latched', tmuxSession: 'conv-latched', status: 'ended', endedAt: secondsAgo(200), cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300) },
+      { name: 'latched', tmuxSession: 'conv-latched', status: 'ended', endedAt, cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300) },
     ]);
     mockGetConversationByName.mockImplementation((name: string) => (name === 'latched'
-      ? { name: 'latched', tmuxSession: 'conv-latched', status: 'ended', endedAt: secondsAgo(200), clearedToConvId: null }
+      ? { name: 'latched', tmuxSession: 'conv-latched', status: 'ended', endedAt, clearedToConvId: null }
       : undefined));
     mockListHerdrAgents.mockResolvedValue([
       { agentId: 'conv-live', state: 'idle' },

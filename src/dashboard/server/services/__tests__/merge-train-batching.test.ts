@@ -208,7 +208,7 @@ describe('runBatchAutoPromoteTick', () => {
     // The stored drop routes PAN-3 per-PR; PAN-1 and PAN-2 stay on the batch path.
     const invalidated = [{ ...gen, status: 'invalidated' as const, members, heldOut }];
     const routeOf = (id: string) => mergeRouteFor({
-      heldForUat: false, trainOn: true, highPriority: false,
+      heldForUat: false, trainOn: true, highPriority: false, repairsRedMain: false,
       droppedFromBatch: droppedFromBatch(id, '/repos/overdeck', { listInvalidated: () => invalidated }),
     });
     expect(routeOf('PAN-3')).toBe('per-pr');
@@ -247,6 +247,18 @@ describe('runBatchAutoPromoteTick', () => {
     ]);
     expect(promote).toHaveBeenCalledTimes(1);
     expect(promote).toHaveBeenCalledWith('uat/pan-train-otter-1114');
+  });
+
+  it('promotes no batch while main is red (PAN-7272)', async () => {
+    const promote = vi.fn();
+    const outcomes = await runBatchAutoPromoteTick(vi.fn(), {
+      env: {}, listProjects: () => [{ key: 'overdeck', config: PROJECT }], isTrainOn: () => true, forgeOf: () => 'github', isRequireUatBeforeMerge: () => false,
+      humanMerge: async () => null, lacksBatchCi: () => false, listReady: () => [generation([1, 2, 3])], branchHead: async () => 'headsha',
+      workflowRuns: async () => [{ name: 'CI', status: 'completed', conclusion: 'success' }], releaseHold: async () => null,
+      redMainHold: async () => 'waits because main is red', promote, log: () => {},
+    });
+    expect(outcomes).toEqual([{ projectKey: 'overdeck', generation: 'uat/pan-train-otter-1114', action: 'held', detail: 'red-main' }]);
+    expect(promote).not.toHaveBeenCalled();
   });
 
   it('never auto-merges a batch with a member held for UAT', async () => {
@@ -440,7 +452,7 @@ describe('only-a-human-merges features never enter an auto-promoted window batch
   it('reads each reason a human must merge', async () => {
     expect(await consent()('PAN-1')).toBeNull();
     expect(await consent(() => ['hold-for-uat'])('PAN-1')).toBe('held for UAT');
-    expect(await consent(() => [], { latestAutoMerge: () => row('cancelled') })('PAN-1')).toBe('auto-merge cancelled by the operator');
+    expect(await consent(() => [], { latestAutoMerge: () => row('cancelled'), listOpenPrs })('PAN-1')).toBe('auto-merge cancelled by the operator');
     expect(await consent(() => [], { deftHold: async () => 'PAN-1 runs on Deft and requires a human merge' })('PAN-1'))
       .toBe('PAN-1 runs on Deft and requires a human merge');
     expect(await consent(() => [], { latestAutoMerge: () => row('failed'), listOpenPrs })('PAN-1')).toBe('auto-merge failed at this PR head');
@@ -451,8 +463,21 @@ describe('only-a-human-merges features never enter an auto-promoted window batch
       .toMatch(/^merge consent could not be read/);
   });
 
+  it('holds a cancel for its own PR only, and names who cancelled it (PAN-7352)', async () => {
+    const cancelled = { ...row('cancelled', 'old'), cancelledBy: 'conv-flywheel' };
+    expect(await consent(() => [], { latestAutoMerge: () => cancelled, listOpenPrs })('PAN-1')).toBe('auto-merge cancelled by conv-flywheel');
+    const earlierPr = { ...cancelled, prUrl: 'https://github.com/eltmon/overdeck/pull/9' };
+    expect(await consent(() => [], { latestAutoMerge: () => earlierPr, listOpenPrs })('PAN-1')).toBeNull();
+    // The listing could not be read: the open PR may be the cancelled one.
+    expect(await consent(() => [], { latestAutoMerge: () => earlierPr, listOpenPrs: async () => null })('PAN-1')).toBe('auto-merge cancelled by conv-flywheel');
+    // A newer row of another PR does not hide the cancel.
+    expect(await consent(() => [], {
+      latestAutoMerge: (_id: string, prUrl?: string) => (prUrl ? cancelled : { ...row('merged'), prUrl: earlierPr.prUrl }), listOpenPrs,
+    })('PAN-1')).toBe('auto-merge cancelled by conv-flywheel');
+  });
+
   it('a feature whose auto-merge the operator cancelled goes to the UAT lane, and its batch is never auto-promoted', async () => {
-    const deps = { getIssueLabels: () => [], isRequireUatBeforeMerge: () => false, deftHold: async () => null,
+    const deps = { getIssueLabels: () => [], isRequireUatBeforeMerge: () => false, deftHold: async () => null, listOpenPrs,
       latestAutoMerge: (id: string) => (id === 'PAN-2' ? { ...row('cancelled'), issueId: 'PAN-2' } : null) };
     expect(await splitReadySetByLane([1, 2, 3].map(feature), '/repos/overdeck', PROJECT, deps))
       .toEqual({ window: [feature(1), feature(3)], uat: [feature(2)] });

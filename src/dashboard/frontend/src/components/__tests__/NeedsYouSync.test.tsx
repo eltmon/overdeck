@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionState } from '../../lib/connectionState';
-import { useNeedsYouPush } from '../../lib/needsYouPush';
+import { type IssueStateGaps, useNeedsYouPush } from '../../lib/needsYouPush';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../lib/queryClientOptions';
 import { useDashboardStore } from '../../lib/store';
 import { useDecisions } from '../../lib/useDecisions';
@@ -22,6 +22,7 @@ const OWN_ROUTES: Record<string, unknown> = {
   '/api/usage-limit-hold': { entries: [], run: null, autoResumeEnabled: false },
   '/api/backend-restart-recovery': { conversations: [], agents: [], idle: [], run: null, notListed: [], pressure: null },
   '/api/fleet/needs-you': { machines: [], unreachable: [] },
+  '/api/questions': { questions: [], endedIds: [] },
 };
 const SECRET = { id: 'req-1', kind: 'secret', agentId: 'agent-1', agentKind: 'agent', label: 'Agent one', name: 'KEY', prompt: '', createdAt: '2026-12-23T00:00:00Z', expiresAt: '2026-12-24T00:00:00Z' };
 
@@ -33,11 +34,14 @@ const QUESTION = {
 let supported = true;
 let unanswered: string[] = [];
 let answerRevision = 1;
+let issueStateGaps: IssueStateGaps | undefined;
 /** Set to hold the next combined answer back until it is called. */
 let release: (() => void) | null = null;
 let holdNext = false;
 let questions: unknown[] = [];
 let requests: unknown[] = [];
+/** PAN-7201: a question an agent asked without stopping. */
+let asked: unknown[] = [];
 let ownRequests: unknown[] = [];
 const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
   const path = String(input).split('?')[0]!;
@@ -46,8 +50,9 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const body = {
       revision: answerRevision,
       unanswered,
+      issueStateGaps,
       feeds: {
-        pendingInput: questions, agentRequests: { requests }, mcpSignIns: { approvals: [] }, connectorRequests: { requests: [] }, connectorNotices: { notices: [] },
+        pendingInput: questions, agentRequests: { requests }, questions: { questions: asked, endedIds: [] }, mcpSignIns: { approvals: [] }, connectorRequests: { requests: [] }, connectorNotices: { notices: [] },
         budgetHolds: { holds: [] }, usageLimitHold: OWN_ROUTES['/api/usage-limit-hold'], backendRestart: OWN_ROUTES['/api/backend-restart-recovery'], fleet: { machines: [], unreachable: [] },
       },
     };
@@ -91,6 +96,7 @@ describe('NeedsYouSync (PAN-7177)', () => {
     answerRevision = 1;
     holdNext = false;
     requests = [];
+    asked = [];
     questions = [];
     ownRequests = [];
     useDashboardStore.setState({ needsYouRevision: null });
@@ -103,10 +109,21 @@ describe('NeedsYouSync (PAN-7177)', () => {
     vi.useRealTimers();
   });
 
-  it('sends one safety read a minute, where the nine feeds sent 108', async () => {
+  it('keeps which projects are not known yet, until an answer without them (PAN-7255)', async () => {
+    issueStateGaps = { waiting: [{ key: 'overdeck', name: 'Overdeck' }], failed: [{ key: 'b', name: 'B' }] };
+    await open();
+    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: [{ key: 'overdeck', name: 'Overdeck' }], failed: [{ key: 'b', name: 'B' }] });
+    issueStateGaps = undefined;
+    answerRevision = 9;
+    await changed(9);
+    await wait(100);
+    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: [], failed: [] });
+  });
+
+  it('sends one safety read a minute, where the feeds sent 12 each', async () => {
     await open();
     await wait(60_000);
-    expect(toCombined()).toEqual([COMBINED]);
+    expect(toCombined()).toEqual([`${COMBINED}?list=1`]);
     expect(toOwnRoutes()).toEqual([]);
   });
 
@@ -115,8 +132,21 @@ describe('NeedsYouSync (PAN-7177)', () => {
     requests = [SECRET];
     changed(7);
     await wait(100);
-    expect(toCombined()).toEqual([`${COMBINED}?revision=7`]);
+    expect(toCombined()).toEqual([`${COMBINED}?list=1&revision=7`]);
     expect(shown).toContain('req-1');
+  });
+
+  it('shows a question an agent asked without stopping, and drops it when it is answered (PAN-7201)', async () => {
+    await open();
+    asked = [{ id: 'q-0000000a', askerKind: 'conversation', askerId: 'conv-flywheel', issueId: null, title: 'Which one?', context: '', choices: [], askedAt: '2026-12-24T00:00:00Z', status: 'open' }];
+    changed(7);
+    await wait(100);
+    expect(shown).toContain('q-0000000a');
+    asked = [];
+    changed(8);
+    await wait(100);
+    expect(shown).not.toContain('q-0000000a');
+    expect(toOwnRoutes()).toEqual([]);
   });
 
   it('hears of a change in a hidden tab, and sends no safety reads there', async () => {
@@ -211,6 +241,6 @@ describe('NeedsYouSync (PAN-7177)', () => {
     await open();
     expect(useNeedsYouPush.getState().pushed).toBe(false);
     await wait(60_000);
-    expect(toOwnRoutes()).toHaveLength(9 * 12);
+    expect(toOwnRoutes()).toHaveLength(Object.keys(OWN_ROUTES).length * 12);
   });
 });

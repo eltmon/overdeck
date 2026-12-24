@@ -1,5 +1,5 @@
-# Frontend Vitest files CI runs (npm run test:frontend-subset, PAN-4697).
-# One path per line, relative to src/dashboard/frontend. Keep the list sorted;
+# RETIRED (PAN-7175): nothing reads this file. Do not add lines: a new frontend test runs in CI
+# by itself. PAN-3532 deletes this file; until then it stays to avoid conflicts. Old header below:
 # add a new must-run frontend test on its own line in sorted position.
 # .gitattributes marks this file merge=union, so concurrent additions merge cleanly.
 # A union merge can leave lines unsorted or duplicated; the runner dedupes.
@@ -40,6 +40,7 @@ src/App/topbar/Breadcrumb.test.tsx
 src/App/topbar/TokenRateCard.test.tsx
 src/App/topbar/TokenRateGraph.test.tsx
 src/__tests__/fr7-conversation-pending-input.test.tsx
+src/__tests__/index-css-theme-scopes.test.ts
 src/__tests__/issue-route.test.ts
 src/__tests__/overlay-tokens.test.ts
 src/__tests__/reactCompilerCoverage.test.ts
@@ -61,6 +62,7 @@ src/components/CommandDeck/CommandDeck.test.tsx
 src/components/CommandDeck/ProjectTree/FeatureAppLink.test.tsx
 src/components/CommandDeck/ProjectTree/FeatureItem.linkedConversation.test.tsx
 src/components/CommandDeck/ProjectTree/FeatureItem.pullRequest.test.tsx
+src/components/CommandDeck/ProjectTree/FeatureItem.restingReads.test.tsx
 src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx
 src/components/CommandDeck/ProjectTree/ProjectIdentityChip.test.tsx
 src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx
@@ -163,6 +165,7 @@ src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordFillDropdo
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/SystemPasswordDialog.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
+src/components/__tests__/ConnectionStatus.test.tsx
 src/components/__tests__/OperatorPushCard.test.tsx
 src/components/activityFeed/__tests__/ActivityFeed.test.tsx
 src/components/activityFeed/__tests__/ActivityFeed.unknownShape.test.tsx
@@ -197,6 +200,7 @@ src/components/browser-import/__tests__/cookieImportWizardLogic.test.ts
 src/components/chat/__tests__/ComposerAttachmentStrip.test.tsx
 src/components/chat/__tests__/ComposerFooter.chips.test.tsx
 src/components/chat/__tests__/ComposerFooter.uploads.test.tsx
+src/components/chat/__tests__/ComposerOutageLine.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.locked.test.tsx
 src/components/chat/__tests__/uploadsBeforeSend.test.tsx
 src/components/chat/__tests__/useStableComposerProps.test.tsx
@@ -260,6 +264,7 @@ src/components/loop/__tests__/LoopPage.test.tsx
 src/components/loop/__tests__/LoopPrsColumn.test.tsx
 src/components/loop/__tests__/LoopQueueColumn.test.tsx
 src/components/merge-train/train/__tests__/MergeTrainLine.test.tsx
+src/components/needsYou/__tests__/AgentQuestionCard.test.tsx
 src/components/needsYou/__tests__/answerDrafts.test.tsx
 src/components/needsYou/__tests__/PendingQuestionForm.test.tsx
 src/components/orders/__tests__/AddIssuesPanel.test.tsx
@@ -274,6 +279,7 @@ src/components/palette/__tests__/fileProvider.test.tsx
 src/components/StaleBuildChip.test.tsx
 src/components/SystemHealthPill.test.tsx
 src/components/__tests__/NeedsYouSync.test.tsx
+src/components/__tests__/PageStatusSync.test.tsx
 src/components/__tests__/HttpsAddressBanner.test.tsx
 src/components/__tests__/RestartRecoveryDialog.test.tsx
 src/components/__tests__/StoppedAgentsBanner.test.tsx
@@ -493,7 +499,6 @@ src/components/__tests__/BudgetHoldCard.test.tsx
 src/components/__tests__/ConnectorRequestCard.test.tsx
 src/components/__tests__/ConversationSearchBanner.test.tsx
 src/components/__tests__/DecisionCard.test.tsx
-src/components/__tests__/DegradedModeBanner.test.tsx
 src/components/__tests__/DeliveryMetricsPanel.test.tsx
 src/components/__tests__/DiffPanel.compare.test.tsx
 src/components/__tests__/DiffPanel.preview.test.tsx
@@ -981,8 +986,10 @@ src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
 src/components/xbrief/XBriefFullscreen.test.tsx
 src/hooks/__tests__/useColorTheme.test.ts
 src/hooks/__tests__/useCostStream.test.tsx
+src/hooks/__tests__/useDesignLanguage.test.ts
 src/hooks/__tests__/useRollingSpend.test.tsx
 src/hooks/__tests__/useSearch.test.ts
+src/hooks/__tests__/useTerminalPalette.test.ts
 src/hooks/__tests__/useTheme.test.ts
 src/lib/__tests__/agentPendingInputGate.test.ts
 src/lib/__tests__/appearance.test.ts
@@ -1004,8 +1011,10 @@ src/lib/__tests__/composerDraft.test.ts
 src/lib/__tests__/composerEchoes.test.ts
 src/lib/__tests__/composerSendQueue.test.ts
 src/lib/__tests__/composerSendNow.test.ts
+src/lib/__tests__/composerStore.test.ts
 src/lib/__tests__/composerUploads.test.ts
 src/lib/__tests__/connectionState.test.ts
+src/lib/__tests__/conversationListFetch.test.ts
 src/lib/__tests__/conversationReferences.test.ts
 src/lib/__tests__/conversationRewind.test.ts
 src/lib/__tests__/conversationViewRequest.test.ts
@@ -1042,6 +1051,7 @@ src/lib/__tests__/model-names.test.ts
 src/lib/__tests__/monaco-setup.test.ts
 src/lib/__tests__/nativeQuietReads.test.tsx
 src/lib/__tests__/navigateToDecision.test.ts
+src/lib/__tests__/agentQuestions.test.ts
 src/lib/__tests__/needsYouTarget.test.ts
 src/lib/__tests__/notificationPause.test.ts
 src/lib/__tests__/noteDelivery.test.ts

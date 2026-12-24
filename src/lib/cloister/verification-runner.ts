@@ -96,7 +96,7 @@ export async function deliverVerificationPass(
   head8: string | undefined,
   logPrefix: string,
 ): Promise<void> {
-  const message = `VERIFICATION PASSED for ${issueId}${head8 ? ` (HEAD ${head8})` : ''}. The review convoy is starting now.\n`
+  const message = `VERIFICATION PASSED for ${issueId}${head8 ? ` (HEAD ${head8})` : ''}. Its review is running or starts now.\n`
     + 'Nothing for you to do: end your turn and wait. You will be messaged only if reviewers request changes.';
   try {
     const target = await resolveIssueFeedbackTarget(issueId);
@@ -377,6 +377,7 @@ export async function runVerificationForIssueInProcess(
       // PAN-1728: the spec lives in the home; its integrity is checked once for the issue.
       const planIntegrityStart = Date.now();
       const planIntegrity = await evaluatePlanIntegrityGate(issueId, workspacePath, repoRoots);
+      if (!planIntegrity.failed) options.onQuickChecksPassed?.();
       const run = planIntegrity.failed
         ? { gateResults: [{ name: 'plan-integrity', passed: false, required: true, output: planIntegrity.evidence, durationMs: Date.now() - planIntegrityStart, error: planIntegrity.error ?? 'Diff changes the spec beyond lifecycle status fields' }], evidence: [], testsOnCi: false }
         : await verifyMembers(repoRoots, unmergedBases, launchHead, {
@@ -463,6 +464,7 @@ export async function runVerificationForIssueInProcess(
       // a required `plan-integrity` check before the quality gates run.
       const planIntegrityStart = Date.now();
       const planIntegrity = !testSkip || testSkip.failed ? null : await evaluatePlanIntegrityGate(issueId, workspacePath, repoRoots);
+      if (planIntegrity && !planIntegrity.failed && !await decided.isDecided()) options.onQuickChecksPassed?.();
 
       rawGateResults = !testSkip ? [] : !testSkip.failed && !planIntegrity?.failed
         ? await runQualityGates(gates, workspacePath, 'pre_push', {

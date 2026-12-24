@@ -599,6 +599,23 @@ is **400** `bad-body`, a bad field is **400** `bad-request`, a bad argv piece
 is **400** `bad-job-arg`, and a full job store is **429** `too-many-jobs`. The
 MCP tools over these routes are `memory_add` and `memory_search`.
 
+### Agent questions (`/api/questions`, PAN-7201)
+
+An agent asks the operator a question and carries on
+(`src/dashboard/server/services/agent-questions.ts`).
+
+- `POST /api/questions` and `POST /api/questions/:id/resolve` need `tell`. An
+  agent token acts for its own agent or conversation; the internal token names
+  it in `from`. Every other credential is **403** `not-an-agent-token`.
+- `GET /api/questions` needs `read:conversations`. An agent token, isolated or
+  not, gets only its own questions.
+- `POST /api/questions/:id/answer` and `/dismiss` need `approve`, and the
+  handler accepts only a person's own credential: the root session, a paired
+  device or a paired phone. Everything else is **403** `operator-only`. An
+  answer is a message in the operator's name, a conversation's agent token
+  holds `approve`, and every unisolated agent on this machine can read the
+  internal token, so none of those may answer.
+
 ### Agent requests (`/api/agent-requests`)
 
 The operator answers agent requests here
@@ -1007,7 +1024,7 @@ Machines and `pan machines`. Rules:
   restricted RPC group: every tag whose `RPC_METHOD_SCOPES` entry is outside the
   credential's scopes is omitted at upgrade (`ws-rpc-auth.ts`, D-4645-14).
   Revocation closes the socket with 4401 (D-4645-15).
-  `pan.sendConversationMessage` (PAN-7164) takes only the operator's own browser session
+  `pan.deliverConversationMessage` (PAN-7164) takes only the operator's own browser session
   (`root-session`), whatever scopes another credential has, and runs the origin, session and
   `tell` check again at every send, because a session can end while its socket stays open.
 - Scopes for a machine: `read:events`, `read:state`, `read:conversations`,

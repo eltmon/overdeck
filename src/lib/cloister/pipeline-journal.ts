@@ -36,6 +36,7 @@ import { notifyPipeline } from '../pipeline-notifier.js';
 export type PipelineJournalEntryType =
   | 'verification.started' | 'verification.passed' | 'verification.failed' | 'verification.deferred'
   | 'verification.deferral-escalated' | 'verification.retry-refused' | 'verification.refused'
+  | 'review.started' | 'review.verdict-held' | 'review.reminded'
   | 'review.requested' | 'review.dispatched' | 'review.redispatched' | 'review.halted' | 'review.verdict'
   | 'review.verdict-refused' | 'review.aborted' | 'review.synthesis-gave-up'
   | 'review.verdict-deferred' | 'review.verdict-replay-gave-up'
@@ -249,14 +250,19 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
  * flight, not a step the run took) and `close-out.deploy-observed` (PAN-4547:
  * the automatic close-out's delay anchor) and `release.accepted` (PAN-6944: a
  * consumer's pinned release receipt) are journaled beside the pipeline and
- * never end or replace a step.
+ * never end or replace a step. Nor does an undelivered CI or browser-test
+ * report (PAN-7274): it can land while a review of the same head still runs.
+ * Nor do a review that starts beside its verification, a verdict that waits for
+ * it, and a reminder (PAN-7335): the verification entry around them stays the step.
  */
-export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type'>): boolean {
+export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type' | 'data'>): boolean {
   return !isHousekeepingEntry(entry)
     && entry.type !== 'planning.finalized'
     && entry.type !== 'feedback.held'
     && entry.type !== 'close-out.deploy-observed'
-    && entry.type !== 'release.accepted';
+    && entry.type !== 'release.accepted'
+    && entry.type !== 'review.started' && entry.type !== 'review.verdict-held' && entry.type !== 'review.reminded'
+    && !(entry.type === 'feedback.undelivered' && (entry.data?.kind === 'ci' || entry.data?.kind === 'uat'));
 }
 
 /** The last entry that is a pipeline step (non-step entries skipped), or null. */
@@ -283,7 +289,11 @@ const RUN_ENDED_TYPES = new Set<PipelineJournalEntryType>([
 export function pipelineRunInFlight(entries: readonly PipelineJournalEntry[], reviewDispatchedAt?: string): boolean {
   const last = entries.findLast(entry => entry.data?.via !== 'ci'
     && (RUN_IN_FLIGHT_TYPES.has(entry.type) || RUN_ENDED_TYPES.has(entry.type)));
-  if (last && RUN_IN_FLIGHT_TYPES.has(last.type)) return true;
+  // PAN-7335: a review that started beside verification can end before the pass, which then says nothing about it.
+  const endedBeforePass = last?.type === 'verification.passed'
+    && entries.slice(entries.findLastIndex((entry) => entry.type === 'verification.started') + 1, entries.lastIndexOf(last))
+      .some((entry) => entry.type.startsWith('review.') && RUN_ENDED_TYPES.has(entry.type));
+  if (last && !endedBeforePass && RUN_IN_FLIGHT_TYPES.has(last.type)) return true;
   // The quick reviewer can have a newer dispatch than the last recorded outcome.
   return !!reviewDispatchedAt && (!last || !(Date.parse(last.at) >= Date.parse(reviewDispatchedAt)));
 }

@@ -29,6 +29,8 @@ import { BROWSER_DEVICE_TUNNEL_PATH, type TunnelDestination } from '../../lib/br
 import { ensureEnvironmentIdentity } from '../../lib/environment-identity.js';
 import type { ChannelMarker } from './channel-peer.js';
 import { serveTunnel, tunnelRefusedPorts, type BrowserTunnelDeps } from './ws-browser-tunnel.js';
+import { guardSocket } from '../../lib/connection-guard.js';
+import { atPath, onUpgrade } from './upgrade-dispatcher.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket, type UpgradeAuthResult } from './ws-auth.js';
 import { rejectUpgradeJson } from './ws-forward.js';
 
@@ -86,31 +88,22 @@ async function handleDeviceTunnelUpgrade(request: IncomingMessage, socket: Socke
   const steps = tunnelDeps(deps);
   wss.handleUpgrade(request, socket, head, (ws) => {
     trackDeviceSocket(auth.credential, ws);
+    guardSocket(ws); // PAN-7249
     serveTunnel(ws, steps);
   });
 }
 
-/** Handle `/ws/browser-device-tunnel` upgrades on `server`; every other upgrade listener skips them. */
+/** Handle `/ws/browser-device-tunnel` upgrades on `server`. */
 export function setupBrowserDeviceTunnelWebSocket(server: Server, overrides: Partial<BrowserDeviceTunnelDeps> = {}): void {
   const deps = { ...defaultDeps, ...overrides };
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false });
-  const isDeviceTunnel = (request: IncomingMessage) => new URL(request.url ?? '', 'http://localhost').pathname === BROWSER_DEVICE_TUNNEL_PATH;
-  const originalOn = server.on.bind(server);
-  server.on = function (event: string, listener: (...args: unknown[]) => void) {
-    if (event === 'upgrade') {
-      const wrapped = (request: IncomingMessage, socket: Socket, head: Buffer) => {
-        if (isDeviceTunnel(request)) return;
-        (listener as (req: IncomingMessage, socket: Socket, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
-    return originalOn(event, listener as never);
-  } as typeof server.on;
-
-  originalOn('upgrade', (request: IncomingMessage, socket: Socket, head: Buffer) => {
-    if (!isDeviceTunnel(request)) return;
-    handleDeviceTunnelUpgrade(request, socket, head, wss, deps).catch((error: unknown) => {
-      if (!socket.destroyed) rejectUpgrade(socket, 500, `Internal Server Error: ${(error as Error).message}`);
-    });
+  onUpgrade(server, {
+    name: 'setupBrowserDeviceTunnelWebSocket',
+    takes: atPath(BROWSER_DEVICE_TUNNEL_PATH),
+    handle: (request, socket, head) => {
+      handleDeviceTunnelUpgrade(request, socket, head, wss, deps).catch((error: unknown) => {
+        if (!socket.destroyed) rejectUpgrade(socket, 500, `Internal Server Error: ${(error as Error).message}`);
+      });
+    },
   });
 }

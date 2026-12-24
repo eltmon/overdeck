@@ -113,6 +113,7 @@ export function TeardownModal({ stack, onClose, onComplete }: TeardownModalProps
             />
           </div>
         )}
+        {estimate && <p>Containers, networks and caches go now. A database or other data stays for 7 days; the disk section of this page shows it, with a button to remove it earlier.</p>}
         {error && <div className={formStyles.error}>{error}</div>}
       </div>
     </Modal>

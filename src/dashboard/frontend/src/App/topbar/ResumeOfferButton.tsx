@@ -73,7 +73,7 @@ export function ResumeOfferButton() {
       aria-label={label}
       title={title}
       onClick={() => useRestartRecoveryDialogStore.getState().openDialog()}
-      className="inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
+      className="chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
     >
       <span
         aria-hidden="true"

@@ -26,7 +26,8 @@ import { CONVERSATIONS_SHARED_STALE_MS, useAgentsWorking, type WorkingRole, type
 import { formatIssueRef } from '../../lib/issueLabel';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { navigateToIssue, relativeTime } from '../../components/AgentPillPopoverRow';
-import { fetchConversations, type Conversation } from '../../components/CommandDeck/ConversationList';
+import type { Conversation } from '../../components/CommandDeck/ConversationList';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownProjectState';
 import { triggerEmergencyStop } from '../../components/EmergencyStopOverlay';
 import { triggerShutdownDialog } from '../../components/ShutdownDialog';
@@ -143,7 +144,7 @@ export function AgentsMenu() {
       onPointerEnter={endCardHold}
       onPointerLeave={endCardHold}
       onBlur={endCardHold}
-      className="inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
+      className="chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
     >
       <span
         data-testid="agents-menu-dot"

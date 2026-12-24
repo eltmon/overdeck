@@ -14,7 +14,7 @@ import type { RecordLiveness } from './quality-gate-admission-pidns.js'
  * with its own fresh readings, so a wrong or old board can only cost time.
  *
  * - The waiter that finds no fresh board, or the board of a dead judge, takes
- *   the role. A judge that leaves the queue names the next waiter.
+ *   the role. A judge that leaves the queue names the next waiter still in it.
  * - Older checkouts never read or write the board; they poll for themselves and
  *   are judged from their tickets as before.
  * - A judge cannot check processes in another PID namespace (PAN-5754). A waiter
@@ -78,6 +78,10 @@ function boardPath(root: string): string {
   return join(root, QUEUE_BOARD_FILE)
 }
 
+export function ticketPath(root: string, ticketId: string): string {
+  return join(root, `waiter-${ticketId}.json`)
+}
+
 function namespaceKey(pidNs: string | undefined): string {
   return pidNs ?? ''
 }
@@ -139,7 +143,14 @@ export async function publishQueueBoard(root: string, board: QueueBoard<unknown>
   await replaceFile(boardPath(root), board).catch(() => undefined)
 }
 
-/** The judge leaves the queue: name the next waiter that reads the board, or remove the board. */
+/**
+ * The judge leaves the queue: name the next waiter that reads the board, or remove the board.
+ *
+ * PAN-7364: `waiters` was listed before the judge settled into its slot, so a waiter in it may have
+ * left since. While its process lives, a board that names it holds everyone until it is stale. Its
+ * ticket is checked after the board names it: a waiter deletes its ticket before it reads the board
+ * to hand it on, so when both leave at once, at least one of them sees the other.
+ */
 export async function handOverQueueBoard(
   root: string,
   judge: BoardMember,
@@ -148,19 +159,18 @@ export async function handOverQueueBoard(
 ): Promise<void> {
   const board = await readQueueBoard(root)
   if (board?.judge !== judge.ticketId) return
-  const next = waiters.find((waiter) =>
-    waiter.ticketId !== judge.ticketId && waiter.followsBoard && waiter.pidNs === judge.pidNs)
-  if (!next) {
-    await unlinkIfExists(boardPath(root)).catch(() => undefined)
-    return
+  for (const next of waiters) {
+    if (next.ticketId === judge.ticketId || !next.followsBoard || next.pidNs !== judge.pidNs) continue
+    await publishQueueBoard(root, {
+      judge: next.ticketId,
+      pid: next.pid,
+      pidNs: next.pidNs,
+      at: now,
+      legacyFitSince: board.legacyFitSince,
+    })
+    if (await stat(ticketPath(root, next.ticketId)).catch(() => null)) return
   }
-  await publishQueueBoard(root, {
-    judge: next.ticketId,
-    pid: next.pid,
-    pidNs: next.pidNs,
-    at: now,
-    legacyFitSince: board.legacyFitSince,
-  })
+  await unlinkIfExists(boardPath(root)).catch(() => undefined)
 }
 
 interface QueuedTicket {

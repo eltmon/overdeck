@@ -181,9 +181,10 @@ describe('relayCodeRabbitReview', () => {
       expect(deps.recordUndelivered).toHaveBeenCalledTimes(1);
       expect(deps.recordUndelivered).toHaveBeenCalledWith(WS, {
         issueId: 'PAN-1', kind: 'coderabbit', dedupKey: codeRabbitDedupKey('PAN-1', 900), reason,
-        source: 'coderabbit-feedback', details: { ...DETAILS, stage: 'rework' },
+        source: 'coderabbit-feedback', details: expect.objectContaining({ ...DETAILS, stage: 'rework' }),
       });
-      expect(deps.surfaceNeedsYou).toHaveBeenCalledTimes(1);
+      // PAN-7274: the entry raises Needs-you, in the undelivered-feedback patrol.
+      expect(deps.surfaceNeedsYou).not.toHaveBeenCalled();
       expect(deps.recordDelivered).not.toHaveBeenCalled();
     }
   });
@@ -225,17 +226,16 @@ describe('relayCodeRabbitReview', () => {
     expect(noWorkspace.fetchThreads).not.toHaveBeenCalled();
   });
 
-  it('raises Needs-you with the feedback file when no work agent can take the findings', async () => {
+  it('journals the feedback file when no work agent can take the findings', async () => {
     const deps = makeDeps({ resolveTarget: vi.fn(async () => ({ reason: 'no work agent for PAN-1' })) });
 
     const outcome = await relayCodeRabbitReview(EVENT, deps);
 
     expect(outcome).toMatchObject({ kind: 'needs-you', threads: 2 });
-    expect(deps.surfaceNeedsYou).toHaveBeenCalledWith(
-      'PAN-1',
-      expect.stringContaining('no work agent for PAN-1'),
-      expect.objectContaining({ specialist: 'coderabbit', feedbackPath: `${WS}/.pan/feedback/003-coderabbit-findings.md` }),
-    );
+    expect(deps.recordUndelivered).toHaveBeenCalledWith(WS, expect.objectContaining({
+      reason: expect.stringContaining('no work agent for PAN-1'),
+      details: expect.objectContaining({ feedbackPath: `${WS}/.pan/feedback/003-coderabbit-findings.md` }),
+    }));
     expect(deps.deliver).not.toHaveBeenCalled();
     expect(deps.recordDelivered).not.toHaveBeenCalled();
   });

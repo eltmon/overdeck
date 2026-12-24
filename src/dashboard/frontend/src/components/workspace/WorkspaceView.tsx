@@ -23,7 +23,8 @@
 import { useCallback, useContext, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Group, Panel, Separator, useDefaultLayout, type LayoutStorage } from 'react-resizable-panels';
-import { ConversationList, fetchConversations, type Conversation } from '../CommandDeck/ConversationList';
+import { ConversationList, type Conversation } from '../CommandDeck/ConversationList';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import { ConversationPanel } from '../chat/ConversationPanel';
 import { XTerminal } from '../XTerminal';
 import { WorkspaceActionBand, rememberRunSession, useRunSession } from './WorkspaceActionBand';

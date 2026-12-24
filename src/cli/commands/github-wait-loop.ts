@@ -97,7 +97,7 @@ export async function runWaitLoop(spec: WaitLoopSpec, deps: GitHubWaitCliDeps): 
 
   const finish = (outcome: WaitOutcome, line: string, answer: Record<string, unknown>): number => {
     const newer = outcome.supersededBy ? `; a newer commit replaced it, wait on ${outcome.supersededBy}` : '';
-    deps.stdout(spec.json ? JSON.stringify(answer) : `${spec.subject}: ${outcome.reason} (${line})${newer}`);
+    deps.stdout(spec.json ? JSON.stringify(answer) : `${spec.subject}: ${outcome.reason} (${line})${newer}${outcome.detail ? `\n${outcome.detail}` : ''}`);
     return WAIT_EXIT[outcome.outcome];
   };
 
@@ -137,8 +137,8 @@ export async function runWaitLoop(spec: WaitLoopSpec, deps: GitHubWaitCliDeps): 
     lastAnswerAt = Date.now();
     const line = spec.describe(answer.body);
     if (answer.body['status'] === 'done') {
-      const { outcome, reason, supersededBy } = answer.body as unknown as WaitOutcome;
-      return finish({ outcome, reason, ...(supersededBy ? { supersededBy } : {}) }, line, answer.body);
+      const { outcome, reason, supersededBy, detail } = answer.body as unknown as WaitOutcome;
+      return finish({ outcome, reason, ...(supersededBy ? { supersededBy } : {}), ...(detail ? { detail } : {}) }, line, answer.body);
     }
     if (line !== shown) {
       deps.stderr(`${spec.subject}: ${line}`);

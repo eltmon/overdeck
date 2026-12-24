@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { useConfirm } from '../../DialogProvider';
 import { postJson } from '../mergeTrainApi';
 import type { StrikeState, TrainStrike } from './boardTypes';
+import { AutoMergeCancelledLine } from './AutoMergeCancelledLine';
 import { BlockerList } from './BlockerList';
 import { Pill, ROW_BORDER, type Tone } from './CarStatusPill';
 import { MergeStepTracker } from './MergeStepTracker';
@@ -99,6 +100,14 @@ function StrikeRow({ strike, run, onNavigateIssue }: {
           </button>
         )}
       </div>
+      {strike.autoMergeCancelled && (
+        <AutoMergeCancelledLine
+          issueId={strike.issueId}
+          kind="strike"
+          cancelled={strike.autoMergeCancelled}
+          canSchedule={strike.route === 'auto-merge' && (strike.state === 'ready' || strike.state === 'failed')}
+        />
+      )}
       {expanded && hasDetail && (
         <div className="space-y-2 border-t border-border px-3 py-2 text-[11px]">
           <div className="flex flex-wrap items-center gap-x-3 text-muted-foreground">

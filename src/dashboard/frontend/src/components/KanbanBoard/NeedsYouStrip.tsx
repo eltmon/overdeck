@@ -19,6 +19,7 @@
  * strip only reads them (`project`, `query`), the same shared filter
  * KanbanBoard already applies to its columns.
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { useDashboardStore } from '../../lib/store';
 import type { BackendPane, Issue } from '../../types';
@@ -26,6 +27,7 @@ import type { AgentSnapshot } from '@overdeck/contracts';
 import { bucketSimpleHome, deriveSimpleIssue, type SimpleIssueDerivation, type NeedsYouKind } from '../../lib/simple/derive';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
+import { gapsOf, needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { simpleNeedsYouCards, simpleSecondarySections, type SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
@@ -34,6 +36,8 @@ import { useDecisions } from '../../lib/useDecisions';
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import { queueItemKind } from '../needsYou/DecisionAnswer';
 import { matchesWorkQuery, workUrlForTab } from '../../lib/work/workRoute';
+import { AgentQuestionCard } from '../needsYou/AgentQuestionCard';
+import { NeedsYouRowActions } from '../needsYou/NeedsYouRowActions';
 import { BoardDecision } from './factory-answers';
 
 const KIND_META: Record<NeedsYouKind, { label: string; tone: string }> = {
@@ -161,6 +165,8 @@ function StripCardView({
   if (queueItemKind(card.item) !== 'open') {
     return <BoardDecision item={card.item} decisions={decisions} error={error} onError={onError} onOpenIssue={onOpenIssue} />;
   }
+  const question = card.item.decision?.agentQuestion;
+  if (question) return <AgentQuestionCard question={question} className="w-[340px] flex-none self-start" />;
   if (card.card === 'item' || !card.derivation) {
     return <NeedsYouItemRow item={card.item} onOpen={() => card.item.open()} />;
   }
@@ -191,7 +197,8 @@ function NeedsYouItemRow({ item, onOpen }: { item: NeedsYouItem; onOpen: () => v
     <div className="flex-none w-[340px] rounded-xl border bg-card p-3 shadow-sm border-warning/40" data-needs-you-item={item.key}>
       <div className="text-xs font-medium">{item.title}</div>
       <div className="mt-1 text-[11.5px] text-muted-foreground line-clamp-2">{item.ask}</div>
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <NeedsYouRowActions item={item} />
         <button
           onClick={onOpen}
           className="ml-auto h-7 flex-none rounded-md border border-input px-2.5 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -247,6 +254,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
   }, [issuesRaw, agentsById, derivedByIssueId, panesById]);
 
   const needsItems = useNeedsYouItems();
+  const needsGaps = gapsOf(useNeedsYouGaps(), project ?? null);
   const resolver = useProjectResolver();
   // PAN-6511 (WI-6, D-10): filter the shared list by Work's project/search
   // before building cards, so the count matches what is actually shown.
@@ -265,7 +273,9 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
   const filteredTrouble = secondary.trouble.filter((t) =>
     (!project || resolver.issue(t.derivation.issue.identifier) === project) && matchesWorkQuery([t.derivation.issue.identifier, t.derivation.issue.title], query),
   );
-  const needsCount = filteredNeedsItems.length;
+  const needsCount = countNeedsYou(filteredNeedsItems);
+  // Six cards fit; a card can hold more than one question.
+  const moreCount = countNeedsYou(filteredNeedsItems.slice(6));
 
   const decisions = useDecisions();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -295,7 +305,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
     <div className="mb-3 flex items-stretch gap-2.5 overflow-x-auto border-b border-border bg-warning/5 px-4 py-3" data-component="needs-you-strip">
       <div className="flex flex-none flex-col justify-center pr-1">
         <span className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted-foreground">Needs you</span>
-        <span className="text-xl font-medium text-warning-foreground" data-testid="needs-you-strip-count">{needsCount}</span>
+        <span className="text-xl font-medium text-warning-foreground" data-testid="needs-you-strip-count">{needsYouCount(needsCount, needsGaps)}</span>
       </div>
       {cards.slice(0, 6).map((c) => {
         const toolUseId = c.item.subject?.pendingAskUserQuestion?.toolUseId;
@@ -305,7 +315,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
           </div>
         );
       })}
-      {needsCount > 6 && (
+      {moreCount > 0 && (
         <button
           type="button"
           data-testid="needs-you-strip-more"
@@ -315,7 +325,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
           }}
           className="flex flex-none items-center px-2 text-xs text-muted-foreground hover:text-foreground hover:underline"
         >
-          {`+${needsCount - 6} more in Loop`}
+          {`+${moreCount} more in Loop`}
         </button>
       )}
       {filteredReadyToStart.length > 0 && (

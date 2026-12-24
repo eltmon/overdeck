@@ -56,12 +56,6 @@ vi.mock('../../../../src/lib/cloister/pr-facts.js', () => ({
   getPrFacts: mockGetPrFacts,
 }));
 
-// PAN-3917: convergence is read from the round artifacts; no rounds on disk in
-// these fixtures means "converging", which is the pre-cut default.
-vi.mock('../../../../src/lib/cloister/review-rounds.js', () => ({
-  assessReviewConvergence: () => ({ converging: true, counts: [], series: '' }),
-}));
-
 vi.mock('../../../../src/lib/cloister/feedback-writer.js', () => ({
   writeFeedbackFile: mockWriteFeedbackFile,
 }));
@@ -142,6 +136,43 @@ describe('deliverReviewVerdictFeedback', () => {
         dedupKey: expect.stringMatching(/^review-feedback:pan-1059:[a-f0-9]{16}$/),
       },
     );
+  });
+
+  it('delivers every verdict of a loop that does not converge, also a second one on the same commit (PAN-7298)', async () => {
+    const workspace = join(tmpdir(), `pan-review-feedback-circle-${process.pid}-${Date.now()}`);
+    const { deliverReviewVerdictFeedback } = await import('../../../../src/lib/cloister/review-verdict-feedback.js');
+    const { appendPipelineEntry, readPipelineJournal } = await import('../../../../src/lib/cloister/pipeline-journal.js');
+    const review = async (head: string, line: number, prUrl?: string) => {
+      const runId = `agent-pan-1059-review-${head}`;
+      const folder = join(workspace, '.pan', 'review', runId);
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, 'review.md'), `## Verdict: CHANGES REQUESTED\n\n## Blocking Findings\n### [correctness] It repeats — \`src/a.ts:${line}\`\n`);
+      appendPipelineEntry(workspace, { type: 'verification.passed', issueId: 'PAN-1059', source: 'request-review', data: { head } });
+      appendPipelineEntry(workspace, { type: 'review.verdict', issueId: 'PAN-1059', source: 'test', data: { verdict: 'CHANGES_REQUESTED', runId } });
+      mockMessageAgent.mockClear();
+      const result = await deliverReviewVerdictFeedback({ issueId: 'PAN-1059', verdict: 'blocked', workspacePath: workspace, runId, ...(prUrl ? { prUrl } : {}) });
+      expect(result.agentMessageSent).toBe(true);
+      expect(result.undeliveredReason).toBeUndefined();
+      expect(mockMessageAgent).toHaveBeenCalledTimes(1);
+      return String(mockMessageAgent.mock.calls[0]![1]);
+    };
+    const note = /The same blocker came back after you were told about it: "\[correctness\] It repeats .*If you disagree with the reviewer, say why in a comment on the pull request/;
+
+    expect(await review('aaaaaaaa', 3)).not.toMatch(note);
+    expect(await review('bbbbbbbb', 9)).toMatch(note);
+    expect(await review('bbbbbbbb', 9)).toMatch(note);
+
+    expect(mockWriteFeedbackFile).toHaveBeenLastCalledWith(expect.objectContaining({ markdownBody: expect.stringMatching(note) }));
+    expect(mockSurfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+    const first = '[correctness] It repeats — `src/a.ts:3`';
+    const later = '[correctness] It repeats — `src/a.ts:9`';
+    expect(readPipelineJournal(workspace).filter((entry) => entry.type === 'feedback.delivered').map(({ data }) => [data?.['blockers'], data?.['repeatedBlockers']]))
+      .toEqual([[[first], undefined], [[later], [later]], [[later], [later]]]);
+
+    // PAN-7309: replies are read from GitHub only, so a GitLab author is not told that a comment helps.
+    const gitlab = await review('cccccccc', 9, 'https://gitlab.com/group/app/-/merge_requests/5');
+    expect(gitlab).toContain('ask the operator with `pan ask`');
+    expect(gitlab).not.toMatch(note);
   });
 
   it('keeps one run key stable across deliveries for the same run', async () => {
@@ -423,7 +454,7 @@ describe('ambiguous keyed delivery retry (PAN-1837)', () => {
     }
   });
 
-  it('surfaces needs-you only after exhausting the bounded retries', async () => {
+  it('journals the feedback as undelivered only after exhausting the bounded retries', async () => {
     vi.useFakeTimers();
     try {
       const workspace = await makeWorkspace();
@@ -441,11 +472,9 @@ describe('ambiguous keyed delivery retry (PAN-1837)', () => {
 
       expect(result.agentMessageSent).toBe(false);
       expect(mockMessageAgent).toHaveBeenCalledTimes(4);
-      expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
-        'PAN-1059',
-        expect.stringContaining('ambiguous keyed delivery'),
-        expect.anything(),
-      );
+      expect(result.undeliveredReason).toContain('ambiguous keyed delivery');
+      // PAN-7274: the undelivered-feedback patrol raises the row, so that it can also clear it.
+      expect(mockSurfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

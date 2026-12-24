@@ -5,7 +5,7 @@
   branch `feature/<issue-lowercase>`. Never `git checkout` inside a workspace; never
   `git stash` (commit, discard, or surface instead).
 - Conventional-commit subjects, lower-case start, ≤100 chars.
-- Quality gates: per item, `npm run lint:changed` and `npx vitest run <touched test files>` (frontend tests only from `src/dashboard/frontend`, as `npx vitest run --configLoader runner src/…`: the root config excludes them and reports "No test files found"); before `pan done`, `npm run typecheck` once (full `npm run lint` optional — CI's required check runs it). Never run the full `npm test` on the host; CI runs it against the PR head (PAN-3965); `pan done` then runs the matching rows of `scripts/contract-gates.json` (PAN-6299).
+- Quality gates: per item, only `npx vitest run <touched test files>`, in the background (frontend tests only from `src/dashboard/frontend`, as `npx vitest run --configLoader runner src/…`: the root config excludes them and reports "No test files found"); once before `pan done`, `npm run lint:changed` and `npm run typecheck` (full `npm run lint` optional — CI's required check runs it). `pan done` itself runs `npm run test:related`, so run by name only the touched tests it leaves out (tests that read a changed file instead of importing it, Playwright specs, `*.slow.test.ts`), and run that command yourself before `pan review request` (PAN-7337). Never run the full `npm test` on the host; CI runs it against the PR head (PAN-3965); `pan done` then runs the matching rows of `scripts/contract-gates.json` (PAN-6299).
 - `bun install` per worktree (never symlink node_modules); rebuild
   `packages/contracts` if touched.
 
@@ -73,9 +73,8 @@
   `__tests__/` in some lib dirs (e.g. `src/lib/cloister/__tests__/`).
 - Frontend tests co-located under `components/**/__tests__/`, `lib/__tests__/`, or beside the
   source file (e.g. `lib/simple/*.test.tsx`, `chat/messagesTimeline/messageRows.test.tsx`). CI
-  runs only the frontend files listed in `scripts/frontend-test-subset.txt` (one path per line,
-  relative to `src/dashboard/frontend`, `merge=union`; run by `npm run test:frontend-subset`);
-  add new must-run frontend tests there in sorted position.
+  runs every frontend test file except those in `scripts/frontend-test-exclusions.txt` (run by
+  `npm run test:frontend`), so a new test needs no entry anywhere.
 - Tests that run the real `createWorkspace` (`src/lib/workspace-manager/create.ts`) or
   `rebuildWorkspaceStack` (`src/lib/workspace/rebuild-stack.ts`) must mock `checkDiskFloor` and
   `reserveDiskFloor` in `src/lib/disk-floor.js` and `estimateWorkspaceDiskCost` in

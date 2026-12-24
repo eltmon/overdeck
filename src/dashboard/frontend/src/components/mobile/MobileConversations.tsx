@@ -22,6 +22,7 @@ import { ConversationPanel } from '../chat/ConversationPanel';
 import { MOBILE_ROW_AGE_CLASS, MobileEmptyState } from './brand';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { fetchWithTimeout } from '../../lib/apiFetch';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import { conversationRouteKey, findLinkedConversationRow } from '../../lib/linkedConversation';
 import { groupMobileConversations, readExpandedProjects, writeExpandedProjects } from './conversationGroups';
 import { ConversationBrowserButton } from './browser/MobileBrowserEntry';
@@ -36,9 +37,7 @@ import { UnreadMark } from '../CommandDeck/UnreadMark';
 type ConversationRow = Conversation & { archivedAt?: string | null };
 
 async function fetchConversationList(): Promise<ConversationRow[]> {
-  const res = await fetchWithTimeout('/api/conversations');
-  if (!res.ok) throw new Error(`Failed to load conversations: ${res.status}`);
-  const rows = (await res.json()) as unknown;
+  const rows = (await fetchConversations()) as unknown;
   return Array.isArray(rows) ? (rows as ConversationRow[]) : [];
 }
 
@@ -199,7 +198,7 @@ function ConversationView({ conversationId, onBack }: { conversationId: string; 
 
   return (
     <div className="flex h-full flex-col bg-background">
-      <header className="flex min-h-11 items-center gap-2 border-b border-border px-2 pt-[env(safe-area-inset-top)]">
+      <header className="chrome-control flex min-h-11 items-center gap-2 border-b border-chrome-border bg-chrome px-2 pt-[env(safe-area-inset-top)]">
         <button type="button" onClick={onBack} className="min-h-11 min-w-11 px-2 text-sm font-medium text-foreground">
           Back
         </button>

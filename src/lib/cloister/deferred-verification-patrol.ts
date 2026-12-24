@@ -61,15 +61,20 @@ function dataString(entry: PipelineJournalEntry, key: string): string | undefine
  * Emit once per id. True when this call put the entry on the feed. Shared by
  * the failure patrol (verification-failure-patrol.ts, PAN-5766).
  */
-export async function emitOnce(
-  id: string,
-  options: { level: 'info' | 'warn'; audience: ActivityAudience; needsYou?: boolean; message: string; issueId: string; details?: string },
-): Promise<boolean> {
-  if (settledActivityIds.has(id)) return false;
+export async function emitOnce(id: string, options: EmitOnceOptions): Promise<boolean> {
+  return await emitOnceOutcome(id, options) === 'posted';
+}
+
+type EmitOnceOptions = { level: 'info' | 'warn'; audience: ActivityAudience; needsYou?: boolean; message: string; issueId: string; details?: string };
+
+/** `emitOnce` for a caller that must tell an entry that is there already from one that could not be posted. */
+export async function emitOnceOutcome(id: string, options: EmitOnceOptions): Promise<'posted' | 'duplicate' | 'failed'> {
+  if (settledActivityIds.has(id)) return 'duplicate';
   const outcome = await emitActivityEntryOnce({ id, source: 'cloister', ...options });
+  if (outcome === 'failed') return 'failed';
   // 'unconfirmed' was handed off; sending it again could post it twice.
-  if (outcome !== 'failed') settledActivityIds.add(id);
-  return outcome === 'appended' || outcome === 'unconfirmed';
+  settledActivityIds.add(id);
+  return outcome === 'duplicate' ? 'duplicate' : 'posted';
 }
 
 /**

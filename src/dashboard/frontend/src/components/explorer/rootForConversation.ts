@@ -9,6 +9,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { parseTargetRootValue, resolvePathRoot } from '@overdeck/contracts'
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState'
+import { usePageStatusPolling } from '../../lib/pageStatusPush'
 import { useDashboardStore, selectIssues } from '../../lib/store'
 
 export interface RootContext {
@@ -129,7 +130,7 @@ export function useRootContext(): RootContext {
   const { data: workspaces } = useQuery({
     queryKey: ['workspace-registry'],
     queryFn: fetchWorkspaceRegistry,
-    refetchInterval: 10000,
+    ...usePageStatusPolling('workspaceRegistry', 10_000),
   })
   return useMemo(
     () => ({

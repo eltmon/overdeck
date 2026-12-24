@@ -53,7 +53,7 @@ describe('removeWorkspace (PAN-5956)', () => {
     expect(mocks.stopWorkspaceDocker).toHaveBeenCalledWith(
       join(projectPath, 'workspaces', 'feature-pan-9999'),
       'pan-9999',
-      { wipeVolumes: true },
+      { wipeVolumes: 'all' },
     );
   });
 

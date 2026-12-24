@@ -7,6 +7,7 @@ import {
   createActivityFeedFold,
   feedSentence,
   foldActivityFeed,
+  rowNeedsAgentFor,
   type FeedIssueRow,
   type FeedSourceEvent,
 } from "../activity-feed"
@@ -199,6 +200,18 @@ describe("feed Activity rows", () => {
     const model = foldActivityFeed([failure, recovered], { now: NOW })
     expect(model).toEqual({ needsYou: [], rows: [], system: [] })
   })
+
+  it.each(["feedback-undelivered:PAN-1:x", "verification-feedback-undelivered:PAN-1:x", "flywheel-startable:PAN-1"])(
+    "%s offers an agent, and a newer start of the issue's agent clears it",
+    (id) => {
+      const waiting = entry("10:00", { id, audience: "feed", level: "warn", needsYou: true, issueId: "PAN-1", message: "PAN-1 needs you: nobody has it", link: "/conv/a" })
+      const row = foldActivityFeed([waiting], { now: NOW }).needsYou[0] as FeedIssueRow
+      expect(row).toMatchObject({ stage: "needs-you", alertId: id, link: "/conv/a", retry: null })
+      expect(rowNeedsAgentFor(row)).toBe(id.startsWith("flywheel") ? "work" : "feedback")
+      expect(foldActivityFeed([waiting, agent("10:20", "PAN-1", "10:19")], { now: NOW }).needsYou).toEqual([])
+      expect(foldActivityFeed([waiting, agent("10:20", "PAN-1", "09:00")], { now: NOW }).needsYou).toHaveLength(1)
+    },
+  )
 
   it("a later stage clears an issue's failure", () => {
     const model = foldActivityFeed([failure, journal("10:30", "PAN-1", "handoff.started")], { now: NOW })

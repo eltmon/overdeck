@@ -7,7 +7,9 @@
 
 // PAN-2593: MUST stay the first import — fixes child PATH before anything spawns.
 import './path-env.js';
+import './spawn-helper-boot.js';
 import { Effect } from 'effect';
+import { announceLastCrash } from './crash-record.js';
 import { initDashboardLogFile } from './server-log-file.js';
 import { ServerConfigLayer } from './config.js';
 import { runServer } from './server.js';
@@ -62,7 +64,7 @@ import { setAgentStoppedNotifier, setAgentStatusChangedNotifier } from '../../li
 import { getAgentState } from '../../lib/agents.js';
 import { saveAgentStateAndEmitEvent } from './services/agent-projection.js';
 import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '../../lib/cloister/agent-status-events.js';
-import { getMergeRun, mergeRunInFlight, resumeQueuedMerges } from './services/merge-queue-service.js';
+import { getMergeRun, mergeRunInFlight, startMergeQueueTick, stopMergeQueueTick } from './services/merge-queue-service.js';
 import { mkdir } from 'node:fs/promises';
 import { getOverdeckHome } from '../../lib/paths.js';
 import { startCliproxyWatchdogForDashboard } from './routes/cliproxy.js';
@@ -111,7 +113,7 @@ import { bootConversationEnvironmentOrWarn } from '../../lib/overdeck/conversati
 import { startAnywhere } from './services/anywhere-boot.js';
 import { getShareManager } from './services/share-host.js';
 import { fleetUpdateService } from './services/fleet-update-service.js';
-import { startServerBootTelemetry } from './telemetry.js';
+import { installDashboardExceptionHandlers, startServerBootTelemetry } from './telemetry.js';
 import { hostsMachineLinks, isPeerDashboardProcess } from '../../lib/boot-gates.js';
 import { stampDashboardRunCleanExit } from './services/restart-recovery/run-marker.js';
 import { isSmeeConfigured, startSmeeProcess } from '../../lib/smee.js';
@@ -126,6 +128,7 @@ declare const Bun: unknown;
 // record (including conversation-message 500 causes) survives `serve`/npx and
 // the desktop app, not just detached `pan up`.
 initDashboardLogFile();
+installDashboardExceptionHandlers(); // PAN-7249: after the log file, so what it catches is recorded
 // Boot-timing anchor: performance.now() here is ms since process start, so this
 // first line's value is the cost of loading/evaluating the bundled module graph
 // (everything before the first statement runs). Combined with the per-line
@@ -267,7 +270,7 @@ if (isPeerDashboard) {
         console.log(`[overdeck] Pruned ${result.removed.length} old closed-issue agent dir${result.removed.length === 1 ? '' : 's'} (state and transcripts kept): ${result.removed.join(', ')}`);
       }
       if (result.protected.length > 0) {
-        console.warn(`[overdeck] Protected ${result.protected.length} old closed-issue agent dir${result.protected.length === 1 ? '' : 's'} because it has a live tmux session or JSONL file: ${result.protected.join(', ')}`);
+        console.warn(`[overdeck] Protected ${result.protected.length} old closed-issue agent dir${result.protected.length === 1 ? '' : 's'} because it has a live tmux session or JSONL file, or the tracker does not confirm that its issue is closed: ${result.protected.join(', ')}`);
       }
     }).catch((err) => {
       console.warn('[overdeck] cleanupClosedIssueAgentDirectories failed:', err?.message ?? err);
@@ -519,6 +522,8 @@ if (startUatTrainReconciler({
   onTick: () => Promise.all([
     runAutoMergeSchedulerTick().catch((err) => console.warn('[auto-merge] scheduler tick failed:', err instanceof Error ? err.message : err)),
     runApprovalAtHeadRefreshTick().catch((err) => console.warn('[approval-refresh] tick failed:', err instanceof Error ? err.message : err)),
+    // PAN-7272: say which merges made main red, and check it again once.
+    import('./services/red-main.js').then(({ runRedMainTick }) => runRedMainTick()).catch((err) => console.warn('[red-main] tick failed:', err instanceof Error ? err.message : err)),
     import('./services/strike-review.js').then(({ runStrikeReviewTick }) => runStrikeReviewTick()).catch((err) => console.warn('[strike-review] tick failed:', err instanceof Error ? err.message : err)),
     // PAN-4753 D4: merge a batch whose combined CI is green; drop a failing member.
     import('./routes/specialists.js')
@@ -627,6 +632,7 @@ if (!isPeerDashboard) {
 
 void (async () => {
   const store = startEventStoreCompaction(await initEventStore());
+  void announceLastCrash().catch((err) => console.warn('[overdeck] could not announce the last crash:', err)); // PAN-7249
   // PAN-5609: the startup sweep can begin (and emit) before this resolves;
   // republish whatever the tracker currently holds so a client that connects
   // in that window still sees it instead of a stuck idle indicator.
@@ -637,6 +643,7 @@ void (async () => {
   void whenDashboardListening().then(async () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     void (await import('./services/activity-feed-projection.js')).startActivityFeedProjection().catch((err) => console.warn('[activity-feed] start failed:', err)); // PAN-6732
+    void import('./services/delivery-timeline-builder.js').then((m) => m.startDeliveryTimelines()).catch((err) => console.warn('[delivery-timelines] start failed:', err)); // PAN-7338
     const stopTriggers = startResourceRefreshTriggers();
     const stopConvergence = startProjectResourceConvergence();
     const stopResourcesSnapshot = startResourcesSnapshotService({ measureDisk: !isPeerDashboard }); // PAN-5846 D14
@@ -767,6 +774,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopTtsSummarizer();
   stopTtsPlayback();
   stopAutoMergeExecutor();
+  stopMergeQueueTick();
   stopConflictRepairPatrol();
   stopPipelinePatrols();
   stopOutOfBandMergePatrol();
@@ -847,7 +855,7 @@ if (await startProjectCiRefillAfterProjectionReady(15 * 60 * 1000) === null) {
 // in-flight when the server died — reset to 'queued' so they resume.
 //
 // fix10: every step below writes to state the primary owns or sets work going
-// that spawns agents (resumeQueuedMerges → merge → post-merge lifecycle →
+// that spawns agents (startMergeQueueTick → merge → post-merge lifecycle →
 // `pan knowledge --retro`; processPendingLifecycle does the same directly;
 // processPendingFeedbackDeliveries writes into the primary's live agent panes).
 // A peer dashboard is a read/UI peer and starts none of it.
@@ -870,7 +878,7 @@ if (isPeerDashboard) {
     }
     // PAN-6944: free the merge slots a spanning merge held when the server stopped; no merge run outlives a restart.
     (await import('../../lib/overdeck/merge-slots.js')).recoverMergeSlotReservations((issueId) => mergeRunInFlight(getMergeRun(issueId)));
-    await resumeQueuedMerges();
+    await startMergeQueueTick();
   } catch (err: any) {
     console.warn(`[overdeck] Failed to reset merge queue: ${err.message}`);
   }

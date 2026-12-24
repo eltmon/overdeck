@@ -65,6 +65,8 @@ export interface ChatMessage {
   heldAt?: number;
   /** PAN-5237: 'queued' until the POST starts (markSendStarted), then 'in-flight'. */
   sendPhase?: 'queued' | 'in-flight';
+  /** PAN-7275: the server has the message and will deliver it. */
+  received?: boolean;
   /** PAN-5237: which endpoint the in-flight POST uses; 'agent' sends are not server-cancellable. */
   sendRoute?: 'conversation' | 'agent';
   /** PAN-5237: a cancel in progress, refused after delivery, or not confirmed. */

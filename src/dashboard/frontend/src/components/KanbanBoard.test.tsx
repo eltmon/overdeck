@@ -635,6 +635,16 @@ describe('KanbanBoard drawer wiring', () => {
     useDashboardStore.getState().closeXbriefViewer();
   });
 
+  // The board shows no cost at all when its read fails, so nothing else would tell.
+  it('shows what an issue cost on its card', async () => {
+    const other = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => (input.toString() === '/api/costs/by-issue'
+      ? Promise.resolve(Response.json({ issues: [{ issueId: 'PAN-1', totalCost: 12.5 }] }))
+      : other(input, init)));
+    renderBoard();
+    expect(await screen.findByTestId('card-cost-PAN-1')).toHaveTextContent('12.5');
+  });
+
   it('keeps bulk selection on the checkbox affordance without opening the drawer', async () => {
     renderBoard();
 
@@ -1810,14 +1820,14 @@ describe('CompactChildCard', () => {
     const child = createMockChild();
     const { container } = render(<CompactChildCard issue={child} agents={[]} isSelected={true} />);
     const el = container.querySelector('[data-component="issue-card"]');
-    expect(el).toHaveClass('ring-2', 'ring-warning/70');
+    expect(el).toHaveClass('ring-2', '[--tw-ring-color:var(--selection-rail,rgb(59_130_246_/_0.5))]');
   });
 
   it('does not apply selected primitive state when isSelected is false', () => {
     const child = createMockChild();
     const { container } = render(<CompactChildCard issue={child} agents={[]} isSelected={false} />);
     const el = container.querySelector('[data-component="issue-card"]');
-    expect(el).not.toHaveClass('ring-2', 'ring-warning/70');
+    expect(el).not.toHaveClass('ring-2', '[--tw-ring-color:var(--selection-rail,rgb(59_130_246_/_0.5))]');
   });
 
   it('shows agent pulse dot when agent is running', () => {

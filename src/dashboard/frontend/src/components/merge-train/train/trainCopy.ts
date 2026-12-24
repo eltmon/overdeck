@@ -182,9 +182,20 @@ export function mergingPill(step: MergeStepKey | null): string {
   return index >= 0 ? `Merging · step ${index + 1} of ${MERGE_STEPS.length}` : 'Merging';
 }
 
+/** "Waits for 20 checks of #7227": the server's note as a sentence start. */
+export function waitingPill(note: string): string {
+  return note.charAt(0).toUpperCase() + note.slice(1);
+}
+
 export const FAILED_PILL = 'Last merge failed';
 export const HELD_PILL = 'Waiting for batch';
 export const READY_PILL = 'Ready';
+
+/** PAN-7352: `by` is `operator`, or the id of the conversation or agent that cancelled. */
+export function autoMergeCancelledLine(by: string): string {
+  return `Auto-merge cancelled by ${by === 'operator' ? 'the operator' : by}`;
+}
+export const SCHEDULE_AGAIN_LABEL = 'Schedule again';
 
 // ─── Step tracker ─────────────────────────────────────────────────────────
 

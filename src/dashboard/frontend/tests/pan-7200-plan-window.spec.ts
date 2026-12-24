@@ -5,7 +5,7 @@
  * Runs against an isolated dashboard (its own temp `OVERDECK_HOME` and a fake `HOME`, never the
  * operator's live dashboard on :3011). `npm run build` first: the fixture serves the built frontend.
  */
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,9 +79,9 @@ async function answerPlan(context: BrowserContext): Promise<void> {
   );
 }
 
-async function openPlanTab(page: Page): Promise<Locator> {
+async function openPlanTab(page: Page, theme: 'light' | 'dark' = 'light'): Promise<Locator> {
   await answerPlan(page.context());
-  await openSeededHome(page, dashboard.baseUrl, { theme: 'light', needsYou: false });
+  await openSeededHome(page, dashboard.baseUrl, { theme, needsYou: false });
   await page.goto(`${dashboard.baseUrl}/command-deck/overdeck/PAN-101?tab=plan`, { waitUntil: 'domcontentloaded' });
   const panel = page.getByTestId('drawer-tab-panel-plan');
   await expect(panel.getByRole('button', WINDOW_BUTTON)).toBeVisible({ timeout: 30_000 });
@@ -120,6 +120,48 @@ test('the Plan tab opens the live plan at the map, read only', async ({ page }) 
   await expect(plan.locator('.state').first()).toHaveText('In progress');
   await expect(plan.getByRole('button', { name: /^(Edit|Add|Manage)/ })).toHaveCount(0);
 });
+
+/** The viewer's own colors in Blueprint, the palette of the npx page. In another theme they come from that theme's page. */
+const BLUEPRINT = {
+  light: { '--x-done': '#4d8b12', '--x-live': '#1d5fc4', '--x-broken': '#dc2626', '--x-head': '#102535', '--x-export': '#97edd3', '--x-on-export': '#102535' },
+  dark: { '--x-done': '#8fcf4c', '--x-live': '#5b9dff', '--x-broken': '#ef4444', '--x-head': '#0a1620', '--x-export': '#97edd3', '--x-on-export': '#0a1620' },
+};
+const OTHER_THEMES = {
+  '--x-done': 'var(--success)', '--x-live': 'var(--info)', '--x-broken': 'var(--destructive)',
+  '--x-head': 'var(--card)', '--x-export': 'var(--x-fill)', '--x-on-export': 'var(--primary-foreground)',
+};
+
+for (const theme of ['blueprint', 'broadsheet', 'ledger'] as const) {
+  test(`the viewer keeps its colors in ${theme}, in the Plan tab and in its own window`, async ({ browser }) => {
+    writeFileSync(path.join(dashboard.home, 'config.yaml'), `ui:\n  theme: ${theme}\n`);
+    await expect.poll(async () => ((await (await fetch(`${dashboard.baseUrl}/api/settings`)).json()) as { ui?: { theme?: string } }).ui?.theme).toBe(theme);
+    for (const mode of ['light', 'dark'] as const) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 920 } });
+      try {
+        const page = await context.newPage();
+        const panel = await openPlanTab(page, mode);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        const { popup, plan } = await moveOut(page, panel, 'PAN-101 plan');
+        await expect(popup.locator('html')).toHaveAttribute('data-theme', theme);
+        const expected = theme === 'blueprint' ? BLUEPRINT[mode] : OTHER_THEMES;
+        for (const [place, viewer] of [['tab', panel], ['window', plan]] as const) {
+          const wrong = await viewer.locator('#app').evaluate((app, wanted) => {
+            const box = app.appendChild(document.createElement('i'));
+            const color = (value: string) => { box.style.color = value; return getComputedStyle(box).color; };
+            const problems = Object.entries(wanted).filter(([name, value]) => color(`var(${name})`) !== color(value)).map(([name]) => `${name} is ${color(`var(${name})`)}`);
+            box.remove();
+            return problems;
+          }, expected);
+          expect(wrong, `${place}, ${mode}`).toEqual([]);
+          await expect(viewer.locator('#app')).toHaveCSS('color-scheme', mode);
+          await viewer.page().screenshot({ path: test.info().outputPath(`${theme}-${mode}-${place}.png`) });
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  });
+}
 
 test('an edited copy opens no window and keeps its edit', async ({ page }) => {
   const panel = await openPlanTab(page);

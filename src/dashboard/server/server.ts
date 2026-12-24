@@ -40,6 +40,7 @@ import { layer as BrowserProfilesBaseLive } from '../../lib/browser/profiles.js'
 import { layer as BrowserCookieImportBaseLive } from '../../lib/browser/cookie-import/service.js';
 import { layer as BrowserExtensionsBaseLive } from '../../lib/browser/extensions/service.js';
 import { layer as BrowserPasswordsLive } from '../../lib/browser/passwords/service.js';
+import { guardConnections } from '../../lib/connection-guard.js';
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
@@ -83,6 +84,7 @@ import { selfPullRequestsRouteLayer } from './routes/self-pull-requests.js'
 import { githubStateRouteLayer } from './routes/github-state.js'
 import { selfMemoryRouteLayer } from './routes/self-memory.js'
 import { agentRequestsRouteLayer } from './routes/agent-requests.js'
+import { agentQuestionsRouteLayer } from './routes/agent-questions.js'
 import { lanesRouteLayer } from './routes/lanes.js'
 import { workspacesRouteLayer } from './routes/workspaces.js'
 import { workspaceRegistryRouteLayer } from './routes/workspace-registry.js'
@@ -116,6 +118,7 @@ import { machinesProjectsRouteLayer } from './routes/machines-projects.js'
 import { fleetAwarenessRouteLayer } from './routes/fleet-awareness.js'
 import { staticFileResponse } from './static-file.js'
 import { needsYouRouteLayer } from './routes/needs-you.js'
+import { pageStatusRouteLayer } from './routes/page-status.js'
 import { factoryResultsRouteLayer } from './routes/factory-results.js'
 import { deliveryMetricsRouteLayer } from './routes/delivery-metrics.js'
 import { projectIssuesRouteLayer } from './routes/project-issues.js'
@@ -126,6 +129,7 @@ import { costsDigestRouteLayer } from './routes/costs-digest.js'
 import { issueWorkspaceRouteLayer } from './routes/issue-workspace.js'
 import { issueMembersRouteLayer } from './routes/issue-members.js'
 import { ticketWorkRouteLayer } from './routes/tickets.js'
+import { epicsRouteLayer } from './routes/epics.js'
 import { displayCurrencyRouteLayer } from './routes/display-currency.js'
 import { fleetUsageRouteLayer } from './routes/fleet-usage.js'
 import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
@@ -278,7 +282,9 @@ import { buildDashboardHealthResponse } from './health-response.js';
  * declarations do not account for.
  */
 export function installRawNodeHandlers(nodeServer: NodeServer): void {
-  // PAN-5492 D-6: first of all, so no upgrade listener registered after it runs for an MCP relay socket.
+  // PAN-7249: before everything, so each connection keeps an error listener whatever takes it.
+  guardConnections(nodeServer);
+  // PAN-5492 D-6: the first upgrade route, so no other route and no Effect handler sees an MCP relay socket.
   setupRelayIngressGuard(nodeServer);
   // PAN-5649 D14: first among the rest, so a marked wake-host request reaches none of them.
   setupWorkspaceWakeHost(nodeServer);
@@ -327,9 +333,9 @@ function bindAgentApiSocket(nodeServer: NodeServer): void {
 const HttpServerLive = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
-    // Always use Node's http.createServer() so we can attach the raw WebSocket
-    // terminal handler via the 'upgrade' event BEFORE Effect registers its own
-    // upgrade listeners. Bun fully implements Node's http module, so this works
+    // Always use Node's http.createServer() so we can attach the raw
+    // WebSocket routes (upgrade-dispatcher.ts) BEFORE Effect registers its own
+    // upgrade listener. Bun fully implements Node's http module, so this works
     // in both runtimes. BunHttpServer.layer was used previously but it uses
     // Bun.serve() which doesn't expose a raw upgrade event — that broke /ws/terminal.
     const [NodeHttpServer, NodeHttp] = yield* Effect.all([
@@ -517,6 +523,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   githubStateRouteLayer, // PAN-6698
   selfMemoryRouteLayer,
   agentRequestsRouteLayer,
+  agentQuestionsRouteLayer,
   lanesRouteLayer,
   workspacesRouteLayer,
   workspaceRegistryRouteLayer,
@@ -664,6 +671,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   machinesProjectsRouteLayer,
   fleetAwarenessRouteLayer,
   needsYouRouteLayer,
+  pageStatusRouteLayer,
   factoryResultsRouteLayer,
   deliveryMetricsRouteLayer,
   projectIssuesRouteLayer,
@@ -674,6 +682,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   issueWorkspaceRouteLayer,
   issueMembersRouteLayer,
   ticketWorkRouteLayer,
+  epicsRouteLayer,
   displayCurrencyRouteLayer,
   fleetUsageRouteLayer,
   settingsResolvedRouteLayer,

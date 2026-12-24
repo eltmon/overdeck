@@ -1,7 +1,7 @@
 /**
  * PAN-6979 · the workspace page's Conversations panel (approved design, item
  * 6). It lists every conversation tied to the ticket (`useTicketConversations`:
- * the issue link, a cwd inside a member worktree, cost on the issue, and the
+ * the issue link, a cwd inside a member worktree, work on the issue, and the
  * linked machines' rows that name the ticket), each with its harness, model,
  * state and why it belongs here.
  *
@@ -21,7 +21,7 @@ import { cn } from '../../lib/utils';
 import type { ChatMessage } from '../chat/chat-types';
 import { openConversationRoute } from '../chat/ConversationMachineBanner';
 import { chipMachineLabel } from '../CommandDeck/LinkedConversationRow';
-import { useTicketConversations, type TicketConversation } from '../issue-detail/useIssueConversations';
+import { issueWorkText, useTicketConversations, type TicketConversation } from '../issue-detail/useIssueConversations';
 import type { IssueMemberRow } from '../issue-detail/AddMemberRepository';
 import { HARNESS_BRANDS } from '../shared/branding';
 import { LinkConversationPanel } from './LinkConversationPanel';
@@ -40,8 +40,7 @@ export function conversationReason(row: TicketConversation, issueId: string, mem
     if (!member || member.isHome) return 'Started in this workspace';
     return `Ran in the ${member.key} checkout`;
   }
-  if (row.matchedBy === 'cost') return `Cost recorded on ${issueId}`;
-  return 'Linked to this ticket';
+  return (row.issueWork && issueWorkText(row.issueWork)) || 'Linked to this ticket';
 }
 
 function metaLine(row: TicketConversation): string {
@@ -170,7 +169,7 @@ export function TicketConversationsPanel({ issueId, members }: { issueId: string
         </ul>
       )}
       <p className="text-[12px] text-muted-foreground">
-        Shown: conversations linked to {issueId}, conversations that ran in one of its checkouts, and conversations a linked machine reports for the key.
+        Shown: conversations linked to {issueId}, conversations that ran in one of its checkouts, wrote its commits or reviewed it, and conversations a linked machine reports for the key.
       </p>
       {peek ? <PeekDrawer row={peek} onClose={() => setPeek(null)} /> : null}
     </section>

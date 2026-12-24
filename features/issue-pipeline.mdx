@@ -27,10 +27,20 @@ Start an issue with `pan start <id>`. When the issue has no plan yet, `pan start
 ```bash
 pan start <id> --plan interactive   # Full interview before work starts
 pan start <id> --plan auto          # Non-interactive planning, no questions
+pan start <id> --plan inline        # One session writes a short plan and builds it
 pan start <id> --plan skip          # Skip planning; synthesize a minimal xBRIEF
 ```
 
-Which mode runs when you omit `--plan` follows a fixed order: the `--plan` flag, then the deprecated `--auto` flag (treated as `skip`), then the `planning.default_mode` config key, then the shipped default, `auto`.
+Which mode runs when you omit `--plan` follows a fixed order: the `--plan` flag, then the deprecated `--auto` flag (treated as `skip`), then the `planning.default_mode` config key, then the shipped default, `auto`. `planning.default_mode` accepts `interactive`, `auto` and `skip`, not `inline`.
+
+When the result is `auto` and you gave no flag, `pan start` picks `inline` for an issue whose [backlog](/features/flywheel) size is `XS` and whose backlog planning is `auto`. This is the small path: the work agent starts at once, writes and finalizes its own plan, then builds it in the same session. `pan start` prints which way it took and why:
+
+```text
+Small path for PAN-123: one session plans and builds (backlog size XS).
+A planner plans PAN-124 first: its backlog size is M, not XS.
+```
+
+Pass `--plan auto` to use a planner for any issue. The small path never runs for an issue with the label `architecture`, `substrate-improvement` or `security`, an issue whose labels cannot be read, a remote start, an active swarm, a Deft issue, an issue that spans projects, or a project with `push_policy: operator`. There `--plan inline` exits 1 and names the reason. See [Plan a small issue in the work session](/features/planning#plan-a-small-issue-in-the-work-session).
 
 Planning runs only when the issue has no plan yet. Once a plan exists, `--plan` is ignored and the work agent starts directly. With `auto` or `interactive`, `pan start` never stops at Planned: the work agent starts on its own as soon as planning finalizes.
 
@@ -55,11 +65,11 @@ In a project with `push_policy: operator` the agent commits locally and never pu
 
 ## Verification
 
-Once `pan done` pushes, the dashboard runs the project's quality gates against the PR head before review starts. Gates come from `quality_gates` in `projects.yaml` (see [Projects](/configuration/projects)), or default to typecheck, lint and test.
+Once `pan done` pushes, the dashboard runs the project's quality gates against the PR head. Gates come from `quality_gates` in `projects.yaml` (see [Projects](/configuration/projects)), or default to typecheck, lint and test.
 
 The per-project `verification.tests` setting in `projects.yaml` picks `ci` or `local` test mode, and when it is unset Overdeck detects it: `ci` when a GitHub Actions workflow runs a recognizable test job on pull requests, otherwise `local`. In CI mode the host skips its own test gate, because the CI test job on the PR head is the test gate.
 
-A failed gate sends the work agent a message naming the failed check and asking it to fix, push and request review again. Review never starts until verification passes. Overdeck allows up to 3 attempts per PR head; on the last attempt, or when the same check fails twice in a row, it pauses the work agent with a Needs-you signal instead of retrying further.
+A failed gate sends the work agent a message naming the failed check and asking it to fix, push and request review again. Review starts beside the slow gates, as soon as the target branch is synced and the quick checks have passed. Its verdict counts only when verification passes on the same commit; a failed gate stops the review. Overdeck allows up to 3 attempts per PR head; on the last attempt, or when the same check fails twice in a row, it pauses the work agent with a Needs-you signal instead of retrying further.
 
 A test-skip gate runs alongside the others: an added `.skip`, `.only` or `xit` always fails it, and removing tests fails it too unless the whole diff balances or the tested subject was deleted. An operator can let one net test removal through with `pan review waive-test-removal`.
 
@@ -219,7 +229,7 @@ The verdict is a pull request review: approve, or request changes. Approval coun
 
 Re-request review after fixing feedback with `pan review request`, re-dispatch reviewer lanes that never reported with `pan review restart`, or stop running reviewers with `pan review abort`. See [Review commands](/cli/review-commands) for the full set. Automatic re-requests are capped at 25 per issue.
 
-There is no hard limit on review rounds, but after at least 3 rounds where the blocker count rose or stalled, automatic re-review stops and Needs you shows `Review loop not converging`. The count resets once a round is approved.
+There is no hard limit on review rounds. When the same blocker comes back after the author was told about it, the author still gets the verdict, with a note to say so on the pull request if they disagree. Overdeck then starts no further round by itself; `pan review request` does. Different blockers count as progress, and an approval starts the count again.
 
 ## Tests and UAT
 
@@ -248,6 +258,8 @@ As of this writing, the test role does not start automatically the moment review
 Needs you is the one list of things a person must act on, shown as the top bar's `Needs you · N` button and in the project Home and Board panels. It covers several different kinds of attention: pending agent questions and permission prompts, plans waiting for your approval, and `pan ask` decisions. A work agent paused after verification got stuck, a review loop that stopped converging, and a conflict-repair timeout are also announced as needing you, on the activity feed and, when a Flywheel run is active, in its own needs-you rows.
 
 An agent asks you a blocking decision with `pan ask`: `--option <label>` offers 2 to 4 choices, `--context <text>` carries what it already tried or knows, and `--withdraw` closes a request that is no longer needed. The question appears in the dashboard as a Decision dialog; whatever you pick or type arrives back in the agent's own session as a message, and the agent resumes from there.
+
+An agent that can carry on without the answer asks with `pan ask --title` instead, and the Flywheel asks all its questions this way. The question is a card in every Needs you list, on the Flywheel page, in the dock, on the page of the issue it names and on the phone. Click it to see the choices, the recommended one first, and click a choice to send it. The card says **Sent** until the agent has read the answer, and you can dismiss it earlier. If sending fails, the card stays and says why. When more than one question is open and each has a recommendation, a button such as **Accept 2 recommendations** lists the answers and then sends them together. Questions about deleting, publishing or money are never part of that: their cards say **Answer this one yourself**, and a choice needs a second click. A question whose conversation has ended says so and can be dismissed.
 
 An operator-push issue whose work is done shows as **Waiting for your push**, with each repository's branch, its commits and a button that copies the push command. The row leaves once Overdeck sees the push and the pull request.
 

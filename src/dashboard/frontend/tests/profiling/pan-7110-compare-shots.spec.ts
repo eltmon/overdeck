@@ -18,6 +18,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from '../fixtures/isolated-dashboard.js';
 import { seedEmptySnapshot } from '../fixtures/snapshot-cache.js';
 import { threadArchivedRows, threadRows, THREAD_PROJECT } from '../fixtures/conversation-thread-rows.js';
+import { pollStatusRoutes } from '../fixtures/page-status.js';
 
 const MOCKUP = process.env.PAN_7110_MOCKUP ?? '';
 const OUT = process.env.PAN_7110_SHOTS ?? '';
@@ -34,6 +35,7 @@ test.afterAll(async () => { await dashboard?.stop(); });
 async function routeReads(page: Page) {
   await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  await pollStatusRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [THREAD_PROJECT] }));

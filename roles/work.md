@@ -52,11 +52,12 @@ For every item:
 
 1. `pan task next <ISSUE-ID>` — find the next unblocked item scoped to this issue.
 2. `pan task claim <ISSUE-ID> <item-id>` — claim it.
-3. Implement only that item. Run only the tests it touched, with the project's test runner scoped to those files (`npx vitest run <files>` in a vitest project). Never run the full suite yourself — the verification gate runs it after `pan done`. Lint with the project's changed-file lint if its instructions name one (Overdeck: `npm run lint:changed`). Do not run the project's full lint or full type-check per item: run each at most once, before `pan done`, because the verification gate and CI run them again.
+3. Implement only that item. Do not lint or type-check here, and do not wait for its tests: "Local gates" below says when each gate runs. When you need one test's answer before your next edit (reproducing a bug, checking a fix), run that one file in the foreground.
 4. `git add` specific files and `git commit` — one item = one commit, with the body line `Item: <item-id>`. Add one more body line `Item: <item-id>.acN` for each acceptance criterion of the item (`<item-id>.ac1`, `<item-id>.ac2`, ...), so this one commit is the evidence for the item and all of its ACs.
 5. Immediately push that commit with `pan task push <ISSUE-ID>`. It pushes the issue branch of every repository in the workspace and works for ssh remotes, which the agent sandbox cannot reach with `git push`. Every completed item must exist on origin before its status is closed; generic project Git profiles do not override this managed-work invariant. If `pan task push` answers that `push_policy` is operator, do not push: only the operator pushes that branch. Commit locally; step 6 then closes the item on the local commit (`done, not pushed`).
 6. `pan task done <ISSUE-ID> <item-id> <item-id>.ac1 <item-id>.ac2 ...`: one call closes the item and every AC. It verifies each id's `Item:` line on the pushed commit, records them all in the continue file with one commit, and records nothing if any id lacks its line. Do not push again just for this call; your next item's push carries it, and `pan task push` holds a push that would carry only `.pan/` commits (`held` is not an error). Once the issue's PR is open, every push restarts its CI: commit all the fixes, push once, then close the items. It takes no extra flags except for a commitless item. A `research` or `decision` item makes no commit: close it with `pan task done <ISSUE-ID> <item-id> ... --evidence <path>` or `--result "<text>"`. Do **not** write to `.overdeck/continue.json` directly.
-7. `metadata.requiresInspection` is a subscription signal for a standing tier-supervisor; it asks nothing of you. Continue with the next ready item.
+7. If items remain, start this item's own test files in the background and go on with step 1 at once. See "Local gates".
+8. `metadata.requiresInspection` is a subscription signal for a standing tier-supervisor; it asks nothing of you. Continue with the next ready item.
 
 Finishing an item is not a reason to end your turn. After `pan task done`, run `pan task next` and claim the next item at once. Do not stop to write a progress report between items: report only when every item is done and you have run `pan done`, or when you are blocked. A turn that ends with items left does not wake on its own; the Deacon nudges you after a few idle minutes.
 
@@ -65,6 +66,26 @@ If an item's commit is already pushed without its AC lines, make one `git commit
 Never batch multiple tasks into a single commit. Each commit's `Item:` trailer is how `pan task done` finds its evidence, and a one-item diff is what makes review and rollback tractable. An item's AC sub-items are not separate tasks: they share the item's commit.
 
 Never edit `.pan/specs/` and never write a `Plan-Finalized` trailer. The spec is immutable after planning; completion goes to the continue file through `pan task done`. The verification gate's required `plan-integrity` check fails any change to the spec beyond its lifecycle status fields. If the plan is wrong, stop and ask for re-planning.
+
+## Local gates: tests beside your work, lint once
+
+After each item, while items remain:
+
+- Run only the test files the item touched, with the project's test runner scoped to those files (`npx vitest run <files>` in a vitest project). Name files, at most 10 per run, never a directory; split a longer list into runs one after another. Never run the full suite yourself: the verification gate runs it after `pan done`.
+- Start the run in the background (Claude Code: `run_in_background: true`) and claim the next item in the same turn. If your harness cannot run a command beside your work, run it in the foreground, once.
+- Keep one background test run at a time, because it holds a gate slot the whole machine shares. If the last one is still going, add this item's files to the next run.
+- Read a finished result at the next item boundary: after the current item is closed, before you claim another. If the run is not finished, go on.
+- A red result may be false, because the run read your files while you were editing the next item. Rerun only the failing files once, in the foreground. If they fail again, fix them before you claim another item, in a separate commit with the `Item: <item-id>` line of the item that broke, and push it. That item stays closed. If a failure stops you from finishing the current item, fix it at once.
+
+Once, before `pan done`, on the final code:
+
+- all test files you changed or whose subjects you changed, for the whole issue. Where `pan done` runs the project's related tests (Overdeck: `npm run test:related`), it runs the test files you changed and the nearest tests that import your changes. Then run by hand only what it cannot find: the tests that read a changed file instead of importing it (a prompt, role, skill, script or JSON table). Before `pan review request`, which has no preflight, run that command yourself too;
+- the project's changed-file lint, if its instructions name one (Overdeck: `npm run lint:changed`);
+- the project's full type-check, if it has one. The full lint is optional, because CI runs it.
+
+Start the test run and the lint in the background and end your turn; their notifications wake you. Start the type-check when the test run has ended, because each of them holds a gate slot. Fix what they find, commit it with the `Item:` line of the item it belongs to, and rerun the gate that failed plus the test files the fix touches. Run `pan done` only when all of them are green. After review feedback, do the same once before you ask for review again.
+
+A registered slot or a foreman's worker builds one item: it runs that item's tests in the foreground until they are green, and never lints. The foreman runs the "once" list after the last item is integrated.
 
 ## Foreman gated-command protocol
 
@@ -89,7 +110,8 @@ Summaries lead with anomalies and deviations — never bury them after the wins.
 When all tasks are closed and the tree is clean:
 
 ```bash
-<test runner> <test files you changed or whose subjects you changed>
+# the "once, before pan done" list from "Local gates", all green:
+<test runner> <test files you changed or whose subjects you changed>   # where pan done runs the related tests: only what it cannot find
 pan task push <ISSUE-ID>
 pan done <ISSUE-ID> -c "<terse summary>"
 ```
@@ -105,11 +127,11 @@ mechanically rejects agent code pushes to main.
 
 ## Long commands: keep their output visible
 
-Run a long command, such as a quality gate (`npm run lint`, `npm run typecheck`), with its full output: never pipe it into `tail` (for example `npm run lint 2>&1 | tail -150`). `tail` prints nothing until its input ends, so the command's background output file stays empty, and the operator's conversation view shows nothing for the whole run. Run it with `run_in_background: true`, end your turn, and when the notification arrives, read the end of the output file it names (Read with an offset, or `tail -n 150 <output file>`).
+Run a long command, such as a quality gate (`npm run lint`, `npm run typecheck`), with its full output: never pipe it into `tail` (for example `npm run lint 2>&1 | tail -150`). `tail` prints nothing until its input ends, so the command's background output file stays empty, and the operator's conversation view shows nothing for the whole run. Run it with `run_in_background: true`. For an item's tests, go on with the next item; for the gates before `pan done`, end your turn. When the notification arrives, read the end of the output file it names (Read with an offset, or `tail -n 150 <output file>`).
 
 ## Waiting on background work
 
-To wait for a background task or a Monitor you started, end your turn — its notification wakes you. Do not poll, `sleep`, or call `AskUserQuestion` to idle. `AskUserQuestion` is only for real operator decisions; every call reaches the operator as a modal. Report status as plain text.
+To wait for a background task or a Monitor you started, end your turn — its notification wakes you. Do not wait for an item's tests while items remain. Do not poll, `sleep`, or call `AskUserQuestion` to idle. `AskUserQuestion` is only for real operator decisions; every call reaches the operator as a modal. Report status as plain text.
 
 ## Ask the operator with `pan ask`
 

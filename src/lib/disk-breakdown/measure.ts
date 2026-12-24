@@ -4,20 +4,20 @@
  * children (`du -d 1`), the worktree list (D8), Docker (`docker system df
  * -v`), unshared bytes (D17), tool availability and same-device checks (D4).
  *
- * Every call goes through injected deps; the defaults run promisified
- * `execFile` with argument vectors (no shell, never execSync, NFR-1). One
+ * Every call goes through injected deps; the defaults run
+ * `execFileRead` with argument vectors (no shell, never execSync, NFR-1). One
  * measurer holds the D7 flag: once `du` rejects `--time`, it never passes it
  * again.
  */
-import { execFile as execFileCallback } from 'node:child_process';
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { promisify } from 'node:util';
 
 import type { DiskBreakdownFilesystem } from '@overdeck/contracts';
 
+import { execFileRead } from '../spawn-helper/client.js';
 import { sumUnsharedBytes } from '../workspace/disk-cost.js';
 import { isPathInside, type MeasuredSource } from './build.js';
+import { listKeptVolumes } from '../workspace-manager/kept-volumes.js';
 import { parseDockerSystemDfVerbose } from './docker.js';
 
 export const DU_TIMEOUT_MS = 120_000;
@@ -52,11 +52,10 @@ export interface MeasureDeps {
   now: () => Date;
 }
 
-const execFileAsync = promisify(execFileCallback);
 
 export const defaultMeasureDeps: MeasureDeps = {
   execFile: async (file, args, options) => {
-    const { stdout, stderr } = await execFileAsync(file, [...args], { ...options, encoding: 'utf8', maxBuffer: MAX_BUFFER });
+    const { stdout, stderr } = await execFileRead(file, args, { ...options, maxBuffer: MAX_BUFFER });
     return { stdout, stderr };
   },
   stat: (path) => stat(path),
@@ -331,7 +330,7 @@ export function createDiskMeasurer(deps: MeasureDeps = defaultMeasureDeps): Disk
       return {
         serverMajor: Number.isFinite(major) ? major : null,
         rootDir: info.stdout.trim(),
-        sources: parseDockerSystemDfVerbose(df.stdout, deps.now().toISOString()),
+        sources: parseDockerSystemDfVerbose(df.stdout, deps.now().toISOString(), await listKeptVolumes()),
       };
     },
 

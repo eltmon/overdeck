@@ -13,6 +13,8 @@ import { PlanDialog } from './PlanDialog';
 // PAN-1048 — SpecialistAgent type retired; specialist-style indicators now
 // derive directly from role-tagged AgentSnapshots (review / test / ship).
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
+import { toast } from 'sonner';
+import { cleanupWorkspace } from '../lib/cleanupWorkspace';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { getIssueWorkAgentMap } from '../lib/workAgents';
 import { useBulkSelection } from '../hooks/useBulkSelection';
@@ -21,6 +23,7 @@ import { matchesWorkQuery } from '../lib/work/workRoute';
 import { BulkActionBar } from './BulkActionBar';
 import { BulkAgentWarningDialog } from './BulkAgentWarningDialog';
 import { BulkCloseOutProgress, type BulkCloseResult } from './BulkCloseOutProgress';
+import { fetchCostsByIssue } from './frame/deck/useIssueCosts';
 import { useWorkspaceStackHealthQuery } from './CommandDeck/ZoneCOverviewTabs/queries';
 import {
   AgentWarningDialog,
@@ -72,12 +75,9 @@ export type { IssueCost } from './KanbanBoard/types';
 // Fetch costs for all issues
 async function fetchIssueCosts(): Promise<Record<string, IssueCost>> {
   try {
-    const res = await fetch('/api/costs/by-issue');
-    if (!res.ok) return {};
-    const data = await res.json();
     const costMap: Record<string, IssueCost> = {};
-    for (const issue of data.issues || []) {
-      costMap[issue.issueId.toLowerCase()] = issue;
+    for (const issue of await fetchCostsByIssue()) {
+      costMap[issue.issueId.toLowerCase()] = issue as unknown as IssueCost;
     }
     return costMap;
   } catch {
@@ -405,9 +405,9 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     // Cleanup workspace if requested
     if (options?.cleanupWorkspace) {
       try {
-        await fetch(`/api/issues/${issue.identifier}/cleanup-workspace`, { method: 'POST', headers: await dashboardMutationJsonHeaders(), });
+        await cleanupWorkspace(issue.identifier);
       } catch (e) {
-        console.error(`Failed to cleanup workspace for ${issue.identifier}:`, e);
+        toast.error(e instanceof Error ? e.message : `Failed to clean up the workspace of ${issue.identifier}`);
       }
     }
 

@@ -61,10 +61,11 @@ In `--auto` mode the planning agent asks no questions. It picks the most defensi
 ```bash
 pan start <id> --plan interactive   # Full interview
 pan start <id> --plan auto          # Non-interactive planning, no questions
+pan start <id> --plan inline        # One session writes a short plan and builds it
 pan start <id> --plan skip          # Skip planning; synthesize a minimal spec
 ```
 
-The precedence is the `--plan` flag, then the deprecated `--auto` flag (which means `skip`), then `planning.default_mode` in the config, then the shipped default `auto`. An invalid value fails with an error naming the three valid choices.
+The precedence is the `--plan` flag, then the deprecated `--auto` flag (which means `skip`), then `planning.default_mode` in the config, then the shipped default `auto`. Without a flag, `auto` becomes `inline` for an issue of backlog size `XS`. An invalid value fails with an error naming the valid choices; `planning.default_mode` does not accept `inline`.
 
 Starting a planning session adds the GitHub label `planning`; completing planning adds `planned`.
 
@@ -72,17 +73,38 @@ Starting a planning session adds the GitHub label `planning`; completing plannin
 
 Skip planning (`pan start <id> --plan skip`) only for small, obvious changes. The synthesized one-item spec has no PRD, no checklist detail, and no plan critic. Use `--plan auto` when the issue is clear but not trivial, and `--plan interactive` when the scope needs your decisions. Set the default with `planning.default_mode`.
 
+## Plan a small issue in the work session
+
+On the small path no planner runs. The work agent writes the plan, runs `pan plan finalize`, and builds the plan in the same session. `pan start` takes this path on its own for an issue of backlog size `XS`, and `pan start <id> --plan inline` asks for it. [Start an issue](/features/issue-pipeline#start-an-issue) lists the issues it never applies to.
+
+- **Limit without a PRD.** The plan needs no PRD when it has at most 3 items and names at most 6 different files. A pattern such as `src/lib/*` counts as over the limit. Above the limit, finalize exits `4`; the agent then writes a PRD of at least 20 lines and continues in the same session.
+- **What still runs.** The xBRIEF quality lint, the workflow check, the protected scenario check, the plan integrity check, verification, CI and review run as for any other plan.
+- **Order.** `pan task claim` and `pan task done` refuse until the plan is finalized.
+- **Once.** The work agent can finalize one time. A plan that turns out to be wrong needs re-planning by a planner.
+
 ## The PRD draft
 
-The PRD is a markdown brief at `.pan/drafts/<issue>.md`. A human can write it, or a planning agent authors a workspace-local draft that gets promoted there. Because a model, not a senior engineer, executes the plan, the PRD carries implementation detail: exact files, before and after code, and numbered work items, not just the what and the why.
+The PRD is a markdown brief at `.pan/drafts/<issue>.md`. A human can write it, or a planning agent authors a workspace-local draft that gets promoted there. Because a model, not a senior engineer, executes the plan, the PRD carries implementation detail: exact files, decisions with their reason, and numbered work items, not just the what and the why. A before and after snippet appears only for a signature, a schema, a query or a line that is easy to get wrong.
 
-`pan plan finalize` will not proceed without a PRD draft of at least 20 lines. See [Finalize the plan](#finalize-the-plan).
+The length of a PRD that a planner writes follows the size of the change. Blank lines, `## Planning Q&A` and `## Critique response` do not count. A plan that needs more is split, or line 3 of the PRD gives the reason. An existing PRD is never shortened for length.
+
+| Expected changed lines | PRD lines, at most |
+| --- | --- |
+| under 300 | 80 |
+| 300 to 899 | 140 |
+| 900 and more | 200 |
+
+Each fact has one home. The how, the why and the decisions are in the PRD. Acceptance criteria, NonGoals, files and commands are only in the xBRIEF, because review reads the criteria and NonGoals from there. An item's `narrative.Action` points to its PRD work item, for example `Follow WI-2 of .pan/drafts/pan-999.md`, and adds only what the PRD lacks.
+
+`pan plan finalize` will not proceed without a PRD draft of at least 20 lines, except for a short plan on the [small path](#plan-a-small-issue-in-the-work-session). See [Finalize the plan](#finalize-the-plan).
 
 ## The xBRIEF plan
 
 The plan is an [xBRIEF](https://github.com/deftai/xBRIEF) document (current version 0.8; the old name was vBRIEF). The planner writes exactly two top level keys, `xBRIEFInfo` and `plan`; the canonical spec in `.pan/specs/` also carries a root `status` field, the lifecycle status described under [Where the plan lives](#where-the-plan-lives). `plan.items[]` is the checklist. Each item has an `id`, `title`, `status`, a `narrative.Action` (finalize's quality lint requires at least 8 words), `metadata`, and nested acceptance criteria.
 
 ### Items and acceptance criteria
+
+The planner sizes the plan by the change: 1 to 3 items under about 300 changed lines, 3 to 5 up to about 900, and 5 to 8 above that. It splits off an item only when it can be reverted on its own, built in parallel, or when later items build on it. This is guidance: finalize checks neither the number of items nor the length of the PRD.
 
 An item's acceptance criteria are child items with `metadata.kind: "acceptance_criterion"` and ids like `<item>.ac1`. The verification gate requires every acceptance criterion to be `completed` before review. A small example of the shape, two items and one dependency between them. It is not a finalize-ready plan: the quality lint (exit code `3`) also requires, per item, `metadata.files_scope`, `files_scope_confidence`, `readiness` and `requiresInspection`, a `narrative.Action` of at least 8 words, and 2 to 5 acceptance criteria (or `metadata.acJustification`) whose titles name observable behavior:
 
@@ -310,7 +332,7 @@ Open an issue and choose **Plan**. The Map view shows the plan in the plan viewe
 
 To try out changes, choose the full-screen button. You edit a copy, and the Plan tab shows your edits until you choose **Discard edits**. **Export copy** saves them as a file. Edits never change the issue's plan, because agents work from it. To change the plan itself, plan the issue again with `pan plan <id>`. You can change the inspection policy on the plan overview at any time, and it saves at once.
 
-An issue that was started without a plan shows **Plan** with a dash instead of a check mark, and the reason as its tooltip. Its Plan tab shows the brief that the agent worked from, or the issue's description when there is no brief. "No plan is on record" means that Overdeck found none. An older issue, or one from another computer, may have had one.
+An issue that was started without a plan shows **Plan** with a dash instead of a check mark, and the reason as its tooltip. Its Plan tab shows the brief that the agent worked from, or the issue's description when there is no brief. When a conversation built the issue, the Plan tab says so and links to it. "No plan is on record" means that Overdeck found none. An older issue, or one from another computer, may have had one.
 
 ### Read and edit a plan file
 
@@ -369,7 +391,7 @@ Finalize runs the PRD-first gate, then the xBRIEF quality lint, then the [protec
 | `0` | Success |
 | `1` | Other failure: no workspace or plan, a plan whose issue is unclear, promotion from a folder not named `feature-<issue>`, or a promotion that did not complete |
 | `3` | The xBRIEF quality lint or the [protected scenario check](#link-criteria-to-protected-scenarios) failed |
-| `4` | The PRD-first gate failed (no draft of at least 20 lines) |
+| `4` | The PRD-first gate failed (no draft of at least 20 lines); on the small path, the plan is over the limit of 3 items and 6 files |
 | `5` | The plan critic refused the plan |
 
 `--no-prd` bypasses the PRD gate and prints a warning. `--no-promote` stops after marking the plan `proposed`; promote it later with `pan plan done <id>` or the dashboard's `Done` button.
@@ -378,7 +400,9 @@ Finalize finds the issue from the workspace folder name when it is `feature-<iss
 
 If promotion is not confirmed (exit code `1`), for example because the dashboard was down or did not answer within 90 seconds, finalize tries to record a pending-promotion marker in the workspace and stops. Nothing retries it automatically. Once the dashboard is healthy, check whether the issue reached Planned; if it did not, run `pan plan done <id>`. The dashboard reads the plan's auto-start consent itself, so a plan that began with auto-start still starts work after `pan plan done`.
 
-After promotion, whether a work agent starts depends on how planning began. By default the issue waits in Planned with a `Start work` action. Work starts automatically when planning began with the Plan dialog's `Start work as soon as the plan is ready` checkbox checked, or when `pan start <id>` itself triggered the planning.
+When the work agent itself finalizes on the [small path](#plan-a-small-issue-in-the-work-session), no second agent starts and the spec goes straight to `active`. Finalize then also refuses, with exit code `1`, files staged outside `.pan/`, a workflow that needs an operator to start the work, and a plan that is already finalized.
+
+After any other promotion, whether a work agent starts depends on how planning began. By default the issue waits in Planned with a `Start work` action. Work starts automatically when planning began with the Plan dialog's `Start work as soon as the plan is ready` checkbox checked, or when `pan start <id>` itself triggered the planning.
 
 ## The plan critic
 

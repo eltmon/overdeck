@@ -117,10 +117,14 @@ describe('deliverReviewVerdictFeedback to a Codex-harness work agent (PAN-6190)'
       dedupKey: expect.stringMatching(/^review-feedback:pan-6039:/),
       feedbackPath,
     });
-    expect(mocks.surfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith('PAN-6039', result.undeliveredReason, expect.objectContaining({
-      specialist: 'review-agent',
-      feedbackPath,
-    }));
+    // PAN-7274: no row from here; the patrol that reads the entry raises it and clears it again.
+    expect(mocks.surfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+  });
+
+  it('raises the row at once for an issue with no workspace, which has no journal', async () => {
+    mocks.messageAgent.mockRejectedValue(new Error('pane gone'));
+    const result = await deliverReviewVerdictFeedback({ issueId: 'PAN-6039', verdict: 'blocked', workspacePath: join(workspace, 'gone') });
+    expect(mocks.surfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith('PAN-6039', result.undeliveredReason, expect.objectContaining({ specialist: 'review-agent' }));
   });
 
   it('journals feedback.undelivered when no live work agent can be resolved', async () => {

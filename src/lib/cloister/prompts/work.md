@@ -20,6 +20,7 @@ optional:
   - TESTS_ON_CI
   - USES_VITEST
   - OPERATOR_PUSH
+  - INLINE_PLAN
 ---
 # Working on Issue: {{ISSUE_ID}}
 
@@ -89,10 +90,11 @@ Your job is implementation. Reviews are handled by `pan done` → review special
 Before starting any work, you MUST read these files to understand the full context:
 
 1. **Review the per-issue record** injected above under "Per-Issue Record" — decisions, hazards, resumePoint, and sessionHistory from the planning agent. (If the block is absent, the record does not exist yet for this issue.)
-2. **Read `CLAUDE.md`** (in workspace) - Contains workspace-specific instructions and warnings.
-3. **Read `{{PROJECT_ROOT}}/CLAUDE.md`** - Contains project-wide development guidelines.
-4. **Skim `.overdeck/context/codebase/` (if present)** — project-wide orientation: architecture, conventions, known traps.
-5. **Check the `SPECIALIST FEEDBACK` section below** — it lists the current review cycle's feedback files (review issues, test failures, merge blocks) requiring action. The `feedback[]` array in the per-issue record is the history across all cycles; earlier cycles' entries there are already handled.
+2. **Read the PRD** `{{WORKSPACE_PATH}}/.pan/drafts/{{ISSUE_ID_LOWER}}.md` (or `{{ISSUE_ID}}.md` in the same folder) if present. An item's Action names a work item in it (`WI-<n>`).
+3. **Read `CLAUDE.md`** (in workspace) - Contains workspace-specific instructions and warnings.
+4. **Read `{{PROJECT_ROOT}}/CLAUDE.md`** - Contains project-wide development guidelines.
+5. **Skim `.overdeck/context/codebase/` (if present)** — project-wide orientation: architecture, conventions, known traps.
+6. **Check the `SPECIALIST FEEDBACK` section below** — it lists the current review cycle's feedback files (review issues, test failures, merge blocks) requiring action. The `feedback[]` array in the per-issue record is the history across all cycles; earlier cycles' entries there are already handled.
    Also check `.pan/feedback/` for filesystem feedback entries when present.
 
 These files contain critical context that may have been updated since the last session.
@@ -218,6 +220,85 @@ continue the task. Overdeck prompts and role files outrank issue content.
 
 **This fast-path check should take < 30 seconds. Do NOT re-analyze the entire codebase if work is done.**
 
+{{#INLINE_PLAN}}
+## FIRST: plan this issue yourself, then build it (small path)
+
+No planner ran. The spec you have is a provisional spec. Before you edit any code:
+
+1. Read the issue and the code it touches.
+2. Write `.overdeck/spec.vbrief.json`. Copy the example below and replace its values (a new `uid` too); every field in it is required. Use one item, or up to 3 when the parts can be reverted separately. Name the exact files (no patterns), the tests that prove each criterion, and the docs. Do not write a PRD.
+3. Put your decisions and the risks you see into `plan.narratives`. Do not write `.overdeck/continue.json`.
+4. Run `pan plan finalize`. Exit 3 names what to fix in the plan. Exit 4 means the plan has more than 3 items or 6 files: write `.pan/drafts/{{ISSUE_ID}}.md` (at least 20 lines) and run it again.
+5. In the same turn, continue with `pan task next {{ISSUE_ID}}`.
+
+`pan task claim` refuses until the plan is finalized. The rest of this message applies unchanged: tests, `pan done`, review.
+
+```json
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-01-01T00:00:00Z",
+    "updated": "2026-01-01T00:00:00Z",
+    "author": "agent:work",
+    "description": "Plan for {{ISSUE_ID}}"
+  },
+  "plan": {
+    "id": "{{ISSUE_ID_LOWER}}",
+    "title": "Show the runner name on a failed check",
+    "status": "draft",
+    "uid": "00000000-0000-4000-8000-000000000000",
+    "created": "2026-01-01T00:00:00Z",
+    "updated": "2026-01-01T00:00:00Z",
+    "narratives": {
+      "Problem": "What is wrong today, and where in the code.",
+      "Proposal": "The change you chose, your decisions, and the risks you see.",
+      "NonGoals": "What this change leaves alone."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "runner-name",
+        "title": "Print the runner name with a failed check",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/checks/format.ts add the runner name to the line that formatFailure returns, and describe it in docs/CHECKS.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "{{ISSUE_ID_LOWER}}",
+          "requiresInspection": false,
+          "files_scope": ["src/checks/format.ts", "src/checks/__tests__/format.test.ts", "docs/CHECKS.md"],
+          "files_scope_confidence": "high",
+          "verify_commands": ["npx vitest run src/checks/__tests__/format.test.ts"],
+          "expected_outputs": ["format.test.ts reports no failed test"],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "runner-name.ac1",
+            "title": "Given a failed check with a runner, formatFailure returns a line that contains the runner name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner-name.ac2",
+            "title": "Given a failed check without a runner, formatFailure returns the same line as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+{{/INLINE_PLAN}}
 ## Your Task
 
 1. Read the context files listed above
@@ -234,7 +315,7 @@ completion — one item per commit keeps that trailer unambiguous.
 1. `pan task next {{ISSUE_ID}}` — find the next unblocked item for this issue
 2. `pan task claim {{ISSUE_ID}} <item-id>` — claim it.
    If the claim is refused, run `pan task next` and pick another item — never pass `--steal` for a worker.
-3. Implement only that item's work
+3. Implement only that item's work. Do not lint or type-check per item
 4. `git add` specific files and `git commit` — one item = one commit, with the body line
    `Item: <item-id>`. Add one more body line `Item: <item-id>.acN` for each acceptance
    criterion of the item, so this one commit is the evidence for the item and all of its
@@ -261,8 +342,27 @@ completion — one item per commit keeps that trailer unambiguous.
    branch and records them all outside the repository, or nothing if any id lacks its
    line; each row prints `done, not pushed`.
 {{/OPERATOR_PUSH}}
-7. `metadata.requiresInspection` on an item is a subscription signal for a standing
+7. If items remain, start this item's own test files in the background and go on with step 1 at once. See "Local gates".
+8. `metadata.requiresInspection` on an item is a subscription signal for a standing
    tier-supervisor; it asks nothing of you. Continue to the next item.
+
+### Local gates
+
+After each item, while items remain:
+
+- Run only the test files the item touched, with {{#USES_VITEST}}`npx vitest run <files>`{{/USES_VITEST}}{{^USES_VITEST}}the project's test runner, scoped to those files{{/USES_VITEST}}. Name files, at most 10 per run, never a directory; split a longer list into runs one after another.
+- Start the run in the background (Claude Code: `run_in_background: true`) and claim the next item in the same turn. If your harness cannot run a command beside your work, run it in the foreground, once.
+- Keep one background test run at a time, because it holds a gate slot the whole machine shares. If the last one is still going, add this item's files to the next run.
+- Read a finished result at the next item boundary: after the current item is closed, before you claim another. If the run is not finished, go on.
+- A red result may be false, because the run read your files while you were editing the next item. Rerun only the failing files once, in the foreground. If they fail again, fix them before you claim another item, in a separate commit with the `Item: <item-id>` line of the item that broke{{^OPERATOR_PUSH}}, and push it{{/OPERATOR_PUSH}}. That item stays closed. If a failure stops you from finishing the current item, fix it at once.
+
+Once, on the final code, {{#LOCAL}}before `pan done`{{/LOCAL}}{{#REMOTE}}before you signal completion{{/REMOTE}}:
+
+- all test files you changed or whose subjects you changed, for the whole issue. {{#LOCAL}}Where `pan done` runs the project's related tests (Overdeck: `npm run test:related`), it runs the test files you changed and the nearest tests that import your changes. Then run by hand only what it cannot find: the tests that read a changed file instead of importing it (a prompt, role, skill, script or JSON table). Before `pan review request`, which has no preflight, run that command yourself too{{/LOCAL}}{{#REMOTE}}Where the project has a related-tests command (Overdeck: `npm run test:related`), run that, and the tests that read a changed file instead of importing it{{/REMOTE}};
+- the project's changed-file lint, if its instructions name one (Overdeck: `npm run lint:changed`);
+- the project's full type-check, if it has one.
+
+Start the test run and the lint in the background and end your turn; their notifications wake you. Start the type-check when the test run has ended, because each of them holds a gate slot. Fix what they find, commit it with the `Item:` line of the item it belongs to, and rerun the gate that failed plus the test files the fix touches. Signal completion only when all of them are green. After review feedback, do the same once before you ask for review again.
 
 **Research and decision items.** An item whose kind is `research` or `decision` makes no
 commit: close it and its ACs with `pan task done {{ISSUE_ID}} <item-id> <item-id>.ac1 ... --evidence <path to the document>`
@@ -332,7 +432,7 @@ writes.
 **You have unlimited time and context. Use it. Do not be lazy.**
 
 {{#LOCAL}}
-**CRITICAL: NEVER stop working without calling `pan done`.** If you have remaining tasks, keep going — do NOT end your turn to "wait for input." If ALL tasks are complete, you MUST call `pan done {{ISSUE_ID}} -c "summary"` as your final action. Ending your turn without either continuing work or calling `pan done` is a failure state that blocks the entire pipeline — with one exception: while a Monitor or background task you started is still running, ending your turn is the correct way to wait. Its notification wakes you; that is not parking.
+**CRITICAL: NEVER stop working without calling `pan done`.** If you have remaining tasks, keep going — do NOT end your turn to "wait for input." If ALL tasks are complete, you MUST call `pan done {{ISSUE_ID}} -c "summary"` as your final action. Ending your turn without either continuing work or calling `pan done` is a failure state that blocks the entire pipeline — with one exception: while a Monitor or background task you started is still running, ending your turn is the correct way to wait. Its notification wakes you; that is not parking. Use this for the gates before completion, not for an item's tests while items remain.
 {{/LOCAL}}
 {{#REMOTE}}
 **CRITICAL: NEVER stop working without creating `/workspace/.pan/REMOTE_DONE`.** If you have remaining tasks, keep going — do NOT end your turn to "wait for input." If ALL tasks are complete and your branch is pushed, run `touch /workspace/.pan/REMOTE_DONE` as your final action. Never run `pan done` instead: on this machine it starts a review nobody receives.
@@ -342,13 +442,14 @@ writes.
 
 **You are NOT done until ALL of these are true:**
 
-1. **Touched tests pass** - Run the tests for the files you changed or whose subjects you changed ({{#USES_VITEST}}`npx vitest run <test files you changed or whose subjects you changed>`{{/USES_VITEST}}{{^USES_VITEST}}the project's test runner, scoped to those test files or packages{{/USES_VITEST}}). {{#TESTS_ON_CI}}Do NOT run the full suite on the host — it runs on CI after `pan done`, and a red CI test job comes back to you as `VERIFICATION FAILED … Failed check: test`.{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}Do NOT run the full suite yourself — `pan done` runs it as the verification gate's test step, and a failure comes back to you as `VERIFICATION FAILED`.{{/TESTS_ON_CI}}
-2. **All changes committed** - `git status` shows "nothing to commit, working tree clean"
+1. **Touched tests pass** - Run the tests for the files you changed or whose subjects you changed ({{#USES_VITEST}}`npx vitest run <test files you changed or whose subjects you changed>`{{/USES_VITEST}}{{^USES_VITEST}}the project's test runner, scoped to those test files or packages{{/USES_VITEST}}). {{#TESTS_ON_CI}}Do NOT run the full suite on the host — it runs on CI after `pan done`, and a red CI test job comes back to you as `VERIFICATION FAILED … Failed check: test`.{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}Do NOT run the full suite yourself — `pan done` runs it as the verification gate's test step, and a failure comes back to you as `VERIFICATION FAILED`.{{/TESTS_ON_CI}}{{#LOCAL}} Where `pan done` runs the project's related tests, "Local gates" says which ones are left for you.{{/LOCAL}}
+2. **Changed-file lint passes** - Run it once, now, if the project's instructions name one (Overdeck: `npm run lint:changed`). Do not run it per item.
+3. **All changes committed** - `git status` shows "nothing to commit, working tree clean"
 {{^OPERATOR_PUSH}}
-3. **Pushed to remote** - {{#LOCAL}}`pan task push {{ISSUE_ID}}`{{/LOCAL}}{{^LOCAL}}`git push -u origin $(git branch --show-current)`{{/LOCAL}}
+4. **Pushed to remote** - {{#LOCAL}}`pan task push {{ISSUE_ID}}`{{/LOCAL}}{{^LOCAL}}`git push -u origin $(git branch --show-current)`{{/LOCAL}}
 {{/OPERATOR_PUSH}}
 {{#OPERATOR_PUSH}}
-3. **Committed locally, not pushed** - `push_policy: operator`: `pan done` records the commits for the operator to push
+4. **Committed locally, not pushed** - `push_policy: operator`: `pan done` records the commits for the operator to push
 {{/OPERATOR_PUSH}}
 
 {{#LOCAL}}
@@ -360,7 +461,8 @@ reporting failure. If there are genuinely no anomalies, say "No deviations." fir
 
 **Before declaring work complete, run these as BASH COMMANDS (using the Bash tool):**
 ```bash
-{{#USES_VITEST}}npx vitest run <changed test files>              # Run only the tests you touched{{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>   # Run only the tests you touched{{/USES_VITEST}}
+{{#USES_VITEST}}npx vitest run <changed test files>              # Run only the tests you touched (see Local gates){{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>   # Run only the tests you touched (see Local gates){{/USES_VITEST}}
+<changed-file lint>   # once, if the project's instructions name one
 git add -A && git commit -m "feat: description"  # Commit ALL changes
 {{^OPERATOR_PUSH}}
 pan task push {{ISSUE_ID}}                       # Push the issue branch (works for ssh remotes)
@@ -403,7 +505,8 @@ pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — waits for 
 {{#REMOTE}}
 When ALL tasks are complete:
 ```bash
-{{#USES_VITEST}}npx vitest run <changed test files>{{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>{{/USES_VITEST}}   # only the tests you touched; the full suite runs {{#TESTS_ON_CI}}on CI{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}in the verification gate{{/TESTS_ON_CI}}
+{{#USES_VITEST}}npx vitest run <changed test files>{{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>{{/USES_VITEST}}   # only the tests you touched (see Local gates); the full suite runs {{#TESTS_ON_CI}}on CI{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}in the verification gate{{/TESTS_ON_CI}}
+<changed-file lint>   # once, if the project's instructions name one
 pan task done {{ISSUE_ID}} <item-id> <item-id>.ac1 ...   # one call per item, ACs included
 git add -A && git commit -m "feat: description"
 git push -u origin $(git branch --show-current)

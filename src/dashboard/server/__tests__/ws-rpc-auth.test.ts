@@ -168,7 +168,7 @@ describe('scoped /ws/rpc method groups (PAN-4645 WI-6)', () => {
     return credential;
   }
 
-  it('a machine credential may call exactly getSnapshot, replayEvents, subscribeConversationMessages, subscribeDomainEvents, subscribeTokenRate and subscribeUiCommands', async () => {
+  it('a machine credential may call exactly getSnapshot, replayEvents, subscribeConversationMessages, subscribeDomainEvents, subscribeTokenRate, subscribePageStatus and subscribeUiCommands', async () => {
     // PAN-4835: getSnapshot and replayEvents joined the table as the boot surfaces
     // every dashboard client (phone app included) needs. PAN-5349: the UI command
     // stream shares subscribeDomainEvents' read:events scope, as does PAN-7208's token rate.
@@ -178,6 +178,7 @@ describe('scoped /ws/rpc method groups (PAN-4645 WI-6)', () => {
       WS_METHODS.subscribeConversationMessages,
       WS_METHODS.subscribeDomainEvents,
       WS_METHODS.subscribeTokenRate,
+      WS_METHODS.subscribePageStatus,
       WS_METHODS.subscribeUiCommands,
     ].sort();
     expect(allowedRpcTags(MACHINE_TOKEN_SCOPES('operator'))).toEqual(machineTags);
@@ -212,8 +213,8 @@ describe('scoped /ws/rpc method groups (PAN-4645 WI-6)', () => {
     const second = await Effect.runPromise(selectRpcHandler(credential, source));
     // PAN-4835: getSnapshot and replayEvents joined the table, so a machine
     // credential allowed 4 tags (was 2); PAN-5349's subscribeUiCommands makes 5
-    // and PAN-7208's subscribeTokenRate 6.
-    expect(first).toBe(`RESTRICTED:${PanRpcGroup.requests.size - 6}`);
+    // and PAN-7208's subscribeTokenRate 6, and PAN-7177's subscribePageStatus 7.
+    expect(first).toBe(`RESTRICTED:${PanRpcGroup.requests.size - 7}`);
     expect(second).toBe(first);
     expect(builds).toHaveLength(1);
 
@@ -229,7 +230,7 @@ describe('scoped /ws/rpc method groups (PAN-4645 WI-6)', () => {
     };
     const contentTags = [
       WS_METHODS.subscribeConversationMessages, WS_METHODS.getSnapshot,
-      WS_METHODS.replayEvents, WS_METHODS.subscribeDomainEvents, WS_METHODS.subscribeTokenRate,
+      WS_METHODS.replayEvents, WS_METHODS.subscribeDomainEvents, WS_METHODS.subscribeTokenRate, WS_METHODS.subscribePageStatus,
     ];
     // With isolation on, the scopes still allow these methods, but the fence omits them.
     const omitIsolated = omittedRpcTags(isolated, { isolationEnabled: () => true });

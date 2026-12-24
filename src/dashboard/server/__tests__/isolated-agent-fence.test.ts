@@ -86,6 +86,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
       // PAN-6698: PR and CI state, and the waits on it.
       '/api/github/pull-requests/by-issue/PAN-1', '/api/github/pull-requests/eltmon/overdeck/42', '/api/github/pull-requests/eltmon/overdeck/42/wait',
       '/api/github/ci/eltmon/overdeck', '/api/github/ci/eltmon/overdeck/wait',
+      '/api/github/discussions/eltmon/overdeck/42', // PAN-7309: the filtered text of an issue or PR
       '/api/orders', '/api/orders/o1', '/api/orders/backlog-candidates', '/api/orders/o1/preview-brief', // order-book reads
     ]) {
       expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBeNull();
@@ -121,7 +122,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     // The routes an isolated agent may read, written here by hand (not derived from the fence), so a
     // drift in either direction fails the test. Self routes and the agent's own browser are allowed
     // by prefix and are not target-sensitive; the exact paths return non-conversation metadata.
-    const EXPECT_EXACT = ['/api/conversations', '/api/plan-usage', '/api/plan-usage/tightest', '/api/fleet/machines', '/api/browser/dev-servers', '/api/browser/status', '/api/skills/packs/available'];
+    const EXPECT_EXACT = ['/api/conversations', '/api/plan-usage', '/api/plan-usage/tightest', '/api/fleet/machines', '/api/browser/dev-servers', '/api/browser/status', '/api/questions', '/api/skills/packs/available'];
     const EXPECT_ALLOWED = (path: string): boolean =>
       EXPECT_EXACT.includes(path) || path.startsWith('/api/self/') || path.startsWith('/api/browser/agent/')
       // The four order-book reads, spelled out — not a blanket /api/orders/ prefix (PAN-6231).
@@ -305,6 +306,8 @@ describe('isolatedLaunchRefusal (PAN-5754)', () => {
  *   hooks, PR links), or for another credential kind (phones).
  */
 const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
+  'POST /api/questions': 'handler',
+  'POST /api/questions/:id/resolve': 'handler',
   'POST /api/agents/:id/message': 'target',
   'POST /api/agents/:id/tell': 'target',
   'POST /api/agents/:id/send-now': 'target',
@@ -442,6 +445,11 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/bot-tasks/:id/report': 'handler',
   // PAN-6944: attaching a member project; the handler refuses agent tokens as well.
   'POST /api/issues/:id/members': 'fenced',
+  // PAN-7138: what the operator stores for an epic; the handlers refuse agent tokens as well.
+  'POST /api/epics/:key/items': 'fenced',
+  'POST /api/epics/:key/items/:id/deployed': 'fenced',
+  'DELETE /api/epics/:key/items/:id': 'fenced',
+  'POST /api/epics/:key/answers': 'fenced',
   // PAN-6985: linking a conversation to a ticket; fenced for every target, the caller included.
   'PATCH /api/conversations/:name/issue': 'fenced',
 };

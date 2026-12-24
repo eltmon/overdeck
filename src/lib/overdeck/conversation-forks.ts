@@ -84,6 +84,7 @@ import { getIssueWorkspacePath } from './issue-projects.js';
 import { isAgentRole, type AgentRole } from '@overdeck/contracts';
 import { resolveForkSourceSessionFile, resolvePlainForkTargetSessionFile } from './fork-source-session.js';
 import { freshStartLaneRefusal, freshStartTitle } from './fork-fresh.js';
+import { withHandoffBranchRule } from './handoff-branch-rule.js';
 import * as self from './conversation-forks.js';
 import { FORK_MESSAGE_GONE, forkThroughBody, forkThroughOwnsPipeline, locateForkCut, resolveForkCutAt, runForkThrough, type ForkCutAt } from './conversation-fork-through.js';
 import { copyClaudeSessionBefore } from '../conversations/rewind-transcript.js';
@@ -398,8 +399,9 @@ export async function runForkPipeline(
     // PAN-4565: the source is a defaults donor only — never read its transcript.
     updateForkStatus(convName, 'spawning');
     await self.ensureForkSessionReady(conv, sessionId, false);
-    if (handoffFocus && !hold) return self.deliverForkSeed(conv, handoffFocus, 'fresh-start');
-    if (handoffFocus) holdKickoff(convName, handoffFocus);
+    const seed = handoffFocus && withHandoffBranchRule(handoffFocus);
+    if (seed && !hold) return self.deliverForkSeed(conv, seed, 'fresh-start');
+    if (seed) holdKickoff(convName, seed);
     markConversationActive(convName);
     updateForkStatus(convName, null);
     return;
@@ -517,6 +519,7 @@ export async function runForkPipeline(
     summary = await buildSummary();
   }
   updateConversationForkFallbackReason(convName, forkFallbackReason);
+  if (effectiveForkMode === 'handoff') summary = withHandoffBranchRule(summary);
   // An operator-provided title (--title / fork modal) is authoritative in every
   // mode and every fallback — re-deriving from the focus here silently
   // overwrote it once the session came up (PAN-3774).

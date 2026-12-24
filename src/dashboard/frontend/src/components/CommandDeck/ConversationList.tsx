@@ -20,9 +20,10 @@ import { useViewedConversations, withViewedRead } from '../../lib/conversationRe
 import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices } from '../../lib/useDecisions';
 import { useNow } from '../../hooks/useNow';
 import { conversationListPollMs } from '../chat/sessionStartSignal';
+import { refetchWhenShown } from '../../lib/refetchWhenShown';
 import type { Conversation } from './conversation-types';
 import styles from './styles/command-deck.module.css';
-import { fetchWithTimeout } from '../../lib/apiFetch';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import { fetchRegisteredProjects } from './UnknownProjectState';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
 import { groupNodesByProject, ProjectGroupHeader, type ConversationProjectRef } from './conversationProjectGroups';
@@ -70,11 +71,6 @@ function loadTab(): ListTab {
 
 // ─── API helpers ──────────────────────────────────────────────────────────────
 
-export async function fetchConversations(): Promise<Conversation[]> {
-  const res = await fetchWithTimeout('/api/conversations');
-  if (!res.ok) throw new Error('Failed to fetch conversations');
-  return res.json();
-}
 
 /** PAN-6485: coalesce bursts of conversation.created events (e.g. gauntlet lane launches) into one refetch. */
 export const CONVERSATION_CREATED_INVALIDATE_DEBOUNCE_MS = 750;
@@ -242,7 +238,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   useEffect(() => {
     if (conversationsListRevision <= 0) return;
     const timer = setTimeout(() => {
-      void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      refetchWhenShown(queryClient, { queryKey: ['conversations'] });
     }, CONVERSATION_CREATED_INVALIDATE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [conversationsListRevision, queryClient]);

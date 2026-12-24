@@ -51,11 +51,14 @@ import { checkStuckWorkAgents, __resetStuckWorkAgentCooldownForTests } from './s
 import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE } from './review-dispatch-failure.js';
 import { deferralRetryRefusals, deferredVerificationRetryReason, openVerificationDeferral } from './deferred-verification.js';
 import { classifyInFlightDeferredRun, escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
+import { watchUndeliveredFeedback } from './undelivered-feedback-patrol.js';
 import { surfaceVerificationFailures } from './verification-failure-patrol.js';
 import { retryDeferredHandoffs } from './deferred-handoff.js';
 import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
 import { recoverUndispatchedReviews } from './undispatched-review-recovery.js';
+import { reviewStepBehindPass } from './early-review.js';
 import { recoverSilentReviewers } from './silent-reviewer-recovery.js';
+import { remindReviewersWithoutVerdict } from './reviewer-reminder.js';
 import { reapFinishedRemoteAgents } from './remote-reap-routine.js';
 import { createDeaconTickContext, type DeaconTickContext } from './deacon-tick-context.js';
 import { releaseHeldCodeRabbitFeedback } from './coderabbit-held-release.js';
@@ -510,8 +513,9 @@ export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickC
     const issueId = workspace.issueId?.toUpperCase();
     if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
 
-    const last = lastPipelineEntry(workspace.path);
-    if (!last) continue;
+    const tail = lastPipelineEntry(workspace.path);
+    if (!tail) continue;
+    const last = await reviewStepBehindPass(issueId, workspace.path, tail) ?? tail; // PAN-7335
     if (last.type === 'review.halted') {
       const action = await rerequestHaltedReview(issueId, now);
       if (action) actions.push(action);
@@ -769,12 +773,16 @@ export async function runDeaconLite(): Promise<void> {
   await runRoutine('surfaceVerificationDeferrals', () => surfaceVerificationDeferrals(Date.now(), tick));
   // PAN-5766: the verification worker journals failures it cannot announce.
   await runRoutine('surfaceVerificationFailures', () => surfaceVerificationFailures(Date.now(), tick));
+  // PAN-7274: feedback that reached nobody: the Flywheel first, then the operator, until it is settled.
+  await runRoutine('watchUndeliveredFeedback', () => watchUndeliveredFeedback(Date.now(), tick));
   await runRoutine('recoverUndispatchedReviews', () => recoverUndispatchedReviews(Date.now(), tick));
   tick.refreshAgents();
   // PAN-4433: re-dispatch a reviewer that was dispatched but never produced output.
   await runRoutine('recoverSilentReviewers', () => recoverSilentReviewers(Date.now(), {
     listReviewStates: () => tick.getAgentStatesFiltered({ role: 'review' }),
   }));
+  // PAN-7335: one reminder for a reviewer that ended its turn without a verdict.
+  await runRoutine('remindReviewersWithoutVerdict', () => remindReviewersWithoutVerdict(Date.now(), tick));
   // PAN-4155: re-send a planning hand-off a spawn guardrail refused.
   await runRoutine('retryDeferredHandoffs', () => retryDeferredHandoffs(Date.now(), {
     liveAgentInventory: inventory,

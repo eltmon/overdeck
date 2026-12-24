@@ -26,7 +26,7 @@ import { buildConversationUrl } from '../../App/routes';
 import { ConversationSkillsField, summarizeSkills, useConversationSkillGroups } from './ConversationSkillsField';
 import { IssuePickerField } from './IssuePickerField';
 import { buildNewConversationPayload, createConversationWithOptions, createFleetConversation, fetchEffortDefault } from './newConversationApi';
-import { useNewConversationDialogStore } from './newConversationDialogStore';
+import { useNewConversationDialogStore, type NewConversationPreset } from './newConversationDialogStore';
 import { MachineField, type MachineChoice, parseNeedsInput, THIS_MACHINE, useMachineCwdHint } from './MachineField';
 import styles from './NewConversationDialog.module.css';
 import { FallbackModelNotice } from '../chat/FallbackModelNotice';
@@ -47,13 +47,13 @@ function effortLevelsFor(model: string): readonly string[] {
 
 export function NewConversationDialogHost() {
   const open = useNewConversationDialogStore((s) => s.open);
-  const projectKey = useNewConversationDialogStore((s) => s.projectKey);
+  const preset = useNewConversationDialogStore((s) => s.preset);
   const close = useNewConversationDialogStore((s) => s.close);
   if (!open) return null;
-  return <NewConversationDialog presetProject={projectKey} onClose={close} />;
+  return <NewConversationDialog preset={preset} onClose={close} />;
 }
 
-export function NewConversationDialog({ presetProject, onClose }: { presetProject?: string; onClose: () => void }) {
+export function NewConversationDialog({ preset = {}, onClose }: { preset?: NewConversationPreset; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { groups, harnessPolicy } = useAvailableModels();
   const { data: settings } = useSettingsQuery();
@@ -66,7 +66,7 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
 
   const [projectKey, setProjectKey] = useState<string | null>(null);
   const [presetApplied, setPresetApplied] = useState(false);
-  const [cwd, setCwd] = useState('');
+  const [cwd, setCwd] = useState(preset.cwd ?? '');
   const [model, setModel] = useState(() => loadStoredModel());
   const [harness, setHarness] = useState<Harness>(() => loadStoredHarness());
   const [effort, setEffort] = useState<string | null>(null);
@@ -74,8 +74,8 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
   const [bareContext, setBareContext] = useState(false);
   const [skipClaudeMd, setSkipClaudeMd] = useState(false);
   const [skillOverrides, setSkillOverrides] = useState<Record<string, boolean>>({});
-  const [issueId, setIssueId] = useState<string | null>(null);
-  const [message, setMessage] = useState('');
+  const [issueId, setIssueId] = useState<string | null>(preset.issueId ?? null);
+  const [message, setMessage] = useState(preset.message ?? '');
   const [machine, setMachine] = useState<MachineChoice>(THIS_MACHINE);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,13 +113,13 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
 
   useEffect(() => {
     if (presetApplied || !projectsFetched) return;
-    const preset = resolvePreset(projects ?? [], presetProject);
-    if (preset) {
-      setProjectKey(preset.key);
-      setCwd(preset.path);
+    const presetProject = resolvePreset(projects ?? [], preset.projectKey);
+    if (presetProject) {
+      setProjectKey(presetProject.key);
+      setCwd(preset.cwd ?? presetProject.path);
     }
     setPresetApplied(true);
-  }, [presetApplied, projectsFetched, projects, presetProject]);
+  }, [presetApplied, projectsFetched, projects, preset.projectKey, preset.cwd]);
 
   const effortLevels = effortLevelsFor(model);
   const effortSupported = effortLevels.length > 0;

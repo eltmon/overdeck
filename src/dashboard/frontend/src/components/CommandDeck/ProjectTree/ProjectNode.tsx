@@ -1,4 +1,4 @@
-import { SCAN_WORDS } from '../projectScan';
+import { keptWords, scanTime, SCAN_WORDS } from '../projectScan';
 import { useState, useCallback, useRef, useEffect, useMemo, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, MessageSquarePlus } from 'lucide-react';
@@ -47,6 +47,8 @@ interface ProjectNodeProps {
   containerStats?: Record<string, { id: string; name: string; cpuPercent: number; memoryUsage: number; status: 'running' | 'stopped' | 'unhealthy' | 'restarting' }>;
   /** PAN-7251: `features` may miss issues, so an empty list is not "none". */
   scan?: 'waiting' | 'failed';
+  /** With `scan`: when the rows from before the server's start were read. */
+  keptAt?: string;
   /** PAN-5293 F-D17: 'frame' is the left column's Issues section header. */
   variant?: 'tree' | 'frame';
   /** Controls at the right of the frame header (the filter menu). */
@@ -167,7 +169,7 @@ function ProjectNodeMenu({
   );
 }
 
-export function ProjectNode({ projectKey, name, features, selectedFeature, onSelectFeature, onSelectProject, selectedProject, selectedSessionId, onSelectSession, issueTitles, issueCosts, filter = 'all', onStopSession, onViewTerminal, onPauseSession, onResumeSession, onUnpauseSession, onRestartSession, onDeepWipe, onOpenStateDir, onViewJsonl, onCleanupOrphanedResources, onOpenPlanDialog, onNewConversation, containerStats, scan, variant = 'tree', headerActions }: ProjectNodeProps) {
+export function ProjectNode({ projectKey, name, features, selectedFeature, onSelectFeature, onSelectProject, selectedProject, selectedSessionId, onSelectSession, issueTitles, issueCosts, filter = 'all', onStopSession, onViewTerminal, onPauseSession, onResumeSession, onUnpauseSession, onRestartSession, onDeepWipe, onOpenStateDir, onViewJsonl, onCleanupOrphanedResources, onOpenPlanDialog, onNewConversation, containerStats, scan, keptAt, variant = 'tree', headerActions }: ProjectNodeProps) {
   const visibleFeatures = useMemo(() => {
     if (filter === 'all') return features;
     return features.filter((feature) =>
@@ -175,7 +177,7 @@ export function ProjectNode({ projectKey, name, features, selectedFeature, onSel
     );
   }, [features, filter]);
   // PAN-7251: no zero while the list may miss issues.
-  const countText = visibleFeatures.length === 0 && scan ? '–' : visibleFeatures.length;
+  const countText = visibleFeatures.length === 0 && scan && !keptAt ? '–' : visibleFeatures.length;
   const queryClient = useQueryClient();
   const isFrame = variant === 'frame';
   const [expanded, setExpanded] = useState(() => (isFrame ? !readIssuesCollapsed() : visibleFeatures.length > 0));
@@ -313,6 +315,12 @@ export function ProjectNode({ projectKey, name, features, selectedFeature, onSel
             {editingName ? renameField : <span className="eyebrow">Issues</span>}
             <span className={styles.featureCount} data-testid="issues-section-count">{countText}</span>
           </button>
+          {scan && keptAt && (
+            // In the header, so the rows do not move when the check ends. The column is narrow: the words are in the title.
+            <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground" data-testid="issues-kept" title={keptWords(scan, keptAt)}>
+              · {scanTime(keptAt)}
+            </span>
+          )}
           <span className={styles.frameHeaderChips} data-testid="issues-header-chips">
             <ProjectCiChip projectKey={projectKey} />
             <ProjectDeployChip projectKey={projectKey} />
@@ -402,7 +410,7 @@ export function ProjectNode({ projectKey, name, features, selectedFeature, onSel
             />
           ))
         ) : (
-          <div className={styles.emptyProject}>{scan ? SCAN_WORDS[scan].line : '(no active features)'}</div>
+          <div className={styles.emptyProject}>{scan && !keptAt ? SCAN_WORDS[scan].line : '(no active features)'}</div>
         )
       )}
     </div>

@@ -182,7 +182,7 @@ The Stage issue tab ignores, and does not write, a `?tab=` that belongs to anoth
 
 `changes`, `code`, `timeline`, `costs`, and `ship` are the old cockpit's values; both shells accept them.
 
-- **Conversation tab** — `DrawerAgentSession` in its `conversation-header` layout: a header row (the agent's name with a menu of every agent on the issue, workers included; the Conversation/Terminal toggle; Tools) and a meta row (status, branch chip with a copy-branch button, model and harness, cost, agent id, start time), then the reviewers row while a review agent is selected, then the transcript. Conversations linked to the issue, such as a supervised `pan handoff`, are in the same menu and render their own row (`useIssueConversations`, PAN-6824). A conversation that is not linked but has cost recorded on the issue is listed too (`conversations` on `GET /api/issues/:id/costs`, PAN-6829); it is the default only when the issue has no agent and no live linked conversation, and the start controls stay above its transcript while it is not working. The Flywheel's own conversation is left out. The default is a live work agent, then the newest live linked conversation, then the other agents, then an ended conversation. With no agent and no linked conversation it shows the start surface; with an ended agent selected it shows the start or resume row under the meta row. When the issue has an open PR and no agent, the start surface names the PR and gives the pick-up fix (`noAgentPrNotice`, PAN-5934).
+- **Conversation tab** — `DrawerAgentSession` in its `conversation-header` layout: a header row (the agent's name with a menu of every agent on the issue, workers included; the Conversation/Terminal toggle; Tools) and a meta row (status, branch chip with a copy-branch button, model and harness, cost, agent id, start time), then the reviewers row while a review agent is selected, then the transcript. Above the header, `IssueSessionList` lists everyone who worked on the issue, with what each one did; one click opens a row (PAN-7324). Conversations are in the same menu and render their own row (`useIssueConversations`, PAN-6824). `GET /api/issues/:id/conversations` (`listConversationsOnIssue`, `src/lib/overdeck/issue-conversations.ts`) finds them: rows linked to the issue, its reviewers, the sessions that signed the commits of its pull requests (`Overdeck-Conversation` and `Overdeck-Agent`, read from the clone), the conversations that opened or were given a pull request on `feature/<id>`, `feature/<id>-…` or `strike/<id>`, and those with cost on the issue. Archived rows and rows of other issues count, and such a row names its other issues. The Flywheel's own conversation counts only for commits it signed. The default is a live work agent, then a live conversation that is linked or wrote the commits, then an ended work agent, then the conversation that wrote the commits, then the other agents, then an ended conversation. The start controls stay above the transcript of a conversation that only visited the issue. The start surface with "No agent has run on this issue yet" shows only when the endpoint has answered and found nobody; with an ended agent selected it shows the start or resume row under the meta row. When the issue has an open PR and no agent, the start surface names the PR and gives the pick-up fix (`noAgentPrNotice`, PAN-5934).
 - **Plan tab** — views Map (`DrawerPlanPanel`, unchanged) and PRD (the PRD rendered inline, not in a dialog). Tasks keeps its own tab entry. The PRD view renders the PRD as a document, so PRDs over 50,000 characters still render as formatted markdown (up to 500,000; PAN-6382).
 - **Changes tab** — views Files (`ChangedFilesView`), Checks (`IssueChecksPanel`, the PR's check runs), and Artifacts (`DrawerArtifactsPanel`).
 - **Activity tab** — views Feed (`HappenedFeed` followed by `DrawerActivityPanel`) and Status history (`ActivityTab`). `DrawerActivityPanel` reads the issue's stored timeline, `GET /api/issues/:id/activity` (7 days, PAN-6732), not the browser's recent-activity cache.
@@ -304,6 +304,8 @@ The Plan phase is done only when a plan exists (PAN-7198). The server says so in
 
 `planEvidenceFor` (`src/lib/overdeck/derived-plan-fact.ts`) looks wherever the plan route looks: the spec, a workspace draft, the legacy `vbrief/` folders and the remote default branch. `phaseRailState(state, plan)` applies the fact for the strip, the rail, the dots, the peek and the Overview table. `derivePipeline` does the same for the issue tree, and `deriveStageStatuses` for `IssueHeader`. A new surface that draws phases must pass `derived?.plan` too. A skipped phase has a neutral sign, no check mark, and the reason as its tooltip.
 
+When a conversation wrote the issue's commits, the Plan tab says that the issue was built in a conversation without a plan, with a link to it (`IssueNoPlan`, PAN-7324).
+
 Only Plan can be skipped. No recorded fact says that Review or Test did not happen: a merged pull request reports no review state, and no test status is stored.
 
 ### Full-screen artifact overlays
@@ -357,10 +359,8 @@ disclosure rather than an always-open "This session" section.
 
 `src/dashboard/frontend/src/lib/__tests__/issueActions.menu-by-state.test.ts`
 pins the exact key set for ten derived states and holds every one at or under
-ten actions. It runs in CI through
-`npm run test:frontend-subset`, which reads `scripts/frontend-test-subset.txt`; add new
-must-run frontend tests to that file (one path per line, relative to `src/dashboard/frontend`)
-or CI will not see them.
+ten actions. It runs in CI, like every frontend test file that the exclusions list
+does not name (see [TESTING.md](TESTING.md), "Frontend unit tests in CI").
 
 ### Retired keys (PAN-4198)
 

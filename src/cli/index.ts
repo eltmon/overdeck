@@ -346,9 +346,14 @@ planCmd
 
 registerTellCommand(program);
 program
-  .command('ask <id> [question]')
-  .description('Ask the operator a blocking decision; it appears in the dashboard Needs-you')
-  .option('--option <label>', 'A choice the operator can pick (repeat 2-4 times)', (value: string, previous: string[] = []) => [...previous, value], [] as string[])
+  .command('ask [id] [question]')
+  .description('Ask the operator: --title asks without stopping, <issue> "<question>" asks and waits; also: list, resolve <id>')
+  .option('--title <title>', 'Ask without stopping: the question as a short title; the answer arrives as a message')
+  .option('--recommend <n>', 'With --title: the number of the choice you recommend')
+  .option('--careful', 'With --title: about deleting, publishing or money; never part of Accept all')
+  .option('--link <url>', 'With --title: a page that helps to decide')
+  .option('--no-free-answer', 'With --title: only the given choices can be picked')
+  .option('--option <label>', 'A choice the operator can pick (repeat 2-4 times); with --title: "<label> :: <what happens>"', (value: string, previous: string[] = []) => [...previous, value], [] as string[])
   .option('--context <text>', 'What you already tried or know, shown with the question')
   .option('--withdraw', 'Close your open decision request (answered another way, or no longer needed)')
   .action(lazyAction(() => import('./commands/ask.js'), 'askCommand'));
@@ -877,7 +882,8 @@ defineUpCommand(program)
           OVERDECK_TRUSTED_ORIGINS: [process.env.OVERDECK_TRUSTED_ORIGINS, `https://${traefikDomain}`].filter(Boolean).join(','),
         }
       : {};
-    const dashboardBootEnv = applyBootGateEnv({ ...process.env }, options);
+    const { SERVER_MALLOC_ENV } = await import('../lib/server-malloc-env.js');
+    const dashboardBootEnv = applyBootGateEnv({ ...SERVER_MALLOC_ENV, ...process.env }, options);
     if (options.seedFromLegacy) {
       dashboardBootEnv.OVERDECK_SEED_FROM_LEGACY = '1';
       console.log(chalk.yellow('  [--seed-from-legacy] local database will be seeded from the legacy database (conversations + in-flight state)'));

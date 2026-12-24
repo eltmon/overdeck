@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { NEEDS_YOU_FEEDS } from '../../services/needs-you-state.js';
 import { needsYouFeedsFor } from '../needs-you.js';
 
-const ALL = { revision: 4, feeds: Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, []])), unanswered: [...NEEDS_YOU_FEEDS] };
-const SHARED = ['pendingInput', 'agentRequests', 'usageLimitHold', 'backendRestart'];
+const ALL = { revision: 4, feeds: Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, []])), ages: Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, 0])), unanswered: [...NEEDS_YOU_FEEDS] };
+const SHARED = ['pendingInput', 'agentRequests', 'questions', 'usageLimitHold', 'backendRestart'];
 const feedsFor = (kind: string | undefined, viaChannel = false) => Object.keys(needsYouFeedsFor(ALL, { kind, viaChannel }).feeds);
 
 describe('needsYouFeedsFor', () => {
-  it.each(['root-session', 'internal-token'])('gives %s all nine feeds', (kind) => {
+  it.each(['root-session', 'internal-token'])('gives %s every feed', (kind) => {
     expect(feedsFor(kind)).toEqual([...NEEDS_YOU_FEEDS]);
   });
 
@@ -27,7 +27,11 @@ describe('needsYouFeedsFor', () => {
     expect(needsYouFeedsFor(ALL, { kind: 'root-session', viaChannel: false }).unanswered).toEqual([...NEEDS_YOU_FEEDS]);
   });
 
+  it("leaves the questions out for a token: an agent reads only its own, on their route (PAN-7201)", () => {
+    expect(feedsFor('token')).toEqual([...SHARED.filter((name) => name !== 'questions'), 'fleet']);
+  });
+
   it('gives an unknown caller no operator-only feed', () => {
-    expect(feedsFor(undefined)).toEqual([...SHARED, 'fleet']);
+    expect(feedsFor(undefined)).toEqual([...SHARED.filter((name) => name !== 'questions'), 'fleet']);
   });
 });

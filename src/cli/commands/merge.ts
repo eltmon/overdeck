@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { ensureInternalToken, INTERNAL_TOKEN_HEADER } from '../../lib/internal-token.js';
+import { senderFromEnv } from '../../lib/terminal-backends/prompt-guard.js';
 import { callDashboard, isConnectionRefused, isDashboardUnreachable } from './dashboard-call.js';
 
 function dashboardBaseUrl(): string {
@@ -30,11 +31,17 @@ export async function mergeCancelCommand(issueId: string, fetchImpl: typeof fetc
       method: 'DELETE',
       headers: {
         [INTERNAL_TOKEN_HEADER]: ensureInternalToken(),
+        // PAN-7352: names who cancelled on the merge train; it grants nothing.
+        'x-overdeck-sender': senderFromEnv().id,
       },
     });
 
     if (res.ok) {
-      const payload = await res.json() as { remainingActionable?: unknown };
+      const payload = await res.json() as { remainingActionable?: unknown; queued?: unknown };
+      if (payload.queued === true) {
+        console.log(`Cancelled the waiting merge of ${normalizedIssueId}`);
+        return;
+      }
       const remainingActionable = typeof payload.remainingActionable === 'number'
         ? payload.remainingActionable
         : 0;
@@ -159,7 +166,9 @@ export async function mergeIssueCommand(issueId: string, call: typeof callDashbo
       throw new Error(`'${issueId}' is not an issue id (expected PREFIX-123). To cancel an auto-merge: pan merge cancel <id>`);
     }
     requestStartedAt = Date.now();
-    const res = await call(`/api/issues/${encodeURIComponent(normalizedIssueId)}/merge`, { method: 'POST', body: {} });
+    const res = await call(`/api/issues/${encodeURIComponent(normalizedIssueId)}/merge`, {
+      method: 'POST', body: process.env.OVERDECK_AGENT_ID ? { agent: process.env.OVERDECK_AGENT_ID } : {},
+    });
     const payload = await res.json().catch(() => ({})) as { success?: unknown; message?: unknown; error?: unknown };
     if (res.ok && payload.success !== false) {
       console.log(typeof payload.message === 'string' ? payload.message : `Merge started for ${normalizedIssueId}`);
@@ -272,7 +281,7 @@ export function registerMergeCommands(program: Command): void {
 
   merge
     .command('cancel <id>')
-    .description('Cancel a pending Flywheel auto-merge during its cooldown window')
+    .description('Cancel a merge that has not started: a pending auto-merge, or one that waits in the merge queue')
     // Commander passes (arg, options, command) to the action handler; without
     // this wrapper the options object lands in mergeCancelCommand's fetchImpl
     // slot and every invocation dies with "fetchImpl is not a function" (PAN-3190).

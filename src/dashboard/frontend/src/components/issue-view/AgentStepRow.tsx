@@ -256,14 +256,14 @@ const PHASE_ICON: Record<WorkingPhase, LucideIcon> = {
 
 const PHASE_COLOR: Record<WorkingPhase, string> = {
   init: 'var(--muted-foreground)',
-  thinking: 'var(--primary)',
+  thinking: 'var(--activity)',
   bash: 'var(--warning)',
   file: 'var(--success)',
   search: 'var(--info, #3b82f6)',
   web: 'var(--info, #3b82f6)',
   agent: 'var(--signal-review, #8b5cf6)',
   tool: 'var(--muted-foreground)',
-  processing: 'var(--primary)',
+  processing: 'var(--activity)',
 };
 
 function PhaseIcon({ runtime, dotStatus }: { runtime: AgentRuntimeSnapshot | undefined; dotStatus: StatusDotStatus }): JSX.Element {
@@ -274,7 +274,7 @@ function PhaseIcon({ runtime, dotStatus }: { runtime: AgentRuntimeSnapshot | und
         <Loader2
           size={12}
           className="animate-spin"
-          style={{ color: 'var(--primary)', flexShrink: 0 }}
+          style={{ color: 'var(--activity)', flexShrink: 0 }}
         />
       );
     }
@@ -305,7 +305,8 @@ function ReviewerVerdict({ session, dotStatus, runtime }: { session: SessionNode
 }
 
 function useSessionCost(issueId: string | undefined): (session: SessionNodeType) => string | undefined {
-  const costs = useIssueCostsQuery(issueId ?? '');
+  // The sidebar has many rows, so a row must not poll by itself. An open issue view reads this answer (PAN-7177).
+  const costs = useIssueCostsQuery(issueId ?? '', { read: false });
   const { display } = useMoneyFormat();
   const sessions = costs.data?.sessions ?? [];
   return useCallback((session: SessionNodeType) => {
@@ -567,7 +568,6 @@ export function AgentStepRow({
 }: AgentStepRowProps): JSX.Element {
   const { groups } = useAvailableModels();
   const resolvedModels = useResolvedModels();
-  const costOf = useSessionCost(issueId);
   const runtime = useDashboardStore((s) => s.agentRuntimeById[session.sessionId]);
   const requestAskUserQuestionReopen = useAskUserQuestionUiStore((s) => s.requestReopen);
   const limitEntry = useHeldSession(session.tmuxSession ?? session.sessionId); // PAN-6057
@@ -579,6 +579,7 @@ export function AgentStepRow({
   const dotStatus = session.awaitingInput ? 'waiting' : deriveDotStatus(runtime, session.presence);
   const activity = effectiveActivity(runtime, session.presence);
   const isLive = session.presence === 'active' || session.presence === 'idle' || session.presence === 'suspended';
+  const costOf = useSessionCost(issueId);
   // PAN-4290: the outcome label (Merged, Review approved, …) replaces the
   // bare status word for an ended session; null while the session is live.
   const outcome = useSessionNodeOutcome(session, issueId);

@@ -25,7 +25,7 @@ export function SettingsSidebarNav({ items, activeId, onSelect }: SettingsSideba
             className={cn(
               'w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1',
               isActive
-                ? 'bg-primary/10 text-primary font-medium'
+                ? 'selected-row [--selected-bg:transparent] [--selected-fg:var(--primary)] font-medium'
                 : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
             )}
             aria-current={isActive ? 'true' : undefined}

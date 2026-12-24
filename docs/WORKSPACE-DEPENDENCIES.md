@@ -188,7 +188,7 @@ When workspaces are removed (close-out, deep-wipe):
 1. **Docker containers** are stopped via `docker compose down`
 2. **Orphaned host processes** (Vite dev servers, node processes) are killed — these survive Docker teardown and can exhaust inotify watchers
 3. **Git worktree** is removed (which removes the worktree's `node_modules`)
-4. **Docker volumes** are removed with `docker compose down -v`
+4. **Docker volumes**: caches go with the stack. After a close-out a volume that may hold data stays for 7 days; a deep-wipe removes every volume (see "Databases in containers" in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md))
 
 ---
 

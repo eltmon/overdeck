@@ -2,6 +2,7 @@
  * Unit tests for the Event Store (PAN-428 B2)
  */
 
+import { setForeignGitHubIssue } from '../../src/lib/tracker/foreign-github-issues.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { openDatabase, type SqliteDatabase } from '../../src/lib/database/driver.js';
 import { createEventStore, REPLAY_MAX_EVENTS, type DbAdapter } from '../../src/dashboard/server/event-store.js';
@@ -205,6 +206,17 @@ describe('ticketStatusKept stamping (PAN-7108)', () => {
     const events = store.readFrom(0);
     expect(events).toHaveLength(2);
     for (const event of events) expect((event.payload as { ticketStatusKept?: boolean }).ticketStatusKept).toBe(true);
+  });
+
+  it('stamps it for an issue whose GitHub number is something else (PAN-7293)', () => {
+    setForeignGitHubIssue('PAN-2', true);
+    try {
+      const store = createEventStore(db as unknown as DbAdapter, { resolveWorkspaceId: () => undefined, trackerOwnsStatus: kept });
+      store.append({ type: 'issue.statusChanged', timestamp: new Date().toISOString(), payload: statusPayload('PAN-2') } as any);
+      expect((store.readFrom(0)[0]!.payload as { ticketStatusKept?: boolean }).ticketStatusKept).toBe(true);
+    } finally {
+      setForeignGitHubIssue('PAN-2', false);
+    }
   });
 
   it('leaves the payload unchanged for a ticket the policy does not own', () => {

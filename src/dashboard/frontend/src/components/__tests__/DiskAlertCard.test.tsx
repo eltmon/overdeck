@@ -64,6 +64,13 @@ describe('DiskAlertCard', () => {
     expect(card.textContent).toContain('53.0 GiB');
   });
 
+  it('says "size unknown" for a holder that could not be measured (PAN-7347)', () => {
+    render(<DiskAlertCard decision={makeDecision(makeSnapshot({
+      holders: { measuredAt: '2026-11-06T17:00:30.000Z', incomplete: true, holders: [{ label: 'data kept until 2026-12-31 (shop_pgdata)', path: null, bytes: null }] },
+    }))} />);
+    expect(screen.getByRole('listitem').textContent).toBe('data kept until 2026-12-31 (shop_pgdata)size unknown');
+  });
+
   it('shows "Measuring space holders…" while measuring and "Some sizes timed out." when incomplete', () => {
     const measuring = makeSnapshot({ measuring: true });
     const { rerender } = render(<DiskAlertCard decision={makeDecision(measuring)} />);

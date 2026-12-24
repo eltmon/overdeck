@@ -45,6 +45,8 @@ export function guardedReviewResponse(issueId: string, guarded: GuardedReviewReq
       return jsonResponse({ success: false, error: guarded.error }, { status: 400 });
     case 'awaiting-push':
       return jsonResponse({ success: false, error: guarded.error, code: 'awaiting-push' }, { status: 409 });
+    case 'not-converging':
+      return jsonResponse({ success: false, notConverging: true, error: guarded.error, code: 'not-converging' }, { status: 409 });
     case 'no-project':
       return jsonResponse(
         {
@@ -61,13 +63,13 @@ export function guardedReviewResponse(issueId: string, guarded: GuardedReviewReq
         success: true,
         queued: true,
         alreadyRunning: true,
-        message: `Verification already running for ${issueId.toUpperCase()}; review will start automatically when it passes`,
+        message: `Verification already running for ${issueId.toUpperCase()}; review starts beside it, and its verdict counts when verification passes`,
       }, { status: 202 });
     case 'started':
       return jsonResponse({
         success: true,
         queued: true,
-        message: `Verification started for ${issueId.toUpperCase()}; review will start automatically when it passes`,
+        message: `Verification started for ${issueId.toUpperCase()}; review starts beside it, and its verdict counts when verification passes`,
         autoRequeueCount: guarded.autoRequeueCount,
         remainingRequeues: MAX_AUTO_REQUEUE - guarded.autoRequeueCount,
       }, { status: 202 });

@@ -216,6 +216,7 @@ export interface ReviewRequestRouteBody {
   alreadyPassed?: boolean;
   requeued?: boolean;
   alreadyRunning?: boolean;
+  notConverging?: boolean;
 }
 
 /**
@@ -225,7 +226,8 @@ export interface ReviewRequestRouteBody {
  */
 export function reviewRequestOutcomeFromRoute(ok: boolean, status: number, body: ReviewRequestRouteBody): ReviewRequestOutcome {
   const text = body.message ?? body.error ?? `the review route answered ${status}`;
-  if (body.alreadyMerged === true) return { requested: false, noReviewNeeded: true, reason: text };
+  // PAN-7298: the author starts the next round of a loop that does not converge; nobody has to retry it.
+  if (body.alreadyMerged === true || body.notConverging === true) return { requested: false, noReviewNeeded: true, reason: text };
   if (!ok || body.success === false) {
     return { requested: false, reason: body.error ?? body.message ?? `the review route answered ${status}` };
   }

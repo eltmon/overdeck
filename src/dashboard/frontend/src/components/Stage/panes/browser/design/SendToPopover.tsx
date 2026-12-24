@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 
-import { fetchConversations } from '../../../../CommandDeck/ConversationList';
+import { fetchConversations } from '../../../../../lib/conversationListFetch';
 import { useCreateConversation } from '../../../../frame/deck/useCreateConversation';
 import { attachNotes, type NoteDeliveryContext, type NoteSource, sendNotes, type SendTarget } from '../../../../../lib/noteDelivery';
 import { buildSendTargets, type NoteOwner, type SendTargetRow } from '../../../../../lib/noteSendTargets';

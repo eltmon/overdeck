@@ -7,12 +7,14 @@
  * setting is on.
  */
 
+import { countNeedsYou } from '@overdeck/contracts';
 import { forwardRef, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, BookOpen, FolderTree, Gauge, Home, LayoutGrid, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import type { Tab } from '../Header';
 import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from '../../lib/experimentalFeatures';
 import { useFlywheelRunning } from '../../lib/flywheelApi';
+import { needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems } from '../../lib/selectors/needsYou';
 import { isWorkTab, lastWorkTab } from '../../lib/work/workRoute';
 import { selectActivePane, usePanesStore } from '../../lib/panesStore';
@@ -57,7 +59,7 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButt
       title={collapsed ? label : undefined}
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
-      className={`list-row flex w-full items-center gap-2.5 rounded-md text-sm font-medium ${collapsed ? 'justify-center py-2' : 'px-2 py-1.5'} ${active ? 'bg-accent text-foreground' : 'text-body-foreground'}`}
+      className={`list-row flex w-full items-center gap-2.5 rounded-md text-sm font-medium ${collapsed ? 'justify-center py-2' : 'px-2 py-1.5'} ${active ? 'selected-row' : 'text-body-foreground'}`}
     >
       <Icon aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
       {!collapsed && <span className="truncate">{label}</span>}
@@ -68,7 +70,8 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButt
 
 export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProjectHome, onOpenProjectDeck, collapsed }: LeftNavProps) {
   const flywheelRunning = useFlywheelRunning();
-  const needsCount = useNeedsYouItems().length;
+  const needsCount = countNeedsYou(useNeedsYouItems());
+  const needsGaps = useNeedsYouGaps();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   const { data: experimentalFeaturesEnabled = false } = useQuery({
@@ -145,7 +148,7 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
         trailing={needsCount > 0 ? (
           <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground" data-testid="sidebar-work-count">
             <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-state-needs-you" />
-            {needsCount}
+            {needsYouCount(needsCount, needsGaps)}
           </span>
         ) : undefined}
       />

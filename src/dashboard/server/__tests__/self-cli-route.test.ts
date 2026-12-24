@@ -67,6 +67,20 @@ describe('POST /api/self/cli (PAN-5754 D-7)', () => {
     expect(runs).toEqual([]);
   });
 
+  it("runs a work agent's plan finalize under its own id and issue (PAN-7326)", async () => {
+    expect(await handleSelfCli(token('work'), { argv: ['plan', 'finalize'] }, undefined, deps())).toMatchObject({ status: 200 });
+    expect(panArgv(runs[0]!, 'plan')).toEqual(['plan', 'finalize', 'PAN-1', '--issue=PAN-1']);
+    // The command's once-only rule reads this id; without it a forwarded job would count as the operator.
+    expect(runs[0]!.env.OVERDECK_AGENT_ID).toBe('agent-pan-1');
+    expect(await handleSelfCli(token('work'), { argv: ['plan', 'finalize', '--issue', 'PAN-9'] }, undefined, deps())).toMatchObject({ status: 400 });
+    expect(await handleSelfCli(token('work'), { argv: ['plan', 'finalize', '--no-quality-lint'] }, undefined, deps())).toMatchObject({ status: 400 });
+    for (const role of ['worker', 'review', 'test']) {
+      expect(await handleSelfCli(token(role), { argv: ['plan', 'finalize'] }, undefined, deps())).toMatchObject({ status: 403 });
+    }
+    expect(await handleSelfCli(token('work'), { argv: ['plan', 'done', 'PAN-1'] }, undefined, deps())).toMatchObject({ status: 403 });
+    expect(runs).toHaveLength(1);
+  });
+
   it('refuses a role the row does not list with 403 role-not-allowed', async () => {
     expect(await handleSelfCli(token('review'), { argv: ['task', 'done', 'PAN-1', 'item-1'] }, undefined, deps()))
       .toMatchObject({ status: 403, body: { code: 'role-not-allowed' } });

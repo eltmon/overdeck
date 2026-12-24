@@ -189,6 +189,10 @@ per request — a stdio server serves one caller for its whole life.
   CLI calls `maybeForwardIsolatedVerb` (`src/cli/isolated-forward.ts`) before parsing. It never forwards a help
   request (`--help` or `-h` before any `--`, `isHelpRequest`): Commander prints the help locally, so no verb row
   lists `help` (PAN-6197). A row's `allowedTargetPositional` (the `tell` target) must pass `isolatedTargetAllowed`.
+- **Plan finalize (PAN-7326).** `pan plan finalize` is forwarded for `plan` and `work`. The job has the dashboard's
+  rights, so the server's 403 for a work agent's token does not apply to it; the command itself holds a work agent to
+  one finalize of its own provisional spec, by the `OVERDECK_AGENT_ID` the job gets from the token (`selfJobEnv`). It
+  refuses a swarm slot, whose role is also `work`. Its staged-file check runs git through `hostGitEnv`.
 - **Branch push (PAN-6131).** `pan task push <issue>` (`src/cli/commands/task-push.ts`, rules in
   `src/lib/work/branch-push.ts`) is a forwarded `work`/`strike` verb with no flags but `--json`, so the host
   pushes over ssh and the key never enters the sandbox. The workspace comes from the job's cwd
@@ -592,6 +596,38 @@ and `$2`. The parser follows `gh`: before the subcommand, any `--flag` or `-f` w
 
 GitHub branch protection holds for every client (`pan doctor` reports it). Nothing equivalent protects a grant label:
 an agent's `gh` runs with the operator's login, so GitHub records the operator as the one who set it.
+
+## What a reviewer cannot read with `gh` (PAN-7309)
+
+On a public repository anyone can write a comment, and a reviewer's verdict merges code. So the shim of an agent with
+the role `review`, or with a reviewer's session name, refuses reads that return such text (`src/lib/launcher-gh-review-reads.ts`) and names
+`pan review discussion <number>`. The dashboard serves that command (`GET /api/github/discussions/:owner/:repo/:number`,
+`src/lib/cloister/github-discussion.ts`) with the text of trusted accounts only, matched by login and account type:
+
+- Overdeck's own identities, which are the operator's account and the GitHub App's bot;
+- on a pull request that is not from a fork, the account that opened it;
+- CodeRabbit, for its reviews and review threads only.
+
+It says how many texts it left out. The title and text of an issue from any other account are left out too, also when
+the operator is its assignee, because its author can still edit it. The reviewer then judges by the plan's acceptance criteria.
+
+| Refused for a reviewer | Passes |
+| --- | --- |
+| `gh pr view --comments`; `--json` with `comments`, `reviews` or `latestReviews` | other `--json` fields, `gh pr checks`, `gh pr diff` |
+| `gh issue view` and `gh pr view` without `--json`; `gh issue` and `gh search` with `--json body` | `gh issue view <n> --json state,labels` |
+| `gh api` GET on comments, reviews, timelines, discussions, issues and event lists | pull requests, commits, checks, runs, files, an issue's labels and events |
+| `gh api graphql` with a `body…` field, or from a file it cannot read | queries without a `body…` field, mutations |
+| `gh status`, `gh project item-list` | |
+
+- **On stdout.** The refusal is printed there too and exits 1. Reviewers send stderr to `/dev/null`, and an empty
+  answer would read as "there are no comments".
+- **Overdeck's own calls pass** (`OVERDECK_GH_METERED=1`), because `pan admin specialists done review` runs in the
+  reviewer's shell and reads the pull request's comments.
+- **Registered projects only.** The route answers 403 for any other repository, whoever asks: the opener of a pull
+  request is trusted only because the repository is the operator's.
+- **What stays open.** The routes listed above that no shim can close (`/usr/bin/gh`, `curl`). The `browser_*` tools,
+  which can open a pull request's page. Titles in lists, and the text of a pull request itself (`--json body`), which a
+  stranger can write in a pull request from a fork. GitLab: its `glab` has no shim.
 
 ## The `gh` shim's polling limits (PAN-6698)
 

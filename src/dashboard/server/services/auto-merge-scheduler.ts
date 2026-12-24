@@ -30,9 +30,10 @@
  *   - the one merge gate, `evaluateIssueMergeGate`, says the PR is ready: its
  *     approval is a GitHub review of the exact head commit or a trusted
  *     verdict marker whose `sha=` names it;
- *   - the issue's latest auto-merge row allows a new one
- *     ({@link latestAutoMergeAllowsSchedule}): nothing pending or merging, no
- *     operator cancel on the issue, and no failed merge at this same PR head;
+ *   - the PR's latest auto-merge row allows a new one
+ *     ({@link latestAutoMergeAllowsSchedule}): nothing pending or merging on
+ *     the issue, no cancel of this PR (PAN-7352: a cancel does not hold a later
+ *     PR of the issue), and no failed merge at this same PR head;
  *   - the schedule door accepts it (the gate again, and no blocker label). The
  *     insert re-checks the latest row in its transaction, so a cancel that
  *     lands during the pass is never overwritten.
@@ -83,6 +84,8 @@ export interface GateCandidate {
   issueId: string;
   kind: 'feature' | 'strike';
   branch: string;
+  /** PAN-7352: the PR, to match a cancel before any forge read; absent for a merge set (see `mergeSetPr`). */
+  url?: string;
 }
 
 /** An open gate-linked PR the listing ruled out, and why (PAN-5036). */
@@ -124,7 +127,9 @@ export interface AutoMergeSchedulerDeps {
   policyRefusal?: (issueId: string, options?: { branch?: string }) => DoorResult | null;
   /** PAN-4820: the Deft human-merge hold; `deftAutoMergeHold` by default. */
   deftHold?: (issueId: string) => Promise<string | null>;
-  latestAutoMerge?: (issueId: string) => PendingAutoMerge | null;
+  latestAutoMerge?: (issueId: string, prUrl?: string | null) => PendingAutoMerge | null;
+  /** PAN-7352: a merge set's PR, from the database only, to match a cancel; `mergeSetPrOf` by default. */
+  mergeSetPr?: (issueId: string) => Promise<Pick<PrFacts, 'url'> | null>;
   /** A strike is gated on its own branch (`preferBranch: strike/<id>`). */
   mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<GateAnswer>;
   /** The schedule door; `postAutoMergeSchedulePayload` with a guarded insert by default. */
@@ -208,8 +213,9 @@ export async function listScheduleCandidates(
   const dropped = new Map<string, DroppedScheduleCandidate>();
   for (const row of rows) {
     if ((row.state ?? '').toUpperCase() !== 'OPEN' || row.mergedAt || row.isDraft) continue;
-    const candidate = gateCandidateFromBranch(row.headRefName);
-    if (!candidate) continue;
+    const linked = gateCandidateFromBranch(row.headRefName);
+    if (!linked) continue;
+    const candidate: GateCandidate = { ...linked, ...(row.url ? { url: row.url } : {}) };
     const key = candidateKey(candidate);
     const head = row.headRefOid ?? undefined;
     const at = head ? ` at ${head.slice(0, 8)}` : '';
@@ -378,13 +384,18 @@ async function defaultForgeOf(): Promise<(projectPath: string) => 'github' | 'gi
 // cycle through routes/merge-train.js, services/uat-train.js and
 // services/merge-path-owner.js. Re-exported so existing importers keep
 // resolving it from here.
-import { latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
+import { autoMergeCancelledReason, latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
 export { latestAutoMergeAllowsSchedule };
 
 /** PAN-6070: a polyrepo issue is judged by its merge-set gate; every other issue by the one-PR gate, unchanged. */
 async function defaultMergeGate(issueId: string, options?: { preferBranch?: string }): Promise<GateAnswer> {
   const { automaticMergeGate } = await import('./merge-set-gate.js');
   return automaticMergeGate(issueId, options);
+}
+
+async function defaultMergeSetPr(issueId: string): Promise<Pick<PrFacts, 'url'> | null> {
+  const { mergeSetPrOf } = await import('./merge-set-gate.js');
+  return mergeSetPrOf(issueId);
 }
 
 async function defaultRereview(issueId: string, facts: GateAnswer['facts']): Promise<string | null> {
@@ -414,6 +425,10 @@ function refusalReason(result: DoorResult): string {
     return (body as { error: string }).error;
   }
   return `schedule returned ${result.status}`;
+}
+
+function cancelledSkip(row: PendingAutoMerge): string {
+  return `${autoMergeCancelledReason(row)}; re-schedule it to resume`;
 }
 
 /** GitLab and not-opted-in polyrepo projects already reported this process, so the skip logs once. */
@@ -509,14 +524,18 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
           skip(hold);
           continue;
         }
-        const latest = latestAutoMerge(issueId);
+        const latest = latestAutoMerge(issueId, candidate.url);
         if (latest?.status === 'pending' || latest?.status === 'merging') {
           skip(`auto-merge already ${latest.status}`, { alreadyScheduled: true });
           continue;
         }
         if (latest?.status === 'cancelled') {
-          skip('auto-merge cancelled by the operator; re-schedule it to resume');
-          continue;
+          const url = candidate.url ?? (mergeSet ? (await (deps.mergeSetPr ?? defaultMergeSetPr)(issueId))?.url : null);
+          // With no URL the cancel may be for an earlier PR: the gate names the PR below.
+          if (url && !latestAutoMergeAllowsSchedule(latest, { url, headSha: null })) {
+            skip(cancelledSkip(latest));
+            continue;
+          }
         }
         // PAN-5036: ruled out by the listing; say so with the head it judged.
         if (candidate.reason) {
@@ -542,8 +561,9 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
           skip(stale ? `${reason}; ${stale}` : reason);
           continue;
         }
-        if (!latestAutoMergeAllowsSchedule(latest, gate.facts)) {
-          skip(`auto-merge ${latest?.status} for this PR head`);
+        const latestOfPr = latestAutoMerge(issueId, gate.facts.url);
+        if (latestOfPr && !latestAutoMergeAllowsSchedule(latestOfPr, gate.facts)) {
+          skip(latestOfPr.status === 'cancelled' ? cancelledSkip(latestOfPr) : `auto-merge ${latestOfPr.status} for this PR head`);
           continue;
         }
         if (!isCurrent()) return outcomes;

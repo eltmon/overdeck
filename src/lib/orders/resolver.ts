@@ -2,10 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { OrderBook } from '@overdeck/contracts';
 import type { SequenceNode } from '../backlog/types.js';
 import { parseSequenceMd } from '../backlog/sequence-io.js';
-import { LEGACY_PARKED_LABELS, PARKED_LABEL } from '../backlog/pickup.js';
 import { findProjectByPath } from '../projects.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { backlogSequencePath, listOrderBookIds, readOrderBook, readOrderBookAsync, readOrderBookIndex } from './io.js';
+import { orderIssueStateOf, peekMergeLanding } from './merge-landing.js';
 import type { OrderBookItemProgress, OrderBookProgress, OrderIssueLookup, OrderIssueState, SpanningLandings } from './types.js';
 
 const COMPLETE_STATUS = 'complete';
@@ -111,13 +111,12 @@ export const liveOrderIssueLookup: OrderIssueLookup = (issueIds) => {
     for (const issue of issues) {
       const id = issueIdentifier(issue);
       if (!wanted.has(id)) continue;
-      const labels = labelNames(issue);
-      const closed = issueIsClosed(issue);
-      result.set(id, {
+      result.set(id, orderIssueStateOf({
         issue: id,
-        open: !closed,
-        parked: labels.includes(PARKED_LABEL) || LEGACY_PARKED_LABELS.some((label) => labels.includes(label)),
-      });
+        open: !issueIsClosed(issue),
+        labels: labelNames(issue),
+        title: typeof issue.title === 'string' ? issue.title : '',
+      }));
     }
   } catch {
     // A non-server caller receives missing issue state and validation blocks safely.
@@ -317,7 +316,7 @@ function closedIssueSpans(issueId: string): boolean {
 }
 
 /** How one book item or prerequisite stands, from its tracker state (see {@link orderIssueLanding}). */
-export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' | 'terminal' | 'incomplete'>;
+export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' | 'terminal' | 'incomplete' | 'merged'>;
 
 /**
  * The one landing rule for book progress and external prerequisites.
@@ -329,6 +328,10 @@ export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' 
  * not landed and not terminal, even when parked, so a dependent stays blocked
  * and the book does not drain. The membership record is read only for
  * tracker-closed issues, so open and ordinary issues take the current path.
+ *
+ * PAN-7353: an open issue with a `true` verdict in `landings` is `merged`. It
+ * releases its dependents ({@link releasesDependents}) and is still neither
+ * closed nor terminal, so the book does not drain earlier.
  */
 export function orderIssueLanding(
   issueId: string,
@@ -340,12 +343,20 @@ export function orderIssueLanding(
   if (closed && closedIssueSpans(issueId) && landings?.get(issueId.toUpperCase()) !== true) {
     return { closed: false, parked, terminal: false, incomplete: true };
   }
-  return { closed, parked, terminal: closed || parked };
+  const merged = state?.open === true && landings?.get(issueId.toUpperCase()) === true;
+  return { closed, parked, terminal: closed || parked, ...(merged ? { merged: true as const } : {}) };
+}
+
+/** PAN-7353: whether a prerequisite in this state lets its dependents start. */
+export function releasesDependents(landing: Pick<OrderIssueLanding, 'terminal' | 'merged'>): boolean {
+  return landing.terminal || landing.merged === true;
 }
 
 export interface SpanningLandingDeps {
   /** The merge proof; defaults to `verifyEveryMemberPr` (`cloister/merge-completeness.ts`). */
   verifyMerged?: (issueId: string) => Promise<{ merged: boolean }>;
+  /** PAN-7353: the merge verdict of an open prerequisite from the last settled PR listing; defaults to `peekMergeLanding`. */
+  peekMerge?: typeof peekMergeLanding;
 }
 
 /**
@@ -402,17 +413,51 @@ export async function readSpanningLandings(
   return new Map(verdicts);
 }
 
-/** {@link readSpanningLandings} for every item and prerequisite of `books`. */
-export function readBookSpanningLandings(
+/**
+ * PAN-7353: the open ordinary prerequisites of every unfinished book whose
+ * merged pull request releases their dependents. Epics, parked issues and
+ * issues reopened after their close-out keep the tracker rule. It reads only
+ * settled PR listings, so it never waits for the forge.
+ */
+function peekPrerequisiteLandings(
+  books: readonly OrderBook[],
+  issueLookup: OrderIssueLookup,
+  peek: typeof peekMergeLanding,
+): Array<readonly [string, true]> {
+  const ids = [...new Set(books
+    .filter((book) => book.status !== COMPLETE_STATUS)
+    .flatMap((book) => book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase()))))];
+  if (ids.length === 0) return [];
+  let state: ReadonlyMap<string, OrderIssueState>;
+  try {
+    state = issueLookup(ids);
+  } catch {
+    return [];
+  }
+  return ids
+    .filter((id) => {
+      const row = state.get(id);
+      if (!row || !row.open || row.parked || row.epic || row.closedOut) return false;
+      return peek(id)?.state === 'merged';
+    })
+    .map((id) => [id, true] as const);
+}
+
+/**
+ * {@link readSpanningLandings} for every item and prerequisite of `books`, plus
+ * the merged, open ordinary prerequisites (PAN-7353).
+ */
+export async function readBookSpanningLandings(
   books: readonly OrderBook[],
   issueLookup: OrderIssueLookup = liveOrderIssueLookup,
   deps: SpanningLandingDeps = {},
 ): Promise<SpanningLandings> {
-  return readSpanningLandings(
+  const spanning = await readSpanningLandings(
     books.flatMap((book) => book.items.flatMap((item) => [item.issue, ...item.prereqs])),
     issueLookup,
     deps,
   );
+  return new Map([...spanning, ...peekPrerequisiteLandings(books, issueLookup, deps.peekMerge ?? peekMergeLanding)]);
 }
 
 /**

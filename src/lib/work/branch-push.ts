@@ -37,6 +37,7 @@ import { operatorPushRefusal } from '../projects/push-policy.js';
 
 import { pinnedGitEnv } from '../git/host-git-dir.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
+import { execFileRead } from '../spawn-helper/client.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -73,6 +74,12 @@ const defaultGit: BranchPushGit = async (args, options = {}) => {
     env: options.env,
     timeout: options.timeoutMs ?? 30_000,
   });
+  return `${stdout}${stderr}`.trim();
+};
+
+/** `trustedGitDir` only asks `rev-parse`, so this may start in the spawn helper (PAN-7253). A push never does. */
+const readGit: BranchPushGit = async (args, options = {}) => {
+  const { stdout, stderr } = await execFileRead('git', args, { env: options.env, timeout: options.timeoutMs ?? 30_000 });
   return `${stdout}${stderr}`.trim();
 };
 
@@ -116,7 +123,7 @@ async function readPointer(file: string): Promise<string | null> {
  * The git dir of the checkout at `dir`, found from the registered checkout at `sourceRepoPath`
  * and never from `dir/.git`. Throws when `dir` is not a worktree of that repository.
  */
-export async function trustedGitDir(dir: string, sourceRepoPath: string, git: BranchPushGit = defaultGit): Promise<string> {
+export async function trustedGitDir(dir: string, sourceRepoPath: string, git: BranchPushGit = readGit): Promise<string> {
   const common = await real((await git(['-C', sourceRepoPath, 'rev-parse', '--path-format=absolute', '--git-common-dir'])).trim());
   if (common === null) throw new Error(`cannot read the git dir of ${sourceRepoPath}`);
   const target = await real(dir);

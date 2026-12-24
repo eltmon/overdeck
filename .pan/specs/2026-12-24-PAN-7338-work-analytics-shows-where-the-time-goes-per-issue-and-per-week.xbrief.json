@@ -1,0 +1,1233 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T14:45:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7338: Work, Analytics shows where the time goes per issue and per week",
+    "updated": "2026-12-24T14:42:44.158Z"
+  },
+  "plan": {
+    "id": "pan-7338",
+    "title": "Work, Analytics shows where the time goes per issue and per week",
+    "status": "running",
+    "uid": "5985b68c-a4c5-40f6-972a-1592f3e48e17",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-24T14:45:00.000Z",
+    "updated": "2026-12-24T14:42:44.158Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7338",
+        "label": "PAN-7338",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7326",
+        "label": "PAN-7326",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "analytics",
+      "performance",
+      "delivery-metrics"
+    ],
+    "metadata": {
+      "sizeJustification": "Capture, store and view are one feature: rows without a view show nothing, and the view without capture is empty. The gate log could stand alone, but the issue asks for it here, and the split into running and waiting needs it. The files are mostly small new modules with their tests, plus six documentation files; existing files get one to twenty lines each.",
+      "canonicalFilename": "2026-12-24-PAN-7338-work-analytics-shows-where-the-time-goes-per-issue-and-per-week.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-7326 measured once, by hand, where the time goes between start and merge. The events it used are kept for 7 days, the workspace journal dies with the workspace, and nothing records how long a gate waited, so nobody can see whether the follow-up issues help.",
+      "Proposal": "When a pull request merges, the dashboard computes its nine steps once in the background from the journal, the transcripts, a new gate log and GitHub's jobs, and stores one row in delivery_timelines. At startup it fills in the last 7 days. The existing delivery-metrics response carries the rows, and Work, Analytics shows medians per week and the steps of one pull request.",
+      "NonGoals": "- No wait and run time in validation.ts output or the verification artifact (that is PAN-6117)\n- No change to when a gate is admitted, a review starts or a merge happens; nothing in the pipeline reads delivery_timelines\n- No timeline for open pull requests or for merges older than 7 days before the first start\n- No transcript reader for harnesses other than Claude Code and Codex\n- No polyrepo projects and no GitLab\n- No new route, setting, flag or phone screen\n- No timelines in the anonymized export"
+    },
+    "autoDecisions": [
+      {
+        "summary": "One plan instead of two sibling issues, with a size justification",
+        "rationale": "Capture without a view shows nothing and the view without capture is empty; the issue asks for both."
+      },
+      {
+        "summary": "The planner's time is counted in the nine steps, and three phase rows (planning, building, open until merged) are shown beside them",
+        "rationale": "The issue's step list has no planning step, but the measurement table it refers to has these phases, and PAN-7334 can only be judged with them."
+      },
+      {
+        "summary": "A step is Unknown when its source or a source above it is unknown",
+        "rationale": "With 'first match wins', a lower step would silently absorb the time of an unknown one."
+      },
+      {
+        "summary": "Before the gate log's capture start only the split into running and waiting is unknown; the sum is kept",
+        "rationale": "The transcript and the journal give the sum, so the first seven days are useful at once."
+      },
+      {
+        "summary": "Claude Code and Codex transcripts have a reader, other harnesses show Unknown",
+        "rationale": "These two wrote nearly all sessions of the last 14 days (875 of 878 conversations)."
+      },
+      {
+        "summary": "A second pull request of an issue starts after the merge of the first",
+        "rationale": "Otherwise an issue with six pull requests counts its time six times."
+      },
+      {
+        "summary": "A conversation's records count only while its folder is on the pull request's branch",
+        "rationale": "One conversation works on many issues at once. About half of the pull requests built in conversations get Unknown author steps by this rule, the same gap as in the PAN-7326 measurement; guessing would mix issues."
+      },
+      {
+        "summary": "A model gap over 10 minutes is not model time",
+        "rationale": "10 of 24,104 gaps in 150 transcripts were longer, and most of them were usage-limit holds."
+      },
+      {
+        "summary": "GitHub is read through the existing caller ci-repair",
+        "rationale": "A new caller name changes the contract, the telemetry and generated docs for no gain."
+      },
+      {
+        "summary": "When GitHub cannot be read, the row waits and is tried again for up to 7 days; after 24 hours a row is written with CI unknown when only the CI reads fail",
+        "rationale": "A quota pause is short; a permanent gap would be worse than a late row."
+      },
+      {
+        "summary": "Weeks are ISO weeks (UTC) of the merge",
+        "rationale": "The issue asks for ISO weeks, and a timeline exists only for merged work."
+      },
+      {
+        "summary": "A gate that runs in the background counts from its call to its task notification",
+        "rationale": "Compared with the published rows of PAN-7326: with this rule PAN-7060, PAN-7119 and PAN-7173 match within 1 minute; without it PAN-7119 shows 19 instead of 94 minutes of gates."
+      }
+    ],
+    "items": [
+      {
+        "id": "gate-log",
+        "title": "Log how long each gate waited and ran",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/gate-admission-log.ts",
+            "src/lib/cloister/quality-gate-admission.ts",
+            "tests/unit/lib/cloister/gate-admission-log.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/gate-admission-log.test.ts tests/unit/lib/cloister/quality-gate-admission.test.ts tests/unit/lib/cloister/quality-gate-admission-fifo.test.ts tests/unit/lib/cloister/quality-gate-queue-board.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "lint-file-size.sh exits 0 with quality-gate-admission.ts at or under 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 and D-6. Create gate-admission-log.ts with appendGateLog, readGateLog, pruneGateLog and gateLogEntry. In quality-gate-admission.ts call appendGateLog in release() after the slot file is removed, and in the final catch for a QualityGateAdmissionTimeoutError. The module must not import SQLite, because the Vitest global setup and the tsc wrapper load it."
+        },
+        "items": [
+          {
+            "id": "gate-log.ac1",
+            "title": "Given a fake clock on which a gate waits 4 s and runs 6 s, when release() resolves, then the day file contains exactly one new line with waitedMs 4000, ranMs 6000, the gate name and the workspace path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-log.ac2",
+            "title": "Given an admission that times out, when acquireQualityGateAdmission rejects, then the log contains one line with ranMs 0 and the waited time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-log.ac3",
+            "title": "Given an admission root in which the log cannot be written, when release() is called, then it resolves and the slot file is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-log.ac4",
+            "title": "readGateLog returns the first capture start as since, skips a torn line, and returns entries of two day files that overlap the asked range",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-log.ac5",
+            "title": "pruneGateLog removes a day file older than 30 days and preserves a newer one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-store",
+        "title": "Store one timeline row per merged pull request",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7338",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/delivery-metrics.ts",
+            "src/lib/overdeck/delivery-timelines-schema.ts",
+            "src/lib/overdeck/infra.ts",
+            "src/lib/cloister/delivery-timelines.ts",
+            "src/lib/cloister/__tests__/delivery-timelines.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/delivery-timelines.test.ts src/lib/overdeck/__tests__/schema-topups.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "typecheck completes without errors",
+            "infra.ts stays at or under 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "step-split",
+            "timeline-builder",
+            "attempts-response",
+            "steps-by-week"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add DELIVERY_STEPS, DeliveryStep, DeliveryWay, DeliveryTimeline and the optional DeliveryAttempt.timelines to the contract and rebuild packages/contracts. Add DELIVERY_TIMELINES_DDL in a module that imports nothing, and apply it through the existing DDL loop in infra.ts. Add recordDeliveryTimeline, hasDeliveryTimeline and listDeliveryTimelines in the form of delivery-facts.ts. drizzle/ stays unchanged."
+        },
+        "items": [
+          {
+            "id": "timeline-store.ac1",
+            "title": "Given a database opened through getOverdeckDatabase, then sqlite_master contains delivery_timelines and its two indexes, and a second open emits no top-up error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-store.ac2",
+            "title": "Given a stored row, when a row with the same repository and pull request number is recorded, then recordDeliveryTimeline returns false and the first row is preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-store.ac3",
+            "title": "Given a row whose steps contain null, when it is listed, then those steps are null and a step stored as 0 is 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-store.ac4",
+            "title": "listDeliveryTimelines returns only rows of the asked project whose merge lies in the range, oldest merge first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-store.ac5",
+            "title": "Given a closed database, recordDeliveryTimeline returns false and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "step-split",
+        "title": "Split a window into nine steps without overlap",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7338",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/delivery-timeline-steps.ts",
+            "src/lib/cloister/__tests__/delivery-timeline-steps.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/delivery-timeline-steps.test.ts"
+          ],
+          "expected_outputs": [
+            "delivery-timeline-steps.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "transcript-reader",
+            "timeline-github",
+            "timeline-builder"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3, D-1 and D-2. Pure functions splitSteps and journalIntervals and the Interval type; no I/O. The line order is reviewer, model, tool, gate log ran, gate log waited, gate commands plus verification (added to gate running), CI running, CI queued, review wait, rest."
+        },
+        "items": [
+          {
+            "id": "step-split.ac1",
+            "title": "Given overlapping intervals in every source, then the nine steps add up to exactly mergedMs minus startMs, and a moment covered by two lines counts for the earlier one of D-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "step-split.ac2",
+            "title": "Given a gate log of null, then gateRunning and gateWaiting are null, gateMs is their known sum, and ciRunning, runnerWait, reviewWait and still are numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "step-split.ac3",
+            "title": "Given each of the sources reviewer, author, journal and ci as null in turn, then exactly the steps that D-2 lists for it are null and the others are numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "step-split.ac4",
+            "title": "journalIntervals returns a review wait from review.requested to the next review.verdict, verification.failed or review.aborted, and ends an open interval at the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "step-split.ac5",
+            "title": "Given intervals that reach outside the window, then only the part inside the window counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "transcript-reader",
+        "title": "Read model, tool and gate time from a transcript",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/transcript-activity.ts",
+            "src/lib/cloister/__tests__/transcript-activity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/transcript-activity.test.ts",
+            "bash scripts/lint-harness-storage.sh",
+            "bash scripts/lint-harness-branches.sh"
+          ],
+          "expected_outputs": [
+            "transcript-activity.test.ts passes",
+            "both harness lints exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "It adds one new module and its test; no other item edits them."
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and D-5. One event reader per transcript kind (claude, codex) in a map keyed by kind, and one fold from events to intervals. Stream the file line by line. Include Claude subagent transcripts through the helpers in src/lib/runtimes/storage/claude-code.ts. Another kind has no reader: hasTranscriptReader returns false. Copy all four expressions of D-5 (GATE_COMMAND, QUEUED_GATE, WAIT_COMMAND, WAIT_TOOL) and follow its rule for gates in the background: without it most gate time is lost."
+        },
+        "items": [
+          {
+            "id": "transcript-reader.ac1",
+            "title": "Given a Claude and a Codex fixture that tell the same story (prompt, model, read, model, vitest run, model), then both return the same model, tool and gateCommand intervals",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-reader.ac2",
+            "title": "Given a gate call whose tool_result comes at once and whose task notification with its tool-use id comes 5 minutes later, with or without run_in_background, then a gateCommand interval of 5 minutes is returned, and model intervals in between are returned too; a background call that is no gate returns nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-reader.ac3",
+            "title": "Given a model gap of 11 minutes, a record with model <synthetic>, or calls to sleep, pan ci wait, AskUserQuestion and Agent, then no interval is returned for them; npx vitest run and npm run lint:changed return gateCommand intervals, and grep vitest returns a tool interval",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-reader.ac4",
+            "title": "Given branch feature/x, then only records with that gitBranch count, firstAt is the first of them at or after sinceMs, and folders contains their cwd values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-reader.ac5",
+            "title": "Given a session with a subagents folder, then the subagent's intervals are included; given a missing file, then the result is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "transcript-worker-job",
+        "title": "Run the transcript reader on the database worker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "tests/unit/dashboard/db-task-lanes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/db-task-lanes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "db-task-lanes.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4, last part. Add the operation readTranscriptActivity to both DashboardDbOperation unions and both switches, next to listDeliveryCostRows, and to workerLane as 'long'."
+        },
+        "items": [
+          {
+            "id": "transcript-worker-job.ac1",
+            "title": "runDashboardDbJob('readTranscriptActivity', query) returns the value readTranscriptActivity returns for the same query",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-worker-job.ac2",
+            "title": "workerLane('readTranscriptActivity') returns 'long'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-github",
+        "title": "Read the merged pull request and its CI jobs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-timeline-github.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-github.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-timeline-github.test.ts"
+          ],
+          "expected_outputs": [
+            "delivery-timeline-github.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 first part and D-7. findMergedPullRequest and readCiIntervals, with projectCiGhApi as the default API. Both reject when GitHub cannot be read. Do not parse the number out of the journal's reason text."
+        },
+        "items": [
+          {
+            "id": "timeline-github.ac1",
+            "title": "Given three merged pull requests on one branch, then findMergedPullRequest returns the latest one merged at most 60 s after the journal time, with previousMergedAt of the one before it, and null when none matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-github.ac2",
+            "title": "Given a job with created_at, started_at and completed_at, then readCiIntervals returns the queued part and the running part; a skipped job returns nothing, and a job without runner_name returns only a queued part up to completed_at",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-github.ac3",
+            "title": "Given a run with more than 100 jobs, then the jobs of every page are included; a run created outside the window is not read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-github.ac4",
+            "title": "Given an API that rejects, then both functions reject; given no runs, then both interval lists are empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-builder",
+        "title": "Build and store the timeline of one merge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-timeline-builder.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "delivery-timeline-builder.test.ts passes",
+            "lint:circular exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7"
+          ],
+          "parallelSafeReason": "It adds one new module and its test; timeline-startup edits it only after this item is done."
+        },
+        "narrative": {
+          "Action": "PRD WI-5 second part, D-2 to D-4, D-6, D-8 and D-9. buildDeliveryTimeline with every source injectable. It decides the previous merge, the sessions, the way, the gate log lines that belong to the timeline and which sources are unknown, then calls splitSteps and recordDeliveryTimeline. A project without github_repo, a polyrepo project, or a merge that already has a row returns skipped; test this too."
+        },
+        "items": [
+          {
+            "id": "timeline-builder.ac1",
+            "title": "Given an issue whose first pull request merged at T1, when its second one is built, then started_at is the first author record after T1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-builder.ac2",
+            "title": "Given a plan or work agent with a record after the previous merge and before opened_at, then way is pipeline; given a work agent with only older records and a conversation on the branch, then way is conversation and work_started_at is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-builder.ac3",
+            "title": "Given an author session of a harness without a reader inside the window, or a pull request whose conversations have no record on its branch, then the row is stored with reviewer as a number and every step after it null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-builder.ac4",
+            "title": "Given a failed read of jobs, then the result is retry with no row while the merge is younger than 24 h, and recorded with ciRunning and runnerWait null after that; a failed read of the pull request list returns retry at any age",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-builder.ac5",
+            "title": "Given gate log lines, then a line below the primary checkout in another issue's workspace, and a line in a conversation's folder that overlaps none of its gate commands, are not counted; given an author that ran Vitest and no line of its folder, then gateRunning and gateWaiting are null and gateMs is a number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-recorder",
+        "title": "Queue a timeline when a merge completes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-timeline-recorder.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-recorder.test.ts",
+            "src/dashboard/server/services/issue-pr-refresh.ts",
+            "src/dashboard/server/services/__tests__/issue-pr-refresh.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-timeline-recorder.test.ts src/dashboard/server/services/__tests__/issue-pr-refresh.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "lint:circular exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. A leaf module that imports no builder: startDeliveryTimelineRecorder takes build and pastMerges, queueDeliveryTimeline is called at the end of refreshOnPipelineJournalEntry. Tests use fake timers."
+        },
+        "items": [
+          {
+            "id": "timeline-recorder.ac1",
+            "title": "Given a build that never resolves, when refreshOnPipelineJournalEntry gets a merge.completed entry, then it returns and build was called once with the issue, time and branch; a review.verdict entry calls no build",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-recorder.ac2",
+            "title": "Given three past merges at the start, then builds start newest first and 20 s apart, never two at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-recorder.ac3",
+            "title": "Given a build that returns retry, then it starts again after 30 minutes, also for a merge that is 3 days old, and does not start again once the merge is 7 days old",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-recorder.ac4",
+            "title": "Given a build that rejects, then the next merge still starts, and the same merge queued twice is built once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-recorder.ac5",
+            "title": "Given startDeliveryTimelineRecorder was not called, when queueDeliveryTimeline gets a merge.completed entry, then it returns without a build and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-startup",
+        "title": "Fill in missing timelines when the dashboard starts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-timeline-builder.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts",
+            "src/dashboard/server/main.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-timeline-builder.test.ts",
+            "npm run lint:circular",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "delivery-timeline-builder.test.ts passes",
+            "lint:circular exits 0",
+            "main.ts stays at or under 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6, second half. Export startDeliveryTimelines(isPeer = isPeerDashboardProcess()) from the builder: on a peer do nothing; otherwise prune the gate log, then start the recorder with the real build and the merge.completed events of the last 7 days that have no row. Add the one line to main.ts after the startActivityFeedProjection line. Then do the implementation checkpoint at the end of WI-6, without opening the live database with branch code, and put its numbers in the commit message."
+        },
+        "items": [
+          {
+            "id": "timeline-startup.ac1",
+            "title": "Given three merge.completed events of which one has a row, when startDeliveryTimelines runs, then pastMerges returns the other two",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-startup.ac2",
+            "title": "Given startDeliveryTimelines(true), the peer dashboard case, then no event is read, no gate log is pruned and queueDeliveryTimeline starts no build",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-startup.ac3",
+            "title": "Given a gate log day file older than 30 days, when startDeliveryTimelines runs, then the file is removed and a newer one is preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attempts-response",
+        "title": "Return the timelines with each attempt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-attempts.ts",
+            "src/dashboard/server/services/__tests__/delivery-attempts.test.ts",
+            "src/dashboard/server/__tests__/delivery-metrics-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-attempts.test.ts src/dashboard/server/__tests__/delivery-metrics-route.test.ts"
+          ],
+          "expected_outputs": [
+            "Both named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Add the dependency listTimelines, read once per request, grouped by issue. A failed read returns an empty list. The deps() fixture of the test names listTimelines."
+        },
+        "items": [
+          {
+            "id": "attempts-response.ac1",
+            "title": "Given two timelines of PAN-1 in the window, then the attempt PAN-1 returns both, oldest merge first, without repository or journal columns; an attempt without one returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attempts-response.ac2",
+            "title": "Given listTimelines rejects, then the response is ready and every attempt returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attempts-response.ac3",
+            "title": "Given the modules transcript-activity, delivery-timeline-github and gate-admission-log mocked to throw, when the GET handler answers for a project with stored timelines, then it returns 200 with the timelines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "steps-by-week",
+        "title": "Show the median minutes per step per week",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/delivery-steps.tsx",
+            "src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx",
+            "src/dashboard/frontend/src/components/__tests__/delivery-steps.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/DeliveryMetricsPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/delivery-steps.test.tsx src/components/__tests__/DeliveryMetricsPanel.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-9",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8, the weekly table. Use isoWeek, nearestRank and dedupeAttempts from factory-metrics.tsx. Load the skill pan-style-guide first. deriveDeliveryMetrics and anonymizeDeliveryAggregates stay unchanged."
+        },
+        "items": [
+          {
+            "id": "steps-by-week.ac1",
+            "title": "Given one week with model times of 10, 20 and 30 minutes, then its Model cell renders 20.0; given 10 and 30 known and one unknown, then it renders the median and (2 of 3)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "steps-by-week.ac2",
+            "title": "Given a week in which no value of a step is known, then the cell renders Unknown and never 0; given only conversations in a week, then its Planning cell renders None",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "steps-by-week.ac3",
+            "title": "Given the Way select set to Conversation, then only conversation pull requests count and the header shows their number per week",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "steps-by-week.ac4",
+            "title": "Given attempts without the timelines field, then the panel renders 'No merged pull request has been measured yet.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "steps-by-week.ac5",
+            "title": "The exported JSON of the panel contains no timelines key, issue id or pull request number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "steps-of-one-issue",
+        "title": "Show the steps of one pull request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/delivery-steps.tsx",
+            "src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx",
+            "src/dashboard/frontend/src/components/__tests__/delivery-steps.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/delivery-steps.test.tsx"
+          ],
+          "expected_outputs": [
+            "delivery-steps.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8, the table delivery-steps-prs. Move openIssue from DeliveryMetricsPanel.tsx to delivery-steps.tsx and import it back."
+        },
+        "items": [
+          {
+            "id": "steps-of-one-issue.ac1",
+            "title": "Given an issue with two merged pull requests, then the table renders two rows, newest merge first, each with the issue link, number, way, date and start to merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "steps-of-one-issue.ac2",
+            "title": "When Show steps is pressed, then the button has aria-expanded true and the phases and nine steps of that pull request are shown in minutes, with Unknown for null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "steps-of-one-issue.ac3",
+            "title": "Given 25 pull requests, then 20 rows are shown, and Show all 25 shows the rest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "steps-of-one-issue.ac4",
+            "title": "Given a Work search for one issue id, then both tables show only that issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Check the new tables in a real browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6519-delivery-metrics.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-6519-delivery-metrics.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-6519-delivery-metrics.spec.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Extend the fixture and the checks. The spec starts its own isolated dashboard and browser contexts; never use the operator's dashboard or another agent's browser. Open the screenshots and look at them."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "At 1440 px in light and dark, the weekly table shows two week columns and an Unknown cell",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "Given a 390 px viewport, then the page has no horizontal scroll and the weekly table scrolls inside its own container",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac3",
+            "title": "With only the keyboard, focus reaches Show steps and Enter shows the steps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-developer",
+        "title": "Describe the timelines and the gate log for developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/PIPELINE-GATES.md",
+            "CLAUDE.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs and lint:last-verified exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10, the four developer files. Leave the last-verified line of architecture.md unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-developer.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the columns of delivery_timelines, the order of the nine steps, the Unknown table of D-2, the 20 s and 30 min timings and the known limits of the PRD",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-developer.ac2",
+            "title": "docs/PIPELINE-GATES.md contains the file name pattern, the line format, the capture start file and the 30 days of the gate log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-developer.ac3",
+            "title": "The delivery_facts line of CLAUDE.md contains delivery_timelines and src/lib/cloister/delivery-timelines.ts, and architecture.md contains the new module paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "Describe Where the time goes for users",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7338",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-7338.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10, the two user files. Read changelog.d/README.md for the format."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "features/dashboard-views.mdx contains a part named Where the time goes with one sentence per step, says that a number is what is left after the steps above it, and says when a step is Unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "changelog.d/pan-7338.md contains one New bullet with a link to issue 7338",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "timeline-store",
+        "to": "step-split",
+        "type": "blocks"
+      },
+      {
+        "from": "step-split",
+        "to": "transcript-reader",
+        "type": "blocks"
+      },
+      {
+        "from": "step-split",
+        "to": "timeline-github",
+        "type": "blocks"
+      },
+      {
+        "from": "transcript-reader",
+        "to": "transcript-worker-job",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-log",
+        "to": "timeline-builder",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-store",
+        "to": "timeline-builder",
+        "type": "blocks"
+      },
+      {
+        "from": "step-split",
+        "to": "timeline-builder",
+        "type": "blocks"
+      },
+      {
+        "from": "transcript-worker-job",
+        "to": "timeline-builder",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-github",
+        "to": "timeline-builder",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-recorder",
+        "to": "timeline-builder",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-builder",
+        "to": "timeline-startup",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-store",
+        "to": "attempts-response",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-store",
+        "to": "steps-by-week",
+        "type": "blocks"
+      },
+      {
+        "from": "steps-by-week",
+        "to": "steps-of-one-issue",
+        "type": "blocks"
+      },
+      {
+        "from": "steps-of-one-issue",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-startup",
+        "to": "docs-developer",
+        "type": "blocks"
+      },
+      {
+        "from": "steps-of-one-issue",
+        "to": "docs-user",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

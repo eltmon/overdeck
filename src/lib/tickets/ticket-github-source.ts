@@ -18,6 +18,13 @@ export interface GitHubTicketSourceDeps {
 
 const MAX_BUFFER = 16 * 1024 * 1024;
 
+/**
+ * PAN-7137 D-1: GitHub allows five `OR` operators in one search. A seventh key
+ * answers `issueCount: 0` with no error, which looks like "nothing found"
+ * (probed 2026-12-24), so a longer query is refused here.
+ */
+export const GITHUB_MAX_KEYS_PER_SEARCH = 6;
+
 const TICKET_PR_FRAGMENT = `fragment TicketPr on PullRequest {
   number url title body state headRefName headRefOid baseRefName isCrossRepository
   commits(first: 100) { totalCount nodes { commit { message } } }
@@ -87,8 +94,11 @@ export function createGitHubTicketSource(input: GitHubTicketSourceInput, deps: G
   const owner = input.repository.slice(0, slashIndex);
   const name = input.repository.slice(slashIndex + 1);
 
-  async function candidatePullRequests(key: string, opts: TicketSourceCallOptions): Promise<TicketSearchPage> {
-    const q = `repo:${input.repository} is:pr "${key}"`;
+  async function searchPullRequests(keys: readonly string[], opts: TicketSourceCallOptions): Promise<TicketSearchPage> {
+    if (keys.length === 0 || keys.length > GITHUB_MAX_KEYS_PER_SEARCH) {
+      throw new Error(`A GitHub search takes 1 to ${GITHUB_MAX_KEYS_PER_SEARCH} ticket keys, not ${keys.length}`);
+    }
+    const q = `repo:${input.repository} is:pr ${keys.map((key) => `"${key}"`).join(' OR ')}`;
     const { stdout } = await runGhFn(['api', 'graphql', '-f', `query=${SEARCH_QUERY}`, '-f', `q=${q}`], {
       caller: 'ui',
       timeout: opts.timeoutMs,
@@ -142,7 +152,9 @@ export function createGitHubTicketSource(input: GitHubTicketSourceInput, deps: G
     repoKey: input.repoKey,
     forge: 'github',
     repository: input.repository,
-    candidatePullRequests,
+    repoPath: input.repoPath,
+    candidatePullRequests: (key, opts) => searchPullRequests([key], opts),
+    joinedSearch: { maxKeys: GITHUB_MAX_KEYS_PER_SEARCH, search: searchPullRequests },
     pullRequestsForBranches,
     remoteBranches: (opts) => remoteBranchesFn(input.repoPath, opts.timeoutMs),
   };

@@ -12,7 +12,7 @@ import { getSharedIssueService } from '../../dashboard/server/services/issue-ser
 import { getGitHubConfig, getRallyConfig } from '../../dashboard/server/services/tracker-config.js';
 import { saveAgentStateAndEmitEvent, saveAgentStateAndEmitEventProgram } from '../../dashboard/server/services/agent-projection.js';
 import { extractTeamPrefix, findProjectByTeam, resolveProjectFromIssueSync } from '../projects.js';
-import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
+import { resolveGitHubIssue, resolveGitHubPullRequestRepo, resolveTrackerType } from '../tracker-utils.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { getAgentState } from '../agents.js';
 import { extractPrefix } from '../issue-id.js';
@@ -67,18 +67,20 @@ function getIssueDataService() {
   return getSharedIssueService();
 }
 
-async function closeIssuePullRequest(issueId: string, reason = 'Canceled via Overdeck'): Promise<string[]> {
-  const githubCheck = isGitHubIssue(issueId);
-  if (!githubCheck.isGitHub || !githubCheck.owner || !githubCheck.repo) {
+export async function closeIssuePullRequest(issueId: string, reason = 'Canceled via Overdeck'): Promise<string[]> {
+  // PAN-7293: the repository of the pull requests, also when the tickets are in Jira, Linear or Rally.
+  const prRepo = resolveGitHubPullRequestRepo(issueId);
+  if (!prRepo) {
     return ['No GitHub PR to close'];
   }
+  const repoArg = `${prRepo.owner}/${prRepo.repo}`;
 
   const branchName = `feature/${issueId.toLowerCase()}`;
   try {
     const { stdout: prListRaw } = await runGh(
       [
         'pr', 'list',
-        '--repo', `${githubCheck.owner}/${githubCheck.repo}`,
+        '--repo', repoArg,
         '--head', branchName,
         '--state', 'open',
         '--json', 'number,isCrossRepository',
@@ -96,14 +98,35 @@ async function closeIssuePullRequest(issueId: string, reason = 'Canceled via Ove
     await runGh(
       [
         'pr', 'close', prNumber,
-        '--repo', `${githubCheck.owner}/${githubCheck.repo}`,
+        '--repo', repoArg,
         '--comment', reason,
       ],
       { caller: 'lifecycle', timeout: 15000 },
     );
-    return [`Closed PR #${prNumber} on ${githubCheck.owner}/${githubCheck.repo}`];
+    return [`Closed PR #${prNumber} on ${repoArg}`];
   } catch (err: any) {
     return [`PR close warning: ${err.message}`];
+  }
+}
+
+/** Reopen the closed, unmerged PR of the feature branch, if there is one. */
+export async function reopenIssuePullRequest(id: string): Promise<void> {
+  // PAN-5153: name the issue's own repository, never the cwd's.
+  const prRepo = resolveGitHubPullRequestRepo(id);
+  if (!prRepo) return;
+  const repoArg = `${prRepo.owner}/${prRepo.repo}`;
+  try {
+    const { stdout } = await runGh(
+      ['pr', 'list', '--repo', repoArg, '--head', `feature/${id.toLowerCase()}`, '--state', 'closed', '--json', 'number,mergedAt,isCrossRepository', '--limit', '100'],
+      { caller: 'lifecycle', timeout: 15000 }
+    );
+    const prs = ownRepositoryRows(JSON.parse(stdout.trim() || '[]') as Array<{ number: number; mergedAt?: string | null; isCrossRepository?: boolean }>);
+    if (prs.length > 0 && !prs[0].mergedAt) {
+      await runGh(['pr', 'reopen', String(prs[0].number), '--repo', repoArg], { caller: 'lifecycle', timeout: 15000 });
+      console.log(`[reopen] Reopened PR #${prs[0].number} for ${id}`);
+    }
+  } catch (err: any) {
+    console.warn(`[reopen] Could not reopen PR for ${id}: ${err.message}`);
   }
 }
 
@@ -576,30 +599,6 @@ export function reopenIssueTransition(options: {
         yield* lifecycle.removeLabel(id, 'merged').pipe(Effect.catch(() => Effect.void));
       }
 
-      // Reopen closed (not merged) PR for the feature branch if one exists
-      yield* Effect.promise(async () => {
-        try {
-          // PAN-5153: name the issue's own repository, never the cwd's.
-          if (!githubCheck.owner || !githubCheck.repo) {
-            console.log(`[reopen] No GitHub repository for ${id}; not reopening a PR`);
-            return;
-          }
-          const repoArg = `${githubCheck.owner}/${githubCheck.repo}`;
-          const branchName = `feature/${id.toLowerCase()}`;
-          const { stdout } = await runGh(
-            ['pr', 'list', '--repo', repoArg, '--head', branchName, '--state', 'closed', '--json', 'number,mergedAt,isCrossRepository', '--limit', '100'],
-            { caller: 'lifecycle', timeout: 15000 }
-          );
-          const prs = ownRepositoryRows(JSON.parse(stdout.trim() || '[]') as Array<{ number: number; mergedAt?: string | null; isCrossRepository?: boolean }>);
-          if (prs.length > 0 && !prs[0].mergedAt) {
-            await runGh(['pr', 'reopen', String(prs[0].number), '--repo', repoArg], { caller: 'lifecycle', timeout: 15000 });
-            console.log(`[reopen] Reopened PR #${prs[0].number} for ${id}`);
-          }
-        } catch (err: any) {
-          console.warn(`[reopen] Could not reopen PR for ${id}: ${err.message}`);
-        }
-      });
-
       issueDataService.invalidateTracker('github').catch(() => {});
       if (!reopenToVerifying) newState = 'In Progress';
 
@@ -609,6 +608,8 @@ export function reopenIssueTransition(options: {
       if (!reopenToVerifying) newState = updatedIssue?.state.name ?? 'In Progress';
       issueDataService.invalidateTracker('linear').catch(() => {});
     }
+
+    yield* Effect.promise(() => reopenIssuePullRequest(id));
 
     // Reset specialist pipeline state, post-merge state, and agent markers (all non-fatal)
     yield* Effect.promise(async () => {

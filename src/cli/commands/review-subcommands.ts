@@ -32,6 +32,12 @@ export function registerReviewCommands(program: Command): void {
     .option('--role <role>', 'Restart only a specific reviewer role (correctness/security/performance/requirements)')
     .action(lazyAction(() => import('./review-restart.js'), 'reviewRestartCommand'));
 
+  review
+    .command('discussion <ref>')
+    .description('Print the text of a GitHub issue or pull request (number, URL or issue id), only from accounts Overdeck trusts')
+    .option('--repo <owner/name>', "Repository of a bare number (default: this checkout's origin)")
+    .action(lazyAction(() => import('./review-discussion.js'), 'reviewDiscussionCommand'));
+
   // PAN-1048 R5: `pan review run` was removed. Review now runs as the role
   // primitive; this hidden command is only for convoy sub-role dispatch.
   review
