@@ -21,6 +21,8 @@ export interface RegisteredRepository {
   forge: 'github' | 'gitlab';
   repository: string;
   repoPath: string;
+  /** It declares `ci: none`: a PR without checks passes. */
+  ciNone?: boolean;
 }
 
 export interface RegisteredRepositoryDeps {
@@ -50,14 +52,14 @@ export async function registeredRepositoryFor(
 ): Promise<RegisteredRepository | null> {
   const deps = { ...liveDeps, ...overrides };
   if (ref.forge === 'github' && ref.host !== 'github.com') return null;
-  for (const { forge, projectKey, repository, repoPath } of await heldSources('all', deps.buildSources)) {
+  for (const { forge, projectKey, repository, repoPath, ciNone } of await heldSources('all', deps.buildSources)) {
     if (!repoPath || forge !== ref.forge || repository.toLowerCase() !== ref.repository.toLowerCase()) continue;
     if (forge === 'gitlab') {
       // Null (several remotes, or git did not answer): only the repository can be compared.
       const target = await deps.gitLabTarget(repoPath);
       if (target && target.host.toLowerCase() !== ref.host) continue;
     }
-    return { projectKey, forge, repository, repoPath };
+    return { projectKey, forge, repository, repoPath, ...(ciNone ? { ciNone } : {}) };
   }
   return null;
 }

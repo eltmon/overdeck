@@ -74,7 +74,9 @@ function pullRequestInput(value: unknown, project: ProjectConfig): string | null
   if (typeof value !== 'string' || /^[^:]*!\d+$/.test(value.trim())) return null;
   const parsed = parsePullRequestRef(value, { host: 'github.com', repository: project.github_repo ?? '', forge: 'github' });
   if (!parsed || (parsed.forge === 'github' && !/^[\w.-]+\/[\w.-]+$/.test(parsed.repository))) return null;
-  return pullRequestRefText(parsed);
+  const ref = pullRequestRefText(parsed);
+  // A malformed repository (`group/.git`) gives a ref that no reader could turn back into an address.
+  return parsePullRequestRefText(ref) ? ref : null;
 }
 
 const ticketInput = (value: unknown) => (typeof value === 'string' ? epicTicketSubject(value) : null);

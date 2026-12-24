@@ -271,7 +271,7 @@ describe('createEpicReader: what the operator stored', () => {
   it('counts an attached pull request under the tickets its title or branch names, else lists it as loose', async () => {
     const { read, deps } = setup();
     const named = item('pull-request', ref(20), { snapshot: stored({ title: 'Fix abc-2', headBranch: 'also/ABC-3', checks: 'red' }) });
-    const loose = item('pull-request', ref(21), { snapshot: stored({ reviewState: 'approved', stale: true }) });
+    const loose = item('pull-request', ref(21), { snapshot: stored({ reviewState: 'approved' }) });
     const unread = item('pull-request', ref(22));
     deps.listEpicItems.mockReturnValue([named, loose, unread, waitFor(21, 9, 'merged')]);
 
@@ -281,10 +281,29 @@ describe('createEpicReader: what the operator stored', () => {
       ['Checks failing', [[20, named.id, 'failing']]], ['Checks failing', [[20, named.id, 'failing']]],
     ]);
     expect(epic.attached).toEqual([
-      expect.objectContaining({ id: loose.id, author: 'ada', state: 'needs-you', stateText: 'Ready to merge', pullRequest: expect.objectContaining({ number: 21, itemId: loose.id, stale: true, waits: [expect.objectContaining({ done: true })] }) }),
+      expect.objectContaining({ id: loose.id, author: 'ada', state: 'needs-you', stateText: 'Ready to merge', pullRequest: expect.objectContaining({ number: 21, itemId: loose.id, waits: [expect.objectContaining({ done: true })] }) }),
       expect.objectContaining({ id: unread.id, author: null, state: 'unknown', stateText: 'Could not be read' }),
     ]);
     expect(epic.signal).toEqual({ name: 'needs-you', count: 3 });
+  });
+
+  it('never says that a stale attached pull request is ready to merge', async () => {
+    const { read, deps } = setup();
+    deps.listEpicItems.mockReturnValue([item('pull-request', ref(21), { snapshot: stored({ reviewState: 'approved', stale: true }) })]);
+    expect(epicOf(await read('ABC-1')).attached[0]).toMatchObject({
+      state: 'in-progress', stateText: 'Pull request open', pullRequest: { state: 'open', stale: true, checks: 'unknown', review: 'unknown', mergeable: null },
+    });
+  });
+
+  it('lets the operator answer about an attached pull request that names a ticket, not about a loose one', async () => {
+    const { read, candidates, deps } = setup();
+    deps.listEpicItems.mockReturnValue([
+      item('pull-request', ref(20), { snapshot: stored({ title: 'Fix abc-2' }) }), item('pull-request', ref(21), { snapshot: stored() }),
+    ]);
+    await read('ABC-1');
+    expect([...candidates('ABC-1')!.pairs]).toEqual([
+      ['ABC-2 github.com/acme/web#20', expect.objectContaining({ number: 20, title: 'Fix abc-2', state: 'open', headRef: 'loose' })],
+    ]);
   });
 
   it('lists an attached pull request as loose when the operator refused it for the only ticket it names', async () => {

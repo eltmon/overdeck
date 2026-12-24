@@ -188,6 +188,8 @@ interface SweepContext {
    * guessed checks for a PR nothing else tracks.
    */
   readonly unobserved: Set<string>;
+  /** PR keys whose own `gh pr view` failed this sweep; the epic pass does not try them again. */
+  readonly failedReads: Set<string>;
 }
 
 function openLinksByKey(links: ReadonlyMap<string, readonly PullRequestLink[]>): Map<string, Set<string>> {
@@ -549,7 +551,13 @@ async function runEpicItemPass(
     if (row && row.statusCheckRollup === undefined && snapshotFromGhRow(row, ctx.syncedAt).state === 'open') row = null;
     if (!row) {
       const repo = `${key.host}/${key.repository}`;
-      if (!due || repoInBackoff(repo, ctx.now)) continue;
+      if (!due) continue;
+      if (ctx.failedReads.has(keyString(key))) {
+        // A link or a watch tried it this sweep, and counted the failure.
+        if (!userGraphqlPaused()) epics.markStale(ref);
+        continue;
+      }
+      if (repoInBackoff(repo, ctx.now)) continue;
       row = await readPullRequest(key);
       if (!row) {
         if (userGraphqlPaused()) continue;
@@ -628,6 +636,12 @@ export async function runPullRequestSyncOnce(
     snapshots: new Map(),
     rows: new Map(),
     unobserved: new Set(),
+    failedReads: new Set(),
+  };
+  const readOne = async (key: PullRequestKey): Promise<GhPrRow | null> => {
+    const row = await readPullRequest(key);
+    if (!row) ctx.failedReads.add(keyString(key));
+    return row;
   };
   const groups = new Map<string, { project: ProjectConfig; conversations: PullRequestSyncConversation[] }>();
   // Many conversations share a folder, and each lookup reads the file system (PAN-7159).
@@ -661,7 +675,7 @@ export async function runPullRequestSyncOnce(
     }
   }
   try {
-    updated += await refreshUnlistedLinks(conversations, ctx, readPullRequest);
+    updated += await refreshUnlistedLinks(conversations, ctx, readOne);
   } catch (error) {
     console.warn(`${LOG_PREFIX} fallback refresh failed:`, error);
   }
@@ -671,12 +685,12 @@ export async function runPullRequestSyncOnce(
     console.warn(`${LOG_PREFIX} auto-settle failed:`, error);
   }
   try {
-    await runWatchPass(ctx, readPullRequest, watches);
+    await runWatchPass(ctx, readOne, watches);
   } catch (error) {
     console.warn(`${LOG_PREFIX} watch pass failed:`, error);
   }
   try {
-    await runEpicItemPass(ctx, readPullRequest, epics);
+    await runEpicItemPass(ctx, readOne, epics);
   } catch (error) {
     console.warn(`${LOG_PREFIX} epic item pass failed:`, error);
   }

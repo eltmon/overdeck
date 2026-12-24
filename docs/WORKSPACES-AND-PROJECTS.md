@@ -1143,7 +1143,10 @@ case. The mark names the forge, so the address can be rebuilt.
 
 **In the epic read.** `kept` is the row that keeps the epic. An attached pull
 request that names a child in its title or branch counts under that child;
-every other one is in `attached`, with its own state. Optional and replaced
+every other one is in `attached`, with its own state. When its last read
+failed, the checks and review of an open one are unknown. The operator can
+answer `not-this-ticket` for an attached one that names a child; it then goes
+to `leftOut` of that child and stays attached. Optional and replaced
 tickets stay in `children` and in `counts`, and are left out of `needed`.
 `signal` is what the epic says first: `finished`, `needs-you`,
 `work-finished`, `blocked`, else `in-progress`.

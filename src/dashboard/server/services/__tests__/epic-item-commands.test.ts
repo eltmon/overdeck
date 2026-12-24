@@ -101,6 +101,7 @@ describe('add', () => {
     ['another epic to keep', 'ABC-1', { kind: 'kept', subject: 'ABC-2' }, 400, 'invalid-item'],
     ['no pull request', 'ABC-1', { kind: 'pull-request' }, 400, 'invalid-item'],
     ['a merge request without a host', 'ABC-1', { kind: 'pull-request', subject: 'acme/api!7' }, 400, 'invalid-item'],
+    ['a GitLab project without a name', 'ABC-1', { ...wait(1, 2), subject: 'https://gitlab.com/group/.git/-/merge_requests/1' }, 400, 'invalid-item'],
     ['a GitHub repository in a group', 'ABC-1', { kind: 'pull-request', subject: 'a/b/c#7' }, 400, 'invalid-item'],
     ['a wait without until', 'ABC-1', { kind: 'wait', subject: '#1', target: '#2' }, 400, 'invalid-item'],
     ['a wait without a target', 'ABC-1', { kind: 'wait', subject: '#1', until: 'merged' }, 400, 'invalid-item'],

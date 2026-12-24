@@ -212,6 +212,15 @@ describe('readConfirmedPullRequest', () => {
     expect(deps.readSnapshot).not.toHaveBeenCalled();
   });
 
+  it('reads no checks as passing only in a repository that declares ci: none', async () => {
+    const readPullRequests = async () => [ghRow(9, { statusCheckRollup: [] })];
+    const checksWith = async (ciNone: boolean) => (await readConfirmedPullRequest(nine, null, depsWith({
+      readPullRequests, registeredRepository: async () => ({ projectKey: 'web', forge: 'github', repository: 'acme/web', repoPath: '/code/web', ciNone }),
+    }))).checks;
+    expect(await checksWith(true)).toBe('passing');
+    expect(await checksWith(false)).toBe('running');
+  });
+
   it('reads one that no listing holds once in 60 seconds, and never again once it is merged', async () => {
     const deps = depsWith();
     deps.readSnapshot.mockResolvedValueOnce(snapshot({ title: 'Read' })).mockResolvedValueOnce(snapshot({ state: 'merged' }));

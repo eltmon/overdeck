@@ -239,11 +239,15 @@ function fromSnapshot(identity: Identity, snapshot: PullRequestSnapshot, read = 
   );
 }
 
-/** A PR as `epic_items` holds it. A stored GitLab snapshot never says what its pipeline did. */
+/**
+ * A PR as `epic_items` holds it. The checks and review of an open one are
+ * unknown when its last read failed, as for a confirmed one. A stored GitLab
+ * snapshot never says what its pipeline did.
+ */
 export function pullRequestFromStored(ref: ParsedPullRequestRef, stored: StoredSnapshot | null): EpicPullRequest & { stale?: true } {
   const identity: Identity = { url: ref.url, number: ref.number, title: null, isDraft: false, headRef: null, adopted: false };
   if (!stored) return counting(identity, 'unknown', NOT_READ);
-  const pr = fromSnapshot(identity, stored);
+  const pr = fromSnapshot(identity, stored, !stored.stale);
   return {
     ...pr,
     ...(ref.forge === 'gitlab' && pr.state === 'open' ? { checks: 'unknown' as const } : {}),
@@ -255,7 +259,7 @@ export function pullRequestFromStored(ref: ParsedPullRequestRef, stored: StoredS
 async function readFromListing(ref: ParsedPullRequestRef, deps: EpicPullRequestDeps): Promise<EpicPullRequest | null> {
   const registered = await deps.registeredRepository(ref).catch(() => null);
   if (!registered) return null;
-  const source: OwnSource = { forge: registered.forge, repoPath: registered.repoPath, branch: '' };
+  const source: OwnSource = { forge: registered.forge, repoPath: registered.repoPath, branch: '', ...(registered.ciNone ? { ciNone: true } : {}) };
   if (registered.forge === 'github') {
     const row = (await deps.readPullRequests(registered.repoPath).catch(() => null))?.find((candidate) => candidate.number === ref.number);
     return row ? fromGitHubRow(row, source) : null;

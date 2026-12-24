@@ -175,6 +175,19 @@ describe('the epic item pass', () => {
     expect(getEpicItem('ABC-1', id)!.snapshot).not.toHaveProperty('stale');
   });
 
+  it('does not try again what a watch failed to read in the same sweep, and counts one failure', async () => {
+    const id = follow('ABC-1', { kind: 'pull-request', subject: pr(9) });
+    const read = reader(() => null);
+    const key = { host: 'github.com', repository: 'acme/web', number: 9, url: 'https://github.com/acme/web/pull/9' };
+    const watches: WatchPassDeps = { listKeys: async () => [key], notify: async () => undefined };
+    for (let i = 1; i <= 3; i += 1) {
+      await sweep(read, watches);
+      expect(read).toHaveBeenCalledTimes(i);
+      await vi.advanceTimersByTimeAsync(PR_SYNC_INTERVAL_MS);
+    }
+    expect(getEpicItem('ABC-1', id)!.snapshot).toMatchObject({ stale: true });
+  });
+
   it('reads and marks nothing during a quota pause', async () => {
     const id = follow('ABC-1', { kind: 'pull-request', subject: pr(9) });
     const read = reader(() => null);

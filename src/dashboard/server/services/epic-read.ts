@@ -192,7 +192,7 @@ interface HeldEpic {
   good?: TrackerRead;
   failure?: TrackerFailure;
   states?: StatesRead;
-  /** `<ticket> <pull request ref>` of the last answer's finds and mentions. */
+  /** What the operator can answer about, as the last answer showed it. By `epicPairKey`. */
   pairs?: Map<string, EpicMention>;
   flight?: ReadOptions & { result: Promise<EpicReadResult> };
 }
@@ -207,6 +207,24 @@ export interface EpicCandidates {
 
 /** A ticket and a pull request, both in their stored forms. */
 export const epicPairKey = (ticket: string, ref: string) => `${ticket} ${ref}`;
+
+/**
+ * What the operator can answer about: the finds and mentions of each ticket,
+ * and an attached pull request that counts for it only because it names it.
+ */
+function pairsOf(tickets: readonly EpicTicket[], attachmentIds: ReadonlySet<number>): Map<string, EpicMention> {
+  const pairs = new Map<string, EpicMention>();
+  for (const { key, pullRequests, found, mentions } of tickets) {
+    const attached = pullRequests.flatMap(({ itemId, url, repository, number, title, state, headRef }): EpicMention[] =>
+      (itemId !== undefined && attachmentIds.has(itemId) && state !== 'unknown'
+        ? [{ url, repository, number, title: title ?? '', state, headRef: headRef ?? '', matchedBy: [] }] : []));
+    for (const pr of [...found, ...mentions, ...attached]) {
+      const ref = pullRequestRefOf(pr.url);
+      if (ref) pairs.set(epicPairKey(subjectOf(key), ref), pr);
+    }
+  }
+  return pairs;
+}
 
 /** The stored form of a child's key. */
 const subjectOf = (key: string) => epicTicketSubject(key) ?? key;
@@ -551,10 +569,7 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
         leftOut,
       }, overlay);
     });
-    held.pairs = new Map(children.flatMap((ticket) => [...ticket.found, ...ticket.mentions].flatMap((pr): Array<[string, EpicMention]> => {
-      const ref = pullRequestRefOf(pr.url);
-      return ref ? [[epicPairKey(subjectOf(ticket.key), ref), pr]] : [];
-    })));
+    held.pairs = pairsOf(children, new Set(overlay.attachments.map((item) => item.id)));
 
     const finished = read.epic.state === 'closed';
     const needed = epicCounts(children.filter((ticket) => !ticket.optional && !ticket.replaced).map((ticket) => ticket.state));

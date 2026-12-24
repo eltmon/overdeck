@@ -47,6 +47,11 @@ describe('registeredRepositoryFor', () => {
     }
   });
 
+  it('says that the repository declares ci: none', async () => {
+    const deps = setup({ buildSources: async () => [{ ...source('github', 'acme/web', '/code/web'), ciNone: true }] });
+    expect(await registeredRepositoryFor(ref('https://github.com/acme/web/pull/1'), deps)).toMatchObject({ repoPath: '/code/web', ciNone: true });
+  });
+
   it('compares the GitLab host when the checkout names one, else only the project', async () => {
     const here = ref('https://git.acme.test/acme/team/api/-/merge_requests/7');
     const elsewhere = ref('https://gitlab.com/acme/team/api/-/merge_requests/7');
