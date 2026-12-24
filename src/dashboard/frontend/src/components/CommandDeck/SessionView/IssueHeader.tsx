@@ -36,7 +36,7 @@ interface StagePillProps {
 const STAGE_CONFIG: Record<StageStatus, { bg: string; border: string; text: string; icon: React.ElementType; glow?: string }> = {
   done:    { bg: 'color-mix(in srgb, var(--success) 12%, transparent)', border: 'var(--success)', text: 'var(--success)', icon: CheckCircle2 },
   current: { bg: 'color-mix(in srgb, var(--warning) 15%, transparent)', border: 'var(--warning)', text: 'var(--warning)', icon: Loader2, glow: '0 0 12px color-mix(in srgb, var(--warning) 40%, transparent)' },
-  running: { bg: 'color-mix(in srgb, var(--primary) 15%, transparent)', border: 'var(--primary)', text: 'var(--primary)', icon: Loader2, glow: '0 0 12px color-mix(in srgb, var(--primary) 40%, transparent)' },
+  running: { bg: 'color-mix(in srgb, var(--activity) 15%, transparent)', border: 'var(--activity)', text: 'var(--activity)', icon: Loader2, glow: '0 0 12px color-mix(in srgb, var(--activity) 40%, transparent)' },
   failed:  { bg: 'color-mix(in srgb, var(--destructive) 12%, transparent)', border: 'var(--destructive)', text: 'var(--destructive)', icon: AlertCircle },
   pending: { bg: 'transparent', border: 'var(--border)', text: 'var(--muted-foreground)', icon: CircleDot },
 };
@@ -239,7 +239,7 @@ export function IssueHeader({ issueId, title, url }: IssueHeaderProps) {
                     display: 'block',
                     width: `${ac.percent}%`,
                     height: '100%',
-                    background: ac.percent === 100 ? 'var(--success)' : 'var(--primary)',
+                    background: ac.percent === 100 ? 'var(--success)' : 'var(--activity)',
                     borderRadius: 2,
                     transition: 'width 0.3s ease',
                   }}

@@ -2699,14 +2699,14 @@
 .spinnerIcon {
   animation: spin 1s linear infinite;
   flex-shrink: 0;
-  color: var(--primary);
+  color: var(--activity);
 }
 
 /* Tool-call waiting state — pulse instead of spin */
 .pulseIcon {
   animation: pulse 1.5s ease-in-out infinite;
   flex-shrink: 0;
-  color: var(--primary);
+  color: var(--activity);
 }
 
 .conversationTerminalStatus {
@@ -5239,7 +5239,7 @@
 }
 
 .forkProgressStep--active {
-  color: var(--primary);
+  color: var(--activity);
 }
 
 .forkProgressStep--active .forkProgressStepLabel {

@@ -233,10 +233,10 @@ function AgentRow({ label, description, status, halo = false, depth, selected, o
       <span aria-label={status} className="relative mt-1.5 flex h-2.5 w-2.5 shrink-0 items-center justify-center">
         {/* Live halo: the core dot stays solid so the row reads as active even at the ping's faded phase. */}
         {halo && (
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-activity opacity-60" />
         )}
         <span
-          className={`relative inline-flex rounded-full ${status === 'running' ? 'h-2.5 w-2.5 bg-primary' : 'h-2 w-2 bg-muted-foreground/70'}`}
+          className={`relative inline-flex rounded-full ${status === 'running' ? 'h-2.5 w-2.5 bg-activity' : 'h-2 w-2 bg-muted-foreground/70'}`}
         />
       </span>
       <span className="min-w-0 flex-1">
