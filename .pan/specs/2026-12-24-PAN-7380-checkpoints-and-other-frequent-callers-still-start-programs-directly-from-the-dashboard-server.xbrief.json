@@ -1,0 +1,263 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T17:59:10.628Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7380: Checkpoints and other frequent callers still start programs directly from the dashboard server",
+    "updated": "2026-12-24T17:59:12.372Z"
+  },
+  "plan": {
+    "id": "pan-7380",
+    "title": "Checkpoints and other frequent callers still start programs directly from the dashboard server",
+    "status": "active",
+    "uid": "e1bcd2f4-eb98-4aec-b022-45544ac01466",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T17:59:10.628Z",
+    "updated": "2026-12-24T17:59:12.372Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7380",
+        "label": "PAN-7380",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard",
+      "git"
+    ],
+    "narratives": {
+      "Problem": "The dashboard server still starts about 39 programs a minute itself, 23 to 31 ms of main thread each. Half of them are the git writes of checkpoints. A ticket search starts up to 220 programs in one minute. The spawn helper (PAN-7253) takes neither: it runs only known reads, and the ticket search is not recognized as one.",
+      "Proposal": "Two pull requests. First the frequent callers that only read use execFileRead, which also learns to pass input to a program. Then, after PAN-7276 is merged, checkpoint writes start in the helper through a second function that never runs a command again: when the helper dies, it rejects with its own error, and the whole checkpoint is taken again once with a new temporary index.",
+      "NonGoals": "- Never run a merge, push, fetch, commit, message, Docker stop or label edit in the helper\n- Never run one step of a checkpoint again on the same temporary index\n- No change to which files a checkpoint holds, to its refs or to its time limits\n- No change to the git environment of a caller, or to how it is trusted (PAN-6895)\n- No setting to switch between the ways\n- No change to commands that run through a shell string (systemctl, the review context)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Reads first, in their own pull request.",
+        "rationale": "They do not touch checkpoint-manager.ts, which PAN-7276 changes now."
+      },
+      {
+        "summary": "The ticket search puts its GraphQL operation before the fragment.",
+        "rationale": "The check for a read accepts only text that begins with a query. The order means nothing to GitHub, and the check stays strict."
+      },
+      {
+        "summary": "The whole checkpoint is repeated, not the step.",
+        "rationale": "A git whose helper died can still run and hold the index lock. A new temporary index has no such rival."
+      },
+      {
+        "summary": "No PRD.",
+        "rationale": "Three small items; the issue holds the measurement and the cause."
+      }
+    ],
+    "items": [
+      {
+        "id": "reads",
+        "title": "Frequent callers that only read start in the spawn helper",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T17:59:10.628Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7380",
+          "files_scope": [
+            "src/lib/tickets/ticket-github-source.ts",
+            "src/lib/tickets/ticket-remote-branches.ts",
+            "src/lib/workspace/stack-usage-probe.ts",
+            "src/dashboard/server/routes/workspaces.ts",
+            "src/lib/claude-code/version.ts",
+            "src/lib/git/worktree-exclude.ts",
+            "src/lib/git/attributed-commits.ts",
+            "src/lib/cloister/lint-stub-ui.ts",
+            "src/lib/cloister/factory-release-git.ts",
+            "src/lib/overdeck/conversation-pull-request-commands.ts",
+            "src/lib/spawn-helper/__tests__/users.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/spawn-helper/__tests__"
+          ],
+          "expected_outputs": [
+            "users.test.ts and client.test.ts pass"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "Replace execFile by execFileRead in these callers. ticket-github-source.ts: put the query before the fragment in SEARCH_QUERY and buildBranchQuery. factory-release-git.ts also fetches: only log, merge-base and rev-parse use the helper, chosen by the command name."
+        },
+        "items": [
+          {
+            "id": "reads.ac1",
+            "title": "Given a running helper, when tickets are searched on GitHub, then isGhRead returns true for both queries and gh starts in the helper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reads.ac2",
+            "title": "Given a running helper, when remote branches, container details, the Claude Code version, attributed commits or the exclude target are read, then the test records no direct start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reads.ac3",
+            "title": "When factory-release-git.ts fetches the base branch, the test records a direct start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "input",
+        "title": "The helper passes input to a program",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T17:59:10.628Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7380",
+          "files_scope": [
+            "src/lib/spawn-helper/client.ts",
+            "src/lib/spawn-helper/spawn-helper.mjs",
+            "src/lib/spawn-helper/__tests__/client.test.ts",
+            "src/lib/git/attributed-commits.ts",
+            "src/lib/overdeck/conversation-turn-evidence.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/spawn-helper/__tests__"
+          ],
+          "expected_outputs": [
+            "client.test.ts passes"
+          ],
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "execFileRead takes an option input (text). The request carries it, the helper ends the stdin of the program with it, and the direct start does the same. A program that ends before it read the input gives the result of execFile, not an EPIPE error. The two git diff-tree --stdin callers use it; the third is in checkpoint-manager.ts and moves with the next item."
+        },
+        "items": [
+          {
+            "id": "input.ac1",
+            "title": "Given input of 1 MB, when a program copies it, then the output equals the input, with and without a helper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "input.ac2",
+            "title": "When a program ends without reading its input, execFileRead returns the same result as execFile and the helper still runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checkpoint-writes",
+        "title": "Checkpoints start their git commands in the helper",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T17:59:10.628Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7380",
+          "files_scope": [
+            "src/lib/spawn-helper/client.ts",
+            "src/lib/checkpoint/checkpoint-manager.ts",
+            "src/lib/checkpoint/own-index.ts",
+            "src/lib/checkpoint/__tests__/helper-lost.test.ts",
+            "src/lib/background-exec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7380.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/spawn-helper/__tests__ src/lib/checkpoint/__tests__"
+          ],
+          "expected_outputs": [
+            "helper-lost.test.ts and the other tests of both folders pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false,
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "Only after PAN-7276 is merged. client.ts gets execFileOnce: like execFileRead, but when the helper dies it rejects with SpawnHelperLostError and runs nothing again; without a helper it starts directly. The commands of a capture (read-tree, add, rm --cached, write-tree, commit-tree, update-ref to a new id) use it; update-ref -d stays direct. Every place of a capture that ignores an error passes this one on: the read-tree fallback, add -A to add -u, rm --cached, the reuse of the last checkpoint and seedFromOwnIndex. The capture catches it once, checks its abort signal, and starts again with a new temporary folder; the helper is then gone for at least a second, so that try starts directly. A git that outlived the helper can only write its old temporary index, objects, or the same new ref with a commit of its own tree. The redo writes that ref last and checks that it holds its commit. Reword the rule \"only reads\" in client.ts, background-exec.ts and the docs."
+        },
+        "items": [
+          {
+            "id": "checkpoint-writes.ac1",
+            "title": "Given a running helper, when a checkpoint is taken, then the test records no direct git start and the tree equals the tree without a helper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-writes.ac2",
+            "title": "Given the helper is killed during each step of a capture in turn, when the capture ends, then the ref holds the full tree with new files and without .pan/continue.json, and no step ran twice on one index",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-writes.ac3",
+            "title": "When the helper dies after the time limit of the caller passed, the capture is not repeated and no ref is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-writes.ac4",
+            "title": "When a checkpoint ref is deleted, the test records a direct start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-writes.ac5",
+            "title": "When the unchanged tests cached-reads-refuse, nested-repository and capture-disable run, the test output shows no failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "reads",
+        "to": "input",
+        "type": "blocks"
+      },
+      {
+        "from": "input",
+        "to": "checkpoint-writes",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-24-PAN-7380-checkpoints-and-other-frequent-callers-still-start-programs-directly-from-the-dashboard-server.xbrief.json",
+      "promotionIntent": "manual"
+    }
+  },
+  "status": "active"
+}
