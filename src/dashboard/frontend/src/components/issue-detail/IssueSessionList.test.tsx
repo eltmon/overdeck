@@ -27,6 +27,14 @@ describe('IssueSessionList', () => {
     expect(onSelect).toHaveBeenCalledWith('20261224-41cb');
   });
 
+  it('names a finished agent by what it was, and lists an agent once, with what it did', () => {
+    const rowOf = (name: string, reasons: Array<'review' | 'commits'>): IssueConversation => ({ ...author, name, tmuxSession: name, title: null, issueWork: { reasons, pullRequests: [71], alsoWorkedOn: [] } });
+    render(<IssueSessionList agents={[reviewer]} conversations={[rowOf('agent-pan-1', ['commits']), rowOf(reviewer.id, ['review'])]} selectedId={null} onSelect={vi.fn()} />);
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      expect.stringContaining('ReviewReviewed #71'), expect.stringContaining('Work agentWrote #71'),
+    ]);
+  });
+
   it('shows no list for one agent, and one for a single conversation', () => {
     const { rerender } = render(<IssueSessionList agents={[reviewer]} conversations={[]} selectedId={null} onSelect={vi.fn()} />);
     expect(screen.queryByTestId('issue-session-list')).toBeNull();

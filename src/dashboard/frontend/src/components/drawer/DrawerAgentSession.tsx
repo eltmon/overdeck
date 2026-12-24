@@ -43,7 +43,7 @@ import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
 import { ViewToggle } from '../shared/ViewToggle';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
-import { wroteIssue, type IssueConversation, type IssueConversationsState } from '../issue-detail/useIssueConversations';
+import { issueConversationName, wroteIssue, type IssueConversation, type IssueConversationsState } from '../issue-detail/useIssueConversations';
 import { NoAgentPrNotice } from './NoAgentPrNotice';
 import { noAgentPrNotice } from './deriveNoAgentPrNotice';
 import styles from '../CommandDeck/styles/command-deck.module.css';
@@ -104,10 +104,6 @@ function ownsWork(conversation: IssueConversation, issueId: string | null | unde
 
 function isLinkedTo(conversation: Conversation, issueId: string | null | undefined): boolean {
   return Boolean(issueId) && conversation.issueId?.toUpperCase() === issueId?.toUpperCase();
-}
-
-function conversationLabel(conversation: Conversation): string {
-  return conversation.title || conversation.name;
 }
 
 function conversationStatus(conversation: Conversation): 'working' | 'idle' | 'ended' {
@@ -208,7 +204,7 @@ function SessionPicker({ name, agents, conversations, selectedId, onSelect }: Se
                 data-testid={`drawer-conversation-option-${candidate.name}`}
                 onClick={() => select(candidate.name)}
               >
-                <span className="min-w-0 flex-1 truncate">{conversationLabel(candidate)}</span>
+                <span className="min-w-0 flex-1 truncate">{issueConversationName(candidate)}</span>
                 <span className="shrink-0 font-mono-ui text-[11.5px] text-muted-foreground">{conversationStatus(candidate)}</span>
               </MenuItemButton>
             ))}
@@ -232,7 +228,7 @@ function SessionSelect({ agents, conversations, selectedId, onSelect }: SessionP
         className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-card px-[8px] py-[4px] text-[12px] text-foreground"
       >
         {agents.map((candidate) => <option key={candidate.id} value={candidate.id}>{agentOptionLabel(candidate)}</option>)}
-        {conversations.map((candidate) => <option key={candidate.name} value={candidate.name}>{conversationLabel(candidate)}</option>)}
+        {conversations.map((candidate) => <option key={candidate.name} value={candidate.name}>{issueConversationName(candidate)}</option>)}
       </select>
     </>
   );
@@ -429,7 +425,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
             name={(
               <>
                 {linked.isWorking && linked.sessionAlive && <span aria-hidden className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-info motion-reduce:animate-none" />}
-                <span className="truncate">{conversationLabel(linked)}</span>
+                <span className="truncate">{issueConversationName(linked)}</span>
               </>
             )}
           />

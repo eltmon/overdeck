@@ -326,7 +326,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
       <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', !sessionTab && 'overflow-auto px-[22px] py-[18px]')}>
         {entry === 'session' ? (
             <div data-section="Session tab" className="contents">
-              <IssueSessionList agents={agents} conversations={conversations} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
+              <IssueSessionList agents={agents} conversations={everyConversation} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
               {sessionPane(resolved?.view === 'terminal' ? 'terminal' : 'conversation', onSelectTab, true)}
             </div>
           )

@@ -7,23 +7,26 @@
 import { agentDisplayName, isEndedAgent, sortIssueAgents, type SessionAgent } from '../../lib/agentConversation';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { cn } from '../../lib/utils';
-import { issueWorkText, type IssueConversation } from './useIssueConversations';
+import { issueConversationName, issueWorkText, type IssueConversation } from './useIssueConversations';
 
 interface Row { id: string; name: string; detail: string; live: boolean; working: boolean; startedAt: string | null }
 
 function rowsOf(agents: readonly SessionAgent[], conversations: readonly IssueConversation[]): Row[] {
+  const textOf = (row: IssueConversation | undefined) => row?.issueWork && issueWorkText(row.issueWork);
+  const ids = new Set(agents.map((agent) => agent.id));
   return [
     ...sortIssueAgents(agents).map((agent) => ({
-      id: agent.id, name: agentDisplayName(agent), detail: agent.id,
+      id: agent.id, name: agentDisplayName(agent), detail: textOf(conversations.find((row) => row.tmuxSession === agent.id)) || agent.id,
       live: !isEndedAgent(agent), working: !isEndedAgent(agent), startedAt: agent.startedAt ?? null,
     })),
-    ...conversations.map((row) => ({
-      id: row.name, name: row.title || row.name, detail: (row.issueWork && issueWorkText(row.issueWork)) || 'Linked to this issue',
+    ...conversations.filter((row) => !ids.has(row.tmuxSession)).map((row) => ({
+      id: row.name, name: issueConversationName(row), detail: textOf(row) || 'Linked to this issue',
       live: row.sessionAlive, working: row.sessionAlive && row.isWorking === true, startedAt: row.createdAt,
     })),
   ];
 }
 
+/** `conversations` holds the agents' own rows too: they say what each agent did. */
 export function IssueSessionList({ agents, conversations, selectedId, onSelect }: {
   agents: readonly SessionAgent[];
   conversations: readonly IssueConversation[];
@@ -31,7 +34,7 @@ export function IssueSessionList({ agents, conversations, selectedId, onSelect }
   onSelect: (id: string) => void;
 }) {
   const rows = rowsOf(agents, conversations);
-  if (rows.length === 0 || (rows.length === 1 && conversations.length === 0)) return null;
+  if (rows.length === 0 || (rows.length === 1 && agents.length === 1)) return null;
   const now = new Date();
   return (
     <ul data-section="IssueSessionList" data-testid="issue-session-list" aria-label="Who worked on this issue" className="max-h-[152px] shrink-0 overflow-y-auto border-b border-border">
