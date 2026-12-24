@@ -86,13 +86,13 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
       issuesRaw: [{ id: 'PAN-9001', identifier: 'PAN-9001', title: 'Apple Pay at checkout', status: 'In Progress', priority: 4, labels: [], url: '', createdAt: '', updatedAt: '' } as Issue],
     } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     renderSection([
-      ws({ id: 'ws-issue', kind: 'issue', name: 'feature-pan-9001', issueId: 'PAN-9001', pipeline: { state: 'working' } }),
+      ws({ id: 'ws-issue', kind: 'issue', name: 'feature-pan-9001', issueId: 'PAN-9001', memberProjects: ['overdeck', 'krux'], pipeline: { state: 'working' } }),
       ws({ id: 'ws-scratch', name: 'scratch-notes' }),
     ]);
     const ticket = screen.getByTestId('sidebar-ticket-workspace-ws-issue');
     expect(ticket).toHaveTextContent('PAN-9001');
     expect(ticket).toHaveTextContent('Apple Pay at checkout');
-    expect(ticket).toHaveTextContent('1 repo');
+    expect(ticket).toHaveTextContent('2 repos');
     expect(screen.getByTestId('sidebar-ticket-signal-ws-issue')).toHaveTextContent('Agent working');
     expect(screen.getByTestId('sidebar-workspace-ws-scratch').textContent).toBe('scratch-notes');
   });
@@ -108,8 +108,8 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
 
   it('signals Ready to merge for an approved, green, mergeable PR and selects the ticket on click (PAN-6979)', () => {
     renderSection([
-      ws({ id: 'ws-pan-9', kind: 'issue', name: 'feature-pan-9', issueId: 'PAN-9', pipeline: { state: 'in-review', pr: { checks: 'green', reviewState: 'approved', mergeable: true, merged: false } } }),
-      ws({ id: 'ws-pan-1', kind: 'issue', name: 'feature-pan-1', issueId: 'PAN-1', pipeline: { state: 'in-review', pr: { checks: 'red', reviewState: 'approved', mergeable: true, merged: false } } }),
+      ws({ id: 'ws-pan-9', kind: 'issue', name: 'feature-pan-9', issueId: 'PAN-9', gathered: true, pipeline: { state: 'in-review', pr: { checks: 'green', reviewState: 'approved', mergeable: true, merged: false } } }),
+      ws({ id: 'ws-pan-1', kind: 'issue', name: 'feature-pan-1', issueId: 'PAN-1', gathered: true, pipeline: { state: 'in-review', pr: { checks: 'red', reviewState: 'approved', mergeable: true, merged: false } } }),
     ]);
     expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-9')).toHaveTextContent('Ready to merge');
     expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-1')).toHaveTextContent('Checks failing');
@@ -121,7 +121,8 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     renderSection([
       ws({ id: 'ws-active' }),
       ws({ id: 'ws-archived-1', isArchived: true }),
-      ws({ id: 'ws-archived-2', isArchived: true }),
+      ws({ id: 'ws-archived-2', isArchived: true, kind: 'issue', issueId: 'PAN-5', gathered: true }),
+      ws({ id: 'ws-archived-ordinary', isArchived: true, kind: 'issue', issueId: 'PAN-6' }),
     ]);
     expect(screen.queryByTestId('sidebar-workspace-ws-archived-1')).not.toBeInTheDocument();
     const toggle = screen.getByTestId('sidebar-workspaces-archived-toggle');
@@ -129,12 +130,19 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     fireEvent.click(toggle);
     expect(screen.getByTestId('sidebar-workspace-ws-archived-1')).toBeInTheDocument();
     expect(screen.getByTestId('sidebar-workspace-ws-archived-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('sidebar-workspace-ws-archived-ordinary')).toBeNull(); // PAN-7144
   });
 
-  it('shows the empty state and the All workspaces link when the project has no workspace rows (PAN-6979)', () => {
-    renderSection([ws({ id: 'ws-krux', projectId: 'krux' })]);
-    expect(screen.getByTestId('sidebar-ticket-workspaces-empty')).toHaveTextContent('No tickets in flight');
-    expect(screen.getByTestId('sidebar-all-workspaces')).toHaveTextContent('All workspaces · 0 active');
+  it('renders nothing when the project has no workspace rows (PAN-7144)', () => {
+    const { container } = renderSection([ws({ id: 'ws-krux', projectId: 'krux' })]);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('with only operator rows shows no ticket caption and no All workspaces line (PAN-7144)', () => {
+    renderSection([ws({ id: 'ws-scratch' }), ws({ id: 'ws-issue', kind: 'issue', issueId: 'PAN-3' })]);
+    expect(rowIds()).toEqual(['sidebar-workspace-ws-scratch']);
+    expect(screen.queryByTestId('sidebar-workspaces-caption')).toBeNull();
+    expect(screen.queryByTestId('sidebar-all-workspaces')).toBeNull();
   });
 
   it('+ creates a workspace in the project; a row click selects that workspace', () => {

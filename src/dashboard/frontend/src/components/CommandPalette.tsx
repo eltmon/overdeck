@@ -44,6 +44,7 @@ import { triggerShutdownDialog } from './ShutdownDialog';
 import { openNewConversationDialog } from './newConversation/newConversationDialogStore';
 import { useFleetSearchActions } from './palette-fleet-hits';
 import { useFileProviderActions } from './palette/fileProvider';
+import { gatherPrsAction } from './palette/gatherPrsAction';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
 import { useModulePaletteActions } from './palette-module-actions';
 import { useBrowserPaletteActions } from './palette-browser-actions';
@@ -852,12 +853,11 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     ...staticActions,
     ...commandActions,
     ...workspaceActions,
-    ...issueActions,
-    ...agentActions,
+    ...issueActions, gatherPrsAction(query, issues, setQuery), ...agentActions,
     ...memoryActions,
     ...fleetActions,
     ...fileActions,
-  ], [browserActions, moduleActions, staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions]);
+  ], [browserActions, moduleActions, staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions, query, issues]);
 
   const filtered = useMemo(() => {
     const trimmed = query.trim();

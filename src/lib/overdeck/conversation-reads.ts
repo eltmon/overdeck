@@ -89,6 +89,7 @@ import { isKimiWirePath } from '../runtimes/storage/kimi-code.js';
 import { isBrowsableVaultId, vaultBrowseFilePath } from '../vault/browse.js';
 import { vaultIdFromBrowseName } from './conversation-vault-rows.js';
 import { resolveToolBodyEntry, selectHistoryPageBefore } from '../../dashboard/server/services/conversation/codex-transcript-ranges.js';
+import { removedHandoffError } from './removed-handoffs.js';
 export { toolBodyQuery } from '../../dashboard/server/services/conversation/codex-transcript-ranges.js';
 
 export interface ConversationReadResult {
@@ -495,7 +496,10 @@ export async function getConversationRead(
 ): Promise<ConversationReadResult> {
   try {
     const conv = resolveConversationKey(rawId);
-    if (!conv) return result({ error: 'Conversation not found' }, 404);
+    if (!conv) {
+      const failed = removedHandoffError(rawId); // PAN-7121
+      return failed ? result({ error: failed, code: 'handoff-failed' }, 410) : result({ error: 'Conversation not found' }, 404);
+    }
 
     // PAN-5805: each awaited read costs at least one event-loop turn, and on a
     // busy dashboard a turn took 40-80 ms. The reads below do not depend on

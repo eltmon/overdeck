@@ -897,9 +897,9 @@ export interface NormalizedConfig {
     titleModel: ModelId;
     /** Fork-summary model when the fork request names none (PAN-4160). */
     forkSummaryModel: ModelId;
-    /** PAN-3860: deliberately no default — unset means the handoff pipeline
-     * must fail loudly (HandoffAuthorModelNotConfiguredError) rather than
-     * hardcode a fallback model. */
+    /** No literal default (PAN-3860). Unset means the source conversation's
+     * own model writes the handoff, resolved in
+     * conversations/handoff-author-model.ts (PAN-7121). */
     handoffAuthorModel?: ModelId;
     watchDirs: string[];
     scanMaxParallel: number | null;

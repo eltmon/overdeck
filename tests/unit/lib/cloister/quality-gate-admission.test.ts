@@ -38,7 +38,7 @@ import {
   sampleQualityGatePressure,
   type QualityGatePressureSample,
 } from '../../../../src/lib/cloister/quality-gate-cpu.js'
-import { recordGateFootprintPeak } from '../../../../src/lib/cloister/quality-gate-memory.js'
+import { QUEUE_MEMORY_MARKER_FILE, recordGateFootprintPeak } from '../../../../src/lib/cloister/quality-gate-memory.js'
 
 const homes: string[] = []
 const low: QualityGatePressureSample = { cpuUtilization: 0.2, loadPerCore: 0.2, psiSomeAvg10: null, pressured: false }
@@ -1503,6 +1503,235 @@ describe('head-of-line fairness (PAN-5285)', () => {
 
       clock = 20_000
       expect(await driveUntilRejected(midPromise)).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+    })
+  })
+
+  describe('memory block per queue (PAN-7146)', () => {
+    const second = { ...big, gateName: 'second', issueId: 'PAN-2' }
+    const third = { ...big, gateName: 'third', issueId: 'PAN-3' }
+
+    /** The queue's memory marker `since`, or undefined when absent. */
+    function memoryMarker(rootDir: string): number | undefined {
+      try {
+        const since = JSON.parse(readFileSync(join(rootDir, QUEUE_MEMORY_MARKER_FILE), 'utf8')).since
+        return typeof since === 'number' ? since : undefined
+      } catch {
+        return undefined
+      }
+    }
+
+    function writeMemoryMarker(rootDir: string, since: number): void {
+      writeFileSync(join(rootDir, QUEUE_MEMORY_MARKER_FILE), JSON.stringify({ since }))
+    }
+
+    /** deps() plus a memory read counter, so a case can wait for whole polls. */
+    function counted(rootDir: string, clock: () => number, available: () => number, extra: Partial<QualityGateAdmissionDeps> = {}) {
+      const sampleMemory = vi.fn(async () => ({ memAvailableBytes: available(), memTotalBytes: 64 * GiB }))
+      return { sampleMemory, deps: fairDeps(rootDir, clock, available, { slots: 2, ...extra, sampleMemory }) }
+    }
+
+    async function morePolls(sampleMemory: { mock: { calls: unknown[] } }): Promise<void> {
+      const before = sampleMemory.mock.calls.length
+      await driveUntil(() => sampleMemory.mock.calls.length >= before + 3)
+    }
+
+    it('replays the incident: memory-blocked heads start alone back to back, one at a time, after one bound', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      let clock = 1
+      const available = () => 16 * GiB
+      const firstDeps = counted(rootDir, () => clock, available)
+      const firstPromise = pending(acquireQualityGateAdmission(big, firstDeps.deps))
+      const firstSettled = settledFlag(firstPromise)
+      await driveUntil(() => blockedSince(rootDir, 'vitest') === 1 && memoryMarker(rootDir) === 1)
+      const secondDeps = counted(rootDir, () => clock, available)
+      const secondPromise = pending(acquireQualityGateAdmission(second, secondDeps.deps))
+      const secondSettled = settledFlag(secondPromise)
+      const thirdPromise = pending(acquireQualityGateAdmission(third, counted(rootDir, () => clock, available).deps))
+      const thirdSettled = settledFlag(thirdPromise)
+
+      // The first head keeps its full bound.
+      clock = 900
+      await morePolls(firstDeps.sampleMemory)
+      expect(firstSettled()).toBe(false)
+
+      clock = 2_000
+      const first = await driveUntilResolved(firstPromise)
+      expect(first.admittedAlone).toBe(true)
+
+      // The second head's own clock starts now, and it never joins the gate that runs alone.
+      await driveUntil(() => blockedSince(rootDir, 'second') === 2_000)
+      await morePolls(secondDeps.sampleMemory)
+      expect(secondSettled()).toBe(false)
+      expect(existsSync(join(rootDir, 'slot-1.json'))).toBe(false)
+      expect(memoryMarker(rootDir)).toBe(1)
+
+      // The clock stays at 2000: each next head starts without a bound of its own.
+      await first.release()
+      const next = await driveUntilResolved(secondPromise)
+      expect(next.admittedAlone).toBe(true)
+      expect(thirdSettled()).toBe(false)
+      await next.release()
+      const last = await driveUntilResolved(thirdPromise)
+      expect(last.admittedAlone).toBe(true)
+      expect(memoryMarker(rootDir)).toBe(1)
+      await last.release()
+    })
+
+    it('never starts a head below the hard reserve during an episode, and starts it once it fits alone', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      writeMemoryMarker(rootDir, 1)
+      // Alone, the 9 GiB head would leave 3.5 GiB, under the 4 GiB hard reserve.
+      let available = 12.5 * GiB
+      const head = counted(rootDir, () => 50_000, () => available)
+      const headPromise = pending(acquireQualityGateAdmission(big, head.deps))
+      const headSettled = settledFlag(headPromise)
+      await morePolls(head.sampleMemory)
+      expect(headSettled()).toBe(false)
+      expect(existsSync(join(rootDir, 'owner.json'))).toBe(false)
+
+      available = 13.5 * GiB
+      const handle = await driveUntilResolved(headPromise)
+      expect(handle.admittedAlone).toBe(true)
+      await handle.release()
+    })
+
+    it('a head admitted above the soft reserve ends the episode, so the next blocked head waits the full bound', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      writeMemoryMarker(rootDir, 1)
+      let clock = 50_000
+      let available = 30 * GiB
+      const fits = await driveUntilResolved(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, () => available)))
+      expect(fits.admittedAlone).toBe(false)
+      expect(existsSync(join(rootDir, QUEUE_MEMORY_MARKER_FILE))).toBe(false)
+      await fits.release()
+
+      available = 16 * GiB
+      const next = counted(rootDir, () => clock, () => available)
+      const nextPromise = pending(acquireQualityGateAdmission(second, next.deps))
+      const nextSettled = settledFlag(nextPromise)
+      await driveUntil(() => memoryMarker(rootDir) === 50_000)
+      clock = 50_900
+      await morePolls(next.sampleMemory)
+      expect(nextSettled()).toBe(false)
+
+      clock = 51_100
+      const handle = await driveUntilResolved(nextPromise)
+      expect(handle.admittedAlone).toBe(true)
+      await handle.release()
+    })
+
+    it('a gate that passes a memory-blocked head, or has no memory verdict, keeps the episode', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      let clock = 1
+      const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, () => 16 * GiB)))
+      await driveUntil(() => memoryMarker(rootDir) === 1)
+      clock = 2
+      const passer = await driveUntilResolved(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, () => 16 * GiB)))
+      expect(passer.admittedAlone).toBe(false)
+      expect(memoryMarker(rootDir)).toBe(1)
+      await passer.release()
+
+      clock = 2_000
+      await (await driveUntilResolved(headPromise)).release()
+      const { footprintKey: _key, ...unkeyed } = small
+      await (await driveUntilResolved(acquireQualityGateAdmission(unkeyed, fairDeps(rootDir, () => clock, () => 16 * GiB)))).release()
+      expect(memoryMarker(rootDir)).toBe(1)
+    })
+
+    it('holds a fitting waiter behind a head that is due by the queue\'s clock, even before that head polls', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      writeMemoryMarker(rootDir, 1)
+      // A current-version head that has not recorded its own block yet.
+      const headTicket = join(rootDir, 'waiter-0000000000000000-0000525285-000000.json')
+      writeFileSync(headTicket, JSON.stringify({
+        ...big, ticketId: '0000000000000000-0000525285-000000', pid: OTHER_PID, createdAt: 0, footprintBytes: 9 * GiB, admissionVersion: 3,
+      }))
+      const onWaiting = vi.fn()
+      const promise = pending(acquireQualityGateAdmission(small, fairDeps(rootDir, () => 5_000, () => 16 * GiB, {
+        slots: 2, isProcessAlive: otherAlive, onWaiting,
+      })))
+      const settled = settledFlag(promise)
+      await driveUntil(() => onWaiting.mock.calls.length > 0)
+      expect(onWaiting).toHaveBeenCalledWith(expect.objectContaining({ kind: 'queue', headAlone: true }))
+      expect(settled()).toBe(false)
+      unlinkSync(headTicket)
+      await (await driveUntilResolved(promise)).release()
+    })
+
+    it('judges an older-version head by its own clock only, because it never reads the marker', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      writeMemoryMarker(rootDir, 1)
+      writeFileSync(join(rootDir, 'waiter-0000000000000000-0000525285-000000.json'), JSON.stringify({
+        ...big, ticketId: '0000000000000000-0000525285-000000', pid: OTHER_PID, createdAt: 0, footprintBytes: 9 * GiB,
+        admissionVersion: 2, memoryBlockedSince: 4_900,
+      }))
+      const passer = await driveUntilResolved(acquireQualityGateAdmission(small, fairDeps(rootDir, () => 5_000, () => 16 * GiB, {
+        slots: 2, isProcessAlive: otherAlive,
+      })))
+      expect(passer.admittedAlone).toBe(false)
+      expect(memoryMarker(rootDir)).toBe(1)
+      await passer.release()
+    })
+
+    it('the effective head behind a hopeless head inherits the queue\'s clock (PAN-6448)', async () => {
+      const rootDir = home()
+      const mid = { workspacePath: '/tmp/mid', gateName: 'tsc', attempt: 1, footprintKey: 'tsc:mid.json' }
+      await recordGateFootprintPeak(big.footprintKey, 9 * GiB, rootDir)
+      await recordGateFootprintPeak(mid.footprintKey, 2 * GiB, rootDir)
+      let clock = 1
+      // The 9 GiB head can never start alone; the 2 GiB gates fail only the soft reserve.
+      const available = () => 12.5 * GiB
+      const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, available, { slots: 2, maxWaitMs: 600_000 })))
+      const headSettled = settledFlag(headPromise)
+      await driveUntil(() => memoryMarker(rootDir) === 1)
+      clock = 5_000
+      for (const gateName of ['mid-1', 'mid-2']) {
+        const handle = await driveUntilResolved(acquireQualityGateAdmission({ ...mid, gateName }, fairDeps(rootDir, () => clock, available, { slots: 2 })))
+        expect(handle.admittedAlone).toBe(true)
+        await handle.release()
+      }
+      expect(headSettled()).toBe(false)
+      clock = 700_000
+      expect(await driveUntilRejected(headPromise)).toBeInstanceOf(QualityGateAdmissionTimeoutError)
+    })
+
+    it('mixes with CPU blocks: both bounds count once per queue, and each episode ends on its own evidence', async () => {
+      const rootDir = home()
+      await seedPeaks(rootDir)
+      let clock = 1
+      let available = 16 * GiB
+      const cpuMarker = () => existsSync(join(rootDir, QUEUE_CPU_MARKER_FILE))
+      const cpu = { slots: 2, cpuBypassMs: 3_000, samplePressure: vi.fn(async () => high) }
+      const firstPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, () => available, cpu)))
+      const firstSettled = settledFlag(firstPromise)
+      await driveUntil(() => memoryMarker(rootDir) === 1)
+
+      // Past the memory bound the head still waits out the CPU bound, which starts only now.
+      clock = 2_000
+      await driveUntil(() => waiterTicket(rootDir, 'vitest')?.cpuBlockedSince === 2_000 && cpuMarker())
+      expect(firstSettled()).toBe(false)
+      clock = 6_000
+      const first = await driveUntilResolved(firstPromise)
+      expect(first).toMatchObject({ admittedAlone: true, cpuBypassed: true })
+      await first.release()
+
+      const next = await driveUntilResolved(acquireQualityGateAdmission(second, fairDeps(rootDir, () => clock, () => available, cpu)))
+      expect(next).toMatchObject({ admittedAlone: true, cpuBypassed: true })
+      await next.release()
+
+      // Memory recovers while CPU stays pressured: only the memory episode ends.
+      available = 30 * GiB
+      const last = await driveUntilResolved(acquireQualityGateAdmission(third, fairDeps(rootDir, () => clock, () => available, cpu)))
+      expect(last).toMatchObject({ admittedAlone: false, cpuBypassed: true })
+      expect(memoryMarker(rootDir)).toBeUndefined()
+      expect(cpuMarker()).toBe(true)
+      await last.release()
     })
   })
 })

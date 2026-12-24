@@ -96,12 +96,9 @@ export const DEFAULT_CONFIG: NormalizedConfig = {
     // fork summary serializes the whole conversation in one shot, so it needs
     // a 1M-context model.
     forkSummaryModel: 'claude-sonnet-5-5',
-    // PAN-3860: deliberately no default here (unlike compactionModel/
-    // titleModel above) — the previous default lived as a private literal in
-    // summary-fork.ts, which is exactly the hardcoded-fallback pattern the
-    // repo bans. Leaving this unset means an operator who hasn't configured
-    // `conversations.handoff_author_model` gets a loud failure from
-    // `pan handoff`, not a silently-chosen model.
+    // handoffAuthorModel: no literal default (PAN-3860). Unset means the
+    // source conversation's own model writes the handoff, resolved in
+    // src/lib/conversations/handoff-author-model.ts (PAN-7121).
     watchDirs: ['~/Projects'],
     scanMaxParallel: null,
     embeddings: false,

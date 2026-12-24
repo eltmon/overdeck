@@ -1,11 +1,11 @@
 /** PAN-6979 W4: /workspace/:id opens the ticket page for a ticket workspace, and today's view behind "Terminal and plan". */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./TicketWorkspacePage', () => ({
-  TicketWorkspacePage: ({ workspace, onBack, headerActions }: { workspace: { issueId: string }; onBack: () => void; headerActions: React.ReactNode }) => (
-    <div data-testid="stub-ticket-page">
+  TicketWorkspacePage: ({ workspace, onBack, headerActions, gather }: { workspace: { issueId: string }; onBack: () => void; headerActions: React.ReactNode; gather?: boolean }) => (
+    <div data-testid="stub-ticket-page" data-gather={String(gather)}>
       {workspace.issueId}
       <button type="button" onClick={onBack}>Workspaces</button>
       {headerActions}
@@ -32,6 +32,7 @@ function renderRoute(workspaceId: string) {
       <WorkspaceRoute workspaceId={workspaceId} onBack={onBack} onOpenAllWorkspaces={onOpenAllWorkspaces} />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 beforeEach(() => {
@@ -45,6 +46,35 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
+});
+
+describe('WorkspaceRoute by ticket key (PAN-7144)', () => {
+  it.each([['with its workspace', 'ABC-123', true], ['with no workspace yet', 'JIRA-9', false]])('opens the ticket page %s, ready to gather', async (_name, key, hasTools) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => Response.json(String(input) === '/api/workspace-registry' ? { workspaces: [ISSUE] } : ISSUE)));
+    renderRoute(`ticket:${key}`);
+    const page = await screen.findByTestId('stub-ticket-page');
+    expect(page).toHaveTextContent(key);
+    expect(page).toHaveAttribute('data-gather', 'true');
+    expect(screen.queryByTestId('ticket-workspace-tools') !== null).toBe(hasTools);
+  });
+
+  it('keeps the page it opened with when gathering creates the workspace row', async () => {
+    let workspaces: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => Response.json(String(input) === '/api/workspace-registry' ? { workspaces } : ISSUE)));
+    const client = renderRoute('ticket:ABC-123');
+    const page = await screen.findByTestId('stub-ticket-page');
+    workspaces = [ISSUE];
+    await act(() => client.refetchQueries({ queryKey: ['workspace-registry'] }));
+    expect(screen.getByTestId('stub-ticket-page')).toBe(page);
+  });
+
+  it('does not open the gather panel again after Terminal and plan', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => Response.json(String(input) === '/api/workspace-registry' ? { workspaces: [ISSUE] } : ISSUE)));
+    renderRoute('ticket:ABC-123');
+    fireEvent.click(await screen.findByTestId('ticket-workspace-tools'));
+    fireEvent.click(await screen.findByTestId('stub-workspace-view'));
+    expect(await screen.findByTestId('stub-ticket-page')).toHaveAttribute('data-gather', 'false');
+  });
 });
 
 describe('WorkspaceRoute (PAN-6979)', () => {

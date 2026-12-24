@@ -33,6 +33,7 @@ import { FallbackModelNotice } from '../chat/FallbackModelNotice';
 import { getDefaultConversationModel } from '../chat/defaultConversationModel';
 import { useSettingsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { defaultModelForHarness, harnessForModelPick, modelFitsHarness, orderGroupsForHarness, type PairingContext } from './harnessModelPairing';
+import { rememberFirstMessage } from '../../lib/firstMessage';
 
 /** D7: match the preset by yaml key, then by display name. */
 function resolvePreset(projects: readonly RegisteredProject[], preset: string | undefined): RegisteredProject | undefined {
@@ -207,7 +208,10 @@ export function NewConversationDialog({ presetProject, onClose }: { presetProjec
       // PAN-4651 D-4651-23: another machine, or Auto, goes through the fleet route.
       let route: string;
       if (machine.machine === '') {
-        route = `/conv/${(await createConversationWithOptions(payload)).id}`;
+        const created = await createConversationWithOptions(payload);
+        // PAN-7143: keep the first message in the browser until the transcript has it.
+        rememberFirstMessage(created, { text: message });
+        route = `/conv/${created.id}`;
       } else {
         const created = await createFleetConversation(payload, machine.machine, parseNeedsInput(machine.needs));
         if (created.reason) toast(created.reason);

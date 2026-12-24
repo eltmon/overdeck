@@ -5,6 +5,7 @@ import { usePanesStore } from '../../../lib/panesStore'
 import type { PaneWrapperProps } from '../types'
 import styles from '../stage.module.css'
 import { Loader2 } from 'lucide-react'
+import { firstMessageText, useFirstMessageRecord } from '../../../lib/firstMessage'
 
 /**
  * AgentPane — paneType='agent' (PAN-1549). Renders the existing components
@@ -17,6 +18,8 @@ import { Loader2 } from 'lucide-react'
  */
 export function AgentPane({ pane, ctx }: PaneWrapperProps) {
   const updatePane = usePanesStore((s) => s.updatePane)
+  // PAN-7143: a new conversation's first message, shown while the conversation is not in the list yet.
+  const firstMessage = useFirstMessageRecord(pane.conversationId ?? '')
   const data = ctx.resolveAgentPane?.(pane)
 
   if (data?.session) {
@@ -61,6 +64,11 @@ export function AgentPane({ pane, ctx }: PaneWrapperProps) {
           Starting...
         </div>
         <div className={styles.placeholderHint}>Waiting for the agent conversation to become available.</div>
+        {firstMessage && (
+          <div data-testid="agent-pane-first-message" className="mt-3 max-h-[50vh] max-w-[760px] overflow-y-auto whitespace-pre-wrap break-words text-left text-sm text-foreground">
+            {firstMessageText(firstMessage)}
+          </div>
+        )}
       </div>
     )
   }
