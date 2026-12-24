@@ -357,6 +357,16 @@ describe('portable and final-failure rows (PAN-6732)', () => {
     expect(await emitActivityEntryPortable(row)).toBe(false);
   });
 
+  it('takes the settled answer of the in-process store, whose batch write resolves also when it failed (PAN-7347)', async () => {
+    const wired = { append: vi.fn(() => 1), appendAsync: vi.fn(async () => 0), appendOnce: vi.fn(async (): Promise<'appended' | 'failed'> => 'failed') };
+    setActivityEventStoreProvider(() => wired);
+    const row = { source: 'cloister', level: 'info', audience: 'timeline', message: 'hello' } as const;
+    expect(await emitActivityEntryPortable(row)).toBe(false);
+    wired.appendOnce.mockResolvedValue('appended');
+    expect(await emitActivityEntryPortable(row)).toBe(true);
+    expect(wired.appendAsync).not.toHaveBeenCalled();
+  });
+
   it('uses the in-process store when one is wired', async () => {
     const wired = { append: vi.fn(() => 1), appendAsync: vi.fn(async () => 1) };
     setActivityEventStoreProvider(() => wired);

@@ -882,7 +882,8 @@ flaky-test issue is opened; the activity feed names the test instead.
    pushed more than 7 days ago and no pull request was opened in that time, a red
    `main` is nobody's news. Overdeck runs nothing again, holds nothing, messages
    nobody and takes its entry out of "Needs you". The CI word on the project page
-   says "main red since <date> (<commit>)" in the muted colour. The next push or new pull
+   says "main red since <date> (<commit>)" in the muted colour, both of the first
+   red push after the last green one. The next push or new pull
    request wakes the project at the next look. If GitHub does not answer the
    question, the project counts as active. An old pull request that merges into a
    quiet red `main` is not held; its merge is the push that wakes the project.
