@@ -7,11 +7,19 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { readClaudeCodeVersion } from '../../claude-code/version.js';
+import { fetchBaseBranch, isAncestor } from '../../cloister/factory-release-git.js';
+import { scanStubUi } from '../../cloister/lint-stub-ui.js';
 import { syncWorkspaceToPrHead } from '../../cloister/workspace-pr-head-sync.js';
 import { createDiskMeasurer } from '../../disk-breakdown/measure.js';
+import { listAttributedCommits } from '../../git/attributed-commits.js';
+import { excludeTarget } from '../../git/worktree-exclude.js';
+import { isGhRead, runGh } from '../../github-quota/run-gh.js';
 import { resetHostToolsForTests, setHostToolFinderForTests } from '../../host-tools.js';
 import { resolveRepositoryDefaultBranch } from '../../pipeline-membership-gather.js';
 import { readSageoxChangedPaths } from '../../sageox/merge-guard.js';
+import { createGitHubTicketSource } from '../../tickets/ticket-github-source.js';
+import { readRemoteBranches } from '../../tickets/ticket-remote-branches.js';
 import { trustedGitDir } from '../../work/branch-push.js';
 import { listComposeContainers, stopContainer } from '../../workspace/stack-reclaim-docker.js';
 import { HELPER_START_CHANNEL, startSpawnHelper, stopSpawnHelper } from '../client.js';
@@ -101,4 +109,46 @@ it('Docker: a listing yes, a stop no', async () => {
   await expect(listComposeContainers({ all: false })).resolves.toEqual([]);
   await stopContainer('some-container');
   expect([asked, direct]).toEqual([['ps'], ['stop']]);
+});
+
+it('the reads of a ticket search, of a conversation and of a review (PAN-7380)', async () => {
+  writeFileSync(join(repo, 'PageView.tsx'), 'export const page = 1;\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'page', '-m', 'Overdeck-Conversation: conv-1');
+  const program = join(dir, 'claude');
+  writeFileSync(program, '#!/bin/sh\necho "2.1.284 (Claude Code)"\n');
+  chmodSync(program, 0o755);
+
+  await expect(readRemoteBranches(repo, 10_000)).resolves.toEqual(['main']);
+  await expect(readClaudeCodeVersion(program)).resolves.toBe('2.1.284');
+  await expect(excludeTarget(repo)).resolves.toMatchObject({ scope: 'common' });
+  await expect(listAttributedCommits({ repoPath: repo, key: 'Overdeck-Conversation', value: 'conv-1' }))
+    .resolves.toMatchObject([{ subject: 'page', files: [{ path: 'PageView.tsx', status: 'A', additions: 1 }] }]);
+  await scanStubUi(repo, 'origin/main');
+  expect(direct).toEqual([]);
+  expect(asked).toEqual(['ls-remote', '--version', 'rev-parse', 'rev-parse', '-c', '-c', '-c', 'diff', '--literal-pathspecs']);
+});
+
+it('the release history: the ancestry yes, the fetch no', async () => {
+  const head = git(repo, 'rev-parse', 'HEAD');
+  direct = [];
+  await expect(isAncestor(repo, head, 'origin/main')).resolves.toBe(true);
+  expect([asked, direct]).toEqual([['merge-base'], []]);
+  await expect(fetchBaseBranch(repo, 'main')).resolves.toBe(true);
+  expect(asked).toEqual(['merge-base']);
+  expect(direct).toContain('fetch');
+});
+
+it('both GitHub queries of a ticket search count as reads', async () => {
+  const seen: string[][] = [];
+  const source = createGitHubTicketSource({ projectKey: 'p', repoKey: 'r', repository: 'o/r', repoPath: repo }, {
+    runGh: (async (args: string[]) => {
+      seen.push(args);
+      return { stdout: JSON.stringify({ data: { search: { issueCount: 0, nodes: [] }, repository: {} } }) };
+    }) as typeof runGh,
+  });
+  await source.candidatePullRequests('PAN-1', { timeoutMs: 1_000 });
+  await source.pullRequestsForBranches(['feature/pan-1'], { timeoutMs: 1_000 });
+  expect(seen).toHaveLength(2);
+  expect(seen.map((args) => isGhRead(args))).toEqual([true, true]);
 });
