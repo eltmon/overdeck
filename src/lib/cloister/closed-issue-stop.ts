@@ -41,7 +41,7 @@ export interface ClosedIssueStopDeps {
 
 const defaultDeps: ClosedIssueStopDeps = {
   maybeClosed: (issueId) => isIssueClosed(issueId),
-  liveState: readLiveTrackerIssueState,
+  liveState: (issueId) => readLiveTrackerIssueState(issueId),
   idleMs: (agentId) => idleAgeMs(agentId),
   tell: async (session, message) => {
     const delivery = await deliverAgentMessage(session, message, 'closed-issue-reaper');
