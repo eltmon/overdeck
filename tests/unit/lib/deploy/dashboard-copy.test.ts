@@ -167,6 +167,17 @@ describe('ensureDashboardCopy', () => {
     expect(readdirSync(dashboardCopiesDir(home))).toEqual([`1.0.0-${copy?.record.fingerprint}`]);
   });
 
+  it('makes a copy whose server lazily imports a package the install lacks (PAN-7119 review)', async () => {
+    // Published installs lack the dev-only `playwright` the built server imports lazily.
+    const serverPath = join(npxRoot, 'dist', 'dashboard', 'server.js');
+    writeFileSync(serverPath, `${SERVER_JS('chunk-1.js')}export const thumbnails = () => import('playwright-not-installed-7119');\n`);
+
+    const result = await ensureDashboardCopy({ root: npxRoot, kind: 'npx', home });
+
+    expect(result.created).toBe(true);
+    expect(readDashboardCopy(result.root, home)).not.toBeNull();
+  });
+
   it('copies only the package folder for a global install', async () => {
     const globalRoot = join(tmp, 'usr', 'lib', 'node_modules', '@overdeck', 'core');
     writeFixturePackage(globalRoot, 1);
