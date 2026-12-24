@@ -21,7 +21,6 @@ import {
   listConversationCommits,
   listLocalShas,
   toolOutputCommitCandidates,
-  turnIdAt,
 } from '../../../../src/lib/overdeck/conversation-change-commits.js';
 import type { ConversationDiffParseResult } from '../../../../src/lib/overdeck/conversation-diffs.js';
 

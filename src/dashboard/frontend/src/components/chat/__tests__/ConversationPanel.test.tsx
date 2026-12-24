@@ -1475,12 +1475,14 @@ describe('ConversationPanel /changes polling (PAN-4312, PAN-5295)', () => {
     expect(fetchControl.fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/diffs'))).toEqual([]);
   });
 
-  it('keeps polling /changes every 5 s while the conversation is working (NFR-1)', async () => {
+  it('asks for /changes every 30 s while the conversation is working and no list of changes is open (PAN-7159)', async () => {
     renderPanel({ ...mockConversation, sessionAlive: true, isWorking: true });
     await act(() => vi.advanceTimersByTimeAsync(0));
 
-    await act(() => vi.advanceTimersByTimeAsync(10_000));
-    expect(changesCallCount()).toBeGreaterThan(1);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(changesCallCount()).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(11_000));
+    expect(changesCallCount()).toBe(2);
   });
 });
 
