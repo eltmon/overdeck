@@ -1,19 +1,42 @@
 /**
- * Removes idle Claude Code session scratch directories under the agent tmp
- * root (PAN-4998), modeled on `transcript-retention.ts`: a session directory
- * is deleted when its newest mtime is older than
- * {@link AGENT_TMP_RETENTION_DAYS} and its uuid is not recorded in a live
- * agent's `sessions.json`. A `null` liveness inventory skips the whole pass —
- * never delete when liveness is indeterminate.
+ * Removes the Claude Code scratch folders of ended sessions (PAN-4998, PAN-7190).
+ *
+ * A folder goes when it was idle for {@link AGENT_TMP_RETENTION_DAYS}, or for
+ * {@link AGENT_TMP_LARGE_RETENTION_DAYS} when it takes more than
+ * {@link AGENT_TMP_LARGE_BYTES}. Idle means that nothing in the folder and not
+ * the session's transcript changed.
+ *
+ * It must never take a running agent's files:
+ *   - A folder of a live agent's session stays, however old it is. When the live
+ *     agents, or the sessions of one of them, cannot be read, the pass is skipped.
+ *   - The folder has to belong to a known session. `<encoded-cwd>/<session-uuid>`
+ *     says so itself; `s/<12 digits>` is matched to the ids of all transcripts
+ *     (`shortScratchName`). A folder there that matches none is left alone and
+ *     counted: Claude Code may name them in another way one day.
+ *   - The exception is an unmatched folder without any file. Headless calls with
+ *     `--no-session-persistence` leave thousands of them. They are removed with
+ *     `rmdir`, which fails when a file appeared.
  */
 import type { Dirent, Stats } from 'node:fs';
 import { lstat, readdir, readFile, realpath, rm, rmdir } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 
-import { getAgentTmpDir, AGENT_TMP_RETENTION_DAYS } from '../agent-tmpdir.js';
+import {
+  AGENT_TMP_LARGE_BYTES,
+  AGENT_TMP_LARGE_RETENTION_DAYS,
+  AGENT_TMP_RETENTION_DAYS,
+  getAgentTmpDir,
+  shortScratchName,
+} from '../agent-tmpdir.js';
 import { AGENTS_DIR } from '../paths.js';
+import { claudeProjectsRoot } from '../runtimes/storage/claude-code.js';
 import { listLiveAgentIds } from '../terminal-backends/inventory.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The parent of the `s/<12 digits>` folders. An encoded cwd starts with `-`, so it is never this name. */
+const SHORT_NAME_DIR = 's';
 
 export interface AgentTmpSweepDeps {
   readDir(path: string): Promise<Dirent[]>;
@@ -28,11 +51,20 @@ export interface AgentTmpSweepDeps {
   log(message: string): void;
 }
 
+/** When a folder has to be read again, and whether it holds files of an unknown session. */
+interface Checked { until: number; unidentified: boolean }
+
 export interface AgentTmpSweepOptions {
   root?: string;
   agentsDir?: string;
+  projectsRoot?: string;
+  largeBytes?: number;
+  /** Folders that cannot be due yet. Reading every folder in full on each pass took 370,000 `lstat` calls. */
+  checked?: Map<string, Checked>;
   deps?: Partial<AgentTmpSweepDeps>;
 }
+
+const checkedFolders = new Map<string, Checked>();
 
 const defaultReadSessionsIndex = (agentsDir: string) => async (agentId: string): Promise<string | null> => {
   try {
@@ -60,18 +92,12 @@ function defaultDeps(agentsDir: string): AgentTmpSweepDeps {
 
 const hasErrorCode = (error: unknown, code: string): boolean => (error as NodeJS.ErrnoException).code === code;
 
-/** Session ids recorded across every live agent's append-only `sessions.json`. */
+/** Session ids recorded across every live agent's append-only `sessions.json`. Throws when one cannot be read. */
 async function liveSessionIds(liveAgentIds: ReadonlySet<string>, deps: AgentTmpSweepDeps): Promise<Set<string>> {
   const ids = new Set<string>();
   for (const agentId of liveAgentIds) {
-    let text: string | null;
-    try {
-      text = await deps.readSessionsIndex(agentId);
-    } catch {
-      continue;
-    }
-    if (!text) continue;
-    for (const line of text.split('\n')) {
+    const text = await deps.readSessionsIndex(agentId);
+    for (const line of text?.split('\n') ?? []) {
       if (!line.trim()) continue;
       try {
         const parsed = JSON.parse(line) as { sessionId?: unknown };
@@ -84,27 +110,60 @@ async function liveSessionIds(liveAgentIds: ReadonlySet<string>, deps: AgentTmpS
   return ids;
 }
 
+/** Every session with a transcript in `~/.claude/projects`: session id to transcript path. */
+async function knownTranscripts(projectsRoot: string, deps: AgentTmpSweepDeps): Promise<Map<string, string>> {
+  const transcripts = new Map<string, string>();
+  const projects = await deps.readDir(projectsRoot).catch(() => []);
+  for (const project of projects) {
+    if (!project.isDirectory()) continue;
+    const files = await deps.readDir(join(projectsRoot, project.name)).catch(() => []);
+    for (const file of files) {
+      if (file.name.endsWith('.jsonl')) {
+        transcripts.set(file.name.slice(0, -'.jsonl'.length), join(projectsRoot, project.name, file.name));
+      }
+    }
+  }
+  return transcripts;
+}
+
+interface Contents { newestMs: number; bytes: number; files: number; links: Set<string> }
+
 /**
- * Newest `lstat` mtime of `path` and everything under it, never following
- * symlinks. Returns as soon as an entry at or newer than `cutoffMs` is found
- * (D6) — the caller only needs to know whether the directory is idle.
+ * Newest `lstat` mtime, disk use and file count of `path` and everything under
+ * it, never following symlinks. Stops at the first entry newer than `idleSince`:
+ * the folder is in use, and the other numbers are then incomplete. A file with
+ * several hard links counts once, as in `du`: package managers link one copy
+ * into many places.
  */
-async function newestMtimeAtLeast(path: string, cutoffMs: number, deps: AgentTmpSweepDeps): Promise<boolean> {
-  const selfStat = await deps.lstat(path);
-  if (selfStat.mtimeMs >= cutoffMs) return true;
-  if (!selfStat.isDirectory()) return false;
+async function readContents(path: string, idleSince: number, deps: AgentTmpSweepDeps, into: Contents = { newestMs: 0, bytes: 0, files: 0, links: new Set() }): Promise<Contents> {
+  const stats = await deps.lstat(path);
+  into.newestMs = Math.max(into.newestMs, stats.mtimeMs);
+  const link = !stats.isDirectory() && stats.nlink > 1 ? `${stats.dev}:${stats.ino}` : null;
+  if (link === null || !into.links.has(link)) into.bytes += (stats.blocks ?? 0) * 512;
+  if (link !== null) into.links.add(link);
+  if (!stats.isDirectory()) into.files += 1;
+  if (stats.mtimeMs >= idleSince || !stats.isDirectory()) return into;
 
   let entries: Dirent[];
   try {
     entries = await deps.readDir(path);
   } catch (error) {
-    if (hasErrorCode(error, 'ENOENT')) return false;
+    if (hasErrorCode(error, 'ENOENT')) return into;
     throw error;
   }
   for (const entry of entries) {
-    if (await newestMtimeAtLeast(join(path, entry.name), cutoffMs, deps)) return true;
+    await readContents(join(path, entry.name), idleSince, deps, into);
+    if (into.newestMs >= idleSince) return into;
   }
-  return false;
+  return into;
+}
+
+/** Removes a tree of empty folders. Throws, and leaves the rest, when it holds a file. */
+async function removeEmptyTree(path: string, deps: AgentTmpSweepDeps): Promise<void> {
+  for (const entry of await deps.readDir(path)) {
+    if (entry.isDirectory()) await removeEmptyTree(join(path, entry.name), deps);
+  }
+  await deps.removeEmptyDir(path);
 }
 
 function isContained(canonicalRoot: string, canonicalCandidate: string): boolean {
@@ -115,6 +174,8 @@ function isContained(canonicalRoot: string, canonicalCandidate: string): boolean
 export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Promise<string[]> {
   const agentsDir = options.agentsDir ?? AGENTS_DIR;
   const deps = { ...defaultDeps(agentsDir), ...options.deps };
+  const largeBytes = options.largeBytes ?? AGENT_TMP_LARGE_BYTES;
+  const checked = options.checked ?? checkedFolders;
 
   if (deps.isPaused()) return [];
 
@@ -127,23 +188,68 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
     throw error;
   }
 
-  let live: ReadonlySet<string>;
+  let liveSessions: ReadonlySet<string>;
   try {
     const inventory = await deps.listLiveAgentIds();
     if (inventory === null) throw new Error('indeterminate backend inventory');
-    live = inventory;
+    liveSessions = await liveSessionIds(inventory, deps);
   } catch {
-    const action = 'Agent tmp sweep skipped: backend liveness inventory unavailable';
+    const action = 'Agent tmp sweep skipped: the live agents or their sessions could not be read';
     deps.log(action);
     return [action];
   }
 
-  const liveSessions = await liveSessionIds(live, deps);
+  const transcripts = await knownTranscripts(options.projectsRoot ?? claudeProjectsRoot(), deps);
+  const sessionOfShortName = new Map([...transcripts.keys(), ...liveSessions].map((id) => [shortScratchName(id), id]));
+
   const canonicalRoot = await deps.realpath(root);
-  const cutoffMs = deps.now() - AGENT_TMP_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+  const now = deps.now();
+  const idleSince = now - AGENT_TMP_LARGE_RETENTION_DAYS * DAY_MS;
+  const longIdleSince = now - AGENT_TMP_RETENTION_DAYS * DAY_MS;
+  for (const [path, { until }] of checked) if (until <= now) checked.delete(path);
 
   let removed = 0;
-  let kept = 0;
+  let removedLarge = 0;
+  let removedEmpty = 0;
+  let live = 0;
+  let unidentified = 0;
+
+  /** Removes the folder when it is due; otherwise notes until when it cannot be. */
+  async function sweepFolder(path: string, sessionId: string | undefined): Promise<boolean> {
+    const contents = await readContents(path, idleSince, deps);
+    const transcript = sessionId === undefined ? undefined : transcripts.get(sessionId);
+    if (transcript) {
+      const stats = await deps.lstat(transcript).catch(() => null);
+      contents.newestMs = Math.max(contents.newestMs, stats?.mtimeMs ?? 0);
+    }
+
+    const inUse = contents.newestMs >= idleSince;
+    const large = contents.bytes > largeBytes;
+    const known = sessionId !== undefined;
+    const due = !inUse && (contents.newestMs < longIdleSince || (known && large));
+    if (!due || (!known && contents.files > 0)) {
+      const days = inUse ? AGENT_TMP_LARGE_RETENTION_DAYS : AGENT_TMP_RETENTION_DAYS;
+      const holdsUnknownFiles = !known && contents.files > 0;
+      // At most a day, because a folder can change after it was read.
+      checked.set(path, {
+        until: holdsUnknownFiles ? now + DAY_MS : Math.min(contents.newestMs + days * DAY_MS, now + DAY_MS),
+        unidentified: holdsUnknownFiles,
+      });
+      if (holdsUnknownFiles) unidentified++;
+      return false;
+    }
+
+    if (!isContained(canonicalRoot, await deps.realpath(path))) return false;
+    if (known) {
+      await deps.removeTree(path);
+      removed++;
+      if (contents.newestMs >= longIdleSince) removedLarge++;
+    } else {
+      await removeEmptyTree(path, deps);
+      removedEmpty++;
+    }
+    return true;
+  }
 
   for (const uidEntry of rootEntries) {
     if (!uidEntry.isDirectory() || !/^claude-\d+$/.test(uidEntry.name)) continue;
@@ -159,6 +265,7 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
     for (const projectEntry of projectEntries) {
       if (!projectEntry.isDirectory()) continue;
       const projectDir = join(uidDir, projectEntry.name);
+      const shortNames = projectEntry.name === SHORT_NAME_DIR;
 
       let sessionEntries: Dirent[];
       try {
@@ -171,29 +278,25 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
       for (const sessionEntry of sessionEntries) {
         if (!sessionEntry.isDirectory()) continue;
         const sessionDir = join(projectDir, sessionEntry.name);
+        const sessionId = shortNames ? sessionOfShortName.get(sessionEntry.name) : sessionEntry.name;
 
+        if (sessionId !== undefined && liveSessions.has(sessionId)) {
+          live++;
+          continue;
+        }
+        const last = checked.get(sessionDir);
+        if (last) {
+          if (last.unidentified) unidentified++;
+          continue;
+        }
         try {
-          if (liveSessions.has(sessionEntry.name)) {
-            kept++;
-            continue;
-          }
-          if (await newestMtimeAtLeast(sessionDir, cutoffMs, deps)) {
-            kept++;
-            continue;
-          }
-
-          const canonicalSessionDir = await deps.realpath(sessionDir);
-          if (!isContained(canonicalRoot, canonicalSessionDir)) continue;
-
-          await deps.removeTree(sessionDir);
-          removed++;
-          removedInProject++;
+          if (await sweepFolder(sessionDir, sessionId)) removedInProject++;
         } catch {
           continue;
         }
       }
 
-      if (removedInProject > 0) {
+      if (removedInProject > 0 && !shortNames) {
         try {
           await deps.removeEmptyDir(projectDir);
         } catch (error) {
@@ -203,8 +306,10 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
     }
   }
 
-  const dirLabel = `session director${removed === 1 ? 'y' : 'ies'}`;
-  const action = `Agent tmp sweep: removed ${removed} ${dirLabel} idle over ${AGENT_TMP_RETENTION_DAYS} days; kept ${kept} live`;
+  const action = `Agent tmp sweep: removed ${removed} folder${removed === 1 ? '' : 's'} of ended sessions`
+    + ` (${removedLarge} over ${Math.round(largeBytes / 1024 ** 2)} MB after ${AGENT_TMP_LARGE_RETENTION_DAYS} idle days,`
+    + ` the rest after ${AGENT_TMP_RETENTION_DAYS}) and ${removedEmpty} without files; kept ${live} of running agents`
+    + (unidentified > 0 ? `; left ${unidentified} with files whose session is unknown` : '');
   deps.log(action);
   return [action];
 }

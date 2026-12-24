@@ -22,11 +22,18 @@
  * it, and a host rename over the file the sandbox mounts read-only detaches that mount, so the
  * still-running agent could then write the shared `config` (probed with bubblewrap, 2026-12-18).
  * `pan task done` falls back to `origin/<branch>`, which the push updates, when there is none.
+ *
+ * PAN-6114: a push that would carry only bookkeeping (`.pan/**`, `.overdeck/memory/**`) is held.
+ * It would restart the PR's CI and move HEAD under a running verification for no code change. The
+ * commits go out with the next code push or with `pan done`, which pushes the branch itself.
  */
 import { execFile } from 'node:child_process';
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+
+import { isBookkeepingOnlyDiff } from '../cloister/bookkeeping-paths.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
 
 import { pinnedGitEnv } from '../git/host-git-dir.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
@@ -51,6 +58,8 @@ export interface BranchPushOutcome {
   dir: string;
   branch: string | null;
   ok: boolean;
+  /** PAN-6114: nothing was pushed, because only bookkeeping commits were waiting. */
+  held?: boolean;
   /** git's output on success, or why the push was refused or failed. */
   message: string;
 }
@@ -140,6 +149,15 @@ async function currentBranch(gitDir: string, env: NodeJS.ProcessEnv, git: Branch
   }
 }
 
+/** Whether everything `branch` has over `origin/<branch>` is bookkeeping. False when it was never pushed. */
+async function onlyBookkeepingToPush(gitDir: string, branch: string, env: NodeJS.ProcessEnv, git: BranchPushGit): Promise<boolean> {
+  try {
+    return isBookkeepingOnlyDiff(await git(['--git-dir', gitDir, 'diff', '--name-only', '--no-renames', '--no-ext-diff', '-z', `refs/remotes/origin/${branch}`, `refs/heads/${branch}`, '--'], { env }));
+  } catch {
+    return false;
+  }
+}
+
 async function pushOne(issueId: string, repo: BranchPushRepo, git: BranchPushGit): Promise<BranchPushOutcome> {
   const base = { repoKey: repo.repoKey, dir: repo.dir };
   let gitDir: string;
@@ -157,6 +175,9 @@ async function pushOne(issueId: string, repo: BranchPushRepo, git: BranchPushGit
     // PAN-6983: Overdeck never pushes an adopted PR's branch.
     ?? (branch !== null && isAdoptedBranch(issueId, branch) ? `${branch} is an adopted PR's branch; Overdeck never pushes it` : null);
   if (refusal !== null) return { ...base, branch, ok: false, message: refusal };
+  if (branch !== null && await onlyBookkeepingToPush(gitDir, branch, env, git)) {
+    return { ...base, branch, ok: true, held: true, message: 'held: only .pan bookkeeping commits are unpushed; the next code push or `pan done` carries them' };
+  }
   const ref = `refs/heads/${branch}`;
   try {
     const output = await git(['--git-dir', gitDir, 'push', 'origin', `${ref}:${ref}`], { timeoutMs: BRANCH_PUSH_TIMEOUT_MS, env });
@@ -169,6 +190,9 @@ async function pushOne(issueId: string, repo: BranchPushRepo, git: BranchPushGit
 
 /** Push each repository's issue branch to `origin`, one after another; never throws for a repo. */
 export async function pushIssueBranches(issueId: string, repos: readonly BranchPushRepo[], git: BranchPushGit = defaultGit): Promise<BranchPushOutcome[]> {
+  // PAN-7128: only the operator pushes an operator-push issue's branch; no git runs.
+  const policyRefusal = operatorPushRefusal(issueId);
+  if (policyRefusal) return repos.map((repo) => ({ repoKey: repo.repoKey, dir: repo.dir, branch: null, ok: false, message: policyRefusal }));
   const outcomes: BranchPushOutcome[] = [];
   for (const repo of repos) outcomes.push(await pushOne(issueId, repo, git));
   return outcomes;

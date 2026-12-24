@@ -54,6 +54,14 @@ describe('withoutAggregateChecks (PAN-4534)', () => {
     expect(names([{ name: 'test', log: 'test: failure' }, { name: 'test / unit' }])).toEqual(['test / unit']);
   });
 
+  it('names only the shard when an aggregate of an aggregate failed (PAN-7199)', () => {
+    expect(names([
+      { name: 'test', log: 'test-shard:    success\ntest-e2e:      failure' },
+      { name: 'test-e2e', log: 'test-e2e-shard:    failure\ntest-e2e-anywhere: success' },
+      { name: 'test-e2e-shard (2/4)' },
+    ])).toEqual(['test-e2e-shard (2/4)']);
+  });
+
   it('keeps an independent same-prefix pair, and an aggregate with no log', () => {
     // `test` failed on its own: its log reports no test-e2e result.
     expect(names([{ name: 'test', log: ' FAIL  tests/a.test.ts > a' }, { name: 'test-e2e' }])).toEqual(['test', 'test-e2e']);

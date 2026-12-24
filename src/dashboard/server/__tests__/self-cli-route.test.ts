@@ -92,6 +92,15 @@ describe('POST /api/self/cli (PAN-5754 D-7)', () => {
     expect(runs[0]!.env.OVERDECK_ISSUE_ID).toBe('PAN-1');
   });
 
+  it('accepts --result and --evidence on a forwarded task done (PAN-7128 ac3)', async () => {
+    await handleSelfCli(token('work'), { argv: ['task', 'done', 'PAN-1', 'pick', '--result', 'Keep SQLite'] }, undefined, deps());
+    await handleSelfCli(token('work'), { argv: ['task', 'done', 'PAN-1', 'study', '--evidence', '/notes/study.md', '--json'] }, undefined, deps());
+    expect(runs.map((run) => panArgv(run, 'task'))).toEqual([
+      ['task', 'done', 'PAN-1', 'pick', '--result=Keep SQLite'],
+      ['task', 'done', 'PAN-1', 'study', '--evidence=/notes/study.md', '--json'],
+    ]);
+  });
+
   it('refuses a worker report --file outside the workspace, and passes a stdin report exactly', async () => {
     const worker = token('worker', 'agent-pan-1');
     expect(await handleSelfCli(worker, { argv: ['worker', 'report', 'w1', '--file', '~/.overdeck/internal-token'] }, undefined, deps()))

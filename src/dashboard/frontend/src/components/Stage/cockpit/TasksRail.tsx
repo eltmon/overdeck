@@ -27,6 +27,10 @@ export interface TaskTask {
   createdAt?: string
   startedAt?: string
   closedAt?: string
+  /** PAN-7128: what closed the item when no pushed commit did. */
+  evidence?: { kind: 'commit'; sha: string } | { kind: 'file'; path: string } | { kind: 'result'; text: string }
+  /** PAN-7128: closed on a local commit the operator has not pushed yet. */
+  notPushed?: boolean
 }
 
 export interface TasksResponse {
@@ -57,6 +61,14 @@ function DifficultyBadge({ labels }: { labels: string[] }) {
   const difficulty = difficultyOf(labels)
   if (!difficulty) return null
   return <span className={styles.badge}>{difficulty}</span>
+}
+
+/** PAN-7128: a muted note on a closed item that has no pushed commit. */
+function evidenceNote(task: TaskTask): string | null {
+  if (task.notPushed) return 'not pushed'
+  if (task.evidence?.kind === 'file') return `evidence: ${task.evidence.path.split('/').at(-1) ?? task.evidence.path}`
+  if (task.evidence?.kind === 'result') return 'result recorded'
+  return null
 }
 
 function BlockedNote({ blockedBy }: { blockedBy: string[] }) {
@@ -173,6 +185,7 @@ export function TasksRail({
                     <span className={styles.node}>✓</span>
                     <span className={styles.taskTitle}>{taskTitle(task)}</span>
                     <span className={styles.meta}><DifficultyBadge labels={task.labels} /></span>
+                    {evidenceNote(task) && <span className={styles.muted}>{evidenceNote(task)}</span>}
                   </button>
                 ))}
               </div>

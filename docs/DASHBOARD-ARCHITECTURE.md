@@ -1459,6 +1459,8 @@ PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answer
 - *One shared read:* `createSettledTtlPromiseCache` gives up a pending load after `limitMs` (5 minutes unless the cache sets its own; 60 s for the PR and MR listings), logs `[shared-read] <step> for <key> did not answer within …`, answers every caller that joined it, and lets the next caller load again. The MR facts, the branch map, the merged-PR read and the pane inventory have their own limits.
 - *One project in a polled route:* `services/last-good-read.ts` runs one load per project. A caller waits at most 4 s after that load started. Then it gets the project's last good data and a mark: `stale: { since }` on a session tree, `pipelineStale: true` on a workspace row. A late answer still becomes the last good data, and a load that takes 90 s is given up and logged. The other projects never wait for it. A new polled route that reads per project uses this module.
 
+**The HTTPS address (PAN-7164):** at `http://localhost:3011` (HTTP/1.1) a browser opens at most six connections, for all tabs together. `https://overdeck.localhost` uses HTTP/2 and has no such limit. `/api/health` reports `secureUrl`, the HTTPS address that Traefik puts in front of the primary dashboard. `HttpsAddressBanner` offers it on a local plain HTTP page after the browser has reached it, so it never points at an address with a stopped Traefik or an untrusted certificate.
+
 **Session lifecycle rules:**
 - On WebSocket close, do NOT kill the PTY — the tmux session survives independently.
 - Do NOT pre-resize tmux windows. Let the PTY spawn handle sizing via client dimensions.
@@ -1477,6 +1479,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 - **Streamed deltas reach only the open conversation.** A delta is a `setQueryData` on `['conversation-messages', name]`; it re-renders `ConversationPanel` and its timeline. `ComposerFooter` and `ConversationListItem` are memoized, so their props must stay identity-stable: `useStableComposerProps` gives the composer a send callback that reads the latest messages from a ref, and `useConversationMutations` returns one memoized object built from the mutations' stable `.mutate` functions. Archive- and stop-pending state are not per instance: the archive and stop mutations carry `mutationKey: ['conversation-archive']` and `mutationKey: ['conversation-stop']`, every hook instance reads the pending names from the MutationCache with `useMutationState`, and the returned object changes identity only when one of those lists changes (PAN-4584). Both mutations' `onSuccess` await the `['conversations']` invalidate promise before their side effects, so pending lasts until the refetch lands, not just until the POST resolves (PAN-4626).
 - **Live-store consumers of the shell live in `AppLiveStoreHost`.** The pending-input dialogs, desktop activity notifications and the "Rebuild stack for" workspace invalidation follow agent, issue and activity changes. They render in `App/AppLiveStoreHost.tsx`, a sibling of the routed tree, so those changes do not re-render `App` and everything below it.
 - **Aggregate chrome is the exception.** `AgentsMenu`, `StoppedAgentsBanner`, `SystemHealthPill`, `NeedsYouIndicator`, `LeftColumn` and `ConversationDock` show cross-issue totals, so they may re-render when any agent or issue entry changes.
+- **A hidden tab stays quiet (PAN-7177).** A poll must rest while the tab is hidden: a React Query `refetchInterval` does by default, and a poller that cannot use a query uses `startVisiblePoll()` (`lib/visiblePoll.ts`), never a bare `setInterval`. A hidden tab polls only for what a desktop notification needs (`conversations/pending-input`, `mcp-oauth/approvals`, and `notifications/pause` every 60 s) and for reachability. `App/AppHealthHosts.requests.test.tsx` counts the requests per minute of the shell's own pollers.
 - **Health and status polls live in leaf components (PAN-6445).** `App` only dispatches routes, once per page load, and returns `<DesktopApp />`, which the React Compiler compiles. The `backend-health`, `tracker-status` and `cliproxy-status` polls, both restart mutations and the dashboard-lifecycle read live in `App/AppHealthHosts.tsx` (`BackendHealthPoller`, `DegradedModeHost`, `MissingTrackerKeysBanner`, `CliproxyDownBanner`, `UpdateDialogHost`), so a poll result re-renders only its leaf and never `DesktopApp`. Relative-time labels (`AgentsMenu`, `StoppedAgentsBanner`, `HomePage`, and `ActivityFeed` at 15 s) take `now` from `useSharedTick()` (5 s by default), so they advance without a shell re-render.
 - **Timeline rows keep their identity across streaming deltas (PAN-6445).** `deriveMessagesTimelineRows` reuses message, work and compact-boundary rows through `WeakMap` caches in `MessagesTimeline.logic.ts`, keyed on the immutable `ChatMessage`, the first `WorkLogEntry` of a group and the `CompactBoundary`, so `memo(TimelineRowRenderer)` bails out for every unchanged row. Only the trailing in-progress assistant row renders as streaming (`findStreamingAssistantRowId`: the newest assistant row after the last user message, while it has no `completedAt`), because the Claude parser leaves `completedAt` unset on every assistant message that stopped for a tool call. Edit from here still reads the conversation-wide flag, and only the `working` row receives `workingPhase`.
 - **`highlightCache` holds sanitized Shiki HTML and is read while streaming (PAN-6445).** `highlightCode` in `ChatMarkdown.tsx` reads the cache first, sanitizes once on a miss, and writes only when not streaming, since a partial block's code changes on every delta. `CodeBlock` renders the cached string with no second `DOMParser` pass.
@@ -1980,7 +1983,9 @@ reads agent cost only when a live agent pane exists, for the history's cost-per-
 with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
 missing or older than 15 s (`RESOURCES_STALE_AFTER_MS`) awaits one full build (shared with any build in
 flight) and then answers; a failed build serves the previous snapshot. Every `GET /api/resources`
-caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`).
+caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`),
+which stops while the tab is hidden (PAN-7177). The exception is `GET /api/resources?view=containers`
+(PAN-7176): it answers `{ containers }` from the Docker collector's cache and never builds the snapshot.
 `loadClosedIssueIds()` in `reclaim.ts` reads IssueDataService's derived-state cache first, then a 60 s
 per-issue cache, and sends the rest in one `loadIssueStatesForIssues()` batch, never one
 `getDerivedIssueState()` per issue; a full build calls it once, and the disk collector reads closed
@@ -2321,7 +2326,7 @@ wait until the conversation is unarchived.
 | `DELETE /api/conversations/:name/scheduled-messages/:id` | 200 `{ removed: true }`; 404; 409 `already-sent` (row `sending` or `sent`) |
 
 **Client.** `useScheduledMessages` (`components/chat/scheduledMessages.ts`) polls the GET every
-15 s through one shared poller per conversation. The composer offers **Send: when the limit resets** in
+15 s through one shared poller per conversation, which rests while the tab is hidden. The composer offers **Send: when the limit resets** in
 the Send menu and, while the conversation is limited, a notice with a **Send when limits
 reset** button. Queued rows render at the end of the timeline as dimmed user bubbles
 (`messagesTimeline/ScheduledMessageRow.tsx`) with the expected send time, Edit and Cancel
@@ -2385,8 +2390,11 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   string `status` field, at any HTTP status. `/api/health` answers 503 with
   JSON in its "incoherent" states, and the server is still up then. A network
   error, a 3 s timeout, or a non-JSON body (a proxy's 502/503/504 HTML page) is
-  *unreachable*. Two sources write reachability: the App's 5 s `/api/version`
-  poll (2 failed polls mean unreachable, one success means reachable) and
+  *unreachable*. Two sources write reachability: the App's `/api/version`
+  poll (2 failed polls mean unreachable, one success means reachable; every 60 s
+  while the stream is live, because the stream then proves that the server answers,
+  and every 5 s while the stream is down, the server is marked unreachable or the last
+  poll failed) and
   EventRouter's `probeServerHealth()` (`GET /api/health`). EventRouter probes on
   every stream retry, staleness strike and bootstrap failure, so a stream
   outage reads `delayed`, never `unreachable`, while HTTP still works.
@@ -4374,8 +4382,8 @@ still sees it.
 | `deckNavigation.tsx` | `DeckTarget`, `DeckNavigationProvider` and `useDeckNavigation()` (`openInDeck`, `selectProject`), the pure `deckNavigationActions` rules, and `TestDeckNavigationProvider` for tests. |
 | `useDeckProjects.ts` | The `['command-deck-projects']` query (one key for every reader, 30 s) merged with the session-tree bulk query (`sessionTreesQueryKey`). It reuses the previous merge per project, so untouched projects and features keep object identity. |
 | `useSessionTreeSubscription.ts` | Subscribes to `subscribeProjectSessionTree` for each project and patches the bulk session-tree cache entry with `applySessionTreeDelta`; a `session_added` delta refetches it instead. |
-| `useContainerStats.ts` | Polls `/api/resources` every 5 s, only while some issue reports containers, and returns the stats by container name. |
-| `useIssueCosts.ts` | The `['costs-by-issue']` query (15 s) mapped to `issueCosts` and `issueCostDetails`, keyed as given and lowercased. |
+| `useContainerStats.ts` | Reads the `['resources']` query (30 s, shared with the Resources page), only while some issue reports containers and the tab is visible, and returns the stats by container name. |
+| `useIssueCosts.ts` | The `['costs-by-issue']` query (60 s) mapped to `issueCosts` and `issueCostDetails`, keyed as given and lowercased. |
 | `useProjectScope.ts` | `useProjectScope(deckKey, conversations?)`: the `conversations` list it scoped (the `['conversations']` query unless the caller passes one), `projectConvs`, `projectConvIdSet`, `projectIssueIds`, the project data and registry entry, `resolveConversationProjectName`, and the `membership` flags (`pending`, `registryError`, `unknown`). |
 | `useIssueSessionActions.ts` | `useIssueSessionActions(deckKey)`: one memoized object of the issue and session handlers (select, terminal, transcript, stop, pause, resume, unpause, restart, deep wipe, state dir, orphan cleanup, Plan dialog). Also the `useDeckDialogs` store that holds the open Plan dialog's issue. |
 | `newConversationDefaults.ts` | The `useNewConversationDefaults` store: `model`, `harness` and `effort` for quick create, loaded from storage and re-derived when the model catalog syncs, and re-derived once the settings' default conversation model loads. |
@@ -4434,7 +4442,7 @@ none of them.
 
 - `DeckDataHost`, mounted by `LeftColumn`, owns the session-tree subscription.
   It is always mounted, so the tree stays live on every desktop route.
-- `IssuesSection` owns the 5 s container-stats poll (`useContainerStats`). The
+- `IssuesSection` owns the 30 s container-stats poll (`useContainerStats`). The
   section mounts only when a project is selected and the column is not
   collapsed, and the poll runs only while an issue reports containers.
 - `NewConversationButton` owns the `N` shortcut (`deck.new-conversation`). It
@@ -4783,7 +4791,7 @@ a minute. PAN-5812 removed several sources of that work. PRD:
   list totals" under Conversation changes (`readRepoState`, the commit caches,
   the `repoRootForDir` memo).
 - **tmux session snapshot.** `tmuxSessionNameSnapshot()`
-  (`src/lib/tmux-session-snapshot.ts`) runs one `tmux list-sessions` per 2 s
+  (`src/lib/tmux-session-snapshot.ts`, over the read in `src/lib/tmux-sessions.ts`) runs one `tmux list-sessions` per 5 s
   window for every caller. On a Herdr host, `conversation-liveness.ts` answers
   the legacy tmux fallback (an `absent` Herdr probe) and the tmux part of
   `listLiveConversationSessions` from it, so it spawns no `has-session`.
@@ -4925,6 +4933,16 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   memo (`resetFirstRunCheckMemo`) and prerequisite catalog
   (`invalidatePrerequisiteCatalog`). Home then fetches `GET /api/prerequisites`
   again so the rows reflect the tools the server can use.
+- **Transcript index (PAN-7161).** What needs the whole history of a Claude conversation
+  is read from its transcript once and stored in `transcript_index` and
+  `transcript_outline` (`services/conversation/transcript-index.ts`). Later updates read
+  only the added bytes, also after a restart; a replaced, shortened or rewritten file is
+  indexed again. One step reads at most 64 MiB (more only for one longer line), in the
+  `parse` worker lane. `GET /api/conversations/:name/outline?after=<position>` runs one
+  step and returns the user side's messages and the compactions after that position; ask
+  again while `complete` is false. A `pan tell` from another agent still counts as
+  `typed`, and other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the
+  rows change.
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
   `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
   why, when one synchronous step on one conversation took over 200 ms. It is logged once
@@ -5094,11 +5112,42 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   `src/lib/git/host-git-dir.ts`). Reading them starts a `git config`, so the
   answer is kept until the file changes (inode, size, mtime, ctime). A failed
   read, or a file that changed in the last 2 s, is not kept.
+- **Branch questions** (PAN-5972): the feature-branch map, the resource
+  discovery branch listing and the pipeline membership refs ask git again only
+  after a branch moved. `createRefStoreMemo` (`src/lib/git/ref-store-memo.ts`)
+  compares the state of the ref folders, `packed-refs` and `HEAD`, and starts
+  no process to do it. Use it for a new question that depends only on issue
+  branches and the default branch. The feature-branch map also lists nested
+  names (`feature/a/b`), whose folders are not watched, so it asks again after
+  60 s; the other two ask again after an hour.
+- **Checkpoints on activity** (PAN-5972): `startCheckpointCaptureOnActivity`
+  compares `workingTreeStamp` (`src/lib/checkpoint/working-tree-stamp.ts`, one
+  `git status` and the times of the files it lists) with the agent's last
+  checkpoint and takes none when they match. A checkpoint, its listing and its
+  diff start about 15 processes.
+- **Timers** (PAN-5972): a poller that needs only tmux session names uses
+  `readTmuxSessions`, not the runtime census, which starts `ps` and
+  `list-panes`. The Docker collector polls every 10 s
+  (`DOCKER_POLL_INTERVAL_MS`).
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.
-- A child-process concurrency cap is #6176 and the health-collection timeouts
-  are #6177.
+- **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
+  `backgroundExecFile` runs at most 8 children together and starts at most 2
+  in one turn of the event loop; the rest wait, first come, first served. Every
+  child has a timeout (30 s by default). One that ignores the SIGTERM is killed
+  5 s later and its slot is given back.
+  - Behind the limit: the feature-branch map, the resource discovery branches,
+    the project-wide membership gather, `git worktree list` for the issue
+    states, the `origin` and remote checks of the PR listings, workspace git
+    status, the Conversation Changes reads, and every `gh` call whose caller is
+    in `NON_ESSENTIAL_GITHUB_CALLERS`.
+  - Never behind it: merges, verdicts, pushes, the git questions close-out
+    asks about one issue, tmux, and `docker ps` for a pending stack operation. They call
+    `execFile` directly.
+  - A slot covers one child. Do not call `backgroundExecFile` from code that
+    already holds a slot, and prepare the environment before the call.
+- The health-collection timeouts are #6177.
 
 ### Live check
 

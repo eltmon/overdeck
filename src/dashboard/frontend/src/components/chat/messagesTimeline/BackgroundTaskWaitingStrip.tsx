@@ -2,28 +2,16 @@
  * PAN-7020: a strip above the composer naming the background Bash tasks a
  * turn left running after it ended, so an idle-looking conversation still
  * says what it is waiting on. Shown only while the session is alive, the
- * turn has ended, and at least one tracked task reads `running`.
+ * turn has ended, and at least one tracked task reads `running`. A command
+ * that is only `sleep` counts down to its end (PAN-7195).
  */
 import { useEffect, useState } from 'react';
 import type { BackgroundTaskOutput, WorkLogEntry } from '../chat-types';
+import { formatClock } from '../../../lib/restartRecoveryCopy';
+import { backgroundTaskStartMs, backgroundTaskTiming } from './backgroundTaskTiming';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 const MAX_VISIBLE_ROWS = 3;
-
-/** A non-finite or negative duration reads as "0s" (a clock that has not caught up yet). */
-export function formatRunningDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return '0s';
-  const totalSeconds = Math.floor(ms / 1000);
-  if (totalSeconds < 60) return `${totalSeconds}s`;
-  if (totalSeconds < 3600) {
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}m ${seconds}s`;
-  }
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  return `${hours}h ${String(minutes).padStart(2, '0')}m`;
-}
 
 function firstLine(text: string): string {
   const newlineIndex = text.indexOf('\n');
@@ -46,7 +34,7 @@ export function waitingStripRows(
     .filter((task) => task.status === 'running')
     .map((task): WaitingStripRow => {
       const entry = workLog.find((e) => e.id === task.toolUseId);
-      const startMs = entry ? Date.parse(entry.createdAt) : Date.parse(task.launchedAt ?? '');
+      const startMs = backgroundTaskStartMs(task, entry);
       const description = entry?.detail || (entry?.command ? firstLine(entry.command) : undefined) || 'Background command';
       return { task, entry, description, startMs };
     });
@@ -89,13 +77,15 @@ export function BackgroundTaskWaitingStrip({ tasks, workLog, sessionAlive, turnA
       aria-label={`Waiting on ${rows.length} background ${rows.length === 1 ? 'task' : 'tasks'}`}
     >
       <div className="mx-auto max-w-[760px] flex flex-col gap-[2px]">
-        {shown.map(({ task, entry, description, startMs }) => {
-          const duration = Number.isFinite(startMs) ? ` ${formatRunningDuration(nowMs - startMs)}` : '';
+        {shown.map(({ task, entry, description }) => {
+          const { text, endsAtMs } = backgroundTaskTiming(task, entry, nowMs);
+          // An inner title hides the row's, so a timer row carries both facts itself.
+          const rowTitle = endsAtMs === null ? undefined : `${description} · Ends at ${formatClock(new Date(endsAtMs).toISOString())}`;
           const rowContent = (
             <>
               <span className={styles.workingDots}><span /><span /><span /></span>
-              <span className="text-foreground truncate" title={description}>{description}</span>
-              <span className="text-muted-foreground tabular-nums"> · running{duration}</span>
+              <span className="text-foreground truncate" title={rowTitle ? undefined : description}>{description}</span>
+              <span className="text-muted-foreground tabular-nums"> · {text}</span>
             </>
           );
           return entry ? (
@@ -104,12 +94,13 @@ export function BackgroundTaskWaitingStrip({ tasks, workLog, sessionAlive, turnA
               type="button"
               data-testid="background-task-waiting-row"
               className="text-xs flex items-center gap-[6px]"
+              title={rowTitle}
               onClick={() => onReveal(task.toolUseId)}
             >
               {rowContent}
             </button>
           ) : (
-            <div key={task.toolUseId} data-testid="background-task-waiting-row" className="text-xs flex items-center gap-[6px]">
+            <div key={task.toolUseId} data-testid="background-task-waiting-row" className="text-xs flex items-center gap-[6px]" title={rowTitle}>
               {rowContent}
             </div>
           );

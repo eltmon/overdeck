@@ -117,6 +117,7 @@
     "build:browser-page-scripts": "node scripts/build-browser-page-scripts.mjs",
     "build:dashboard": "npm run build:dashboard:frontend && npm run build:dashboard:server",
     "build:dashboard:frontend": "npm --prefix ./src/dashboard/frontend run build",
+    "build:dashboard:frontend:bundle": "npm --prefix ./src/dashboard/frontend run build:bundle",
     "build:dashboard:server": "npm run build:contracts && npm run build:timelapse && npm run build:dashboard:server:bundle",
     "build:dashboard:server:hot": "npm run build:contracts:incremental && npm run build:timelapse && npm run build:dashboard:server:bundle",
     "build:dashboard:server:bundle": "npm --prefix ./src/dashboard/server run build && node scripts/fs-helper.mjs copy-ext .md src/lib/cloister/prompts dist/dashboard/prompts",

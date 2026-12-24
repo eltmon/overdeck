@@ -37,6 +37,13 @@ describe('resolveFeatureStateBadge', () => {
     },
   );
 
+  it('shows Waiting for your push with the fix as its title for an operator-push wait (PAN-7128 ac2)', () => {
+    const operatorPush = { status: 'push' as const, at: '2026-12-23T00:00:00Z', fix: 'Ready, waiting for your push: 1 commit(s) on feature/pan-7 in /ws.', repos: [] };
+    expect(resolveFeatureStateBadge({ storeState: 'working', operatorPush })).toEqual({
+      key: 'awaiting-push', label: 'Waiting for your push', tone: 'human', title: operatorPush.fix,
+    });
+  });
+
   it('storeState wins over restState', () => {
     const badge = resolveFeatureStateBadge({ storeState: 'ready', restState: 'working' });
     expect(badge?.label).toBe('Ready');

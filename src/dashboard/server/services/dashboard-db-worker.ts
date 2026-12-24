@@ -47,6 +47,7 @@ import { parseKimiConversationMessages } from './kimi-conversation-parser.js';
 import { parseOhmypiConversationMessages } from './ohmypi-conversation-parser.js';
 import { parsePiConversationMessages } from './pi-conversation-parser.js';
 import { readCachedClaudeTranscript } from './conversation/claude-transcript-reader.js';
+import { transcriptOutlineJob } from './conversation/transcript-index.js';
 import { parseEntireConversation } from './conversation-service.js';
 import type { ParseResult } from './conversation-service.js';
 
@@ -84,7 +85,8 @@ type DashboardDbOperation =
   | 'indexConversationFile'
   | 'pruneConversationSearchSessions'
   | 'removeConversationSearchFile'
-  | 'listDeliveryCostRows';
+  | 'listDeliveryCostRows'
+  | 'transcriptOutline';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial' | 'claude-window';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
@@ -232,6 +234,8 @@ async function runJob(
       return removeConversationSearchFileJob(payload as Parameters<typeof removeConversationSearchFileJob>[0]);
     case 'listDeliveryCostRows':
       return listDeliveryCostRowsJob(payload as Parameters<typeof listDeliveryCostRowsJob>[0]);
+    case 'transcriptOutline':
+      return transcriptOutlineJob(payload as Parameters<typeof transcriptOutlineJob>[0]);
   }
 }
 
