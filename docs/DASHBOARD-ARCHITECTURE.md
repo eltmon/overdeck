@@ -301,14 +301,15 @@ reader: it sets `ProjectData.scan`, and Project Home, the sidebar's issue tree a
 
 **The list from before the start (PAN-7251).** After every full scan of a project `keepProjectList()`
 (`services/resource-kept-list.ts`) stores its rows in `cache.db`. Until the project's first full scan after a
-start, a reader that asks with `?scan=1` gets these rows at once, each marked `kept`, and
+start, a reader that asks with `?scan=1&kept=1` gets these rows at once, each marked `kept`, and
 `scan.projects[<key>].keptAt` has the time of that scan. The pages show them as "as of 06:12, being checked"
 (`keptWords`); the project's scan then replaces them, and an issue that is no longer in progress leaves the list.
 A row of a live agent wins over the old one. A scan that could not read the pipeline data neither removes the old
 rows ("could not be checked") nor overwrites the stored ones. A kept row has no derived state, agent, session,
 container or conversation, so no merge, close or "needs you" can follow from it, and `pipeline-helpers.ts` never
-calls it stalled, unattended or waiting for a plan approval. Readers without `scan=1` (the CLI, the skills, the
-Flywheel) never get a kept row. The log lines `first issue list` and `Boot cache warm complete`
+calls it stalled, unattended or waiting for a plan approval. Only `fetchProjects()` sends
+`kept=1`: a tab opened before the update sends `scan=1` alone and could not mark old rows, and the CLI, the skills
+and the Flywheel read the plain list. The log lines `first issue list` and `Boot cache warm complete`
 give both times.
 
 **"Needs you" after a start (PAN-7255).** The issues in "Needs you" come from the derived issue states, which

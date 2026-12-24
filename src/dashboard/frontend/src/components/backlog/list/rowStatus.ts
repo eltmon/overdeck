@@ -52,6 +52,7 @@ function waitingStatus(wait: BacklogWaitReason, wordsFor: (issueId: string) => s
     const rest = words === NEXT_IN_LINE ? `: ${wait.holder} goes first in ${wait.zoneTitle}`
       : words === STALLED ? `: ${wait.holder} holds ${wait.zoneTitle}, stalled`
       : words === UNATTENDED ? `: ${wait.holder} holds ${wait.zoneTitle}, no agent`
+      : words === UNCHECKED ? `: ${wait.holder} held ${wait.zoneTitle}, being checked`
         : `: ${wait.holder} is working in ${wait.zoneTitle}`;
     return { tone: 'wait', headline: 'Waiting', rest };
   }
@@ -65,6 +66,8 @@ function waitingStatus(wait: BacklogWaitReason, wordsFor: (issueId: string) => s
 
 export const NEXT_IN_LINE = 'next in line';
 export const STALLED = 'stalled';
+/** PAN-7251: from the list before the server's start; nobody knows yet whether it still goes on. */
+export const UNCHECKED = 'being checked after the restart';
 /** PAN-7280: started, still under Building, and nobody works on it. */
 export const UNATTENDED = 'started, but no agent works on it';
 

@@ -4,7 +4,7 @@
  * them. Pure.
  */
 import type { BacklogGroupKey } from '../list/rowStatus';
-import { NEXT_IN_LINE, STALLED, UNATTENDED } from '../list/rowStatus';
+import { NEXT_IN_LINE, STALLED, UNATTENDED, UNCHECKED } from '../list/rowStatus';
 import type { BacklogIndex } from './backlogIndex';
 
 export interface WhyInput {
@@ -61,7 +61,8 @@ export function whyNotRunning(input: WhyInput): string[] {
     const title = index.zoneTitle(zone);
     waits.push(words === NEXT_IN_LINE
       ? `${holder} is ahead of it in ${title}. Only one issue works in a code area at a time.`
-      : `${holder} is ${words === STALLED ? `stalled but still holds ${title}` : words === UNATTENDED ? `without an agent but still holds ${title}` : `working in ${title}`}. This one can start when ${holder} lands.`);
+      : `${holder} is ${words === STALLED ? `stalled but still holds ${title}` : words === UNATTENDED ? `without an agent but still holds ${title}`
+        : words === UNCHECKED ? `being checked after the restart, and held ${title} before it` : `working in ${title}`}. This one can start when ${holder} lands.`);
   }
 
   if (group === 'next') return [lineSentence(slots, position)];

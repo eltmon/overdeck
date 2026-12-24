@@ -363,7 +363,7 @@ describe('resource-discovery with the list from before the start (PAN-7251)', ()
 
   it('shows every project at once as old, and replaces it project by project', async () => {
     expect(await shown()).toEqual(['OTH-3 old', 'PAN-1 old', 'PAN-2 old']);
-    expect(getResourceScan()).toEqual({ complete: false, projects: {
+    expect(getResourceScan(true)).toEqual({ complete: false, projects: {
       overdeck: { state: 'waiting', scannedAt: null, keptAt: '2026-12-24T11:12:00.000Z' },
       other: { state: 'waiting', scannedAt: null, keptAt: '2026-12-24T11:12:00.000Z' },
     } });
@@ -372,14 +372,15 @@ describe('resource-discovery with the list from before the start (PAN-7251)', ()
     inPipeline('PAN-1', 'OTH-3');
     await refreshResourceAllocatedProjects([overdeck]);
     expect(await shown()).toEqual(['OTH-3 old', 'PAN-1']);
-    expect(getResourceScan().projects['overdeck']).not.toHaveProperty('keptAt');
+    expect(getResourceScan(true).projects['overdeck']).not.toHaveProperty('keptAt');
   });
 
-  it('gives no old row to a reader that does not ask for the scan state', async () => {
+  it('gives an old row only to a reader that asks for them: a tab from before the update sends `scan=1` alone', async () => {
     expect(await getCachedResourceAllocatedIssues()).toEqual([]);
     expect(await readProjectTree(false)).toEqual([]);
     expect(await getResourceDetailIdentifiers('PAN-1')).toBeNull();
-    expect(JSON.stringify(await readProjectTree(true))).toContain('"kept":true');
+    expect(await getCachedResourceAllocatedIssues(true)).toHaveLength(3);
+    expect(JSON.stringify([await readProjectTree(true), getResourceScan()])).not.toContain('kept');
   });
 
   it('says nothing about now in an old row', async () => {
@@ -404,7 +405,7 @@ describe('resource-discovery with the list from before the start (PAN-7251)', ()
     mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-1']));
     await refreshResourceAllocatedProjects([overdeck]);
     expect(await shown()).toEqual(['OTH-3 old', 'PAN-1', 'PAN-2 old']);
-    expect(getResourceScan().projects['overdeck']).toMatchObject({ state: 'failed', keptAt: '2026-12-24T11:12:00.000Z' });
+    expect(getResourceScan(true).projects['overdeck']).toMatchObject({ state: 'failed', keptAt: '2026-12-24T11:12:00.000Z' });
     restart();
     expect(await shown()).toEqual(['OTH-3 old', 'PAN-1 old', 'PAN-2 old']);
   });

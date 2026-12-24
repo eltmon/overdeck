@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { DialogProvider } from '../../DialogProvider';
@@ -169,5 +169,35 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
     renderFeature(<FeatureItem feature={makeFeature()} isSelected={false} onSelect={() => {}} />);
 
     expect(screen.getByText('Merged · needs close-out')).toBeInTheDocument();
+  });
+
+  it('offers no decision on a row from before the server\'s start (PAN-7251)', () => {
+    // As the server sends it: an old open PR and an old plan, no state, no agent.
+    const over: Partial<ProjectFeature> = {
+      status: 'idle', stateLabel: 'Ready to merge', state: null, pipelineBucket: 'planned_backlog',
+      resourceDetails: { ...makeFeature().resourceDetails!, prs: [{ number: 42, title: 'Old', state: 'open', isDraft: false }] },
+    };
+    localStorage.setItem('mc-feature-expanded:PAN-1', 'true');
+    const show = (feature: ProjectFeature) => {
+      const { container } = renderFeature(<FeatureItem feature={feature} isSelected onSelect={vi.fn()} />);
+      expect(screen.getByTestId('feature-badges')).toBeInTheDocument(); // Expanded: here the Merge button would be.
+      return container;
+    };
+    const menuOf = (_shown: HTMLElement) => {
+      fireEvent.contextMenu(screen.getByText('Test Feature'));
+      const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+      cleanup();
+      return items;
+    };
+
+    const old = show(makeFeature({ ...over, kept: true }));
+    expect(old.querySelector('[data-section="MergeButton"]')).toBeNull();
+    expect(old.textContent).not.toMatch(/Needs you|Ready to merge/);
+    // The menu depends on the issue, not on the row: the same as for a checked one.
+    expect(menuOf(old)).toEqual(menuOf(show(makeFeature({ stateLabel: 'Idle' }))));
+
+    // Only what the server knows now can offer a merge.
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'ready' } } });
+    expect(show(makeFeature({ ...over, kept: true })).querySelector('[data-section="MergeButton"]')).not.toBeNull();
   });
 });

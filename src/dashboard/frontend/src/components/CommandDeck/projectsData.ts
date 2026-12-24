@@ -324,7 +324,7 @@ export async function fetchProjects(): Promise<ProjectData[]> {
   // restarting server would otherwise pin the query in its first load, and
   // every later poll or invalidation joins the hung promise.
   const [issuesRes, registeredRes] = await Promise.all([
-    fetchWithTimeout('/api/issues/resource-allocated?scan=1'),
+    fetchWithTimeout('/api/issues/resource-allocated?scan=1&kept=1'),
     fetchWithTimeout('/api/registered-projects'),
   ]);
   if (!issuesRes.ok) throw new Error('Failed to fetch resource-allocated issues');

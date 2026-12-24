@@ -1,4 +1,4 @@
-import { keptWords, SCAN_WORDS } from '../projectScan';
+import { keptWords, scanTime, SCAN_WORDS } from '../projectScan';
 import { useState, useCallback, useRef, useEffect, useMemo, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, MessageSquarePlus } from 'lucide-react';
@@ -315,6 +315,12 @@ export function ProjectNode({ projectKey, name, features, selectedFeature, onSel
             {editingName ? renameField : <span className="eyebrow">Issues</span>}
             <span className={styles.featureCount} data-testid="issues-section-count">{countText}</span>
           </button>
+          {scan && keptAt && (
+            // In the header, so the rows do not move when the check ends.
+            <span className="min-w-0 truncate text-[11px] text-muted-foreground" data-testid="issues-kept" title={keptWords(scan, keptAt)}>
+              as of {scanTime(keptAt)}
+            </span>
+          )}
           <span className={styles.frameHeaderChips} data-testid="issues-header-chips">
             <ProjectCiChip projectKey={projectKey} />
             <ProjectDeployChip projectKey={projectKey} />
@@ -376,9 +382,6 @@ export function ProjectNode({ projectKey, name, features, selectedFeature, onSel
         />
       )}
 
-      {expanded && scan && keptAt && (
-        <div className={styles.emptyProject} data-testid="issues-kept">{keptWords(scan, keptAt).replace(/^a/, 'A')}</div>
-      )}
       {expanded && (
         visibleFeatures.length > 0 ? (
           visibleFeatures.map(feature => (

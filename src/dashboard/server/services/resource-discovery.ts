@@ -836,8 +836,8 @@ export async function getCachedResourceAllocatedIssues(withKept = false): Promis
 }
 
 /** PAN-7251: which projects were scanned since the start. An empty list means "none" only for a `ready` project. */
-export function getResourceScan(): ResourceScan {
-  return buildResourceScan(listProjectsSync(), (path) => projectResourceSnapshots.get(path)?.computedAt ?? null, (path) => keptProjectList(path)?.at ?? null);
+export function getResourceScan(withKept = false): ResourceScan {
+  return buildResourceScan(listProjectsSync(), (path) => projectResourceSnapshots.get(path)?.computedAt ?? null, withKept ? (path) => keptProjectList(path)?.at ?? null : undefined);
 }
 
 /** PAN-7251: fill the list from the live agents, before any project is scanned. Returns the paths that have one. */
@@ -948,7 +948,7 @@ export function groupResourceAllocatedIssuesByProject(issues: ResourceAllocatedI
 export async function readProjectTree(withScan: boolean): Promise<unknown> {
   // Read before the list: a project that is ready here has its scanned rows in the list.
   const scan = withScan ? getResourceScan() : null;
-  const projects = groupResourceAllocatedIssuesByProject(sanitizeResourceAllocatedIssues(await getCachedResourceAllocatedIssues(withScan)));
+  const projects = groupResourceAllocatedIssuesByProject(sanitizeResourceAllocatedIssues(await getCachedResourceAllocatedIssues()));
   return scan ? { projects, scan } : projects;
 }
 

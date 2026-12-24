@@ -217,7 +217,7 @@ describe('fetchProjects (PAN-3527)', () => {
       expect.objectContaining({ key: 'overdeck', name: 'Overdeck' }),
     ]);
 
-    for (const url of ['/api/issues/resource-allocated?scan=1', '/api/registered-projects']) {
+    for (const url of ['/api/issues/resource-allocated?scan=1&kept=1', '/api/registered-projects']) {
       expect(fetchMock).toHaveBeenCalledWith(url, expect.objectContaining({ signal: expect.any(AbortSignal) }));
     }
   });

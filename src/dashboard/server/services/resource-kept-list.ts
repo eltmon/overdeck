@@ -2,14 +2,15 @@
  * Each project's last scanned issue list, kept over a restart (PAN-7251).
  *
  * After a start the scan reaches the projects one by one and needs about a
- * minute. Until a project was scanned, a reader that asks for the scan state
- * gets the rows of its last good scan, marked `kept`, with the time of that scan.
+ * minute. Until a project was scanned, a reader that asks for kept rows gets
+ * those of its last good scan, marked `kept`, with the time of that scan.
  *
  * A kept row says that the issue was in progress then, and nothing about now.
  * So it carries no derived state, agent, session, container or conversation:
  * those come from live reads only, and no merge, close or "needs you" can
- * follow from an old row. Readers that do not ask for the scan state (the CLI,
- * skills, the Flywheel) never get one.
+ * follow from an old row. Only `?scan=1&kept=1` asks for them: a tab opened before
+ * the update sends `scan=1` alone and could not mark them, and the CLI, the skills
+ * and the Flywheel read the plain list.
  *
  * It is a cache in cache.db. Without it the page only says "loading" longer.
  */
