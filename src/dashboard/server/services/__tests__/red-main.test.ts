@@ -11,10 +11,10 @@ const peer = vi.hoisted(() => ({ on: false }));
 
 import { _resetRedMainRepairsForTests, isRedMainRepair, redMainRepairsKnown } from '../../../../lib/ci/red-main-repairs.js';
 import type { MainCiState, MainMerge, MainRun, RedMain } from '../../../../lib/ci/red-main.js';
-import { _resetRedMainForTests, flakyIssueBody, recordFlakyTest, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
+import { _resetRedMainForTests, flakyIssueBody, quietRedMain, recordFlakyTest, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
 
 const project = { key: 'overdeck', path: '/repos/r', repo: 'o/r', branch: 'main', role: 'act' as const, filesIssues: true };
-const red: RedMain = { kind: 'red', sha: '9a780ad2f1234567', runId: 77, url: 'https://github.com/o/r/actions/runs/77', attempt: 1, again: false, runAttempt: 1, newerRun: false, rechecking: false, lastGreenSha: 'aaa' };
+const red: RedMain = { kind: 'red', sha: '9a780ad2f1234567', runId: 77, url: 'https://github.com/o/r/actions/runs/77', attempt: 1, again: false, runAttempt: 1, newerRun: false, rechecking: false, lastGreenSha: 'aaa', since: '2026-12-24T04:00:00Z', quiet: false };
 const test = { job: 'test-e2e-shard (1/4)', file: 'tests/pan-7160-upload.spec.ts', name: 'Home: a failed upload' };
 const merges: MainMerge[] = [
   { number: 7205, title: 'PAN-7160: upload', sha: '1', nearness: 1, conversations: ['conv-a'] },
@@ -28,7 +28,7 @@ function deps(state: MainCiState, overrides: Partial<RedMainTickDeps> = {}) {
     projects: () => [project], state: async () => state,
     repairBranches: vi.fn(async (): Promise<string[]> => []), failedTests: vi.fn(async () => [test]), merges: vi.fn(async () => merges),
     announce: vi.fn(async (id: string): Promise<'new' | 'known' | 'failed'> => (said.has(id) ? 'known' : said.add(id) && 'new')),
-    clear: vi.fn(async () => true), tell: vi.fn(async () => undefined), rerunFailedJobs: vi.fn(async () => undefined), recordFlaky: vi.fn(async (): Promise<'written' | 'limit'> => 'written'),
+    repeat: vi.fn(async () => true), clear: vi.fn(async (_id: string) => true), tell: vi.fn(async () => undefined), rerunFailedJobs: vi.fn(async () => undefined), recordFlaky: vi.fn(async (): Promise<'written' | 'limit'> => 'written'),
     now: () => Date.parse('2026-12-24T06:00:00Z'), ...overrides,
   } satisfies RedMainTickDeps;
 }
@@ -170,6 +170,7 @@ describe('runRedMainTick (PAN-7272)', () => {
 
     now = state({ kind: 'green', sha: 'x' }, [recoveredRun]);
     refused.announce.mockResolvedValueOnce('failed').mockResolvedValueOnce('failed');
+    refused.clear.mockClear();
     refused.clear.mockResolvedValueOnce(false);
     await runRedMainTick(refused);
     at += 60 * 60_000;
@@ -185,6 +186,93 @@ describe('runRedMainTick (PAN-7272)', () => {
     await runRedMainTick(d);
     await runRedMainTick(d);
     expect(d.clear.mock.calls.map((call) => (call as unknown as string[])[0])).toEqual(['red-main:o/r:77:first', 'red-main:o/r:77:again', 'red-main:o/r:77:unfinished']);
+  });
+
+  describe('one entry per red main (PAN-7331)', () => {
+    const entry = (name: string, run = 77) => `red-main:o/r:${run}:${name}`;
+    /** What a person sees in Needs you, across restarts of the dashboard. */
+    function board(first: MainCiState) {
+      const known = new Set<string>();
+      const open = new Set<string>();
+      let least = Infinity;
+      const at = { now: first };
+      const d = deps(first, {
+        state: async () => at.now,
+        announce: vi.fn(async (id: string, _message: string, options: { needsYou: boolean }): Promise<'new' | 'known' | 'failed'> => {
+          if (known.has(id)) return 'known';
+          known.add(id);
+          if (options.needsYou) open.add(id);
+          return 'new';
+        }),
+        repeat: vi.fn(async (id: string) => { open.add(id); return true; }),
+        clear: vi.fn(async (id: string) => { open.delete(id); least = Math.min(least, open.size); return true; }),
+      });
+      return { d, open, look: async (next: MainCiState) => { at.now = next; await runRedMainTick(d); return [...open]; }, least: () => least };
+    }
+    const failedAgain = state({ ...red, attempt: 2, runAttempt: 2, again: true });
+    const cancelled = state({ ...red, runAttempt: 2 });
+
+    it.each([['in one process', false], ['after a restart', true]])('the second failure replaces the first entry, %s, and never leaves none', async (_name, restart) => {
+      const b = board(state(red));
+      expect(await b.look(state(red))).toEqual([entry('first')]);
+      if (restart) _resetRedMainForTests();
+      expect(await b.look(failedAgain)).toEqual([entry('again')]);
+      expect(await b.look(failedAgain)).toEqual([entry('again')]);
+      expect(b.least()).toBeGreaterThan(0);
+      expect(b.d.announce).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([['in one process', false], ['after a restart', true]])('"nobody checks it again" replaces the first entry and stays, %s', async (_name, restart) => {
+      const b = board(state(red));
+      await b.look(state(red));
+      for (let look = 0; look < 3; look += 1) {
+        if (restart) _resetRedMainForTests();
+        expect(await b.look(cancelled)).toEqual([entry('unfinished')]);
+      }
+      // A person ran the failed jobs again: they run, then they fail.
+      await b.look(state({ ...red, runAttempt: 3, rechecking: true }));
+      expect(await b.look(state({ ...red, attempt: 3, runAttempt: 3, again: true }))).toEqual([entry('again')]);
+    });
+
+    it('the entry of a newer red run replaces that of the older one', async () => {
+      const b = board(state(red));
+      await b.look(state(red));
+      expect(await b.look({ ...state({ ...red, runId: 78, sha: 'bbbbbbbbbbbb' }), settled: [77] })).toEqual([entry('first', 78)]);
+    });
+
+    it('stays quiet where nobody works, says so only on the project page, and wakes again', async () => {
+      const b = board(state(red));
+      await b.look(state(red));
+      b.d.rerunFailedJobs.mockClear();
+      b.d.tell.mockClear();
+      b.d.clear.mockClear();
+      const quiet = state({ ...red, runId: 77, since: '2026-12-06T08:00:00Z', quiet: true });
+      expect(await b.look(quiet)).toEqual([]);
+      expect(await b.look(quiet)).toEqual([]);
+      expect(b.d.clear).toHaveBeenCalledTimes(3);
+      expect(quietRedMain('overdeck')).toEqual({ sha: red.sha, url: red.url, since: '2026-12-06T08:00:00Z' });
+      expect(await redMainHold('PAN-1', 9, { project: () => project, state: async () => quiet, prText: async () => '' })).toBeNull();
+      expect(redMainRepairsKnown('overdeck')).toBe(true);
+
+      expect(await b.look(state({ ...red, runAttempt: 2, rechecking: true }))).toEqual([entry('first')]);
+      expect(quietRedMain('overdeck')).toBeNull();
+      expect(b.d.rerunFailedJobs).not.toHaveBeenCalled();
+      expect(b.d.tell).not.toHaveBeenCalled();
+    });
+
+    it('does nothing at all for a project that is quiet at the first look', async () => {
+      const d = deps(state({ ...red, quiet: true }));
+      await runRedMainTick(d);
+      for (const call of [d.announce, d.tell, d.rerunFailedJobs, d.failedTests, d.merges, d.repairBranches]) expect(call).not.toHaveBeenCalled();
+    });
+
+    it('clears again at the next look when that could not be written', async () => {
+      const b = board(state(red));
+      await b.look(state(red));
+      b.d.clear.mockResolvedValueOnce(false);
+      await b.look(failedAgain);
+      expect(await b.look(failedAgain)).toEqual([entry('again')]);
+    });
   });
 
   it('waits an hour when a flaky-test issue could not be written', async () => {

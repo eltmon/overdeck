@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { cleanup, fireEvent, render as rtlRender, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render as rtlRender, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ProjectCiSnapshot } from '@overdeck/contracts'
 import { useDashboardStore } from '../../../lib/store'
@@ -122,6 +122,21 @@ describe('HomeMetaLine (PAN-6898)', () => {
     })
     rerender(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
     expect(screen.getByRole('link', { name: 'CI running 1/3' })).toHaveClass(styles.toneLive!)
+  })
+
+  it('says since when a branch is red that nobody works on, without the alarm colour (PAN-7331)', async () => {
+    const failing = ciRecord({ '1': { status: 'completed', conclusion: 'failure', htmlUrl: 'https://x/1' } })
+    useDashboardStore.setState({ ciByProjectKey: { [PROJECT_KEY]: failing } })
+    release = { available: false, runs: [], quietRedMain: { sha: '7408b511f000', url: 'https://x/run', since: '2026-12-06T12:00:00Z' } }
+    render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
+    const word = await screen.findByRole('link', { name: /^main red since .*6/ })
+    expect(word).not.toHaveClass(styles.toneBad!)
+    expect(word).toHaveAttribute('title', expect.stringContaining('main @ 7408b51 failed. Nobody pushed'))
+    fireEvent.click(word)
+    expect(window.open).toHaveBeenCalledWith('https://x/run', '_blank', 'noopener,noreferrer')
+
+    act(() => useDashboardStore.setState({ ciByProjectKey: { [PROJECT_KEY]: ciRecord({ '1': { status: 'completed', conclusion: 'success', htmlUrl: 'https://x/1' } }) } }))
+    expect(screen.getByRole('link', { name: 'CI passing' })).toBeInTheDocument()
   })
 
   it('names the latest successful release and opens the release panel in a popover', async () => {

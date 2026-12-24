@@ -17,6 +17,8 @@ import styles from './home.module.css'
 interface ReleaseStatus {
   available: boolean
   runs: Array<{ tag: string; status: string; conclusion: string | null; updatedAt: string }>
+  /** The default branch is red, and nobody pushed or opened a pull request for a week (PAN-7331). */
+  quietRedMain?: { sha: string; url: string; since: string | null } | null
 }
 
 export interface HomeMetaLineProps {
@@ -58,11 +60,9 @@ export function releaseWord(status: ReleaseStatus | undefined): ReleaseWord | nu
   return { text: `${latest.tag} release failed`, tone: 'bad' }
 }
 
-function ReleaseSegment({ projectKey }: { projectKey: string }) {
-  const [open, setOpen] = useState(false)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  // Same key as ProjectReleasePanel, so the line and the popover share one cache entry.
-  const { data } = useQuery({
+// Same key as ProjectReleasePanel, so the line and the popover share one cache entry.
+function useReleaseStatus(projectKey: string) {
+  return useQuery({
     queryKey: ['projectReleaseStatus', projectKey],
     queryFn: async (): Promise<ReleaseStatus> => {
       const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/release-status`)
@@ -71,6 +71,12 @@ function ReleaseSegment({ projectKey }: { projectKey: string }) {
     },
     refetchInterval: 60_000,
   })
+}
+
+function ReleaseSegment({ projectKey }: { projectKey: string }) {
+  const [open, setOpen] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const { data } = useReleaseStatus(projectKey)
   const word = releaseWord(data)
   if (!word) return null
   const content = <><Tag aria-hidden />{word.text}</>
@@ -123,6 +129,7 @@ const CI_STYLE: Record<'success' | 'failure' | 'queued' | 'in_progress', { dot: 
 
 function CiSegment({ projectKey }: { projectKey: string }) {
   const record = useDashboardStore(selectProjectCi(projectKey))
+  const { data } = useReleaseStatus(projectKey)
   if (!record || Object.keys(record.suites).length === 0) {
     return (
       <span className={styles.metaItem} title="No CI results have been recorded for this project">
@@ -132,9 +139,12 @@ function CiSegment({ projectKey }: { projectKey: string }) {
     )
   }
 
-  const { state, completed, total, href } = deriveProjectCi(record)
-  const { dot, tone } = CI_STYLE[state]
-  const text = state === 'success' ? 'CI passing'
+  const { state, completed, total, href: ciHref } = deriveProjectCi(record)
+  const quiet = state === 'failure' ? data?.quietRedMain : null
+  const href = quiet?.url ?? ciHref
+  const { dot, tone } = quiet ? { dot: 'bg-state-waiting', tone: undefined } : CI_STYLE[state]
+  const text = quiet ? `${record.branch} red${quiet.since ? ` since ${new Date(quiet.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}`
+    : state === 'success' ? 'CI passing'
     : state === 'failure' ? 'CI failing'
     : `CI running ${completed}/${total}`
   const open = (event: SyntheticEvent) => {
@@ -147,7 +157,9 @@ function CiSegment({ projectKey }: { projectKey: string }) {
       tabIndex={0}
       data-ci-state={state}
       className={cn(styles.metaItem, styles.metaButton, tone && TONE_CLASS[tone])}
-      title={`${record.branch} @ ${record.headSha.slice(0, 7)} — ${state} (${completed}/${total} workflows)`}
+      title={quiet
+        ? `${record.branch} @ ${quiet.sha.slice(0, 7)} failed. Nobody pushed or opened a pull request in the last week, so Overdeck leaves it alone.`
+        : `${record.branch} @ ${record.headSha.slice(0, 7)} — ${state} (${completed}/${total} workflows)`}
       onClick={open}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') open(event)
