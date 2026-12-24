@@ -1,0 +1,26 @@
+{
+  "version": "1",
+  "issueId": "PAN-7218",
+  "created": "2026-12-24T05:32:25.757Z",
+  "updated": "2026-12-24T05:32:25.757Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T05:32Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-24T05:32:25.757Z"
+    }
+  ],
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T05:32:25Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7218\n\nPull request: https://github.com/eltmon/overdeck/pull/7226 (head `e289f730`)\n\nSource: check_run:test-e2e-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159209619356/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51514483938/job/159209619356  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

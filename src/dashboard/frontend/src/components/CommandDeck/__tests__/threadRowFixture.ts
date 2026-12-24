@@ -41,6 +41,7 @@ export function threadRowOf(conv: Conversation, props: LegacyRowProps & Partial<
     parentTitle: parentLabel ?? null,
     summary: '',
     archivedCount: 0,
+    unreadInside: false,
     ...overrides,
   };
 }
