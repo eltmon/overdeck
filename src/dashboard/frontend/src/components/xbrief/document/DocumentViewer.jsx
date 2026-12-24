@@ -29,6 +29,7 @@ import {
   Milestone,
   FileCode2,
   ListChecks,
+  PictureInPicture2,
   ArrowLeft,
   ArrowRight,
   Braces,
@@ -44,6 +45,8 @@ import { readDirection, saveDirection } from './mapView.js';
 const stateOf = (t) => (t.status === 'auto' ? rollup(t) || 'auto' : t.status);
 // One array for every plan without links, so the map does not center again on each render.
 const NO_EDGES = [];
+const ZOOMS = [0.22, 0.4, 0.72, 1, 1.35];
+const FIRST_ITEM = ['plan', 'items', '0'];
 // All file operations belong to the host. `draft` restores edits a host kept through `onDraft`.
 // `copy` names the other file those edits belong to, when the user had opened one with Open file.
 export function DocumentViewer({
@@ -56,21 +59,34 @@ export function DocumentViewer({
   onDraft,
   notice: firstNotice = '',
   onClose,
+  onOpenWindow,
+  place,
   modeLabel,
 }) {
+  // A place comes from an address, so its item may be gone. The other pages do not need it.
+  const placed = place && at(draft, place.path) ? place.path : null;
   const [doc, set] = useState(draft),
     [base, load] = useState(copy ? copy.base : initial),
-    [page, view] = useState(initial.plan.items.length ? 'item' : 'plan'),
-    [path, select] = useState(['plan', 'items', '0']),
+    [page, view] = useState(
+      place && (placed || place.page !== 'item') ? place.page : initial.plan.items.length ? 'item' : 'plan',
+    ),
+    [path, select] = useState(placed ?? FIRST_ITEM),
     [q, query] = useState(''),
     [filter, filterBy] = useState(''),
     [config, edit] = useState(null),
     [drawer, menu] = useState(false),
-    [zoom, scale] = useState('fit'),
+    [zoom, scale] = useState(place && ZOOMS.includes(place.zoom) ? place.zoom : 'fit'),
     [direction, turn] = useState(readDirection),
     [undo, setUndo] = useState([]);
   const [opened, setOpened] = useState(copy ? copy.name : null);
   const [notice, report] = useState(firstNotice);
+  // A read-only viewer follows its host's document and stays where it is.
+  const [source, follow] = useState(initial);
+  if (locked && opened === null && doc === base && initial !== source) {
+    follow(initial);
+    set(initial);
+    load(initial);
+  }
   const filename = opened ?? originalName;
   const readOnly = locked || !canSave(doc);
   const onSave = opened ? undefined : persist;
@@ -664,6 +680,16 @@ export function DocumentViewer({
             event.target.value = '';
           }}
         />
+        {onOpenWindow && opened === null && (
+          <button
+            className="window"
+            aria-label="Open in its own window"
+            title="Open in its own window"
+            onClick={() => onOpenWindow({ page: page === 'item' && !t ? 'plan' : page, path, zoom }, modified)}
+          >
+            <PictureInPicture2 />
+          </button>
+        )}
         <button className="file" aria-label="Open file" onClick={() => input.current.click()}>
           <FolderOpen />
           <span>Open file</span>
@@ -818,7 +844,7 @@ export function DocumentViewer({
                 onChange={(e) => scale(e.target.value === 'fit' ? 'fit' : +e.target.value)}
               >
                 <option value="fit">Fit</option>
-                {[0.22, 0.4, 0.72, 1, 1.35].map((z) => (
+                {ZOOMS.map((z) => (
                   <option key={z} value={z}>
                     {Math.round(z * 100)}%
                   </option>

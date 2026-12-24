@@ -271,3 +271,77 @@ describe('the dependency map', () => {
     expect(box('fourteen-chars').textContent).not.toContain('fourteen-chars ·');
   });
 });
+
+describe('the place of the viewer', () => {
+  const two = (over: Json = {}) =>
+    plan({ items: [item('a'), item('b', { items: [item('b1')], ...over })], autoDecisions: [{ summary: 'Chosen' }] });
+  const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
+  const windowButton = () => screen.queryByRole('button', { name: 'Open in its own window' });
+  const second = ['plan', 'items', '1'];
+
+  it('opens at the given item, child item, page and zoom', () => {
+    show(two(), { place: { page: 'item', path: second, zoom: 'fit' } });
+    expect(heading()).toBe('Title b');
+    cleanup();
+    show(two(), { place: { page: 'item', path: [...second, 'items', '0'], zoom: 'fit' } });
+    expect(heading()).toBe('Title b1');
+    cleanup();
+    show(two(), { place: { page: 'decisions', path: second, zoom: 'fit' } });
+    expect(heading()).toBe('Decisions');
+    cleanup();
+    show(two(), { place: { page: 'map', path: second, zoom: 0.72 } });
+    expect(screen.getByRole('combobox', { name: 'Zoom' })).toHaveValue('0.72');
+    expect(document.querySelector('[data-node-id="b"]')).toHaveClass('focus');
+  });
+
+  it('ignores an item that is not in the plan and a zoom it does not offer', () => {
+    const missing = ['plan', 'items', '9'];
+    show(two(), { place: { page: 'item', path: missing, zoom: 'fit' } });
+    expect(heading()).toBe('Title a');
+    cleanup();
+    show(two(), { place: { page: 'map', path: missing, zoom: 0.5 } });
+    expect(heading()).toBe('Dependency map');
+    expect(screen.getByRole('combobox', { name: 'Zoom' })).toHaveValue('fit');
+  });
+
+  it('hands its place to the host, and says whether there are edits', () => {
+    const onOpenWindow = vi.fn();
+    show(two(), { onOpenWindow, place: { page: 'item', path: second, zoom: 'fit' } });
+    fireEvent.click(windowButton()!);
+    expect(onOpenWindow).toHaveBeenLastCalledWith({ page: 'item', path: second, zoom: 'fit' }, false);
+    click(/^Dependency map/);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Zoom' }), { target: { value: '0.72' } });
+    fireEvent.click(windowButton()!);
+    expect(onOpenWindow).toHaveBeenLastCalledWith({ page: 'map', path: second, zoom: 0.72 }, false);
+    fireEvent.click(document.querySelector('[data-node-id="b"]')!);
+    click('Edit item');
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Mine' } });
+    click('Apply changes');
+    fireEvent.click(windowButton()!);
+    expect(onOpenWindow).toHaveBeenLastCalledWith({ page: 'item', path: second, zoom: 0.72 }, true);
+  });
+
+  it('has no window button without a host for it, or over another opened file', () => {
+    show(two());
+    expect(windowButton()).toBeNull();
+    cleanup();
+    show(two(), { onOpenWindow: vi.fn(), copy: { name: 'other.json', base: two() } });
+    expect(windowButton()).toBeNull();
+  });
+
+  it('follows the document of a read-only host and stays on its item', () => {
+    const props = { filename: 'plan.json', modeLabel: 'Test', readOnly: true, place: { page: 'item' as const, path: second, zoom: 'fit' as const } };
+    const { rerender } = render(<DocumentViewer {...props} initial={two()} />);
+    expect(document.querySelector('.state')).toHaveTextContent('Pending');
+    rerender(<DocumentViewer {...props} initial={two({ status: 'running', title: 'Renamed' })} />);
+    expect(heading()).toBe('Renamed');
+    expect(document.querySelector('.state')).toHaveTextContent('Running');
+  });
+
+  it('does not replace the document of a viewer that can edit', () => {
+    const props = { filename: 'plan.json', modeLabel: 'Test' };
+    const { rerender } = render(<DocumentViewer {...props} initial={two()} />);
+    rerender(<DocumentViewer {...props} initial={plan({ items: [item('z')] })} />);
+    expect(heading()).toBe('Title a');
+  });
+});

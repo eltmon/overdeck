@@ -381,7 +381,7 @@ kbd {
   font-size: 13px;
   color: var(--foreground);
 }
-.crumb button:first-child {
+.crumb > button:first-child {
   display: block;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1015,7 +1015,7 @@ dialog input {
     padding: 4px 5px;
     font-size: 12px;
   }
-  .crumb button:first-child {
+  .crumb > button:first-child {
     max-width: 32%;
   }
   .paper,
@@ -1183,6 +1183,9 @@ header .changes {
   }
   header button {
     padding: 8px;
+  }
+  .window {
+    display: none;
   }
   header:has(.changes) .brand span {
     display: none;
