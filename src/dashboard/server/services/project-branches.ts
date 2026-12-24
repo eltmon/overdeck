@@ -1,7 +1,7 @@
 /** The issue branches of a project's checkout, for resource discovery. */
 import { backgroundExecFile } from '../../../lib/background-exec.js';
 import { createRefStoreMemo } from '../../../lib/git/ref-store-memo.js';
-import { isDeterministicGitFailure } from '../../../lib/overdeck/feature-branch-cache.js';
+import { gitRefusalLasts } from '../../../lib/overdeck/feature-branch-cache.js';
 
 const PROJECT_BRANCH_PATTERNS = [
   'refs/heads/feature/*',
@@ -14,7 +14,7 @@ interface ProjectBranchSnapshot {
   local: string[];
   remote: string[];
   ahead: ReadonlySet<string>;
-  /** False when a listing failed for now (a timeout) and reads as empty. A refusal such as no `main` lasts until a ref changes. */
+  /** False when a listing failed for now (a timeout, no git) and reads as empty. A refusal such as no `main` lasts until a ref changes. */
   complete: boolean;
 }
 
@@ -36,7 +36,7 @@ async function listProjectBranches(projectPath: string): Promise<ProjectBranchSn
     cwd: projectPath,
     timeout: 10000,
   }).catch((error: unknown) => {
-    if (!isDeterministicGitFailure(error)) complete = false;
+    if (!gitRefusalLasts(error)) complete = false;
     return { stdout: '' };
   });
 

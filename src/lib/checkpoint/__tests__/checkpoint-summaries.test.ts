@@ -158,14 +158,14 @@ describe('diffCheckpointFiles (PAN-5972)', () => {
 
   const diff = (options = {}) => Effect.runPromise(diffCheckpointFiles(repo, AGENT, 't1', 't2', options));
 
-  it('starts three gits for a new pair and one after that, and sees a checkpoint taken again', async () => {
+  it('starts two gits for a new pair and one after that, and sees a checkpoint taken again', async () => {
     const added = [{ path: 'n.txt', kind: 'A', additions: 1, deletions: 0 }];
     const first = await diff();
     expect(first).toEqual(added);
-    expect(starts).toBe(3);
+    expect(starts).toBe(2);
     first.length = 0; // a caller that changes its answer does not change the next one
     expect(await diff()).toEqual(added);
-    expect(starts).toBe(4);
+    expect(starts).toBe(3);
 
     await writeFile(join(repo, 'n.txt'), 'new\nmore\n');
     await capture(repo, 't2');
@@ -176,7 +176,7 @@ describe('diffCheckpointFiles (PAN-5972)', () => {
     await diff();
     const before = starts;
     await diff({ ignoreWhitespace: true });
-    expect(starts - before).toBe(3);
+    expect(starts - before).toBe(2);
     await expect(Effect.runPromise(diffCheckpointFiles(repo, AGENT, 't1', 't9'))).rejects.toThrow(/t9\(null\)/);
   });
 });

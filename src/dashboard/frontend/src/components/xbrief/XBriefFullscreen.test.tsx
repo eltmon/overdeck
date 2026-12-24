@@ -7,6 +7,9 @@ import { IssuePlanPanel } from './IssuePlanPanel';
 import { XBriefFullscreen } from './XBriefFullscreen';
 import { issueDraftKey, usePlanDrafts } from './planDrafts';
 
+const toastMock = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock('sonner', () => ({ toast: toastMock }));
+
 // Load the lazy chunk up front, so the first test does not wait for it on a busy machine.
 await import('./IssuePlanDocument');
 
@@ -101,5 +104,68 @@ describe('XBriefFullscreen', () => {
   it('says that the plan cannot be read', async () => {
     open(() => Response.json({}, { status: 500 }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load plan.');
+  });
+
+  describe('the plan in its own window (PAN-7200)', () => {
+    const windowButton = { name: 'Open in its own window' };
+    const openWindow = vi.fn();
+    const target = () => {
+      const { searchParams } = new URL(String(openWindow.mock.lastCall![0]), 'http://localhost');
+      return { plan: JSON.parse(searchParams.get('plan')!), page: JSON.parse(searchParams.get('place')!).page };
+    };
+    const tab = async () => {
+      const host = screen.getByRole('region', { name: 'PAN-3231 plan' });
+      await waitFor(() => expect(host.shadowRoot?.querySelector('nav')).toBeTruthy());
+      return within(host.shadowRoot as unknown as HTMLElement);
+    };
+    async function edit(view: Awaited<ReturnType<typeof editor>>) {
+      fireEvent.click(view.root.querySelector('nav .item')!);
+      fireEvent.click(view.getByRole('button', { name: 'Edit item' }));
+      fireEvent.change(view.getByLabelText('Title'), { target: { value: 'Mine' } });
+      fireEvent.click(view.getByRole('button', { name: 'Apply changes' }));
+    }
+    beforeEach(() => {
+      toastMock.error.mockReset();
+      openWindow.mockReset().mockReturnValue({});
+      vi.stubGlobal('open', openWindow);
+    });
+
+    it('moves the copy from full screen, which then closes', async () => {
+      open();
+      fireEvent.click((await editor()).getByRole('button', windowButton));
+      expect(target()).toEqual({ plan: { issue: 'PAN-3231', view: 'copy' }, page: 'plan' });
+      expect(openIssue()).toBeNull();
+    });
+
+    it('stays in full screen when the browser blocks the window', async () => {
+      openWindow.mockReturnValue(null);
+      open();
+      fireEvent.click((await editor()).getByRole('button', windowButton));
+      expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining('blocked'));
+      expect(openIssue()).toBe('PAN-3231');
+    });
+
+    it('opens the live plan from the Plan tab, at its page', async () => {
+      open(plan, true);
+      fireEvent.click((await editor()).getByRole('button', { name: 'Close document' }));
+      const view = await tab();
+      fireEvent.click(view.getAllByRole('button', { name: /^Readiness/ })[0]!);
+      fireEvent.click(view.getByRole('button', windowButton));
+      expect(target()).toEqual({ plan: { issue: 'PAN-3231', view: 'live' }, page: 'readiness' });
+    });
+
+    it('opens nothing over edits, from full screen or from the tab that shows them', async () => {
+      open(plan, true);
+      const view = await editor();
+      await edit(view);
+      fireEvent.click(view.getByRole('button', windowButton));
+      expect(toastMock.error).toHaveBeenLastCalledWith(expect.stringMatching(/^Export your edited copy, or choose Review edits/));
+      fireEvent.click(view.getByRole('button', { name: 'Close document' }));
+      const reader = await tab();
+      await waitFor(() => expect(reader.getAllByText('Mine').length).toBeGreaterThan(0));
+      fireEvent.click(reader.getByRole('button', windowButton));
+      expect(toastMock.error).toHaveBeenLastCalledWith('Discard or export your edits before opening the plan in a new window.');
+      expect(openWindow).not.toHaveBeenCalled();
+    });
   });
 });
