@@ -37,6 +37,7 @@ import type { RuntimeName } from '../../lib/runtimes/types.js';
 import { findPlanSync, readWorkspacePlanSync } from '../../lib/xbrief/io.js';
 import { checkPlanFreshness, formatPlanFreshnessRefusal } from '../../lib/xbrief/freshness.js';
 import { findIssuePlan } from '../../lib/xbrief/issue-plan-lookup.js';
+import { decideInlinePlanning, gatherInlineFacts } from '../../lib/planning/inline-plan.js';
 import { writeAutoStartXBrief, type AutoSynthesizeIssueInput } from '../../lib/xbrief/auto-synthesize.js';
 import { transitionStartedXBrief, updateWorkspaceDraftPlanStatus } from './start-status.js';
 import { headDeletionEpoch } from './start-freshness.js';
@@ -640,6 +641,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   // Resolve planning mode for pan start (PAN-2407): explicit --plan wins over
   // legacy --auto, then config.planning.default_mode, then shipped default 'auto'.
   let resolvedPlanningMode: PlanningMode;
+  let planningModeExplicit: boolean;
   try {
     const planningResolution = resolvePlanningMode({
       planFlag: options.plan,
@@ -647,6 +649,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
       configDefault: yamlConfig.planning?.defaultMode,
     });
     resolvedPlanningMode = planningResolution.mode;
+    planningModeExplicit = planningResolution.explicit;
     for (const warning of planningResolution.warnings) {
       console.warn(warning);
     }
@@ -746,8 +749,27 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     // any workspace creation or remote provisioning.
     const projectRoot = findProjectRoot(id);
     const existingPlan = await findIssuePlan({ issueId: id, projectRoot, localWorkspace: isRemote ? findLocalWorkspace(id) : workspacePath });
+    // PAN-7326: the small path. An automatic start takes it for an XS issue; --plan inline asks for it.
+    if (!existingPlan && (resolvedPlanningMode === 'inline' || (resolvedPlanningMode === 'auto' && !planningModeExplicit))) {
+      const decision = decideInlinePlanning(await gatherInlineFacts({
+        issueId: id, projectRoot, explicit: resolvedPlanningMode === 'inline', remote: effectiveRemote, swarmActive,
+      }));
+      if (resolvedPlanningMode === 'inline' && !decision.use) {
+        spinner.fail(`${id} cannot take the small path: ${decision.reason}. Use pan start ${id} --plan auto.`);
+        return exitCli(1);
+      }
+      resolvedPlanningMode = options.planningMode = decision.use ? 'inline' : 'auto';
+      if (decision.use && options.dryRun) {
+        spinner.info(`Would start ${id} on the small path (${decision.reason}): one session plans and builds`);
+        return;
+      }
+      spinner.info(decision.use
+        ? `Small path for ${id}: one session plans and builds (${decision.reason}).`
+        : `A planner plans ${id} first: ${decision.reason}.`);
+      spinner.start(`Preparing workspace for ${id}...`);
+    }
     // PAN-6395: warn, never refuse, when a dependency or a busy zone holds the issue back.
-    const constraintWarning = await startConstraintWarning(id, { planned: Boolean(existingPlan) || resolvedPlanningMode === 'skip' });
+    const constraintWarning = await startConstraintWarning(id, { planned: Boolean(existingPlan) || resolvedPlanningMode === 'skip' || resolvedPlanningMode === 'inline' });
     if (constraintWarning) { spinner.warn(constraintWarning); spinner.start(`Preparing workspace for ${id}...`); }
 
     if (!existingPlan) {
@@ -817,7 +839,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
           return exitCli(1);
         }
       }
-      // mode === 'skip': fall through to the existing auto-synthesize path.
+      // mode === 'skip' or 'inline': fall through to the existing auto-synthesize path.
     }
 
     // --fresh drops the saved session and, since PAN-3150, cycles a live one
@@ -1018,10 +1040,10 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
       });
     }
 
-    if (options.auto && !findPlanSync(workspace)) {
+    if ((options.auto || resolvedPlanningMode === 'inline') && !findPlanSync(workspace)) {
       prep.update(`Synthesizing minimal xBRIEF for ${id}...`);
       const issue = await fetchIssueForAutoStart(id);
-      await Effect.runPromise(writeAutoStartXBrief(workspace, issue));
+      await Effect.runPromise(writeAutoStartXBrief(workspace, issue, { inline: resolvedPlanningMode === 'inline' }));
     }
 
     if (!findPlanSync(workspace)) {
