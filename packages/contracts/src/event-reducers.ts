@@ -119,6 +119,8 @@ export interface ReadModelState {
   /** Bumped whenever a conversation is created, so the sidebar list can refresh
    * immediately instead of waiting for its poll tick. */
   conversationsListRevision: number
+  /** PAN-7177: the revision of the last `needs_you.changed`; null before one. */
+  needsYouRevision: number | null
   observationsByIssueId: Record<string, MemoryObservation[]>
   statusByIssueId: Record<string, MemoryStatus>
   rollupsByIssueId: Record<string, MemoryRollupTriggerSnapshot[]>
@@ -186,6 +188,7 @@ export const INITIAL_READ_MODEL_STATE: ReadModelState = {
   conversationsCompactingByName: {},
   conversationsAwaitingPermissionByName: {},
   conversationsListRevision: 0,
+  needsYouRevision: null,
   observationsByIssueId: {},
   statusByIssueId: {},
   rollupsByIssueId: {},
@@ -842,6 +845,14 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         ...state,
         sequence: Math.max(state.sequence, event.sequence),
         githubQuota: event.payload,
+      }
+
+    // PAN-7177: a signal to read the needs-you feeds again.
+    case 'needs_you.changed':
+      return {
+        ...state,
+        sequence: Math.max(state.sequence, event.sequence),
+        needsYouRevision: event.payload.revision,
       }
 
     // PAN-6698: one PR's complete view; a finished PR leaves the record.
