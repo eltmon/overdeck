@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../lib/store';
 import type { AgentsWorking, WorkingRow } from '../../lib/selectors/agentsWorking';
 import type { Agent, Issue } from '../../types';
+import type { TokenRateSnapshot } from '@overdeck/contracts';
 
 const mocks = vi.hoisted(() => ({
   working: { count: 0, byRole: {}, rows: [] } as unknown as AgentsWorking,
   triggerEmergencyStop: vi.fn(),
+  subscribe: vi.fn(() => () => undefined),
 }));
 
 vi.mock('../../lib/selectors/agentsWorking', () => ({
@@ -21,7 +23,13 @@ vi.mock('../../components/EmergencyStopOverlay', () => ({
   triggerEmergencyStop: mocks.triggerEmergencyStop,
 }));
 
+vi.mock('../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
+  getTransport: () => ({ subscribe: mocks.subscribe }),
+}));
+
 import { isRunningAgentStatus } from '../../components/AgentPillPopoverRow';
+import { useTokenRateStore } from '../../lib/tokenRate';
 import { AgentsMenu } from './AgentsMenu';
 
 const CONVERSATIONS = [
@@ -75,6 +83,22 @@ function setWorking(rows: WorkingRow[]) {
   mocks.working = { count: rows.length, byRole: {} as AgentsWorking['byRole'], rows };
 }
 
+/** What the stream sends; call it after rendering, as a snapshot from before it opened counts as old. */
+function setTokenRate(output: number, extra: Partial<TokenRateSnapshot> = {}) {
+  useTokenRateStore.setState({
+    stale: false,
+    snapshot: {
+      lastMinute: '2026-07-18T11:59:00.000Z',
+      outputByMinute: Array.from({ length: 30 }, () => output),
+      average: { output, input: 0, cacheWrite: 0, cacheRead: 0, requests: 1 },
+      sessions: [],
+      providers: [],
+      costUsdLastHour: 0,
+      ...extra,
+    },
+  });
+}
+
 function renderMenu() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   queryClient.setQueryData(['conversations'], CONVERSATIONS);
@@ -107,7 +131,9 @@ describe('AgentsMenu', () => {
 
   afterEach(() => {
     useDashboardStore.setState({ agentsById: {}, issuesRaw: [] } as Parameters<typeof useDashboardStore.setState>[0]);
+    useTokenRateStore.setState({ snapshot: null, stale: false });
     mocks.triggerEmergencyStop.mockReset();
+    mocks.subscribe.mockClear();
     setWorking([]);
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -305,6 +331,58 @@ describe('AgentsMenu', () => {
     });
 
     expect(screen.getByTestId('agents-menu-row')).toHaveTextContent('3m ago');
+  });
+
+  describe('token rate in the button (PAN-7208)', () => {
+    const graph = () => within(screen.getByTestId('agents-menu-trigger')).getByTestId('token-rate-graph');
+
+    it('shows the graph and the rate, and still opens the menu', () => {
+      setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+      renderMenu();
+      act(() => setTokenRate(47_000));
+
+      const trigger = screen.getByRole('button', { name: '1 agent working, 47k tokens per minute' });
+      expect(within(trigger).getByTestId('token-rate-value')).toHaveTextContent('47k/min');
+      expect(graph()).toHaveAttribute('data-state', 'active');
+      expect(graph()).toHaveAttribute('width', '48');
+      expect(graph()).toHaveAttribute('height', '16');
+
+      fireEvent.click(trigger);
+      expect(screen.getByTestId('agents-menu')).toBeInTheDocument();
+    });
+
+    it('shows 0/min and a flat grey line when only Claude Code works and writes nothing', () => {
+      setWorking([{ ...agentRow('agent-pan-1', 'PAN-1'), harness: 'claude-code' }]);
+      renderMenu();
+      act(() => setTokenRate(0));
+      expect(screen.getByRole('button', { name: '1 agent working, 0 tokens per minute' })).toHaveTextContent('0/min');
+      expect(graph()).toHaveAttribute('data-state', 'idle');
+      expect(graph()).toHaveClass('text-state-waiting');
+    });
+
+    it('shows a dash, never zero, when a harness that reports late works', () => {
+      setWorking([{ ...agentRow('agent-pan-1', 'PAN-1'), harness: 'codex' }]);
+      renderMenu();
+      act(() => setTokenRate(0));
+      expect(screen.getByTestId('token-rate-value')).toHaveTextContent('—');
+      expect(graph()).toHaveAttribute('data-state', 'missing');
+    });
+
+    it('shows a dash and the plain label without a snapshot and with a stale one', () => {
+      setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+      renderMenu();
+      const expectMissing = () => {
+        expect(screen.getByRole('button', { name: '1 agent working' })).toBeInTheDocument();
+        expect(screen.getByTestId('token-rate-value')).toHaveTextContent('—');
+        expect(graph()).toHaveAttribute('stroke-dasharray', '2 2');
+      };
+      expectMissing();
+
+      act(() => setTokenRate(47_000));
+      expect(screen.getByTestId('token-rate-value')).toHaveTextContent('47k/min');
+      act(() => useTokenRateStore.setState({ stale: true }));
+      expectMissing();
+    });
   });
 
   describe('passive conversations read (PAN-6485)', () => {

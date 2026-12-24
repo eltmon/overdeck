@@ -12,9 +12,10 @@
 // This is aggregate chrome (docs/DASHBOARD-ARCHITECTURE.md "Render discipline
 // (PAN-4560)"): it subscribes to whole slices because it shows a cross-issue
 // total, so it must stay a leaf and never move into AppChrome or App.
-// PAN-6446: while closed it subscribes only to useAgentsWorking(); the shared
-// tick, the agent and issue slices, both queries and the row derivation live
-// in AgentsMenuPopover, mounted only while the menu is open.
+// PAN-6446: while closed it subscribes only to useAgentsWorking() and, since
+// PAN-7208, to the token rate, which changes once a minute; the shared tick,
+// the agent and issue slices, both queries and the row derivation live in
+// AgentsMenuPopover, mounted only while the menu is open.
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -30,8 +31,10 @@ import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownPro
 import { triggerEmergencyStop } from '../../components/EmergencyStopOverlay';
 import { triggerShutdownDialog } from '../../components/ShutdownDialog';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../components/shared/ContextMenu';
+import { formatTokenRate, rowReporting, tokenRateView, useTokenRate, type TokenRateView } from '../../lib/tokenRate';
 import { useSharedTick } from '../../lib/useSharedTick';
 import type { Agent, Issue } from '../../types';
+import { TokenRateGraph } from './TokenRateGraph';
 
 const ROLE_WORDS: Record<WorkingRole, string> = {
   planning: 'planning',
@@ -46,6 +49,12 @@ const ROLE_WORDS: Record<WorkingRole, string> = {
 export function agentsWorkingLabel(count: number): string {
   if (count === 0) return 'No agents working';
   return `${count} agent${count === 1 ? '' : 's'} working`;
+}
+
+/** "47k/min", "0/min", or a dash when the rate is unknown (PAN-7208). */
+function rateText(view: TokenRateView): string {
+  if (view.kind === 'missing') return '—';
+  return `${formatTokenRate(view.kind === 'active' ? view.perMinute : 0)}/min`;
 }
 
 interface MenuRow {
@@ -100,6 +109,9 @@ export function AgentsMenu() {
   }, [open]);
 
   const count = working.count;
+  const tokenRate = useTokenRate(true);
+  const view = tokenRateView(tokenRate, working.rows.map(rowReporting));
+  const label = agentsWorkingLabel(count);
 
   return (
     <div ref={wrapRef} className="relative">
@@ -108,7 +120,7 @@ export function AgentsMenu() {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={agentsWorkingLabel(count)}
+        aria-label={view.kind === 'missing' ? label : `${label}, ${rateText(view).replace('/min', '')} tokens per minute`}
         data-testid="agents-menu-trigger"
         onClick={() => setOpen((value) => !value)}
         className="inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
@@ -118,8 +130,12 @@ export function AgentsMenu() {
           aria-hidden="true"
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${count > 0 ? 'bg-state-live' : 'bg-state-waiting'}`}
         />
-        <span className="max-sm:hidden">{agentsWorkingLabel(count)}</span>
+        <span className="max-sm:hidden">{label}</span>
         <span className="sm:hidden" aria-hidden="true">{count}</span>
+        <span className="inline-flex max-xl:hidden"><TokenRateGraph view={view} width={48} height={16} /></span>
+        <span data-testid="token-rate-value" className="min-w-[6ch] text-right tabular-nums text-muted-foreground max-lg:hidden">
+          {rateText(view)}
+        </span>
         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground max-sm:hidden" aria-hidden="true" />
       </button>
       {open && (
