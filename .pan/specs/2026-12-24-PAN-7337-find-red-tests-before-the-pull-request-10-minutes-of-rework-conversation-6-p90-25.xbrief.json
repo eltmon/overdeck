@@ -1,0 +1,319 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T15:53:12.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7337: Find red tests before the pull request: 10 minutes of rework (conversation: 6), p90 25",
+    "updated": "2026-12-24T16:00:52.863Z"
+  },
+  "plan": {
+    "id": "pan-7337",
+    "title": "Find red tests before the pull request: 10 minutes of rework (conversation: 6), p90 25",
+    "status": "proposed",
+    "uid": "b028cbdf-f3a3-452b-9fb0-c66fe5c68b51",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T15:53:12.000Z",
+    "updated": "2026-12-24T16:00:52.863Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7337",
+        "label": "PAN-7337",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "pipeline",
+      "tests",
+      "pan-done"
+    ],
+    "narratives": {
+      "Problem": "CI finds a red unit test about 21 minutes after the push: 69 times over 321 issues in 6 days.",
+      "Proposal": "pan done runs the changed test files and the nearest related tests, at most 100 per suite, once and through the gate queue, before it pushes. The agent then runs by hand only the tests that imports cannot find.",
+      "NonGoals": "- Change CI, the verification gate or review\n- Run all related tests (vitest related) or the full suite on this machine\n- Select browser, Playwright or *.slow.test.ts tests\n- Find tests that read source files as text\n- Add a preflight to pan review request\n- Add a setting or flag for the limit, or store the import graph\n- Change projects other than Overdeck\n- Measure the result (PAN-7338)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Run the nearest 100 test files per suite instead of all related tests",
+        "rationale": "Measured on 298 merged changes: vitest related selects a median of 1,324 and a p90 of 3,113 of 4,519 root files, the near-full local run that PAN-3965 moved to CI. The nearest 100 still select a red file in 19 of 33 red runs, against 24."
+      },
+      {
+        "summary": "Make it a row in scripts/contract-gates.json",
+        "rationale": "The row reuses the gate queue, the refusal before the push, the time limit and the failure output, and leaves other projects alone."
+      },
+      {
+        "summary": "Replace the agent's final test run, except the tests that imports cannot find",
+        "rationale": "Changed tests and a changed file's own test are always near the front of the selection. Tests that read prompts, roles, skills or scripts as text stay with the agent, or nothing local would run them."
+      },
+      {
+        "summary": "After review feedback the agent runs the command itself",
+        "rationale": "pan review request has no preflight; adding one is a larger change than this issue asks for."
+      },
+      {
+        "summary": "Browser tests stay out",
+        "rationale": "The import graph does not show which screen a Playwright spec opens."
+      },
+      {
+        "summary": "No setting for the limit and no changelog entry",
+        "rationale": "The operator asked for no setting, and only Overdeck developers notice the change."
+      },
+      {
+        "summary": "Build it although the mean gain is about zero",
+        "rationale": "The run saves about 2.2 minutes per issue and costs 2.3, less the run it replaces. The gain is in the p90 of 25 minutes and in CI runs that never start."
+      }
+    ],
+    "items": [
+      {
+        "id": "related-command",
+        "title": "Add npm run test:related: the changed tests and the nearest related tests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T15:53:12.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7337",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/lib/related-tests.mjs",
+            "scripts/lib/test-import-graph.mjs",
+            "scripts/test-related.mjs",
+            "package.json",
+            "tests/unit/scripts/related-tests.test.ts",
+            "tests/unit/scripts/test-related.test.ts",
+            "tests/unit/scripts/admitted-chains.test.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/related-tests.test.ts tests/unit/scripts/test-related.test.ts tests/unit/scripts/admitted-chains.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "related-tests.test.ts, test-related.test.ts and admitted-chains.test.ts are green",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of the PRD. Create the pure ranking function, the import-graph process and the runner; the PRD holds the first two in full and the runner as nine steps. Add the package script through gate-admitted.mjs, the tests, and the section in docs/TESTING.md."
+        },
+        "items": [
+          {
+            "id": "related-command.ac1",
+            "title": "Given a changed leaf module and a changed shared module, when selectRelatedTests runs, then the leaf module's only test comes before the shared module's tests, and a changed file's own test comes before both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "related-command.ac2",
+            "title": "Given more changed test files than the limit, when selectRelatedTests runs, then it returns every changed test file and no other test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "related-command.ac3",
+            "title": "Given a git fixture where one source file changed or was renamed, when the script runs with --list, then it prints the tests that import the file, under its old name too, does not print the unrelated test, and starts no test run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "related-command.ac4",
+            "title": "Given a related test that fails, when the script runs, then it exits 1 and its last lines name the file, its first error and a Rerun command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "related-command.ac5",
+            "title": "When the base ref does not exist or Vitest reports no imports for a suite that has tests, then the script exits 2 with a message that starts with test-related",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "done-gate",
+        "title": "Run the related tests as the last contract gate of pan done",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T15:53:12.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7337",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/contract-gates.json",
+            "tests/unit/contract-gates-table.test.ts",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contract-gates-table.test.ts src/lib/work/__tests__/contract-gates.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "contract-gates-table.test.ts and contract-gates.test.ts are green",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of the PRD. Add the related-tests row as the last row, share one idsFor helper in the table test that leaves this row out, give the row its own case, and describe the row in docs/PIPELINE-GATES.md. src/lib/work/contract-gates.ts does not change."
+        },
+        "items": [
+          {
+            "id": "done-gate.ac1",
+            "title": "When the table is parsed, then it returns twelve rows with related-tests last and the command npm run test:related",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-gate.ac2",
+            "title": "Given a change to src/lib/work/done-preflight.ts, packages/contracts/src/rpc.ts or a file under tests/, when the rows are matched, then related-tests applies",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-gate.ac3",
+            "title": "Given a change to only README.md, docs/ or .pan/ files, when the rows are matched, then related-tests does not apply",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-gate.ac4",
+            "title": "docs/PIPELINE-GATES.md contains the related-tests row in the table of twelve rows and gives the reason for the limit of 100 files per suite",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "once-list",
+        "title": "Tell agents that pan done runs the final tests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T15:53:12.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7337",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "roles/work.md",
+            "src/lib/cloister/prompts/work.md",
+            "CLAUDE.md",
+            ".overdeck/context/codebase/conventions.md",
+            "docs/FOREMAN.md",
+            "sync-sources/skills/pan-foreman/SKILL.md",
+            "src/lib/__tests__/role-definitions.test.ts",
+            "src/lib/cloister/__tests__/work-agent-prompt-tests-mode.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/role-definitions.test.ts src/lib/cloister/__tests__/work-agent-prompt-tests-mode.test.ts",
+            "npm run lint:prompts",
+            "npm run lint:prompt-trailer"
+          ],
+          "expected_outputs": [
+            "role-definitions.test.ts and work-agent-prompt-tests-mode.test.ts are green",
+            "lint:prompts and lint:prompt-trailer exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of the PRD: the role, the prompt, CLAUDE.md, the conventions and the foreman texts. The commit body needs a Prompt-Change line."
+        },
+        "items": [
+          {
+            "id": "once-list.ac1",
+            "title": "When the work role is loaded, then its body contains the rule to run by hand only the tests that the related-tests run of pan done cannot find",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "once-list.ac2",
+            "title": "Given a local work agent, when its prompt is rendered, then the prompt contains the same rule and the instruction to run the related-tests command before pan review request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "once-list.ac3",
+            "title": "Given a remote work agent, when its prompt is rendered, then the prompt contains the instruction to run the related-tests command itself and does not name pan done as its runner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "once-list.ac4",
+            "title": "CLAUDE.md contains the rule that tests which read a changed file as text, Playwright specs and *.slow.test.ts files are run by name, because test:related leaves them out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "related-command",
+        "to": "done-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "done-gate",
+        "to": "once-list",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 600 changed lines in 19 files. The code is three scripts, one package script and one JSON row; the other subsystems are one to three lines each in prompts, docs and their tests. The parts cannot ship apart: the row needs the command, and the prompts may drop the agent's own test run only when the row exists.",
+      "canonicalFilename": "2026-12-24-PAN-7337-find-red-tests-before-the-pull-request-10-minutes-of-rework-conversation-6-p90-25.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
