@@ -42,7 +42,8 @@ export function installDashboardExceptionHandlers(): void {
     onDroppedConnection: reportDroppedConnection,
     onFatal: (report) => {
       writeDashboardLogSync();
-      recordCrash(report);
+      // The desktop app closes these pipes when it quits, while the server still shuts down.
+      if (!report.outputClosed) recordCrash(report);
     },
   });
 }

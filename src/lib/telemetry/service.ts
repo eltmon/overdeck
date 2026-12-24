@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { PostHog } from 'posthog-node';
 import type { TelemetryEventName, TelemetryPropertiesFor } from '@overdeck/contracts';
-import { describeDroppedConnection, isDroppedConnectionError, trackSockets, watchPipes } from '../dropped-connection.js';
+import { describeDroppedConnection, isDroppedConnectionError, isOwnOutputError, trackSockets, watchPipes } from '../dropped-connection.js';
 import { packageRoot } from '../paths.js';
 import { resolveTelemetryEnabled } from './config.js';
 import { getOrCreateInstallId } from './install-id.js';
@@ -56,6 +56,8 @@ export interface FatalReport {
   readonly pid: number;
   readonly message: string;
   readonly detail: string;
+  /** True when the process ends only because nothing reads its stdout or stderr any more: an end, not a crash. */
+  readonly outputClosed: boolean;
 }
 
 export interface ProcessExceptionHooks {
@@ -276,6 +278,7 @@ export class AnalyticsService {
         detail: error instanceof Error
           ? error.stack ?? `${error.name}: ${error.message}`
           : inspect(error),
+        outputClosed: isOwnOutputError(error),
       };
       try {
         this.processOwner?.onFatal?.(report);

@@ -48,7 +48,8 @@ event without a listener is an uncaught exception, so every socket needs a liste
 `[crash] <time> <cause> ended Overdeck <version> (pid, uptime):` with its stack, and to
 `~/.overdeck/last-crash.json` (`crash-record.ts`). Both writes are synchronous, because the process is
 ending. The next start puts the time, version and cause in the activity feed and then removes the
-file. A killed process and one that runs out of memory leave no record.
+file. A killed process and one that runs out of memory leave no record, and neither does one that ends
+because nothing reads its stdout or stderr any more, as when the desktop app quits.
 
 **Heap limit** (PAN-5211): the dashboard runs with Node's default heap limit and sets no
 `--max-old-space-size`. On the 62.6 GiB development host the default `heap_size_limit` was

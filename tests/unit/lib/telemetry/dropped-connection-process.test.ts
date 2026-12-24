@@ -49,7 +49,7 @@ describe('the exception handlers in a real process (PAN-7249)', () => {
     const { code, log, crash } = await runChild(mode);
     expect(code).toBe(1);
     expect(log).toContain('write EPIPE');
-    expect(crash).toMatchObject({ message: 'Error: write EPIPE' });
+    expect(crash).toBeNull(); // the reader left; the dashboard did not crash
     expect(log).not.toContain('[connection-net]');
     expect(log.length).toBeLessThan(5_000);
   }, 20_000);
@@ -64,8 +64,9 @@ describe('the exception handlers in a real process (PAN-7249)', () => {
   }, 20_000);
 
   it('ends with code 1 when a write to a child process fails, as before', async () => {
-    const { code, log, stderr } = await runChild('child');
+    const { code, log, stderr, crash } = await runChild('child');
     expect(code).toBe(1);
+    expect(crash).toMatchObject({ message: 'Error: write EPIPE' });
     expect(stderr).toContain('write EPIPE');
     expect(stderr).not.toContain('[connection-net]');
     expect(log).not.toContain('[connection-net]');
