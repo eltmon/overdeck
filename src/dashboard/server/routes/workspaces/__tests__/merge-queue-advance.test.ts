@@ -498,21 +498,6 @@ describe('advanceMergeQueue: a waiting head does not hold the queue (PAN-7238)',
     expect(waits).toEqual([]);
   });
 
-  it('leaves a ready entry in the queue while another one that changes the same file re-checks, then starts it', async () => {
-    const { deps, triggered, queue } = harness(['PAN-1', 'PAN-2'], { 'PAN-1': 'ready', 'PAN-2': 'ready' });
-    let held: string | null = 'waits behind #9';
-
-    const walk = advanceMergeQueue({ ...deps, heldBehind: async (issueId) => (issueId === 'PAN-1' ? held : null) }, 'pan');
-    await vi.advanceTimersByTimeAsync(0);
-    await walk;
-    expect(triggered).toEqual([['PAN-2', undefined]]);
-    expect(queue).toEqual(['PAN-1', 'PAN-2']);
-
-    held = null;
-    await advanceMergeQueue({ ...deps, heldBehind: async () => held }, 'pan', 'PAN-2');
-    expect(triggered[1]).toEqual(['PAN-1', undefined]);
-  });
-
   it('drops an entry whose merge is refused before it takes the slot, so no walk tries it for ever', async () => {
     const { deps, queue } = harness(['PAN-1'], { 'PAN-1': 'ready' });
     const drops: string[] = [];

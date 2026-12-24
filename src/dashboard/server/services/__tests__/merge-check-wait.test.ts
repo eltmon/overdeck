@@ -1,13 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('../../../../lib/overdeck/merge-sync.js', () => ({ getAllActiveQueues: vi.fn(() => []) }));
-
-import { checksWaitNote, recheckHold } from '../merge-check-wait.js';
-import { _resetMergeRunsForTests, getMergeRun, setMergeRun, type MergeCheckWait } from '../merge-queue-service.js';
-
-const FE = 'src/dashboard/frontend/src/';
-const wait = (number: number, since: number, files = [`${FE}A.tsx`]): MergeCheckWait =>
-  ({ repository: 'o/r', number, targetBranch: 'main', files, since });
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GitHubPullRequestState } from '../../../../lib/github-app.js';
+import { checksWaitNote, settledPullRequestState } from '../merge-check-wait.js';
 
 describe('checksWaitNote (PAN-7238)', () => {
   it.each([
@@ -18,32 +11,22 @@ describe('checksWaitNote (PAN-7238)', () => {
   ] as const)('%j reads "%s"', (facts, note) => expect(checksWaitNote(7227, facts)).toBe(note));
 });
 
-describe('recheckHold (PAN-7238)', () => {
-  beforeEach(() => _resetMergeRunsForTests());
+describe('settledPullRequestState (PAN-7238)', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const state = (mergeable: boolean | null, merged = false) => ({ state: 'OPEN', mergeable, merged }) as GitHubPullRequestState;
 
-  it('holds a merge behind an older re-check of the same file', () => {
-    setMergeRun('PAN-1', { phase: 'queued', checkWait: wait(11, 100) });
-    expect(recheckHold('PAN-2', 'o/r', [`${FE}A.tsx`])).toBe(`waits for the checks of #11 (PAN-1), which also changes ${FE}A.tsx`);
+  it('reads again while mergeability is not known, at most three times', async () => {
+    const read = vi.fn(async () => state(null));
+    const settled = settledPullRequestState(read);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await settled).mergeable).toBeNull();
+    expect(read).toHaveBeenCalledTimes(3);
   });
 
-  it('holds nothing for another file or another repository', () => {
-    setMergeRun('PAN-1', { phase: 'queued', checkWait: wait(11, 100) });
-    expect(recheckHold('PAN-2', 'o/r', ['src/lib/b.ts'])).toBeNull();
-    expect(recheckHold('PAN-2', 'o/other', [`${FE}A.tsx`])).toBeNull();
-  });
-
-  it('never makes two merges wait for each other: only the younger one waits', () => {
-    setMergeRun('PAN-1', { phase: 'queued', checkWait: wait(11, 100) });
-    setMergeRun('PAN-2', { phase: 'queued', checkWait: wait(12, 200) });
-    expect(recheckHold('PAN-1', 'o/r', [`${FE}A.tsx`], 100)).toBeNull();
-    expect(recheckHold('PAN-2', 'o/r', [`${FE}A.tsx`], 200)).toContain('#11');
-  });
-
-  it('ends the hold when the other merge starts, lands or fails', () => {
-    setMergeRun('PAN-1', { phase: 'queued', checkWait: wait(11, 100) });
-    setMergeRun('PAN-1', { notes: 'waits for 3 checks of #11' });
-    expect(getMergeRun('PAN-1')?.checkWait?.number).toBe(11);
-    setMergeRun('PAN-1', { phase: 'merging' });
-    expect(recheckHold('PAN-2', 'o/r', [`${FE}A.tsx`])).toBeNull();
+  it.each([state(true), state(false), state(null, true)])('reads once when there is an answer', async (answer) => {
+    const read = vi.fn(async () => answer);
+    await expect(settledPullRequestState(read)).resolves.toBe(answer);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });

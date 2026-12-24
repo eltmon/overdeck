@@ -387,9 +387,10 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      the review) refuses with 409 and the remedy below, ends the run `failed`,
      pushes nothing and sends nothing to the work agent. A pushed branch that
      moved after the gate passed, or that cannot be fetched, refuses too.
-   - Merges a mergeable GitHub PR directly when its checks are complete and
-     still hold on the current target ("Checks that ran before another merge"
-     below), also when GitHub calls it `unstable` or `blocked`.
+   - Merges a mergeable GitHub PR directly when its checks are complete, also
+     when GitHub calls it `unstable` or `blocked` (PAN-7238). It is not brought
+     up to date for that: its checks ran on an older `main`, and `main`'s own
+     run is the check of the two together.
    - Otherwise runs `rebaseFeatureBranch(workspacePath, featureBranch, baseBranch,
      issueId, { expectedHead })`
      ([`src/lib/cloister/merge-rebase.ts`](../src/lib/cloister/merge-rebase.ts))
@@ -808,27 +809,6 @@ A merge still waits in place, up to 15 minutes in the slot, when the approval
 cannot be carried (the rebase changed the patch), when branch protection
 demands the newest `main` (GitHub calls the pull request `behind`), and for a
 strike, a GitLab project or a merge set.
-
-### Checks that ran before another merge (PAN-7238)
-
-GitHub runs the checks of a pull request on its merge with `main` at the moment
-the run is created. Two pull requests can each be green on an older `main` and
-red together. So before a feature merge lands a GitHub pull request, manual or
-automatic, `readStaleChecks` (`cloister/stale-checks.ts`) compares the files
-that `main` gained since that moment with the files of the pull request. The
-checks are stale when both change the same file. Markdown, `.pan/` and
-`scripts/frontend-test-subset.txt` do not count. Two pull requests that break
-each other without a shared file are not caught here: `main`'s own run is that
-check.
-
-With stale checks the door brings the branch up to date, although GitHub calls
-it clean, and waits for CI as above. This costs one CI run per stale pull
-request. A re-run would not help: it keeps the old merge commit. If another
-merge that changes the same file already waits for its new checks, this one
-pushes nothing and waits for that merge first (`recheckHold`); otherwise each
-would make the other's checks stale. Only the older wait holds others, so two
-merges never wait for each other. If the comparison cannot be read, the merge
-is refused.
 
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
 

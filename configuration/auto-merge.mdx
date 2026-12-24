@@ -320,11 +320,9 @@ non-terminal status.
 
 ## When the checks run again
 
-If `main` changed after the checks of a PR ran, and that change and the PR touch
-the same code file, green checks do not
-prove that the two work together. Overdeck then brings the branch up to date,
-keeps the approval when the PR's own patch is unchanged, and waits for CI on the
-new head. Other ready PRs merge meanwhile. The entry stays `pending` and merges
+When GitHub needs the branch on the current `main` first, Overdeck brings it up
+to date, keeps the approval when the PR's own patch is unchanged, and waits for
+CI on the new head. Other ready PRs merge meanwhile. The entry stays `pending` and merges
 as soon as its checks are green, with no second cooldown. The merge train card
 says what it waits for, for example "Waits for 20 checks of #7227". After 60
 minutes without a result the entry is blocked with the reason.

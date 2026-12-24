@@ -35,19 +35,6 @@ export interface MergeRun {
   /** Operator-facing explanation, usually of a failure. */
   readonly notes?: string;
   readonly updatedAt: string;
-  /** PAN-7238: the merge gave its slot back until the checks of this head end; only while `queued`. */
-  readonly checkWait?: MergeCheckWait;
-}
-
-export interface MergeCheckWait {
-  /** `owner/repo`. */
-  readonly repository: string;
-  readonly number: number;
-  readonly targetBranch: string;
-  /** The files the pull request changes. */
-  readonly files: readonly string[];
-  /** When the merge first gave its slot back, ms. */
-  readonly since: number;
 }
 
 /** A partial update to the run. `notes: null` clears the note. */
@@ -55,7 +42,6 @@ export interface MergeRunPatch {
   phase?: MergeRunPhase;
   step?: string;
   notes?: string | null;
-  checkWait?: MergeCheckWait;
 }
 
 const mergeRuns = new Map<string, MergeRun>();
@@ -64,15 +50,12 @@ const mergeRuns = new Map<string, MergeRun>();
 export function setMergeRun(issueId: string, patch: MergeRunPatch): MergeRun {
   const key = issueId.toUpperCase();
   const previous = mergeRuns.get(key);
-  const phase = patch.phase ?? previous?.phase ?? 'merging';
-  const checkWait = phase === 'queued' ? patch.checkWait ?? previous?.checkWait : undefined;
   const next: MergeRun = {
     issueId: key,
-    phase,
+    phase: patch.phase ?? previous?.phase ?? 'merging',
     updatedAt: new Date().toISOString(),
     ...(patch.step !== undefined ? { step: patch.step } : previous?.step !== undefined ? { step: previous.step } : {}),
     ...(patch.notes === null ? {} : patch.notes !== undefined ? { notes: patch.notes } : previous?.notes !== undefined ? { notes: previous.notes } : {}),
-    ...(checkWait ? { checkWait } : {}),
   };
   mergeRuns.set(key, next);
   return next;

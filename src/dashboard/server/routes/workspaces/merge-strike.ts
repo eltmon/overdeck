@@ -182,8 +182,6 @@ export interface MergeQueueAdvanceDeps {
   slotBusy?: (projectKey: string) => boolean;
   /** PAN-7238: the entry keeps its place and waits; `verdict` says for what. */
   waiting?: (issueId: string, verdict: MergeGateVerdict) => void;
-  /** PAN-7238: why a ready entry must let another one's new checks finish first, or null. */
-  heldBehind?: (issueId: string, verdict: MergeGateVerdict) => Promise<string | null>;
   /** The issue's derived pipeline state — approvals, checks, and mergeability. */
   getDerivedState: (issueId: string) => Promise<DerivedIssueState>;
   /**
@@ -323,11 +321,6 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string): 
       unstartable = { success: false, statusCode: 400, error: `Cannot merge: after ${limit / 60_000} minutes, ${verdict.reason}${suffix}` };
     }
     if (!unstartable) {
-      const held = verdict ? await deps.heldBehind?.(issueId, verdict) : null;
-      if (held) {
-        waiting += 1;
-        continue;
-      }
       queuedWaits.delete(issueId);
       deps.log(`[merge] Dequeuing next merge: ${issueId}`);
       void startQueuedMerge(deps, projectKey, issueId);

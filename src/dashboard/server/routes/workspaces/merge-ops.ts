@@ -39,8 +39,8 @@ import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.j
 import { workspaceGitEnvFor } from '../../../../lib/git/trusted-git-env.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { EventStoreService } from '../../services/domain-services.js';
-import { clearManualQueueRun, clearMergeRun, getMergeRun, listMergeRuns, mergeRunInFlight, setMergeRun, setMergeQueueAdvanceHandler, type MergeCheckWait, type MergeRunPatch } from '../../services/merge-queue-service.js';
-import { checksWaitNote, readStaleChecksAtDoor, recheckHold, settledPullRequestState } from '../../services/merge-check-wait.js';
+import { clearManualQueueRun, clearMergeRun, getMergeRun, listMergeRuns, mergeRunInFlight, setMergeRun, setMergeQueueAdvanceHandler, type MergeRunPatch } from '../../services/merge-queue-service.js';
+import { checksWaitNote, settledPullRequestState } from '../../services/merge-check-wait.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { httpHandler } from '../http-handler.js';
 import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
@@ -56,7 +56,7 @@ import { disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-rea
 import { runPolyrepoMerge } from './merge-ops-polyrepo.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, readWorkspaceHead, resolveMergeTarget, sameKnownCommit, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
-import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, journalQueueDrop, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type MergeGateVerdict, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
+import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, journalQueueDrop, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
 import { syncBranchSteps } from './merge-agent-sync-steps.js';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -206,7 +206,6 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string, wakeWai
     listQueued: (key) => getAllActiveQueues().find((queue) => queue.projectKey === key)?.queue ?? [],
     slotBusy: (key) => getCurrentMerge(key) !== null,
     waiting: (issueId, verdict) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: checksWaitNote(verdict.facts?.number, verdict.facts) }); },
-    heldBehind: queuedRecheckHold,
     getDerivedState: (issueId) => getDerivedIssueState(issueId),
     triggerMerge: (issueId) => triggerMerge(issueId),
     dropped: (issueId, reason, merged) => { clearManualQueueRun(issueId); journalQueueDrop(issueId, reason, merged); },
@@ -217,23 +216,6 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string, wakeWai
   );
   // PAN-6944: a spanning issue blocked on this slot waits in its home project's queue.
   if (wakeWaiters) for (const home of takeMergeSlotWaiters(projectKey)) if (home !== projectKey) dequeueNextMerge(home, undefined, false);
-}
-
-/** PAN-7238: why a ready queued entry waits for another merge's new checks; the door decides when this read fails. */
-async function queuedRecheckHold(issueId: string, verdict: MergeGateVerdict): Promise<string | null> {
-  const ref = parseGitHubPullRequestUrl(verdict.facts?.url);
-  const headSha = verdict.facts?.headSha;
-  const other = listMergeRuns().find((run) => run.checkWait && run.issueId !== issueId)?.checkWait;
-  if (!ref || !headSha || !other) return null;
-  try {
-    const stale = await readStaleChecksAtDoor({ ...ref, headSha, targetBranch: other.targetBranch });
-    const hold = stale.overlap ? recheckHold(issueId, `${ref.owner}/${ref.repo}`, stale.files, getMergeRun(issueId)?.checkWait?.since) : null;
-    if (hold) setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: hold });
-    return hold;
-  } catch (err) {
-    console.warn(`[merge] ${issueId}: could not read whether its checks are stale: ${err instanceof Error ? err.message : String(err)}`);
-    return null;
-  }
 }
 
 /** PAN-5917: issues with a `triggerMerge` call running, claimed before its first await. */
@@ -390,13 +372,13 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   /**
    * PAN-7238: end this attempt without a merge and let the others go on. A
    * manual merge keeps its place in the queue; an automatic one goes back to
-   * its row, which moves to `rebasedHead` when the server pushed one.
+   * its row, which moves to `rebasedHead`, the head the server pushed.
    */
-  const giveSlotBack = (note: string, checkWait?: MergeCheckWait, rebasedHead?: string): TriggerMergeResult => {
+  const giveSlotBack = (note: string, rebasedHead: string): TriggerMergeResult => {
     console.log(`[merge] ${issueId} gives the merge slot back: ${note}`);
-    setStatus(issueId, { phase: 'queued', ...(approvedHead ? {} : { step: 'queued' }), notes: note, ...(checkWait ? { checkWait } : {}) });
+    setStatus(issueId, { phase: 'queued', ...(approvedHead ? {} : { step: 'queued' }), notes: note });
     completePendingOperation(issueId, null);
-    if (approvedHead) return { success: false, statusCode: 409, error: note, deferred: true, outcome: 'queued', ...(rebasedHead ? { rebasedHead } : {}) };
+    if (approvedHead) return { success: false, statusCode: 409, error: note, deferred: true, outcome: 'queued', rebasedHead };
     markMergeProcessing(projectKey, normalizedId, false);
     keepEntry = true;
     return { success: true, statusCode: 200, message: `Queued for merge: ${note}`, outcome: 'queued' };
@@ -582,21 +564,10 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     );
     const { beginShipLog, appendShipLog } = await import('../../../../lib/cloister/ship-log.js');
     let rebaseResult: { success: boolean; reason?: string; conflictFiles?: string[]; newHead?: string; retryable?: boolean } | undefined;
-    // PAN-7238: green checks that ran before another merge changed the same file prove nothing about the merged state.
-    const repository = githubPrRef ? `${githubPrRef.owner}/${githubPrRef.repo}` : '';
-    const stale = request.kind === 'normal' && githubPrRef && preMergePrState && !preMergePrState.merged
-      ? await readStaleChecksAtDoor({ ...githubPrRef, headSha: preMergePrState.headSha, targetBranch }).catch((err: unknown) => ({ error: err instanceof Error ? err.message : String(err) }))
-      : null;
-    if (stale && 'error' in stale) return { ...refuseMerge(`Cannot merge: could not read whether ${targetBranch} changed the same file since the checks ran (${stale.error})`), refused: true };
-    if (stale?.overlap) {
-      console.log(`[merge] ${issueId}: ${targetBranch} changed ${stale.overlap} after the checks of #${githubPrRef!.number} ran; they run again on the merged state`);
-      const hold = recheckHold(issueId, repository, stale.files, run?.checkWait?.since);
-      if (hold) return giveSlotBack(hold);
-    }
-    // `unstable` and `blocked` name an optional check or a status this door reports itself. With checks known to
-    // hold, neither needs a new head, and one CI run per try would never end while other merges move main.
-    const directStates = stale ? ['clean', 'unstable', 'blocked', 'has_hooks'] : ['clean'];
-    const canMergeCleanPrDirectly = !stale?.overlap && preMergePrState?.mergeable === true && directStates.includes(preMergePrState.mergeableState ?? '') && !preMergePrState.checksFailed && !preMergePrState.checksPending && !preMergePrState.draft && !preMergePrState.merged;
+    // PAN-7238: `unstable` and `blocked` name an optional check or a status this door reports itself. The gate passed,
+    // so neither needs a new head, and one CI run per try would never end while other merges move main.
+    const directStates = request.kind === 'normal' ? ['clean', 'unstable', 'blocked', 'has_hooks'] : ['clean'];
+    const canMergeCleanPrDirectly = preMergePrState?.mergeable === true && directStates.includes(preMergePrState.mergeableState ?? '') && !preMergePrState.checksFailed && !preMergePrState.checksPending && !preMergePrState.draft && !preMergePrState.merged;
 
     const wsGit: GitRun = args => execAsync(`git ${args}`, inWorkspace(30000));
     const manualStart = approvedHead ? null : await manualMergeStart(wsGit, branchName, gate.facts?.headSha);
@@ -736,7 +707,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
       setStatus(issueId, { notes: checksNote });
       const { carryApprovalAcrossCatchUp } = await import('../../../../lib/cloister/merge-approval-carry.js');
       if (await carryApprovalAcrossCatchUp({ issueId, from: reviewedHead, to: targetSha, targetBranch, cwd: workspacePath, env: wsEnv })) {
-        return giveSlotBack(checksNote, { repository, number: githubPrRef.number, targetBranch, files: stale && 'files' in stale ? stale.files : [], since: run?.checkWait?.since ?? Date.now() }, targetSha);
+        return giveSlotBack(checksNote, targetSha);
       }
     }
 
