@@ -4,7 +4,9 @@ import { flushPanesPersistence, usePanesStore, type WorkspacePane } from '../../
 import { draftKey, isDraftDirty, useCodeDrafts } from '../../explorer/code/code-drafts'
 import { readPreviewScrollRatio } from '../../explorer/code/preview-scroll'
 import { adoptedStashId, stashViewStateForPane, takeStashedViewState } from '../../explorer/code/view-state-registry'
+import type { PlanPlace } from '../../xbrief/document/DocumentViewer.jsx'
 import { hasPlanDraft, usePlanDrafts } from '../../xbrief/planDrafts'
+import { encodePlace, PLAN_WINDOW_FEATURES, WINDOW_BLOCKED_MESSAGE } from '../../xbrief/planWindow'
 import { isPaneDirty } from './dirtyPanes'
 import { paneWindowName } from './messages'
 import type { PaneWindowTarget } from './poppable'
@@ -43,13 +45,15 @@ export function unsavedPaneMessage(pane: WorkspacePane, action: string): string 
   return `${pane.label} holds edits to the copy ${copy.name}. Export the copy to keep them, then choose Review edits and Reset draft before ${action}.`
 }
 
-export function paneWindowUrl(deckKey: string, paneId: string, previewScroll?: number): string {
+export function paneWindowUrl(deckKey: string, paneId: string, previewScroll?: number, place?: PlanPlace): string {
   const params = new URLSearchParams({ deck: deckKey, pane: paneId })
   if (previewScroll !== undefined) params.set('scroll', previewScroll.toFixed(4))
+  if (place) params.set('place', encodePlace(place))
   return `/popout/pane?${params.toString()}`
 }
 
-export function openPaneWindow(deckKey: string, pane: WorkspacePane, target: PaneWindowTarget): boolean {
+/** `place`: where the plan viewer in this tab is, so the window opens there (PAN-7200). */
+export function openPaneWindow(deckKey: string, pane: WorkspacePane, target: PaneWindowTarget, place?: PlanPlace): boolean {
   if (target.kind === 'conversation') {
     return window.open(`/popout/conversation/${target.id}`, '_blank', CONVERSATION_WINDOW_FEATURES) !== null
   }
@@ -63,11 +67,15 @@ export function openPaneWindow(deckKey: string, pane: WorkspacePane, target: Pan
   flushPanesPersistence()
   const scroll = readPreviewScrollRatio(document.querySelector(`[data-pane-id="${CSS.escape(pane.paneId)}"]`))
   stashCodePaneViewState(pane)
-  const opened = window.open(paneWindowUrl(deckKey, pane.paneId, scroll), paneWindowName(pane.paneId), PANE_WINDOW_FEATURES)
+  const opened = window.open(
+    paneWindowUrl(deckKey, pane.paneId, scroll, place),
+    paneWindowName(pane.paneId),
+    place ? PLAN_WINDOW_FEATURES : PANE_WINDOW_FEATURES,
+  )
   if (opened === null) {
     // No window will read it; a later editor of this tab must not restore it.
     takeStashedViewState(pane.paneId)
-    toast.error('The browser blocked the new window. Allow pop-ups for this site, then try again.')
+    toast.error(WINDOW_BLOCKED_MESSAGE)
     return false
   }
   return true

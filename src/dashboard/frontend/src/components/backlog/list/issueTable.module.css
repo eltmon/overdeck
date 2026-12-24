@@ -443,6 +443,13 @@
   }
 }
 
+/* Room for a whole status with its action button, as in the widest layout. */
+@container issue-table (min-width: 800px) and (max-width: 1000px) {
+  .cols {
+    grid-template-columns: 70px minmax(0, 1fr) minmax(0, 344px) 26px;
+  }
+}
+
 @container issue-table (max-width: 639.98px) {
   .head {
     display: none;

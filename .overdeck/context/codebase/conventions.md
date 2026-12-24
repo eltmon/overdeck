@@ -161,8 +161,9 @@
   `tests/unit/lib/overdeck/no-loss-matrix.test.ts` reads every route source file under
   `src/dashboard/server/routes/`, nested modules included, skipping `__tests__/` and `*.test.ts`);
   a new `route-scopes.ts` row also needs its path in
-  `TELEMETRY_PROPERTY_DOMAINS.client_route` (`packages/contracts/src/telemetry.ts`) and in
-  `docs/TELEMETRY.md`, or `route-scopes.test.ts` / `telemetry-docs.test.ts` fail. A new non-GET
+  `TELEMETRY_PROPERTY_DOMAINS.client_route` (`packages/contracts/src/telemetry.ts`) and then
+  `npx tsx scripts/generate-telemetry-docs.ts` (it writes `docs/TELEMETRY.md`), or
+  `route-scopes.test.ts` / `telemetry-docs.test.ts` fail. A new non-GET
   `route-scopes.ts` row with scope `operate` or `tell` also needs a class in `ISOLATED_ROUTE_CLASS`
   (`__tests__/isolated-agent-fence.test.ts`) and, when a machine token reaches it,
   `LINK_AGENT_ROUTE_CLASS` (`__tests__/link-fence.test.ts`); a route outside `/api` and `/events`

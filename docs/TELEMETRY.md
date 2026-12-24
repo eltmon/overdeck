@@ -149,7 +149,13 @@ properties are closed unions of enums, booleans, and coarse buckets. The schema
 drift test fails when this table and the typed contract disagree.
 
 The Properties column uses `property=domain`. The domain table below is part of
-the public contract and lists every allowed value.
+the public contract and lists every allowed value. A set with more than 20
+entries has its own list below the table, one entry per line and sorted, so that
+two pull requests that each add an entry usually merge without a conflict.
+Entries that sort next to each other can still conflict.
+
+After a change to the contract, run `npx tsx scripts/generate-telemetry-docs.ts`.
+It rewrites the domain table and the lists. Edit the event table by hand.
 
 | Event | Properties | Meaning |
 | --- | --- | --- |
@@ -169,7 +175,7 @@ the public contract and lists every allowed value.
 | `server_boot` | `project_count=count_bucket; active_agent_count=count_bucket` | A dashboard server reached the listening state. |
 | `cli_command_run` | `verb=cli_verb; ok=boolean; duration_ms=duration_bucket` | A CLI command completed. |
 | `pipeline_stage_changed` | `stage=pipeline_stage; harness=harness; model=model_family` | An issue crossed a pipeline funnel stage. |
-| `github_quota_sample` | `graphql_pipeline_membership=quota_points_bucket; rest_pipeline_membership=quota_points_bucket; graphql_pr_cache=quota_points_bucket; rest_pr_cache=quota_points_bucket; graphql_pr_sync=quota_points_bucket; rest_pr_sync=quota_points_bucket; graphql_ci_repair=quota_points_bucket; rest_ci_repair=quota_points_bucket; graphql_issue_poller=quota_points_bucket; rest_issue_poller=quota_points_bucket; graphql_close_out=quota_points_bucket; rest_close_out=quota_points_bucket; graphql_tracker_client=quota_points_bucket; rest_tracker_client=quota_points_bucket; graphql_app_rest=quota_points_bucket; rest_app_rest=quota_points_bucket; graphql_agent=quota_points_bucket; rest_agent=quota_points_bucket; graphql_other=quota_points_bucket; rest_other=quota_points_bucket; graphql_unattributed=quota_points_bucket; min_remaining_graphql=quota_remaining_bucket; min_remaining_rest=quota_remaining_bucket; primary_limit_errors=count_bucket; secondary_limit_errors=count_bucket` | Hourly: this install's GitHub API points per caller in the last hour, the lowest remaining GraphQL and REST budget, and refusals, all bucketed. |
+| `github_quota_sample` | one per line: [`github_quota_sample` properties](#github_quota_sample-properties) | Hourly: this install's GitHub API points per caller in the last hour, the lowest remaining GraphQL and REST budget, and refusals, all bucketed. |
 | `github_rate_limited` | `caller=github_caller; kind=rate_limit_kind; own_usage_low=boolean` | GitHub refused a call for a rate limit (at most one per 10 minutes per install). |
 | `instance_heartbeat` | `project_count=count_bucket; active_agent_count=count_bucket; dashboard_running=boolean` | At most once per 24 hours: this install is in use, and whether a dashboard sent it. |
 | `machine_link_started` | `method=link_method` | This machine started a machine link as the requester. |
@@ -188,6 +194,8 @@ the public contract and lists every allowed value.
 
 `$pageview` is PostHog's reserved event name, so it is not in `TELEMETRY_EVENT_NAMES` and the drift test skips its row. The browser door's `capturePageview()` sends it by hand with `tab` as its only property; the automatic pageview stays off (`capture_pageview: false`) because it carries the real URL. `before_send` removes `$current_url`, `$pathname`, `$prev_pageview_pathname`, referrers and the page `title` the SDK adds. A pageview asked for before the consent answer waits in one slot and is sent once telemetry is on, or dropped when it is off.
 
+<!-- telemetry-lists:start - written by scripts/generate-telemetry-docs.ts, do not edit by hand -->
+
 | Domain | Allowed values |
 | --- | --- |
 | `agent_spawn_mode` | `spawn-and-send`, `spawn-work-and-send` |
@@ -199,17 +207,17 @@ the public contract and lists every allowed value.
 | `channel_open_attempt` | `first`, `retry` |
 | `channel_open_result` | `ok`, `responder_closed`, `identity`, `removed`, `pairing_refused`, `outdated`, `timeout`, `protocol`, `unreachable`, `busy`, `aborted`, `directory_offline`, `no_path`, `other` |
 | `channel_route` | `lan`, `tailnet`, `ssh`, `public`, `direct`, `relay`, `stored` |
-| `cli_verb` | `abort`, `approve`, `backlog`, `backup`, `clean`, `context`, `destroy`, `dev`, `diff`, `doctor`, `done`, `down`, `edit`, `finalize`, `fork`, `handoff`, `health`, `init`, `issues`, `kill`, `list`, `migrate`, `mode`, `open`, `pause`, `pending`, `plan`, `project`, `projects`, `recover`, `reload`, `reopen`, `request`, `reset`, `restart`, `restore`, `resume`, `review`, `scope`, `serve`, `show`, `skills`, `spawn-reviewer`, `staffing`, `start`, `status`, `strike`, `sync`, `sync-main`, `tell`, `unarchive-conversation`, `unpause`, `untroubled`, `up`, `update`, `validate`, `wipe`, `write-sequence`, `other` |
-| `client_route` | `/api/activity`, `/api/activity/feed`, `/api/agent-directory`, `/api/agent-isolation/settings`, `/api/agent-requests`, `/api/agents`, `/api/agents/:id/answer-question`, `/api/agents/:id/classify-completion`, `/api/agents/:id/conversation`, `/api/agents/:id/heartbeat`, `/api/agents/:id/message`, `/api/agents/:id/permissions/:requestId/respond`, `/api/agents/:id/plan-action`, `/api/agents/:id/plan-checklist`, `/api/agents/:id/runtime`, `/api/agents/:id/send-now`, `/api/agents/:id/skills`, `/api/agents/:id/stuck`, `/api/agents/:id/tell`, `/api/agents/:id/work-complete`, `/api/backend-restart-recovery`, `/api/backend-restart-recovery/dismiss`, `/api/backend-restart-recovery/resume-all`, `/api/backend-restart-recovery/stop`, `/api/bot-tasks`, `/api/bot-tasks/:id`, `/api/bot-tasks/:id/claim`, `/api/bot-tasks/:id/report`, `/api/bot-tasks/inbox`, `/api/browser/agent-access`, `/api/browser/agent/act`, `/api/browser/agent/appearance`, `/api/browser/agent/capture`, `/api/browser/agent/clipboard`, `/api/browser/agent/close`, `/api/browser/agent/console`, `/api/browser/agent/cookies`, `/api/browser/agent/dialog`, `/api/browser/agent/download`, `/api/browser/agent/emulate`, `/api/browser/agent/evaluate`, `/api/browser/agent/extensions`, `/api/browser/agent/extensions/:extensionId/reload`, `/api/browser/agent/intercept`, `/api/browser/agent/navigate`, `/api/browser/agent/network`, `/api/browser/agent/notes`, `/api/browser/agent/open`, `/api/browser/agent/pdf`, `/api/browser/agent/query`, `/api/browser/agent/recording`, `/api/browser/agent/release`, `/api/browser/agent/resize`, `/api/browser/agent/screenshot`, `/api/browser/agent/snapshot`, `/api/browser/agent/status`, `/api/browser/agent/storage`, `/api/browser/agent/tabs`, `/api/browser/agent/wait`, `/api/browser/captures`, `/api/browser/captures/:name`, `/api/browser/captures/:name/reveal`, `/api/browser/captures/prune`, `/api/browser/cookie-import/:checkId`, `/api/browser/cookie-import/:checkId/run`, `/api/browser/cookie-import/check`, `/api/browser/cookie-import/open-full-disk-access`, `/api/browser/cookie-import/sources`, `/api/browser/dev-servers`, `/api/browser/dev-servers/stop`, `/api/browser/engine/install`, `/api/browser/extensions`, `/api/browser/extensions/:extensionId`, `/api/browser/extensions/:extensionId/icon`, `/api/browser/extensions/:extensionId/options`, `/api/browser/extensions/:extensionId/profiles/:profileId`, `/api/browser/extensions/:extensionId/reload`, `/api/browser/extensions/:extensionId/update`, `/api/browser/extensions/check-updates`, `/api/browser/extensions/preview`, `/api/browser/extensions/settings`, `/api/browser/history`, `/api/browser/history/:entryId`, `/api/browser/passwords/:profileId/entries`, `/api/browser/passwords/:profileId/entries/:entryId`, `/api/browser/passwords/:profileId/entries/:entryId/reveal`, `/api/browser/passwords/:profileId/import/browser`, `/api/browser/passwords/:profileId/import/csv`, `/api/browser/passwords/:profileId/never`, `/api/browser/passwords/import/sources`, `/api/browser/passwords/reauth`, `/api/browser/passwords/status`, `/api/browser/profile-bindings`, `/api/browser/profiles`, `/api/browser/profiles/:profileId`, `/api/browser/profiles/:profileId/clear-cookies`, `/api/browser/settings`, `/api/browser/sites`, `/api/browser/sites/certificates/:id`, `/api/browser/sites/display`, `/api/browser/sites/permissions`, `/api/browser/status`, `/api/browser/tabs`, `/api/browser/tabs/:tabId`, `/api/browser/tabs/:tabId/certificate/trust`, `/api/browser/tabs/:tabId/design/capture`, `/api/browser/tabs/:tabId/devtools`, `/api/browser/tabs/:tabId/downloads/:downloadId`, `/api/browser/tabs/:tabId/downloads/:downloadId/cancel`, `/api/browser/tabs/:tabId/downloads/:downloadId/reveal`, `/api/browser/tabs/:tabId/drop/:dropId`, `/api/browser/tabs/:tabId/file-chooser/:chooserId`, `/api/browser/tabs/:tabId/history`, `/api/browser/tabs/:tabId/load`, `/api/browser/tabs/:tabId/navigate`, `/api/browser/tabs/:tabId/note-images`, `/api/browser/tabs/:tabId/notes`, `/api/browser/tabs/:tabId/notes/:noteId`, `/api/browser/tabs/:tabId/notes/:noteId/screenshot`, `/api/browser/tabs/:tabId/notes/prepare`, `/api/browser/tabs/:tabId/permission`, `/api/browser/tabs/:tabId/recording`, `/api/browser/tabs/:tabId/reload`, `/api/browser/tabs/:tabId/render`, `/api/browser/tabs/:tabId/reopen`, `/api/browser/tabs/:tabId/screenshot`, `/api/browser/tabs/:tabId/share-artifact`, `/api/budgets/holds`, `/api/budgets/holds/:id/resume`, `/api/connectors/self`, `/api/conversation-drafts/:draftId/delete-image`, `/api/conversation-drafts/:draftId/upload-image`, `/api/conversations`, `/api/conversations/:id`, `/api/conversations/:id/codex-approval`, `/api/conversations/:id/pane-choice`, `/api/conversations/:id/permission`, `/api/conversations/:id/pi-ask-answer`, `/api/conversations/:name/abort`, `/api/conversations/:name/about`, `/api/conversations/:name/archive`, `/api/conversations/:name/archived-children`, `/api/conversations/:name/attachments/:file`, `/api/conversations/:name/bookmarks`, `/api/conversations/:name/changes`, `/api/conversations/:name/changes/lines`, `/api/conversations/:name/compact`, `/api/conversations/:name/compact-and-send`, `/api/conversations/:name/control-ack`, `/api/conversations/:name/delete-image`, `/api/conversations/:name/diffs`, `/api/conversations/:name/diffs/:turnId`, `/api/conversations/:name/diffs/full`, `/api/conversations/:name/diffs/vs-main`, `/api/conversations/:name/issue`, `/api/conversations/:name/kickoff`, `/api/conversations/:name/message`, `/api/conversations/:name/message-locator`, `/api/conversations/:name/message/cancel`, `/api/conversations/:name/messages`, `/api/conversations/:name/outline`, `/api/conversations/:name/plan-action`, `/api/conversations/:name/preview-ports`, `/api/conversations/:name/pull-requests`, `/api/conversations/:name/pull-requests/sync`, `/api/conversations/:name/read-state`, `/api/conversations/:name/release`, `/api/conversations/:name/release/complete`, `/api/conversations/:name/release/transfer/:transferId`, `/api/conversations/:name/release/undo`, `/api/conversations/:name/resume`, `/api/conversations/:name/rewind`, `/api/conversations/:name/rewind/options`, `/api/conversations/:name/scheduled-messages`, `/api/conversations/:name/scheduled-messages/:id`, `/api/conversations/:name/schedules`, `/api/conversations/:name/schedules/:id`, `/api/conversations/:name/send-now`, `/api/conversations/:name/skills`, `/api/conversations/:name/stop`, `/api/conversations/:name/switch-model`, `/api/conversations/:name/thinking-level`, `/api/conversations/:name/tool-body/:toolUseId`, `/api/conversations/:name/unarchive`, `/api/conversations/:name/upload-image`, `/api/conversations/archived`, `/api/conversations/auto-settle-on-merge`, `/api/conversations/pending-input`, `/api/costs/display-currency`, `/api/costs/request-digest`, `/api/costs/summary`, `/api/disk-alert`, `/api/explorer/download`, `/api/explorer/edit-workspaces/:workspaceId`, `/api/explorer/edit-workspaces/:workspaceId/changes`, `/api/explorer/edit-workspaces/:workspaceId/discard`, `/api/explorer/edit-workspaces/:workspaceId/merge`, `/api/explorer/edit-workspaces/:workspaceId/pr`, `/api/explorer/upload`, `/api/fleet/conversations`, `/api/fleet/issues/:id/activity`, `/api/fleet/issues/:id/start`, `/api/fleet/machines`, `/api/fleet/needs-you`, `/api/fleet/placement`, `/api/fleet/search`, `/api/fleet/workers`, `/api/fleet/workers/:id/stop`, `/api/flywheel/status`, `/api/github/app`, `/api/github/ci/:owner/:repo`, `/api/github/ci/:owner/:repo/wait`, `/api/github/identities`, `/api/github/pull-requests/:owner/:repo/:number`, `/api/github/pull-requests/:owner/:repo/:number/wait`, `/api/github/pull-requests/by-issue/:issueId`, `/api/harness-auto-update`, `/api/hooks/permission-event`, `/api/hooks/turn-complete`, `/api/hooks/user-prompt-submit`, `/api/internal/agents/:id/permissions/request`, `/api/issues`, `/api/issues/:id`, `/api/issues/:id/activity`, `/api/issues/:id/check-runs`, `/api/issues/:id/complete-planning`, `/api/issues/:id/costs`, `/api/issues/:id/members`, `/api/issues/:id/workspace`, `/api/issues/resource-allocated`, `/api/lanes`, `/api/lanes/:name`, `/api/lanes/:name/stop`, `/api/machines/conversations`, `/api/machines/dev-servers`, `/api/machines/dev-servers/stop`, `/api/machines/heartbeat`, `/api/machines/issue-activity`, `/api/machines/needs-you`, `/api/machines/projects`, `/api/machines/projects/:key/file`, `/api/machines/projects/:key/source`, `/api/machines/self`, `/api/machines/work/conversations`, `/api/machines/work/issues/:id/start`, `/api/machines/work/lanes`, `/api/machines/work/lanes/:name/reap`, `/api/machines/work/lanes/:name/status`, `/api/machines/work/projects`, `/api/machines/work/projects/:jobId`, `/api/machines/work/workers`, `/api/memory/inject`, `/api/memory/session/start`, `/api/memory/turn`, `/api/needs-you`, `/api/needs-you/feeds`, `/api/notifications/pause`, `/api/orders`, `/api/orders/:id`, `/api/orders/:id/items`, `/api/orders/:id/items/:issue`, `/api/orders/:id/preview-brief`, `/api/orders/:id/start`, `/api/orders/backlog-candidates`, `/api/orders/from-epic`, `/api/palette/search`, `/api/phones/self`, `/api/phones/self/notification-preferences`, `/api/phones/self/push-key`, `/api/pipeline/membership`, `/api/plan-usage`, `/api/plan-usage/refresh`, `/api/plan-usage/tightest`, `/api/projects/:projectKey/acceptance`, `/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence`, `/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay`, `/api/projects/:projectKey/delivery-metrics`, `/api/projects/:projectKey/delivery-metrics/review-activity`, `/api/projects/:projectKey/feedback`, `/api/projects/:projectKey/feedback/import`, `/api/projects/:projectKey/feedback/manual`, `/api/projects/:projectKey/feedback/proposals/:proposalId/approve`, `/api/projects/:projectKey/feedback/proposals/:proposalId/dismiss`, `/api/projects/:projectKey/feedback/proposals/:proposalId/split`, `/api/projects/:projectKey/feedback/sources/:sourceId/preview`, `/api/projects/:projectKey/feedback/sources/:sourceId/purge`, `/api/projects/:projectKey/issue-tracker`, `/api/projects/:projectKey/issues`, `/api/projects/:projectKey/map-impact`, `/api/projects/:projectKey/maps`, `/api/projects/:projectKey/maps/:mapName`, `/api/projects/:projectKey/timelapse`, `/api/projects/:projectKey/timelapse/export.html`, `/api/projects/feedback-enabled`, `/api/pull-requests`, `/api/pull-requests/conversations`, `/api/push/history`, `/api/questions`, `/api/questions/:id/answer`, `/api/questions/:id/dismiss`, `/api/questions/:id/resolve`, `/api/registered-projects`, `/api/resources/actions/execute`, `/api/resources/actions/preview`, `/api/self/cli`, `/api/self/done`, `/api/self/handoff`, `/api/self/jobs/:id`, `/api/self/jobs/:id/wait`, `/api/self/lanes`, `/api/self/lanes/report`, `/api/self/lanes/wait`, `/api/self/machine-link-requests`, `/api/self/machine-link-requests/:id/wait`, `/api/self/memory/facts`, `/api/self/memory/search`, `/api/self/pull-request-watches`, `/api/self/pull-request-watches/:id`, `/api/self/pull-requests`, `/api/self/secret-requests`, `/api/self/secret-requests/:id/wait`, `/api/self/skills`, `/api/self/tasks/block`, `/api/self/tasks/claim`, `/api/self/tasks/done`, `/api/self/worker-report`, `/api/self/workers`, `/api/self/workers/:id`, `/api/self/workers/:id/wait`, `/api/settings/resolved`, `/api/shutdown`, `/api/shutdown/cancel`, `/api/shutdown/force-all`, `/api/shutdown/force-stop`, `/api/shutdown/preview`, `/api/skills/overrides`, `/api/skills/packs`, `/api/skills/packs/available`, `/api/skills/packs/preview`, `/api/skills/running-conversations`, `/api/specialists/:name/auto-complete`, `/api/telemetry/client-config`, `/api/tickets/:key/work`, `/api/ui/open`, `/api/usage-limit-hold`, `/api/usage-limit-hold/:id/auto-continue`, `/api/usage-limit-hold/:id/resume`, `/api/usage-limit-hold/resume-all`, `/api/usage-limit-hold/stop`, `/api/usage/spend`, `/api/usage/window-issues`, `/api/versions/self`, `/api/versions/self/update`, `/api/workers`, `/api/workers/:id/status`, `/api/workers/:id/stop`, `/api/workspace-registry/:id/timelapse`, `/api/workspace-registry/:id/timelapse/export.html`, `/events/stream`, `/events/version`, `other` |
-| `client_route_area` | `access-tokens`, `account`, `activity`, `admin`, `agent-directory`, `agent-isolation`, `agent-requests`, `agents`, `anywhere`, `artifacts`, `autopreso`, `backend-restart-recovery`, `backlog`, `boot-reconciliation`, `bot-tasks`, `browser`, `budgets`, `cache`, `cache-status`, `claude-code`, `cliproxy`, `cloister`, `color-themes`, `command-deck`, `commands`, `computer-use`, `confirmations`, `connectors`, `context`, `conversation-drafts`, `conversations`, `costs`, `dashboard`, `deacon`, `deft`, `deploy`, `dev`, `devices`, `diagnostics`, `diffs`, `directory`, `discovered-sessions`, `disk-alert`, `effort`, `environment`, `events`, `explorer`, `fleet`, `flywheel`, `fs`, `git-activity`, `github`, `github-quota`, `godview`, `harness-auto-update`, `health`, `hooks`, `internal`, `issues`, `jev`, `joins`, `knowledge-viewer`, `lanes`, `linear-mcp-auth`, `linked-conversations`, `machines`, `mcp`, `mcp-oauth`, `memory`, `merge-queue`, `merge-train`, `metrics`, `model-presets`, `models`, `needs-you`, `notifications`, `no-resume-mode`, `orders`, `pairing`, `palette`, `parked`, `phones`, `pipeline`, `plan-usage`, `planning`, `prereqs`, `prerequisites`, `project-mappings`, `projects`, `pull-requests`, `push`, `questions`, `rally`, `registered-projects`, `registry`, `remote`, `resources`, `restart-gate`, `resume-all`, `review`, `self`, `semgrep`, `session-trees`, `settings`, `shadow`, `share-probe`, `shares`, `show`, `shutdown`, `skills`, `specialists`, `sync-status`, `system`, `tailscale`, `team`, `telemetry`, `terminals`, `tickets`, `tiered`, `tracker-status`, `trackers`, `triggers`, `tts`, `ui`, `update`, `usage`, `usage-limit-hold`, `vault`, `velocity`, `version`, `versions`, `voice`, `webhooks`, `workers`, `workspace-registry`, `workspace-stack-health`, `workspaces`, `other` |
+| `cli_verb` | one per line: [`cli_verb` values](#cli_verb-values) |
+| `client_route` | one per line: [`client_route` values](#client_route-values) |
+| `client_route_area` | one per line: [`client_route_area` values](#client_route_area-values) |
 | `close_out_variant` | `card`, `inspector` |
 | `count_bucket` | `0`, `1-2`, `3-5`, `6-10`, `11+` |
-| `dashboard_tab` | `home`, `pipeline`, `kanban`, `command-deck`, `agents`, `flywheel`, `orders`, `backlog`, `resources`, `knowledge`, `skills`, `context`, `health`, `activity`, `metrics`, `usage`, `autopreso`, `settings`, `god-view`, `deacon`, `sessions`, `awaiting-merge`, `workspace-new`, `project-new`, `workspace`, `workspaces`, `loop`, `bots`, `feedback` |
+| `dashboard_tab` | one per line: [`dashboard_tab` values](#dashboard_tab-values) |
 | `decision_subject` | `agent`, `conversation` |
 | `duration_bucket` | `under_100ms`, `100ms-999ms`, `1s-9s`, `10s+` |
 | `forge` | `github`, `gitlab` |
 | `fork_kind` | `summary`, `handoff`, `plain` |
-| `github_caller` | `pipeline_membership`, `pr_cache`, `pr_sync`, `ci_repair`, `issue_poller`, `close_out`, `tracker_client`, `app_rest`, `quota_sampler`, `agent`, `pr_adoption`, `other`, `github_state`, `merge`, `review`, `ci_feedback`, `lifecycle`, `pr_facts`, `cli`, `ui`, `plan_usage`, `mirror` |
+| `github_caller` | one per line: [`github_caller` values](#github_caller-values) |
 | `harness` | `claude-code`, `pi`, `ohmypi`, `codex`, `acp`, `kimi-code`, `opencode`, `muse`, `prime-agent`, `grok`, `antigravity` |
 | `http_method` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `other` |
 | `install_kind` | `user`, `remote_vm`, `dev_checkout`, `container` |
@@ -225,7 +233,7 @@ the public contract and lists every allowed value.
 | `mcp_client` | `claude_code`, `codex`, `cursor`, `vscode`, `chatgpt`, `grok`, `hermes`, `openclaw`, `gemini`, `opencode`, `kimi`, `overdeck_connector`, `other` |
 | `mcp_protocol` | `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`, `2024-10-07`, `other` |
 | `mcp_surface` | `dashboard_http`, `public_http`, `stdio`, `connector_http`, `connector_stdio` |
-| `mcp_tool` | `add_order_book_epic`, `add_order_book_issues`, `add_skill_pack`, `add_skills`, `answer_agent_permission`, `answer_agent_plan`, `answer_codex_approval`, `answer_pane_choice`, `answer_permission`, `answer_pi_ask`, `answer_plan`, `answer_question`, `archive_conversation`, `ask_operator`, `browser_act`, `browser_annotations`, `browser_capture`, `browser_clipboard`, `browser_close`, `browser_console`, `browser_cookies`, `browser_dev_servers`, `browser_dialog`, `browser_download`, `browser_emulate`, `browser_evaluate`, `browser_extensions`, `browser_intercept`, `browser_navigate`, `browser_network`, `browser_open`, `browser_pdf`, `browser_query`, `browser_record`, `browser_release`, `browser_resize`, `browser_screenshot`, `browser_set_appearance`, `browser_snapshot`, `browser_status`, `browser_storage`, `browser_tabs`, `browser_wait`, `claim_bot_task`, `create_order_book`, `delegate_task`, `delete_scheduled`, `done`, `get_order_book`, `get_plan_usage`, `handoff`, `interrupt_conversation`, `lane_report`, `lane_start`, `lane_status`, `lane_stop`, `lane_wait`, `link_machine`, `link_machine_wait`, `link_pull_request`, `list_bot_tasks`, `list_conversations`, `list_machines`, `list_order_book_candidates`, `list_order_books`, `list_pending_input`, `list_pull_request_watches`, `list_scheduled`, `list_skill_packs`, `list_workers`, `memory_add`, `memory_search`, `preview_order_book_brief`, `preview_skill_pack`, `read_conversation`, `remove_order_book_issue`, `report_bot_task`, `request_secret`, `resolve_question`, `resume_conversation`, `schedule_message`, `schedule_recurring`, `search_conversations`, `secret_wait`, `send_bot_task`, `send_message`, `set_skill_pack`, `start_conversation`, `start_issue`, `start_order_book`, `start_worker`, `stop_conversation`, `task_block`, `task_cancel`, `task_claim`, `task_done`, `task_status`, `task_wait`, `unarchive_conversation`, `unwatch_pull_request`, `update_order_book`, `update_order_book_issue`, `update_scheduled`, `wait_ci`, `wait_job`, `wait_pull_request`, `watch_pull_request`, `worker_report` |
+| `mcp_tool` | one per line: [`mcp_tool` values](#mcp_tool-values) |
 | `merge_kind` | `pipeline` |
 | `model_family` | `claude`, `gpt`, `gemini`, `kimi`, `minimax`, `glm`, `mimo`, `other` |
 | `phone_removed_by` | `operator`, `phone` |
@@ -239,6 +247,771 @@ the public contract and lists every allowed value.
 | `request_status` | `400`, `401`, `403`, `404`, `408`, `409`, `413`, `422`, `429`, `other_4xx`, `500`, `502`, `503`, `504`, `other_5xx`, `network`, `timeout`, `aborted` |
 | `snapshot_source` | `cache`, `cache_stripped`, `live` |
 | `telemetry_client` | `phone`, `desktop` |
+
+#### `cli_verb` values
+
+- `abort`
+- `approve`
+- `backlog`
+- `backup`
+- `clean`
+- `context`
+- `destroy`
+- `dev`
+- `diff`
+- `doctor`
+- `done`
+- `down`
+- `edit`
+- `finalize`
+- `fork`
+- `handoff`
+- `health`
+- `init`
+- `issues`
+- `kill`
+- `list`
+- `migrate`
+- `mode`
+- `open`
+- `pause`
+- `pending`
+- `plan`
+- `project`
+- `projects`
+- `recover`
+- `reload`
+- `reopen`
+- `request`
+- `reset`
+- `restart`
+- `restore`
+- `resume`
+- `review`
+- `scope`
+- `serve`
+- `show`
+- `skills`
+- `spawn-reviewer`
+- `staffing`
+- `start`
+- `status`
+- `strike`
+- `sync`
+- `sync-main`
+- `tell`
+- `unarchive-conversation`
+- `unpause`
+- `untroubled`
+- `up`
+- `update`
+- `validate`
+- `wipe`
+- `write-sequence`
+- `other`
+
+#### `client_route` values
+
+- `/api/activity`
+- `/api/activity/feed`
+- `/api/agent-directory`
+- `/api/agent-isolation/settings`
+- `/api/agent-requests`
+- `/api/agents`
+- `/api/agents/:id/answer-question`
+- `/api/agents/:id/classify-completion`
+- `/api/agents/:id/conversation`
+- `/api/agents/:id/heartbeat`
+- `/api/agents/:id/message`
+- `/api/agents/:id/permissions/:requestId/respond`
+- `/api/agents/:id/plan-action`
+- `/api/agents/:id/plan-checklist`
+- `/api/agents/:id/runtime`
+- `/api/agents/:id/send-now`
+- `/api/agents/:id/skills`
+- `/api/agents/:id/stuck`
+- `/api/agents/:id/tell`
+- `/api/agents/:id/work-complete`
+- `/api/backend-restart-recovery`
+- `/api/backend-restart-recovery/dismiss`
+- `/api/backend-restart-recovery/resume-all`
+- `/api/backend-restart-recovery/stop`
+- `/api/bot-tasks`
+- `/api/bot-tasks/:id`
+- `/api/bot-tasks/:id/claim`
+- `/api/bot-tasks/:id/report`
+- `/api/bot-tasks/inbox`
+- `/api/browser/agent-access`
+- `/api/browser/agent/act`
+- `/api/browser/agent/appearance`
+- `/api/browser/agent/capture`
+- `/api/browser/agent/clipboard`
+- `/api/browser/agent/close`
+- `/api/browser/agent/console`
+- `/api/browser/agent/cookies`
+- `/api/browser/agent/dialog`
+- `/api/browser/agent/download`
+- `/api/browser/agent/emulate`
+- `/api/browser/agent/evaluate`
+- `/api/browser/agent/extensions`
+- `/api/browser/agent/extensions/:extensionId/reload`
+- `/api/browser/agent/intercept`
+- `/api/browser/agent/navigate`
+- `/api/browser/agent/network`
+- `/api/browser/agent/notes`
+- `/api/browser/agent/open`
+- `/api/browser/agent/pdf`
+- `/api/browser/agent/query`
+- `/api/browser/agent/recording`
+- `/api/browser/agent/release`
+- `/api/browser/agent/resize`
+- `/api/browser/agent/screenshot`
+- `/api/browser/agent/snapshot`
+- `/api/browser/agent/status`
+- `/api/browser/agent/storage`
+- `/api/browser/agent/tabs`
+- `/api/browser/agent/wait`
+- `/api/browser/captures`
+- `/api/browser/captures/:name`
+- `/api/browser/captures/:name/reveal`
+- `/api/browser/captures/prune`
+- `/api/browser/cookie-import/:checkId`
+- `/api/browser/cookie-import/:checkId/run`
+- `/api/browser/cookie-import/check`
+- `/api/browser/cookie-import/open-full-disk-access`
+- `/api/browser/cookie-import/sources`
+- `/api/browser/dev-servers`
+- `/api/browser/dev-servers/stop`
+- `/api/browser/engine/install`
+- `/api/browser/extensions`
+- `/api/browser/extensions/:extensionId`
+- `/api/browser/extensions/:extensionId/icon`
+- `/api/browser/extensions/:extensionId/options`
+- `/api/browser/extensions/:extensionId/profiles/:profileId`
+- `/api/browser/extensions/:extensionId/reload`
+- `/api/browser/extensions/:extensionId/update`
+- `/api/browser/extensions/check-updates`
+- `/api/browser/extensions/preview`
+- `/api/browser/extensions/settings`
+- `/api/browser/history`
+- `/api/browser/history/:entryId`
+- `/api/browser/passwords/:profileId/entries`
+- `/api/browser/passwords/:profileId/entries/:entryId`
+- `/api/browser/passwords/:profileId/entries/:entryId/reveal`
+- `/api/browser/passwords/:profileId/import/browser`
+- `/api/browser/passwords/:profileId/import/csv`
+- `/api/browser/passwords/:profileId/never`
+- `/api/browser/passwords/import/sources`
+- `/api/browser/passwords/reauth`
+- `/api/browser/passwords/status`
+- `/api/browser/profile-bindings`
+- `/api/browser/profiles`
+- `/api/browser/profiles/:profileId`
+- `/api/browser/profiles/:profileId/clear-cookies`
+- `/api/browser/settings`
+- `/api/browser/sites`
+- `/api/browser/sites/certificates/:id`
+- `/api/browser/sites/display`
+- `/api/browser/sites/permissions`
+- `/api/browser/status`
+- `/api/browser/tabs`
+- `/api/browser/tabs/:tabId`
+- `/api/browser/tabs/:tabId/certificate/trust`
+- `/api/browser/tabs/:tabId/design/capture`
+- `/api/browser/tabs/:tabId/devtools`
+- `/api/browser/tabs/:tabId/downloads/:downloadId`
+- `/api/browser/tabs/:tabId/downloads/:downloadId/cancel`
+- `/api/browser/tabs/:tabId/downloads/:downloadId/reveal`
+- `/api/browser/tabs/:tabId/drop/:dropId`
+- `/api/browser/tabs/:tabId/file-chooser/:chooserId`
+- `/api/browser/tabs/:tabId/history`
+- `/api/browser/tabs/:tabId/load`
+- `/api/browser/tabs/:tabId/navigate`
+- `/api/browser/tabs/:tabId/note-images`
+- `/api/browser/tabs/:tabId/notes`
+- `/api/browser/tabs/:tabId/notes/:noteId`
+- `/api/browser/tabs/:tabId/notes/:noteId/screenshot`
+- `/api/browser/tabs/:tabId/notes/prepare`
+- `/api/browser/tabs/:tabId/permission`
+- `/api/browser/tabs/:tabId/recording`
+- `/api/browser/tabs/:tabId/reload`
+- `/api/browser/tabs/:tabId/render`
+- `/api/browser/tabs/:tabId/reopen`
+- `/api/browser/tabs/:tabId/screenshot`
+- `/api/browser/tabs/:tabId/share-artifact`
+- `/api/budgets/holds`
+- `/api/budgets/holds/:id/resume`
+- `/api/connectors/self`
+- `/api/conversation-drafts/:draftId/delete-image`
+- `/api/conversation-drafts/:draftId/upload-image`
+- `/api/conversations`
+- `/api/conversations/:id`
+- `/api/conversations/:id/codex-approval`
+- `/api/conversations/:id/pane-choice`
+- `/api/conversations/:id/permission`
+- `/api/conversations/:id/pi-ask-answer`
+- `/api/conversations/:name/abort`
+- `/api/conversations/:name/about`
+- `/api/conversations/:name/archive`
+- `/api/conversations/:name/archived-children`
+- `/api/conversations/:name/attachments/:file`
+- `/api/conversations/:name/bookmarks`
+- `/api/conversations/:name/changes`
+- `/api/conversations/:name/changes/lines`
+- `/api/conversations/:name/compact`
+- `/api/conversations/:name/compact-and-send`
+- `/api/conversations/:name/control-ack`
+- `/api/conversations/:name/delete-image`
+- `/api/conversations/:name/diffs`
+- `/api/conversations/:name/diffs/:turnId`
+- `/api/conversations/:name/diffs/full`
+- `/api/conversations/:name/diffs/vs-main`
+- `/api/conversations/:name/issue`
+- `/api/conversations/:name/kickoff`
+- `/api/conversations/:name/message`
+- `/api/conversations/:name/message-locator`
+- `/api/conversations/:name/message/cancel`
+- `/api/conversations/:name/messages`
+- `/api/conversations/:name/outline`
+- `/api/conversations/:name/plan-action`
+- `/api/conversations/:name/preview-ports`
+- `/api/conversations/:name/pull-requests`
+- `/api/conversations/:name/pull-requests/sync`
+- `/api/conversations/:name/read-state`
+- `/api/conversations/:name/release`
+- `/api/conversations/:name/release/complete`
+- `/api/conversations/:name/release/transfer/:transferId`
+- `/api/conversations/:name/release/undo`
+- `/api/conversations/:name/resume`
+- `/api/conversations/:name/rewind`
+- `/api/conversations/:name/rewind/options`
+- `/api/conversations/:name/scheduled-messages`
+- `/api/conversations/:name/scheduled-messages/:id`
+- `/api/conversations/:name/schedules`
+- `/api/conversations/:name/schedules/:id`
+- `/api/conversations/:name/send-now`
+- `/api/conversations/:name/skills`
+- `/api/conversations/:name/stop`
+- `/api/conversations/:name/switch-model`
+- `/api/conversations/:name/thinking-level`
+- `/api/conversations/:name/tool-body/:toolUseId`
+- `/api/conversations/:name/unarchive`
+- `/api/conversations/:name/upload-image`
+- `/api/conversations/archived`
+- `/api/conversations/auto-settle-on-merge`
+- `/api/conversations/pending-input`
+- `/api/costs/display-currency`
+- `/api/costs/request-digest`
+- `/api/costs/summary`
+- `/api/disk-alert`
+- `/api/explorer/download`
+- `/api/explorer/edit-workspaces/:workspaceId`
+- `/api/explorer/edit-workspaces/:workspaceId/changes`
+- `/api/explorer/edit-workspaces/:workspaceId/discard`
+- `/api/explorer/edit-workspaces/:workspaceId/merge`
+- `/api/explorer/edit-workspaces/:workspaceId/pr`
+- `/api/explorer/upload`
+- `/api/fleet/conversations`
+- `/api/fleet/issues/:id/activity`
+- `/api/fleet/issues/:id/start`
+- `/api/fleet/machines`
+- `/api/fleet/needs-you`
+- `/api/fleet/placement`
+- `/api/fleet/search`
+- `/api/fleet/workers`
+- `/api/fleet/workers/:id/stop`
+- `/api/flywheel/status`
+- `/api/github/app`
+- `/api/github/ci/:owner/:repo`
+- `/api/github/ci/:owner/:repo/wait`
+- `/api/github/identities`
+- `/api/github/pull-requests/:owner/:repo/:number`
+- `/api/github/pull-requests/:owner/:repo/:number/wait`
+- `/api/github/pull-requests/by-issue/:issueId`
+- `/api/harness-auto-update`
+- `/api/hooks/permission-event`
+- `/api/hooks/turn-complete`
+- `/api/hooks/user-prompt-submit`
+- `/api/internal/agents/:id/permissions/request`
+- `/api/issues`
+- `/api/issues/:id`
+- `/api/issues/:id/activity`
+- `/api/issues/:id/check-runs`
+- `/api/issues/:id/complete-planning`
+- `/api/issues/:id/costs`
+- `/api/issues/:id/members`
+- `/api/issues/:id/workspace`
+- `/api/issues/resource-allocated`
+- `/api/lanes`
+- `/api/lanes/:name`
+- `/api/lanes/:name/stop`
+- `/api/machines/conversations`
+- `/api/machines/dev-servers`
+- `/api/machines/dev-servers/stop`
+- `/api/machines/heartbeat`
+- `/api/machines/issue-activity`
+- `/api/machines/needs-you`
+- `/api/machines/projects`
+- `/api/machines/projects/:key/file`
+- `/api/machines/projects/:key/source`
+- `/api/machines/self`
+- `/api/machines/work/conversations`
+- `/api/machines/work/issues/:id/start`
+- `/api/machines/work/lanes`
+- `/api/machines/work/lanes/:name/reap`
+- `/api/machines/work/lanes/:name/status`
+- `/api/machines/work/projects`
+- `/api/machines/work/projects/:jobId`
+- `/api/machines/work/workers`
+- `/api/memory/inject`
+- `/api/memory/session/start`
+- `/api/memory/turn`
+- `/api/needs-you`
+- `/api/needs-you/feeds`
+- `/api/notifications/pause`
+- `/api/orders`
+- `/api/orders/:id`
+- `/api/orders/:id/items`
+- `/api/orders/:id/items/:issue`
+- `/api/orders/:id/preview-brief`
+- `/api/orders/:id/start`
+- `/api/orders/backlog-candidates`
+- `/api/orders/from-epic`
+- `/api/palette/search`
+- `/api/phones/self`
+- `/api/phones/self/notification-preferences`
+- `/api/phones/self/push-key`
+- `/api/pipeline/membership`
+- `/api/plan-usage`
+- `/api/plan-usage/refresh`
+- `/api/plan-usage/tightest`
+- `/api/projects/:projectKey/acceptance`
+- `/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence`
+- `/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay`
+- `/api/projects/:projectKey/delivery-metrics`
+- `/api/projects/:projectKey/delivery-metrics/review-activity`
+- `/api/projects/:projectKey/feedback`
+- `/api/projects/:projectKey/feedback/import`
+- `/api/projects/:projectKey/feedback/manual`
+- `/api/projects/:projectKey/feedback/proposals/:proposalId/approve`
+- `/api/projects/:projectKey/feedback/proposals/:proposalId/dismiss`
+- `/api/projects/:projectKey/feedback/proposals/:proposalId/split`
+- `/api/projects/:projectKey/feedback/sources/:sourceId/preview`
+- `/api/projects/:projectKey/feedback/sources/:sourceId/purge`
+- `/api/projects/:projectKey/issue-tracker`
+- `/api/projects/:projectKey/issues`
+- `/api/projects/:projectKey/map-impact`
+- `/api/projects/:projectKey/maps`
+- `/api/projects/:projectKey/maps/:mapName`
+- `/api/projects/:projectKey/timelapse`
+- `/api/projects/:projectKey/timelapse/export.html`
+- `/api/projects/feedback-enabled`
+- `/api/pull-requests`
+- `/api/pull-requests/conversations`
+- `/api/push/history`
+- `/api/questions`
+- `/api/questions/:id/answer`
+- `/api/questions/:id/dismiss`
+- `/api/questions/:id/resolve`
+- `/api/registered-projects`
+- `/api/resources/actions/execute`
+- `/api/resources/actions/preview`
+- `/api/self/cli`
+- `/api/self/done`
+- `/api/self/handoff`
+- `/api/self/jobs/:id`
+- `/api/self/jobs/:id/wait`
+- `/api/self/lanes`
+- `/api/self/lanes/report`
+- `/api/self/lanes/wait`
+- `/api/self/machine-link-requests`
+- `/api/self/machine-link-requests/:id/wait`
+- `/api/self/memory/facts`
+- `/api/self/memory/search`
+- `/api/self/pull-request-watches`
+- `/api/self/pull-request-watches/:id`
+- `/api/self/pull-requests`
+- `/api/self/secret-requests`
+- `/api/self/secret-requests/:id/wait`
+- `/api/self/skills`
+- `/api/self/tasks/block`
+- `/api/self/tasks/claim`
+- `/api/self/tasks/done`
+- `/api/self/worker-report`
+- `/api/self/workers`
+- `/api/self/workers/:id`
+- `/api/self/workers/:id/wait`
+- `/api/settings/resolved`
+- `/api/shutdown`
+- `/api/shutdown/cancel`
+- `/api/shutdown/force-all`
+- `/api/shutdown/force-stop`
+- `/api/shutdown/preview`
+- `/api/skills/overrides`
+- `/api/skills/packs`
+- `/api/skills/packs/available`
+- `/api/skills/packs/preview`
+- `/api/skills/running-conversations`
+- `/api/specialists/:name/auto-complete`
+- `/api/telemetry/client-config`
+- `/api/tickets/:key/work`
+- `/api/ui/open`
+- `/api/usage-limit-hold`
+- `/api/usage-limit-hold/:id/auto-continue`
+- `/api/usage-limit-hold/:id/resume`
+- `/api/usage-limit-hold/resume-all`
+- `/api/usage-limit-hold/stop`
+- `/api/usage/spend`
+- `/api/usage/window-issues`
+- `/api/versions/self`
+- `/api/versions/self/update`
+- `/api/workers`
+- `/api/workers/:id/status`
+- `/api/workers/:id/stop`
+- `/api/workspace-registry/:id/timelapse`
+- `/api/workspace-registry/:id/timelapse/export.html`
+- `/events/stream`
+- `/events/version`
+- `other`
+
+#### `client_route_area` values
+
+- `access-tokens`
+- `account`
+- `activity`
+- `admin`
+- `agent-directory`
+- `agent-isolation`
+- `agent-requests`
+- `agents`
+- `anywhere`
+- `artifacts`
+- `autopreso`
+- `backend-restart-recovery`
+- `backlog`
+- `boot-reconciliation`
+- `bot-tasks`
+- `browser`
+- `budgets`
+- `cache`
+- `cache-status`
+- `claude-code`
+- `cliproxy`
+- `cloister`
+- `color-themes`
+- `command-deck`
+- `commands`
+- `computer-use`
+- `confirmations`
+- `connectors`
+- `context`
+- `conversation-drafts`
+- `conversations`
+- `costs`
+- `dashboard`
+- `deacon`
+- `deft`
+- `deploy`
+- `dev`
+- `devices`
+- `diagnostics`
+- `diffs`
+- `directory`
+- `discovered-sessions`
+- `disk-alert`
+- `effort`
+- `environment`
+- `events`
+- `explorer`
+- `fleet`
+- `flywheel`
+- `fs`
+- `git-activity`
+- `github`
+- `github-quota`
+- `godview`
+- `harness-auto-update`
+- `health`
+- `hooks`
+- `internal`
+- `issues`
+- `jev`
+- `joins`
+- `knowledge-viewer`
+- `lanes`
+- `linear-mcp-auth`
+- `linked-conversations`
+- `machines`
+- `mcp`
+- `mcp-oauth`
+- `memory`
+- `merge-queue`
+- `merge-train`
+- `metrics`
+- `model-presets`
+- `models`
+- `needs-you`
+- `no-resume-mode`
+- `notifications`
+- `orders`
+- `pairing`
+- `palette`
+- `parked`
+- `phones`
+- `pipeline`
+- `plan-usage`
+- `planning`
+- `prereqs`
+- `prerequisites`
+- `project-mappings`
+- `projects`
+- `pull-requests`
+- `push`
+- `questions`
+- `rally`
+- `registered-projects`
+- `registry`
+- `remote`
+- `resources`
+- `restart-gate`
+- `resume-all`
+- `review`
+- `self`
+- `semgrep`
+- `session-trees`
+- `settings`
+- `shadow`
+- `share-probe`
+- `shares`
+- `show`
+- `shutdown`
+- `skills`
+- `specialists`
+- `sync-status`
+- `system`
+- `tailscale`
+- `team`
+- `telemetry`
+- `terminals`
+- `tickets`
+- `tiered`
+- `tracker-status`
+- `trackers`
+- `triggers`
+- `tts`
+- `ui`
+- `update`
+- `usage`
+- `usage-limit-hold`
+- `vault`
+- `velocity`
+- `version`
+- `versions`
+- `voice`
+- `webhooks`
+- `workers`
+- `workspace-registry`
+- `workspace-stack-health`
+- `workspaces`
+- `other`
+
+#### `dashboard_tab` values
+
+- `activity`
+- `agents`
+- `autopreso`
+- `awaiting-merge`
+- `backlog`
+- `bots`
+- `command-deck`
+- `context`
+- `deacon`
+- `feedback`
+- `flywheel`
+- `god-view`
+- `health`
+- `home`
+- `kanban`
+- `knowledge`
+- `loop`
+- `metrics`
+- `orders`
+- `pipeline`
+- `project-new`
+- `resources`
+- `sessions`
+- `settings`
+- `skills`
+- `usage`
+- `workspace`
+- `workspace-new`
+- `workspaces`
+
+#### `github_caller` values
+
+- `agent`
+- `app_rest`
+- `ci_feedback`
+- `ci_repair`
+- `cli`
+- `close_out`
+- `github_state`
+- `issue_poller`
+- `lifecycle`
+- `merge`
+- `mirror`
+- `pipeline_membership`
+- `plan_usage`
+- `pr_adoption`
+- `pr_cache`
+- `pr_facts`
+- `pr_sync`
+- `quota_sampler`
+- `review`
+- `tracker_client`
+- `ui`
+- `other`
+
+#### `mcp_tool` values
+
+- `add_order_book_epic`
+- `add_order_book_issues`
+- `add_skill_pack`
+- `add_skills`
+- `answer_agent_permission`
+- `answer_agent_plan`
+- `answer_codex_approval`
+- `answer_pane_choice`
+- `answer_permission`
+- `answer_pi_ask`
+- `answer_plan`
+- `answer_question`
+- `archive_conversation`
+- `ask_operator`
+- `browser_act`
+- `browser_annotations`
+- `browser_capture`
+- `browser_clipboard`
+- `browser_close`
+- `browser_console`
+- `browser_cookies`
+- `browser_dev_servers`
+- `browser_dialog`
+- `browser_download`
+- `browser_emulate`
+- `browser_evaluate`
+- `browser_extensions`
+- `browser_intercept`
+- `browser_navigate`
+- `browser_network`
+- `browser_open`
+- `browser_pdf`
+- `browser_query`
+- `browser_record`
+- `browser_release`
+- `browser_resize`
+- `browser_screenshot`
+- `browser_set_appearance`
+- `browser_snapshot`
+- `browser_status`
+- `browser_storage`
+- `browser_tabs`
+- `browser_wait`
+- `claim_bot_task`
+- `create_order_book`
+- `delegate_task`
+- `delete_scheduled`
+- `done`
+- `get_order_book`
+- `get_plan_usage`
+- `handoff`
+- `interrupt_conversation`
+- `lane_report`
+- `lane_start`
+- `lane_status`
+- `lane_stop`
+- `lane_wait`
+- `link_machine`
+- `link_machine_wait`
+- `link_pull_request`
+- `list_bot_tasks`
+- `list_conversations`
+- `list_machines`
+- `list_order_book_candidates`
+- `list_order_books`
+- `list_pending_input`
+- `list_pull_request_watches`
+- `list_scheduled`
+- `list_skill_packs`
+- `list_workers`
+- `memory_add`
+- `memory_search`
+- `preview_order_book_brief`
+- `preview_skill_pack`
+- `read_conversation`
+- `remove_order_book_issue`
+- `report_bot_task`
+- `request_secret`
+- `resolve_question`
+- `resume_conversation`
+- `schedule_message`
+- `schedule_recurring`
+- `search_conversations`
+- `secret_wait`
+- `send_bot_task`
+- `send_message`
+- `set_skill_pack`
+- `start_conversation`
+- `start_issue`
+- `start_order_book`
+- `start_worker`
+- `stop_conversation`
+- `task_block`
+- `task_cancel`
+- `task_claim`
+- `task_done`
+- `task_status`
+- `task_wait`
+- `unarchive_conversation`
+- `unwatch_pull_request`
+- `update_order_book`
+- `update_order_book_issue`
+- `update_scheduled`
+- `wait_ci`
+- `wait_job`
+- `wait_pull_request`
+- `watch_pull_request`
+- `worker_report`
+
+#### `github_quota_sample` properties
+
+- `graphql_agent=quota_points_bucket`
+- `graphql_app_rest=quota_points_bucket`
+- `graphql_ci_repair=quota_points_bucket`
+- `graphql_close_out=quota_points_bucket`
+- `graphql_issue_poller=quota_points_bucket`
+- `graphql_other=quota_points_bucket`
+- `graphql_pipeline_membership=quota_points_bucket`
+- `graphql_pr_cache=quota_points_bucket`
+- `graphql_pr_sync=quota_points_bucket`
+- `graphql_tracker_client=quota_points_bucket`
+- `graphql_unattributed=quota_points_bucket`
+- `min_remaining_graphql=quota_remaining_bucket`
+- `min_remaining_rest=quota_remaining_bucket`
+- `primary_limit_errors=count_bucket`
+- `rest_agent=quota_points_bucket`
+- `rest_app_rest=quota_points_bucket`
+- `rest_ci_repair=quota_points_bucket`
+- `rest_close_out=quota_points_bucket`
+- `rest_issue_poller=quota_points_bucket`
+- `rest_other=quota_points_bucket`
+- `rest_pipeline_membership=quota_points_bucket`
+- `rest_pr_cache=quota_points_bucket`
+- `rest_pr_sync=quota_points_bucket`
+- `rest_tracker_client=quota_points_bucket`
+- `secondary_limit_errors=count_bucket`
+
+<!-- telemetry-lists:end -->
 
 Raw counts and timings are never sent; GitHub quota points and remaining
 values are sent only as the buckets above. Pipeline attribution is emitted only
