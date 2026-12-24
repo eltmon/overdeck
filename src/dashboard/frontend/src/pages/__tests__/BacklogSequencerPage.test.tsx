@@ -178,7 +178,7 @@ describe('Backlog page: the list (PAN-6396)', () => {
 });
 
 describe('Backlog page: what is running, while the server warms up', () => {
-  // After a restart `/api/issues/resource-allocated` answers [] with HTTP 200 until the first scan ends.
+  // After a restart `/api/issues/resource-allocated` lacks issues until the first scan of the project ends.
   const withoutFeatures = (answer: () => Response | Promise<Response>) => {
     const other = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => (String(input).startsWith('/api/issues/resource-allocated') ? answer() : other(input, init)));
@@ -212,6 +212,32 @@ describe('Backlog page: what is running, while the server warms up', () => {
     expect(screen.getByTestId('backlog-facts')).not.toHaveTextContent('No issue is in flight');
     act(() => setStore({}, true));
     expect(screen.getByTestId('backlog-facts')).toHaveTextContent('No issue is in flight');
+  });
+
+  const scanned = (state: string, issues: unknown[] = []) => () => Response.json({ issues, scan: { complete: false, projects: { demo: { state } } } });
+
+  it('says that it is still reading while the server has not scanned the project, although the states are loaded (PAN-7251)', async () => {
+    withoutFeatures(scanned('waiting'));
+    setStore({}, true);
+    mount();
+    expect(await screen.findByTestId('running-unknown')).toHaveTextContent('Reading what is running…');
+    expect(screen.getByTestId('backlog-facts')).toHaveTextContent('Reading what is running');
+    expect(screen.getByTestId('backlog-facts')).not.toHaveTextContent('No issue is in flight');
+  });
+
+  it('says that what is running is not known when the scan failed (PAN-7251)', async () => {
+    withoutFeatures(scanned('failed'));
+    setStore({}, true);
+    mount();
+    await waitFor(() => expect(screen.getByTestId('backlog-facts')).toHaveTextContent('What is running is not known'));
+    expect(screen.getByTestId('pipeline-empty')).toHaveTextContent('could not be read');
+  });
+
+  it('counts what is known so far while the project is not scanned (PAN-7251)', async () => {
+    withoutFeatures(scanned('waiting'));
+    setStore(LIVE_DERIVED, true);
+    mount();
+    await waitFor(() => expect(screen.getByTestId('backlog-facts')).toHaveTextContent('1 building · 2 in review · 1 to merge so far'));
   });
 });
 

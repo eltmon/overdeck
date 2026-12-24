@@ -533,7 +533,7 @@ async function spawnRunWithoutConsentClaim(
       }
     } else if (shouldDeliverPromptViaPi) {
       try {
-        await writeOhmypiAgentPrompt(agentId, prompt);
+        await writeOhmypiAgentPrompt(agentId, prompt, undefined, 'spawnRun:initial-prompt');
         if (tracksKickoffDelivery) {
           state.kickoffDelivered = true;
           await Effect.runPromise(saveAgentState(state));
@@ -941,7 +941,7 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
     }
   } else if (prompt && getHarnessBehavior(resolvedHarness).usesRpcFifo) {
     try {
-      await writeOhmypiAgentPrompt(agentId, prompt);
+      await writeOhmypiAgentPrompt(agentId, prompt, undefined, 'spawnAgent:initial-prompt');
       if (tracksKickoffDelivery) {
         state.kickoffDelivered = true;
         saveAgentStateSync(state);

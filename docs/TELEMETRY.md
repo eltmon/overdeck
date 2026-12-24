@@ -321,6 +321,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/agents/:id/answer-question`
 - `/api/agents/:id/classify-completion`
 - `/api/agents/:id/conversation`
+- `/api/agents/:id/conversation/outline`
 - `/api/agents/:id/heartbeat`
 - `/api/agents/:id/message`
 - `/api/agents/:id/permissions/:requestId/respond`

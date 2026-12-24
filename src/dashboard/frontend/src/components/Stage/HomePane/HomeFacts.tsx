@@ -1,3 +1,4 @@
+import { SCAN_WORDS } from '../../CommandDeck/projectScan'
 import type { ReactNode } from 'react'
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
 import { useMoneyFormat } from '../../../lib/displayCurrency'
@@ -43,7 +44,8 @@ function inReviewSub(prNumbers: readonly number[]): string {
 export interface HomeFactsProps {
   agents: AgentsWorking
   needsYou: ProjectNeedsYou
-  inReview: { count: number; prNumbers: number[] }
+  /** `scan` (PAN-7251): the project's issues are not all known, so a zero must not be shown. */
+  inReview: { count: number; prNumbers: number[]; scan?: 'waiting' | 'failed' }
   changes: { data?: ProjectChanges; isLoading: boolean; isError: boolean }
   spend: { week: number; today: number } | null
   /** No issue prefix is known, so spend cannot be scoped to the project. */
@@ -124,7 +126,7 @@ function landedFact({ data, isError }: HomeFactsProps['changes']): Omit<FactProp
  * and the band must not switch layout when it arrives (D-6).
  */
 function isQuiet({ agents, needsYou, inReview, changes }: Pick<HomeFactsProps, 'agents' | 'needsYou' | 'inReview' | 'changes'>): boolean {
-  if (agents.count > 0 || needsYou.here.length > 0 || inReview.count > 0) return false
+  if (agents.count > 0 || needsYou.here.length > 0 || inReview.count > 0 || inReview.scan) return false
   if (changes.isError || !changes.data) return false
   const { count, capped } = landedSummary(changes.data.commits)
   return count === 0 && !capped
@@ -204,9 +206,9 @@ export function HomeFacts({
       <Fact label="Needs you" {...needsYouFact(needsYou)} onClick={onNeedsYou} />
       <Fact
         label="In review"
-        value={inReview.count}
+        value={inReview.count === 0 && inReview.scan ? '–' : inReview.count}
         word="in review"
-        caption={inReviewSub(inReview.prNumbers)}
+        caption={inReview.count === 0 && inReview.scan ? SCAN_WORDS[inReview.scan].short : inReviewSub(inReview.prNumbers)}
         color={zeroMuted(inReview.count)}
         onClick={onInReview}
       />

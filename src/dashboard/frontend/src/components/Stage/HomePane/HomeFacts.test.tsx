@@ -211,6 +211,19 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
     expect(h.onLanded).toHaveBeenCalledTimes(1)
     expect(h.onSpend).toHaveBeenCalledTimes(1)
   })
+
+  it('shows no zero for In review while the project is not scanned yet (PAN-7251)', () => {
+    renderFacts({ inReview: { count: 0, prNumbers: [], scan: 'waiting' } })
+    expect(fact('In review').value.textContent).toBe('–')
+    cleanup()
+    renderFacts({ inReview: { count: 2, prNumbers: [1, 2], scan: 'waiting' } })
+    expect(fact('In review').value.textContent).toBe('2')
+  })
+
+  it('does not call a project quiet while it is not scanned yet (PAN-7251)', () => {
+    renderFacts({ agents: agents(), inReview: { count: 0, prNumbers: [], scan: 'failed' } })
+    expect(fact('In review').value.textContent).toBe('–')
+  })
 })
 
 describe('HomeFacts quiet state (PAN-6898)', () => {

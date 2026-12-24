@@ -55,7 +55,7 @@ async function openFlywheel(page: Page, baseUrl: string): Promise<void> {
   await page.route('**/api/flywheel/status', (route) => route.fulfill({ json: FLYWHEEL_STATUS }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/orders', (route) => route.fulfill({ json: { books: [BOOK] } }));
   await page.route('**/api/orders?*', (route) => route.fulfill({ json: { books: [BOOK] } }));
   await page.route('**/api/merge-train/config', (route) => route.fulfill({ json: { auto_pickup_backlog: false, require_uat_before_merge: true, merge_train_enabled: true, batch_size: 3, batch_wait_minutes: 30 } }));
