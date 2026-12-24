@@ -89,6 +89,16 @@ vi.mock('../../../../../lib/cloister/verification-worker-supervisor.js', async (
   ...(await importOriginal<typeof import('../../../../../lib/cloister/verification-worker-supervisor.js')>()),
   clearVerificationDispatchOwed: routeMocks.clearVerificationDispatchOwed,
 }));
+// PAN-7335: the real early review; only the reads of a registered checkout and of a live pane are replaced.
+vi.mock('../../../../../lib/cloister/early-review.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../../lib/cloister/early-review.js')>();
+  const deps = { readHead: async () => 'head-1' as never, readRunHead8: async () => 'head0001', isAlive: async () => ({ alive: true }) as never };
+  return {
+    ...actual,
+    startEarlyReview: (input: Parameters<typeof actual.startEarlyReview>[0]) => actual.startEarlyReview(input, deps),
+    settleEarlyReview: (issueId: string, path: string) => actual.settleEarlyReview(issueId, path, deps),
+  };
+});
 vi.mock('../../../../../lib/cloister/verification-resume-dispatch.js', () => ({
   confirmResumedDispatch: routeMocks.confirmResumedDispatch,
 }));
@@ -168,6 +178,7 @@ vi.mock('../../../../../lib/cloister/verification-runner.js', () => ({
 
 vi.mock('../../../../../lib/cloister/review-agent.js', () => ({
   spawnReviewRoleForIssue: routeMocks.spawnReviewRoleForIssue,
+  resolveReviewMode: () => 'quick',
 }));
 
 vi.mock('../../../../../lib/review-artifacts.js', () => ({
@@ -873,6 +884,29 @@ describe('startRequestReviewPipeline — resumed by boot adoption (PAN-4622)', (
     await vi.waitFor(() => expect(treeError).toEqual(expect.stringContaining(`could not read the working tree at ${join(dirtyWorkspace, 'gone')}`)));
   });
 
+  // PAN-7335
+  it('starts the reviewer while verification runs, once, and holds its verdict until the pass', async () => {
+    execFileSync('git', ['checkout', '--', 'package.json'], { cwd: dirtyWorkspace, stdio: 'ignore' });
+    const { admitVerdict } = await import('../../../../../lib/cloister/early-review.js');
+    let pass!: () => void;
+    routeMocks.runVerificationForIssue.mockImplementation((...args: unknown[]) => Effect.promise(async () => {
+      (args[4] as { onQuickChecksPassed: () => void }).onQuickChecksPassed();
+      await new Promise<void>((resolve) => { pass = resolve; });
+      return { outcome: 'passed' };
+    }));
+
+    expect(await startRequestReviewPipeline('PAN-7335', { source: 'pan-done' })).toEqual({ started: true });
+    await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce());
+    expect(routeMocks.pushLocalReviewBranches.mock.invocationCallOrder[0]).toBeLessThan(routeMocks.spawnReviewRoleForIssue.mock.invocationCallOrder[0]!);
+    expect(requestReviewPipeline.isInFlight('PAN-7335')).toBe(true);
+    expect(admitVerdict('PAN-7335', 'agent-pan-7335-review-head0001')).toBe('hold');
+
+    pass();
+    await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-7335')).toBe(false));
+    expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce();
+    expect(routeMocks.clearVerificationDispatchOwed).toHaveBeenLastCalledWith('PAN-7335');
+  });
+
   it('clears the owed dispatch when review spawns, and keeps it when the spawn is gated', async () => {
     routeMocks.confirmResumedDispatch.mockResolvedValue(true);
 
@@ -1168,7 +1202,7 @@ describe('POST /api/review/:issueId/request — a worktree pan start did not cre
     expect(routeMocks.recordExternalReviewWorktree).toHaveBeenCalledWith('PAN-3342', { path: PATH });
     await settled();
     expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledTimes(1);
-    expect(routeMocks.runVerificationForIssue).toHaveBeenCalledWith('PAN-3342', PATH, expect.objectContaining({ localPath: PATH }), 'request-review');
+    expect(routeMocks.runVerificationForIssue).toHaveBeenCalledWith('PAN-3342', PATH, expect.objectContaining({ localPath: PATH }), 'request-review', { onQuickChecksPassed: expect.any(Function) });
     expect(routeMocks.pushLocalReviewBranches).toHaveBeenCalledWith('PAN-3342', PATH);
     expect(routeMocks.createReviewArtifactsForIssue).toHaveBeenCalledWith('PAN-3342', PATH);
     expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledWith(expect.objectContaining({ workspace: PATH, branch: checkout.branch }));

@@ -36,6 +36,7 @@ import { notifyPipeline } from '../pipeline-notifier.js';
 export type PipelineJournalEntryType =
   | 'verification.started' | 'verification.passed' | 'verification.failed' | 'verification.deferred'
   | 'verification.deferral-escalated' | 'verification.retry-refused' | 'verification.refused'
+  | 'review.started' | 'review.verdict-held' | 'review.reminded'
   | 'review.requested' | 'review.dispatched' | 'review.redispatched' | 'review.halted' | 'review.verdict'
   | 'review.verdict-refused' | 'review.aborted' | 'review.synthesis-gave-up'
   | 'review.verdict-deferred' | 'review.verdict-replay-gave-up'
@@ -251,6 +252,8 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
  * consumer's pinned release receipt) are journaled beside the pipeline and
  * never end or replace a step. Nor does an undelivered CI or browser-test
  * report (PAN-7274): it can land while a review of the same head still runs.
+ * Nor do a review that starts beside its verification, a verdict that waits for
+ * it, and a reminder (PAN-7335): the verification entry around them stays the step.
  */
 export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type' | 'data'>): boolean {
   return !isHousekeepingEntry(entry)
@@ -258,6 +261,7 @@ export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type' | '
     && entry.type !== 'feedback.held'
     && entry.type !== 'close-out.deploy-observed'
     && entry.type !== 'release.accepted'
+    && entry.type !== 'review.started' && entry.type !== 'review.verdict-held' && entry.type !== 'review.reminded'
     && !(entry.type === 'feedback.undelivered' && (entry.data?.kind === 'ci' || entry.data?.kind === 'uat'));
 }
 

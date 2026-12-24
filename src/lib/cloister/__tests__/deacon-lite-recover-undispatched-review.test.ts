@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   notifyPipeline: vi.fn(),
   emitActivityEntry: vi.fn(),
   getAgentState: vi.fn(),
+  earlyReviewAtHead: vi.fn(),
+  recordHeldVerdict: vi.fn(),
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
@@ -37,6 +39,11 @@ vi.mock('../../agents/agent-state-read.js', async (importOriginal) => ({
   getAgentState: mocks.getAgentState,
 }));
 vi.mock('../verification-worker-supervisor.js', () => ({ isVerificationWorkerActive: mocks.isVerificationWorkerActive }));
+vi.mock('../early-review.js', () => ({ earlyReviewAtHead: mocks.earlyReviewAtHead }));
+vi.mock('../held-review-verdict.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../held-review-verdict.js')>()),
+  recordHeldVerdict: mocks.recordHeldVerdict,
+}));
 vi.mock('../verified-head.js', () => ({ readPrimaryHead8: mocks.readPrimaryHead8 }));
 vi.mock('../review-agent.js', () => ({ resolveReviewMode: mocks.resolveReviewMode }));
 vi.mock('../review-request-route.js', () => ({ requestReviewThroughRoute: mocks.requestReviewThroughRoute }));
@@ -96,6 +103,8 @@ beforeEach(() => {
   mocks.resolveReviewMode.mockReturnValue('quick');
   mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true });
   mocks.getAgentState.mockReturnValue(null);
+  mocks.earlyReviewAtHead.mockResolvedValue(null);
+  mocks.recordHeldVerdict.mockResolvedValue(true);
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -104,6 +113,37 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   rmSync(workspace, { recursive: true, force: true });
+});
+
+describe('a review that started beside its verification (PAN-7335)', () => {
+  const RUN = `agent-pan-4221-review-${HEAD}`;
+  const early = () => ({ issueId: 'PAN-4221', workspacePath: workspace, head: HEAD, runId: RUN, startedAt: new Date(NOW - 14 * MINUTE).toISOString() });
+  beforeEach(() => { mocks.earlyReviewAtHead.mockImplementation(async () => early()); });
+
+  it('is not requested again: its reviewer was dispatched before the pass', async () => {
+    journal([{ type: 'review.started', minutesAgo: 14, data: { runId: RUN } }]);
+    passedTail(10);
+    mocks.liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4221-review' }] });
+    reviewerDispatched(13);
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  });
+
+  it('is requested again when its reviewer is gone', async () => {
+    passedTail(10);
+    expect(await recoverUndispatchedReviews(NOW)).toHaveLength(1);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+  });
+
+  it('gets its waiting verdict recorded when the dashboard died before it could', async () => {
+    journal([{ type: 'review.verdict-held', minutesAgo: 12, data: { runId: RUN, status: 'passed' } }]);
+    passedTail(10);
+    mocks.getIssuePause.mockReturnValue({ status: 'paused' });
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    mocks.getIssuePause.mockReturnValue({ status: 'unpaused' });
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([expect.stringContaining('recorded the PAN-4221 review verdict')]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  });
 });
 
 describe('recoverUndispatchedReviews', () => {

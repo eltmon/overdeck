@@ -46,7 +46,7 @@ describe('deliverVerificationPass', () => {
     expect(channel).toBe('internal');
     expect(options).toBeUndefined();
     expect(message).toContain('VERIFICATION PASSED for PAN-3705 (HEAD a7b64f7c)');
-    expect(message).toContain('The review convoy is starting now.');
+    expect(message).toContain('Its review is running or starts now.');
     expect(message).toContain('end your turn and wait');
   });
 

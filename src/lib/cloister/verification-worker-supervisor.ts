@@ -14,6 +14,7 @@ import { buildVerificationWorkerLaunch, launchVerificationWorker } from './verif
 import { syncWorkspaceRootsToPrHead } from './workspace-pr-head-sync.js';
 
 type SupervisedOptions = Pick<VerificationRunnerOptions, 'syncTargetBranch' | 'skipPlanChecklist'>;
+type QuickChecksPassed = VerificationRunnerOptions['onQuickChecksPassed'];
 
 export type WorkerState = {
   runId: string;
@@ -40,6 +41,8 @@ export type WorkerState = {
    * door pushes. Written with `resultConsumedAt`, cleared once review spawns.
    */
   dispatchOwed?: { head: HeadAnchor; takenAt: string };
+  /** PAN-7335: only the slow gates are left, so the review may start (`early-review.ts`). */
+  reviewableAt?: string;
 };
 
 const POLL_MS = 250;
@@ -51,12 +54,13 @@ function safeIssueId(issueId: string): string {
   return issueId.toLowerCase().replace(/[^a-z0-9-]/g, '-');
 }
 
-function workerDir(issueId: string): string {
+/** Outside every workspace: what an agent cannot write from its worktree. */
+export function verificationWorkerDir(issueId: string): string {
   return join(getOverdeckHome(), 'verification-workers', safeIssueId(issueId));
 }
 
 function statePath(issueId: string): string {
-  return join(workerDir(issueId), 'state.json');
+  return join(verificationWorkerDir(issueId), 'state.json');
 }
 
 function isProcessAlive(pid: number): boolean {
@@ -222,6 +226,23 @@ export function markVerificationWorkerAdmissionPhase(
   });
 }
 
+/** PAN-7335: the worker's signal to {@link waitForResult}. Never throws: without it the review starts after the pass. */
+export function markVerificationWorkerReviewable(issueId: string, runId: string): void {
+  const state = readVerificationWorkerState(issueId);
+  if (!state || state.runId !== runId) return;
+  try {
+    writeJsonAtomic(statePath(issueId), { ...state, reviewableAt: new Date().toISOString() });
+  } catch (err) {
+    console.warn(`[verification-supervisor] ${issueId}: could not signal that the review may start:`, err);
+  }
+}
+
+/** PAN-7335: the answer of the workspace's newest verification run; null while it runs. */
+export function verificationResultFor(issueId: string, workspacePath: string): VerificationRunnerOutcome | null {
+  const state = readVerificationWorkerState(issueId);
+  return state?.workspacePath === workspacePath ? readResult(state.resultPath) : null;
+}
+
 /**
  * Record that `runId`'s result has a consumer, unless a newer run replaced the
  * state. Returns whether the consumption is on disk: adoption uses the result
@@ -295,7 +316,8 @@ function readResult(path: string): VerificationRunnerOutcome | null {
   }
 }
 
-async function waitForResult(state: WorkerState): Promise<VerificationRunnerOutcome> {
+async function waitForResult(state: WorkerState, onQuickChecksPassed?: QuickChecksPassed): Promise<VerificationRunnerOutcome> {
+  let signalled = false;
   for (;;) {
     if (existsSync(state.resultPath)) {
       const result = JSON.parse(readFileSync(state.resultPath, 'utf8')) as VerificationRunnerOutcome;
@@ -312,6 +334,10 @@ async function waitForResult(state: WorkerState): Promise<VerificationRunnerOutc
       return { outcome: 'error', message: `Verification worker ${state.pid} exited before writing a result` };
     }
     const current = readVerificationWorkerState(state.issueId) ?? state;
+    if (!signalled && current.runId === state.runId && current.reviewableAt) {
+      signalled = true;
+      onQuickChecksPassed?.();
+    }
     const deadline = verificationWorkerDeadline(current);
     if (deadline !== null && Date.now() >= deadline) {
       // PAN-3674 follow-up: kill the expired worker — it outlived its budget.
@@ -433,9 +459,10 @@ async function runSupervisedVerificationInternal(
   workspacePath: string,
   workspaceInfo: WorkspaceInfo,
   logPrefix: string,
-  options: SupervisedOptions = {},
+  options: SupervisedOptions,
+  onQuickChecksPassed: QuickChecksPassed,
 ): Promise<VerificationRunnerOutcome> {
-  let outcome = await runSupervisedVerificationOnce(issueId, workspacePath, workspaceInfo, logPrefix, options);
+  let outcome = await runSupervisedVerificationOnce(issueId, workspacePath, workspaceInfo, logPrefix, options, onQuickChecksPassed);
   for (let restarts = 0; outcome.outcome === 'deferred' && outcome.superseded; restarts++) {
     if (restarts >= MAX_SUPERSEDED_RESTARTS) {
       return {
@@ -444,7 +471,7 @@ async function runSupervisedVerificationInternal(
       };
     }
     console.log(`[${logPrefix}] ${issueId}: ${outcome.reason} — restarting verification on the new head`);
-    outcome = await runSupervisedVerificationOnce(issueId, workspacePath, workspaceInfo, logPrefix, options);
+    outcome = await runSupervisedVerificationOnce(issueId, workspacePath, workspaceInfo, logPrefix, options, onQuickChecksPassed);
   }
   return outcome;
 }
@@ -455,6 +482,7 @@ async function runSupervisedVerificationOnce(
   workspaceInfo: WorkspaceInfo,
   logPrefix: string,
   options: SupervisedOptions,
+  onQuickChecksPassed: QuickChecksPassed,
 ): Promise<VerificationRunnerOutcome> {
   const existing = readVerificationWorkerState(issueId);
   const notAtPrHead = await syncBeforeReusingResult(existing, issueId, workspacePath, logPrefix, options);
@@ -485,7 +513,7 @@ async function runSupervisedVerificationOnce(
     const sameRun = sameHead && sameOptions(existing.options, options);
     if (sameRun && (existingDeadline === null || Date.now() < existingDeadline)) {
       console.log(`[${logPrefix}] Joining live verification worker ${existing.pid} for ${issueId}`);
-      return waitForResult(existing);
+      return waitForResult(existing, onQuickChecksPassed);
     }
     const reason = !sameHead ? 'for a different workspace HEAD' : !sameRun ? 'running with other options' : 'past its deadline';
     console.warn(`[${logPrefix}] Verification worker ${existing.pid} for ${issueId} is ${reason} — killing it and starting fresh`);
@@ -497,7 +525,7 @@ async function runSupervisedVerificationOnce(
     }
   }
 
-  const dir = workerDir(issueId);
+  const dir = verificationWorkerDir(issueId);
   mkdirSync(dir, { recursive: true });
   const runId = `${Date.now()}-${process.pid}`;
   const resultPath = join(dir, `result-${runId}.json`);
@@ -544,7 +572,7 @@ async function runSupervisedVerificationOnce(
   writeJsonAtomic(statePath(issueId), state);
   child.unref();
   console.log(`[${logPrefix}] Verification worker ${child.pid} supervising ${issueId}`);
-  return waitForResult(state);
+  return waitForResult(state, onQuickChecksPassed);
 }
 
 /**
@@ -571,13 +599,13 @@ export function runSupervisedVerification(
   workspacePath: string,
   workspaceInfo: WorkspaceInfo,
   logPrefix: string,
-  options: SupervisedOptions = {},
+  { onQuickChecksPassed, ...options }: SupervisedOptions & Pick<VerificationRunnerOptions, 'onQuickChecksPassed'> = {},
 ): Promise<VerificationRunnerOutcome> {
   const key = issueId.toUpperCase();
   const active = activeSupervisorRuns.get(key);
   if (active) return active;
 
-  const run = runSupervisedVerificationInternal(issueId, workspacePath, workspaceInfo, logPrefix, options)
+  const run = runSupervisedVerificationInternal(issueId, workspacePath, workspaceInfo, logPrefix, options, onQuickChecksPassed)
     .then(announceSupervisedError(issueId))
     .finally(() => activeSupervisorRuns.delete(key));
   activeSupervisorRuns.set(key, run);

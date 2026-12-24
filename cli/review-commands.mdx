@@ -47,9 +47,10 @@ pan review request PAN-123 -m "Handled the null session case and added a test"
   one checked out there
 
 This calls `POST /api/review/:issueId/request`, the same call `pan done` makes.
-The dashboard first runs verification on the branch and dispatches review once
-the verified branch is pushed, so a successful request prints `Verification
-started for <id>; review will start automatically when it passes`.
+The dashboard starts verification on the branch and, once the target branch is
+synced and the quick checks have passed, the review beside it. A successful
+request prints `Verification started for <id>; review starts beside it, and its
+verdict counts when verification passes`.
 
 Depending on the issue's state, the request can instead:
 
@@ -58,8 +59,8 @@ Depending on the issue's state, the request can instead:
   workspace has uncommitted changes, or the workspace does not exist and there
   is no open `feature/<id>` PR to adopt;
 - answer that verification is already running
-  (`Verification already running for <id>; review will start automatically
-  when it passes`);
+  (`Verification already running for <id>; review starts beside it, and its
+  verdict counts when verification passes`);
 - refuse when the project is not in `projects.yaml`;
 - re-queue tests without a new review, if the PR is already approved at its
   newest commit but its checks are not green;

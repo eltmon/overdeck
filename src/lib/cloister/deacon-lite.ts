@@ -57,6 +57,7 @@ import { retryDeferredHandoffs } from './deferred-handoff.js';
 import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
 import { recoverUndispatchedReviews } from './undispatched-review-recovery.js';
 import { recoverSilentReviewers } from './silent-reviewer-recovery.js';
+import { remindReviewersWithoutVerdict } from './reviewer-reminder.js';
 import { reapFinishedRemoteAgents } from './remote-reap-routine.js';
 import { createDeaconTickContext, type DeaconTickContext } from './deacon-tick-context.js';
 import { releaseHeldCodeRabbitFeedback } from './coderabbit-held-release.js';
@@ -778,6 +779,8 @@ export async function runDeaconLite(): Promise<void> {
   await runRoutine('recoverSilentReviewers', () => recoverSilentReviewers(Date.now(), {
     listReviewStates: () => tick.getAgentStatesFiltered({ role: 'review' }),
   }));
+  // PAN-7335: one reminder for a reviewer that ended its turn without a verdict.
+  await runRoutine('remindReviewersWithoutVerdict', () => remindReviewersWithoutVerdict(Date.now(), tick));
   // PAN-4155: re-send a planning hand-off a spawn guardrail refused.
   await runRoutine('retryDeferredHandoffs', () => retryDeferredHandoffs(Date.now(), {
     liveAgentInventory: inventory,

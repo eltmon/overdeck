@@ -73,8 +73,10 @@ import { recordReviewSkippedAsMerged } from '../review-merged-skip.js';
 import {
   clearVerificationDispatchOwed,
   listAdoptableVerificationWorkers,
+  markVerificationWorkerReviewable,
   readVerificationWorkerState,
   runSupervisedVerification,
+  verificationResultFor,
 } from '../verification-worker-supervisor.js';
 
 /**
@@ -218,6 +220,22 @@ afterEach(() => {
   if (previousWorkerPath === undefined) delete process.env.OVERDECK_VERIFICATION_WORKER_PATH;
   else process.env.OVERDECK_VERIFICATION_WORKER_PATH = previousWorkerPath;
   rmSync(root, { recursive: true, force: true });
+});
+
+describe('the signal that the review may start (PAN-7335)', () => {
+  it('reaches the door once, also when it joined the worker after a restart, and only for this run', async () => {
+    const headA = commit('a');
+    const resultPath = registerLiveWorker(headA, { logPrefix: 'request-review', options: {} });
+    markVerificationWorkerReviewable('PAN-1', 'another-run');
+    expect(readVerificationWorkerState('PAN-1')?.reviewableAt).toBeUndefined();
+    markVerificationWorkerReviewable('PAN-1', 'live');
+    const onQuickChecksPassed = vi.fn();
+    expect(verificationResultFor('PAN-1', mocks.workspace)).toBeNull();
+    await joinAndFinish(resultPath, () => runSupervisedVerification('PAN-1', mocks.workspace, { isRemote: false }, 'request-review', { onQuickChecksPassed }));
+    expect(onQuickChecksPassed).toHaveBeenCalledTimes(1);
+    expect(verificationResultFor('PAN-1', mocks.workspace)).toEqual({ outcome: 'passed' });
+    expect(verificationResultFor('PAN-1', '/another/workspace')).toBeNull();
+  });
 });
 
 describe('review verification join rule (PAN-4527)', () => {

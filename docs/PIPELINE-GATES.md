@@ -1342,6 +1342,63 @@ a tag that moves afterwards refuses. A task-level wait (an xBRIEF item's
 `releasePrereqs`) still permits planning; claiming, completing or dispatching
 that task, and `pan done`, refuse until the tag is verified.
 
+## The review beside verification (PAN-7335)
+
+The review no longer waits for the slow gates. The verification worker signals
+(`onQuickChecksPassed`, `reviewableAt` in its state file) once the PR-head and
+target-branch syncs, the test-skip gate and the plan-integrity gate have passed.
+The request door then pushes the head, which is new when the sync merged the
+target branch, and starts the reviewer (`cloister/early-review.ts`). Before that
+point the head can still change, so an earlier start would review the wrong
+commit. Measurements: [#7335](https://github.com/eltmon/overdeck/issues/7335).
+
+**A verdict still counts only for a commit whose verification passed.** The merge
+gate checks approval, CI and mergeability, not verification, so the verdict waits
+instead. `pan admin specialists done review` asks `admitVerdict`:
+
+| Verification of the commit | The verdict |
+| --- | --- |
+| passed | is recorded at once |
+| running, or could not finish | is saved as `review.verdict-held`; the reviewer is done and waits for nothing |
+| failed | is refused |
+
+The answer comes from the worker's result under `<home>/verification-workers/`,
+never from the workspace journal, which the work agent can write. The operator's
+own verdict is never held. When verification passes, the door records the held
+verdict through the same command under the original caller
+(`cloister/held-review-verdict.ts`), so every guard runs then and the journal keeps
+its order: `verification.passed`, then `review.verdict`. If the dashboard died in
+between, `recoverUndispatchedReviews` records it.
+
+| Verification ends | The early reviewer |
+| --- | --- |
+| passed | keeps running, or its held verdict is recorded; no second dispatch |
+| failed, also because CI turned red while it ran | is stopped at once |
+| deferred or error | keeps running; its verdict stays held for the retry |
+| a new commit restarted it | is replaced by one for the new commit |
+
+A CI test that turns red after verification passed does not stop a reviewer, so
+the author gets both in one round.
+
+- **One reviewer per commit.** `early-review.json` beside the worker state names the
+  run and the head. A restarted dashboard or a retried verification keeps a running
+  reviewer and a held verdict. A review asked for after a verdict or an abort
+  starts anew.
+- **When the early start fails** (push refused, spawn failed, reviewer died), the
+  review starts after verification, as it did before.
+- **After verification, as before:** the dashboard's `POST /api/review/:id/trigger`
+  and rerun doors, a request boot adoption resumes, and remote workspaces.
+- **Three journal types are no step** (`isPipelineStepEntry`): `review.started`,
+  `review.verdict-held` and `review.reminded`. Readers of the last step see the
+  verification entry around them.
+
+**A verdict never waits for CI either.** The merge gate checks CI on the same commit.
+A reviewer that ended its turn 5 minutes ago without a verdict gets one reminder per
+dispatch from deacon-lite's `remindReviewersWithoutVerdict`
+(`cloister/reviewer-reminder.ts`). PAN-7177's reviewer had waited 50 minutes for a
+cancelled CI run. Not reminded: a convoy parent whose lanes have not all reported, an
+open `pan ask`, a paused issue, and a pane that waits on a person.
+
 ## Verification artifacts (FR-8)
 
 Each verification run writes an immutable artifact named by run time and
@@ -4013,6 +4070,9 @@ One piece of stored pipeline state came back, and it is not a status.
 | `verification.retry-refused` (`deferredAt`, `refusals` or `settled`, `refusal`) | deacon-lite's `recoverStalledReviews` (PAN-5762), when the review route refused its retry of the open deferral, or answered "already running" for a run that has not started (or for the deferring run still rebuilding past its grace, PAN-5766); `settled: true` when the route said no review is needed. Counts refusals across deacon restarts and is the durable retry cooldown |
 | `verification.failed` (`failedCheck: 'test'`, `cycleCount`, `via: 'ci'`) | `cloister/ci-failure-feedback.ts`, when a `verification.tests: ci` project's CI test job is red on the PR head (once per head). It announces the failure itself, so deacon-lite skips it |
 | `review.requested` | `startRequestReviewPipeline` — the one door the HTTP route, `pan review request`, `pan done` and the PR webhook all pass through; also reached over that same door by deacon-lite's `recoverUndispatchedReviews` (source `deacon-lite`), re-requesting a review a dashboard restart left undispatched, and by the conflict-repair review backstop (source `conflict-repair`) |
+| `review.started` (`runId`, `before: 'verification'`) | `cloister/early-review.ts`, before a reviewer starts beside verification (PAN-7335) |
+| `review.verdict-held` (`status`, `runId`, `notes`, `callerId`) | `pan admin specialists done review`, when the verification of the commit is not decided yet (PAN-7335) |
+| `review.reminded` (`runId`, `reviewer`, `idleMinutes`) | deacon-lite's `remindReviewersWithoutVerdict`, before it reminds a reviewer that stopped without a verdict (PAN-7335) |
 | `review.dispatched` | `cloister/review-convoy.ts` `launchConvoyReviewers`, once reviewers exist |
 | `review.redispatched` | deacon-lite's `recoverStalledReviews` |
 | `review.verdict` | `pan admin specialists done review`, once the verdict reaches the forge |
@@ -5266,8 +5326,8 @@ dispatched since its tail. Convoy lanes had the same hole. The routine reads eac
   of the same run does not count.
 - Its transcript has not been written since the stamp. The clock is anchored to
   the dispatch, not to idleness, so a convoy parent that read its prompt and now
-  waits for its lanes is not silent. A reviewer that started and later hung is
-  out of scope.
+  waits for its lanes is not silent. A reviewer that started and later stopped
+  without a verdict gets a reminder instead (PAN-7335).
 - Its run is the current head's run, the issue is unpaused, the reviewer is not
   operator-held (`decideResumeGate`), and the journal has no verdict for the run
   and no `review.aborted` since the stamp.

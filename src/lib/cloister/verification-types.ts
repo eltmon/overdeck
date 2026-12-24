@@ -27,4 +27,6 @@ export interface VerificationRunnerOptions {
   skipPlanChecklist?: boolean;
   /** PAN-2487: receives human-readable gate progress lines (ship-log mirror). */
   onGateLog?: (line: string) => void;
+  /** PAN-7335: called when only the slow gates are left, so a review of this head may start beside them. */
+  onQuickChecksPassed?: () => void;
 }

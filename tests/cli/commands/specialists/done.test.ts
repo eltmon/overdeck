@@ -25,6 +25,8 @@ const {
   mockEmitActivityEntry,
   mockReleaseHeldCodeRabbitReviews,
   mockHoldApprovalForCodeRabbit,
+  mockAdmitVerdict,
+  mockHoldReviewVerdict,
 } = vi.hoisted(() => ({
   mockDiscoverArtifact: vi.fn(),
   mockCommentOnArtifact: vi.fn(),
@@ -40,7 +42,12 @@ const {
   mockEmitActivityEntry: vi.fn(),
   mockReleaseHeldCodeRabbitReviews: vi.fn(async () => 0),
   mockHoldApprovalForCodeRabbit: vi.fn(async () => ({ hold: false, reason: 'test' })),
+  mockAdmitVerdict: vi.fn(),
+  mockHoldReviewVerdict: vi.fn(),
 }));
+
+vi.mock('../../../../src/lib/cloister/early-review.js', () => ({ admitVerdict: mockAdmitVerdict }));
+vi.mock('../../../../src/lib/cloister/held-review-verdict.js', () => ({ holdReviewVerdict: mockHoldReviewVerdict }));
 
 // PAN-6464: this suite records `passed` as an agent on a GitHub feature PR
 // (e.g. the `--run-id` tests below), which would otherwise reach the real
@@ -140,6 +147,7 @@ describe('specialists done command', () => {
     vi.stubEnv('OVERDECK_SESSION_TYPE', '');
     ancestors.ids = [];
     mockGetAgentState.mockReturnValue(null);
+    mockAdmitVerdict.mockReturnValue('record');
     mockForgeApprovalAtHead.mockResolvedValue(undefined);
 
     mockGetIssueWorkspacePath.mockReturnValue('/project/workspaces/feature-pan-1059');
@@ -171,6 +179,44 @@ describe('specialists done command', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+  });
+
+  describe('a verdict before its commit is verified (PAN-7335)', () => {
+    const RUN = 'agent-pan-1059-review-headsha1';
+    const verdict = async (status: 'passed' | 'blocked') => {
+      vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-1059-review');
+      const { doneCommand } = await import('../../../../src/cli/commands/specialists/done.js');
+      await doneCommand('review', 'PAN-1059', { status, runId: RUN, notes: 'why' });
+    };
+
+    it.each(['passed', 'blocked'] as const)('saves %s, posts nothing and tells the author nothing', async (status) => {
+      mockAdmitVerdict.mockReturnValue('hold');
+      await verdict(status);
+      expect(mockHoldReviewVerdict).toHaveBeenCalledWith(expect.any(String), 'PAN-1059', { status, runId: RUN, notes: 'why', callerId: 'agent-pan-1059-review' });
+      expect(mockPostReviewVerdict).not.toHaveBeenCalled();
+      expect(mockDeliverReviewVerdictFeedback).not.toHaveBeenCalled();
+      expect(vi.mocked(console.log).mock.calls.flat().join(' ')).toContain('You are done: do not wait');
+    });
+
+    it('posts it at once when verification passed while it was being saved', async () => {
+      mockAdmitVerdict.mockReturnValueOnce('hold').mockReturnValueOnce('record');
+      await verdict('passed');
+      expect(mockPostReviewVerdict).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives a commit whose verification failed no verdict', async () => {
+      mockAdmitVerdict.mockReturnValue('refuse');
+      await verdict('passed');
+      expect(mockPostReviewVerdict).not.toHaveBeenCalled();
+      expect(mockHoldReviewVerdict).not.toHaveBeenCalled();
+    });
+
+    it("never holds the operator's own verdict", async () => {
+      mockAdmitVerdict.mockReturnValue('hold');
+      const { doneCommand } = await import('../../../../src/cli/commands/specialists/done.js');
+      await doneCommand('review', 'PAN-1059', { status: 'passed' });
+      expect(mockPostReviewVerdict).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('rejects an unknown specialist role', async () => {

@@ -200,4 +200,45 @@ describe('request review pipeline', () => {
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'push failed' }));
     expect(dispatchReview).not.toHaveBeenCalled();
   });
+
+  describe('a review beside verification (PAN-7335)', () => {
+    async function run(outcomes: { verify: (signal: () => void) => Promise<unknown>; settled?: boolean }) {
+      const order: string[] = [];
+      const step = (name: string) => vi.fn(async () => { order.push(name); });
+      let settled = outcomes.settled ?? true;
+      const pipeline = createRequestReviewPipeline();
+      pipeline.start('PAN-7335', {
+        verify: async (signal) => { const outcome = await outcomes.verify(signal); order.push('verified'); return outcome as never; },
+        earlyReview: { start: step('early start'), settle: async () => { order.push('settled'); return settled; }, stop: step('stopped') },
+        pushBranch: step('pushed'), dispatchReview: step('dispatched'),
+        onVerificationFailed: step('failed'), onVerificationError: step('error'), onVerificationDeferred: step('deferred'),
+        onError: (error) => { order.push(`threw ${String(error)}`); },
+      });
+      await vi.waitFor(() => expect(pipeline.isInFlight('PAN-7335')).toBe(false));
+      return order;
+    }
+    const signalled = (outcome: object) => async (signal: () => void) => { signal(); await Promise.resolve(); return outcome; };
+
+    it('starts the review before verification ends, and a pass starts no second one', async () => {
+      expect(await run({ verify: signalled({ outcome: 'passed' }) })).toEqual(['early start', 'verified', 'settled']);
+    });
+
+    it('starts it after the pass when no early one covers the commit', async () => {
+      expect(await run({ verify: async () => ({ outcome: 'passed' }), settled: false })).toEqual(['verified', 'settled', 'pushed', 'dispatched']);
+    });
+
+    it('stops the review at once when verification fails, before anything else', async () => {
+      expect(await run({ verify: signalled({ outcome: 'failed', failedCheck: 'typecheck' }) })).toEqual(['early start', 'verified', 'stopped', 'failed']);
+    });
+
+    it('leaves the reviewer running when verification could not finish', async () => {
+      expect(await run({ verify: signalled({ outcome: 'deferred', reason: 'container down' }) })).toEqual(['early start', 'verified', 'deferred']);
+      expect(await run({ verify: signalled({ outcome: 'error', message: 'worker died' }) })).toEqual(['early start', 'verified', 'error']);
+    });
+
+    it('starts one review per commit when a new commit restarts verification', async () => {
+      const verify = async (signal: () => void) => { signal(); signal(); return { outcome: 'passed' }; };
+      expect((await run({ verify })).filter((name) => name === 'early start')).toHaveLength(2);
+    });
+  });
 });
