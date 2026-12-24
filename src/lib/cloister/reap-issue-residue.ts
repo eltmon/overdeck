@@ -16,6 +16,7 @@ import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
 import { checkWorkspaceUncommittedWork } from '../workspaces/uncommitted-work.js';
 import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
 import type { IssueDockerResidue } from './closed-issue-residue.js';
 
 const execAsync = promisify(exec);
@@ -241,11 +242,16 @@ export async function reapIssueResidue(
       // Git unavailable; nothing to report.
     }
 
-    try {
-      await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath });
-      actions.push(`deleted remote branch ${branchName}`);
-    } catch {
-      // Branch may not exist remotely.
+    // PAN-7128: the operator owns an operator-push issue's remote branch, as an author owns an adopted one.
+    if (operatorPushRefusal(issueId.toUpperCase())) {
+      actions.push(`kept remote branch ${branchName} (push_policy is operator)`);
+    } else {
+      try {
+        await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath });
+        actions.push(`deleted remote branch ${branchName}`);
+      } catch {
+        // Branch may not exist remotely.
+      }
     }
   }
 

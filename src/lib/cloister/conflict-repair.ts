@@ -36,6 +36,7 @@ import {
   type PipelineJournalEntry,
 } from './pipeline-journal.js';
 import { getGuardedReviewRequester, type GuardedReviewRequestOutcome } from './request-review-pipeline.js';
+import { issuePushPolicy } from '../projects/push-policy.js';
 
 export const CONFLICT_REPAIR_INTERVAL_MS = 60_000;
 /** How long one repair may take before a head that still conflicts escalates. */
@@ -71,7 +72,7 @@ const refusalsSurfaced = new Set<string>();
 /** `<issue>:<head>` pairs whose declined conflicting head was already logged. */
 const declinesLogged = new Set<string>();
 /** Guarded-door answers that need the operator: the review will not start on its own. */
-const OPERATOR_REFUSALS = new Set<GuardedReviewRequestOutcome['kind']>(['circuit-breaker', 'no-project', 'dirty-workspace', 'external-worktree']);
+const OPERATOR_REFUSALS = new Set<GuardedReviewRequestOutcome['kind']>(['circuit-breaker', 'no-project', 'dirty-workspace', 'external-worktree', 'awaiting-push']);
 
 export function __resetConflictRepairStateForTests(): void {
   inFlight.clear();
@@ -118,7 +119,9 @@ export function buildConflictRepairPrompt(input: {
     '   - Slash-command manifest: run `npm run generate:slash-commands`.',
     '   - .pan/continues and .pan/specs: pan sync-main already prefers main.',
     '4. Run `npm run typecheck`, `npm run lint`, and `npx vitest run` on the test files the conflict touched.',
-    `5. Commit, push the branch, then run \`pan review request ${issueId}\`. The merged head needs a fresh approval before it can merge.`,
+    issuePushPolicy(issueId) === 'operator' // PAN-7128: only the operator pushes this branch.
+      ? `5. Commit locally, then run \`pan done ${issueId}\`; the operator pushes the merged head, which needs a fresh approval before it can merge.`
+      : `5. Commit, push the branch, then run \`pan review request ${issueId}\`. The merged head needs a fresh approval before it can merge.`,
     "If the conflict cannot be resolved without changing either feature's intent, stop and say so; the pipeline escalates to the operator.",
   ].join('\n');
 }

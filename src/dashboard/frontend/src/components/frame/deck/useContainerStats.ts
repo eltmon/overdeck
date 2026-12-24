@@ -1,10 +1,11 @@
 /**
  * useContainerStats — Docker container stats for the deck's issues (PAN-5293
- * §6.1, F-D4, moved from CommandDeck/index.tsx). Polls `/api/resources` every
- * 5 s, and only while some issue reports containers.
+ * §6.1, F-D4, moved from CommandDeck/index.tsx). Reads `/api/resources` every
+ * 30 s through the `['resources']` query it shares with the Resources page, and
+ * only while some issue reports containers and the tab is visible (PAN-7177).
  */
 
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { ProjectData } from '../../CommandDeck/projectsData';
 
 export interface ContainerStats {
@@ -19,35 +20,23 @@ export interface ContainerStats {
   status: 'running' | 'stopped' | 'unhealthy' | 'restarting';
 }
 
+export const CONTAINER_STATS_REFETCH_MS = 30_000;
+
+async function fetchResources(): Promise<{ containers: ContainerStats[] }> {
+  const res = await fetch('/api/resources');
+  if (!res.ok) throw new Error('Failed to fetch resources');
+  return res.json();
+}
+
 export function useContainerStats(projectsWithSessions: readonly ProjectData[]): Record<string, ContainerStats> {
-  const [containerStats, setContainerStats] = useState<Record<string, ContainerStats>>({});
-
-  // Poll container stats every 5s when issues have containers
-  useEffect(() => {
-    const hasContainers = projectsWithSessions.some((p) =>
-      p.features.some((f) => (f.resourceDetails?.dockerContainerCount ?? 0) > 0),
-    );
-    if (!hasContainers) return;
-
-    const fetchStats = async () => {
-      try {
-        const res = await fetch('/api/resources');
-        if (!res.ok) return;
-        const data = (await res.json()) as { containers: ContainerStats[] };
-        const byName: Record<string, ContainerStats> = {};
-        for (const c of data.containers) {
-          byName[c.name] = c;
-        }
-        setContainerStats(byName);
-      } catch {
-        // ignore
-      }
-    };
-
-    fetchStats();
-    const interval = setInterval(fetchStats, 5000);
-    return () => clearInterval(interval);
-  }, [projectsWithSessions]);
-
-  return containerStats;
+  const hasContainers = projectsWithSessions.some((p) =>
+    p.features.some((f) => (f.resourceDetails?.dockerContainerCount ?? 0) > 0),
+  );
+  const { data } = useQuery({
+    queryKey: ['resources'],
+    queryFn: fetchResources,
+    enabled: hasContainers,
+    refetchInterval: CONTAINER_STATS_REFETCH_MS,
+  });
+  return Object.fromEntries((data?.containers ?? []).map((c) => [c.name, c]));
 }
