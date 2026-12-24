@@ -165,7 +165,7 @@ export function AgentsMenu() {
         <span className="relative hidden items-center gap-[7px] min-[1100px]:inline-flex">
           <span className={`inline-flex max-xl:hidden ${connection ? RATE_COVERED : ''}`}><TokenRateGraph view={view} width={48} height={16} /></span>
           {/* Room for the widest rate, "999k/min": a rate that changes or goes stale moves nothing. */}
-          <span data-testid="token-rate-value" className={`min-w-[7.5ch] text-right tabular-nums text-muted-foreground ${connection ? RATE_COVERED : ''}`}>
+          <span data-testid="token-rate-value" className={`min-w-[6.75ch] text-right tabular-nums text-muted-foreground ${connection ? RATE_COVERED : ''}`}>
             {rateText(view)}
           </span>
           {connection && (
