@@ -1777,7 +1777,9 @@ its plan.
 approved head (`expectedHeadSha`), else the PR head the merge gate approved;
 for a polyrepo merge set, the reviewed head of each repo. It is never the
 server's post-rebase commit, because merge-verify's acceptance hook runs after
-the rebase and is not awaited, so no receipt for that commit can exist yet. The
+the rebase and is not awaited, so no receipt for that commit can exist yet. That
+is why an `enforce` merge does not give its merge slot back to wait for CI on
+such a commit (PAN-7238, [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)). The
 server's own rebase of a reviewed head is accepted under the same rule the
 approval uses (#3983). A head the agent pushed after approval has no approval
 and its older receipts are `stale`.

@@ -9,7 +9,7 @@
 import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { TrainCar } from './boardTypes';
-import { FAILED_PILL, HELD_PILL, READY_PILL, blockedPill, cooldownPill, mergingPill } from './trainCopy';
+import { FAILED_PILL, HELD_PILL, READY_PILL, blockedPill, cooldownPill, mergingPill, waitingPill } from './trainCopy';
 import { useNow } from './useMergeTrainBoard';
 
 export type Tone = 'warning' | 'info' | 'destructive' | 'success' | 'muted';
@@ -60,7 +60,8 @@ export function carTone(state: TrainCar['state']): Tone {
   }
 }
 
-export function CarStatusPill({ car }: { car: Pick<TrainCar, 'issueId' | 'state' | 'mergeAt' | 'step' | 'blockers'> }) {
+/** `waitsFor` is what a queued merge waits for (PAN-7238); it replaces the step count, which would read as progress. */
+export function CarStatusPill({ car, waitsFor }: { car: Pick<TrainCar, 'issueId' | 'state' | 'mergeAt' | 'step' | 'blockers'>; waitsFor?: string | null }) {
   const now = useNow(1000, car.state === 'cooldown');
   const tone = carTone(car.state);
   const testId = `car-pill-${car.issueId}`;
@@ -68,6 +69,9 @@ export function CarStatusPill({ car }: { car: Pick<TrainCar, 'issueId' | 'state'
     case 'cooldown':
       return <Pill tone={tone} testId={testId}>{cooldownPill(car.mergeAt, now)}</Pill>;
     case 'merging':
+      if (waitsFor) {
+        return <Pill tone="muted" testId={testId} title={waitsFor}><span className="max-w-[16rem] truncate">{waitingPill(waitsFor)}</span></Pill>;
+      }
       return <Pill tone={tone} spin testId={testId}>{mergingPill(car.step)}</Pill>;
     case 'blocked':
       return (

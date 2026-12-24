@@ -64,7 +64,7 @@ import { setAgentStoppedNotifier, setAgentStatusChangedNotifier } from '../../li
 import { getAgentState } from '../../lib/agents.js';
 import { saveAgentStateAndEmitEvent } from './services/agent-projection.js';
 import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '../../lib/cloister/agent-status-events.js';
-import { getMergeRun, mergeRunInFlight, resumeQueuedMerges } from './services/merge-queue-service.js';
+import { getMergeRun, mergeRunInFlight, startMergeQueueTick, stopMergeQueueTick } from './services/merge-queue-service.js';
 import { mkdir } from 'node:fs/promises';
 import { getOverdeckHome } from '../../lib/paths.js';
 import { startCliproxyWatchdogForDashboard } from './routes/cliproxy.js';
@@ -771,6 +771,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopTtsSummarizer();
   stopTtsPlayback();
   stopAutoMergeExecutor();
+  stopMergeQueueTick();
   stopConflictRepairPatrol();
   stopPipelinePatrols();
   stopOutOfBandMergePatrol();
@@ -851,7 +852,7 @@ if (await startProjectCiRefillAfterProjectionReady(15 * 60 * 1000) === null) {
 // in-flight when the server died — reset to 'queued' so they resume.
 //
 // fix10: every step below writes to state the primary owns or sets work going
-// that spawns agents (resumeQueuedMerges → merge → post-merge lifecycle →
+// that spawns agents (startMergeQueueTick → merge → post-merge lifecycle →
 // `pan knowledge --retro`; processPendingLifecycle does the same directly;
 // processPendingFeedbackDeliveries writes into the primary's live agent panes).
 // A peer dashboard is a read/UI peer and starts none of it.
@@ -874,7 +875,7 @@ if (isPeerDashboard) {
     }
     // PAN-6944: free the merge slots a spanning merge held when the server stopped; no merge run outlives a restart.
     (await import('../../lib/overdeck/merge-slots.js')).recoverMergeSlotReservations((issueId) => mergeRunInFlight(getMergeRun(issueId)));
-    await resumeQueuedMerges();
+    await startMergeQueueTick();
   } catch (err: any) {
     console.warn(`[overdeck] Failed to reset merge queue: ${err.message}`);
   }
