@@ -1,196 +1,196 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-24T04:39:50.000Z · model: claude-opus-5-6 · open: 811_
+_Last sequenced: 2026-12-24T05:10:22.000Z · model: claude-opus-5-6 · open: 811_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
 |------|-------|------|------------|-----------|------|------------|-------|-----|
 | 1 | PAN-7164 | L | critical | ok |  |  | composer-chat (0.50), github-api (0.50), pipeline-state (0.70) | One lost promise for one project hangs its polls, fills the browser's 6 connections and blocks every send until a dashboard restart. |
-| 2 | PAN-7159 | M | high | ok |  |  | conversation-runtime (0.60) | Changed-files lookup re-sorts all messages per edit; one open 68 MB conversation kept the main thread busy 29.5 of 32.4 s. |
-| 3 | PAN-7160 | M | medium | ok |  |  | composer-chat (0.80) | A lost upload shows 'Uploading…' forever; add a 15 s stall limit, one automatic retry, Retry and cancel, and never lose the text. |
-| 4 | PAN-7174 | S | low | ok |  |  | conversation-list (0.90), e2e-specs (0.70) | Row action buttons: a hover race fails the browser test in CI, a first tap may press a hidden Stop, and a label runs under the menu dots. |
-| 5 | PAN-7198 | M | medium | ok |  |  | xbrief-viewer (0.90) | Issue built without a plan shows a done Plan step and an empty Plan tab; show 'skipped' with a reason, and use the new xBRIEF viewer. |
-| 6 | PAN-7208 | L | medium | ok |  |  | costs (0.50), top-bar (0.90) | Top bar: a 30-minute graph and output tokens per minute beside 'N agents working', fed by one in-memory ring and one push a minute. |
-| 7 | PAN-7195 | S | medium | ok |  |  | composer-chat (0.50) | Merged (#7205): the waiting strip counts a plain sleep timer down and shows its end time. Verify on the dashboard and close. |
-| 8 | PAN-6133 | S | critical | needs-refinement |  |  | agent-isolation (0.50), xbrief-planning (0.50) | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
-| 9 | PAN-6698 | L | critical | ok | ✓ |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
-| 10 | PAN-7156 | L | critical | ok |  |  | agent-liveness (0.50), host-memory (0.80), verification-gates (0.70) | The operator had to reboot: agent work has no CPU, disk or memory limits. Add a low-priority slice, PSI holds and a pause-all action. |
-| 11 | PAN-5527 | M | high | needs-refinement |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
-| 12 | PAN-6008 | S | high | ok |  |  | terminal-delivery (0.50) | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
-| 13 | PAN-6012 | M | high | ok |  |  | agent-liveness (0.50), remote-fly (0.50), terminal-delivery (0.50) | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
-| 14 | PAN-6077 | S | high | ok |  |  | agent-isolation (0.50) | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
-| 15 | PAN-6087 | S | high | ok |  |  | conversation-runtime (0.50) | pan conversations archive always fails 'Missing origin' (route ignores internal token); retried pan handoff spawns a duplicate session. |
-| 16 | PAN-6099 | S | high | ok |  |  | terminal-delivery (0.50) | Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home |
-| 17 | PAN-7199 | M | high | ok |  |  | ci-workflows (0.90), e2e-specs (0.50) | CI job test-e2e takes 28 min; without it CI ends in under 13. It holds every merge and deploy; shard it and keep the check name. |
-| 18 | PAN-6111 | S | high | needs-refinement |  |  | ci-workflows (0.50) | Done on main by PAN-7199 (#7202): bare-host jobs now wait only for the shared dist build, not for typecheck. Verify timing and close. |
-| 19 | PAN-6112 | M | high | needs-refinement |  |  | ci-workflows (0.80), stage-dock (0.50) | Done on main by PAN-7199 (#7202): four browser-test shards and two frontend shards under one test-e2e check. Verify timing and close. |
-| 20 | PAN-6114 | M | high | ok |  |  | reload-deploy (0.50), xbrief-planning (0.70) | Bookkeeping-only .pan pushes restart PR CI and move HEAD under verification (19 of 69 cancellations); batch them, relax task done push rule. |
-| 21 | PAN-6123 | XS | high | ok |  |  | agent-isolation (0.50) | Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test. |
-| 22 | PAN-6176 | M | high | ok |  |  | stage-dock (0.50) | Cap concurrent background child processes so spawn bursts queue instead of starving the event loop; critical spawns exempt. |
-| 23 | PAN-6125 | M | high | ok |  |  | agent-hooks (0.50), agent-isolation (0.50) | Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002. |
-| 24 | PAN-6335 | S | high | ok |  |  | anywhere-account (0.50) | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
-| 25 | PAN-6543 | M | high | ok |  |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
-| 26 | PAN-5833 | M | high | ok |  |  | reload-deploy (0.50) | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
-| 27 | PAN-5381 | S | high | ok |  |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
-| 28 | PAN-5913 | S | high | needs-refinement |  |  | merge-door (0.50), pipeline-state (0.50), spanning-members (0.50) | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
-| 29 | PAN-6423 | S | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
-| 30 | PAN-6009 | S | high | ok |  |  | merge-door (0.50) | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
-| 31 | PAN-5899 | S | high | ok |  |  | connect-integrations (0.50), pipeline-state (0.50), review-pipeline (0.50) | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
-| 32 | PAN-4544 | S | high | ok |  |  | costs (0.80) | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
-| 33 | PAN-6094 | M | high | ok |  |  | costs (0.50) | Unpriced models record no cost event at all (~524k requests lost); record tokens with cost null + priced:false and re-price later |
-| 34 | PAN-5969 | S | high | ok |  |  | agent-hooks (0.50), costs (0.50) | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
-| 35 | PAN-5971 | S | high | needs-refinement |  |  | agent-hooks (0.50) | Mostly done by PAN-7178 (#7196): an index line is added on a session change or once a minute, not per call. Verify and close. |
-| 36 | PAN-5972 | M | high | ok |  |  | workspace-docker (0.50) | Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150. |
-| 37 | PAN-6084 | S | high | ok |  |  | agent-isolation (0.50), setup-onboarding (0.50) | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
-| 38 | PAN-6116 | S | high | ok |  |  | lanes (0.50), verification-gates (0.50) | Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents. |
-| 39 | PAN-6128 | M | high | ok |  |  | conversation-runtime (0.80) | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
-| 40 | PAN-7161 | L | high | ok |  |  | conversation-runtime (0.80) | Remove whole-history reads: one stored index per transcript plus a guard test. Issue says start after PAN-7155 and PAN-7159 are live. |
-| 41 | PAN-7169 | L | high | ok |  |  | cliproxy (0.50), local-models (0.50), plan-usage (0.60) | 82 fetches in 67 files can still hang forever on a body read; move them to withRequestLimit. PAN-7164's helper is on main: unblocked. |
-| 42 | PAN-7176 | L | high | ok |  |  | conversation-runtime (0.40), costs (0.50) | Idle dashboard uses 30% of a core and reads 20 MB/s; target under 5% and 1 MB/s. Measure first; covers PAN-4544, PAN-5970, PAN-6128. |
-| 43 | PAN-7178 | L | high | ok |  |  | agent-hooks (0.80), verification-gates (0.50) | One lint guard spawns a perl per test file, hooks fork on every tool call, and ~/.overdeck/tmp holds 66 GB of leftovers. Includes PAN-6115. |
-| 44 | PAN-7190 | M | high | needs-refinement |  |  |  | Scratch sweep cannot match live agents in the new folder layout, and has no size limit (46 GB). Size limits need operator numbers. |
-| 45 | PAN-7177 | L | high | ok |  |  | composer-chat (0.50), conversation-list (0.50) | Browser cost is unmeasured: 6 connections, 40 queued requests in one tab. Set request, long-task and memory targets and fix the worst. |
-| 46 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
-| 47 | PAN-4551 | L | high | ok |  |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
-| 48 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
-| 49 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
-| 50 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
-| 51 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
-| 52 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
-| 53 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
-| 54 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
-| 55 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
-| 56 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
-| 57 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
-| 58 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
-| 59 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
-| 60 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
-| 61 | PAN-7173 | S | high | ok |  |  | reload-deploy (0.80) | pan reload --green quits after one unanswered version read, so a green build stays undeployed and nobody is told; retry, say why, report it. |
-| 62 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
-| 63 | PAN-6205 | S | high | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), costs (0.50) | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
-| 64 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | Cost hook stamps requests with its own run time and misses a turn's last message, so spend can land on the wrong day; fix the cursor too. |
-| 65 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
-| 66 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
-| 67 | PAN-7193 | S | high | ok |  |  |  | Logs in ~/.overdeck/logs grow without limit (dashboard.log 469 MB); rotate at a fixed size, hook logs from the Deacon. |
-| 68 | PAN-7191 | M | high | ok |  |  |  | pan task takes 0.5 s to start, about 3,100 times in 3 days; bundle effect into the CLI chunks to reach 0.2 s. |
-| 69 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
-| 70 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 71 | PAN-7192 | S | high | ok |  |  |  | Test runs leave temp folders in /tmp; point worker TMPDIR inside the run folder that global-setup already removes. |
-| 72 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
-| 73 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
-| 74 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
-| 75 | PAN-7212 | M | medium | ok |  |  | top-bar (0.50) | The 'Live updates are delayed' banner moves the page 35 px on every restart, so clicks miss; it also failed two browser tests in CI. |
-| 76 | PAN-7210 | M | medium | ok |  |  | e2e-specs (0.50), project-home (0.50) | Opening a conversation from Home hung about 1 in 100 test runs; a real user freeze is not ruled out. Reproduce on GitHub, then fix or close. |
-| 77 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
-| 78 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
-| 79 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
-| 80 | PAN-7187 | S | medium | ok |  |  | costs (0.40) | overdeck.db has no planner statistics, so SQLite read a 2.3M-row table for one query (up to 3.6 s); add a measured PRAGMA optimize. |
-| 81 | PAN-7188 | M | medium | ok |  |  | remote-fly (0.70) | listActiveRemoteAgentStates scans ~8,000 agent folders synchronously, up to 109 ms per call; share one bounded read across callers. |
-| 82 | PAN-7189 | M | medium | ok |  |  | conversation-runtime (0.40) | listConversations reads every conversation row (~35 ms) once per caller; share reads and ask only for the rows and columns needed. |
-| 83 | PAN-7186 | M | medium | ok |  |  | anywhere-account (0.50), costs (0.40) | One idle tab downloads 12.7 MB a minute uncompressed, costly on phones and linked machines; measure first, then send less or answer 304. |
-| 84 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
-| 85 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
-| 86 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
-| 87 | PAN-4217 | S | critical | ok |  |  | xbrief-planning (0.50) | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
-| 88 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
-| 89 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
-| 90 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
-| 91 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 92 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
-| 93 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
-| 94 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
-| 95 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
-| 96 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
-| 97 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
-| 98 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
-| 99 | PAN-4166 | S | critical | ok |  |  | backlog-sequencer (0.50) | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
-| 100 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
-| 101 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
-| 102 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
-| 103 | PAN-6024 | S | high | needs-refinement |  | PAN-6087 | conversation-runtime (0.50) | Same 'Missing origin' failure as PAN-6087, which is being built now. Do not start; check the other CLI routes when that lands. |
-| 104 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
-| 105 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
-| 106 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
-| 107 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
-| 108 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
-| 109 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
-| 110 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
-| 111 | PAN-3532 | S | critical | ok |  |  | agent-liveness (0.50), ci-workflows (0.50) | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
-| 112 | PAN-7175 | S | medium | ok |  |  |  | FeatureItem menu test fails on an 'Actions' section, and CI never runs the file; decide menu or test, then add it to the CI subset. |
-| 113 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
-| 114 | PAN-7128 | M | high | ok |  |  | xbrief-planning (0.80) | pan task done needs a pushed Item: commit, so no-push repos and research items can never close and pan done stays blocked. |
-| 115 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
-| 116 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
-| 117 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
-| 118 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
-| 119 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
-| 120 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
-| 121 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
-| 122 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
-| 123 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
-| 124 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
-| 125 | PAN-4392 | XS | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
-| 126 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
-| 127 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
-| 128 | PAN-6393 | L | high | ok | ✓ |  |  | Epic: make pickup honour hard dependencies and conflict zones, then rework Backlog/Home. Children #6394-6398 filed with PRD. |
-| 129 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
-| 130 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
-| 131 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
-| 132 | PAN-5661 | S | high | ok |  |  | flywheel (0.50) | Issue panel says 'Nothing needs you yet' while the Flywheel lists the issue as needs-you. PAN-7201's shared card should also solve this. |
-| 133 | PAN-5823 | S | high | ok |  |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
-| 134 | PAN-4550 | XS | medium | ok |  |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
-| 135 | PAN-4566 | S | high | ok |  |  | reload-deploy (0.50) | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
-| 136 | PAN-5653 | S | high | ok |  |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
-| 137 | PAN-7118 | L | medium | needs-refinement |  |  | spanning-members (0.90), ticket-workspace-page (0.70) | A ticket holds one PR per project, so a second PR in a repo is left out of its merge count and close. PAN-6979 has merged: unblocked. |
-| 138 | PAN-7137 | L | medium | ok |  |  |  | GET /api/epics/:key lists an epic's tickets with PRs and state; fixes Linear and GitHub child reads. PAN-7130's rule is on main. |
-| 139 | PAN-7138 | L | medium | ok |  | PAN-7137 |  | Store loose PRs, 'waits for' notes, ticket marks and confirmed finds for an epic, with routes and refresh. Needs PAN-7137. |
-| 140 | PAN-7139 | L | medium | ok |  | PAN-7138 | left-column (0.80), project-home (0.60), ticket-workspace-page (0.70) | The epic page at /epics/:key and its row in Workspaces: open next, waits, found PRs. Needs PAN-7138's storage and routes. |
-| 141 | PAN-7111 | M | medium | ok |  |  | resources-page (0.90) | Resources body scrolls +288 px at 480 px and hides 41 controls; tested container-query design. PAN-7060's sweep helper is on main. |
-| 142 | PAN-7112 | M | medium | ok |  |  | backlog-sequencer (0.75) | Backlog, Work Loop, Conversations, Usage and Home clip or scroll sideways when narrow. PAN-7060's sweep helper is on main. |
-| 143 | PAN-7133 | S | medium | ok |  |  | order-books (0.90) | On touch, a tap on an order-book issue title can fire Remove with no confirmation. The PAN-7060 markup that causes it is on main. |
-| 144 | PAN-7135 | M | medium | ok |  |  | conversation-list (0.90) | Mark conversations with something new since you last opened them; server-stored. PAN-7110's rebuilt list is on main. |
-| 145 | PAN-7200 | M | medium | ok |  |  | xbrief-viewer (0.90) | xBRIEF viewer: open in its own window, follow dark mode, and draw the dependency map top to bottom so wide plans fit. |
-| 146 | PAN-7204 | L | medium | ok |  | PAN-7161 | composer-chat (0.80), conversation-runtime (0.50) | Bars at the left edge of a conversation to preview and jump to your messages and bookmarks. Its message list needs PAN-7161's index. |
-| 147 | PAN-7201 | L | medium | ok |  |  | flywheel (0.80), mcp-surface (0.60), project-home (0.70) | pan ask: agents post a question with choices without stopping; Needs-you shows one shared card and one click sends the answer. |
-| 148 | PAN-7070 | S | medium | ok |  |  | top-bar (0.80) | Top bar exception chips keep full text at 768-1279 px and squeeze the crumb to 0-11 px; make them compact. Now unblocked. |
-| 149 | PAN-5193 | XS | high | ok |  |  | xbrief-planning (0.50) | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
-| 150 | PAN-2940 | M | critical | ok |  |  | ci-workflows (0.50) | Three red-mains in one day from direct-push series bypassing PR CI |
-| 151 | PAN-6193 | M | high | ok |  |  | deft-sageox (0.50) | 11 CodeRabbit findings (7 Major) on merged PAN-4593 Semgrep Platform: token leaks to child envs, secret-redaction YAML gaps. |
-| 152 | PAN-3708 | M | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
-| 153 | PAN-3605 | XS | high | ok |  |  |  | Supply chain: lint-effect-diagnostics npx fell back to the registry and ran a squatted unscoped package; pin the scoped local bin. |
-| 154 | PAN-5133 | M | high | ok |  |  |  | pan pause cannot hold a planned issue whose deferred work-agent start is retried; no operator door to stop it. |
-| 155 | PAN-4792 | S | high | ok |  |  | terminal-delivery (0.50) | Paste guard only knows numbered menus; a failed paste presses Enter into unnumbered selects, silently setting defaultMode=auto. |
-| 156 | PAN-3557 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
-| 157 | PAN-3543 | S | critical | ok |  |  | conversation-runtime (0.50) | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
-| 158 | PAN-5808 | M | high | ok |  |  | connect-integrations (0.50) | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
-| 159 | PAN-3314 | M | critical | ok |  |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
-| 160 | PAN-5996 | M | high | ok |  |  | agent-isolation (0.50) | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
-| 161 | PAN-5636 | S | medium | ok |  |  | composer-chat (0.50), conversation-runtime (0.50), workspace-docker (0.50) | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
-| 162 | PAN-6159 | M | medium | ok |  |  | skills (0.50) | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
-| 163 | PAN-6213 | M | medium | ok |  |  | composer-chat (0.50), stage-dock (0.50), workspace-docker (0.50) | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
-| 164 | PAN-5997 | M | medium | ok |  |  | agent-isolation (0.50) | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
-| 165 | PAN-3234 | S | critical | needs-refinement |  |  | agent-liveness (0.50), terminal-delivery (0.50) | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
-| 166 | PAN-5642 | M | medium | ok |  |  | review-pipeline (0.50) | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
-| 167 | PAN-5998 | S | medium | needs-refinement |  |  | agent-isolation (0.50), anywhere-account (0.50) | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
-| 168 | PAN-6002 | M | medium | needs-refinement |  |  | agent-isolation (0.50) | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
-| 169 | PAN-6490 | S | medium | ok |  |  | agent-isolation (0.50) | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
-| 170 | PAN-6004 | XL | high | ok | ✓ |  |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
-| 171 | PAN-5668 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
-| 172 | PAN-3118 | S | critical | needs-refinement |  |  | plan-usage (0.50), xbrief-planning (0.50) | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
-| 173 | PAN-3100 | S | critical | ok |  |  | review-pipeline (0.50) | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
-| 174 | PAN-4213 | M | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
-| 175 | PAN-5909 | XS | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), spanning-members (0.50) | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
-| 176 | PAN-6102 | S | high | ok |  |  | plan-usage (0.50) | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
-| 177 | PAN-3043 | S | critical | needs-refinement |  |  | acp-harness (0.50), plan-usage (0.50) | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
-| 178 | PAN-1824 | S | high | ok |  |  | ci-workflows (0.50) | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
-| 179 | PAN-2421 | XS | high | ok |  |  |  | Server route and CLI tests time out under CI load on unrelated PRs; 7 tests now quarantined. Root-cause the contention. |
-| 180 | PAN-2932 | S | high | ok |  | PAN-2337 | agent-liveness (0.50), reload-deploy (0.50) | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
-| 181 | PAN-6572 | S | high | ok |  |  | pipeline-state (0.50) | Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline. |
-| 182 | PAN-5810 | M | high | needs-refinement |  |  | workspace-docker (0.50) | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
-| 183 | PAN-2337 | XS | critical | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
-| 184 | PAN-6026 | S | medium | ok |  |  | conversation-runtime (0.50) | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
-| 185 | PAN-6158 | S | medium | ok |  |  | flywheel (0.50), project-home (0.50) | Project home Needs-you rows for Flywheel items repeat the bare issue id as title. PAN-7201's shared card should also solve this. |
-| 186 | PAN-6293 | XS | medium | ok |  |  | mcp-surface (0.50) | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
+| 2 | PAN-7218 | M | critical | ok |  |  | host-memory (0.50), verification-gates (0.90) | 27 waiting test gates used 7.3 cores just polling, which keeps CPU pressure high, so the queue admits nothing. Make waiting nearly free. |
+| 3 | PAN-7198 | M | medium | ok |  |  | xbrief-viewer (0.90) | Issue built without a plan shows a done Plan step and an empty Plan tab; show 'skipped' with a reason, and use the new xBRIEF viewer. |
+| 4 | PAN-7208 | L | medium | ok |  |  | costs (0.50), top-bar (0.90) | Top bar: a 30-minute graph and output tokens per minute beside 'N agents working', fed by one in-memory ring and one push a minute. |
+| 5 | PAN-7195 | S | medium | ok |  |  | composer-chat (0.50) | Merged (#7205): the waiting strip counts a plain sleep timer down and shows its end time. Verify on the dashboard and close. |
+| 6 | PAN-6133 | S | critical | needs-refinement |  |  | agent-isolation (0.50), xbrief-planning (0.50) | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
+| 7 | PAN-6698 | L | critical | ok | ✓ |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
+| 8 | PAN-7156 | L | critical | ok |  |  | agent-liveness (0.50), host-memory (0.80), verification-gates (0.70) | The operator had to reboot: agent work has no CPU, disk or memory limits. Add a low-priority slice, PSI holds and a pause-all action. |
+| 9 | PAN-5527 | M | high | needs-refinement |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
+| 10 | PAN-6008 | S | high | ok |  |  | terminal-delivery (0.50) | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
+| 11 | PAN-6012 | M | high | ok |  |  | agent-liveness (0.50), remote-fly (0.50), terminal-delivery (0.50) | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
+| 12 | PAN-6077 | S | high | ok |  |  | agent-isolation (0.50) | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
+| 13 | PAN-6087 | S | high | ok |  |  | conversation-runtime (0.50) | pan conversations archive always fails 'Missing origin' (route ignores internal token); retried pan handoff spawns a duplicate session. |
+| 14 | PAN-6099 | S | high | ok |  |  | terminal-delivery (0.50) | Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home |
+| 15 | PAN-7199 | M | high | ok |  |  | ci-workflows (0.90), e2e-specs (0.50) | CI job test-e2e takes 28 min; without it CI ends in under 13. It holds every merge and deploy; shard it and keep the check name. |
+| 16 | PAN-6111 | S | high | needs-refinement |  |  | ci-workflows (0.50) | Done on main by PAN-7199 (#7202): bare-host jobs now wait only for the shared dist build, not for typecheck. Verify timing and close. |
+| 17 | PAN-6112 | M | high | needs-refinement |  |  | ci-workflows (0.80), stage-dock (0.50) | Done on main by PAN-7199 (#7202): four browser-test shards and two frontend shards under one test-e2e check. Verify timing and close. |
+| 18 | PAN-6114 | M | high | ok |  |  | reload-deploy (0.50), xbrief-planning (0.70) | Bookkeeping-only .pan pushes restart PR CI and move HEAD under verification (19 of 69 cancellations); batch them, relax task done push rule. |
+| 19 | PAN-6123 | XS | high | ok |  |  | agent-isolation (0.50) | Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test. |
+| 20 | PAN-6176 | M | high | ok |  |  | stage-dock (0.50) | Cap concurrent background child processes so spawn bursts queue instead of starving the event loop; critical spawns exempt. |
+| 21 | PAN-6125 | M | high | ok |  |  | agent-hooks (0.50), agent-isolation (0.50) | Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002. |
+| 22 | PAN-6335 | S | high | ok |  |  | anywhere-account (0.50) | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
+| 23 | PAN-6543 | M | high | ok |  |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
+| 24 | PAN-5833 | M | high | ok |  |  | reload-deploy (0.50) | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
+| 25 | PAN-5381 | S | high | ok |  |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
+| 26 | PAN-5913 | S | high | needs-refinement |  |  | merge-door (0.50), pipeline-state (0.50), spanning-members (0.50) | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
+| 27 | PAN-6423 | S | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
+| 28 | PAN-6009 | S | high | ok |  |  | merge-door (0.50) | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
+| 29 | PAN-5899 | S | high | ok |  |  | connect-integrations (0.50), pipeline-state (0.50), review-pipeline (0.50) | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
+| 30 | PAN-4544 | S | high | ok |  |  | costs (0.80) | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
+| 31 | PAN-6094 | M | high | ok |  |  | costs (0.50) | Unpriced models record no cost event at all (~524k requests lost); record tokens with cost null + priced:false and re-price later |
+| 32 | PAN-5969 | S | high | ok |  |  | agent-hooks (0.50), costs (0.50) | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
+| 33 | PAN-5971 | S | high | needs-refinement |  |  | agent-hooks (0.50) | Mostly done by PAN-7178 (#7196): an index line is added on a session change or once a minute, not per call. Verify and close. |
+| 34 | PAN-5972 | M | high | ok |  |  | workspace-docker (0.50) | Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150. |
+| 35 | PAN-6084 | S | high | ok |  |  | agent-isolation (0.50), setup-onboarding (0.50) | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
+| 36 | PAN-6116 | S | high | ok |  |  | lanes (0.50), verification-gates (0.50) | Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents. |
+| 37 | PAN-6128 | M | high | ok |  |  | conversation-runtime (0.80) | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
+| 38 | PAN-7161 | L | high | ok |  |  | conversation-runtime (0.80) | Remove whole-history reads: one stored index per transcript plus a guard test. Issue says start after PAN-7155 and PAN-7159 are live. |
+| 39 | PAN-7169 | L | high | ok |  |  | cliproxy (0.50), local-models (0.50), plan-usage (0.60) | 82 fetches in 67 files can still hang forever on a body read; move them to withRequestLimit. PAN-7164's helper is on main: unblocked. |
+| 40 | PAN-7176 | L | high | ok |  |  | conversation-runtime (0.40), costs (0.50) | Idle dashboard uses 30% of a core and reads 20 MB/s; target under 5% and 1 MB/s. Measure first; covers PAN-4544, PAN-5970, PAN-6128. |
+| 41 | PAN-7178 | L | high | ok |  |  | agent-hooks (0.80), verification-gates (0.50) | One lint guard spawns a perl per test file, hooks fork on every tool call, and ~/.overdeck/tmp holds 66 GB of leftovers. Includes PAN-6115. |
+| 42 | PAN-7190 | M | high | ok |  |  |  | Scratch sweep cannot match live agents in the new folder layout, and has no size limit (46 GB). Size limits need operator numbers. |
+| 43 | PAN-7177 | L | high | ok |  |  | composer-chat (0.50), conversation-list (0.50) | Browser cost is unmeasured: 6 connections, 40 queued requests in one tab. Set request, long-task and memory targets and fix the worst. |
+| 44 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
+| 45 | PAN-4551 | L | high | ok |  |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
+| 46 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
+| 47 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
+| 48 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
+| 49 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
+| 50 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
+| 51 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
+| 52 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
+| 53 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
+| 54 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
+| 55 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
+| 56 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
+| 57 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
+| 58 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
+| 59 | PAN-7222 | M | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.70) | A PR on feature/pan-<n>-part-2 or a closed issue's branch gets no review and nobody is told; adopt follow-ups, report the rest. |
+| 60 | PAN-7173 | S | high | ok |  |  | reload-deploy (0.80) | pan reload --green quits after one unanswered version read, so a green build stays undeployed and nobody is told; retry, say why, report it. |
+| 61 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
+| 62 | PAN-6205 | S | high | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), costs (0.50) | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
+| 63 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | Cost hook stamps requests with its own run time and misses a turn's last message, so spend can land on the wrong day; fix the cursor too. |
+| 64 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
+| 65 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
+| 66 | PAN-7193 | S | high | ok |  |  |  | Logs in ~/.overdeck/logs grow without limit (dashboard.log 469 MB); rotate at a fixed size, hook logs from the Deacon. |
+| 67 | PAN-7191 | M | high | ok |  |  |  | pan task takes 0.5 s to start, about 3,100 times in 3 days; bundle effect into the CLI chunks to reach 0.2 s. |
+| 68 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
+| 69 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
+| 70 | PAN-7192 | S | high | ok |  |  |  | Test runs leave temp folders in /tmp; point worker TMPDIR inside the run folder that global-setup already removes. |
+| 71 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
+| 72 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
+| 73 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
+| 74 | PAN-7212 | M | medium | ok |  |  | top-bar (0.50) | The 'Live updates are delayed' banner moves the page 35 px on every restart, so clicks miss; it also failed two browser tests in CI. |
+| 75 | PAN-7210 | M | medium | ok |  |  | e2e-specs (0.50), project-home (0.50) | Opening a conversation from Home hung about 1 in 100 test runs; a real user freeze is not ruled out. Reproduce on GitHub, then fix or close. |
+| 76 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
+| 77 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
+| 78 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
+| 79 | PAN-7187 | S | medium | ok |  |  | costs (0.40) | overdeck.db has no planner statistics, so SQLite read a 2.3M-row table for one query (up to 3.6 s); add a measured PRAGMA optimize. |
+| 80 | PAN-7188 | M | medium | ok |  |  | remote-fly (0.70) | listActiveRemoteAgentStates scans ~8,000 agent folders synchronously, up to 109 ms per call; share one bounded read across callers. |
+| 81 | PAN-7189 | M | medium | ok |  |  | conversation-runtime (0.40) | listConversations reads every conversation row (~35 ms) once per caller; share reads and ask only for the rows and columns needed. |
+| 82 | PAN-7186 | M | medium | ok |  |  | anywhere-account (0.50), costs (0.40) | One idle tab downloads 12.7 MB a minute uncompressed, costly on phones and linked machines; measure first, then send less or answer 304. |
+| 83 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
+| 84 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
+| 85 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
+| 86 | PAN-4217 | S | critical | ok |  |  | xbrief-planning (0.50) | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
+| 87 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
+| 88 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
+| 89 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
+| 90 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
+| 91 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
+| 92 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
+| 93 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
+| 94 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
+| 95 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
+| 96 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
+| 97 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
+| 98 | PAN-4166 | S | critical | ok |  |  | backlog-sequencer (0.50) | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
+| 99 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
+| 100 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
+| 101 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
+| 102 | PAN-6024 | S | high | needs-refinement |  | PAN-6087 | conversation-runtime (0.50) | Same 'Missing origin' failure as PAN-6087, which is being built now. Do not start; check the other CLI routes when that lands. |
+| 103 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
+| 104 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
+| 105 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
+| 106 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
+| 107 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
+| 108 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
+| 109 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
+| 110 | PAN-3532 | S | critical | ok |  |  | agent-liveness (0.50), ci-workflows (0.50) | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
+| 111 | PAN-7175 | S | medium | ok |  |  |  | FeatureItem menu test fails on an 'Actions' section, and CI never runs the file; decide menu or test, then add it to the CI subset. |
+| 112 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
+| 113 | PAN-7128 | M | high | ok |  |  | xbrief-planning (0.80) | pan task done needs a pushed Item: commit, so no-push repos and research items can never close and pan done stays blocked. |
+| 114 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
+| 115 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
+| 116 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
+| 117 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
+| 118 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
+| 119 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
+| 120 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
+| 121 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
+| 122 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
+| 123 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
+| 124 | PAN-4392 | XS | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
+| 125 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
+| 126 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
+| 127 | PAN-6393 | L | high | ok | ✓ |  |  | Epic: make pickup honour hard dependencies and conflict zones, then rework Backlog/Home. Children #6394-6398 filed with PRD. |
+| 128 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
+| 129 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
+| 130 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
+| 131 | PAN-5661 | S | high | ok |  |  | flywheel (0.50) | Issue panel says 'Nothing needs you yet' while the Flywheel lists the issue as needs-you. PAN-7201's shared card should also solve this. |
+| 132 | PAN-5823 | S | high | ok |  |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
+| 133 | PAN-4550 | XS | medium | ok |  |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
+| 134 | PAN-4566 | S | high | ok |  |  | reload-deploy (0.50) | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
+| 135 | PAN-5653 | S | high | ok |  |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
+| 136 | PAN-7118 | L | medium | needs-refinement |  |  | spanning-members (0.90), ticket-workspace-page (0.70) | A ticket holds one PR per project, so a second PR in a repo is left out of its merge count and close. PAN-6979 has merged: unblocked. |
+| 137 | PAN-7137 | L | medium | ok |  |  |  | GET /api/epics/:key lists an epic's tickets with PRs and state; fixes Linear and GitHub child reads. PAN-7130's rule is on main. |
+| 138 | PAN-7138 | L | medium | ok |  | PAN-7137 |  | Store loose PRs, 'waits for' notes, ticket marks and confirmed finds for an epic, with routes and refresh. Needs PAN-7137. |
+| 139 | PAN-7139 | L | medium | ok |  | PAN-7138 | left-column (0.80), project-home (0.60), ticket-workspace-page (0.70) | The epic page at /epics/:key and its row in Workspaces: open next, waits, found PRs. Needs PAN-7138's storage and routes. |
+| 140 | PAN-7111 | M | medium | ok |  |  | resources-page (0.90) | Resources body scrolls +288 px at 480 px and hides 41 controls; tested container-query design. PAN-7060's sweep helper is on main. |
+| 141 | PAN-7112 | M | medium | ok |  |  | backlog-sequencer (0.75) | Backlog, Work Loop, Conversations, Usage and Home clip or scroll sideways when narrow. PAN-7060's sweep helper is on main. |
+| 142 | PAN-7133 | S | medium | ok |  |  | order-books (0.90) | On touch, a tap on an order-book issue title can fire Remove with no confirmation. The PAN-7060 markup that causes it is on main. |
+| 143 | PAN-7135 | M | medium | ok |  |  | conversation-list (0.90) | Mark conversations with something new since you last opened them; server-stored. PAN-7110's rebuilt list is on main. |
+| 144 | PAN-7200 | M | medium | ok |  |  | xbrief-viewer (0.90) | xBRIEF viewer: open in its own window, follow dark mode, and draw the dependency map top to bottom so wide plans fit. |
+| 145 | PAN-7204 | L | medium | ok |  |  | composer-chat (0.80), conversation-runtime (0.50) | Bars at the left edge of a conversation to preview and jump to your messages and bookmarks. Its message list needs PAN-7161's index. |
+| 146 | PAN-7201 | L | medium | ok |  |  | flywheel (0.80), mcp-surface (0.60), project-home (0.70) | pan ask: agents post a question with choices without stopping; Needs-you shows one shared card and one click sends the answer. |
+| 147 | PAN-7070 | S | medium | ok |  |  | top-bar (0.80) | Top bar exception chips keep full text at 768-1279 px and squeeze the crumb to 0-11 px; make them compact. Now unblocked. |
+| 148 | PAN-5193 | XS | high | ok |  |  | xbrief-planning (0.50) | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
+| 149 | PAN-2940 | M | critical | ok |  |  | ci-workflows (0.50) | Three red-mains in one day from direct-push series bypassing PR CI |
+| 150 | PAN-6193 | M | high | ok |  |  | deft-sageox (0.50) | 11 CodeRabbit findings (7 Major) on merged PAN-4593 Semgrep Platform: token leaks to child envs, secret-redaction YAML gaps. |
+| 151 | PAN-3708 | M | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
+| 152 | PAN-3605 | XS | high | ok |  |  |  | Supply chain: lint-effect-diagnostics npx fell back to the registry and ran a squatted unscoped package; pin the scoped local bin. |
+| 153 | PAN-5133 | M | high | ok |  |  |  | pan pause cannot hold a planned issue whose deferred work-agent start is retried; no operator door to stop it. |
+| 154 | PAN-4792 | S | high | ok |  |  | terminal-delivery (0.50) | Paste guard only knows numbered menus; a failed paste presses Enter into unnumbered selects, silently setting defaultMode=auto. |
+| 155 | PAN-3557 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
+| 156 | PAN-3543 | S | critical | ok |  |  | conversation-runtime (0.50) | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
+| 157 | PAN-5808 | M | high | ok |  |  | connect-integrations (0.50) | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
+| 158 | PAN-3314 | M | critical | ok |  |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
+| 159 | PAN-5996 | M | high | ok |  |  | agent-isolation (0.50) | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
+| 160 | PAN-5636 | S | medium | ok |  |  | composer-chat (0.50), conversation-runtime (0.50), workspace-docker (0.50) | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
+| 161 | PAN-6159 | M | medium | ok |  |  | skills (0.50) | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
+| 162 | PAN-6213 | M | medium | ok |  |  | composer-chat (0.50), stage-dock (0.50), workspace-docker (0.50) | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
+| 163 | PAN-5997 | M | medium | ok |  |  | agent-isolation (0.50) | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
+| 164 | PAN-3234 | S | critical | needs-refinement |  |  | agent-liveness (0.50), terminal-delivery (0.50) | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
+| 165 | PAN-5642 | M | medium | ok |  |  | review-pipeline (0.50) | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
+| 166 | PAN-5998 | S | medium | needs-refinement |  |  | agent-isolation (0.50), anywhere-account (0.50) | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
+| 167 | PAN-6002 | M | medium | needs-refinement |  |  | agent-isolation (0.50) | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
+| 168 | PAN-6490 | S | medium | ok |  |  | agent-isolation (0.50) | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
+| 169 | PAN-6004 | XL | high | ok | ✓ |  |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
+| 170 | PAN-5668 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
+| 171 | PAN-3118 | S | critical | needs-refinement |  |  | plan-usage (0.50), xbrief-planning (0.50) | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
+| 172 | PAN-3100 | S | critical | ok |  |  | review-pipeline (0.50) | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
+| 173 | PAN-4213 | M | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
+| 174 | PAN-5909 | XS | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), spanning-members (0.50) | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
+| 175 | PAN-6102 | S | high | ok |  |  | plan-usage (0.50) | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
+| 176 | PAN-3043 | S | critical | needs-refinement |  |  | acp-harness (0.50), plan-usage (0.50) | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
+| 177 | PAN-1824 | S | high | ok |  |  | ci-workflows (0.50) | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
+| 178 | PAN-2421 | XS | high | ok |  |  |  | Server route and CLI tests time out under CI load on unrelated PRs; 7 tests now quarantined. Root-cause the contention. |
+| 179 | PAN-2932 | S | high | ok |  | PAN-2337 | agent-liveness (0.50), reload-deploy (0.50) | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
+| 180 | PAN-6572 | S | high | ok |  |  | pipeline-state (0.50) | Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline. |
+| 181 | PAN-5810 | M | high | needs-refinement |  |  | workspace-docker (0.50) | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
+| 182 | PAN-2337 | XS | critical | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
+| 183 | PAN-6026 | S | medium | ok |  |  | conversation-runtime (0.50) | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
+| 184 | PAN-6158 | S | medium | ok |  |  | flywheel (0.50), project-home (0.50) | Project home Needs-you rows for Flywheel items repeat the bare issue id as title. PAN-7201's shared card should also solve this. |
+| 185 | PAN-6293 | XS | medium | ok |  |  | mcp-surface (0.50) | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
+| 186 | PAN-7221 | S | medium | needs-refinement |  |  | xbrief-planning (0.50), xbrief-viewer (0.80) | The plan viewer's inspection policy does nothing, and changing it edits the finalized spec. Decide: remove it, or make it work. |
 | 187 | PAN-6384 | XS | medium | ok |  |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
 | 188 | PAN-2957 | XS | high | ok |  | PAN-2337 | reload-deploy (0.50) | npm run build intermittently produces stale frontend bundles |
 | 189 | PAN-2758 | S | critical | needs-refinement |  |  | agent-liveness (0.50) | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
@@ -823,321 +823,321 @@ _Last sequenced: 2026-12-24T04:39:50.000Z · model: claude-opus-5-6 · open: 811
 
 New this pass and already in review, so it is pinned at the top. On 2026-12-23 the operator could not send messages or pictures for about 20 minutes on an idle machine, and only a restart fixed it. The issue asks for time limits on shared in-flight reads, isolation between projects, and sends that never wait behind polling. PAN-7169 extends its withRequestLimit helper to the remaining fetches.
 
-### PAN-7159 (rank 2)
+### PAN-7218 (rank 2)
 
-New this pass and already in review, so it is pinned at the top. A CPU profile of the live dashboard names turnIdAt as the cause, and the operator could not send a picture while it blocked the server. The fix is specific: build the turn index once per parse result and look up by binary search. PAN-7161 builds on it.
+New this pass and already in review, so it is pinned near the top. Every waiter reads the whole queue and scans /proc once a second, so the cost grows with the square of the queue and the resulting CPU pressure stops the queue itself. That slows every agent's verification. The admission rules must stay exactly the same. It removes one cause of the machine load in PAN-7156 but does not replace that issue, and the two share the verification-gates zone.
 
-### PAN-7160 (rank 3)
-
-New this pass and already in planning, so it is pinned after PAN-7159, whose blocked server exposed it. The cause is one fetch without a time limit or cancel in composerStore.ts. It does not wait for PAN-7159, because a dropped connection causes the same stuck card.
-
-### PAN-7174 (rank 4)
-
-New this pass and already in review, so it is pinned after the other in-pipeline review follow-ups rather than ranked on impact. The CI race is a flake seen once; the possible tap on an invisible Stop button is the part that could end a session, and the issue says none of the three points has been checked in a live browser yet.
-
-### PAN-7198 (rank 5)
+### PAN-7198 (rank 3)
 
 New this pass and already in planning, so it is pinned after the other in-pipeline issues. The progress line and the Plan tab contradict each other on every issue that started without a plan, and the causes are traced to phaseRailState and XBriefViewer. It shares the xBRIEF viewer with PAN-7200.
 
-### PAN-7208 (rank 6)
+### PAN-7208 (rank 4)
 
 New operator request, already in planning, so it is pinned after the other in-pipeline issues. The design, performance limits and tests are specific. Its draft decides to ship with the times the cost hook records today and gets more exact when PAN-7211 lands, so PAN-7211 does not hold it.
 
-### PAN-7195 (rank 7)
+### PAN-7195 (rank 5)
 
 New to the sequence and already merged, so it is pinned after the other in-pipeline operator requests. Only the check on main and the close-out are left, and nothing depends on it.
 
-### PAN-6133 (rank 8)
+### PAN-6133 (rank 6)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
 
-### PAN-6698 (rank 9)
+### PAN-6698 (rank 7)
 
 New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit returned 403 for 20 minutes and stalled merges and deploys, so GitHub polling now caps pipeline throughput. The first phase is a PRD that inventories every GitHub caller and replaces agent and Flywheel polling with a webhook-fed store and wait verbs; it ranks with the other critical pipeline blockers because every merge, review and close-out caller depends on that quota.
 
-### PAN-7156 (rank 10)
+### PAN-7156 (rank 8)
 
 New substrate-improvement issue, placed with the critical blockers: on 2026-12-23 background agent work made the operator's workstation unusable and forced a reboot, which stops every agent as well as the operator. The memory governor never held anything back because about 17 GB was still available, and CPU pressure only warns. It overlaps PAN-3314 (one cgroup holds every agent), so plan the systemd slice layout for both together. It also changes when gates may start, so it shares the verification-gates zone with the other gate-queue issues; PAN-7146 has now landed. PAN-7155 was one cause of the load but does not have to land first. The issue asks for a supervised handoff because this is governor code.
 
-### PAN-5527 (rank 11)
+### PAN-5527 (rank 9)
 
 Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining scope (resuming an interrupted promotion) can now be refined.
 
-### PAN-6008 (rank 12)
+### PAN-6008 (rank 10)
 
 New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.
 
-### PAN-6012 (rank 13)
+### PAN-6012 (rank 11)
 
 New bug found by the PAN-5960 smoke test: a failed kickoff counts as delivered and remote liveness reads the local backend, so a paid Fly machine idled 16 hours unnoticed. It wastes money silently and blocks remote work, so it ranks with the other start/hand-off strand bugs; it shares the echo-confirm 502 root with PAN-3560.
 
-### PAN-6077 (rank 14)
+### PAN-6077 (rank 12)
 
 Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked; rank kept at 16. Any agent token can read every pending request, and a tampered conversation row could redirect a delivered file.
 
-### PAN-6087 (rank 15)
+### PAN-6087 (rank 13)
 
 New substrate-improvement bug: the CLI archive verb has never worked and a retried handoff double-spawns agents in one worktree, so it sits with the other substrate reliability bugs at rank 16.
 
-### PAN-6099 (rank 16)
+### PAN-6099 (rank 14)
 
 New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.
 
-### PAN-7199 (rank 17)
+### PAN-7199 (rank 15)
 
 New substrate issue, placed ahead of PAN-6111 and PAN-6112 because it names today's longest CI job with numbers from a run on 2026-12-24. Main tests one commit at a time, so the 28 minutes are also the time between two deploys. It takes over what is left of PAN-6112, whose split of test-e2e into two jobs is already on main.
 
-### PAN-6111 (rank 18)
+### PAN-6111 (rank 16)
 
 Rank held: the issue was updated but its body still asks only for what PAN-7199 put on main. The pack step is in a separate dist job, and bare-host-linux needs only that job. Compare the start time on a recent run, then close.
 
-### PAN-6112 (rank 19)
+### PAN-6112 (rank 17)
 
 Rank held, but there is nothing left to build: the split and the sharding of the frontend subset are both on main. Compare the run time on a recent run, then close.
 
-### PAN-6114 (rank 20)
+### PAN-6114 (rank 18)
 
 Rank held. PAN-7128 is on main but lets pan task done accept a local commit only when push_policy is operator, so the default rule this issue wants to relax still forces a push for each closed item. PAN-7199 makes each restarted CI run shorter, not rarer.
 
-### PAN-6123 (rank 21)
+### PAN-6123 (rank 19)
 
 New issue: the isolation policy denies a path the browser host no longer uses, so isolated agents can read the real profile directory, which holds session cookies; the fix is a one-constant change with a test, so it ranks with the other small high-value substrate fixes.
 
-### PAN-6176 (rank 22)
+### PAN-6176 (rank 20)
 
 New split from PAN-6174 (item 4). Substrate hardening that bounds spawn bursts the PAN-6151/6174 count reductions leave unbounded; not pipeline-blocking, so it sits with the other high-importance dashboard performance work at 16.
 
-### PAN-6125 (rank 23)
+### PAN-6125 (rank 21)
 
 New issue from the PAN-6110 hotfix review: a symlink-following hook install and leftover transient git-dir placeholders can break host git, and item 2 is the open design question of PAN-6002, so this ranks just above it in the substrate band.
 
-### PAN-6335 (rank 24)
+### PAN-6335 (rank 22)
 
 New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.
 
-### PAN-6543 (rank 25)
+### PAN-6543 (rank 23)
 
 New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.
 
-### PAN-5833 (rank 26)
+### PAN-5833 (rank 24)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
 
-### PAN-5381 (rank 27)
+### PAN-5381 (rank 25)
 
 New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: about 40 call sites, several on poll paths, each pay (projects+1) synchronous realpath calls, so it is the next-largest cause of a frozen dashboard after the orphan scan. Small, verified in code, with a mechanical acceptance test, so it ranks directly after PAN-5369.
 
-### PAN-5913 (rank 28)
+### PAN-5913 (rank 26)
 
 New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.
 
-### PAN-6423 (rank 29)
+### PAN-6423 (rank 27)
 
 Rank held; PAN-6987 merged as #7069 and limits hasTrailerCommit to HEAD minus origin/<target branch>, which is the fix this issue asks for, so only a check on main and close-out remain.
 
-### PAN-6009 (rank 30)
+### PAN-6009 (rank 28)
 
 New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
 
-### PAN-5899 (rank 31)
+### PAN-5899 (rank 29)
 
 New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the /trigger route still refuses a follow-up PR that the request route accepts, so it ranks just behind PAN-5868 in the high tier despite its stated Low priority; each fix is small with named tests.
 
-### PAN-4544 (rank 32)
+### PAN-4544 (rank 30)
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small. PAN-7211 changes the cursor of the same route, so the two must not be built at the same time.
 
-### PAN-6094 (rank 33)
+### PAN-6094 (rank 31)
 
 New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
 
-### PAN-5969 (rank 34)
+### PAN-5969 (rank 32)
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
-### PAN-5971 (rank 35)
+### PAN-5971 (rank 33)
 
 Rank held, but little is left to build. The heartbeat hook on main skips the line when the session, model and path are unchanged and the last line is under 60 seconds old, which also keeps the activity signal for restart recovery. A long session still gains up to one line a minute, so decide whether that meets the acceptance text.
 
-### PAN-5972 (rank 36)
+### PAN-5972 (rank 34)
 
 PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
 
-### PAN-6084 (rank 37)
+### PAN-6084 (rank 35)
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
-### PAN-6116 (rank 38)
+### PAN-6116 (rank 36)
 
 New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
 
-### PAN-6128 (rank 39)
+### PAN-6128 (rank 37)
 
 New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show "Couldn't load history" under load, and the fix is self-contained with clear acceptance.
 
-### PAN-7161 (rank 40)
+### PAN-7161 (rank 38)
 
 New substrate issue placed directly after PAN-7155 in the dashboard performance tier. Six separate issues each fixed one more function that read the whole history; this one removes the pattern and adds a guard that counts messages visited. The body says to start only after PAN-7155 and PAN-7159 are live and to measure again first, so both hold it back.
 
-### PAN-7169 (rank 41)
+### PAN-7169 (rank 39)
 
 Rank held. PAN-7164 has merged, so the withRequestLimit helper, the lint and the baseline file this issue empties are on main and nothing holds it back. It removes the remaining places where the same hang can happen again. The change is mechanical and can be split, starting with the code the server runs in the background.
 
-### PAN-7176 (rank 42)
+### PAN-7176 (rank 40)
 
 New substrate issue from the performance sweep the operator asked for on 2026-12-23, placed at the end of the dashboard performance tier. It is a measurement sweep with clear numeric targets, while the concrete fixes it names (PAN-4544, PAN-5970, PAN-6128) are already ranked in this tier and can start without it. It must check what the merged PAN-7155 already solved for PAN-6128.
 
-### PAN-7178 (rank 43)
+### PAN-7178 (rank 41)
 
 New substrate issue from the operator's 2026-12-23 performance sweep, placed directly after PAN-7176. The cost falls on every agent and on the workstation: one lint run started 736 processes and threads per second, the same day the operator had to reboot (PAN-7156). Nothing that exists in the temporary folder may be deleted; the issue asks for a list for the operator. PAN-6115 stays separately pickable.
 
-### PAN-7190 (rank 44)
+### PAN-7190 (rank 42)
 
 New substrate follow-up from PAN-7178, placed directly after it. The 14-day sweep could delete a live agent's scratch files from 2026-12-24 on. PAN-7178's branch stops that by leaving every folder it cannot identify, so this issue must build on that change; until it lands, new-layout folders are never removed. The size rule deletes files that exist today, so the operator must choose the limits first.
 
-### PAN-7177 (rank 45)
+### PAN-7177 (rank 43)
 
 New substrate issue from the operator's 2026-12-23 performance sweep, placed last of its three areas because PAN-7164 has already landed the fix for sends that waited behind polling. It is measurement first, with targets for idle requests, typing delay and conversation switching. PAN-5180 belongs to this area and moves up with it.
 
-### PAN-7102 (rank 46)
+### PAN-7102 (rank 44)
 
 Rank kept now that PAN-6965 has merged: its order-book release fix and gate checks are on main, but they have no effect through this path, because the gates run only in the Deacon process, where the shared issue service never starts, so every release source is refused with labels-unavailable. It still needs a decision between supplying labels (with five safety gaps to settle) and deleting the path.
 
-### PAN-4551 (rank 47)
+### PAN-4551 (rank 45)
 
 Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
 
-### PAN-6556 (rank 48)
+### PAN-6556 (rank 46)
 
 New issue ranked with the other lane-lifecycle fixes (PAN-6258, PAN-6016) because leaked app-servers held about 11 GiB of RAM and squeezed quality-gate admission for every project; the body has clear acceptance checks and asks for supervised review.
 
-### PAN-5970 (rank 49)
+### PAN-5970 (rank 47)
 
 New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
 
-### PAN-6088 (rank 50)
+### PAN-6088 (rank 48)
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
-### PAN-6210 (rank 51)
+### PAN-6210 (rank 49)
 
 New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.
 
-### PAN-6504 (rank 52)
+### PAN-6504 (rank 50)
 
 New issue: a verified one-function fix in src/lib/harness-resolve.ts (cache only positive results) that unblocks non-Claude harness spawns after install without a restart; ranked with other small high-value spawn and substrate fixes.
 
-### PAN-6016 (rank 53)
+### PAN-6016 (rank 51)
 
 New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
 
-### PAN-6332 (rank 54)
+### PAN-6332 (rank 52)
 
 New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.
 
-### PAN-6334 (rank 55)
+### PAN-6334 (rank 53)
 
 New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.
 
-### PAN-6494 (rank 56)
+### PAN-6494 (rank 54)
 
 New follow-up on a critical substrate performance fix. Two Major findings could bring back stale or failed lanes reads, so it ranks with the other high CodeRabbit follow-ups on merged substrate work.
 
-### PAN-6539 (rank 57)
+### PAN-6539 (rank 55)
 
 New follow-up to PAN-6514, whose PR #6537 merged with eight unsettled CodeRabbit findings; five are Major correctness gaps in the opt-in acceptance-evidence merge gate (the check is not bound to the artifact that merges, an unreadable newer receipt can restore an older pass, invalid-value formatting can disable enforcement, the policy is not resolved at the reviewed commit). The gate is opt-in so blast radius is limited, but a merge gate that can be silently bypassed undermines the verified-delivery campaign, so it ranks with other Major merge-path follow-ups such as PAN-6494.
 
-### PAN-6499 (rank 58)
+### PAN-6499 (rank 56)
 
 New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before its CodeRabbit review settled. One Major finding (first-write keys recorded against an unverified replacement) can still drop or double-count cost events, so it sits beside its parent; the four Minor findings keep it small.
 
-### PAN-6502 (rank 59)
+### PAN-6502 (rank 57)
 
 New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings concern the new git-dir-fs fast path, where a fingerprint that misses upstream or remote refs can serve stale branch data, so it sits with the other substrate follow-ups such as PAN-6494.
 
-### PAN-4675 (rank 60)
+### PAN-4675 (rank 58)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
 
-### PAN-7173 (rank 61)
+### PAN-7222 (rank 59)
+
+New substrate issue, placed after PAN-4675 with the other defects that end a pipeline step without telling anyone. It happened twice on 2026-12-23: one PR waited 40 minutes, and pan pr wait waited for a review that could not come. Opening the PR again on the right branch is a working fallback, so it ranks below the performance tier. PAN-7097 is related but covers the merge of external worktrees, so neither waits for the other.
+
+### PAN-7173 (rank 60)
 
 New substrate issue placed after PAN-4675, the same class of defect: one transient failure ends a pipeline step for good. It delayed a green deploy on 2026-12-23 until someone looked. The cause is traced to a single try in readRunningBuildCommit, the fix is small and the tests are named. A second run works, so it ranks below the performance tier.
 
-### PAN-4705 (rank 62)
+### PAN-4705 (rank 61)
 
 New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
 
-### PAN-6205 (rank 63)
+### PAN-6205 (rank 62)
 
 New issue. Spend for every non-Anthropic Claude Code transcript collapses to one event, so cost totals and the PAN-6086 public report undercount; it sits beside PAN-6094 (unpriced usage dropped) at the same data-loss severity, with a clear per-entry synthetic key fix.
 
-### PAN-7211 (rank 64)
+### PAN-7211 (rank 63)
 
 New this pass, placed beside PAN-6205, the other defect that makes recorded cost wrong. On one machine 16.8% of output landed in the wrong minute and one row was 9.5 hours late. The cause is traced to one line and the fix is small, but the stream cursor must change with it. PAN-7178 has merged and changed when the hook records costs, but main still stamps rows with the current time, so build on that version. PAN-4544 covers the same route.
 
-### PAN-6093 (rank 65)
+### PAN-6093 (rank 64)
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
-### PAN-6117 (rank 66)
+### PAN-6117 (rank 65)
 
 New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
 
-### PAN-7193 (rank 67)
+### PAN-7193 (rank 66)
 
 New substrate follow-up from PAN-7178, so the high floor applies. The fix is small and clear, but unbounded logs cost disk space slowly and block nothing, so it sits in the small-hardening band.
 
-### PAN-7191 (rank 68)
+### PAN-7191 (rank 67)
 
-New substrate follow-up from PAN-7178, so the high floor applies. The cause is profiled and the target is measurable. The saving is about 0.3 s per call, so it ranks in the small-hardening band below the performance tier.
+Rank held: the issue was updated, but its body gives no reason to move it. The cause is profiled and the target is measurable, and the saving is about 0.3 s per call, so it stays in the small-hardening band below the performance tier.
 
-### PAN-6301 (rank 69)
+### PAN-6301 (rank 68)
 
 New PAN-6231 follow-up with a substrate label, so the high floor applies. It is explicitly non-blocking and isolation is off by default, so it sits in the small-hardening band at 24 rather than beside the audit findings at 20.
 
-### PAN-6302 (rank 70)
+### PAN-6302 (rank 69)
 
 New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.
 
-### PAN-7192 (rank 71)
+### PAN-7192 (rank 70)
 
 New substrate follow-up from PAN-7178, so the high floor applies. The folders are small and the change is one place in tests/global-setup.ts, with a check for socket path length, so it closes the small-hardening band.
 
-### PAN-6586 (rank 72)
+### PAN-6586 (rank 71)
 
 Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Sleep-then-assert waits pass only when the sleep is long enough, so they are the direct cause of the CI flakes that redden unrelated PRs; ranked beside PAN-6561, the same flake class. Needs the eventually() helper and wall-clock ratchet PAN-6580 adds.
 
-### PAN-6561 (rank 73)
+### PAN-6561 (rank 72)
 
 New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.
 
-### PAN-6587 (rank 74)
+### PAN-6587 (rank 73)
 
 Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Assertions on real elapsed time fail under shard load, so they share the flake class of PAN-6561; ranked beside it. Needs the wall-clock lint baseline PAN-6580 adds.
 
-### PAN-7212 (rank 75)
+### PAN-7212 (rank 74)
 
 New this pass, placed at the end of the CI flake group because the page shift made two browser tests fail at random and blocked two deploys on 2026-12-23. Users meet it on every dashboard restart. The expected result and the test are specific; the placement of the banner is a small design choice the issue leaves to the style guide.
 
-### PAN-7210 (rank 76)
+### PAN-7210 (rank 75)
 
 New this pass, placed after PAN-7212 with the other sources of random browser-test failures. It would rank higher if a user could meet the freeze, but it has only been seen under the test's fake clock. The first step is an investigation with a CPU profile.
 
-### PAN-4555 (rank 77)
+### PAN-4555 (rank 76)
 
 Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
 
-### PAN-4572 (rank 78)
+### PAN-4572 (rank 77)
 
 PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocked; rank held at 19 near the top tier because its offenders are already measured and file-referenced.
 
-### PAN-5180 (rank 79)
+### PAN-5180 (rank 78)
 
 Moved up from 465: PAN-7177, the browser part of the performance sweep the operator asked for on 2026-12-23, names this issue as part of its area. It sits beside PAN-4572, the other known browser-side performance follow-up.
 
-### PAN-7187 (rank 80)
+### PAN-7187 (rank 79)
 
 New follow-up from PAN-7176. The one query known to be wrong is already fixed on main by #7184, so this guards against the next one; it leads the three small dashboard performance follow-ups because a bad plan can block the main thread for seconds.
+
+### PAN-7188 (rank 80)
+
+New follow-up from PAN-7176, one of the exceptions to its 50 ms limit. It affects every dashboard, but each call is far shorter than the stalls in the top performance tier, and making it asynchronous touches all callers including the spend cap.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1146,7 +1146,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-24T04:39:50.000Z",
+  "generatedAt": "2026-12-24T05:10:22.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 811,
@@ -1711,73 +1711,33 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
       "planning": "auto"
     },
     {
-      "issue": "PAN-7159",
+      "issue": "PAN-7218",
       "rank": 2,
       "size": "M",
-      "importance": "high",
-      "score": 82,
+      "importance": "critical",
+      "score": 84,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
         {
-          "zone": "conversation-runtime",
+          "zone": "host-memory",
           "source": "ai-inferred",
-          "confidence": 0.6
-        }
-      ],
-      "why": "Changed-files lookup re-sorts all messages per edit; one open 68 MB conversation kept the main thread busy 29.5 of 32.4 s.",
-      "rationale": "New this pass and already in review, so it is pinned at the top. A CPU profile of the live dashboard names turnIdAt as the cause, and the operator could not send a picture while it blocked the server. The fix is specific: build the turn index once per parse result and look up by binary search. PAN-7161 builds on it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-7160",
-      "rank": 3,
-      "size": "M",
-      "importance": "medium",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "composer-chat",
-          "source": "ai-inferred",
-          "confidence": 0.8
-        }
-      ],
-      "why": "A lost upload shows 'Uploading…' forever; add a 15 s stall limit, one automatic retry, Retry and cancel, and never lose the text.",
-      "rationale": "New this pass and already in planning, so it is pinned after PAN-7159, whose blocked server exposed it. The cause is one fetch without a time limit or cancel in composerStore.ts. It does not wait for PAN-7159, because a dropped connection causes the same stuck card.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-7174",
-      "rank": 4,
-      "size": "S",
-      "importance": "low",
-      "score": 42,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "conversation-list",
-          "source": "ai-inferred",
-          "confidence": 0.9
+          "confidence": 0.5
         },
         {
-          "zone": "e2e-specs",
+          "zone": "verification-gates",
           "source": "ai-inferred",
-          "confidence": 0.7
+          "confidence": 0.9
         }
       ],
-      "why": "Row action buttons: a hover race fails the browser test in CI, a first tap may press a hidden Stop, and a label runs under the menu dots.",
-      "rationale": "New this pass and already in review, so it is pinned after the other in-pipeline review follow-ups rather than ranked on impact. The CI race is a flake seen once; the possible tap on an invisible Stop button is the part that could end a session, and the issue says none of the three points has been checked in a live browser yet.",
+      "why": "27 waiting test gates used 7.3 cores just polling, which keeps CPU pressure high, so the queue admits nothing. Make waiting nearly free.",
+      "rationale": "New this pass and already in review, so it is pinned near the top. Every waiter reads the whole queue and scans /proc once a second, so the cost grows with the square of the queue and the resulting CPU pressure stops the queue itself. That slows every agent's verification. The admission rules must stay exactly the same. It removes one cause of the machine load in PAN-7156 but does not replace that issue, and the two share the verification-gates zone.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-7198",
-      "rank": 5,
+      "rank": 3,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -1797,7 +1757,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7208",
-      "rank": 6,
+      "rank": 4,
       "size": "L",
       "importance": "medium",
       "score": 50,
@@ -1822,7 +1782,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7195",
-      "rank": 7,
+      "rank": 5,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -1842,7 +1802,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6133",
-      "rank": 8,
+      "rank": 6,
       "size": "S",
       "importance": "critical",
       "score": 70,
@@ -1867,7 +1827,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6698",
-      "rank": 9,
+      "rank": 7,
       "size": "L",
       "importance": "critical",
       "score": 82,
@@ -1882,7 +1842,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7156",
-      "rank": 10,
+      "rank": 8,
       "size": "L",
       "importance": "critical",
       "score": 82,
@@ -1912,7 +1872,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5527",
-      "rank": 11,
+      "rank": 9,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -1937,7 +1897,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6008",
-      "rank": 12,
+      "rank": 10,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -1957,7 +1917,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6012",
-      "rank": 13,
+      "rank": 11,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -1987,7 +1947,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6077",
-      "rank": 14,
+      "rank": 12,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2007,7 +1967,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6087",
-      "rank": 15,
+      "rank": 13,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2027,7 +1987,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6099",
-      "rank": 16,
+      "rank": 14,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2047,7 +2007,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7199",
-      "rank": 17,
+      "rank": 15,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -2072,7 +2032,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6111",
-      "rank": 18,
+      "rank": 16,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2092,7 +2052,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6112",
-      "rank": 19,
+      "rank": 17,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2117,7 +2077,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6114",
-      "rank": 20,
+      "rank": 18,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2142,7 +2102,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6123",
-      "rank": 21,
+      "rank": 19,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -2162,7 +2122,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6176",
-      "rank": 22,
+      "rank": 20,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2182,7 +2142,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6125",
-      "rank": 23,
+      "rank": 21,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2207,7 +2167,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6335",
-      "rank": 24,
+      "rank": 22,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -2227,7 +2187,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6543",
-      "rank": 25,
+      "rank": 23,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2241,7 +2201,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5833",
-      "rank": 26,
+      "rank": 24,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2261,7 +2221,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5381",
-      "rank": 27,
+      "rank": 25,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -2275,7 +2235,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5913",
-      "rank": 28,
+      "rank": 26,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -2305,7 +2265,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6423",
-      "rank": 29,
+      "rank": 27,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -2325,7 +2285,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6009",
-      "rank": 30,
+      "rank": 28,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2345,7 +2305,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5899",
-      "rank": 31,
+      "rank": 29,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -2375,7 +2335,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4544",
-      "rank": 32,
+      "rank": 30,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -2395,7 +2355,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6094",
-      "rank": 33,
+      "rank": 31,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -2415,7 +2375,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5969",
-      "rank": 34,
+      "rank": 32,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2440,7 +2400,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5971",
-      "rank": 35,
+      "rank": 33,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -2460,7 +2420,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5972",
-      "rank": 36,
+      "rank": 34,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2480,7 +2440,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6084",
-      "rank": 37,
+      "rank": 35,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -2505,7 +2465,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6116",
-      "rank": 38,
+      "rank": 36,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -2530,7 +2490,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6128",
-      "rank": 39,
+      "rank": 37,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2550,7 +2510,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7161",
-      "rank": 40,
+      "rank": 38,
       "size": "L",
       "importance": "high",
       "score": 74,
@@ -2570,7 +2530,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7169",
-      "rank": 41,
+      "rank": 39,
       "size": "L",
       "importance": "high",
       "score": 72,
@@ -2600,7 +2560,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7176",
-      "rank": 42,
+      "rank": 40,
       "size": "L",
       "importance": "high",
       "score": 76,
@@ -2625,7 +2585,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7178",
-      "rank": 43,
+      "rank": 41,
       "size": "L",
       "importance": "high",
       "score": 74,
@@ -2650,11 +2610,11 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7190",
-      "rank": 44,
+      "rank": 42,
       "size": "M",
       "importance": "high",
       "score": 72,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
       "zones": [],
       "why": "Scratch sweep cannot match live agents in the new folder layout, and has no size limit (46 GB). Size limits need operator numbers.",
@@ -2664,7 +2624,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7177",
-      "rank": 45,
+      "rank": 43,
       "size": "L",
       "importance": "high",
       "score": 70,
@@ -2689,7 +2649,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7102",
-      "rank": 46,
+      "rank": 44,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -2714,7 +2674,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4551",
-      "rank": 47,
+      "rank": 45,
       "size": "L",
       "importance": "high",
       "score": 74,
@@ -2728,7 +2688,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6556",
-      "rank": 48,
+      "rank": 46,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2753,7 +2713,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5970",
-      "rank": 49,
+      "rank": 47,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2773,7 +2733,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6088",
-      "rank": 50,
+      "rank": 48,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2803,7 +2763,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6210",
-      "rank": 51,
+      "rank": 49,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -2823,7 +2783,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6504",
-      "rank": 52,
+      "rank": 50,
       "size": "XS",
       "importance": "high",
       "score": 68,
@@ -2843,7 +2803,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6016",
-      "rank": 53,
+      "rank": 51,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -2868,7 +2828,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6332",
-      "rank": 54,
+      "rank": 52,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2888,7 +2848,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6334",
-      "rank": 55,
+      "rank": 53,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2908,7 +2868,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6494",
-      "rank": 56,
+      "rank": 54,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2928,7 +2888,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6539",
-      "rank": 57,
+      "rank": 55,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -2942,7 +2902,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6499",
-      "rank": 58,
+      "rank": 56,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -2972,7 +2932,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6502",
-      "rank": 59,
+      "rank": 57,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -2986,7 +2946,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4675",
-      "rank": 60,
+      "rank": 58,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -3015,8 +2975,33 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
       "planning": "auto"
     },
     {
+      "issue": "PAN-7222",
+      "rank": 59,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "pipeline-state",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        },
+        {
+          "zone": "review-pipeline",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        }
+      ],
+      "why": "A PR on feature/pan-<n>-part-2 or a closed issue's branch gets no review and nobody is told; adopt follow-ups, report the rest.",
+      "rationale": "New substrate issue, placed after PAN-4675 with the other defects that end a pipeline step without telling anyone. It happened twice on 2026-12-23: one PR waited 40 minutes, and pan pr wait waited for a review that could not come. Opening the PR again on the right branch is a working fallback, so it ranks below the performance tier. PAN-7097 is related but covers the merge of external worktrees, so neither waits for the other.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-7173",
-      "rank": 61,
+      "rank": 60,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -3036,7 +3021,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4705",
-      "rank": 62,
+      "rank": 61,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3056,7 +3041,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6205",
-      "rank": 63,
+      "rank": 62,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -3086,7 +3071,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7211",
-      "rank": 64,
+      "rank": 63,
       "size": "S",
       "importance": "medium",
       "score": 66,
@@ -3111,7 +3096,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6093",
-      "rank": 65,
+      "rank": 64,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3136,7 +3121,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6117",
-      "rank": 66,
+      "rank": 65,
       "size": "XS",
       "importance": "high",
       "score": 64,
@@ -3156,7 +3141,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7193",
-      "rank": 67,
+      "rank": 66,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -3170,7 +3155,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7191",
-      "rank": 68,
+      "rank": 67,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -3178,13 +3163,13 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
       "dependsOn": [],
       "zones": [],
       "why": "pan task takes 0.5 s to start, about 3,100 times in 3 days; bundle effect into the CLI chunks to reach 0.2 s.",
-      "rationale": "New substrate follow-up from PAN-7178, so the high floor applies. The cause is profiled and the target is measurable. The saving is about 0.3 s per call, so it ranks in the small-hardening band below the performance tier.",
+      "rationale": "Rank held: the issue was updated, but its body gives no reason to move it. The cause is profiled and the target is measurable, and the saving is about 0.3 s per call, so it stays in the small-hardening band below the performance tier.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-6301",
-      "rank": 69,
+      "rank": 68,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -3204,7 +3189,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6302",
-      "rank": 70,
+      "rank": 69,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -3229,7 +3214,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7192",
-      "rank": 71,
+      "rank": 70,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -3243,7 +3228,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6586",
-      "rank": 72,
+      "rank": 71,
       "size": "M",
       "importance": "high",
       "score": 64,
@@ -3257,7 +3242,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6561",
-      "rank": 73,
+      "rank": 72,
       "size": "XS",
       "importance": "high",
       "score": 62,
@@ -3282,7 +3267,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6587",
-      "rank": 74,
+      "rank": 73,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -3296,7 +3281,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7212",
-      "rank": 75,
+      "rank": 74,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -3316,7 +3301,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7210",
-      "rank": 76,
+      "rank": 75,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -3341,7 +3326,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4555",
-      "rank": 77,
+      "rank": 76,
       "size": "XS",
       "importance": "medium",
       "score": 70,
@@ -3361,7 +3346,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4572",
-      "rank": 78,
+      "rank": 77,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -3375,7 +3360,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5180",
-      "rank": 79,
+      "rank": 78,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -3389,7 +3374,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7187",
-      "rank": 80,
+      "rank": 79,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3409,7 +3394,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7188",
-      "rank": 81,
+      "rank": 80,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -3429,7 +3414,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7189",
-      "rank": 82,
+      "rank": 81,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -3449,7 +3434,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7186",
-      "rank": 83,
+      "rank": 82,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -3474,7 +3459,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6340",
-      "rank": 84,
+      "rank": 83,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3494,7 +3479,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6623",
-      "rank": 85,
+      "rank": 84,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -3519,7 +3504,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5962",
-      "rank": 86,
+      "rank": 85,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3539,7 +3524,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4217",
-      "rank": 87,
+      "rank": 86,
       "size": "S",
       "importance": "critical",
       "score": 87,
@@ -3559,7 +3544,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4708",
-      "rank": 88,
+      "rank": 87,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -3573,7 +3558,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6124",
-      "rank": 89,
+      "rank": 88,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -3593,7 +3578,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6303",
-      "rank": 90,
+      "rank": 89,
       "size": "S",
       "importance": "high",
       "score": 52,
@@ -3613,7 +3598,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6333",
-      "rank": 91,
+      "rank": 90,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -3633,7 +3618,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3566",
-      "rank": 92,
+      "rank": 91,
       "size": "XS",
       "importance": "critical",
       "score": 92,
@@ -3663,7 +3648,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3050",
-      "rank": 93,
+      "rank": 92,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3683,7 +3668,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5537",
-      "rank": 94,
+      "rank": 93,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -3703,7 +3688,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6064",
-      "rank": 95,
+      "rank": 94,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -3723,7 +3708,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6120",
-      "rank": 96,
+      "rank": 95,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -3753,7 +3738,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6119",
-      "rank": 97,
+      "rank": 96,
       "size": "S",
       "importance": "high",
       "score": 58,
@@ -3783,7 +3768,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3524",
-      "rank": 98,
+      "rank": 97,
       "size": "M",
       "importance": "critical",
       "score": 90,
@@ -3813,7 +3798,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4166",
-      "rank": 99,
+      "rank": 98,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -3833,7 +3818,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3946",
-      "rank": 100,
+      "rank": 99,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -3853,7 +3838,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5632",
-      "rank": 101,
+      "rank": 100,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3873,7 +3858,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-2954",
-      "rank": 102,
+      "rank": 101,
       "size": "XS",
       "importance": "critical",
       "score": 90,
@@ -3903,7 +3888,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6024",
-      "rank": 103,
+      "rank": 102,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -3925,7 +3910,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6571",
-      "rank": 104,
+      "rank": 103,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3945,7 +3930,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6023",
-      "rank": 105,
+      "rank": 104,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3965,7 +3950,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6091",
-      "rank": 106,
+      "rank": 105,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -3990,7 +3975,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6025",
-      "rank": 107,
+      "rank": 106,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -4010,7 +3995,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4240",
-      "rank": 108,
+      "rank": 107,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -4040,7 +4025,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3565",
-      "rank": 109,
+      "rank": 108,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -4070,7 +4055,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3554",
-      "rank": 110,
+      "rank": 109,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -4090,7 +4075,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3532",
-      "rank": 111,
+      "rank": 110,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -4115,7 +4100,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7175",
-      "rank": 112,
+      "rank": 111,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -4129,7 +4114,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6132",
-      "rank": 113,
+      "rank": 112,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -4149,7 +4134,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7128",
-      "rank": 114,
+      "rank": 113,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -4169,7 +4154,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4241",
-      "rank": 115,
+      "rank": 114,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -4189,7 +4174,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5167",
-      "rank": 116,
+      "rank": 115,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -4214,7 +4199,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6083",
-      "rank": 117,
+      "rank": 116,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -4239,7 +4224,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3085",
-      "rank": 118,
+      "rank": 117,
       "size": "XS",
       "importance": "critical",
       "score": 88,
@@ -4264,7 +4249,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3653",
-      "rank": 119,
+      "rank": 118,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4289,7 +4274,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6082",
-      "rank": 120,
+      "rank": 119,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -4314,7 +4299,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3805",
-      "rank": 121,
+      "rank": 120,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4334,7 +4319,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5139",
-      "rank": 122,
+      "rank": 121,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4354,7 +4339,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3560",
-      "rank": 123,
+      "rank": 122,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4379,7 +4364,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4439",
-      "rank": 124,
+      "rank": 123,
       "size": "S",
       "importance": "high",
       "score": 84,
@@ -4409,7 +4394,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4392",
-      "rank": 125,
+      "rank": 124,
       "size": "XS",
       "importance": "high",
       "score": 82,
@@ -4429,7 +4414,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3500",
-      "rank": 126,
+      "rank": 125,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4449,7 +4434,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3313",
-      "rank": 127,
+      "rank": 126,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4469,7 +4454,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6393",
-      "rank": 128,
+      "rank": 127,
       "size": "L",
       "importance": "high",
       "score": 68,
@@ -4484,7 +4469,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4391",
-      "rank": 129,
+      "rank": 128,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -4504,7 +4489,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-2706",
-      "rank": 130,
+      "rank": 129,
       "size": "M",
       "importance": "high",
       "score": 84,
@@ -4518,7 +4503,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5228",
-      "rank": 131,
+      "rank": 130,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -4543,7 +4528,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5661",
-      "rank": 132,
+      "rank": 131,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4563,7 +4548,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5823",
-      "rank": 133,
+      "rank": 132,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -4577,7 +4562,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4550",
-      "rank": 134,
+      "rank": 133,
       "size": "XS",
       "importance": "medium",
       "score": 64,
@@ -4591,7 +4576,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4566",
-      "rank": 135,
+      "rank": 134,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4611,7 +4596,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5653",
-      "rank": 136,
+      "rank": 135,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -4625,7 +4610,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7118",
-      "rank": 137,
+      "rank": 136,
       "size": "L",
       "importance": "medium",
       "score": 56,
@@ -4650,7 +4635,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7137",
-      "rank": 138,
+      "rank": 137,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -4664,7 +4649,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7138",
-      "rank": 139,
+      "rank": 138,
       "size": "L",
       "importance": "medium",
       "score": 57,
@@ -4680,7 +4665,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7139",
-      "rank": 140,
+      "rank": 139,
       "size": "L",
       "importance": "medium",
       "score": 57,
@@ -4712,7 +4697,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7111",
-      "rank": 141,
+      "rank": 140,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -4732,7 +4717,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7112",
-      "rank": 142,
+      "rank": 141,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -4752,7 +4737,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7133",
-      "rank": 143,
+      "rank": 142,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -4772,7 +4757,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7135",
-      "rank": 144,
+      "rank": 143,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -4792,7 +4777,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7200",
-      "rank": 145,
+      "rank": 144,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -4812,14 +4797,12 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7204",
-      "rank": 146,
+      "rank": 145,
       "size": "L",
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-7161"
-      ],
+      "dependsOn": [],
       "zones": [
         {
           "zone": "composer-chat",
@@ -4839,7 +4822,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7201",
-      "rank": 147,
+      "rank": 146,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -4869,7 +4852,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-7070",
-      "rank": 148,
+      "rank": 147,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -4889,7 +4872,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5193",
-      "rank": 149,
+      "rank": 148,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -4909,7 +4892,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-2940",
-      "rank": 150,
+      "rank": 149,
       "size": "M",
       "importance": "critical",
       "score": 92,
@@ -4929,7 +4912,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6193",
-      "rank": 151,
+      "rank": 150,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -4949,7 +4932,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3708",
-      "rank": 152,
+      "rank": 151,
       "size": "M",
       "importance": "critical",
       "score": 84,
@@ -4974,7 +4957,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3605",
-      "rank": 153,
+      "rank": 152,
       "size": "XS",
       "importance": "high",
       "score": 84,
@@ -4988,7 +4971,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5133",
-      "rank": 154,
+      "rank": 153,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -5002,7 +4985,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4792",
-      "rank": 155,
+      "rank": 154,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -5022,7 +5005,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3557",
-      "rank": 156,
+      "rank": 155,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5047,7 +5030,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3543",
-      "rank": 157,
+      "rank": 156,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5067,7 +5050,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5808",
-      "rank": 158,
+      "rank": 157,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -5087,7 +5070,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3314",
-      "rank": 159,
+      "rank": 158,
       "size": "M",
       "importance": "critical",
       "score": 84,
@@ -5101,7 +5084,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5996",
-      "rank": 160,
+      "rank": 159,
       "size": "M",
       "importance": "high",
       "score": 66,
@@ -5121,7 +5104,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5636",
-      "rank": 161,
+      "rank": 160,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -5151,7 +5134,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6159",
-      "rank": 162,
+      "rank": 161,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -5171,7 +5154,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6213",
-      "rank": 163,
+      "rank": 162,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -5201,7 +5184,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5997",
-      "rank": 164,
+      "rank": 163,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -5221,7 +5204,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3234",
-      "rank": 165,
+      "rank": 164,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5246,7 +5229,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5642",
-      "rank": 166,
+      "rank": 165,
       "size": "M",
       "importance": "medium",
       "score": 64,
@@ -5266,7 +5249,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5998",
-      "rank": 167,
+      "rank": 166,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -5291,7 +5274,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6002",
-      "rank": 168,
+      "rank": 167,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -5311,7 +5294,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6490",
-      "rank": 169,
+      "rank": 168,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -5331,7 +5314,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6004",
-      "rank": 170,
+      "rank": 169,
       "size": "XL",
       "importance": "high",
       "score": 64,
@@ -5346,7 +5329,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5668",
-      "rank": 171,
+      "rank": 170,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5366,7 +5349,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3118",
-      "rank": 172,
+      "rank": 171,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5391,7 +5374,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3100",
-      "rank": 173,
+      "rank": 172,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5411,7 +5394,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-4213",
-      "rank": 174,
+      "rank": 173,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -5436,7 +5419,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5909",
-      "rank": 175,
+      "rank": 174,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -5466,7 +5449,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6102",
-      "rank": 176,
+      "rank": 175,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -5486,7 +5469,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-3043",
-      "rank": 177,
+      "rank": 176,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5511,7 +5494,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-1824",
-      "rank": 178,
+      "rank": 177,
       "size": "S",
       "importance": "high",
       "score": 84,
@@ -5531,7 +5514,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-2421",
-      "rank": 179,
+      "rank": 178,
       "size": "XS",
       "importance": "high",
       "score": 81,
@@ -5545,7 +5528,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-2932",
-      "rank": 180,
+      "rank": 179,
       "size": "S",
       "importance": "high",
       "score": 83,
@@ -5572,7 +5555,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6572",
-      "rank": 181,
+      "rank": 180,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -5592,7 +5575,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-5810",
-      "rank": 182,
+      "rank": 181,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -5612,7 +5595,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-2337",
-      "rank": 183,
+      "rank": 182,
       "size": "XS",
       "importance": "critical",
       "score": 90,
@@ -5637,7 +5620,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6026",
-      "rank": 184,
+      "rank": 183,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -5657,7 +5640,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
     },
     {
       "issue": "PAN-6158",
-      "rank": 185,
+      "rank": 184,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5676,13 +5659,13 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
         }
       ],
       "why": "Project home Needs-you rows for Flywheel items repeat the bare issue id as title. PAN-7201's shared card should also solve this.",
-      "rationale": "New small UI bug in the id-only-title family (PAN-6118, PAN-6130); visible in tutorial footage, so placed with other S UI fixes.",
+      "rationale": "Rank held: the issue was updated, but its scope is the same. It is a small, visible bug, and PAN-7201, whose shared card should also solve it, is now in the pipeline. Check that result before starting this one.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-6293",
-      "rank": 186,
+      "rank": 185,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -5697,6 +5680,31 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
       ],
       "why": "Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec.",
       "rationale": "PAN-6291 closed, so this live-connect check is no longer blocked; rank held at 98, since it is a medium XS check with no expected code change.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7221",
+      "rank": 186,
+      "size": "S",
+      "importance": "medium",
+      "score": 42,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "xbrief-planning",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        },
+        {
+          "zone": "xbrief-viewer",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "The plan viewer's inspection policy does nothing, and changing it edits the finalized spec. Decide: remove it, or make it work.",
+      "rationale": "New this pass, placed with the small dashboard fixes. The control misleads, and a change on a branch in work can fail the plan-integrity check, but it blocks nothing as long as nobody uses it. The issue offers two solutions and does not choose one, so it needs refinement.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8111,7 +8119,7 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
         }
       ],
       "why": "Merge door refuses PRs reviewed from external worktrees; merge via the forge only. The branch record it needs landed in PAN-7003.",
-      "rationale": "Rank held: the issue was updated, but the scope in its body gives no reason to move it. PAN-7003 merged on 2026-12-23 with the branch record it reads, so it can start. Merging the pull request on the forge is a working fallback, which keeps it below the merge and review bug fixes.",
+      "rationale": "Rank held: the issue was updated, but its scope is the same. The branch record it reads is on main, so it can start. Merging the pull request on the forge is a working fallback, which keeps it below the merge and review bug fixes. PAN-7222 is related, but covers pull requests that never get a review.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -18371,13 +18379,6 @@ New follow-up from PAN-7176. The one query known to be wrong is already fixed on
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-7161",
-      "to": "PAN-7204",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.75
     },
     {
       "from": "PAN-7201",
