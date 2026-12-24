@@ -71,7 +71,7 @@ export function DeaconPauseToggle({ compact = false }: { compact?: boolean }) {
       <button
         onClick={onClick}
         disabled={busy}
-        className={`relative inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
+        className={`chrome-control relative inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
           paused
             ? 'rounded-md border border-warning/32 bg-warning/8 px-2.5 py-1 text-xs font-medium text-warning-foreground hover:bg-warning/16'
             : 'rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -81,7 +81,7 @@ export function DeaconPauseToggle({ compact = false }: { compact?: boolean }) {
         <Snowflake className="h-3.5 w-3.5" />
         {paused && <span>Auto-resume frozen</span>}
         {paused && (
-          <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 animate-pulse items-center justify-center rounded-full bg-warning text-[9px] font-medium leading-none text-warning-foreground ring-2 ring-background">!</span>
+          <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 animate-pulse items-center justify-center rounded-full bg-warning text-[9px] font-medium leading-none text-[color:var(--chrome-warning-ink,var(--warning-foreground))] ring-2 ring-background">!</span>
         )}
       </button>
     );

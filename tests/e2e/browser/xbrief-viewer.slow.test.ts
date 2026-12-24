@@ -209,6 +209,16 @@ describe('the npx xBRIEF page (PAN-7200)', () => {
     expect(await page.locator('body[data-same-page]').count()).toBe(1);
   }, 60_000);
 
+  it('keeps the mint focus ring on its header', async () => {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      const page = await open(await serve(SMALL_PLAN), { colorScheme });
+      await page.keyboard.press('Tab');
+      const button = page.locator('header :focus-visible');
+      await button.waitFor();
+      expect(await button.evaluate((el) => getComputedStyle(el).outlineColor), colorScheme).toBe('rgb(151, 237, 211)');
+    }
+  }, 60_000);
+
   for (const colorScheme of ['light', 'dark'] as const) {
     it(`has readable text on every page and in the dialogs, ${colorScheme}`, async () => {
       const page = await open(await serve(await planOf('PAN-7160'), 'edit'), { colorScheme });

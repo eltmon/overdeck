@@ -57,7 +57,7 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButt
       title={collapsed ? label : undefined}
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
-      className={`list-row flex w-full items-center gap-2.5 rounded-md text-sm font-medium ${collapsed ? 'justify-center py-2' : 'px-2 py-1.5'} ${active ? 'bg-accent text-foreground' : 'text-body-foreground'}`}
+      className={`list-row flex w-full items-center gap-2.5 rounded-md text-sm font-medium ${collapsed ? 'justify-center py-2' : 'px-2 py-1.5'} ${active ? 'selected-row' : 'text-body-foreground'}`}
     >
       <Icon aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
       {!collapsed && <span className="truncate">{label}</span>}

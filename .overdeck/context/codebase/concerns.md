@@ -1276,4 +1276,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   forever. The phone app bundles its screens and can be newer than its server: gate a new method there on
   a capability in `GET /api/environment`, and give it a scope no narrower than its callers hold.
 
+- **GitHub search with more than six `OR`ed keys silently finds nothing** (probed 2026-12-24, planning PAN-7137) —
+  `repo:o/r is:pr "K1" OR … OR "K6"` through GraphQL `search(type: ISSUE)` works at 1 point and stays inside
+  the repository, but a seventh key (a sixth `OR`) answers `issueCount: 0` with no error. Cap a joined query at
+  six keys and throw above that; never read an empty answer to a longer query as "no matches".
+
 <!-- last-verified: 2026-11-04 -->

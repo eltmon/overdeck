@@ -256,14 +256,14 @@ const PHASE_ICON: Record<WorkingPhase, LucideIcon> = {
 
 const PHASE_COLOR: Record<WorkingPhase, string> = {
   init: 'var(--muted-foreground)',
-  thinking: 'var(--primary)',
+  thinking: 'var(--activity)',
   bash: 'var(--warning)',
   file: 'var(--success)',
   search: 'var(--info, #3b82f6)',
   web: 'var(--info, #3b82f6)',
   agent: 'var(--signal-review, #8b5cf6)',
   tool: 'var(--muted-foreground)',
-  processing: 'var(--primary)',
+  processing: 'var(--activity)',
 };
 
 function PhaseIcon({ runtime, dotStatus }: { runtime: AgentRuntimeSnapshot | undefined; dotStatus: StatusDotStatus }): JSX.Element {
@@ -274,7 +274,7 @@ function PhaseIcon({ runtime, dotStatus }: { runtime: AgentRuntimeSnapshot | und
         <Loader2
           size={12}
           className="animate-spin"
-          style={{ color: 'var(--primary)', flexShrink: 0 }}
+          style={{ color: 'var(--activity)', flexShrink: 0 }}
         />
       );
     }

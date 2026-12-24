@@ -6849,7 +6849,9 @@ recognition live in `packages/xbrief/model.mjs` for every host.
   reaches the viewer without a render. The npx page has no theme: its `#app` carries
   the light and dark palette of `src/themes/blueprint.css`, which
   `packages/xbrief/build.mjs` puts before the viewer's rules, and `app.jsx` sets the
-  class `dark` from the system's setting. A new color needs one row in
+  class `dark` from the system's setting. That file is also the dashboard's Blueprint
+  theme (PAN-7134); its `--viewer-*` tokens keep the viewer's colors the same in
+  both, and the other themes leave them unset. A new color needs one row in
   `dashboard-theme.css`, and a variable in the palette when it has none.
 - **Dependency map (PAN-7200):** `DependencyMap.jsx` draws both directions with
   the shared `DagRenderer`. Top to bottom is its wrapped view (`rows`, the layout

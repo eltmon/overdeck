@@ -117,6 +117,20 @@ describe('createGitLabTicketSource', () => {
     expect(page.truncated).toBe(true);
   });
 
+  it('reads no commits with skipCommitReads, and does not call the unread ones truncated', async () => {
+    const get = vi.fn(async (_repoPath: string, _apiPath: string) =>
+      Array.from({ length: 12 }, (_, i) => mrRow({ iid: i + 1, source_branch: `other-${i}`, title: 'unrelated', description: 'unrelated' })));
+    const source = createGitLabTicketSource({ projectKey: 'proj', repoKey: 'proj', repoPath: '/repo', repository: 'acme/web' }, { get });
+
+    const page = await source.candidatePullRequests('ABC-123', { timeoutMs: 5000, skipCommitReads: true });
+
+    expect(get.mock.calls.map(([, apiPath]) => apiPath)).toEqual(['merge_requests?search=ABC-123&state=all&per_page=50']);
+    expect(page.prs).toHaveLength(12);
+    expect(page.truncated).toBe(false);
+    expect(source.repoPath).toBe('/repo');
+    expect(source.joinedSearch).toBeUndefined();
+  });
+
   it('sets truncated when the search returns 50 rows', async () => {
     const fiftyRows = Array.from({ length: 50 }, (_, i) => mrRow({ iid: i + 1, source_branch: 'ABC-123-match' }));
     const get = vi.fn(async (_repoPath: string, apiPath: string) => (apiPath.startsWith('merge_requests?search=') ? fiftyRows : []));

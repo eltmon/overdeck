@@ -69,6 +69,8 @@ interface RawListedIssueNode {
   state?: { type?: string | null; name?: string | null } | null;
   assignee?: { name?: string | null } | null;
   labels?: { nodes?: Array<{ name?: string | null }> | null } | null;
+  /** Asked for by CHILD_ISSUES_QUERY only. */
+  trashed?: boolean | null;
 }
 
 /** PAN-6442: one request for an issue with its state, assignee and labels inlined (as listIssues does). */
@@ -78,6 +80,25 @@ const GET_ISSUE_QUERY = `query GetIssue($id: String!) {
     state { type name } assignee { name } labels { nodes { name } }
   }
 }`;
+
+/**
+ * PAN-7137: a parent's direct children, with their relations inlined. Archived
+ * ones are included, because Linear archives old finished issues by itself.
+ */
+const CHILD_ISSUES_QUERY = `query ChildIssues($id: String!, $first: Int!, $after: String) {
+  issue(id: $id) {
+    children(first: $first, after: $after, includeArchived: true) {
+      nodes {
+        id identifier title description url priority dueDate createdAt updatedAt trashed
+        state { type name } assignee { name } labels { nodes { name } }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`;
+
+/** PAN-7137: one more than an epic read shows, so its caller can tell that more exist. */
+const MAX_CHILD_ISSUES = 101;
 
 /** PAN-6442: just the issue's state, for callers that only ask whether it is closed. */
 const GET_ISSUE_STATE_QUERY = `query GetIssueState($id: String!) {
@@ -110,6 +131,10 @@ interface RawListIssuesResponse {
     nodes?: RawListedIssueNode[];
     pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } | null;
   } | null;
+}
+
+interface RawChildIssuesResponse {
+  issue?: { children?: RawListIssuesResponse['issues'] } | null;
 }
 
 export class LinearTracker implements IssueTracker {
@@ -464,9 +489,43 @@ export class LinearTracker implements IssueTracker {
     );
   }
 
-  getChildIssues(_parentId: string): Effect.Effect<Issue[], never> {
-    // Linear does not expose parent-child issue hierarchy via its public API
-    return Effect.succeed([]);
+  /**
+   * PAN-7137: the direct children, open and closed, at most 101. One raw request
+   * per page; the SDK's relation walk costs three more requests per child (PAN-2880).
+   */
+  getChildIssues(parentId: string): Effect.Effect<Issue[], IssueNotFoundError | LinearApiError> {
+    const self = this;
+    return linearCall('getChildIssues', async () => {
+      if (!isLinearIssueId(parentId)) return null;
+      const nodes: RawListedIssueNode[] = [];
+      let after: string | null = null;
+      do {
+        const first = Math.min(MAX_CHILD_ISSUES - nodes.length, 50);
+        const response: { data?: RawChildIssuesResponse } = await self.client.client.rawRequest<RawChildIssuesResponse, Record<string, unknown>>(
+          CHILD_ISSUES_QUERY,
+          { id: parentId, first, after },
+        );
+        if (response.data?.issue === null) return null;
+        const page: RawListIssuesResponse['issues'] = response.data?.issue?.children;
+        if (!page?.nodes || !Array.isArray(page.nodes)) {
+          throw new Error('Incomplete Linear child issues response');
+        }
+        nodes.push(...page.nodes);
+        after = page.pageInfo?.hasNextPage && page.pageInfo.endCursor ? page.pageInfo.endCursor : null;
+      } while (after !== null && nodes.length < MAX_CHILD_ISSUES);
+      return nodes.filter((node) => !node.trashed).map((node) => self.normalizeListedIssue(node));
+    }).pipe(
+      Effect.flatMap((issues) =>
+        issues
+          ? Effect.succeed(issues)
+          : Effect.fail(new IssueNotFoundError({ id: parentId, tracker: 'linear' })),
+      ),
+      // Linear answers an unknown identifier with this error, not with a null issue.
+      Effect.catchIf(
+        (error) => error._tag === 'LinearApiError' && error.message.startsWith('Entity not found: Issue'),
+        () => Effect.fail(new IssueNotFoundError({ id: parentId, tracker: 'linear' })),
+      ),
+    );
   }
 
   /** Map a raw-GraphQL listed node (relations already inlined) — no lazy SDK loads. */
@@ -479,6 +538,8 @@ export class LinearTracker implements IssueTracker {
       state: this.mapState(node.state?.type ?? 'backlog'),
       // PAN-7108: the tracker's own status name, for a kept ticket's honest display.
       ...(node.state?.name ? { rawState: node.state.name } : {}),
+      // PAN-7137: a cancelled ticket is closed, and its reader says so.
+      ...(node.state?.type === 'canceled' || node.state?.type === 'duplicate' ? { canonicalState: 'canceled' as const } : {}),
       labels: node.labels?.nodes?.flatMap((label) => (label.name ? [label.name] : [])) ?? [],
       assignee: node.assignee?.name ?? undefined,
       url: node.url,

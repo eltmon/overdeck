@@ -40,6 +40,7 @@ src/App/topbar/Breadcrumb.test.tsx
 src/App/topbar/TokenRateCard.test.tsx
 src/App/topbar/TokenRateGraph.test.tsx
 src/__tests__/fr7-conversation-pending-input.test.tsx
+src/__tests__/index-css-theme-scopes.test.ts
 src/__tests__/issue-route.test.ts
 src/__tests__/overlay-tokens.test.ts
 src/__tests__/reactCompilerCoverage.test.ts
@@ -985,8 +986,10 @@ src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
 src/components/xbrief/XBriefFullscreen.test.tsx
 src/hooks/__tests__/useColorTheme.test.ts
 src/hooks/__tests__/useCostStream.test.tsx
+src/hooks/__tests__/useDesignLanguage.test.ts
 src/hooks/__tests__/useRollingSpend.test.tsx
 src/hooks/__tests__/useSearch.test.ts
+src/hooks/__tests__/useTerminalPalette.test.ts
 src/hooks/__tests__/useTheme.test.ts
 src/lib/__tests__/agentPendingInputGate.test.ts
 src/lib/__tests__/appearance.test.ts

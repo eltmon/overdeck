@@ -9,6 +9,7 @@ import { DashboardSessionUnauthorizedError } from '../lib/dashboardSessionError'
 import { BUILTIN_COLOR_THEMES, type ColorTheme } from '@overdeck/contracts';
 import { useTheme } from '../hooks/useTheme';
 import { useColorTheme } from '../hooks/useColorTheme';
+import { useDesignLanguage } from '../hooks/useDesignLanguage';
 import { XTerminal } from './XTerminal';
 
 // XTerminal awaits the session mint before opening a socket (PAN-1166 W8).
@@ -1316,5 +1317,22 @@ describe('XTerminal color theme palette (PAN-4644)', () => {
       expect(terminalMock.instances[0].options.theme?.background).toBe('#222222');
     });
     expect(terminalMock.instances).toHaveLength(1);
+  });
+
+  it('a change to Blueprint recolors a live terminal without remounting (PAN-7134)', async () => {
+    vi.mocked(localStorageMock.getItem).mockReturnValue(null);
+    useTheme.setState({ theme: 'dark', resolvedTheme: 'dark' });
+    useDesignLanguage.setState({ designLanguage: 'broadsheet' });
+
+    render(<XTerminal sessionName="blueprint-session" />);
+
+    const terminalMock = Terminal as unknown as { instances: Array<{ options: { theme?: { background?: string } } }> };
+    await waitFor(() => expect(terminalMock.instances[0]?.options.theme?.background).toBe('#1a1a2e'));
+
+    act(() => useDesignLanguage.setState({ designLanguage: 'blueprint' }));
+
+    await waitFor(() => expect(terminalMock.instances[0].options.theme?.background).toBe('#0f1d28'));
+    expect(terminalMock.instances).toHaveLength(1);
+    act(() => useDesignLanguage.setState({ designLanguage: 'broadsheet' }));
   });
 });

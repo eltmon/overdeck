@@ -93,9 +93,9 @@ describe('SubagentRail', () => {
     // main agent (whose 'running' is tmux liveness) and never to a finished subagent.
     const [mainIndicator, exploreIndicator] = screen.getAllByLabelText('running');
     expect(exploreIndicator?.querySelector('.animate-ping')).toBeInTheDocument();
-    expect(exploreIndicator?.querySelector('.bg-primary')).toBeInTheDocument();
+    expect(exploreIndicator?.querySelector('.bg-activity')).toBeInTheDocument();
     expect(mainIndicator?.querySelector('.animate-ping')).not.toBeInTheDocument();
-    expect(mainIndicator?.querySelector('.bg-primary')).toBeInTheDocument();
+    expect(mainIndicator?.querySelector('.bg-activity')).toBeInTheDocument();
     const done = screen.getByLabelText('done');
     expect(done.querySelector('.animate-ping')).not.toBeInTheDocument();
     expect(done.querySelector('.bg-muted-foreground\\/70')).toBeInTheDocument();

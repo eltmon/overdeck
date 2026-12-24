@@ -1,12 +1,14 @@
+import { DEFAULT_DESIGN_LANGUAGE, isDesignLanguage, type DesignLanguage } from '@overdeck/contracts';
 import { create } from 'zustand';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport.js';
 
-export type DesignLanguage = 'ledger' | 'broadsheet';
+export type { DesignLanguage };
 
 const STORAGE_KEY = 'overdeck.ui.designLanguage';
 
 function getStoredDesignLanguage(): DesignLanguage {
-  return localStorage.getItem(STORAGE_KEY) === 'ledger' ? 'ledger' : 'broadsheet';
+  const stored = localStorage.getItem(STORAGE_KEY);
+  return isDesignLanguage(stored) ? stored : DEFAULT_DESIGN_LANGUAGE;
 }
 
 function applyDesignLanguage(designLanguage: DesignLanguage) {
@@ -19,7 +21,7 @@ function storeDesignLanguage(designLanguage: DesignLanguage) {
 
 function parseResolvedDesignLanguage(payload: unknown): DesignLanguage {
   const theme = (payload as { ui?: { theme?: unknown } } | undefined)?.ui?.theme;
-  return theme === 'ledger' ? 'ledger' : 'broadsheet';
+  return isDesignLanguage(theme) ? theme : DEFAULT_DESIGN_LANGUAGE;
 }
 
 applyDesignLanguage(getStoredDesignLanguage());

@@ -1,0 +1,469 @@
+{
+  "version": "1",
+  "issueId": "PAN-7134",
+  "created": "2026-12-24T03:25:52.597Z",
+  "updated": "2026-12-24T08:19:21.912Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-24T04:28:08.644Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-24T05:46:39.562Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T07:21Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-24T07:21:37.982Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T07:31Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2026-12-24T07:31:43.221Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T07:50Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-24T07:50:30.891Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T07:56Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-24T07:56:54.802Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T08:06Z] review-agent → CHANGES-REQUESTED — seq 5",
+      "timestamp": "2026-12-24T08:06:39.546Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T08:19Z] ci-monitor → FAILED — seq 6",
+      "timestamp": "2026-12-24T08:19:08.676Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T08:19Z] ci-monitor → FAILED — seq 7",
+      "timestamp": "2026-12-24T08:19:21.911Z"
+    }
+  ],
+  "items": {
+    "look-baseline": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T03:25:52.597Z",
+      "doneAt": "2026-12-24T03:51:56.967Z"
+    },
+    "look-baseline.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T03:51:56.967Z"
+    },
+    "look-baseline.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T03:51:56.967Z"
+    },
+    "look-baseline.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T03:51:56.967Z"
+    },
+    "look-baseline.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T03:51:56.967Z"
+    },
+    "look-baseline.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T03:51:56.967Z"
+    },
+    "look-pixels": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T03:52:17.439Z",
+      "doneAt": "2026-12-24T03:56:19.435Z"
+    },
+    "look-pixels.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T03:56:19.435Z"
+    },
+    "look-pixels.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T03:56:19.435Z"
+    },
+    "look-pixels.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T03:56:19.435Z"
+    },
+    "theme-registry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T03:56:20.112Z",
+      "doneAt": "2026-12-24T04:00:41.268Z"
+    },
+    "theme-registry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:00:41.268Z"
+    },
+    "theme-registry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:00:41.268Z"
+    },
+    "theme-registry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:00:41.268Z"
+    },
+    "theme-registry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:00:41.268Z"
+    },
+    "client-theme-state": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T04:00:56.846Z",
+      "doneAt": "2026-12-24T04:05:09.979Z"
+    },
+    "client-theme-state.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:05:09.979Z"
+    },
+    "client-theme-state.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:05:09.979Z"
+    },
+    "client-theme-state.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:05:09.979Z"
+    },
+    "client-theme-state.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:05:09.979Z"
+    },
+    "identity-tokens": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T04:05:15.412Z",
+      "doneAt": "2026-12-24T04:14:00.332Z"
+    },
+    "identity-tokens.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:14:00.332Z"
+    },
+    "identity-tokens.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:14:00.332Z"
+    },
+    "identity-tokens.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:14:00.332Z"
+    },
+    "identity-tokens.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:14:00.332Z"
+    },
+    "blueprint-tokens": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T04:14:02.710Z",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "topbar-chrome": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T05:49:28.499Z",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "phone-chrome": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T05:49:30.848Z",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "nav-surface": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T05:49:33.228Z",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "selection-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T05:49:35.362Z",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "blueprint-tokens.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "blueprint-tokens.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "blueprint-tokens.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "blueprint-tokens.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "topbar-chrome.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "topbar-chrome.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "topbar-chrome.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "phone-chrome.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "phone-chrome.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "phone-chrome.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "nav-surface.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "nav-surface.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "nav-surface.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "terminal-palette": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T05:50:44.526Z",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "selection-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "selection-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "selection-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "selection-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "terminal-palette.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "terminal-palette.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "terminal-palette.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "terminal-palette.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "terminal-palette.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "activity-deck": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T05:52:31.400Z",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-pages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T05:52:32.769Z",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "appearance-picker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T05:52:34.140Z",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-deck.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-deck.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-deck.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-pages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "appearance-picker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "appearance-picker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "appearance-picker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "blueprint-browser-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T05:53:49.955Z",
+      "doneAt": "2026-12-24T06:15:31.881Z"
+    },
+    "blueprint-browser-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:15:31.881Z"
+    },
+    "blueprint-browser-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:15:31.881Z"
+    },
+    "blueprint-browser-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:15:31.881Z"
+    },
+    "blueprint-browser-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:15:31.881Z"
+    },
+    "blueprint-browser-proof.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:15:31.881Z"
+    },
+    "blueprint-browser-proof.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:15:31.881Z"
+    },
+    "mockup-comparison": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T06:15:32.953Z",
+      "doneAt": "2026-12-24T06:37:55.182Z"
+    },
+    "mockup-comparison.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:37:55.182Z"
+    },
+    "mockup-comparison.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:37:55.182Z"
+    },
+    "mockup-comparison.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:37:55.182Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T06:37:55.947Z",
+      "doneAt": "2026-12-24T06:38:00.482Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:38:00.482Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:38:00.482Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:38:00.482Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:38:00.482Z"
+    }
+  },
+  "agentModel": "claude-opus-5-6",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-24T07:21:37Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7134\n\n# Review — PAN-7134\n## Verdict: CHANGES REQUESTED — In dark Blueprint the main action button of Simple mode is white on light mint, 1.48 to 1\n## Context\n- Run ID: agent-pan-7134-review-52e6d198\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7134/.pan/review/agent-pan-7134-review-52e6d198/context.json\n- Branch / workspace: feature/pan-7134, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7134 (PR #7246)\n- HEAD reviewed: 52e6d1985c2d8a00e1195a0f99a24376e2a2bae1\n- Base / prior cycle SHA: 963fdb17af4 / none (first cycle)\n- CodeRabbit findings: none (skipped). Semgrep: absent. Stub UI findings: none.\n\n## Blocking Findings\n### [requirements] Simple mode's action buttons are unreadable in dark Blueprint — `src/dashboard/frontend/src/components/simple/parts.tsx:178`\n- Severity: !\n- Classification / requirement scope: implementation defect, plus a specification defect in WI-12; in_pr_scope (NFR-3)\n- Trigger and changed-code connection: `PrimaryButton` has `text-white` in its base classes and adds `bg-primary text-primary-foreground` or `bg-success text-[var(--success-ink,#04120c)]`. `cn` (`src/lib/utils.ts`) only joins strings, and in the built CSS `.text-white` comes after both, so white always wins. This was harmless while `--primary` was a mid blue. This PR adds a dark theme whose `--primary` and `--success` are light, and it edits this very function for Blueprint: the `--success-ink` change at line 179 has no effect.\n- Expected / observed / impact: NFR-3 requires 4.5 to 1 for Blueprint text. Observed in dark Blueprint: **1.48** for the primary tone (white on rgb(134,230,205)) and **1.88** for the success tone (white on rgb(143,207,76)). The other dark themes give 4.35 and 2.54. The buttons are \"Start work\", \"Merge to main\", \"Get it unstuck\", \"Tell the agent to fix them\", \"See what changed\" and \"Answer\" on the Simple issue page (`SimpleIssuePage.tsx:104-160`), and the send button of `SimpleQuestionCard.tsx:126`. Simple is the default mode for a fresh browser profile (`lib/simple/uiMode.ts`).\n- Evidence: the component's exact class strings rendered in Chromium with the built stylesheet, in all three themes and both modes. The full Simple page was not opened. The contrast spec misses it because no page in `theme-pages.ts` uses Simple mode; `UNPROBED` lists the button.\n- Fix: remove `text-white` from the base classes. `text-primary-foreground` is white in Ledger and Broadsheet, so the primary tone does not change there. For the success tone, use `text-[color:var(--success-ink,#ffffff)]`: white is what Ledger and Broadsheet really show today, not `#04120c` as WI-12 assumed, so this keeps NFR-1. Correct that line of WI-12. Add a contrast check of both tones in Blueprint, for example a Simple-mode issue page in `pan-7134-blueprint.spec.ts`.\n\n## Non-blocking Findings\n### [requirements] Completed fork steps use the action color — `src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css:5244`\n- Severity: ~\n- Classification / requirement scope: specification defect; in_pr_scope\n- Trigger and changed-code connection: this PR moves `.forkProgressStep--active` to `--activity`. `.forkProgressStep--done` (5244) and its line (5221) stay on `--primary`, drawn by `components/chat/ForkProgressView.tsx:45`.\n- Expected / observed / impact: FR-6 says done is leaf green and does not use the action color. In Blueprint a finished step is teal. It appears only while a conversation is forked. FR-6 says of working and done: \"Neither uses the action color.\" WI-11 lists only `.forkProgressStep--active` and says \"**and no others**\", so the code follows its work item.\n- Evidence: static trace; not rendered.\n- Fix: add the two `--done` rules to the plan in a follow-up. They are blue in Ledger and Broadsheet, so an identity fallback is needed there.\n\n### [requirements] White icons on the done and failed agent tiles — `src/dashboard/frontend/src/components/Stage/cockpit/agentsLane.module.css:44-45`\n- Severity: ~\n- Classification / requirement scope: pre-existing issue, made fainter by the new theme's colors; this PR does not edit the file\n- `.tile.ok` and `.tile.bad` draw `#fff` on `--success` and `--destructive`. In dark Blueprint the done tile is 1.88 to 1, against 2.54 in Ledger and Broadsheet. They are 11 px icons, not text, so NFR-3's 4.5 does not apply. Where they are mounted was not traced.\n- Fix: `color: var(--success-ink, #fff)` for the done tile, and a matching dark ink for the failed one.\n\n### [verification] The Settings contrast sweep covers only the first section\n- Severity: ?\n- `theme-pages.ts` skips `#model-routing ~ *` because the other sections depend on the machine. `comparison.md` states this and records one known miss there (Tailwind cyan cost estimates, 3.7 to 1 on white). That literal is the same in every theme.\n\n### [documentation] Style guide §2 still describes two specimens and four scopes\n- Severity: ?\n- The \"Theme Scope\" paragraph says the picker renders \"both mini-specimens\". The §4a note corrects the scope count to six, so the guide is usable.\n\n## Coverage\n### Dimensions\n- **Correctness:** traced the theme id through the registry, config merge, settings validation, route, localStorage, inline boot script, hook, CSS scopes and both terminal paths. An unknown stored id is applied by `index.html` and then corrected at module load. `resolveTerminalBackground` keeps its fallback on error. `.chrome-control` sits on triggers and leaves only: the exception chips and menus stay outside it, and the phone header children (`ConversationBrowserButton`, Settings button, back button) render no menu. The native app passes one plain button as `headerSlot` (`apps/mobile/src/shell/MachineView.tsx:112`), and it never gets Blueprint. The non-compact `DeaconPauseToggle`, used inside the health popover, does not carry it.\n- **Security:** the route accepts only registry ids through `Object.hasOwn`, so `toString` is refused. The boot script applies a stored value only if it matches `^[a-z][a-z0-9-]*$`, and only as an attribute. No new trust boundary, secret or dependency.\n- **Performance:** one more CSS file. `useTerminalPalette` returns stable references, so terminals do not re-theme on every render. The server adds one async config read per new tmux session.\n- **Requirements and UX:** see the matrix. No stub UI.\n\n### Changed files\n- Reviewed in full: `packages/contracts` (4), `src/lib` (7), `src/dashboard/server/routes/settings.ts`, `tests/unit/dashboard/design-language-route.test.ts`, `scripts/frontend-test-subset.txt`, `changelog.d/pan-7134.md`, `configuration/appearance.mdx`, the style guide and skill diffs, `comparison.md`, and every frontend source, CSS, test and Playwright file in the diff.\n- Opened: `images/dashboard/blueprint-light.png` and `blueprint-dark.png`.\n- Checked by count and size, not opened: the 12 `docs/design/pan-7134/*.webp`.\n- Not read line by line: `look-baseline.json` (generated; exercised by the parity spec) and the xBRIEF plan and continue JSON (planning records). `.pan/drafts/PAN-7134.md` was read as the specification.\n\n### Acceptance criteria\n| AC | Result | Evidence |\n|---|---|---|\n| 1, 5 | Met | Baseline has one commit, 89b46b5fadb, before the first CSS commit b0d1dbc00d2; the spec requires all four looks per page |\n| 2 | Met | The parity spec passed twice here, 9 of 9 each time |\n| 3, 4 | Met by reading | `readLook` throws with the probe name; `differences` prints page, theme, mode, id, property and both values. No mutation was run |\n| 6, 7 | Met by reading | `pan-7134-look-pixels.spec.ts`; not run here |\n| 8 | Met | The CI dry run lists both profiling specs as excluded with reasons, and both PAN-7134 specs as included |\n| 9–12 | Met | Config, settings API and route tests pass |\n| 13–16 | Met | `useDesignLanguage.test.ts` passes; `index.html` names only `broadsheet` |\n| 17–20, 57 | Met | Parity spec passes with the baseline unchanged, including its identity-token check; scope test passes. AC 19 also rests on the `:root` block by reading |\n| 21–24 | Met | Scope, contrast and overlay tests pass |\n| 25–27 | Met | `AppChrome.test.tsx` and the browser menu test pass; no component names a theme |\n| 28–30 | Met | Browser phone checks and `brand.test.tsx` pass; the sting uses the fallbacks outside a header |\n| 31–37 | Met | Browser checks for the left column, the selected row and hover; screenshots show the tab rail and mint row. The issue card ring (36) is by reading and unit test |\n| 40, 43 | Met | `git show --stat` of 19023052955 and b9332efaf91: only the listed files and the tests that assert the old class |\n| 38, 39, 41, 42 | Met | Subagent, drawer, card and role badge tests; browser check of the running card. For 42, main replaced the listed plan components, and the new viewer reads `--activity` and `--success` in `xbrief/document/dashboard-theme.css` |\n| 44–48 | Met | Palette, XTerminal and server background tests; browser terminal checks in both modes |\n| 49–51 | Met | `AppearanceSection.test.tsx` passes |\n| 52–56 | Met | Blueprint browser spec, 16 of 16. AC 52 covers only the nine listed pages, so it does not catch the blocker |\n| NFR-3 | **Unmet** | See the blocking finding |\n| 58–60 | Met as recorded | 28 rows, both commit ids and all-zero counts in `comparison.md`; 12 images, largest 164 KB. The pixel counts were not reproduced here |\n| 61–64 | Met | Docs, skill and changelog diffs read; docs lint passes |\n\n## Verification\n- Frontend Vitest, 18 named files: 411 tests passed. Root and contracts Vitest, 5 files: 93 passed.\n- `pan-7134-theme-parity.spec.ts`: 9 passed, in two separate runs. `pan-7134-blueprint.spec.ts`: 16 passed. They ran on isolated test dashboards against the local `dist`, built at 01:51, before the last merge of main (01:57). That merge changed no CSS or Tailwind file. It did change Needs you from polling to push (PAN-7177), but the push read runs only while the event stream is live, and these fixtures close `/ws/rpc`, so their seeds still apply. This is not an exact-HEAD run; the `test-e2e-shard` jobs are.\n- Button contrast: a scratch Chromium probe outside the repository, with the built stylesheet.\n- Sweep for literal white text on a token background: only `simple/parts.tsx` and `Stage/cockpit/agentsLane.module.css`.\n- `npm run lint:changed`: exit 0. `npm run lint:effect-diagnostics`, run on this HEAD: passed, 223 known findings, none new.\n- `overdeck/verification`: reported on the PR as `overdeck/test`, passed (install and typecheck).\n- CI on PR #7246 at the last read: no job had failed. `test-e2e-shard` 1/4, `test-browser`, both `test-frontend` jobs, and `lint-group` core and skills passed. **Pending, so unverified:** `test-e2e-shard` 2 to 4, `test-shard` 1 and 4, and `lint-group (effect)`.\n\n## Scope Note\nThe PR is large (113 files), but about 5,700 of the added lines are the recorded baseline and planning files. One defect blocks; the rest of the change held up on every check above.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7134/.pan/review/agent-pan-7134-review-52e6d198/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7134 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T07:31:43Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7134 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - src/dashboard/frontend/src/themes/blueprint.css\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-7134 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T07:50:30Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7134\n\nPull request: https://github.com/eltmon/overdeck/pull/7246 (head `8bcad140`)\n\nSource: check_run:build\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159283341384/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51538971842/job/159283341384  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T07:56:54Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7134\n\nPull request: https://github.com/eltmon/overdeck/pull/7246 (head `8bcad140`)\n\nSource: check_run:test-browser\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: test.\n\n## Failing checks (2)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159283341382/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51538971842/job/159283341382  \n*(No log excerpt available.)*\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159283341378/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51538971842/job/159283341378  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-24T08:06:39Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7134\n\n# Review — PAN-7134\n## Verdict: CHANGES REQUESTED — A new rule changes extension badges in dark Ledger and Broadsheet, which the plan forbids\n## Context\n- Run ID: agent-pan-7134-review-8bcad140\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7134/.pan/review/agent-pan-7134-review-8bcad140/context.json\n- Branch / workspace: feature/pan-7134, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7134 (PR #7246)\n- HEAD reviewed: 8bcad140a6551982b94f0985ff57c2d43c822a28\n- Base / prior cycle SHA: fcd5397e848 / 52e6d1985c2 (changes requested)\n- CodeRabbit: no findings, review skipped (too many files). Semgrep: absent. Stub UI findings: none.\n\n## Prior blocker\n**Fixed.** Simple mode's `PrimaryButton` (`components/simple/parts.tsx:178`) no longer has `text-white`. The primary tone reads `--primary-foreground`, the success tone `--success-ink` with white as the fallback. A new browser test opens the real Simple issue page and checks \"Merge to main\" and \"Start work\" in both modes: at least 4.5 to 1 in Blueprint, and still white in Ledger and Broadsheet. The author also fixed the same fault on solid red, green, amber and blue buttons, and the earlier advisories on fork steps, agent tiles and the style guide.\n\n## Blocking Findings\n### [requirements] Extension badges change color in dark Ledger and Broadsheet — `src/dashboard/frontend/src/components/Stage/panes/browser/extensions/BrowserExtensions.module.css:76`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope. NFR-1: \"Ledger and Broadsheet look the same before and after, in both modes.\" Non-goal 1: \"Change any Ledger or Broadsheet value\".\n- Trigger and changed-code connection: this PR adds `:global(.dark) .badge:not([style]) { color: var(--background); }`. It matches a browser extension's badge that has text but no color of its own, in every dark theme. That state is reachable: `tab-extensions.ts:122-123` takes both fields from the recorded calls when the extension's worker cannot be read, and an extension that called only `setBadgeText` has no recorded color.\n- Expected / observed / impact: the text should stay white in the existing themes. It becomes the page color: `#202020` in Broadsheet and `#080b10` in Ledger. **The new color is better:** white was 1.14 and 1.24 to 1 on that badge, and the new text is 14.31 and 15.92. It still breaks an explicit constraint, `comparison.md` does not mention it, and it entered inside merge commit 9d4bbf750ed, where nobody reading the history would see it. A reviewer cannot waive that constraint.\n- Evidence: static trace of the server fallback; colors measured in Chromium with this HEAD's stylesheet. No real extension was run. The parity spec has no extension badge, so it cannot catch this.\n- Fix, one of: (1) `.badge:not([style]) { color: var(--extension-badge-ink, #fff); }`, with the token set only in Blueprint's dark scope and `initial` in the other scopes, as `--success-ink` is; (2) take the rule out and fix the badge for all themes in its own issue; (3) the operator accepts the change, and `comparison.md` lists it.\n\n## Non-blocking Findings\n### [requirements] Three controls lose their label under the pointer — `src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx:75`\n- Severity: ~\n- Classification / requirement scope: pre-existing issue; falls short of NFR-3 in Blueprint\n- Trigger and changed-code connection: `hover:bg-destructive hover:text-destructive-foreground` draws a red text shade on solid red. The new ink rules in `index.css` match only the classes without `hover:`, so they miss this. The same pattern is in `ResetIssueButton.tsx:44` and, with warning, in `RestartFromPlanButton.tsx:15`.\n- Expected / observed / impact: destructive hover is 1.13 to 1 in light Blueprint and 1.22 in dark; warning hover is 1.20 and 1.29. Ledger and Broadsheet already have 1.72 and 1.46, and 2.34 and 1.29. The label is readable before the pointer arrives.\n- Why it does not block: the same fault exists in Ledger and Broadsheet, where these labels are also unreadable under the pointer. NFR-3 has no exemption for hover, so please fix it in the same push. The line in `comparison.md` that says buttons on a solid color \"now read an ink token\" is too broad until then.\n- Evidence: contrast computed from the token values; not rendered.\n- Fix: `hover:text-[color:var(--destructive-ink,var(--destructive-foreground))]`, and the same with `--warning-ink`.\n\n### [correctness] The npx xBRIEF page gets a fainter focus ring in its header — `src/dashboard/frontend/src/themes/blueprint.css`, last rule\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope (non-goal 4 leaves the standalone viewer alone, and `docs/DASHBOARD-ARCHITECTURE.md` says its colors stay the same)\n- Trigger and changed-code connection: `packages/xbrief/build.mjs` puts this file into the npx page, whose `#app` has `data-theme=\"blueprint\"`. The new rule `[data-theme=\"blueprint\"] :focus-visible` outranks the viewer's `header :focus-visible` (`style.css:74`).\n- Observed: in light mode the ring on the navy header goes from mint, 11.49 to 1, to teal, 3.66 to 1. In dark mode it goes from 13.38 to 12.38. It still reaches 3 to 1, so it does not block. The viewer inside the dashboard is in a shadow root and is not affected.\n- Evidence: the three stylesheets of main and of this HEAD, rendered in Chromium with a focused header button. The real npx page was not built.\n- Fix: restate the header rule in `dashboard-theme.css` with a stronger selector, such as `#app[data-theme] header :focus-visible { outline-color: var(--x-head-mark); }`.\n\n### [verification] The Settings contrast sweep covers only the first section\n- Severity: ?\n- Unchanged from cycle 1 and stated in `comparison.md`: the other sections depend on the machine.\n\n## Coverage\n### Dimensions\n- **Correctness:** `.bg-X.text-X-foreground` in `index.css` has higher specificity than the utilities. I checked every class string that has both on one line; none has another text color or a hover text color that the rule would override. In Ledger and Broadsheet the ink tokens are unset, so the old value applies. Main now ships `themes/blueprint.css` for the npx viewer page, and the merge combines both uses in one file.\n- **Standalone viewer (non-goal 4):** I resolved all 47 viewer tokens for the npx page before and after, in both modes. Only the fallback list of the monospace font differs, and the package ships Geist Mono, so the fallback shows only if that font fails to load. The header focus ring does change; see the advisory.\n- **Security:** no change since cycle 1: only registry ids are accepted, and the boot script applies only id-shaped values. No new input, secret or dependency.\n- **Performance:** a few static CSS rules and tokens. No concern.\n- **Requirements and UX:** see the matrix.\n\n### Changed files\n- Cycle 1 covered the full diff. In this cycle I compared the PR diff of both heads file by file and reviewed all 24 files whose changes differ. The other 99 have the same changed lines as before.\n- Not read line by line: `look-baseline.json` (generated, still from its first commit) and the xBRIEF plan and continue JSON. The 12 `.webp` pictures were not opened.\n\n### Acceptance criteria\n| AC | Result | Evidence |\n|---|---|---|\n| 1, 5 | Met | The baseline has one commit, before the first CSS commit |\n| 2, 17–20, 57 | Met | These cover the recorded pages only; NFR-1 as a whole is **unmet**, see the blocker. Parity spec 9 of 9 on this HEAD with the baseline unchanged; it passed twice in cycle 1. The scope test passes. 19 also rests on the `:root` block, by reading |\n| 3, 4, 6, 7 | Met by reading | Spec code; no mutation or capture was run |\n| 8 | Met | CI dry run in cycle 1; the exclusion headers are unchanged |\n| 9–16 | Met | Config, settings, route and hook tests pass |\n| 21–24 | Met | Scope, contrast and overlay tests pass, now with the four inks |\n| 25–37 | Met | `AppChrome`, `brand` and `LeftNav` tests and the browser checks pass. The card ring (36) is by reading and unit test |\n| 38, 39, 41, 42 | Met | Unit tests and the browser color checks. In the plan viewer, in progress is blue and done is leaf green, checked by `pan-7200-plan-window.spec.ts` |\n| 40, 43 | Met | Both commits changed only listed files and the tests that assert the old class |\n| 44–51 | Met | Palette, terminal, server background and Appearance tests pass |\n| NFR-1 | **Unmet** | Extension badge in dark mode |\n| 52–56 | Met | Blueprint browser spec 20 of 20 |\n| 58–60 | Met as recorded | The zero pixel counts are from commit bd33f289716, before this cycle's fix. The parity spec covers this HEAD |\n| 61–64 | Met | Docs, style guide, skill and changelog; docs lint passes |\n\n## Verification\n- The local `dist` carries `buildCommit` 8bcad140a65, so these browser runs are on the exact HEAD: `pan-7134-theme-parity` 9 passed, `pan-7134-blueprint` 20 passed, `pan-7198-plan-tab` and `pan-7200-plan-window` 21 passed.\n- Vitest: 20 named frontend files, 434 tests passed; 5 root and contracts files, 93 passed.\n- `npm run lint:changed`: exit 0. `npm run lint:effect-diagnostics`: passed, none new.\n- `overdeck/verification`: reported on the PR as `overdeck/test`, passed.\n- **CI did not run on this HEAD.** Run 51538971842 was cancelled at 07:48 UTC before its jobs started, so the red marks on the PR are cancelled jobs and the summary jobs that depend on them. A CI run on main was cancelled at about the same time. The full unit, e2e and build jobs are unverified here. The run on the cycle 1 head, 52e6d1985c2, was green.\n\n## Scope Note\nThe earlier blocker is fixed. The new one is small, and any new push also starts the CI run this HEAD never had.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7134/.pan/review/agent-pan-7134-review-8bcad140/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7134 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 6,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T08:19:08Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7134\n\nPull request: https://github.com/eltmon/overdeck/pull/7246 (head `e3f1528c`)\n\nSource: check_run:lint-group (skills)\n\n## Failing checks (1)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159299978684/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51543516157/job/159299978684  \n```\n2026-12-24T08:19:02.9627051Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261207.648\nCommit: 28fb6ac5947595b6550f32bd231881ac121b6eb5\nBuild Date: 2026-12-07T12:11:09Z\nWorker ID: {adb86b0e-2fc4-46ce-87c8-306a49ae4b01}\nRegion: westus2\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 7,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T08:19:21Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7134\n\nPull request: https://github.com/eltmon/overdeck/pull/7246 (head `e3f1528c`)\n\nSource: check_run:Non-blocking flake lane\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: lint.\n\n## Failing checks (2)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159300099954/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51543516157/job/159300099954  \n```\n2026-12-24T08:19:14.8137501Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261207.648\nCommit: 28fb6ac5947595b6550f32bd231881ac121b6eb5\nBuild Date: 2026-12-07T12:11:09Z\nWorker ID: {b5300c26-6414-4f4d-997d-d0edd64f350f}\nRegion: eastus2\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test-e2e\n##[group]Run echo \"test-e2e-shard:    cancelled\"\n\u001b[36;1mecho \"test-e2e-shard:    cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e-anywhere: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-e2e-shard:    cancelled\ntest-e2e-anywhere: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159300099801/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51543516157/job/159300099801  \n```\n2026-12-24T08:19:16.8557554Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261207.648\nCommit: 28fb6ac5947595b6550f32bd231881ac121b6eb5\nBuild Date: 2026-12-07T12:11:09Z\nWorker ID: {71f4cb8c-4814-48fb-b6b7-2456f39cbd13}\nRegion: eastus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:        cancelled\"\n\u001b[36;1mecho \"test-shard:        cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-frontend:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e-shard:    cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e-anywhere: cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-browser:      cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android:    success\"\u001b[0m\n\u001b[36;1mecho \"integrations:      success\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:        cancelled\ntest-frontend:     cancelled\ntest-e2e-shard:    cancelled\ntest-e2e-anywhere: cancelled\ntest-browser:      cancelled\nmobile-android:    success\nintegrations:      success\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

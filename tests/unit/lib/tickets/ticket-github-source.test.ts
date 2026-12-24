@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildBranchQuery, createGitHubTicketSource } from '../../../../src/lib/tickets/ticket-github-source.js';
+import { buildBranchQuery, createGitHubTicketSource, GITHUB_MAX_KEYS_PER_SEARCH } from '../../../../src/lib/tickets/ticket-github-source.js';
 
 function prNode(overrides: Partial<Record<string, unknown>> & { number: number }) {
   return {
@@ -149,6 +149,28 @@ describe('createGitHubTicketSource', () => {
 });
 
 describe('buildBranchQuery', () => {
+  it('joins six keys with OR in one query, and names its checkout', async () => {
+    const runGh = vi.fn().mockResolvedValue({ stdout: JSON.stringify({ data: { search: { issueCount: 1, nodes: [prNode({ number: 1 })] } } }) });
+    const source = createGitHubTicketSource({ projectKey: 'proj', repoKey: 'proj', repoPath: '/repo', repository: 'acme/web' }, { runGh });
+
+    const page = await source.joinedSearch!.search(['A-1', 'A-2', 'A-3', 'A-4', 'A-5', 'A-6'], { timeoutMs: 5000 });
+
+    expect(source.joinedSearch!.maxKeys).toBe(GITHUB_MAX_KEYS_PER_SEARCH);
+    expect(source.repoPath).toBe('/repo');
+    expect(runGh).toHaveBeenCalledTimes(1);
+    expect(runGh.mock.calls[0]![0]).toContain('q=repo:acme/web is:pr "A-1" OR "A-2" OR "A-3" OR "A-4" OR "A-5" OR "A-6"');
+    expect(page.prs.map((pr) => pr.number)).toEqual([1]);
+  });
+
+  it('refuses seven keys, and none, without calling GitHub', async () => {
+    const runGh = vi.fn();
+    const source = createGitHubTicketSource({ projectKey: 'proj', repoKey: 'proj', repoPath: '/repo', repository: 'acme/web' }, { runGh });
+
+    await expect(source.joinedSearch!.search(['A-1', 'A-2', 'A-3', 'A-4', 'A-5', 'A-6', 'A-7'], { timeoutMs: 5000 })).rejects.toThrow('1 to 6 ticket keys, not 7');
+    await expect(source.joinedSearch!.search([], { timeoutMs: 5000 })).rejects.toThrow('not 0');
+    expect(runGh).not.toHaveBeenCalled();
+  });
+
   it('builds one aliased field per branch count', () => {
     const query = buildBranchQuery(2);
     expect(query).toContain('b0: pullRequests');

@@ -1,0 +1,1045 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T07:59:25.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7137: Epic page 1 of 3, Read: list an epic's tickets with their pull requests and state",
+    "updated": "2026-12-24T08:00:01.937Z"
+  },
+  "plan": {
+    "id": "pan-7137",
+    "title": "Epic page 1 of 3, Read: list an epic's tickets with their pull requests and state",
+    "status": "running",
+    "uid": "2b356998-c6f1-4d3e-958e-6ea65dcd7cea",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-24T07:59:25.000Z",
+    "updated": "2026-12-24T08:00:01.937Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7137",
+        "label": "PAN-7137",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "epics",
+      "trackers",
+      "pull-requests",
+      "dashboard-api"
+    ],
+    "metadata": {
+      "sizeJustification": "One read-only route. Of the 29 files, 10 are test files and 6 are small registrations that contract tests force to change with the route. The tracker clients and the many-key search have no other caller, so they would ship unused as sibling issues, and #7109 is already split into Read, Store and Show. Each item is its own commit and leaves the tree working.",
+      "canonicalFilename": "2026-12-24-PAN-7137-epic-page-1-of-3-read-list-an-epic-s-tickets-with-their-pull-requests-and-state.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck cannot say what is in an epic and where each ticket stands. The Linear and GitHub clients answer \"no children\" for every issue, and the key search handles one ticket at a time.",
+      "Proposal": "Fix the two clients, search many keys in one pass, and join children, Overdeck's own pull requests and found ones in GET /api/epics/:key. One pure function decides each ticket's state from the tracker, the live agent and the counting pull requests only.",
+      "NonGoals": "- No confirming, attaching, waits, optional or replaced marks (#7138), and no screen (#7139).\n- No write of any kind: no tracker status, membership record, database row or file.\n- A found PR or a mention must never change a ticket's state or the epic's counts.\n- No change to the Jira or Rally clients, or to derived-issue-state.ts.\n- No links between tickets from the trackers, no Linear projects as an anchor, no grandchildren.\n- No change to the membership record's one PR per project (#7118).\n- No feature flag or setting, and no changelog entry."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A GitHub epic uses its body list only when it names more children than there are native sub-issues.",
+        "rationale": "The issue says \"no native sub-issues\" and also \"the count and the list always agree\". epic-progress.ts counts the larger source and its test pins 27 over 22 (#6505), so only this rule keeps both true."
+      },
+      {
+        "summary": "Body-listed GitHub children are read with one GraphQL request per 50 numbers.",
+        "rationale": "The issue does not say how. One REST call per child would use a large part of the hourly limit while a page is open. PRs and missing numbers drop out by themselves."
+      },
+      {
+        "summary": "The tracker read is held for 60 seconds, and the states for 15.",
+        "rationale": "#7139 polls every 3 seconds during a search. The issue names holds only for the search and the checks."
+      },
+      {
+        "summary": "Every PR on the ticket's own Overdeck branch and repository counts, also when only the search finds it.",
+        "rationale": "The closed listing covers about three days here. Without this, the operator would be asked to confirm Overdeck's own merged PRs."
+      },
+      {
+        "summary": "A tracker failure is always 502, with the last good answer inside the body as lastGood.",
+        "rationale": "This is the issue's own wording. #7139 shows that answer with its time."
+      },
+      {
+        "summary": "Large epics are searched in rounds of 24 keys, a slow source keeps its results, and keys it missed come first next time.",
+        "rationale": "A six-key search took 1.2 to 5.1 seconds, so 100 keys do not fit in one 20-second budget. The limits of 4 sources and 20 seconds stay. findTicketWork is unchanged."
+      },
+      {
+        "summary": "The many-key search reads no GitLab commit messages.",
+        "rationale": "One key can cost 10 commit reads, and GitLab's 100 requests a minute are shared with merges. Only mentions by commit are lost."
+      },
+      {
+        "summary": "After a truncated joined search, only the keys of that search are searched again.",
+        "rationale": "The other groups were complete, so repeating them would add cost and no result."
+      },
+      {
+        "summary": "\"The operator must act\" means attention needs-you, awaiting-push or work-not-started.",
+        "rationale": "stuck and api-error are guesses about an agent, and pr-outside-pipeline would mark every hand-opened PR."
+      },
+      {
+        "summary": "foundCount counts pairs of ticket and PR.",
+        "rationale": "The issue says each pair is confirmed on its own."
+      },
+      {
+        "summary": "Archived Linear children are included and trashed ones left out.",
+        "rationale": "Linear archives old finished issues by itself, and the issue asks for closed children."
+      },
+      {
+        "summary": "For Jira, exactly 100 children sets childrenTruncated.",
+        "rationale": "Its client stops at 100 without saying whether more exist, and the issue forbids changing it."
+      },
+      {
+        "summary": "A malformed key answers 400.",
+        "rationale": "routes/tickets.ts does the same."
+      }
+    ],
+    "items": [
+      {
+        "id": "epic-contract",
+        "title": "Add the response types of the epic read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7137",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/epics.ts",
+            "packages/contracts/src/index.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "build:contracts exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ],
+          "foundationFor": [
+            "epic-state",
+            "counting-prs",
+            "epic-read-tickets",
+            "epic-read-search",
+            "epics-route"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-1. Create packages/contracts/src/epics.ts with exactly the interfaces in WI-1, as plain TypeScript interfaces like issue-workspace.ts, and export it from index.ts."
+        },
+        "items": [
+          {
+            "id": "epic-contract.ac1",
+            "title": "Given the built contracts package, when a server file imports EpicReadResponse, EpicTicket and EpicPullRequest from @overdeck/contracts, then the import resolves and typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-contract.ac2",
+            "title": "EpicTicket contains three separate lists, pullRequests, found and mentions, and EpicFoundPullRequest accepts only confirmed: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linear-children",
+        "title": "Read a Linear issue's children",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/linear.ts",
+            "src/lib/tracker/__tests__/linear-get-child-issues.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/tracker/__tests__/linear-get-child-issues.test.ts src/lib/tracker/__tests__/linear-get-issue.test.ts tests/lib/tracker/linear.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-2, D-5, D-7, D-20. Replace getChildIssues and its \"no hierarchy\" comment with one raw GraphQL request per page of 50, up to 101 nodes, archived children included and trashed ones dropped, mapped with normalizeListedIssue. Set canonicalState canceled for the state types canceled and duplicate. Try checkpoint CP-1."
+        },
+        "items": [
+          {
+            "id": "linear-children.ac1",
+            "title": "Given 60 children on two pages, when getChildIssues runs, then rawRequest is called exactly twice and it returns 60 issues, closed ones included",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-children.ac2",
+            "title": "Given more than 101 children, when getChildIssues runs, then it returns at most 101 issues and sends no request after the 101st node",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-children.ac3",
+            "title": "Given a child whose state type is canceled or duplicate, when it is mapped, then it returns state closed with canonicalState canceled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-children.ac4",
+            "title": "Given a trashed child, when the page is read, then the child is left out and the other children are returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-children.ac5",
+            "title": "Given a parent that Linear does not know, when getChildIssues runs, then it fails with IssueNotFoundError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "listed-children",
+        "title": "Share the parser of children listed in an issue body",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-7137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/epics/listed-children.ts",
+            "src/dashboard/server/services/epic-progress.ts",
+            "tests/unit/lib/epics/listed-children.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/epics/listed-children.test.ts src/dashboard/server/services/__tests__/epic-progress.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-3. Move CHILD_LINE from epic-progress.ts into listedChildNumbers in a new src/lib/epics/listed-children.ts, and let epicProgressByIssue build its children from it. Do not change its rule for choosing between native and listed counts."
+        },
+        "items": [
+          {
+            "id": "listed-children.ac1",
+            "title": "Given a body with \"- #12\", \"- [x] #13\", \"1. **#14\" and prose that mentions #15, when listedChildNumbers runs, then it returns 12, 13 and 14 in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "listed-children.ac2",
+            "title": "Given a body that lists one number twice and the epic's own number, when listedChildNumbers runs, then it returns each number once and leaves the own number out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "listed-children.ac3",
+            "title": "epic-progress.test.ts passes with no line changed, and epic-progress.ts contains no CHILD_LINE pattern of its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "github-children",
+        "title": "Read a GitHub issue's children",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/github.ts",
+            "src/lib/tracker/__tests__/github-get-child-issues.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/tracker/__tests__/github-get-child-issues.test.ts tests/lib/tracker/github.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-4, D-2, D-3, D-5, D-6, D-7. Replace getChildIssues: read the parent, use its body list only when that names more children than sub_issues_summary.total, else read the sub_issues route in pages of 100. Body-listed children come from one aliased octokit.graphql request per 50 numbers; accept a partial answer only when every error is NOT_FOUND."
+        },
+        "items": [
+          {
+            "id": "github-children.ac1",
+            "title": "Given native sub-issues, one of them in another repository, when getChildIssues runs, then it returns refs \"#12\" and \"other/repo#5\", closed ones included",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-children.ac2",
+            "title": "Given no native sub-issues and a body that lists three issues, when getChildIssues runs, then it returns those three with title and state from one GraphQL request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-children.ac3",
+            "title": "Given 22 native sub-issues and 27 listed ones, when getChildIssues runs, then it returns the 27 listed ones; given equal numbers, then it returns the native ones",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-children.ac4",
+            "title": "Given a listed number that is a pull request or does not exist, when GraphQL answers NOT_FOUND for it, then it is left out and the others are returned; any other GraphQL error fails with GitHubApiError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-children.ac5",
+            "title": "Given a child closed as not_planned, when it is mapped, then it returns canonicalState canceled, and tests/lib/tracker/github.test.ts passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "joined-search",
+        "title": "Search several ticket keys in one GitHub query",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tickets/ticket-work-search.ts",
+            "src/lib/tickets/ticket-github-source.ts",
+            "src/lib/tickets/ticket-gitlab-source.ts",
+            "tests/unit/lib/tickets/ticket-github-source.test.ts",
+            "tests/unit/lib/tickets/ticket-gitlab-source.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tickets/ticket-github-source.test.ts tests/unit/lib/tickets/ticket-gitlab-source.test.ts tests/unit/lib/tickets/ticket-work-search.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-5, D-1, D-14. Add the optional joinedSearch, repoPath and skipCommitReads fields to the source interfaces. The GitHub source joins at most GITHUB_MAX_KEYS_PER_SEARCH (6) quoted keys with OR and throws above that, because GitHub answers zero results without an error for seven. The GitLab source skips commit reads when asked."
+        },
+        "items": [
+          {
+            "id": "joined-search.ac1",
+            "title": "Given six keys, when the GitHub joinedSearch runs, then it sends one query that contains all six quoted keys joined with OR and the repo: qualifier",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "joined-search.ac2",
+            "title": "Given seven keys, when the GitHub joinedSearch runs, then it throws and runGh is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "joined-search.ac3",
+            "title": "Given one key, when candidatePullRequests runs, then the query text is the same as before and the present tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "joined-search.ac4",
+            "title": "Given skipCommitReads, when the GitLab candidatePullRequests runs, then it sends no commits request and returns truncated false for rows it did not read commits for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "search-many-keys",
+        "title": "Find the work of many tickets in one pass",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tickets/ticket-work-search.ts",
+            "tests/unit/lib/tickets/ticket-work-search.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tickets/ticket-work-search.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ticket-work-search.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-6, D-13, D-15, D-16. Add findTicketWorkForKeys beside findTicketWork: 4 sources at once, 20 seconds each, branches read once per source, keys in groups of joinedSearch.maxKeys, a truncated group searched again key by key, and results kept when a source fails or runs out of time. Extract matchedFields from searchSource and use it in both functions."
+        },
+        "items": [
+          {
+            "id": "search-many-keys.ac1",
+            "title": "Given seven keys and one GitHub source, when findTicketWorkForKeys runs, then joinedSearch is called twice with at most six keys each and remoteBranches is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-many-keys.ac2",
+            "title": "Given a joined search for ABC-12 and ABC-123, when it returns a PR titled \"ABC-123: fix\", then the PR is listed under ABC-123 only; a title that names both keys is listed under both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-many-keys.ac3",
+            "title": "Given a joined search that answers truncated, when the group has more than one key, then candidatePullRequests is called once for each key of that group and for no other key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-many-keys.ac4",
+            "title": "Given a source that passes its budget after its first group (fake timers), when the call returns, then that source contains the first group's PRs, an error and the other groups' keys in unsearchedKeys, and every other source still returns its results",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-many-keys.ac5",
+            "title": "Given three sources, when they finish, then onProgress receives total 3 first and then done 1, 2 and 3, each with that source's result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-state",
+        "title": "Compute a ticket's state from the state table",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7137",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/epics/epic-state.ts",
+            "tests/unit/lib/epics/epic-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/epics/epic-state.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-state.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "epic-read-tickets",
+            "epic-read-search"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-8, D-8, D-9, D-18. Write the pure functions epicTicketState and epicCounts with the 12 rows of the table in that order. The input type has no field for found pull requests or mentions. PAN-7138 inserts a \"blocked\" row right after \"finished\", so keep the rows in one readable sequence."
+        },
+        "items": [
+          {
+            "id": "epic-state.ac1",
+            "title": "Given an input for each of the 12 table rows, when epicTicketState runs, then it returns that row's state and text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-state.ac2",
+            "title": "Given two PRs in one repository, one merged and one open, when epicTicketState runs, then it returns in-progress",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-state.ac3",
+            "title": "Given a ticket \"In QA\" with no counting PR and no live agent, when epicTicketState runs, then it returns in-progress with the text \"In QA in Jira\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-state.ac4",
+            "title": "Given an approved, mergeable open PR whose checks are unknown or running, or a draft, when epicTicketState runs, then it never returns \"Ready to merge\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-state.ac5",
+            "title": "Given only a closed PR, or a PR whose state is unknown, when the tracker says the ticket is open, then epicTicketState returns not-started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "counting-prs",
+        "title": "Read the pull requests that count for a ticket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/epic-pull-requests.ts",
+            "src/dashboard/server/services/__tests__/epic-pull-requests.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/epic-pull-requests.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-pull-requests.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-7, D-12. Write ownSourcesFor, readCountingPullRequests and isOwnSearchResult with injected readers. Every PR on an own source's branch counts. Checks come from the listing; an adopted GitHub PR outside it costs one readPullRequestSnapshotNow, at most 4 at once, held 60 seconds. Do not change derived-issue-state.ts."
+        },
+        "items": [
+          {
+            "id": "counting-prs.ac1",
+            "title": "Given a listing with an open and a merged PR on feature/abc-12 and one on spike/ABC-12-try, when readCountingPullRequests runs for ABC-12, then it returns the first two and not the third",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "counting-prs.ac2",
+            "title": "Given an adopted PR on its own branch, when the listing holds it, then it is returned with adopted true and no single read is made; when the listing does not, then one snapshot read is made and none again within 60 seconds (fake timers)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "counting-prs.ac3",
+            "title": "Given a listing that answers null or a damaged membership record, when it runs, then it returns incomplete true and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "counting-prs.ac4",
+            "title": "Given an open GitLab MR whose row has no pipeline and no derived facts, when it runs, then it returns checks unknown and mergeable null, never passing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "counting-prs.ac5",
+            "title": "Given a search result on an own source's exact repository and branch, when isOwnSearchResult runs, then it returns true; for a fork, another branch or another repository it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-read-tickets",
+        "title": "Read an epic with its tickets and their states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/epic-read.ts",
+            "src/dashboard/server/services/__tests__/epic-read.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "epic-read.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "acJustification": "Each criterion is one short case of the same function in the same test file; splitting the item would split one module across two commits."
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-9, D-4 to D-6, D-10, D-11, D-17, D-21. Write createEpicReader: key and home, tracker through resolveProjectTracker, tracker hold with last good answer, child keys, derived states in one batch with the tracker rows passed in, counting PRs, epicTicketState with exactly the input table of WI-9 step 5, and counts. found and mentions stay empty until the next item."
+        },
+        "items": [
+          {
+            "id": "epic-read-tickets.ac1",
+            "title": "Given a tracker that fails after a good read, when the epic is read again, then it returns status 502 with the tracker's redacted message and lastGood with stale true; without a good read lastGood is absent, sign-in errors included",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-tickets.ac2",
+            "title": "Given ten reads within 60 seconds (fake timers), when they run, then getChildIssues is called once; after a failure it is called again only after 15 seconds; refresh calls it at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-tickets.ac3",
+            "title": "Given a key no project owns, when it is read, then it returns 404 with ticketHomeFor's message; given a GitLab-tracked project, then it returns children \"unsupported\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-tickets.ac4",
+            "title": "Given GitHub children \"#12\", \"known/repo#5\" and \"other/repo#7\", when they are read, then their keys are the epic's prefix-12, the known project's prefix-5 and \"other/repo#7\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-tickets.ac5",
+            "title": "Given 101 children, or exactly 100 from Jira, when they are read, then it returns 100 children with childrenTruncated true; given no children, then it returns an empty list with ok true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-tickets.ac6",
+            "title": "Given a child whose derived state is working with no agentLive (a leftover branch), when it is read, then it returns agentLive false and state not-started; with agentLive it returns in-progress and \"Agent working\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-read-search",
+        "title": "Add found pull requests and mentions to the epic read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/epic-read.ts",
+            "src/dashboard/server/services/__tests__/epic-read.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-read.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-3"
+          ],
+          "acJustification": "Each criterion is one short case of the same function in the same test file; splitting the item would split one module across two commits."
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-10, D-4, D-12, D-16, D-19. Run findTicketWorkForKeys in the background in rounds of 24 keys, hold the result for 10 minutes per epic, share a running search, add each source's results as it finishes, and sort every PR into pullRequests, found or mentions at answer time."
+        },
+        "items": [
+          {
+            "id": "epic-read-search.ac1",
+            "title": "Given a search that has not finished, when the epic is read, then it returns at once with prSearch state running and done of total; two reads at the same time start one search, and refresh during it starts no second one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-search.ac2",
+            "title": "Given found PRs that are ready to merge, failing and merged, when the epic is read, then each ticket's state and the epic's counts are the same as without them, and foundCount is 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-search.ac3",
+            "title": "Given a PR found by body only, when it is sorted, then it is in mentions; given an adopted PR that the search also finds, then it is once in pullRequests and not in found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-search.ac4",
+            "title": "Given a held search, when 10 minutes pass (fake timers) or a new child appears, then the next read starts a new search and still shows the previous results; a key no source reached, or an unsupported key, starts none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-search.ac5",
+            "title": "Given 30 searchable keys, when a search runs, then findTicketWorkForKeys is called with 24 and then 6 keys; keys left in unsearchedKeys keep their old results and come first in the next search",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-read-search.ac6",
+            "title": "Given a source that fails, when the search ends, then prSearch.errors names its repository and the other sources' finds are shown; a Rally key is in unsupportedKeys and is never searched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epics-route",
+        "title": "Serve GET /api/epics/:key",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/epics.ts",
+            "src/dashboard/server/routes/__tests__/epics.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/epics.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all five test files pass",
+            "lint:changed exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-11. Add routes/epics.ts modelled on routes/tickets.ts and register it. The scope row, both telemetry lists, docs/TELEMETRY.md and the no-loss matrix row go in the same commit, because contract tests compare them."
+        },
+        "items": [
+          {
+            "id": "epics-route.ac1",
+            "title": "Given an operator credential and a known epic, when GET /api/epics/abc-1 runs, then it returns 200 with the reader's body; ?refresh=1 passes refresh true and any other value passes false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epics-route.ac2",
+            "title": "Given an isolated agent token, when the route is called, then it returns 403 and the reader is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epics-route.ac3",
+            "title": "Given reader results 404 and 502 and a malformed key, when the route is called, then it returns 404, 502 and 400 with an error message, and the 502 body contains lastGood when the reader has one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epics-route.ac4",
+            "title": "When the http-route-lists and telemetry-docs contract gate commands run with the new route and area, then each exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-docs",
+        "title": "Document reading an epic",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T07:59:25.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7137",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": ".pan/drafts/pan-7137.md WI-12. Add the section \"Reading an epic (PAN-7137)\" to docs/WORKSPACES-AND-PROJECTS.md between \"Finding a ticket's work (PAN-6984)\" and \"One ticket, many repos (PAN-6979)\", with every point WI-12 lists. Add no changelog entry."
+        },
+        "items": [
+          {
+            "id": "epic-docs.ac1",
+            "title": "grep -n \"## Reading an epic\" docs/WORKSPACES-AND-PROJECTS.md prints one line, between the \"Finding a ticket's work\" and \"One ticket, many repos\" headings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-docs.ac2",
+            "title": "The section shows the state table, the four holds with refresh=1, and the limit of six keys per GitHub query with its reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-docs.ac3",
+            "title": "The section contains the rule that a found PR changes no state, and says that until #7118 lands a ticket's workspace page can show fewer pull requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "epic-contract",
+        "to": "epic-state",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-contract",
+        "to": "counting-prs",
+        "type": "blocks"
+      },
+      {
+        "from": "listed-children",
+        "to": "github-children",
+        "type": "blocks"
+      },
+      {
+        "from": "joined-search",
+        "to": "search-many-keys",
+        "type": "blocks"
+      },
+      {
+        "from": "search-many-keys",
+        "to": "counting-prs",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-state",
+        "to": "epic-read-tickets",
+        "type": "blocks"
+      },
+      {
+        "from": "counting-prs",
+        "to": "epic-read-tickets",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-read-tickets",
+        "to": "epic-read-search",
+        "type": "blocks"
+      },
+      {
+        "from": "search-many-keys",
+        "to": "epic-read-search",
+        "type": "blocks"
+      },
+      {
+        "from": "epic-read-tickets",
+        "to": "epics-route",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -256,7 +256,7 @@ export function ClaudeAccountBanner({ variant }: { variant: 'pill' | 'section' }
         aria-haspopup="dialog"
         aria-controls="claude-account-popover"
         title={`${count} session${count === 1 ? ' is' : 's are'} still on the old Claude account. Click to see them.`}
-        className="inline-flex items-center gap-1.5 rounded-md border badge-bg-warning badge-border-warning px-2.5 py-1 text-xs font-medium text-warning-foreground transition-colors hover:border-warning"
+        className="chrome-control inline-flex items-center gap-1.5 rounded-md border badge-bg-warning badge-border-warning px-2.5 py-1 text-xs font-medium text-warning-foreground transition-colors hover:border-warning"
         data-testid="claude-account-chip"
       >
         <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
