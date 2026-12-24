@@ -1,0 +1,211 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T19:05:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7383: Session Vault: a capture can hold the old content of a file edited in the same second as a git add",
+    "updated": "2026-12-24T19:03:33.039Z"
+  },
+  "plan": {
+    "id": "pan-7383",
+    "title": "Session Vault: a capture can hold the old content of a file edited in the same second as a git add",
+    "status": "proposed",
+    "uid": "b67bc601-c5a5-44ce-90ff-44368b09181e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T19:05:00.000Z",
+    "updated": "2026-12-24T19:03:33.039Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7383",
+        "label": "PAN-7383",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7276",
+        "label": "PAN-7276",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "session-vault",
+      "git",
+      "data-loss"
+    ],
+    "narratives": {
+      "Problem": "A Session Vault code snapshot silently holds old content for a same-size edit made in the second in which the index was written, and for any edit to a file marked assume-unchanged or skip-worktree.",
+      "Proposal": "In buildWipCommit, give the copied index the time of the original rounded down to a second, clear the marks in the copy before git add reads it, and switch the sparse checkout off for the git calls on the copy.",
+      "NonGoals": "- No change to the user's index, marks, worktree, stash or sparse checkout settings.\n- No import from src/lib/checkpoint/ and no shared helper with #7276 (pull request #7385).\n- No marks or sparse checkout settings carried to the other machine, and no change to how a snapshot is applied (wip-apply.ts).\n- No change to the vault storage format, the secret patterns, the size cap or the capture interval.\n- No change to a split index (core.splitIndex) or to checkpoint snapshots.\n- No setting or flag to switch the new behavior on or off."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The time fix goes into wip-capture.ts, without the copyIndex helper of the open pull request #7385.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The snapshot holds edits to files marked assume-unchanged or skip-worktree, instead of documenting them as left out.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "A marked file that is absent is a deletion for assume-unchanged and stays as committed for skip-worktree.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Files outside a sparse checkout are read with -c core.sparseCheckout=false, not with git add --sparse.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A credential in a marked file stops the code snapshot, as one in an untracked file does.",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "items": [
+      {
+        "id": "index-time",
+        "title": "Give the copied index the time of the original",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T19:05:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7383",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/vault/wip-capture.ts",
+            "tests/unit/lib/vault/wip-capture.test.ts",
+            "changelog.d/pan-7383.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/vault/wip-capture.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "wip-capture.test.ts passes, with the same-second test in it",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7383.md: read the index file's time, copy the file, then set the copy to that time rounded down to a second."
+        },
+        "items": [
+          {
+            "id": "index-time.ac1",
+            "title": "Given a tracked file edited to other content of the same size in the second in which the index was written, when buildWipCommit runs later, then the WIP commit returns the new content for that file; the test sets all file times and fails without the change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-time.ac2",
+            "title": "Given a folder without an index file, when buildWipCommit runs, then it still returns a WIP commit that holds the files in the folder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-time.ac3",
+            "title": "Given a capture, when it ends, then the user's own index file preserves its bytes and its modification time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "marked-files",
+        "title": "Read marked files and files outside a sparse checkout",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T19:05:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7383",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/vault/wip-capture.ts",
+            "tests/unit/lib/vault/wip-capture.test.ts",
+            "docs/SESSION-VAULT.md",
+            "configuration/session-vault.mdx",
+            "changelog.d/pan-7383.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/vault/wip-capture.test.ts tests/unit/lib/vault/wip-apply.test.ts tests/unit/lib/vault/import-graph.test.ts src/lib/git/__tests__/agent-writable-git.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "wip-capture, wip-apply, import-graph and agent-writable-git tests pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7383.md: clear the marks in the temporary index before the nested-repository listing, and run every git call on that index with the sparse checkout off."
+        },
+        "items": [
+          {
+            "id": "marked-files.ac1",
+            "title": "Given an edited file marked assume-unchanged, skip-worktree or both, also one whose name is not UTF-8, when buildWipCommit runs, then the WIP commit returns the edited content and the user's index preserves the mark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "marked-files.ac2",
+            "title": "Given a deleted file that is marked, when buildWipCommit runs, then the WIP commit omits it if it is marked assume-unchanged and preserves its committed content if it is marked skip-worktree.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "marked-files.ac3",
+            "title": "Given a sparse checkout with an edited and a new file outside its folders, when buildWipCommit runs, then the WIP commit returns both with their content and preserves the committed content of every file that is not checked out.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "marked-files.ac4",
+            "title": "Given a marked file replaced by a git repository, or a same-second edit next to a marked file, when buildWipCommit runs, then the WIP commit contains no submodule pointer for the replaced file and returns the new content of the edited one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "marked-files.ac5",
+            "title": "docs/SESSION-VAULT.md and configuration/session-vault.mdx state that edits to marked files and files outside a sparse checkout are in the snapshot, that the marks do not travel, and that a credential in a marked file stops the code snapshot until pan vault allow-secret accepts it; the changelog entry names the last point too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "index-time",
+        "to": "marked-files",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-24-PAN-7383-session-vault-a-capture-can-hold-the-old-content-of-a-file-edited-in-the-same-second-as-a-git-add.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
