@@ -1,0 +1,353 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T15:51:37.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7353: A dependent issue waits an hour after its prerequisite is merged, until the automatic close-out",
+    "updated": "2026-12-24T16:01:46.300Z"
+  },
+  "plan": {
+    "id": "pan-7353",
+    "title": "A dependent issue waits an hour after its prerequisite is merged, until the automatic close-out",
+    "status": "proposed",
+    "uid": "4fbb3837-f68d-4769-90b1-998fa9663f34",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T15:51:37.000Z",
+    "updated": "2026-12-24T16:01:46.300Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7353",
+        "label": "PAN-7353",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "order-books",
+      "flywheel",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "A book item cannot start until its prerequisite's tracker issue is closed, which the automatic close-out does about an hour after the merge. Directly after a close-out, pan start also refuses because it reads an old cached issue state.",
+      "Proposal": "A prerequisite releases its dependents once its pull request is merged into the default branch and no other pull request of the issue is open. The start door reads the tracker live first, then the merge and every open pull request, and names what is missing. Book reads apply the same rule from the cached PR listing.",
+      "NonGoals": "- Do not change when a book counts as finished, drained or archived, or its landed count.\n- Do not change the close-out, its delay or its default.\n- Do not change release prerequisites.\n- Do not release dependents of an epic, a spanning issue or a multi-repository project before the tracker issue is closed.\n- Do not let a book read wait for the forge or the tracker for this rule.\n- Do not detect an issue reopened with pan reopen after its merge.\n- Do not write the close-out patch to the SQLite issue cache."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only prerequisite release changes; book progress (landed, drained, finished) does not",
+        "rationale": "The issue asks when a dependent may start. Finishing a book earlier would change queue and archive behavior nobody asked for."
+      },
+      {
+        "summary": "Projects with several repositories keep the tracker rule, like spanning issues",
+        "rationale": "Expected point 2 keeps the present rule for issues that span several repositories; for a polyrepo project that rule is the closed issue."
+      },
+      {
+        "summary": "'Or parked' in the refusal is read as 'and it is not parked'",
+        "rationale": "A parked prerequisite releases its dependents today, so it can never be the cause of a refusal."
+      },
+      {
+        "summary": "The default branch decides, not pr_target",
+        "rationale": "A dependent's worktree is cut from origin/<default branch>, so only a merge there gives it the code."
+      },
+      {
+        "summary": "An open issue with the closed-out label keeps the tracker rule",
+        "rationale": "It was reopened after its close-out, so its old merge does not prove the work is done; the label costs no extra read."
+      },
+      {
+        "summary": "Book reads use the last settled PR listing; only the start door reads the forge live",
+        "rationale": "Book reads run every few seconds. The door decides, and it reads fresh."
+      }
+    ],
+    "items": [
+      {
+        "id": "merge-rule",
+        "title": "Judge a prerequisite by its merged pull request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T15:51:37.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7353",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/merge-landing.ts",
+            "src/lib/orders/types.ts",
+            "src/lib/orders/resolver.ts",
+            "src/lib/orders/eligibility.ts",
+            "src/lib/overdeck/pr-listing.ts",
+            "src/lib/overdeck/gitlab-mr-listing.ts",
+            "tests/unit/lib/orders/merge-landing.test.ts",
+            "tests/unit/lib/orders/release-eligibility.test.ts",
+            "src/lib/overdeck/__tests__/pr-listing-peek.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/merge-landing.test.ts src/lib/overdeck/__tests__/pr-listing-peek.test.ts tests/unit/lib/orders/release-eligibility.test.ts tests/unit/lib/orders/progress-spanning.test.ts tests/unit/lib/orders/orders-resolver.test.ts",
+            "npm run lint:circular",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five named test files report no failed test",
+            "lint:circular reports no new cycle",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "start-door",
+            "book-reads"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply WI-1 of .pan/drafts/PAN-7353.md: add src/lib/orders/merge-landing.ts with the types, the pure judge, the peek, the door read and orderIssueStateOf exactly as written there; add the two listing peeks and readEveryOpenPullRequest; add epic, closedOut and merged to the order types; extend orderIssueLanding and add releasesDependents; let evaluateOrderDispatchEligibility accept a merged row and an optional wait text. terminal, closed, landed and drained keep their meaning."
+        },
+        "items": [
+          {
+            "id": "merge-rule.ac1",
+            "title": "Given a pull request from the issue's source branch merged into the default branch and no other open one, judgeMergeLanding returns merged; given a merge into any other branch it returns not-merged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-rule.ac2",
+            "title": "Given a merged pull request and an open one on feature/pan-1-next or titled 'PAN-1: ...', judgeMergeLanding returns open-pr with both numbers, and a pull request on feature/pan-10 never counts for PAN-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-rule.ac3",
+            "title": "readMergeLanding returns null for a polyrepo project and for a spanning issue, returns open-pr for a matching open pull request behind 100 others or one opened after the cached listing settled, and returns unreadable when either forge read throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-rule.ac4",
+            "title": "Given no settled listing, peekMergeLanding returns null at once and starts one background listing read, and after that read settles the next call returns merged; given a settled listing it starts no read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-rule.ac5",
+            "title": "Given a prerequisite row with merged true and terminal false, evaluateOrderDispatchEligibility passes the prerequisites condition; given a prerequisiteWaits text, the refusal message contains it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-door",
+        "title": "Let the start door release a merged prerequisite and say what is missing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T15:51:37.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7353",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/prerequisite-check.ts",
+            "src/lib/orders/release-prereqs.ts",
+            "src/dashboard/server/services/issue-title-fallback.ts",
+            "src/lib/cloister/autonomous-work-dispatch.ts",
+            "tests/unit/lib/orders/book-start-door.test.ts",
+            "src/dashboard/server/services/__tests__/issue-title-fallback.test.ts",
+            "tests/integration/registered-project-issue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/book-start-door.test.ts src/dashboard/server/services/__tests__/issue-title-fallback.test.ts src/lib/cloister/__tests__/autonomous-work-dispatch.test.ts tests/integration/registered-project-issue.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "the four named test files report no failed test",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply WI-2 of .pan/drafts/PAN-7353.md: export readIssueNow from issue-title-fallback.ts, add prerequisite-check.ts with the wait texts of its table, call it in bookStartRefusal and overlay its fresh rows and landings, and fix owningBookWaiting so a prerequisite the door proved does not refuse through the older snapshot. Stub readMerge and readIssue in useWorld so no test reaches a forge or tracker. The live tracker row always comes before the merge read. Also stub both reads in tests/integration/registered-project-issue.test.ts."
+        },
+        "items": [
+          {
+            "id": "start-door.ac1",
+            "title": "Given a prerequisite that is open in the tracker with its pull request merged and no other open, bookStartRefusal returns null, for a prerequisite in the book and for one outside it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-door.ac2",
+            "title": "Given an unmet prerequisite, the refusal message contains the text of the WI-2 table for its case: not merged, another pull request open (both numbers), epic, reopened after close-out, still open in its tracker, or could not be checked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-door.ac3",
+            "title": "Given a cached open prerequisite that the tracker reports closed, bookStartRefusal returns null; when it is a spanning issue without a full merge proof, it refuses",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-door.ac4",
+            "title": "Given a failed merge read or a failed tracker read, bookStartRefusal refuses; given a cached ordinary prerequisite whose live row is an epic or carries closed-out, it refuses without a merge read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-door.ac5",
+            "title": "Given a merged in-book prerequisite whose snapshot progress row is not terminal, the autonomous work decision for a released dependent returns allow true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "book-reads",
+        "title": "Show the same rule on the order book page and in the Flywheel status, and document it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T15:51:37.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7353",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/resolver.ts",
+            "src/lib/flywheel/order-book-summary.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "src/dashboard/frontend/src/components/orders/itemStatus.ts",
+            "src/dashboard/frontend/src/components/orders/types.ts",
+            "tests/unit/lib/orders/progress-spanning.test.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/itemStatus.test.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/startable-parity.test.ts",
+            "configuration/order-books.mdx",
+            "docs/FLYWHEEL.md",
+            "changelog.d/pan-7353.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/progress-spanning.test.ts src/dashboard/server/routes/__tests__/orders.test.ts tests/unit/lib/flywheel/derive-status.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/orders/__tests__/itemStatus.test.ts src/components/orders/__tests__/startable-parity.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five named test files report no failed test",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply WI-3 of .pan/drafts/PAN-7353.md: let readBookSpanningLandings add a true entry for each open ordinary prerequisite whose peeked merge is merged, use releasesDependents at the two prerequisiteTerminal sites, carry merged through the page's progress rows, and write the named doc and changelog texts. Add no logic to routes/orders.ts, which is near its size limit."
+        },
+        "items": [
+          {
+            "id": "book-reads.ac1",
+            "title": "Given a merged, open prerequisite, computeBookProgress returns its row with merged true, terminal false and closed false, and the landed count and drained flag stay as they were",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-reads.ac2",
+            "title": "Given an epic, a parked issue or an issue that is nobody's prerequisite, readBookSpanningLandings returns no entry for it, and GET /api/orders returns without waiting for a forge read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-reads.ac3",
+            "title": "GET /api/orders returns prerequisiteTerminal true for a merged external prerequisite",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-reads.ac4",
+            "title": "Given a merged prerequisite row, the page shows its dependent as 'Starts next' and startableOrderItems returns the same dependent in the parity test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-reads.ac5",
+            "title": "configuration/order-books.mdx shows the merged-pull-request rule in the Landed and Waiting rows and in 'Starting a book item by hand', and lists epics and issues in several repositories as the exception",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "merge-rule",
+        "to": "start-door",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-rule",
+        "to": "book-reads",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One rule must change in every place that reads it at the same time. If the start door ships without the book reads, the Flywheel never picks the released item and the page still shows it as waiting; if the book reads ship without the door, the Flywheel keeps starting an item the door refuses. The size comes from breadth, not volume: 14 source files with small edits, 10 test files and 3 documentation files, about 600 changed lines.",
+      "canonicalFilename": "2026-12-24-PAN-7353-a-dependent-issue-waits-an-hour-after-its-prerequisite-is-merged-until-the-automatic-close-out.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
