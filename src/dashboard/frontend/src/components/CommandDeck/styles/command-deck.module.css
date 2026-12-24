@@ -4251,6 +4251,36 @@
 .composerImageError {
   font-size: 10px;
   color: var(--destructive);
+  overflow-wrap: anywhere;
+}
+
+.composerUploadRetry {
+  margin-left: 6px;
+  padding: 2px 0;
+  background: none;
+  border: 0;
+  color: var(--foreground);
+  font-size: 10px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* Clips the fill to the card's rounded bottom corners. */
+.composerUploadBar {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 7px;
+  pointer-events: none;
+}
+
+.composerUploadBarFill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--muted-foreground);
 }
 
 .composerImageRemoveButton {

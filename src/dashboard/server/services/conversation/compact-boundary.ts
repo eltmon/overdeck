@@ -1,4 +1,5 @@
-import { open, stat, type FileHandle } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
+import { COMPACT_BOUNDARY_MARKER, findLastRecordIn, isCompactBoundary } from '../../../../lib/transcript-last-record.js';
 import { MAX_FALLBACK_BYTES, MAX_READ_BYTES } from './types.js';
 
 // ─── Compact boundary offset cache ───────────────────────────────────────────
@@ -31,50 +32,6 @@ function setCompactOffsetCache(sessionFile: string, value: CompactOffsetEntry): 
   }
 }
 
-const BOUNDARY_MARKER = Buffer.from('"compact_boundary"');
-const BACKWARD_SCAN_BLOCK_BYTES = 1024 * 1024;
-const LINE_READ_BYTES = 64 * 1024;
-
-/** The whole line that holds byte `at`, or null when it is longer than MAX_READ_BYTES on either side. */
-async function lineAround(handle: FileHandle, at: number, size: number): Promise<{ start: number; text: string } | null> {
-  for (let reach = LINE_READ_BYTES; ; reach = Math.min(reach * 2, MAX_READ_BYTES)) {
-    const from = Math.max(0, at - reach);
-    const buf = Buffer.alloc(Math.min(size, at + reach) - from);
-    const { bytesRead } = await handle.read(buf, 0, buf.length, from);
-    const bytes = buf.subarray(0, bytesRead);
-    const before = at === from ? -1 : bytes.lastIndexOf(0x0a, at - from - 1);
-    const after = bytes.indexOf(0x0a, at - from);
-    if ((before !== -1 || from === 0) && (after !== -1 || from + bytesRead >= size)) {
-      return { start: from + before + 1, text: bytes.toString('utf-8', before + 1, after === -1 ? bytesRead : after) };
-    }
-    if (reach === MAX_READ_BYTES) return null;
-  }
-}
-
-/**
- * PAN-7155: the last boundary, searched from the end of the file, so a cold lookup reads back to the
- * boundary instead of parsing the whole transcript. Only a line that holds the marker is decoded.
- */
-async function scanBackForBoundary(handle: FileHandle, size: number): Promise<number> {
-  const overlap = BOUNDARY_MARKER.length - 1;
-  const block = Buffer.alloc(BACKWARD_SCAN_BLOCK_BYTES + overlap);
-  for (let end = size; end > 0;) {
-    const start = Math.max(0, end - BACKWARD_SCAN_BLOCK_BYTES);
-    // Overlap the block read before, so a marker across the edge is found.
-    const { bytesRead } = await handle.read(block, 0, Math.min(size, end + overlap) - start, start);
-    const bytes = block.subarray(0, bytesRead);
-    for (let hit = bytes.lastIndexOf(BOUNDARY_MARKER); hit !== -1; hit = hit === 0 ? -1 : bytes.lastIndexOf(BOUNDARY_MARKER, hit - 1)) {
-      const line = await lineAround(handle, start + hit, size);
-      try {
-        const entry = line ? JSON.parse(line.text) as { type?: unknown; subtype?: unknown } | null : null;
-        if (line && entry?.type === 'system' && entry.subtype === 'compact_boundary') return line.start;
-      } catch { /* the marker is inside an incomplete or invalid line */ }
-    }
-    end = start;
-  }
-  return 0;
-}
-
 /**
  * Find the byte offset of the last `compact_boundary` system entry in a JSONL file.
  *
@@ -100,7 +57,8 @@ export async function findLastCompactBoundary(sessionFile: string): Promise<numb
     const fh = await open(sessionFile, 'r');
     let lastBoundaryOffset: number;
     try {
-      lastBoundaryOffset = await scanBackForBoundary(fh, fileSize);
+      // PAN-7155: a cold lookup reads back to the boundary instead of parsing the whole transcript.
+      lastBoundaryOffset = (await findLastRecordIn(fh, fileSize, COMPACT_BOUNDARY_MARKER, isCompactBoundary))?.offset ?? 0;
     } finally {
       await fh.close();
     }

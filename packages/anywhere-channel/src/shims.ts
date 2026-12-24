@@ -24,6 +24,11 @@ export interface ShimMachine {
   dial: ChannelDial;
 }
 
+/** `fetch` options the shim adds: `onUploadProgress` hears how much of the request the channel accepted. */
+export interface ChannelRequestInit extends RequestInit {
+  onUploadProgress?: (sent: number, total: number) => void;
+}
+
 export interface ShimLocation {
   protocol: string;
   host: string;
@@ -128,7 +133,8 @@ export function installChannelShims(options: ChannelShimOptions): () => void {
           headers,
           body: buffer.byteLength > 0 ? new Uint8Array(buffer) : undefined,
         },
-        { signal: request.signal },
+        // `new Request` drops members it does not know, so read the callback from `init`.
+        { signal: request.signal, onUploadProgress: (init as ChannelRequestInit | undefined)?.onUploadProgress },
       );
       if (response.status < 200 || response.status > 599) {
         throw new Error(`A Response cannot carry status ${response.status}`);
