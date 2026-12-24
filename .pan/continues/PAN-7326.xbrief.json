@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7326",
   "created": "2026-12-24T13:48:36.900Z",
-  "updated": "2026-12-24T13:48:45.755Z",
+  "updated": "2026-12-24T13:48:46.240Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
         "kind": "file",
         "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7326/.pan/drafts/PAN-7326-measurement.md"
       }
+    },
+    "file-waste-issues": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T13:48:46.239Z"
     }
   }
 }
