@@ -21,7 +21,7 @@ import {
   scrubImageDataUrls,
   TOOL_BODY_FULL_READ_MAX_CHARS,
 } from './tool-result-bounds.js';
-import { selectPageBefore, type WindowedRows, type WindowInput } from './window.js';
+import { selectNewestRecords, selectPageBefore, type WindowedRows, type WindowInput } from './window.js';
 
 const RANGE_READ_CHUNK_BYTES = 1024 * 1024;
 
@@ -254,14 +254,17 @@ export async function selectHistoryPageBefore(
   transcript?: string,
   options?: DiskPageOptions,
 ): Promise<WindowedRows> {
-  const page = selectPageBefore(parsed, before, limit, transcript);
   const historyStart = parsed.historyStartOffset ?? 0;
-  if (historyStart <= 0) return page;
-  if (page.messages.length + page.workLog.length > 0 || !sessionFile) {
-    return { ...page, window: { ...page.window, hasOlder: true, bounded: true } };
+  // A cursor before the in-memory rows came from a disk page, so those rows are all shown already.
+  if (historyStart <= 0 || !sessionFile || before[1] >= historyStart) {
+    const page = selectPageBefore(parsed, before, limit, transcript);
+    if (historyStart <= 0) return page;
+    if (page.messages.length + page.workLog.length > 0 || !sessionFile) {
+      return { ...page, window: { ...page.window, hasOlder: true, bounded: true } };
+    }
   }
   const older = await readRowsBefore(sessionFile, Math.min(before[1], historyStart), limit, options, parsed.historyFormat);
-  const selected = selectPageBefore(older, before, limit, transcript);
+  const selected = selectNewestRecords(older, limit, transcript);
   // A disk-page call whose output lies after the range has no result here. Mark its body as omitted so
   // expanding it asks the server, which reads forward from the call's offset (`?seq=`) to its output.
   const diskPage = {

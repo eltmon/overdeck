@@ -54,7 +54,6 @@ import { getEventStore } from '../../dashboard/server/event-store.js';
 import {
   computeContextUsage,
   contextUsageFromParseResult,
-  parseEntireConversation,
   parseFromLastCompactBoundary,
   type ParseResult,
 } from '../../dashboard/server/services/conversation-service.js';
@@ -65,6 +64,7 @@ import { isOhmypiSessionFile, parseOhmypiConversationMessages } from '../../dash
 import { parseCodexConversationMessages } from '../../dashboard/server/services/codex-conversation-parser.js';
 import { parseAcpConversationMessages } from '../../dashboard/server/services/acp-conversation-parser.js';
 import { readClaudeTranscript, withOpenToolCalls, type ClaudeTranscriptRead } from '../../dashboard/server/services/conversation/claude-transcript-reader.js';
+import { sharedTranscriptParser } from '../../dashboard/server/services/shared-transcript-parser.js';
 import { isCompacting } from '../../dashboard/server/services/conversation-compaction.js';
 import { listCodexSubagents, resolveCodexSubagentTranscript } from '../../dashboard/server/services/conversation/codex-subagents.js';
 import { listSubagentMetas, subagentTranscriptPath } from '../../dashboard/server/services/conversation/subagents.js';
@@ -270,6 +270,22 @@ function isKimiWireSessionFile(sessionFile: string): boolean {
   return isKimiWirePath(sessionFile);
 }
 
+const claudeReads = new Map<string, Promise<ClaudeTranscriptRead>>();
+
+/** Requests that reach the same state of a transcript together share one read of it. */
+function shareClaudeRead(
+  sessionFile: string,
+  { ino, size, mtimeMs }: { ino: number; size: number; mtimeMs: number },
+  previous: ClaudeTranscriptRead | undefined,
+): Promise<ClaudeTranscriptRead> {
+  const key = `${sessionFile}:${ino}:${size}:${mtimeMs}`;
+  const running = claudeReads.get(key);
+  if (running) return running;
+  const read = readClaudeTranscript(sessionFile, previous).finally(() => claudeReads.delete(key));
+  claudeReads.set(key, read);
+  return read;
+}
+
 export async function getCachedMessages(
   sessionFile: string,
   isSpecialist: boolean,
@@ -302,7 +318,7 @@ export async function getCachedMessages(
     parsed = await parseFromLastCompactBoundary(sessionFile);
   } else {
     // PAN-7155: the end of a large transcript first, then only the bytes appended since.
-    claudeRead = await readClaudeTranscript(sessionFile, cached?.claudeRead);
+    claudeRead = await shareClaudeRead(sessionFile, fileStats, cached?.claudeRead);
     parsed = withOpenToolCalls(claudeRead.result);
   }
 
@@ -562,9 +578,13 @@ async function resolveConversationTranscript(
   return { kind: 'found', conv, parentSessionFile, sessionFile };
 }
 
-/** `?window=all` exports every row. A bounded Claude conversation is read whole for it, on request only. */
+const wholeClaudeTranscript = sharedTranscriptParser('claude-initial');
+
+/** `?window=all` exports every row. A bounded Claude conversation is read whole for it, in the parse worker. */
 async function allRows(sessionFile: string, parsed: ConversationMessagesParseResult) {
-  const { messages, workLog } = parsed.historyFormat === 'claude' ? await parseEntireConversation(sessionFile) : parsed;
+  const { messages, workLog } = parsed.historyFormat === 'claude'
+    ? withOpenToolCalls(await wholeClaudeTranscript(sessionFile))
+    : parsed;
   return { messages, workLog };
 }
 

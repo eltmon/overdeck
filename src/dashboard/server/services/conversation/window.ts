@@ -195,6 +195,23 @@ export function selectPageBefore(input: WindowInput, before: TimelineKey, limit:
   return { ...splitSorted(taken), window: windowOf(items, taken, oldestIndex, transcript) };
 }
 
+/**
+ * PAN-7155: the newest `limit` rows by position in the file. A page read from disk is a byte range, and
+ * the next page ends where this one's oldest record starts, so rows are chosen by record offset, not by
+ * time: a record with a late timestamp is not lost, and a record's rows stay on one page.
+ */
+export function selectNewestRecords(input: WindowInput, limit: number, transcript?: string): WindowedRows {
+  const items = timelineItems(input).sort((a, b) => a.key[1] - b.key[1]);
+  const newest = takeNewest(items, { maxRows: limit, maxBytes: CONVERSATION_WINDOW_MAX_BYTES });
+  const taken = [...newest.taken];
+  let oldestIndex = newest.oldestIndex;
+  while (oldestIndex > 0 && items[oldestIndex - 1]!.key[1] === items[oldestIndex]!.key[1]) {
+    oldestIndex -= 1;
+    taken.push(toWire(items[oldestIndex]!));
+  }
+  return { ...splitSorted(taken), window: windowOf(items, taken, oldestIndex, transcript) };
+}
+
 function hasNumericSequence(entry: { sequence?: number }): entry is { sequence: number } {
   return typeof entry.sequence === 'number' && Number.isFinite(entry.sequence);
 }

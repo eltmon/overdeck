@@ -737,7 +737,7 @@ door that does not exist; a real record read door would be a separate change.
       ones. The cost shown in the dashboard comes from the cost ledger, which grows with the
       file. `GET /api/agents/:id/conversation` returns the partial sums; nothing displays them.
       Effort, permission mode, a plan and compaction markers from before the part read are not
-      known. `?window=all` still reads a bounded Claude conversation whole, on request.
+      known. `?window=all` still reads a bounded Claude conversation whole, in the parse lane.
     - Windows of a bounded conversation (initial, paged and WebSocket) carry
       `bounded: true` and `hasOlder: true`. The timeline shows "Large conversation: the
       dashboard keeps recent history in memory and loads older history from the
@@ -761,7 +761,7 @@ door that does not exist; a real record read door would be a separate change.
       title generation, retitle, title refinement and the admin title backfill read the
       newest rows; conversation diffs cover the in-memory rows only;
       `readFlywheelTranscript` reads the newest rows; the unwindowed agent body and
-      `?window=all` exports hold only the in-memory rows, with bounded results; and
+      Codex `?window=all` exports hold only the in-memory rows, with bounded results; and
       `listCodexSubagents` loses the `spawn_agent` match for calls outside the window and
       falls back to the thread's own metadata.
   - Wire projection (`services/conversation/wire-projection.ts`): on every windowed or

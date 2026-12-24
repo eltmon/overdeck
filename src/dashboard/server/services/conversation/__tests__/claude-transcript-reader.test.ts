@@ -4,7 +4,7 @@ import { appendFile, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { timelineKeyOfMessage, timelineKeyOfWork } from '@overdeck/contracts';
+import { decodeTimelineCursor, timelineKeyOfMessage, timelineKeyOfWork } from '@overdeck/contracts';
 
 const reads = vi.hoisted(() => [] as Array<{ position: number; bytes: number }>);
 
@@ -185,6 +185,23 @@ describe('older rows of a bounded Claude conversation', () => {
       }
     }
     expect(seen.size).toBe(80 * 3);
+  });
+
+  it('loses no row of a transcript whose records are not in time order', async () => {
+    const fixture = new URL('../../__fixtures__/misordered-session.jsonl', import.meta.url).pathname;
+    const { size } = await stat(fixture);
+    const full = await parseEntireConversation(fixture);
+    const parsed = (await readClaudeTranscript(fixture, undefined, { tailReadBytes: Math.floor(size / 3) })).result;
+    expect(parsed.historyStartOffset).toBeGreaterThan(0);
+
+    let page = selectInitialWindow(parsed, 'x');
+    const seen = new Set([...page.messages, ...page.workLog].map((row) => row.id));
+    for (let i = 0; page.window.hasOlder && i < 50; i++) {
+      const cursor = decodeTimelineCursor(page.window.cursor!)!;
+      page = await selectHistoryPageBefore(parsed, fixture, cursor, 2, 'x', { stepBytes: 512, maxBytes: 4 * KIB });
+      for (const row of [...page.messages, ...page.workLog]) seen.add(row.id);
+    }
+    expect([...seen].sort()).toEqual([...full.messages, ...full.workLog].map((row) => row.id).sort());
   });
 
   it('reads a tool body that is only on disk from its call onward', async () => {

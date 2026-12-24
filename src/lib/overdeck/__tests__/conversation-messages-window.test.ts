@@ -32,7 +32,7 @@ vi.mock('../../../dashboard/server/services/conversation-service.js', async (imp
 
 const { createConversation, getConversationByName } = await import('../conversations.js');
 const { closeOverdeckDatabase } = await import('../infra.js');
-const { getConversationMessagesRead } = await import('../conversation-reads.js');
+const { getCachedMessages, getConversationMessagesRead } = await import('../conversation-reads.js');
 const { subagentTranscriptPath } = await import('../../../dashboard/server/services/conversation/subagents.js');
 
 function at(i: number): string {
@@ -97,6 +97,14 @@ afterAll(() => {
 });
 
 describe('a Claude conversation read from the end of its file (PAN-7155)', () => {
+  it('shares one read between requests that arrive together', async () => {
+    const { sessionFile } = fixture(4);
+    parseConversationMessagesMock.mockClear();
+    const [first, second] = await Promise.all([getCachedMessages(sessionFile, false), getCachedMessages(sessionFile, false)]);
+    expect(parseConversationMessagesMock).toHaveBeenCalledTimes(1);
+    expect(second).toBe(first);
+  });
+
   it('never replaces stored totals with totals of the part it read, and exports every row on request', async () => {
     const { name, sessionFile } = fixture(10);
     const deps = depsFor(sessionFile);
