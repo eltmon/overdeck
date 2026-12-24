@@ -25,12 +25,24 @@ import { ProjectMark } from './ProjectMark';
 
 /** The switcher's query, shared by every project picker (NFR-3): one poll, one cache entry. */
 export function useDeckProjectList(): ProjectData[] {
-  const { data = [] } = useQuery({
+  return useDeckProjectQuery().data ?? NO_PROJECTS;
+}
+
+const NO_PROJECTS: ProjectData[] = [];
+
+function useDeckProjectQuery() {
+  return useQuery({
     queryKey: ['command-deck-projects'],
     queryFn: fetchProjects,
     refetchInterval: 30000,
   });
-  return data;
+}
+
+/** PAN-7251: what an empty list means. The first answer takes seconds after a server start; "No projects" is a claim. */
+export function useEmptyProjectListWords(): string {
+  const { data, isError } = useDeckProjectQuery();
+  if (data) return 'No projects';
+  return isError ? 'Projects could not be loaded.' : 'Loading projects…';
 }
 
 /** Above this many projects the menu shows a filter input. */

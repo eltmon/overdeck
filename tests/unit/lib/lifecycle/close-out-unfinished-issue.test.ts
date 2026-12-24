@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues, type AutoCloseOutDeps } from '../../../../src/lib/cloister/auto-close-out-patrol.js';
 import { closeOutWarnings } from '../../../../src/lib/lifecycle/close-out-warnings.js';
-import { commitIsMerged, readCloseOutHolds, type CloseOutHoldDeps } from '../../../../src/lib/lifecycle/close-out-holds.js';
+import { commitIsMerged, readCloseOutHolds, readIssueHistory, type CloseOutHoldDeps } from '../../../../src/lib/lifecycle/close-out-holds.js';
 import { conversationOpenWork, readTranscriptWork, type ConversationOpenWorkDeps } from '../../../../src/lib/lifecycle/conversation-open-work.js';
 import { archiveIssueHandoffSuccessors } from '../../../../src/lib/lifecycle/handoff-successors.js';
 import { isPlanPullRequestBody, issueReferenceLine, saysPartOfIssue } from '../../../../src/lib/issue-pr-reference.js';
@@ -26,7 +26,7 @@ const PART_BODY = 'Part of #7176: items 2, 4, 8 and 10 of the [second ranking](h
 interface Pr { number: number; title: string; body: string; headRefName: string; state: 'open' | 'merged'; commits?: string[]; isCrossRepository?: boolean }
 
 /** GitHub as `gh` answers it, for the four reads the holds make. */
-function github(prs: Pr[], options: { closing?: number[]; openClosing?: number[]; foreignClosing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean; closedOutAt?: string } = {}): Partial<CloseOutHoldDeps> {
+function github(prs: Pr[], options: { closing?: number[]; openClosing?: number[]; foreignClosing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean; closedOutAt?: string; reopenedAt?: string; closingBranch?: string } = {}): Partial<CloseOutHoldDeps> {
   return {
     gh: async (args) => {
       if (args[0] === 'api') return options.onMain?.some((sha) => args[1]!.endsWith(sha)) ? '0\n' : '3\n';
@@ -38,11 +38,14 @@ function github(prs: Pr[], options: { closing?: number[]; openClosing?: number[]
         && (search === null || pr.commits?.includes(search))).map((pr) => ({ isCrossRepository: false, mergedAt: at('06:28:00.000'), ...pr })));
     },
     listClosingPullRequests: async () => [
-      ...(options.closing ?? []).map((number) => ({ number, state: 'MERGED', mergedAt: at('06:28:00.000'), repository: { nameWithOwner: 'eltmon/overdeck' } })),
+      ...(options.closing ?? []).map((number) => ({ number, state: 'MERGED', mergedAt: at('06:28:00.000'), headRefName: options.closingBranch ?? 'feature/pan-7000', repository: { nameWithOwner: 'eltmon/overdeck' } })),
       ...(options.openClosing ?? []).map((number) => ({ number, state: 'OPEN', mergedAt: null, repository: { nameWithOwner: 'eltmon/overdeck' } })),
       ...(options.foreignClosing ?? []).map((number) => ({ number, state: 'MERGED', mergedAt: at('06:28:00.000'), repository: { nameWithOwner: 'stranger/overdeck' } })),
     ],
-    readClosedOutAt: async () => (options.closedOutAt ? Date.parse(options.closedOutAt) : null),
+    readHistory: async () => ({
+      closedOutAt: options.closedOutAt ? Date.parse(options.closedOutAt) : null,
+      reopenedAt: options.reopenedAt ? Date.parse(options.reopenedAt) : null,
+    }),
     listRemoteBranches: async () => Object.entries(options.branches ?? {}).map(([branch, sha]) => `${sha}\trefs/heads/${branch}`).join('\n'),
     repositories: async () => [{ slug: 'eltmon/overdeck', path: '/repo' }],
     hasMemberSet: () => options.spanning ?? false,
@@ -168,7 +171,7 @@ describe('the 02:52 case', () => {
   it('does not close #7176 after a pull request that is only a part of it', async () => {
     vi.useFakeTimers({ now: CLOSED_AT });
     const runCloseOut = vi.fn();
-    const announce = vi.fn(async () => true);
+    const announce = vi.fn(async () => 'posted' as const);
     const deps = {
       readSettings: async () => ({ auto: true, delayMinutes: 60 }),
       listCandidates: async () => [{ issueId: 'PAN-7176', labels: ['verifying-on-main'] }],
@@ -227,6 +230,37 @@ describe('which merged pull request finishes an issue', () => {
     const options = { closing: [7300], branches };
     expect(await holds([PR_7227], { ...options, closedOutAt: at('08:00:24.000') })).toEqual(['partial: no pull request merged since the last close-out closes PAN-7176']);
     expect(await holds([PR_7227], { ...options, closedOutAt: at('05:00:00.000') })).toEqual([]);
+  });
+
+  it("holds an issue that was reopened after another issue's pull request closed it (#243, #1406)", async () => {
+    const options = { closing: [1406], closingBranch: 'feature/pan-1331', branches: {} };
+    expect(await holds([], { ...options, reopenedAt: at('07:00:00.000') }, 'PAN-243')).toEqual(['partial: PAN-243 was reopened after #1406 merged, so its work is not done']);
+    expect(await holds([], { ...options, reopenedAt: at('05:00:00.000') }, 'PAN-243')).toEqual([]);
+  });
+
+  it("holds an issue that was reopened after its own pull request finished it, by reference or as the plan's", async () => {
+    const reopenedAt = at('07:00:00.000');
+    const text = ['partial: PAN-7176 was reopened after #7227 merged, so its work is not done'];
+    const plan: Pr = { ...PR_7227, body: issueReferenceLine('PAN-7176') };
+    expect(await holds([PR_7227], { closing: [7227], closingBranch: 'feature/pan-7176', branches, reopenedAt })).toEqual(text);
+    expect(await holds([plan], { branches, reopenedAt })).toEqual(text);
+    // A later pull request finishes the reopened issue.
+    expect(await holds([{ ...plan, mergedAt: at('07:30:00.000') } as Pr], { branches, reopenedAt })).toEqual([]);
+  });
+
+  it('tells a reopen by someone from the one of the post-merge step', () => {
+    const label = (name: string, createdAt: string) => ({ createdAt, label: { name } });
+    const reopen = (createdAt: string) => ({ createdAt });
+    // #7201: GitHub closed it at the merge, the post-merge step labelled and reopened it.
+    expect(readIssueHistory([label('verifying-on-main', '2026-12-24T09:16:31Z')], [reopen('2026-12-24T09:16:44Z')]))
+      .toEqual({ closedOutAt: null, reopenedAt: null });
+    // #7176: closed out by mistake, reopened by the Flywheel.
+    expect(readIssueHistory(
+      [label('verifying-on-main', '2026-12-24T03:44:18Z'), label('closed-out', '2026-12-24T07:52:15Z')], [reopen('2026-12-24T08:00:24Z')],
+    )).toEqual({ closedOutAt: Date.parse('2026-12-24T07:52:15Z'), reopenedAt: Date.parse('2026-12-24T08:00:24Z') });
+    // #243 was never labelled. An own reopen that follows does not hide someone's earlier one.
+    expect(readIssueHistory([label('verifying-on-main', '2026-05-25T10:00:00Z')], [reopen('2026-05-24T04:57:28Z'), reopen('2026-05-25T10:00:15Z')]))
+      .toEqual({ closedOutAt: null, reopenedAt: Date.parse('2026-05-24T04:57:28Z') });
   });
 
   it("does not count a pull request of a stranger's repository", async () => {
@@ -382,7 +416,7 @@ describe('pan close', () => {
     writeFileSync(join(own, 'new.txt'), 'x\n');
     const deps = {
       readHolds: (ctx: typeof CTX) => readCloseOutHolds(ctx, github([PR_7227])),
-      deletedWorkspace: async () => own,
+      deletedRepositories: async () => [own, project],
       git: async (args: string[], cwd: string) => git(cwd, ...args),
       unfinishedConversations: async () => { throw new Error('database is locked'); },
     } as unknown as Parameters<typeof closeOutWarnings>[2];

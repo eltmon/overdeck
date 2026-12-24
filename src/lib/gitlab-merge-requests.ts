@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { createSettledTtlPromiseCache } from './concurrency.js';
 import { gitLabCall } from './gitlab-quota/gate.js';
 import { ownProjectMergeRequests } from './pr-head-repository.js';
 import { type GlabMrRow, listOpenRepoMergeRequests, listRecentMergedRepoMergeRequests } from './overdeck/gitlab-mr-rows.js';
+import { execFileRead } from './spawn-helper/client.js';
 
-const execFileAsync = promisify(execFile);
 
 export interface GitLabMergeRequestRow {
   iid?: number;
@@ -48,10 +46,10 @@ function addMerged(seen: MergedSeen, rows: readonly Pick<GlabMrRow, 'iid' | 'sou
 export type GitLabRunner = (args: string[], cwd: string) => Promise<string>;
 
 /**
- * Default glab runner using child_process.execFile
+ * Default glab runner; it only lists.
  */
 async function defaultGitLabRunner(args: string[], cwd: string): Promise<string> {
-  const { stdout } = await gitLabCall({ op: 'mr list --merged', fallbackCaller: 'pipeline-membership' }, () => execFileAsync('glab', args, {
+  const { stdout } = await gitLabCall({ op: 'mr list --merged', fallbackCaller: 'pipeline-membership' }, () => execFileRead('glab', args, {
     encoding: 'utf-8',
     timeout: 30_000,
     maxBuffer: 16 * 1024 * 1024,

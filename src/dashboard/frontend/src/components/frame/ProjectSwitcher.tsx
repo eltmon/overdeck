@@ -23,7 +23,7 @@ import { fetchConversations } from '../../lib/conversationListFetch';
 import { MenuOverlay, MenuSeparator, PopoverSurface } from '../shared/ContextMenu';
 import { OtherMachineProjects } from '../sidebar/OtherMachineProjects';
 import { ProjectMark } from './ProjectMark';
-import { ProjectPickerList, useDeckProjectList } from './ProjectPickerList';
+import { ProjectPickerList, useDeckProjectList, useEmptyProjectListWords } from './ProjectPickerList';
 
 export { projectInitials } from './ProjectMark';
 
@@ -58,7 +58,9 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
   const projects = useDeckProjectList();
 
   const activeCount = useActiveConversationCount();
-  const allSubtitle = allProjectsSubtitle(projects.length, activeCount);
+  const emptyWords = useEmptyProjectListWords();
+  // Without the list the number of projects is not known, only the active conversations.
+  const allSubtitle = projects.length === 0 && emptyWords !== 'No projects' ? `${activeCount} active` : allProjectsSubtitle(projects.length, activeCount);
 
   const isNoProject = selectedProject === NO_PROJECT_KEY;
   const isAllProjects = selectedProject === ALL_PROJECTS_KEY;
@@ -134,7 +136,7 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
                   </button>
                   <MenuSeparator />
                   {projects.length === 0 && (
-                    <p className="px-2 py-1.5 text-xs text-muted-foreground">No projects</p>
+                    <p className="px-2 py-1.5 text-xs text-muted-foreground">{emptyWords}</p>
                   )}
                 </>
               )}
