@@ -1207,7 +1207,7 @@ describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
       : file === 'git' && args[0] === 'merge-base' ? Promise.reject(new Error('not rebased'))
         : { stdout: file === 'git' && args[0] === 'rev-parse' ? HEAD_SHA : '', stderr: '' }));
     const { rebaseWithAgentFallback } = await import('../merge-strike.js');
-    vi.mocked(rebaseWithAgentFallback).mockImplementationOnce(async () => {
+    vi.mocked(rebaseWithAgentFallback).mockReset().mockImplementationOnce(async () => {
       mocks.exec.mockImplementation(gitHeads(NEW_HEAD));
       mocks.getPullRequestState.mockResolvedValue(pullRequestState({ headSha: NEW_HEAD }));
       return { success: true, newHead: NEW_HEAD };
@@ -1261,6 +1261,24 @@ describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
     await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ success: true, outcome: 'merged' });
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
     expect(mocks.carryApproval).not.toHaveBeenCalled();
+  });
+
+  // An optional check that failed must not cost a CI run per try: main moves meanwhile, so it would never end.
+  it.each(['unstable', 'blocked'])('merges a pull request the forge calls %s without a new head when its checks hold', async (mergeableState) => {
+    mocks.readStaleChecks.mockResolvedValue({ overlap: null, files: [] });
+    mocks.getPullRequestState.mockResolvedValue(pullRequestState({ mergeableState }));
+
+    await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ outcome: 'merged' });
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
+  });
+
+  it('keeps the slot when the forge demands the newest main, so no other merge sends it back', async () => {
+    mocks.readStaleChecks.mockResolvedValue({ overlap: null, files: [] });
+    mocks.getPullRequestState.mockResolvedValueOnce(pullRequestState({ mergeableState: 'behind' }));
+
+    await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ outcome: 'merged' });
+    expect(mocks.carryApproval).not.toHaveBeenCalled();
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: NEW_HEAD }));
   });
 
   it('pushes nothing while an older merge of the same area runs its new checks', async () => {

@@ -593,7 +593,10 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
       const hold = recheckHold(issueId, repository, stale.files, run?.checkWait?.since);
       if (hold) return giveSlotBack(hold);
     }
-    const canMergeCleanPrDirectly = !stale?.overlap && preMergePrState?.mergeable === true && preMergePrState.mergeableState === 'clean' && !preMergePrState.checksFailed && !preMergePrState.checksPending && !preMergePrState.draft && !preMergePrState.merged;
+    // `unstable` and `blocked` name an optional check or a status this door reports itself. With checks known to
+    // hold, neither needs a new head, and one CI run per try would never end while other merges move main.
+    const directStates = stale ? ['clean', 'unstable', 'blocked', 'has_hooks'] : ['clean'];
+    const canMergeCleanPrDirectly = !stale?.overlap && preMergePrState?.mergeable === true && directStates.includes(preMergePrState.mergeableState ?? '') && !preMergePrState.checksFailed && !preMergePrState.checksPending && !preMergePrState.draft && !preMergePrState.merged;
 
     const wsGit: GitRun = args => execAsync(`git ${args}`, inWorkspace(30000));
     const manualStart = approvedHead ? null : await manualMergeStart(wsGit, branchName, gate.facts?.headSha);
@@ -725,9 +728,10 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
 
     // PAN-7238: the server pushed a new head, so CI starts again on it. The merge waits for that outside
     // the slot, and comes back through the whole gate, which needs the approval at the new head. When the
-    // approval cannot be carried there, the merge waits in place, pinned to this head, as before.
+    // approval cannot be carried there, the merge waits in place, pinned to this head, as before. So does one
+    // the forge calls `behind`: it demands the newest main, so another merge would send this one back each time.
     const reviewedHead = approvedHead ?? gate.facts?.headSha;
-    if (request.kind === 'normal' && githubPrRef && reviewedHead && gate.facts?.checks === 'green' && gate.facts.approvedAtHead === true && !sameKnownCommit(targetSha, reviewedHead)) {
+    if (request.kind === 'normal' && githubPrRef && preMergePrState?.mergeableState !== 'behind' && reviewedHead && gate.facts?.checks === 'green' && gate.facts.approvedAtHead === true && !sameKnownCommit(targetSha, reviewedHead)) {
       const checksNote = checksWaitNote(githubPrRef.number);
       setStatus(issueId, { notes: checksNote });
       const { carryApprovalAcrossCatchUp } = await import('../../../../lib/cloister/merge-approval-carry.js');

@@ -76,6 +76,7 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
     onSuccess: (data) => {
       const first = data.outcomes?.[0];
       if (first?.result === 'merged') toast.success(`Merged ${first.issueId} to main`);
+      else if (first?.result === 'queued') toast.info(`${first.issueId}: ${first.reason}`);
       else toast.warning(`${first?.issueId ?? car.issueId} did not merge: ${first?.reason ?? 'unknown'}`);
       invalidate();
     },

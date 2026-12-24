@@ -387,8 +387,9 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      the review) refuses with 409 and the remedy below, ends the run `failed`,
      pushes nothing and sends nothing to the work agent. A pushed branch that
      moved after the gate passed, or that cannot be fetched, refuses too.
-   - Merges a GitHub-clean PR directly when its head already contains the
-     required base and checks are complete.
+   - Merges a mergeable GitHub PR directly when its checks are complete and
+     still hold on the current target ("Checks that ran before another merge"
+     below), also when GitHub calls it `unstable` or `blocked`.
    - Otherwise runs `rebaseFeatureBranch(workspacePath, featureBranch, baseBranch,
      issueId, { expectedHead })`
      ([`src/lib/cloister/merge-rebase.ts`](../src/lib/cloister/merge-rebase.ts))
@@ -804,8 +805,9 @@ the project's slot.
    car's **Cancel** button end the wait.
 
 A merge still waits in place, up to 15 minutes in the slot, when the approval
-cannot be carried (the rebase changed the patch), and for a strike, a GitLab
-project or a merge set.
+cannot be carried (the rebase changed the patch), when branch protection
+demands the newest `main` (GitHub calls the pull request `behind`), and for a
+strike, a GitLab project or a merge set.
 
 ### Checks that ran before another merge (PAN-7238)
 

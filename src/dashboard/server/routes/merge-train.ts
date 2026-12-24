@@ -255,9 +255,10 @@ async function defaultOrderedIssueIdsForProject(projectPath: string): Promise<st
   return queue.map((item) => item.issueId);
 }
 
-async function defaultMergeOne(issueId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+async function defaultMergeOne(issueId: string): Promise<{ ok: true; queued?: string } | { ok: false; reason: string }> {
   const { triggerMerge } = await import('./workspaces/merge-ops.js');
   const r = await triggerMerge(issueId);
+  if (r.success && r.outcome === 'queued') return { ok: true, queued: r.message ?? 'Queued for merge' };
   return r.success ? { ok: true } : { ok: false, reason: r.error ?? r.message ?? 'merge failed' };
 }
 
