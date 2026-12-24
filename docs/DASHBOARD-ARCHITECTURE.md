@@ -3284,7 +3284,8 @@ dashboard branch, applies them to the panes store even while the deck's Stage
 is unmounted (it loads the deck first); it must never mount in a pane window,
 where it would load and persist dashboard decks. A new pane type opts in
 through `POPPABLE_PANE_TYPES` (`paneWindows/poppable.ts`) and a case in
-`components/Stage/renderPane.tsx`.
+`components/Stage/renderPane.tsx`. With `plan=` in its address the window shows a
+plan that is no tab, and uses no deck, lock or link (see "Plan viewer").
 
 **Pane windows for deck tabs (PAN-6404).** Home, issue and pipeline agent tabs
 (`needsDeckData()` in `poppable.ts`) render in the pane window through
@@ -6661,9 +6662,39 @@ project root answers `409 EDIT_WORKSPACE_REQUIRED`.
 `src/dashboard/frontend/src/components/xbrief/document/` takes a parsed xBRIEF
 document and callbacks and does no file I/O. `packages/xbrief` bundles it for
 `npx @overdeck/xbrief`; in the dashboard `PlanFrame.tsx` gives it a shadow root,
-so its palette stays its own in both color modes. Its layout uses container
+so page CSS does not reach it. Its layout uses container
 queries, because a pane is narrower than the window. Parsing, validation and
 recognition live in `packages/xbrief/model.mjs` for every host.
+
+- **Colors (PAN-7200):** every color is a variable of
+  `src/dashboard/frontend/src/themes/blueprint.css`, which has a light and a dark
+  block. `PlanFrame` reads the file as text into the shadow root, and
+  `packages/xbrief/build.mjs` puts it before the viewer's rules. The class `dark`
+  does not cross a shadow root, so `PlanFrame` sets it on the viewer's `#app` from
+  `useTheme`, and the npx page (`app.jsx`) sets it from the system's setting. A
+  color literal in `document/style.css` would be wrong in one of the modes.
+- **Dependency map (PAN-7200):** `DependencyMap.jsx` draws both directions with
+  the shared `DagRenderer`. Top to bottom is its wrapped view (`rows`, the layout
+  of the Backlog page's focus map in `dagRows.ts`): the map always fits the width,
+  and a step with more boxes than fit continues on the next row. The module CSS of
+  that view does not reach the shadow root, so `document/style.css` styles it
+  through `data-component` and `data-tone`. Left to right is the plain
+  `DagRenderer`. `mapView.js` has the Fit zoom (the smallest text stays at 11 px
+  or more) and the stored direction, `overdeck.xbrief.mapDirection`.
+- **Its own window (PAN-7200):** the viewer takes a `place` (page, item, zoom)
+  and reports its own through `onOpenWindow(place, modified)`; the host opens the
+  window or refuses when there are unsaved edits. A file tab uses its pane window
+  with `&place=`. A plan with no tab opens
+  `/popout/pane?plan=<target>&place=<place>` (`planWindow.ts`, `PlanWindowPage.tsx`),
+  where the target is `{"file": <absolute path>}` or
+  `{"issue": <id>, "view": "live" | "copy"}`. The address holds everything, so a
+  reload works, and it is no pane type: that would need a deck, docking and
+  adoption for a plan that is no tab. The address is untrusted: `decodeTarget` and
+  `decodePlace` accept only a plan and a place, and the server still decides which
+  files it reads. `live` shows the merged plan of
+  `GET /api/workspaces/<id>/plan` read only and follows its refetch. That plan is
+  not a valid xBRIEF, because it uses the statuses `in_progress` and `planned`;
+  `livePlan()` maps them to `running` and `pending` before the viewer sees it.
 
 - **In a code pane:** `usePlanVerdict` recognizes a plan by name or content
   and `CodePane` shows `PlanPane` as the `preview` view (labelled **Plan**) and

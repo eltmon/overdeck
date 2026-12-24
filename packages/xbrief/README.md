@@ -15,6 +15,10 @@ The server serves the chosen file and its own page, on `127.0.0.1` only, and ref
 
 Press **/** to search work items, including their nested criteria. Select a dependency to follow it. The dependency map shows blocking links between top-level items. Expand **Relationships** for every link, including nested and custom relationships. The plan overview contains document information, references and revision history. Expand the sections beside each work item for dates, participants and verification details.
 
+The map runs from top to bottom and wraps to the width of the page. The two arrows above it change between **Top to bottom** and **Left to right**. **Fit** shows the whole map when its text stays readable, and the percentages show it larger or smaller. The page address changes each time you run the command, so the chosen direction is forgotten when the command runs again.
+
+The page follows your system's light or dark setting, also when it changes while the page is open.
+
 ## Save changes
 
 **View** disables editing and rejects writes. In **Edit**, make changes in context or edit the document source. Apply changes to the draft and choose **Review & save** to see the diff. **Save to file** replaces the selected file after validation and a revision check. Saving a changed file formats it as two-space UTF-8 JSON. The editor preserves unknown fields and does not increment revisions automatically.
