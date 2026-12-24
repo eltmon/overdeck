@@ -35,7 +35,8 @@ const FULL_ONLY_STEPS = {
 const TRIGGER_FILES = ['.eslintrc.cjs', 'eslint-any-allowlist.json', 'eslint-react-compiler-allowlist.json'];
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
-const lintScript = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).scripts.lint;
+const packageScripts = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).scripts;
+const lintScript = packageScripts.lint;
 const steps = lintScript
   .split('&&')
   .map((step) => step.trim())
@@ -140,6 +141,11 @@ for (const step of restSteps) {
     continue;
   }
   console.log(`\n$ ${step}`);
-  const result = spawnSync(step, { shell: true, stdio: 'inherit', env });
+  // `npm run <name>` starts npm only to look the command up in package.json;
+  // run the command itself (PAN-7178).
+  const name = /^npm run (\S+)$/.exec(step)?.[1];
+  const hasHook = `pre${name}` in packageScripts || `post${name}` in packageScripts;
+  const command = (!hasHook && packageScripts[name]) || step;
+  const result = spawnSync(command, { shell: true, stdio: 'inherit', env });
   if (result.status !== 0) process.exit(result.status ?? 1);
 }

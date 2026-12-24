@@ -184,15 +184,22 @@ try {
 }
 
 const stat = fstatSync(fd);
+// Where the next run starts reading.
+let nextOffset = stat.size;
 if (stat.size <= lastOffset) {
   closeSync(fd);
 } else {
   const bytesToRead = stat.size - lastOffset;
   const buffer = Buffer.alloc(bytesToRead);
-  readSync(fd, buffer, 0, bytesToRead, lastOffset);
+  const bytesRead = readSync(fd, buffer, 0, bytesToRead, lastOffset);
   closeSync(fd);
 
-  const newContent = buffer.toString('utf-8');
+  // PAN-7178: this runs beside Claude Code, not while it waits for the hook, so
+  // the last line can be half written. Leave it for the next run: an offset past
+  // it would lose that request.
+  const completeBytes = buffer.subarray(0, bytesRead).lastIndexOf(0x0a) + 1;
+  nextOffset = lastOffset + completeBytes;
+  const newContent = buffer.toString('utf-8', 0, completeBytes);
   const lines = newContent.split('\n');
   const issueId = resolveIssueId();
 
@@ -371,7 +378,7 @@ try {
 } catch { /* exiting anyway */ }
 
 // Save new byte offset and seen requestIds for next invocation
-writeFileSync(stateFile, String(stat.size), 'utf-8');
+writeFileSync(stateFile, String(nextOffset), 'utf-8');
 if (seenRequestIds.size > 0) {
   writeFileSync(seenFile, Array.from(seenRequestIds).join('\n') + '\n', 'utf-8');
 }

@@ -25,6 +25,9 @@ case "${OVERDECK_AGENT_ID:-}" in
   *) exit 0 ;;
 esac
 
+# Every Bash call comes here; only one that names tmux needs parsing (PAN-7178).
+case "$INPUT" in *tmux*) ;; *) exit 0 ;; esac
+
 if ! command -v jq >/dev/null 2>&1; then
   # Without jq we cannot safely parse the payload. Allow the call.
   exit 0

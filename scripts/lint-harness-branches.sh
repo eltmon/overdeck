@@ -52,19 +52,19 @@ scan_files() {
 }
 
 # One "<count> <path>" row per file with at least one match, sorted by path.
+# grep -n names the comment lines to skip and grep -no lists every match, so two
+# greps count the whole tree (PAN-7178) instead of one per matching line.
 current_counts() {
-  local -A counts=()
-  local line file content n
-  while IFS= read -r line; do
-    file=${line%%:*}
-    content=${line#*:}
-    if [[ "$content" =~ ^[[:space:]]*(//|\*|/\*) ]]; then continue; fi
-    n=$(grep -oE -e "$P1" -e "$P2" <<< "$content" | wc -l)
-    counts[$file]=$(( ${counts[$file]:-0} + n ))
-  done < <(scan_files | xargs -0 -r grep -HE -e "$P1" -e "$P2" -- || true)
-  for file in "${!counts[@]}"; do
-    echo "${counts[$file]} $file"
-  done | sort -k2
+  awk '
+    { match($0, /:[0-9]+:/); at = substr($0, 1, RSTART + RLENGTH - 1) }
+    FILENAME == ARGV[1] {
+      if (substr($0, RSTART + RLENGTH) ~ /^[[:space:]]*(\/\/|\*|\/\*)/) comment[at] = 1
+      next
+    }
+    !(at in comment) { file = at; sub(/:.*/, "", file); count[file]++ }
+    END { for (file in count) print count[file] " " file }
+  ' <(scan_files | xargs -0 -r grep -HnE -e "$P1" -e "$P2" -- || true) \
+    <(scan_files | xargs -0 -r grep -HnoE -e "$P1" -e "$P2" -- || true) | sort -k2
 }
 
 current=$(current_counts)
