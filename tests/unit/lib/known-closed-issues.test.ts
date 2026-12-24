@@ -15,6 +15,8 @@ vi.mock('../../../src/lib/github-app.js', async (importOriginal) => ({
 vi.mock('../../../src/lib/tracker-utils.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   resolveGitHubIssue: (id: string) => ({ isGitHub: true, owner: 'o', repo: 'r', number: Number(id.split('-')[1]) }),
+  // The tracker that holds the ticket is asked for (PAN-7304); without a project it would be Linear.
+  resolveTrackerType: () => 'github',
 }));
 
 import { clearIssueClosedCache, isTrackerIssueClosed, readLiveTrackerIssueState } from '../../../src/lib/cloister/issue-closed.js';
