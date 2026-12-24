@@ -27,7 +27,7 @@
  * The caller tags it with `markRelaySocket` first, and the relay service tracks
  * and destroys it, because `net.Server` does not.
  */
-import type { IncomingMessage, Server as HttpServer } from 'node:http';
+import type { Server as HttpServer } from 'node:http';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 
@@ -39,6 +39,7 @@ import type { ChannelSocket } from '../../lib/anywhere/channel/channel-socket.js
 import { anywhereDebug } from '../../lib/anywhere/debug-log.js';
 import { guardSocket } from '../../lib/connection-guard.js';
 import type { MachineKeyPair } from '../../lib/anywhere/machine-key.js';
+import { atPath, onUpgrade } from './upgrade-dispatcher.js';
 
 export const DEFAULT_MAX_PENDING = 32;
 /** A socket that sends nothing at all is dropped after this long. */
@@ -241,27 +242,17 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
     });
   });
 
-  // `/ws/link`: register before Effect's upgrade handler and make that handler
-  // skip our path, the same way the terminal and voice sockets do.
   const wss = new WebSocketServer({ noServer: true });
-  const originalOn = nodeServer.on.bind(nodeServer);
-  nodeServer.on = function (event: string, listener: (...args: unknown[]) => void) {
-    if (event === 'upgrade') {
-      const wrapped = (request: IncomingMessage, socket: Socket, head: Buffer): void => {
-        if (upgradePath(request) === LINK_UPGRADE_PATH) return;
-        (listener as (req: IncomingMessage, socket: Socket, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
-    return originalOn(event, listener as never);
-  } as typeof nodeServer.on;
-  originalOn('upgrade', (request: IncomingMessage, socket: Socket, head: Buffer) => {
-    if (upgradePath(request) !== LINK_UPGRADE_PATH) return;
-    wss.handleUpgrade(request, socket, head, (ws) => {
-      const raw = createWebSocketStream(ws);
-      raw.pause();
-      void accept(raw, () => raw.resume());
-    });
+  onUpgrade(nodeServer, {
+    name: 'installChannelListener',
+    takes: atPath(LINK_UPGRADE_PATH),
+    handle: (request, socket, head) => {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        const raw = createWebSocketStream(ws);
+        raw.pause();
+        void accept(raw, () => raw.resume());
+      });
+    },
   });
 
   nodeServer.once('close', () => {
@@ -270,14 +261,6 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
     acceptRaw = null;
     deliverHttp = null;
   });
-}
-
-function upgradePath(request: IncomingMessage): string {
-  try {
-    return new URL(request.url ?? '', `http://${request.headers.host ?? 'localhost'}`).pathname;
-  } catch {
-    return '';
-  }
 }
 
 function track(channel: ChannelSocket): void {

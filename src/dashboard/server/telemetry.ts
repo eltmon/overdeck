@@ -4,6 +4,8 @@ import { listRunningAgents } from '../../lib/agents.js';
 import { listProjectsSync } from '../../lib/projects.js';
 import { isListedOrRunning, listLiveAgentIds } from '../../lib/terminal-backends/inventory.js';
 import { emitActivityEntry } from '../../lib/activity-logger.js';
+import { recordCrash } from './crash-record.js';
+import { writeDashboardLogSync } from './server-log-file.js';
 import { getAnalyticsService } from '../../lib/telemetry/service.js';
 import { maybeSendInstanceHeartbeat } from '../../lib/telemetry/instance-heartbeat.js';
 
@@ -34,9 +36,15 @@ export function reportDroppedConnection(error: NodeJS.ErrnoException, now: numbe
   });
 }
 
-/** PAN-7249: from here a dropped connection cannot end the dashboard process. Call it before anything opens a socket. */
+/** PAN-7249: from here a dropped connection cannot end the dashboard process, and any other fatal error leaves a crash record. Call it before anything opens a socket. */
 export function installDashboardExceptionHandlers(): void {
-  serverAnalytics.installProcessExceptionHandlers(reportDroppedConnection);
+  serverAnalytics.installProcessExceptionHandlers({
+    onDroppedConnection: reportDroppedConnection,
+    onFatal: (report) => {
+      writeDashboardLogSync();
+      recordCrash(report);
+    },
+  });
 }
 
 /**

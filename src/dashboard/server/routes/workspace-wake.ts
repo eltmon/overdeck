@@ -44,6 +44,7 @@ import {
   WORKSPACE_WAKE_DYNAMIC_FILE,
 } from '../../../lib/workspace/workspace-wake-host.js';
 import { jsonResponse } from '../http-helpers.js';
+import { onUpgrade } from '../upgrade-dispatcher.js';
 import { ensureManagedTraefikIdentity } from '../managed-traefik-identity.js';
 import { isTrustedLocalNodeRequestAsync, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -470,19 +471,13 @@ export function setupWorkspaceWakeHost(
       };
       return originalOn(event, wrapped as never);
     }
-    if (event === 'upgrade') {
-      const wrapped = (request: http.IncomingMessage, socket: Duplex, head: Buffer) => {
-        if (isWakeRouterRequest(request.headers)) return;
-        (listener as (req: http.IncomingMessage, socket: Duplex, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
     return originalOn(event, listener as never);
   } as typeof server.on;
 
-  originalOn('upgrade', (request: http.IncomingMessage, socket: Duplex) => {
-    if (!isWakeRouterRequest(request.headers)) return;
-    refuseWakeUpgrade(socket);
+  onUpgrade(server, {
+    name: 'setupWorkspaceWakeHost',
+    takes: (request) => isWakeRouterRequest(request.headers),
+    handle: (_request, socket) => refuseWakeUpgrade(socket),
   });
 
   void ensureWorkspaceWakeRouterFile(routerFile);
