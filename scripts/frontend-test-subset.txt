@@ -79,6 +79,7 @@ src/components/CommandDeck/__tests__/conversationProjectGroups.test.ts
 src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx
 src/components/CommandDeck/__tests__/ConversationRow.test.tsx
 src/components/CommandDeck/__tests__/ConversationRowContent.test.tsx
+src/components/CommandDeck/__tests__/ConversationRowContent.unread.test.tsx
 src/components/CommandDeck/__tests__/DeckEmptyState.test.tsx
 src/components/CommandDeck/__tests__/ForkModal.test.tsx
 src/components/CommandDeck/__tests__/TicketStatusOwnerSetting.test.tsx

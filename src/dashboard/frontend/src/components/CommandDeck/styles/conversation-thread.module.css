@@ -53,6 +53,9 @@
 .older .title { color: var(--body-foreground); }
 .latest .title, .latestTag { font-weight: var(--thread-strong-weight, 500); }
 .latestTag { color: var(--foreground); }
+/* PAN-7135: something new. The dot carries the meaning; the weight only helps. */
+.unread { flex: none; position: relative; width: 6px; height: 6px; border-radius: 2px; background: var(--foreground); }
+.isUnread .title { font-weight: var(--thread-strong-weight, 500); }
 .muted .title { color: var(--muted-foreground); }
 .fav { flex: none; display: flex; color: var(--primary); }
 
