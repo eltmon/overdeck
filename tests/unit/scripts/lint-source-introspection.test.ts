@@ -1,16 +1,24 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 const SCRIPT_SOURCE = new URL('../../../scripts/lint-source-introspection.sh', import.meta.url);
 const READ_FILE_SYNC = 'read' + 'FileSync';
 const TS = '.t' + 's';
 const TSX = '.t' + 'sx';
 
+const roots: string[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
 function makeTempWorkspace(): string {
-  return mkdtempSync(join(tmpdir(), 'lint-source-introspection-'));
+  const root = mkdtempSync(join(tmpdir(), 'lint-source-introspection-'));
+  roots.push(root);
+  return root;
 }
 
 function installScript(root: string): string {

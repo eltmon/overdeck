@@ -95,6 +95,16 @@ describe('hook scripts and the agent token (PAN-5754 WI-13)', () => {
     expect(run(hook, '{}', {}).curl).not.toContain('Authorization')
   })
 
+  it('permission-event-hook sends a payload too large for a command argument (PAN-7178)', () => {
+    const body = join(dir, 'body.json')
+    writeFileSync(join(bin, 'curl'), `#!/bin/bash\ncat > '${body}'\n`)
+    const payload = JSON.stringify({ hook_event_name: 'PostToolUse', tool_response: 'x'.repeat(300_000) })
+
+    expect(run(`bash ${JSON.stringify(join(HOOKS, 'permission-event-hook'))}`, payload, {}).status).toBe(0)
+
+    expect(readFileSync(body, 'utf8').trimEnd()).toBe(payload)
+  })
+
   describe('permission-event-hook output (PAN-7057)', () => {
     const NOTE = 'Overdeck: this Bash call waited 22 h for permission.'
     const stdout = (event: string, env: Record<string, string> = {}, body: unknown = { ok: true, note: NOTE }) => {
