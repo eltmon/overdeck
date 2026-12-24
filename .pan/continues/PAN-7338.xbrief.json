@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7338",
   "created": "2026-12-24T14:43:06.778Z",
-  "updated": "2026-12-24T14:51:10.722Z",
+  "updated": "2026-12-24T14:51:11.597Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "step-split.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T14:51:10.722Z"
+    },
+    "transcript-reader": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T14:51:11.597Z"
     }
   }
 }
