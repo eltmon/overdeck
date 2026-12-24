@@ -308,9 +308,15 @@ When a turn ends with a background command still running — a Flywheel tick
 timer, `pan pr wait`, a build, a long test run — the conversation does not
 read as idle. Below the timeline, a strip names each still-running command
 (its description, or **Background command** when the entry has not loaded
-yet) with a running duration that ticks every second, up to 3 at once with a
+yet) with its time, which ticks every second, up to 3 at once with a
 **+N more** line past that. Click a named row to jump to its card in the
 timeline and expand it.
+
+A plain timer (a command that is only `sleep`) counts down, for example
+**6m 25s left**, so you can see when the agent goes on. Its tooltip says when it
+ends, and the row reads **finishing** once the time is up. Other commands show
+how long they have run, for example **running 2m 35s**. A timer longer than 30
+minutes leaves the strip after 30 minutes without output.
 
 The conversation list shows the same thing at a glance: a live row with a
 background command still running draws an hourglass instead of the idle dot,
