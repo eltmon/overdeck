@@ -24,7 +24,7 @@ import { initializedSubmodules, NESTED_LIST_MAX_BUFFER } from '../git/nested-rep
 import { gitEnvForFolder } from '../git/folder-git.js';
 import { emitActivityEntry } from '../activity-logger.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
-import { workLostByRemoval } from '../workspaces/removal-guard.js';
+import { reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -257,6 +257,7 @@ async function runFinishStrike(
     } else if (existsSync(worktreePath) && (lost = await workLostByRemoval(worktreePath, issueId.toUpperCase(), 'judged'))) {
       // PAN-7304: new files and precious ignored ones too, which the status above leaves out.
       notes.push(`kept ${worktreePath}: ${lost}`);
+      await reportKeptWorkspace(issueId, worktreePath, lost);
     } else {
       try {
         await execAsync(`git worktree remove --force ${shellQuote(worktreePath)}`, opts);

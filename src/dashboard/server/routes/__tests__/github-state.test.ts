@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CiStateView, GitHubStateSource, PrStateView } from '../../services/github-wait/sources.js';
 import { GitHubStateUnavailable } from '../../services/github-wait/sources.js';
-import { handleCiState, handleCiWait, handlePrByIssue, handlePrState, handlePrWait, type GitHubStateRouteDeps } from '../github-state.js';
+import { handleCiState, handleCiWait, handleDiscussion, handlePrByIssue, handlePrState, handlePrWait, type GitHubStateRouteDeps } from '../github-state.js';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -136,5 +136,29 @@ describe('PR and CI state routes (PAN-6698 WI-7)', () => {
     expect(fake.source.readPr).not.toHaveBeenCalled();
     expect((await handlePrState(request(PR), { ...isolated, isRegistered: async () => true })).status).toBe(200);
     expect((await handlePrState(request(PR, 'host=ghe.example.com'), { ...isolated, isRegistered: async () => true })).status).toBe(404);
+  });
+});
+
+describe('GET /api/github/discussions/:owner/:repo/:number (PAN-7309)', () => {
+  beforeEach(() => { deps = { ...deps, isRegistered: async () => true }; });
+
+  it('answers the filtered text, also on a peer dashboard', async () => {
+    const readDiscussion = vi.fn(async () => 'the text');
+    expect(await handleDiscussion(request(PR), { ...deps, isPeer: () => true, readDiscussion })).toEqual({ status: 200, body: { text: 'the text' } });
+    expect(readDiscussion).toHaveBeenCalledWith('eltmon/overdeck', 42);
+  });
+
+  it('tells an unknown number from an unreadable one', async () => {
+    expect(await handleDiscussion(request(PR), { ...deps, readDiscussion: async () => null })).toMatchObject({ status: 404 });
+    expect(await handleDiscussion(request(PR), { ...deps, readDiscussion: async () => { throw new Error('HTTP 502'); } }))
+      .toEqual({ status: 503, body: { error: 'github-unavailable', message: 'HTTP 502' } });
+  });
+
+  it('reads nothing of a repository that belongs to no project, whoever asks', async () => {
+    const readDiscussion = vi.fn(async () => 'the text');
+    expect(await handleDiscussion(request(PR), { ...deps, isRegistered: async () => false, readDiscussion })).toMatchObject({ status: 403, body: { error: 'unregistered-repository' } });
+    expect(await handleDiscussion(request(PR), { ...deps, isRegistered: async () => false, isIsolated: () => true, readDiscussion })).toMatchObject({ status: 404 });
+    expect(await handleDiscussion(request(PR, 'host=git.example.com'), { ...deps, readDiscussion })).toMatchObject({ status: 403 });
+    expect(readDiscussion).not.toHaveBeenCalled();
   });
 });

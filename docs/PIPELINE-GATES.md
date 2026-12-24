@@ -2961,12 +2961,15 @@ What happens when a loop does not converge:
 1. **The verdict goes to the author's conversation or the work agent, as
    always.** The message and the feedback file say that the same blocker came
    back, and that whoever disagrees with the reviewer should say why in a comment
-   on the pull request. The next reviewer gets that reply in its context
+   on the pull request (on GitLab, where replies are not read, that they should
+   ask the operator). The next reviewer gets that reply in its context
    (`author-replies.ts`). Because anyone can comment on a public repository, code
    picks the comments: only those written since the verdict by the account that
    opened the pull request (not from a fork) or by Overdeck's own identities,
    matched by login and account type. They are quoted in the untrusted-text
    envelope, and a reply never settles a blocker: the reviewer checks the code.
+   The reviewer cannot read the other comments with `gh` either: its shim refuses
+   and names `pan review discussion` (PAN-7309, [AGENT-ISOLATION.md](AGENT-ISOLATION.md)).
    A second review of the same commit has the run id of the first one,
    so its verdict gets a delivery key of its own (`reviewRunFeedbackKey`).
 2. **The Flywheel gets one line** for the newest verdict, from the deacon's undelivered
@@ -2976,9 +2979,9 @@ What happens when a loop does not converge:
    request from the PR webhook, deacon-lite, conflict repair, the merge train or
    the stale-approval check (`automatic-review-hold.ts`, HTTP 409
    `not-converging`). `pan review request` and `pan done` start a round, and so
-   do unpause and the operator's push; from then on automatic requests work
-   again. The dashboard's review buttons start one too, past this door, and the
-   hold lasts until its verdict.
+   do unpause, the operator's push and a review started from the dashboard
+   (`POST /api/review/:issueId/trigger`); from then on automatic requests work
+   again. Restarting a reviewer goes around this door and does not end the hold.
 
 This mechanical gate is separate from reviewer judgment: `roles/review.md`
 requires checking prior fixes first and explaining newly discovered
@@ -4649,6 +4652,15 @@ running is skipped and logged, never stacked.
 3. `reconcileAgentLiveness` — corrects the dashboard's in-memory cache against
    the selected backend's inventory.
 4. `reapClosedIssueAgents` — reaps agents for issues the tracker has closed.
+   Overdeck's own notes and the 5-minute cache only decide whether the tracker is
+   asked; it must say "closed" at that moment (`closed-issue-stop.ts`, PAN-7311).
+   No clear answer stops nothing, and the activity feed says so after an hour. An
+   agent with work in the last 10 minutes gets one line first, and the Flywheel
+   one; it is stopped at a pass at least 2 minutes later, and until then the
+   panes, containers and files of the issue stay. The same holds for a `pan spawn`
+   worker whose pane is working. A `conv-*` session is never
+   stopped. In shadow mode the ticket stays open in the tracker, so this routine
+   stops nothing there; close-out stops the agents itself.
    It runs beside the patrol as a single-flight pass started by each tick
    and never awaited, so a long pass cannot delay the other routines
    (PAN-6066).

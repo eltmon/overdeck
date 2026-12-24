@@ -41,9 +41,15 @@
  *      the notifier compares it with the watch's own baseline. `green` is
  *      confirmed with the head's workflow runs first (PAN-6339), for at most
  *      `WATCH_CONFIRM_BUDGET_MS` per sweep (PAN-6867).
+ *   8. Epic items (PAN-7138): every pull request that a row of `epic_items`
+ *      follows gets its new state, from a row this sweep already read, else one
+ *      `gh pr view` under the same backoff, or the GitLab listing of its
+ *      registered project. Open → every sweep; closed → the slow lane; merged →
+ *      never. A failed read keeps the last state, marked stale. A PR that only
+ *      finished epics name is left alone.
  *
  * Boot +30 s, then every 60 s. Timers are unref()'d; a sweep never overlaps the
- * previous one. GitHub only; GitLab projects and MR links are skipped.
+ * previous one. GitHub only, except step 8; GitLab projects and MR links are skipped.
  * Started only by a primary dashboard (a peer dashboard never writes).
  */
 
@@ -73,10 +79,14 @@ import {
   type GhPrRow,
 } from '../../../lib/overdeck/derived-issue-state.js';
 import { readProjectGitHubRows } from '../../../lib/overdeck/project-pr-listing.js';
+import { listFollowedPullRequests, markFollowedStale, storeFollowedRead } from '../../../lib/overdeck/epic-items.js';
+import { parsePullRequestRefText } from '../../../lib/epics/pull-request-ref.js';
 import { getRepoTargetBranch } from '../../../lib/project-repos.js';
 import { findProjectByPath, type ProjectConfig } from '../../../lib/projects.js';
 import { activeGitHubPause } from '../../../lib/github-quota/pause-gate.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
+import { finishedEpicKeys } from './epic-finished.js';
+import { readRegisteredMergeRequest } from './registered-repositories.js';
 import { confirmChecks, type ConfirmChecks } from './pr-checks-confirm.js';
 import { listWatchedPullRequestKeys, notifyPullRequestWatches } from './pull-request-watch-notifier.js';
 
@@ -91,7 +101,7 @@ export const WATCH_CONFIRM_BUDGET_MS = 5_000;
 const BRANCH_READ_CONCURRENCY = 8;
 const LOG_PREFIX = '[pr-sync]';
 
-const GH_PR_VIEW_FIELDS = 'number,url,title,state,mergedAt,mergeable,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,reviewRequests,statusCheckRollup,updatedAt,closedAt,author';
+const GH_PR_VIEW_FIELDS = 'number,url,title,state,mergedAt,mergeable,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,reviewRequests,statusCheckRollup,updatedAt,closedAt,author,mergeCommit';
 
 let bootTimer: ReturnType<typeof setTimeout> | null = null;
 let intervalTimer: ReturnType<typeof setInterval> | null = null;
@@ -178,6 +188,8 @@ interface SweepContext {
    * guessed checks for a PR nothing else tracks.
    */
   readonly unobserved: Set<string>;
+  /** PR keys whose own `gh pr view` failed this sweep; the epic pass does not try them again. */
+  readonly failedReads: Set<string>;
 }
 
 function openLinksByKey(links: ReadonlyMap<string, readonly PullRequestLink[]>): Map<string, Set<string>> {
@@ -201,12 +213,15 @@ function openLinksByKey(links: ReadonlyMap<string, readonly PullRequestLink[]>):
  * links are not refreshed.
  */
 function isDue(link: PullRequestLink, now: number): boolean {
-  if (link.dismissedAt !== null) return false;
-  const snapshot = link.snapshot;
+  return link.dismissedAt === null && snapshotDue(link.snapshot, keyString(link), now);
+}
+
+/** {@link isDue} for any stored snapshot; `id` is its key in `lastReadAt`. */
+function snapshotDue(snapshot: PullRequestSnapshot | null, id: string, now: number): boolean {
   if (snapshot === null) return true;
   if (snapshot.state === 'merged') return false;
   if (snapshot.state === 'open') return true;
-  const lastRead = lastReadAt.get(keyString(link)) ?? (Date.parse(snapshot.syncedAt) || 0);
+  const lastRead = lastReadAt.get(id) ?? (Date.parse(snapshot.syncedAt) || 0);
   return now - lastRead >= PR_SYNC_SLOW_INTERVAL_MS;
 }
 
@@ -484,6 +499,79 @@ async function confirmWatchedChecks(ctx: SweepContext, keys: readonly PullReques
   await Promise.race([confirmed, budget]).finally(() => clearTimeout(timer));
 }
 
+/** PAN-7138: the followed pull requests of the epics, injected so tests can fake them. */
+export interface EpicPassDeps {
+  listFollowed: typeof listFollowedPullRequests;
+  finishedEpics: () => ReadonlySet<string>;
+  readMergeRequest: typeof readRegisteredMergeRequest;
+  store: typeof storeFollowedRead;
+  markStale: typeof markFollowedStale;
+}
+
+const defaultEpicPassDeps: EpicPassDeps = {
+  listFollowed: listFollowedPullRequests,
+  finishedEpics: finishedEpicKeys,
+  readMergeRequest: readRegisteredMergeRequest,
+  store: storeFollowedRead,
+  markStale: markFollowedStale,
+};
+
+/**
+ * Step 8. A row this sweep already read is taken whether or not the PR is due:
+ * the store writes only changes. The read times have their own keys, because a
+ * read for a link or a watch does not store anything here.
+ */
+async function runEpicItemPass(
+  ctx: SweepContext,
+  readPullRequest: (key: PullRequestKey) => Promise<GhPrRow | null>,
+  epics: EpicPassDeps,
+): Promise<void> {
+  const finished = epics.finishedEpics();
+  for (const { ref, snapshot: previous, epicKeys } of epics.listFollowed()) {
+    if (previous?.state === 'merged' || epicKeys.every((key) => finished.has(key))) continue;
+    const key = parsePullRequestRefText(ref);
+    if (!key) continue;
+    const readId = `epic:${ref}`;
+    const due = snapshotDue(previous, readId, ctx.now);
+
+    if (key.forge === 'gitlab') {
+      if (!due) continue;
+      const read = await epics.readMergeRequest(key);
+      if (read.ok) {
+        lastReadAt.set(readId, ctx.now);
+        epics.store(ref, { snapshot: { ...read.snapshot, syncedAt: ctx.syncedAt }, mergeCommit: null });
+      } else {
+        epics.markStale(ref);
+      }
+      continue;
+    }
+
+    // `ctx.rows`, not `ctx.snapshots`: the watch pass changes the checks of its snapshots.
+    let row = ctx.rows.get(keyString(key)) ?? null;
+    if (row && row.statusCheckRollup === undefined && snapshotFromGhRow(row, ctx.syncedAt).state === 'open') row = null;
+    if (!row) {
+      const repo = `${key.host}/${key.repository}`;
+      if (!due) continue;
+      if (ctx.failedReads.has(keyString(key))) {
+        // A link or a watch tried it this sweep, and counted the failure.
+        if (!userGraphqlPaused()) epics.markStale(ref);
+        continue;
+      }
+      if (repoInBackoff(repo, ctx.now)) continue;
+      row = await readPullRequest(key);
+      if (!row) {
+        if (userGraphqlPaused()) continue;
+        recordRepoFailure(repo, ctx.now);
+        epics.markStale(ref);
+        continue;
+      }
+      repoFailures.delete(repo);
+    }
+    lastReadAt.set(readId, ctx.now);
+    epics.store(ref, { snapshot: snapshotFromGhRow(row, ctx.syncedAt, previous), mergeCommit: row.mergeCommit?.oid ?? null });
+  }
+}
+
 /** WI-6 uses this for a new watch's creation baseline, with `green` confirmed (PAN-6339). Writes no link. */
 export async function readPullRequestSnapshotNow(
   key: PullRequestKey,
@@ -536,6 +624,7 @@ export async function runPullRequestSyncOnce(
   readPullRequest: (key: PullRequestKey) => Promise<GhPrRow | null> = readGithubPullRequest,
   listLivePanes: () => Promise<ReadonlySet<string> | null> = listLivePaneAgentIds,
   watches: WatchPassDeps = defaultWatchPassDeps,
+  epics: EpicPassDeps = defaultEpicPassDeps,
 ): Promise<PullRequestSyncResult> {
   // PAN-4264: skip the whole sweep during a user GraphQL pause (non-essential poller).
   if (userGraphqlPaused()) return { inserted: 0, updated: 0 };
@@ -547,6 +636,12 @@ export async function runPullRequestSyncOnce(
     snapshots: new Map(),
     rows: new Map(),
     unobserved: new Set(),
+    failedReads: new Set(),
+  };
+  const readOne = async (key: PullRequestKey): Promise<GhPrRow | null> => {
+    const row = await readPullRequest(key);
+    if (!row) ctx.failedReads.add(keyString(key));
+    return row;
   };
   const groups = new Map<string, { project: ProjectConfig; conversations: PullRequestSyncConversation[] }>();
   // Many conversations share a folder, and each lookup reads the file system (PAN-7159).
@@ -580,7 +675,7 @@ export async function runPullRequestSyncOnce(
     }
   }
   try {
-    updated += await refreshUnlistedLinks(conversations, ctx, readPullRequest);
+    updated += await refreshUnlistedLinks(conversations, ctx, readOne);
   } catch (error) {
     console.warn(`${LOG_PREFIX} fallback refresh failed:`, error);
   }
@@ -590,19 +685,24 @@ export async function runPullRequestSyncOnce(
     console.warn(`${LOG_PREFIX} auto-settle failed:`, error);
   }
   try {
-    await runWatchPass(ctx, readPullRequest, watches);
+    await runWatchPass(ctx, readOne, watches);
   } catch (error) {
     console.warn(`${LOG_PREFIX} watch pass failed:`, error);
+  }
+  try {
+    await runEpicItemPass(ctx, readOne, epics);
+  } catch (error) {
+    console.warn(`${LOG_PREFIX} epic item pass failed:`, error);
   }
   for (const name of ctx.changedNames) emitConversationPullRequestsChanged(name);
   return { inserted, updated };
 }
 
-async function runGuarded(trigger: string, watches: WatchPassDeps): Promise<void> {
+async function runGuarded(trigger: string, watches: WatchPassDeps, epics: EpicPassDeps): Promise<void> {
   if (running || stopped) return;
   running = true;
   try {
-    const result = await runPullRequestSyncOnce(undefined, undefined, undefined, watches);
+    const result = await runPullRequestSyncOnce(undefined, undefined, undefined, watches, epics);
     if (result.inserted > 0 || result.updated > 0) {
       console.log(`${LOG_PREFIX} ${trigger} sweep: ${result.inserted} linked, ${result.updated} refreshed`);
     }
@@ -613,14 +713,14 @@ async function runGuarded(trigger: string, watches: WatchPassDeps): Promise<void
   }
 }
 
-export function startPullRequestSyncService(watches: WatchPassDeps = defaultWatchPassDeps): void {
+export function startPullRequestSyncService(watches: WatchPassDeps = defaultWatchPassDeps, epics: EpicPassDeps = defaultEpicPassDeps): void {
   if (bootTimer !== null || intervalTimer !== null) return;
   stopped = false;
   bootTimer = setTimeout(() => {
     bootTimer = null;
-    void runGuarded('boot', watches);
+    void runGuarded('boot', watches, epics);
     intervalTimer = setInterval(() => {
-      void runGuarded('interval', watches);
+      void runGuarded('interval', watches, epics);
     }, PR_SYNC_INTERVAL_MS);
     if (typeof intervalTimer.unref === 'function') intervalTimer.unref();
   }, PR_SYNC_BOOT_DELAY_MS);

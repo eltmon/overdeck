@@ -399,6 +399,17 @@ describe('POST /api/review/:issueId/trigger — derived guards', () => {
     });
   });
 
+  // PAN-7309: a retry of this round's deferred verification met the hold for a repeated blocker.
+  it('journals that a person asked for the round, and nothing when it refuses one', async () => {
+    const { appendPipelineEntry } = await import('../../../../../lib/cloister/pipeline-journal.js');
+    const requests = () => vi.mocked(appendPipelineEntry).mock.calls.filter(([, entry]) => entry.type === 'review.requested');
+    vi.mocked(appendPipelineEntry).mockClear();
+    await trigger({ method: 'POST' });
+    expect(requests()).toHaveLength(0);
+    await trigger({ method: 'POST', headers: authHeaders, body: '{}' });
+    expect(requests()).toEqual([[expect.any(String), { type: 'review.requested', issueId: 'PAN-3340', source: 'api' }]]);
+  });
+
   it('leaves review mode to config when no mode is requested', async () => {
     routeMocks.pushLocalReviewBranches.mockResolvedValue(undefined);
     routeMocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));

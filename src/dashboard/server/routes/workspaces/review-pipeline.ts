@@ -475,6 +475,10 @@ const postWorkspaceReviewRoute = HttpRouter.add(
       }, { status: 409 });
     }
 
+    // PAN-7309: a person asked for this round. Without the entry a retry of its
+    // deferred verification met the hold for a repeated blocker and was dropped.
+    appendPipelineEntry(workspacePath, { type: 'review.requested', issueId: issueId.toUpperCase(), source: 'api' });
+
     // Respond immediately
     // Run pipeline in background
     (async () => {

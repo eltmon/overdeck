@@ -1369,3 +1369,8 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Operator: **0.101.0 waits for the issue page fix (PAN-7324).** The tag v0.101.0 (9cf74392b) was pushed and its release run cancelled before anything was published. TODO: when #PAN-7324's pull request 1 is live and checked, ask the operator again; then move the tag to the new commit (docs/RELEASING.md, retag) and complete the 0.101.0 changelog block. The @overdeck/xbrief trusted publisher is set; npm wants one publish through it by 2026-12-26.
 - The primary checkout's `main` has drifted since 2026-12-20 (167 ahead, 264 behind): PRDs of finished issues were not found. PAN-7324 point 5 repairs it.
 - `pan reload` starts the new build with the old pan's launch code; a new start setting is missing until one plain `pan restart` from the primary checkout.
+
+- 2026-12-24 09:14: PAN-7324 (#7327) is live. Checked in a browser on five issues (7198, 7201, 7311, 7138, 7326): plan, PRD, tasks and conversations are back.
+- 2026-12-24 09:15: PAN-7326 measured where the time goes (115 issues the normal way, 66 in conversations). The largest difference is local gates while building: 28 against 8 minutes (median), because the work role lints and tests after every plan item. Not GitHub's queue, as this loop had assumed: its longest wait is 5 to 7 minutes per run. Follow-ups: PAN-7333 to PAN-7338.
+- Learning: cancelling a CI run before a job has started leaves a pull request without a failed check, so GitHub calls it mergeable. Set it to draft until the run was started again.
+- 0.101.0 is not published. The operator has been asked again (q-66726ef1) and has not answered yet; only an explicit yes starts it.

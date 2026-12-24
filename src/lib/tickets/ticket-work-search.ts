@@ -46,6 +46,8 @@ export interface TicketWorkSource {
   remoteBranches(opts: TicketSourceCallOptions): Promise<string[]>;
   /** The checkout this source reads. */
   repoPath?: string;
+  /** The member repository declares `ci: none`: a PR without checks passes. */
+  ciNone?: boolean;
   /** Present when the forge can look for several keys in one search. */
   joinedSearch?: { maxKeys: number; search(keys: readonly string[], opts: TicketSourceCallOptions): Promise<TicketSearchPage> };
 }

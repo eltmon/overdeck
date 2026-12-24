@@ -47,8 +47,15 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/issues/:id/members', scope: 'operate' },
   // PAN-6984: a ticket key's PRs and branches across registered projects (read-only forge search).
   { method: 'GET', path: '/api/tickets/:key/work', scope: 'read:state' },
+  // PAN-7138: the epics the operator keeps; the route refuses isolated agent tokens.
+  { method: 'GET', path: '/api/epics', scope: 'read:state' },
   // PAN-7137: an epic's tickets with their state and pull requests; the route refuses isolated agent tokens.
   { method: 'GET', path: '/api/epics/:key', scope: 'read:state' },
+  // PAN-7138: what the operator stores for an epic; the routes refuse isolated agent tokens.
+  { method: 'POST', path: '/api/epics/:key/items', scope: 'operate' },
+  { method: 'POST', path: '/api/epics/:key/items/:id/deployed', scope: 'operate' },
+  { method: 'DELETE', path: '/api/epics/:key/items/:id', scope: 'operate' },
+  { method: 'POST', path: '/api/epics/:key/answers', scope: 'operate' },
   // PAN-6515 D-7: the Work UI's acceptance results (structured, already-redacted receipts).
   { method: 'GET', path: '/api/projects/:projectKey/acceptance', scope: 'read:state' },
   // PAN-6515 D-7: a replay writes a newer receipt, so agent tokens (never `approve`) cannot replay their own result.
@@ -236,6 +243,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/github/pull-requests/by-issue/:issueId', scope: 'read:state' },
   { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number', scope: 'read:state' },
   { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number/wait', scope: 'read:state' },
+  { method: 'GET', path: '/api/github/discussions/:owner/:repo/:number', scope: 'read:state' },
   { method: 'GET', path: '/api/github/ci/:owner/:repo', scope: 'read:state' },
   { method: 'GET', path: '/api/github/ci/:owner/:repo/wait', scope: 'read:state' },
   { method: 'GET', path: '/api/self/jobs/:id', scope: 'read:state' },

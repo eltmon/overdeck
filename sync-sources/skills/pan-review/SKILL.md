@@ -29,6 +29,7 @@ pan review request <id> --workspace <abs-path> [--branch <name>]  # Review a git
 pan review abort <id>                               # Kill all running reviewers, leave worker idle
 pan review restart <id> [--model <m>] [--role <r>]  # Resume review and re-dispatch reviewers missing a report
 pan review waive-test-removal <id> --reason "<text>"  # Operator-only: waive a net test removal at the current head
+pan review discussion <number> [--repo <owner/name>]  # Text of a GitHub issue or PR, only from accounts Overdeck trusts
 ```
 
 Review mode (`quick` vs `full`) has no per-issue override (PAN-3917: the

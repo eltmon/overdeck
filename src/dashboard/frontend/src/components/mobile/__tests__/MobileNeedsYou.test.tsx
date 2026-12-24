@@ -9,8 +9,10 @@ import { MobileNeedsYou } from '../MobileNeedsYou';
 let decisions: Decision[] = [];
 // PAN-6220: fresh by default (loaded, live, fetched after any subject opened) so pre-existing tests keep their meaning.
 let freshness: DecisionsFreshness;
+/** What the page's own feed holds. */
+let ownSubjects: unknown[] = [];
 const fresh = (): DecisionsFreshness => ({ loaded: true, live: true, conversationsAt: Number.MAX_SAFE_INTEGER, refresh: vi.fn() });
-vi.mock('../../../lib/useDecisions', () => ({ useDecisionsFreshness: () => freshness, usePendingInputSubjects: () => [] }));
+vi.mock('../../../lib/useDecisions', () => ({ useDecisionsFreshness: () => freshness, usePendingInputSubjects: () => ownSubjects }));
 // The list as the selector gives it: each decision or waiting agent an item, without what this tab answered.
 vi.mock('../../../lib/selectors/needsYou', async () => {
   const { useAskUserQuestionUiStore: store } = await import('../../../lib/askUserQuestionUiStore');
@@ -90,6 +92,7 @@ async function answer(label: string) {
 describe('MobileNeedsYou', () => {
   beforeEach(() => {
     decisions = [];
+    ownSubjects = [];
     freshness = fresh();
     useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set() });
   });
@@ -180,6 +183,18 @@ describe('MobileNeedsYou', () => {
     expect(container.querySelector('[data-subject-id="first"]')).toHaveAttribute('data-expanded', 'false');
     expect(container.querySelector('[data-subject-id="second"]')).toHaveAttribute('data-expanded', 'true');
     expect(screen.queryByText('This question was already answered.')).not.toBeInTheDocument();
+  });
+
+  it('shows the usage-limit entry for a session that it holds, without a loading row (PAN-7318)', () => {
+    decisions = [{
+      id: 'usage-limit-hold', source: 'agent', label: '1 agent stopped on the weekly usage limit', kinds: ['usageLimit'], since: '2026-12-24T00:00:00.000Z', blocking: true,
+      usageLimitHold: { entries: [{ id: 'held', since: '2026-12-24T00:00:00.000Z' }], run: null } as unknown as Decision['usageLimitHold'],
+    }];
+    ownSubjects = [{ agentId: 'held', source: 'conversation', kinds: ['usageLimit'], permissionRequestIds: [], since: '' }];
+    const { container } = render(<MobileNeedsYou subjectId="held" />);
+    expect(screen.getByText('1 agent stopped on the weekly usage limit')).toBeInTheDocument();
+    expect(container.querySelector('[data-component="mobile-needs-you-subject-skeleton"]')).toBeNull();
+    expect(screen.queryByText('This question was already answered.')).toBeNull();
   });
 
   it('says an unknown subject was already answered', () => {
